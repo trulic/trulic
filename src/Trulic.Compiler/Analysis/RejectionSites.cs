@@ -48,13 +48,16 @@ internal static class RejectionSites
         function.Checks.Select(c => c.RejectsExpr)
             .Concat(function.Body is null ? [] : FindRejectStatements(function.Body).Select(r => r.Error));
 
+    public static IEnumerable<AstNode> CallRootsOf(FunctionDecl function) =>
+        function.Checks.Select(c => c.RejectsExpr)
+            .Concat(function.Body is null ? [] : new AstNode[] { function.Body });
+
     /// <summary>Calls in rejection heads propagate on their failed-check
     /// path, just as calls in the body do.</summary>
     public static UnhandledSites UnhandledInFunction(
         FunctionDecl function, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
     {
-        var roots = function.Checks.Select(c => c.RejectsExpr)
-            .Concat(function.Body is null ? [] : new AstNode[] { function.Body });
+        var roots = CallRootsOf(function);
         var sites = roots.Select(root => Unhandled(root, conversions)).ToList();
         return new UnhandledSites(sites.SelectMany(s => s.Calls).ToList(), sites.SelectMany(s => s.Conversions).ToList());
     }

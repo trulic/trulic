@@ -17,6 +17,20 @@ public class ConvertToPreconditionCodeActionTests
 {
     private const string Uri = "file:///guards.trulic";
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ParameterReject_OffersNoInvalidConversion(bool substituted)
+    {
+        var source = "module Test.Guard\nerror E { Bad }\npure F(n: Integer, e: E): Integer rejects E\nverify \"f\" { (1, E.Bad) == 1\n(7, E.Bad) rejects E.Bad }\n{\n"
+            + (substituted ? "let local = e;\n" : "") + "if (n == 7) { reject " + (substituted ? "local" : "e") + "; }\nreturn n; }";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+        var line = source[..source.IndexOf("if (", StringComparison.Ordinal)].Count(c => c == '\n');
+        var titles = await ActionTitlesAtAsync(workspace, line);
+        Assert.DoesNotContain("Convert to precondition check", titles);
+    }
+
     // Guard `if (...)` is on (1-based) line 6 -> LSP line 5.
     private const string Guarded = """
         module Test.CA

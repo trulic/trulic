@@ -161,6 +161,12 @@ summaries alone do not establish those properties.
 
 ### Wrong altitude
 
+An import-alias/body-binding collision fixture must first pass the grammar.
+`RejectionRound2Tests.ImportAliasCollisionExamplesAreOutsideTheGrammar` pins
+the refusal of a lowercase import alias and an uppercase `let` binding. Those
+two proposed fixtures cannot establish executable scope behavior; the repair
+records the omitted cells instead of adding an AST-only success claim.
+
 Scheduler cancellation tests do not protect history writes by diagnostic readers. `CallerRowGatingTests.OlderDiagnostic_CannotReplaceTheLatestVerifiedCaller` gates an older diagnostic computation while newer reports arrive; `CallerContextTests.SharedWording_DoesNotReplaceAdmittedCallerContext` checks the shared wording reader separately.
 
 `RationalEncodingControlTests` exercises proposed arithmetic directly in Z3;

@@ -425,6 +425,8 @@ public sealed class ContractValidator
             return;
         foreach (var head in RejectionSites.HeadsOf(function))
         {
+            if (RejectionHeads.BareCallClash(head, function, analysis) is not null)
+                continue;
             if (RejectionHeads.ValueType(head, analysis) is not { } type)
                 continue;
             var error = TransitionRejections.ValueError(type, analysis);

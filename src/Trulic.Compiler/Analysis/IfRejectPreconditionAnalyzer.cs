@@ -177,6 +177,8 @@ public static class IfRejectPreconditionAnalyzer
         }
         var inlinedCondition = Substitute(ifs.Condition, substitution);
         var inlinedError = Substitute(reject.Error, substitution);
+        if (RejectionHeads.RefusesParameterCheckHead(inlinedError, func))
+            return null;
 
         // Safety net: if a consumed `let` name survives substitution (its use
         // sat inside an expression form Substitute does not rewrite), inlining

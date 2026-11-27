@@ -46,6 +46,23 @@ public sealed class CompileFixCommandTests : IDisposable
         CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix", args);
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ParameterReject_PreservesTheGuard(bool substituted)
+    {
+        var source = "module Test.Guard\nerror E { Bad }\npure F(n: Integer, e: E): Integer rejects E\nverify \"f\" { (1, E.Bad) == 1\n(7, E.Bad) rejects E.Bad }\n{\n"
+            + (substituted ? "let local = e;\n" : "") + "if (n == 7) { reject " + (substituted ? "local" : "e") + "; }\nreturn n; }";
+        var path = Write("Guard.trulic", source);
+        var expected = Trulic.Compiler.Formatting.Formatter.Format(source).Output;
+        var first = RunFix();
+        Assert.True(first.ExitCode == 0, first.Output);
+        Assert.Equal(expected, File.ReadAllText(path));
+        var second = RunFix();
+        Assert.True(second.ExitCode == 0, second.Output);
+        Assert.Equal(expected, File.ReadAllText(path));
+    }
+
+    [Theory]
     [InlineData(false, " {}")]
     [InlineData(true, " {}")]
     [InlineData(false, "(\"x\")")]

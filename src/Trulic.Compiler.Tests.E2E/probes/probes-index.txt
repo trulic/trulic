@@ -207,6 +207,17 @@
 1517-r1-r5-check-same
 1517-r1-r5-fix-reject-stmt-alias-msg
 1517-r1-r5-stored-same
+1517-r2-n1-extern-rejecting-same
+1517-r2-n1-extern-rejecting-ufcs
+1517-r2-n3-param-reject-fix
+1517-r2-r5-expr
+1517-r2-r5-fix
+1517-r2-r5-let
+1517-r2-r7-check-emitting
+1517-r2-r7-extern-check-emitting
+1517-r2-r7-fix
+1517-r2-r9-ctrl-value-only
+1517-r2-r9-private-symbolic
 1517-refused-guard-fix
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier

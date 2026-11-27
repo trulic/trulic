@@ -624,6 +624,19 @@ internal static class RejectionHeads
         TransitionRejections.ReadsAValue(head, analysis.Typed)
         || head is CallExpr call && analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration;
 
+    internal static bool RefusesParameterCheckHead(AstNode head, FunctionDecl function) =>
+        head is IdentifierExpr identifier && function.Params.Any(parameter => parameter.Name == identifier.Name);
+
+    internal static RejectionKind? BareCallClash(AstNode head, FunctionDecl function, ModuleAnalysis analysis)
+    {
+        if (head is not CallExpr { Target: IdentifierExpr { Name: var name } }
+            || !analysis.BareFunctionNames.Contains(name))
+            return null;
+        var judged = Judge(new RejectionForm(name, null, null, null),
+            RejectionChannels.Of(function, analysis.RejectionDomains), analysis.RejectionScope);
+        return judged.Kind ?? (judged.Candidates.Count > 0 ? judged.Candidates[0] : null);
+    }
+
     internal static BoundType? ValueType(AstNode head, ModuleAnalysis analysis) =>
         ReadsValue(head, analysis)
         && (head is not CallExpr call || analysis.Typed.SymbolOf(call.Target) is not null)

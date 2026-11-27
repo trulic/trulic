@@ -246,7 +246,8 @@ internal sealed partial class Typer
                         FunctionRows(block.Assertions, function, result, rejects);
                         if (block.Where is not null) Slot(block.Where, Boolean(block.Where));
                     }
-                    Checks(function.Checks, rejects, function);
+                    var checkChannel = ExternContracts.GetEffectiveRejects(function);
+                    Checks(function.Checks, rejects ?? (checkChannel is null ? null : _analysis.BindType(checkChannel)), function);
                     break;
                 }
                 case TypeAliasDecl alias:
@@ -362,8 +363,19 @@ internal sealed partial class Typer
         foreach (var check in checks)
         {
             Condition(check.Condition, "a `check` condition");
+            if (function is not null && RejectionHeads.RefusesParameterCheckHead(check.RejectsExpr, function))
+            {
+                Rejection(check.RejectsExpr, null);
+                continue;
+            }
             if (function is not null && check.RejectsExpr is CallExpr called
-                && _analysis.CallCallee(called.Target) is not null)
+                && (_analysis.CallCallee(called.Target) is not null
+                    || called.Target is QualifiedIdentifierExpr { Parts.Count: >= 2 } receiverCall
+                    && function.Params.Any(parameter => parameter.Name == receiverCall.Parts[0])
+                    && _analysis.TakesAReceiver(receiverCall.Parts[^1])
+                    || called.Target is MemberAccessExpr { Object: IdentifierExpr receiver } memberCall
+                    && function.Params.Any(parameter => parameter.Name == receiver.Name)
+                    && _analysis.TakesAReceiver(memberCall.MemberName)))
             {
                 continue;
             }

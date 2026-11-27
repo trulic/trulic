@@ -2087,19 +2087,10 @@ public sealed partial class TypeChecker
             return;
         var heads = function.Checks.Select(check => check.RejectsExpr)
             .Concat(function.Body is null ? [] : RejectionSites.FindRejectStatements(function.Body).Select(r => r.Error));
-        ChannelSet? channels = null;
         foreach (var head in heads)
         {
             if (head is not CallExpr { Target: IdentifierExpr { Name: var name } }
-                || RejectionForms.Resolve(head) is not { Owner: null }
-                || !BareFunctionNames().Contains(name))
-                continue;
-            channels ??= RejectionChannels.Of(function, ChannelIndex());
-            // The head names a kind of the clause when the judgment of its
-            // name finds one, or several.
-            var judged = RejectionHeads.Judge(
-                new RejectionForm(name, null, null, null), channels, _activeAnalysis!.RejectionScope);
-            if ((judged.Kind ?? (judged.Candidates.Count > 0 ? judged.Candidates[0] : null)) is not { } kind)
+                || RejectionHeads.BareCallClash(head, function, _activeAnalysis!) is not { } kind)
                 continue;
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DuplicateDeclaration,

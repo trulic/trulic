@@ -392,7 +392,7 @@ public static class IntentInferrer
         {
             if (ReferenceEquals(owner, module) || func.Body is null
                 || directCandidates.Any(candidate => ReferenceEquals(candidate.Function, func))
-                || !HoldsACall(func.Body))
+                || !RejectionSites.CallRootsOf(func).Any(HoldsACall))
                 continue;
             if (InferEmits(owner, allModules, moduleLookup).TryGetValue(func.Name, out var type))
                 importedEmitters.Add((func, type));
@@ -498,7 +498,9 @@ public static class IntentInferrer
                 // bound in another declaration cannot shadow a qualifier here.
                 var boundNames = bindersByFunction[i] ??= FunctionBinders(func, analysis);
 
-                foreach (var calleeName in FindCallTargets(func.Body, domains, boundNames, moduleQualifiers))
+                foreach (var calleeName in RejectionSites.CallRootsOf(func).SelectMany(root =>
+                    FindCallTargets(root, domains, ReferenceEquals(root, func.Body) ? boundNames
+                        : new HashSet<string>(func.Params.Select(p => p.Name), StringComparer.Ordinal), moduleQualifiers)))
                 {
                     if (directEmits.TryGetValue(calleeName, out var emitType)
                         || result.TryGetValue(calleeName, out emitType))

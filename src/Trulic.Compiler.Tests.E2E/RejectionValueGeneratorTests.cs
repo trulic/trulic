@@ -6,6 +6,22 @@ namespace Trulic.Compiler.Tests.E2E;
 public partial class CodegenPathParityTests
 {
     [Theory]
+    [InlineData("r5-let")]
+    [InlineData("r7-check-emitting")]
+    [InlineData("r7-extern-check-emitting")]
+    [InlineData("N1-extern-rejecting-ufcs")]
+    public void GeneratorLowersFailedCheckEffects(string name)
+    {
+        var directory = Path.Combine(Root, "src", "Trulic.Compiler.Tests.E2E", "RejectionRound2", name);
+        var inputs = Directory.GetFiles(directory, "*.trulic").Select(path => (path, File.ReadAllText(path))).ToList();
+        var (sources, diagnostics) = RunGenerator(inputs, null);
+        Assert.Empty(diagnostics);
+        var trees = sources.Select(source => CSharpSyntaxTree.ParseText(source.Value, path: source.Key)).ToList();
+        trees.AddRange(Directory.GetFiles(directory, "*.cs.txt").Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), path: path)));
+        Assert.DoesNotContain(RoslynReferences.CreateCompilation(trees, nrtStrict: true).GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void GeneratorRequiresRowsForEveryValueKind(bool multi)

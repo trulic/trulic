@@ -2842,14 +2842,14 @@ public static partial class ExpressionEmitter
     /// <see cref="CarriesTheCallersChannel"/>).</param>
     public static string EmitBlock(Block block, string indent = "        ",
         string? resultReturnType = null, string? resultErrorType = null,
-        IReadOnlyDictionary<string, string>? rejectingFunctions = null)
+        IReadOnlyDictionary<string, string>? rejectingFunctions = null, int firstTemp = 0)
     {
         // One temp counter per BODY, not per block: a nested block's temps
         // share the enclosing C# scope, so a counter restarted per block
         // names an outer temp again (CS0136).
         if (_blockDepth == 0)
         {
-            _tempCounter = 0;
+            _tempCounter = firstTemp;
         }
         _blockDepth++;
         try

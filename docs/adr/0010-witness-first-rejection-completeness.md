@@ -39,7 +39,9 @@ The syntactic scan survives only as the fast pre-pass for the `Failed`
 direction (no construction site at all). A rejected error value contributes
 every member its bound type can hold, including through an alias. The type
 does not prove that each member is producible. Without an executed witness,
-these sites return `Refused` until the encoder can track the member.
+these sites retain unknown evidence until the encoder can track the member.
+An explicit SAT site still proves producibility; unknown value evidence
+does not mask that proof. Without such a proof or witness, the result is `Refused`.
 `RejectionValueCompletenessTests` checks this boundary.
 
 ## Consequences
