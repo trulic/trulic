@@ -314,25 +314,27 @@ internal sealed partial class Typer
     /// others' type where all of them that have one agree, and else none.
     /// Null where no result holds such a construction.
     /// </summary>
-    /// <remarks>An open result that takes no type is in the answer as null;
-    /// any other result with no type is left out, so its own reading
-    /// stands.</remarks>
+    /// <remarks>An open result that takes no type is in the answer as null,
+    /// and so is a list, a <c>Some</c> or a branch whose own join is refused
+    /// (<c>[R, RF]</c>): it gives the join no type, as in the control, and
+    /// the others type it. Any other result with no type is left out, so its
+    /// own reading stands.</remarks>
     internal static Dictionary<AstNode, BoundType?>? JoinTypes(
         IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, TypedModule typed, ModuleAnalysis analysis)
     {
-        if (JoinTypes(results, typeOf, typed, analysis, null, out var open) is not { } types) return null;
-        foreach (var part in types.Keys.Where(part => types[part] is null && !open.Contains(part)).ToList())
+        if (JoinTypes(results, typeOf, typed, analysis, null, out var untyped) is not { } types) return null;
+        foreach (var part in types.Keys.Where(part => types[part] is null && !untyped.Contains(part)).ToList())
             types.Remove(part);
         return types;
     }
 
     private static Dictionary<AstNode, BoundType?>? JoinTypes(
         IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, TypedModule typed, ModuleAnalysis analysis,
-        IReadOnlyList<BoundType>? outer, out HashSet<AstNode> open)
+        IReadOnlyList<BoundType>? outer, out HashSet<AstNode> untyped)
     {
         var parts = results.Select(Unwrap).ToList();
         var openParts = new HashSet<AstNode>(ByReference.Instance);
-        open = openParts;
+        untyped = openParts;
         if (!parts.Any(part => HoldsARefusal(part, typeOf, typed))) return null;
         var types = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
         foreach (var part in parts.Where(part => !HoldsARefusal(part, typeOf, typed)))
@@ -345,12 +347,17 @@ internal sealed partial class Typer
             types[part] = JoinTypeOf(part,
                 [.. parts.Where(peer => types.ContainsKey(peer) && !openParts.Contains(peer)).Select(peer => types[peer]).OfType<BoundType>(), .. outer ?? []],
                 typeOf, typed, analysis);
+        // A list, a `Some` or a branch whose own join is refused gives the
+        // join no type, as in the control; the others type it.
+        var refusedWithin = parts.Where(part => types[part] is null && (part is ListExpr or SomeExpr || ResultFlow.Branches(part))
+            && HoldsARefusal(part, typeOf, typed)).ToList();
         // An open result lands at the others' type, not at one read from a
         // refused construction's syntax, where the others agree on one.
         var others = parts.Where(part => !openParts.Contains(part) && types[part] is not null).Select(part => types[part]!).ToList();
         var landing = others is [var first, ..] && others.All(other => ModuleAnalysis.SameType(other, first)) ? first : null;
         foreach (var part in openParts)
             types[part] = landing;
+        openParts.UnionWith(refusedWithin);
         return types;
     }
 
@@ -375,6 +382,7 @@ internal sealed partial class Typer
         {
             ListExpr list => list.Elements.Any(element => HoldsARefusal(Unwrap(element), typeOf, typed)),
             SomeExpr some => HoldsARefusal(Unwrap(some.Value), typeOf, typed),
+            _ when ResultFlow.Branches(node) => ResultFlow.Leaves(node).Any(leaf => HoldsARefusal(Unwrap(leaf), typeOf, typed)),
             _ => typeOf(node) is null && typed.RefusedInstance(node) is not null,
         };
 
@@ -389,17 +397,25 @@ internal sealed partial class Typer
                     || ModuleAnalysis.SameType(argument, peer.TypeArguments[index])).All(agrees => agrees)) ?? firstEvidence;
             return Open(joined) ? null : joined;
         }
+        if (ResultFlow.Branches(node))
+            return Agreed(JoinTypes(ResultFlow.Leaves(node), typeOf, typed, analysis, peers, out _));
         if (node is SomeExpr some)
             return JoinTypeOf(Unwrap(some.Value), Inner(peers, "Option"), typeOf, typed, analysis) is { } payload
                 ? analysis.BuiltInType("Option", [payload], payload.Type.Location)
                 : null;
-        if (node is not ListExpr list
-            || JoinTypes(list.Elements, typeOf, typed, analysis, Inner(peers, "List"), out _) is not { } items
-            || items.Values.FirstOrDefault() is not { } item
-            || !items.Values.All(other => other is not null && ModuleAnalysis.SameType(other, item)))
-            return null;
-        return analysis.BuiltInType("List", [item], item.Type.Location);
+        return node is ListExpr list
+            && Agreed(JoinTypes(list.Elements, typeOf, typed, analysis, Inner(peers, "List"), out _)) is { } item
+            ? analysis.BuiltInType("List", [item], item.Type.Location)
+            : null;
     }
+
+    /// <summary>The one type all of <paramref name="parts"/> join at, or null
+    /// where one has none or two disagree: that join is refused.</summary>
+    private static BoundType? Agreed(Dictionary<AstNode, BoundType?>? parts) =>
+        parts is { Count: > 0 } && parts.Values.First() is { } first
+        && parts.Values.All(other => other is not null && ModuleAnalysis.SameType(other, first))
+            ? first
+            : null;
 
     /// <summary>The element or payload types of the <paramref name="holder"/>
     /// types among <paramref name="peers"/>.</summary>

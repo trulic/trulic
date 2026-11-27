@@ -2628,13 +2628,10 @@ from refused syntax: it lands at the other results' type only where they all
 agree on one, and reports nothing of its own there, read or unread, and has
 none where they do not, as in the control. So the merge
 reports the join refusal that it reports with the later sibling replaced by the
-earlier one, beside the TRULIC2093. One limit remains (#1473): where an `if`,
-`match` or `table` has an empty result beside results in lists or `Some`s that
-are all refused and disagree, it does not yet report its control's join
-refusal when those results are lists of lists, reports it at another result
-when the empty result of an `if` comes before the last refused one, and does
-not report the control's refusal of the empty result for a `match` over
-`Some`s or lists of lists, or over lists inside a list or `Some`. A read of the
+earlier one, beside the TRULIC2093. A list, `Some` or branch result whose own
+join is refused, such as a list of two refused constructions that disagree,
+gives the outer join no type, as in the control: the other results type it, at
+any depth, and the inner join keeps its own refusal. A read of the
 `let` gives the merge its type, so a read merge has no join, also where its
 results hold the refused construction in a list or `Some` and where the merge
 sits in a list or `Some` that is the `let`'s value: its results are judged as
@@ -2649,6 +2646,27 @@ refusal in this one. For example, with `shape Quad<K, V> { A: K, B: K, C: V, D: 
 `o: OrderId` and `f: FloorId`,
 `let q = [Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: o, C: "x", D: f }];`
 reports TRULIC2121 at the list and TRULIC2115 at `f`.
+
+**Known limits (#1473).** In these unread forms, with `R` for
+`Quad { A: o, B: u, C: r, D: r }` and `RF` for `Quad { A: o, B: u, C: f, D: f }`,
+the merge does not yet report what its control reports:
+
+- An `if`, `match` or `table` has an empty result (`[]`, `None`, `[[]]`) beside
+  results that are all refused, disagree, and are held in lists or `Some`s.
+  `UnreadMergeTests` pins each of these 34 cases.
+  - The results are lists of lists: the control's join refusal is not
+    reported.
+  - An `if` whose empty result comes before the last refused result: the join
+    refusal is reported at another result.
+  - A `match` over `Some`s or lists of lists, or a `match` over lists that is
+    itself in a list or `Some`: the control's refusal of the empty result is
+    not reported.
+- `Map { "a": if (b) { R } else { RF } }` reports only the sibling refusals, as
+  it did before #1473; its control also refuses the `if`.
+- `W { X: if (b) { R } else { RF } }` reports only the sibling refusals, as it
+  did before #1473; its control also refuses `W`.
+- `match n { 1 => [Some(if (b) { R } else { RF })], _ => [] }` refuses the
+  branches of the `match` at `RF`, where its control refuses the inner `if`.
 
 A construction is under a reader's pin when it is refused for a sibling pair
 where its unannotated `let` is typed with no slot, a later read types the

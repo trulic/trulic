@@ -3335,13 +3335,11 @@ internal sealed partial class Typer
                 PayloadHole(form, fields);
         }
 
-        /// <summary>Whether every branch of a <c>match</c> or an <c>if</c>
-        /// is a block that gives no value: the statement form.</summary>
         /// <summary>The merges a read of a <c>let</c> whose value is
         /// <paramref name="value"/> gives their type (§3.3.1): each list
         /// literal, <c>if</c>, <c>match</c> or <c>table</c> that the value is
-        /// or reaches through list elements, <c>Some</c> payloads and branch
-        /// results.</summary>
+        /// or reaches through list elements, <c>Some</c> payloads, branch
+        /// results and block trailing expressions.</summary>
         private static IEnumerable<AstNode> ReadMerges(AstNode value)
         {
             switch (value)
@@ -3374,6 +3372,8 @@ internal sealed partial class Typer
             }
         }
 
+        /// <summary>Whether every branch of a <c>match</c> or an <c>if</c>
+        /// is a block that gives no value: the statement form.</summary>
         private static bool Statements(AstNode node)
         {
             IEnumerable<AstNode> branches = node switch
