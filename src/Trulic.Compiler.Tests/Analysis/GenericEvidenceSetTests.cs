@@ -270,6 +270,26 @@ public class GenericEvidenceSetTests
         Assert.Equal(2, AssertTheUnreadProgram(Module, "H(q)").Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
     }
 
+    /// <summary>A merge whose every result is refused, and that only the reader types, has the
+    /// diagnostics of the program with <c>return 1;</c> less that program's join refusal: the read
+    /// gives the merge its type (§3.3.1).</summary>
+    [Theory]
+    [InlineData("Gl", "[{0}, {1}]")]
+    [InlineData("G", "if (b) {{ {0} }} else {{ {1} }}")]
+    [InlineData("G", "match n {{ 1 => {0}, _ => {1} }}")]
+    [InlineData("Gm", "Map {{ \"a\": {0}, \"b\": {1} }}")]
+    public void AMergeOfSiblingRefusalsAtAReadersPin_HasNoJoin(string reader, string value)
+    {
+        string Module(string read) => Aliases + Constructions
+            + "private pure G(q: Quad<OrderId, RoomId>): Integer { return 1; }\n"
+            + "private pure Gl(q: List<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
+            + "private pure Gm(q: Map<String, Quad<OrderId, RoomId>>): Integer { return 1; }\n"
+            + $"private pure F({Parameters}, n: Integer): Integer {{ let q = "
+            + $"{string.Format(value, "Quad { A: o, B: u, C: r, D: r }", "Quad { A: o, B: u, C: f, D: f }")}; return {read}; }}\n";
+        Assert.Equal(1, OrderedByPlace(Analyze(Module("1"))).Count(IsJoinRefusal));
+        Assert.Equal(2, AssertTheUnreadProgram(Module, $"{reader}(q)").Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
+    }
+
     /// <summary>A peer's own type is the type it has with no slot, in every binding round: a later
     /// round reads no slot type that an earlier pinned walk recorded on the peer. With the chain
     /// <c>let a = []; let c = a;</c> after it, the function binds its lets in three rounds, and the

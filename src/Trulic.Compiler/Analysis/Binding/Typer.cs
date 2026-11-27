@@ -2082,7 +2082,11 @@ internal sealed partial class Typer
                     try { value = Value(let.Value, env, annotation ?? pin); }
                     finally { if (pin is not null) _pinnedValues--; }
                     _typed.RecordType(let, annotation ?? value ?? pin);
-                    if (annotation is null && pin is null && (value is null || Unfinished(value))
+                    // A merge of refused constructions that the syntax alone
+                    // types (`List<Quad>`) is unfinished too: a read gives it
+                    // its type, so it has no join (§3.3.1).
+                    if (annotation is null && pin is null
+                        && (value is null || Unfinished(value) || UnfinishedWithin(value) && HoldsARefusedConstruction(let.Value))
                         && let.Value is not ConstructExpr { Bare: true })
                         _unfinishedLets.Add(let);
                     env = env.SetItem(let.Name, new Symbol.Let(let.Name, let));
@@ -2954,6 +2958,12 @@ internal sealed partial class Typer
             if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.ArmBinder { Binder: var armBinder }
                 && _typed.TypeOf(armBinder) is { } armType)
                 return armType;
+            // A branch whose results hold a construction refused for a sibling
+            // pair joins them as its control does; its syntax alone gives no
+            // type (`Quad`) to stand in for that join (§3.3.1, #1473).
+            if ((node is TableExpr || node is MatchExpr or IfExpr && !Statements(node)) && expected is null
+                && JoinTypeOf(ResultFlow.Leaves(node)) is not null)
+                return ResultJoin(node);
             if (_current is { } site
                 && ExpressionTypes.Synthesize(
                     node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders) is { } bound)

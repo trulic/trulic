@@ -44,6 +44,10 @@ public class UnreadMergeTests
     // 3: a join refusal between other results, and two refused results.
     [InlineData("let q = [" + Ok + ", " + Int + ", Quad {{ A: o, B: {0}, C: \"x\", D: f }}]; return 1;")]
     [InlineData("let q = [Quad {{ A: o, B: {0}, C: r, D: r }}, Quad {{ A: o, B: {0}, C: f, D: f }}]; return 1;")]
+    [InlineData("let q = if (b) {{ Quad {{ A: o, B: {0}, C: r, D: r }} }} else {{ Quad {{ A: o, B: {0}, C: f, D: f }} }}; return 1;")]
+    [InlineData("let q = match n {{ 1 => Quad {{ A: o, B: {0}, C: r, D: r }}, _ => Quad {{ A: o, B: {0}, C: f, D: f }} }}; return 1;")]
+    [InlineData("let q = table (n) {{ (1) => Quad {{ A: o, B: {0}, C: r, D: r }}, (_) => Quad {{ A: o, B: {0}, C: f, D: f }} }}; return 1;")]
+    [InlineData("let q = Map {{ \"a\": Quad {{ A: o, B: {0}, C: r, D: r }}, \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }}; return 1;")]
     // 8: with criterion 5's control.
     [InlineData("let q = if (b) {{ " + Int + " }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }}; return 1;")]
     [InlineData("let q = [" + Int + ", Quad {{ A: o, B: {0}, C: \"x\", D: f }}]; return 1;")]
