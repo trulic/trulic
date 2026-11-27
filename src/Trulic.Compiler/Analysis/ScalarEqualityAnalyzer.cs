@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
@@ -267,7 +268,8 @@ public static class ScalarEqualityAnalyzer
         if (left is not null && right is not null)
         {
             if (!ForeignBareVariant(node.Left, right, analysis) && !ForeignBareVariant(node.Right, left, analysis))
-                ReportIfDeclarationsDiffer(left, right, node.Operator, node.Location, analysis, diagnostics);
+                ReportIfDeclarationsDiffer(left, right, node.Operator, node.Location, analysis, diagnostics,
+                    built: Builds(node.Left) || Builds(node.Right));
             return;
         }
         if ((left ?? right) is not { } typed)
@@ -345,10 +347,21 @@ public static class ScalarEqualityAnalyzer
         && analysis.VariantDomainOf(other, analysis.VariantInjectionScope()) is { } domain
         && !domain.Declares(variant.Name);
 
+    /// <summary>Whether an operand is a builder the emitter builds at the
+    /// other operand's type (<c>Some(3)</c>, a list or map literal,
+    /// <c>None</c>), so it lands there as a value at a slot does.</summary>
+    private static bool Builds(AstNode operand) =>
+        operand is SomeExpr or NoneExpr || ListBuilders.Builds(operand)
+        || operand is ConstructExpr { Type.Name: "Map" or "Set" or "List" };
+
     private static void ReportIfDeclarationsDiffer(
         BoundType left, BoundType right, string op, SourceLocation location,
-        ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+        ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool built = false)
     {
+        // A builder lands at the other operand's type as at a slot; two
+        // stored values compare as they are (ConversionLattice.StoredCompares).
+        Func<BoundType, BoundType, ModuleAnalysis, bool> compares =
+            built ? ConversionLattice.StoredLands : ConversionLattice.StoredCompares;
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
         // A case written before its union fills it only at a slot; an
         // equality converts neither operand, so where the host cannot
@@ -369,7 +382,7 @@ public static class ScalarEqualityAnalyzer
         // (ConversionLattice.ElementCase). Outside a container a union
         // beside one of its cases is judged as written.
         if (ConversionLattice.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch
-            || BothStoredContainers(left, right, analysis) && ConversionLattice.StoredLands(right, left, analysis))
+            || BothStoredContainers(left, right, analysis) && compares(right, left, analysis))
         {
             // A declared value beside a built-in one (#1241): the host's
             // equality helper takes one type, and neither converts.
@@ -386,8 +399,8 @@ public static class ScalarEqualityAnalyzer
             // lands at the other (ConversionLattice.ElementClash).
             else if (ConversionLattice.ElementClash(left, right, analysis) is { } leftClash
                 && ConversionLattice.ElementClash(right, left, analysis) is { } rightClash
-                && !ConversionLattice.StoredLands(left, right, analysis)
-                && !ConversionLattice.StoredLands(right, left, analysis))
+                && !compares(left, right, analysis)
+                && !compares(right, left, analysis))
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DeclaredTypeMismatch,

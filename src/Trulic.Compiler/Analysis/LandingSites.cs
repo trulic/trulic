@@ -69,12 +69,30 @@ internal static class LandingSites
         if (!typed.HasConversionEntry(node)
             || typed.SlotAt(node) is not { } slot
             || typed.TypeOf(node) is not { } type
-            || ModuleAnalysis.SameType(type, slot)
-            || Binding.ConversionLattice.Spelling(typed.ConversionAt(node), type, slot, analysis)
+            || ModuleAnalysis.SameType(type, slot))
+            return [];
+        if (CaseLandings(type, slot, analysis) is { Count: > 0 } entered)
+            return Checked(entered, analysis);
+        if (Binding.ConversionLattice.Spelling(typed.ConversionAt(node), type, slot, analysis)
                 is not { TargetLandings.Count: > 0 } conversion)
             return [];
         return Checked(conversion.TargetLandings, analysis);
     }
+
+    /// <summary>
+    /// The aliases a value enters on its way into the case of a union it
+    /// fills as a whole value (<see cref="Binding.ConversionLattice.PayloadCase"/>):
+    /// an <c>Integer</c> at <c>union Pick(Qty, String)</c> lands at <c>Qty</c>,
+    /// whose checks run inside the union's constructor, as the emitter
+    /// writes it. Empty where the value is the case's own type or reaches
+    /// it by reading down its alias chain.
+    /// </summary>
+    private static IReadOnlyList<BoundType> CaseLandings(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
+        Binding.ConversionLattice.PayloadCase(value, slot, analysis) is { } caseType
+        && !ModuleAnalysis.SameType(caseType, value)
+        && Binding.ConversionLattice.Spelled(value, caseType, analysis) is { } spelled
+            ? spelled.TargetLandings
+            : [];
 
     /// <summary>
     /// A literal the slot types as an alias itself (#751): <c>[]</c>,
@@ -128,8 +146,10 @@ internal static class LandingSites
                 return;
             if (element)
                 found.AddRange(Checked(
-                    Binding.ConversionLattice.Spelled(value, target, analysis)?.TargetLandings
-                        ?? ContainerAliasLandings(value, target, analysis),
+                    CaseLandings(value, target, analysis) is { Count: > 0 } entered
+                        ? entered
+                        : Binding.ConversionLattice.Spelled(value, target, analysis)?.TargetLandings
+                            ?? ContainerAliasLandings(value, target, analysis),
                     analysis));
             if (analysis.ResolveBaseType(value)?.Base is not { } from
                 || analysis.ResolveBaseType(target)?.Base is not { } to

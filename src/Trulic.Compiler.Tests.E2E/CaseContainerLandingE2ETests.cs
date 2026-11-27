@@ -337,9 +337,8 @@ public sealed class CaseContainerLandingE2ETests
         // (§3.15.1): an `Option<Integer>` widens into the `Decimal` case of
         // `Amount`, at a return, a row, an argument and a field, and so does
         // an `Option<Count>` through its base; the `match` takes the
-        // `Decimal` arm; a body equality compares the two options at
-        // `Option<Amount>`. An `Option<Integer>` enters the `Qty` case of
-        // `Pick` by its one step into the alias.
+        // `Decimal` arm. An `Option<Integer>` enters the `Qty` case of
+        // `Pick` by its one step into the alias, which has no check.
         ["option-payload"] = ("""
             module Case.Payload
             type Count: Integer
@@ -374,12 +373,6 @@ public sealed class CaseContainerLandingE2ETests
             }
             pure Arg(o: Option<Count>): Integer verify "argument" { (Some(3)) == 1 } { return Take(o); }
             pure Field(o: Option<Integer>): Box verify "field" { (Some(3)) == Box { V: Some(3) } } { return Box { V: o }; }
-            pure Same(a: Option<Integer>, b: Option<Amount>): Boolean
-              verify "equal" { (Some(1), Some(1)) == true }
-              verify "unequal" { (Some(1), Some("1")) == false }
-            {
-              return a == b;
-            }
             pure ToAlias(o: Option<Integer>): Integer verify "toalias" { (Some(3)) == 1 }
             {
               let x: Option<Pick> = o;
@@ -389,7 +382,46 @@ public sealed class CaseContainerLandingE2ETests
                 None => 0
               };
             }
-            """, ["Case1", "Case2", "arm", "argument", "field", "equal", "unequal", "toalias"]),
+            """, ["Case1", "Case2", "arm", "argument", "field", "toalias"]),
+        // A whole value that enters a case through an alias with a check is
+        // a landing of that alias (#751): under a clause that carries the
+        // check's rejection it rejects, and under a guard that restates the
+        // check it runs.
+        ["checked-case"] = ("""
+            module Case.Checked
+            error E { Bad }
+            type Qty: Integer
+              check value > 0 rejects E.Bad
+              verify "boundary" {
+                (0) rejects E.Bad
+                (1) == 1
+              }
+            union Pick(Qty, String)
+            private pure Kind(p: Pick): Integer {
+              return match p {
+                Qty q => q.Value
+                String s => 0
+              };
+            }
+            pure Carried(n: Integer): Integer
+              rejects E
+              verify "kept" { (3) == 3 }
+              verify "rejected" { (0) rejects E.Bad }
+            {
+              let x: Pick = n;
+              return Kind(x);
+            }
+            pure Guarded(n: Integer): Integer
+              verify "guarded" { (3) == 3 }
+              verify "skipped" { (0) == 0 }
+            {
+              if (n > 0) {
+                let x: Pick = n;
+                return Kind(x);
+              }
+              return 0;
+            }
+            """, ["kept", "rejected", "guarded", "skipped", "Case1", "Case2"]),
         // Two maps whose keys and values widen in opposite directions join
         // at the wider number at each layer (criterion 6), and a branch of
         // `[Some(1.5)]` beside a stored `List<Option<Integer>>` joins at
@@ -573,6 +605,55 @@ public sealed class CaseContainerLandingE2ETests
         Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, refusal.Code);
         Assert.Equal(at, (refusal.Location.Line, refusal.Location.Column));
         Assert.Equal(message + " Compare two values of one type.", refusal.Message);
+    }
+
+    /// <summary>
+    /// Two options whose payloads compare as no scalar pair does are no
+    /// equality either: an equality converts neither operand, so an
+    /// <c>Option&lt;Integer&gt;</c> beside an option of a union whose case
+    /// it reaches by a widening or a step into an alias, checked or not, is
+    /// refused as <c>Integer == Pick</c> is.
+    /// </summary>
+    [Theory]
+    [InlineData("Option<Integer>", "Option<Pick>", "Integer", "Pick",
+        "`Integer` reaches the `Qty` case of `Pick` only by a step into an alias, and an element enters a case only as its own type or down its alias chain")]
+    [InlineData("Option<Integer>", "Option<Amount>", "Integer", "Amount",
+        "`Integer` reaches the `Decimal` case of `Amount` only by a widening, and an element enters a case only as its own type or down its alias chain")]
+    public void AnOptionPayloadEqualityTheScalarRuleRefuses_IsRefused(
+        string left, string right, string leftElement, string rightElement, string reason)
+    {
+        var (at, _, module) = StoredContainerScalarGridTests.Unmark($$"""
+            module Case.PayloadEq
+            error E { Bad }
+            type Qty: Integer
+              check value > 0 rejects E.Bad
+            union Pick(Qty, String)
+            union Amount(Decimal, String)
+            private pure F(a: {{left}}, b: {{right}}): Boolean { return @a == b; }
+            private pure G(a: Integer, b: Pick): Boolean { return a == b; }
+            """);
+        var refusals = SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.Equal(2, refusals.Count);
+        Assert.All(refusals, refusal => Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, refusal.Code));
+        var refusal = refusals.Single(r => (r.Location.Line, r.Location.Column) == at);
+        Assert.Equal(
+            $"`{left} == {right}` is not an equality this language defines: one holds `{leftElement}` where the other "
+            + $"holds `{rightElement}`, and {reason}. Compare two values of one type.",
+            refusal.Message);
+    }
+
+    /// <summary>A whole value that enters a case through an alias with a
+    /// check raises the check's rejection on the function's clause, so the
+    /// clause's member is used, not dead (<c>TRULIC3003</c>), as for a
+    /// landing at the alias itself.</summary>
+    [Fact]
+    public void ACaseLandingThroughACheckedAlias_UsesTheClause()
+    {
+        var (module, _) = Modules["checked-case"];
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics;
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.DeadContractMember);
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
     /// <summary>A row of a union function whose expected value is one of its

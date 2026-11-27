@@ -256,6 +256,10 @@ public class StoredContainerAliasLandingGridTests
 
             union Pick(Pos, String)
 
+            type Free: Integer
+
+            union Open(Free, String)
+
             type Rows: List<Gate>
 
             type Loose: List<B>
@@ -318,6 +322,14 @@ public class StoredContainerAliasLandingGridTests
         Add("WidenedElement", "(m: List<Integer>): List<Price>", "    ([1]) == [1]", "return m;", "return m;");
         Add("WidenedElementOpen", "(m: List<Integer>): List<Decimal>", "    ([1]) == [1]", "return m;", "return m;");
         Add("CaseElement", "(m: List<Pos>): List<Pick>", "    ([1]) == [Pos(1)]", "return m;", "return m;");
+        // An option's scalar payload enters a case as a whole value does: a
+        // step into an alias with a check owes the proof, as an element
+        // that enters the alias does, and one into an alias with none owes
+        // nothing. So does a whole value that enters the case.
+        Add("PayloadCase", "(m: Option<Integer>): Option<Pick>", "    (None) == None", "return m;", "return m;");
+        Add("PayloadCaseOpen", "(m: Option<Integer>): Option<Open>", "    (None) == None", "return m;", "return m;");
+        Add("WholeCase", "(m: Integer): Pick", "    (1) == Pick.Pos(Pos(1))", "return m;", "return m;");
+        Add("WholeCaseOpen", "(m: Integer): Open", "    (1) == Open.Free(Free(1))", "return m;", "return m;");
         // A seed the slot builds takes the slot at the alias's base, so it is
         // no landing either; only the fold's result lands.
         Add("FoldSlotSeed", "(ms: List<B>): Gate\n  rejects E.Bad",
@@ -1167,6 +1179,16 @@ public class StoredContainerAliasLandingGridTests
         { "WidenedElement", ["implicit stored-container landing into `Price` requires an element proof the encoder cannot express"] },
         { "WidenedElementOpen", [] },
         { "CaseElement", [] },
+        { "PayloadCase", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
+        { "PayloadCaseOpen", [] },
+        // Z3 reads the value at the union's slot, so it cannot read the
+        // case's checks: the landing is refused, never left unproved.
+        {
+            "WholeCase",
+            ["cannot prove that `m` is a valid Pos: Z3 does not read the checks of Pos (`>` compares `__trulic_sort_Pick` "
+                + "on one side and `Integer` on the other, and this tier encodes no common sort for the two)."]
+        },
+        { "WholeCaseOpen", [] },
         { "FoldSlotSeed", [] },
         { "ZeroSeed", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
         { "RecursiveChecked", ["implicit stored-container landing into `RB` requires an element proof the encoder cannot express"] },

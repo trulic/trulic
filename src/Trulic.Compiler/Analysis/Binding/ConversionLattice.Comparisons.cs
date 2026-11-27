@@ -29,25 +29,14 @@ internal static partial class ConversionLattice
         : ElementCase(right, left, analysis) is not null ? left
         : null;
 
-    /// <summary>The scalar payloads of two stored options compare at the
-    /// union whose case one enters as a whole value does
-    /// (<see cref="PayloadCase"/>): an <c>Option&lt;Integer&gt;</c> beside an
-    /// <c>Option&lt;Amount&gt;</c> over <c>union Amount(Decimal, String)</c>
-    /// compares at <c>Option&lt;Amount&gt;</c>.</summary>
-    private static BoundType? PayloadJoin(BoundType left, BoundType right, ModuleAnalysis analysis) =>
-        !PayloadConvertsWhole(left, analysis) || !PayloadConvertsWhole(right, analysis) ? null
-        : PayloadCase(left, right, analysis) is not null ? right
-        : PayloadCase(right, left, analysis) is not null ? left
-        : null;
-
     public static BoundType? ComparisonJoin(
         BoundType left,
         BoundType right,
         ModuleAnalysis analysis) =>
-        ComparisonJoin(left, right, analysis, new HashSet<string>(System.StringComparer.Ordinal), outermost: true);
+        ComparisonJoin(left, right, analysis, new HashSet<string>(System.StringComparer.Ordinal));
 
     private static BoundType? ComparisonJoin(
-        BoundType left, BoundType right, ModuleAnalysis analysis, HashSet<string> path, bool outermost = false)
+        BoundType left, BoundType right, ModuleAnalysis analysis, HashSet<string> path)
     {
         if (ModuleAnalysis.SameType(left, right))
             return left;
@@ -76,7 +65,6 @@ internal static partial class ConversionLattice
                 for (var i = 0; i < l.TypeArguments.Count; i++)
                 {
                     if ((ComparisonJoin(l.TypeArguments[i], r.TypeArguments[i], analysis, path)
-                         ?? (outermost && leftName == "Option" ? PayloadJoin(l.TypeArguments[i], r.TypeArguments[i], analysis) : null)
                          ?? CaseJoin(l.TypeArguments[i], r.TypeArguments[i], analysis)) is not { } joined)
                         return null;
                     arguments.Add(joined);

@@ -24,6 +24,16 @@ internal static partial class ConversionLattice
     internal static bool StoredLands(BoundType type, BoundType join, ModuleAnalysis analysis) =>
         StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false, converts: true);
 
+    /// <summary>Whether two stored containers compare element by element
+    /// (<see cref="StoredLands"/>), the payload of an <c>Option</c> of a
+    /// scalar included: an equality converts neither operand, so a payload
+    /// enters a case only as an element does, and an
+    /// <c>Option&lt;Integer&gt;</c> compares with no option of a union it
+    /// reaches only by a widening or a step into an alias, as an
+    /// <c>Integer</c> compares with no such union.</summary>
+    internal static bool StoredCompares(BoundType type, BoundType join, ModuleAnalysis analysis) =>
+        StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false, converts: true, wholePayload: false);
+
     /// <summary>Whether a stored container lands at <paramref name="join"/>
     /// with no element that widens or enters a case (<see cref="StoredLands"/>):
     /// through aliases and traits alone, which only a conversion of the whole
@@ -32,7 +42,8 @@ internal static partial class ConversionLattice
         StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false, converts: false);
 
     private static bool StoredLands(
-        BoundType type, BoundType join, ModuleAnalysis analysis, int depth, HashSet<string> visiting, bool element, bool converts)
+        BoundType type, BoundType join, ModuleAnalysis analysis, int depth, HashSet<string> visiting, bool element, bool converts,
+        bool wholePayload = true)
     {
         if (Siblings(type, join, analysis) is not null)
             return false;
@@ -66,12 +77,12 @@ internal static partial class ConversionLattice
         {
             // A stored option of a scalar converts its payload as a whole
             // value, by `Map`; anything deeper converts element by element.
-            var payloadAsWhole = depth == 0 && ContainerName(typeBase) == "Option"
+            var payloadAsWhole = wholePayload && depth == 0 && ContainerName(typeBase) == "Option"
                 && PayloadConvertsWhole(typeBase.TypeArguments[0], analysis);
             return IsStoredContainer(typeBase) && IsStoredContainer(joinBase)
                 && string.Equals(ContainerName(typeBase), ContainerName(joinBase), StringComparison.Ordinal)
                 && typeBase.TypeArguments.Zip(joinBase.TypeArguments, (argument, joined) =>
-                        StoredLands(argument, joined, analysis, payloadAsWhole ? 0 : depth + 1, visiting, element: true, converts))
+                        StoredLands(argument, joined, analysis, payloadAsWhole ? 0 : depth + 1, visiting, element: true, converts, wholePayload))
                     .All(lands => lands);
         }
         if (type.Identity is BoundTypeIdentity.TypeParameter || join.Identity is BoundTypeIdentity.TypeParameter)

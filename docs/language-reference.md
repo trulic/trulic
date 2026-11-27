@@ -2975,10 +2975,15 @@ element that enters no case, such as a `String` at a `Tally`, is
 two cases, reaches its case by another step, or meets an alias over the union.
 The scalar payload of a stored `Option` converts as a whole value does
 (§3.15.1), so with `union Amount(Decimal, String)` an `Option<Integer>` fills an
-`Option<Amount>` as the `Decimal` case. Two such containers compare the same
-way, in either order: `cards == payments` compares each `Card` as the `Card`
-case. Outside a container an equality converts neither operand, so a union
-written before a value of one of its cases (`payment == card`) is
+`Option<Amount>` as the `Decimal` case. A value that enters a case through an
+alias with a check, as an `Integer` enters `Qty` in `union Pick(Qty, String)`,
+is a landing of that alias (§3.3): it rejects on a clause that carries the
+check's rejection, and otherwise owes the proof (**`TRULIC3020`**), as a whole
+value and as an option's payload. A stored container of a case and one of its
+union compare the same way, in either order: `cards == payments` compares each `Card` as the `Card` case.
+An equality converts neither operand, so an option's payload compares only
+as an element does: `Option<Integer> == Option<Amount>` is **`TRULIC2147`**,
+as `Integer == Amount` is. Outside a container a union written before a value of one of its cases (`payment == card`) is
 **`TRULIC2147`**, as two declarations are, and so is a value written before a
 union it fills only through a trait case, or that converts to two of its
 cases. A slot whose type is an alias
