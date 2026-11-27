@@ -268,7 +268,9 @@ public static class NumericNarrowingAnalyzer
     /// returned one does (#1465): each result is judged by the stored-container
     /// rule, routed as <see cref="CheckValue"/> routes a returned value. A value
     /// that types as a whole other than the slot, and a value held by no
-    /// branch or builder, are the row operator's (TRULIC2116).
+    /// branch or builder, are the row operator's (TRULIC2116), except a stored
+    /// container the row lands at an alias over the result
+    /// (<see cref="LandsAtTheAlias"/>), which is judged as a returned one.
     /// </summary>
     private static void CheckExpectedResults(AstNode value, TypeRef slot, bool held, Context ctx)
     {
@@ -281,6 +283,13 @@ public static class NumericNarrowingAnalyzer
                     Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, analysis, scopes.Binders) is { } whole
                 && !(analysis.BindType(slot) is { } bound && ModuleAnalysis.SameType(whole, bound)))
             {
+                if (LandsAtTheAlias(whole, slot, analysis))
+                {
+                    if (ListSlotOf(slot, ctx) is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments.Count: 1 })
+                        ReportIfOptionPayloadMismatch(value, slot, ctx, null);
+                    else
+                        ReportIfStoredElementMismatch(value, slot, ctx, null);
+                }
                 return;
             }
         }
@@ -328,6 +337,27 @@ public static class NumericNarrowingAnalyzer
                 return;
         }
     }
+
+    /// <summary>
+    /// Whether a row lands its expected stored container <paramref name="value"/>
+    /// at the alias <paramref name="slot"/> over the result, as the manifest
+    /// writes it (<c>ExpressionEmitter.EmitAliasExpectation</c>): the two
+    /// sides join at a container the alias's base holds, so the value is
+    /// built at that base, and the slot rules judge it there. A <c>List&lt;Count&gt;</c> beside an alias
+    /// over a <c>List&lt;Money&gt;</c> joins at <c>List&lt;Decimal&gt;</c>,
+    /// which lands at <c>List&lt;Money&gt;</c>, so the row builds the
+    /// expectation there, and a <c>Count</c> element converts to no
+    /// <c>Money</c> one. Where the join does not land at the base, the row
+    /// compares at the join (<c>List&lt;Decimal&gt;</c> beside an alias over a
+    /// <c>List&lt;Integer&gt;</c>), and the row operator judges it.
+    /// </summary>
+    private static bool LandsAtTheAlias(BoundType value, TypeRef slot, ModuleAnalysis analysis) =>
+        analysis.BindType(slot) is { } bound
+        && analysis.ResolveBaseType(bound) is { AliasHops: > 0, Base: var target }
+        && Binding.ExpressionTypes.IsStoredContainer(value, analysis)
+        && ConversionLattice.HasNumericComparisonValue(value, analysis)
+        && ConversionLattice.ComparisonJoin(value, target, analysis) is { } common
+        && ConversionLattice.StoredLands(common, target, analysis);
 
     /// <summary>
     /// A <c>rejects</c> expectation's payload values fill the member's fields

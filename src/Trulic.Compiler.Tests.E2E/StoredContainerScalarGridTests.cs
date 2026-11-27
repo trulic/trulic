@@ -276,21 +276,17 @@ public sealed class StoredContainerScalarGridTests
 
     /// <summary>The cells the grid leaves out, with the reason: a list
     /// literal of two option spellings is <c>TRULIC2121</c> before any slot
-    /// judges it, and lifting that is a typing change, not a landing. A row
-    /// that expects a container of <c>Count</c> where the result is an alias
-    /// over a container of <c>Money</c> fails in the host (CS0029) on the
-    /// base too: that is the row equality's gap, not a landing.</summary>
-    private static bool IsOmitted(string container, string value, string slot, string position, string alias) =>
-        position == "pinned-let" && container is "option" or "option-of-map"
-        || (value, slot, position, alias) is ("Count", "Money", "row-expectation", "slot");
+    /// judges it, and lifting that is a typing change, not a landing.</summary>
+    private static bool IsOmitted(string container, string position) =>
+        position == "pinned-let" && container is "option" or "option-of-map";
 
     public static TheoryData<string, string, string, string, string> Cells()
     {
         var data = new TheoryData<string, string, string, string, string>();
         foreach (var container in Containers.Keys)
             foreach (var (value, slot) in Pairs)
-                foreach (var position in Positions.Keys)
-                    foreach (var alias in Aliases.Where(alias => !IsOmitted(container, value, slot, position, alias)))
+                foreach (var position in Positions.Keys.Where(position => !IsOmitted(container, position)))
+                    foreach (var alias in Aliases)
                         data.Add(container, value, slot, position, alias);
         return data;
     }
@@ -312,17 +308,28 @@ public sealed class StoredContainerScalarGridTests
         Assert.Equal(3, Aliases.Length);
         // The two option containers at `pinned-let`, for every pair and
         // alias, are omitted (IsOmitted).
-        // So is a row that expects `Count` elements at an alias over a
-        // container of `Money`, in every container.
-        Assert.Equal((8 * 12 * 20 - 2 * 12) * 3 - 8, Cells().Count);
+        Assert.Equal((8 * 12 * 20 - 2 * 12) * 3, Cells().Count);
         // One base (3 pairs), a widening (3) and a case of the union (2), in
         // every container and position but the slot's own builder, less the
         // 2 omitted cells. A row expectation of two numbers: 2 more pairs, the
         // narrowing and `Count` beside `Money`, in every container. The slot's
-        // own builder: every pair in every container. Each under every alias.
+        // own builder: every pair in every container. Each under every alias,
+        // but for `Count` beside an alias over the slot, whose expected side
+        // lands at the alias as a returned value does (RowLandsAtTheAlias).
         Assert.Equal((8 * (8 * 19 - 2) + 8 * 2 + 8 * 12) * 3 - 8,
-            Cells().Count(cell => IsLegal((string)cell[0], (string)cell[1], (string)cell[2], (string)cell[3])));
+            Cells().Count(cell => IsLegal((string)cell[0], (string)cell[1], (string)cell[2], (string)cell[3], (string)cell[4])));
     }
+
+    /// <summary>A row whose result is an alias over the slot lands its
+    /// expected side at the alias, as a returned value lands, where the two
+    /// sides' join is the alias's base: a container of <c>Count</c> there is
+    /// refused as <c>return</c> refuses it, though with no alias the row
+    /// compares the two at <c>Decimal</c>.</summary>
+    private static bool RowLandsAtTheAlias(string value, string slot, string position, string alias) =>
+        (value, slot, position, alias) is ("Count", "Money", "row-expectation", "slot");
+
+    private static bool IsLegal(string container, string value, string slot, string position, string alias) =>
+        !RowLandsAtTheAlias(value, slot, position, alias) && IsLegal(container, value, slot, position);
 
     private static bool IsLegal(string container, string value, string slot, string position) =>
         position == "alias-expectation"
@@ -394,7 +401,7 @@ public sealed class StoredContainerScalarGridTests
     internal static void ACell_IsRefusedAtTheValueOrRuns(string container, string value, string slot, string position, string alias)
     {
         var (containerType, containerValue, part, rowPart) = Containers[container];
-        var legal = IsLegal(container, value, slot, position);
+        var legal = IsLegal(container, value, slot, position, alias);
         // A legal cell writes `1` on both sides, so its rows pass, and a
         // `Count` at the union writes `Count(1)` on the slot's side, so the
         // row expects the `Count` case the value enters (a map literal whose
@@ -443,6 +450,15 @@ public sealed class StoredContainerScalarGridTests
                 Message(kind, outerPart, $"{outer}<{valueSpelled}>", $"{outer}<{slotSpelled}>", $"{outer}<{slotSpelled}>",
                     value, slot, ""),
                 refusal.Message);
+            return;
+        }
+        if (RowLandsAtTheAlias(value, slot, position, alias))
+        {
+            // At the expected value `Src()`, past `() == `, with the
+            // refusal a returned `Src()` gets.
+            Assert.Equal(code, refusal.Code);
+            Assert.Equal((at.Line, at.Column + "() == ".Length), (refusal.Location.Line, refusal.Location.Column));
+            Assert.Equal(Message(container, part, valueSpelled, slotSpelled, slotType, value, slot, ""), refusal.Message);
             return;
         }
         Assert.Equal(at, (refusal.Location.Line, refusal.Location.Column));
