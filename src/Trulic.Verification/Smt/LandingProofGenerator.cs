@@ -921,7 +921,9 @@ internal static partial class LandingProofGenerator
                     }
                     reading.GuardDefinitions.Add((mark, _encoder.OverflowObligations.Count, earlier));
                 }
-                if (TryEncode(value, reading.Env, null, out var valueTerm, out var valueFailure))
+                // The landed value is read before a conversion into a union
+                // case wraps it, at the case's type, whose checks it owes.
+                if (TryEncode(value, reading.Env, null, out var valueTerm, out var valueFailure, beforeCase: true))
                     reading.Term = valueTerm;
                 else
                     reading.Failure = valueFailure;
@@ -1105,12 +1107,13 @@ internal static partial class LandingProofGenerator
         }
 
         private bool TryEncode(
-            AstNode node, Dictionary<string, Expr> env, string? expected, out Expr? term, out string? failure)
+            AstNode node, Dictionary<string, Expr> env, string? expected, out Expr? term, out string? failure,
+            bool beforeCase = false)
         {
             var depth = _encoder.PathDepth;
             try
             {
-                term = _encoder.Encode(node, env, expected);
+                term = _encoder.Encode(node, env, expected, beforeCase);
                 failure = null;
                 return true;
             }

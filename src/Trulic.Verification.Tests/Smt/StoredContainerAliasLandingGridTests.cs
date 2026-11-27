@@ -330,6 +330,19 @@ public class StoredContainerAliasLandingGridTests
         Add("PayloadCaseOpen", "(m: Option<Integer>): Option<Open>", "    (None) == None", "return m;", "return m;");
         Add("WholeCase", "(m: Integer): Pick", "    (1) == Pick.Pos(Pos(1))", "return m;", "return m;");
         Add("WholeCaseOpen", "(m: Integer): Open", "    (1) == Open.Free(Free(1))", "return m;", "return m;");
+        // A case entry owes the proof at the case's type, as a landing at
+        // `Pos` itself does: a value the facts prove passes, wherever it
+        // lands at the union.
+        Add("WholeCaseLet", "(n: Integer): Pick", "    (1) == Pick.Pos(Pos(5))",
+            "let m = 5;\n  let x: Pick = m;\n  return x;", "Pick = m");
+        Add("WholeCaseBranch", "(m: Integer): Pick", "    (1) == Pick.Pos(Pos(1))\n    (0) == Pick.Pos(Pos(1))",
+            "return if (m > 0) { m } else { 1 };", "{ m } else");
+        Add("WholeCaseGuardClause", "(m: Integer): Pick", "    (1) == Pick.Pos(Pos(1))\n    (0) == Pick.Pos(Pos(1))",
+            "if (m <= 0) {\n    return 1;\n  }\n  return m;", "return m;");
+        Add("WholeCaseListLiteral", "(n: Integer): List<Pick>", "    (1) == [Pick.Pos(Pos(5))]",
+            "let m = 5;\n  return [m];", "[m]");
+        Add("WholeCaseSome", "(n: Integer): Option<Pick>", "    (1) == Some(Pick.Pos(Pos(5)))",
+            "let m = 5;\n  return Some(m);", "Some(m)");
         // A seed the slot builds takes the slot at the alias's base, so it is
         // no landing either; only the fold's result lands.
         Add("FoldSlotSeed", "(ms: List<B>): Gate\n  rejects E.Bad",
@@ -1181,14 +1194,14 @@ public class StoredContainerAliasLandingGridTests
         { "CaseElement", [] },
         { "PayloadCase", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
         { "PayloadCaseOpen", [] },
-        // Z3 reads the value at the union's slot, so it cannot read the
-        // case's checks: the landing is refused, never left unproved.
-        {
-            "WholeCase",
-            ["cannot prove that `m` is a valid Pos: Z3 does not read the checks of Pos (`>` compares `__trulic_sort_Pick` "
-                + "on one side and `Integer` on the other, and this tier encodes no common sort for the two)."]
-        },
+        // Z3 reads the value before it enters the case, at the case's type.
+        { "WholeCase", ["`m` may not be a valid Pos: Z3 found it can be 0, which fails `value > 0` (E.Bad)."] },
         { "WholeCaseOpen", [] },
+        { "WholeCaseLet", [] },
+        { "WholeCaseBranch", [] },
+        { "WholeCaseGuardClause", [] },
+        { "WholeCaseListLiteral", [] },
+        { "WholeCaseSome", [] },
         { "FoldSlotSeed", [] },
         { "ZeroSeed", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
         { "RecursiveChecked", ["implicit stored-container landing into `RB` requires an element proof the encoder cannot express"] },
