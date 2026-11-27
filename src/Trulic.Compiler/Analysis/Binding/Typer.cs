@@ -1175,7 +1175,7 @@ internal sealed partial class Typer
             : CausesOf(node, root.Node, parents);
         foreach (var (node, message, code) in walker.Causes())
             _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, node.Location), root.Node,
-                Causes(node));
+                Causes(node), walker.IsSlotRefusal(node));
         foreach (var (node, cascade) in walker.Holes())
             _typed.RecordHole(node, new TypedModule.Hole(cascade, Causes(node)));
         if (!_bindingsPinned && _forallRoots.TryGetValue(root.Node, out var forall))
@@ -1776,6 +1776,25 @@ internal sealed partial class Typer
             if (_holeNodes.Add(node)) _holes.Add((node, message, code));
         }
 
+        /// <summary>A refusal of a value whose type and slot are both known:
+        /// a TRULIC2115 or TRULIC2147 there is no join refusal's cascade, nor
+        /// the cause of one (§3.3.1, #1473).</summary>
+        private void SlotHole(AstNode node, (string Code, string Message) refusal)
+        {
+            Hole(node, refusal.Message, refusal.Code);
+            if (refusal.Code is DiagnosticCodes.ScalarSlotTypeMismatch or DiagnosticCodes.DeclaredTypeMismatch) _slotRefusals.Add(node);
+        }
+
+        private readonly HashSet<AstNode> _slotRefusals = new(ByReference.Instance);
+
+        /// <summary>Whether the hole at <paramref name="node"/> refuses a value
+        /// whose type and slot are both known (<see cref="SlotHole"/>).</summary>
+        public bool IsSlotRefusal(AstNode node) => _slotRefusals.Contains(node);
+
+        /// <summary>The maps whose keys or values have no common type: a slot
+        /// refusal or a sibling refusal inside one does not cause it.</summary>
+        private readonly HashSet<AstNode> _mapJoins = new(ByReference.Instance);
+
         /// <summary>The sibling refusals at a node after its hole's own: one
         /// argument can hold a pair for each type parameter, and a map or a
         /// result a pair for each type argument (#1473).</summary>
@@ -1930,7 +1949,7 @@ internal sealed partial class Typer
         /// cascade: one that reports nothing of its own, or one with a hole
         /// beneath it that is the cause.</summary>
         public IEnumerable<(AstNode Node, bool Cascade)> Holes() =>
-            _holes.Select(hole => (hole.Node, hole.Message is null || AstWalk.Children(hole.Node).Any(HoleBeneath)));
+            _holes.Select(hole => (hole.Node, hole.Message is null || CausedBeneath(hole.Node)));
 
         /// <summary>One diagnostic for each cause: a hole with another hole
         /// inside it follows from that one.</summary>
@@ -1938,7 +1957,7 @@ internal sealed partial class Typer
         {
             foreach (var (node, message, code) in _holes)
             {
-                if (message is null || AstWalk.Children(node).Any(HoleBeneath)) continue;
+                if (message is null || CausedBeneath(node)) continue;
                 yield return (node, message, code);
                 if (code == DiagnosticCodes.DistinctAliasMixing && _moreSiblingRefusals.TryGetValue(node, out var more))
                     foreach (var other in more)
@@ -1985,6 +2004,26 @@ internal sealed partial class Typer
 
         private bool HoleBeneath(AstNode node) =>
             _holeNodes.Contains(node) || AstWalk.Children(node).Any(HoleBeneath);
+
+        /// <summary>Whether a hole beneath <paramref name="node"/> causes its
+        /// own: for a map whose parts have no common type, only a refusal that
+        /// is neither a slot refusal nor a sibling refusal does.</summary>
+        private bool CausedBeneath(AstNode node) =>
+            AstWalk.Children(node).Any(_mapJoins.Contains(node) ? JoinCauseBeneath : HoleBeneath);
+
+        /// <summary>Whether a merge at or below <paramref name="node"/> has
+        /// results that each type and no common type.</summary>
+        private bool JoinFailsBelow(AstNode node) =>
+            node is ListExpr { Elements.Count: > 1 } list && _typed.TypeOf(list) is null
+                && list.Elements.All(element => _typed.TypeOf(element) is not null)
+            || node is IfExpr or MatchExpr or TableExpr && _typed.JoinAt(node) is { Agrees: false, Unknown: false }
+            || _mapJoins.Contains(node)
+            || AstWalk.Children(node).Any(JoinFailsBelow);
+
+        private bool JoinCauseBeneath(AstNode node) =>
+            _holes.Exists(hole => ReferenceEquals(hole.Node, node) && hole.Message is not null
+                && !_slotRefusals.Contains(node) && hole.Code != DiagnosticCodes.DistinctAliasMixing)
+            || AstWalk.Children(node).Any(JoinCauseBeneath);
 
         public void Root(AstNode node, ImmutableDictionary<string, Symbol> env)
         {
@@ -2282,15 +2321,18 @@ internal sealed partial class Typer
                 else if (type is not null && (constructedAlias ?? expected) is { } landing
                     && SiblingSlotMisfit(type, landing, node, constructedAlias is not null) is { } sibling)
                 {
-                    Hole(node, sibling.Message, sibling.Code);
+                    SlotHole(node, sibling);
                     if (constructedAlias is not null) _typed.RecordMisfit(node, constructedAlias);
                 }
                 else if (type is not null && expected is not null && ScalarSlotMisfit(type, expected, node) is { } misfit)
-                    Hole(node, misfit.Message, misfit.Code);
+                    SlotHole(node, misfit);
                 else if (type is not null && expected is not null && DeclaredSlotMisfit(type, expected, node) is { } declared)
+                {
                     DeclarationHole(node, declared);
+                    if (declared.Code is DiagnosticCodes.ScalarSlotTypeMismatch or DiagnosticCodes.DeclaredTypeMismatch) _slotRefusals.Add(node);
+                }
                 else if (type is not null && expected is not null && PayloadSlotMisfit(type, expected, node) is { } payloadMisfit)
-                    Hole(node, payloadMisfit.Message, payloadMisfit.Code);
+                    SlotHole(node, payloadMisfit);
                 else if (type is null)
                     Hole(node, foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
                         || typer._undefinedSlots.Contains(node) || ReadsAnUnimportedField(node)
@@ -2507,6 +2549,8 @@ internal sealed partial class Typer
             {
                 typer._contextFreeMerges.Add(construct);
                 var partial = AgreeingInstance(generic.Owner, generic.Module, generic.Name, generic.Parameters, bindings);
+                _typed.RecordRefusedInstance(construct, partial,
+                    _analysis.Relocate(FirstEvidenceInstance(partial, generic.Parameters, bindings), construct.Location));
                 bool Agrees(FieldAssignment assignment) => assignment.Path.Count == 1
                     && fields?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
                     && _analysis.BindType(field.Type) is { } declared && MentionsTypeParameter(declared)
@@ -2527,9 +2571,17 @@ internal sealed partial class Typer
                 UnpinnedNotesFollow(start);
                 return null;
             }
-            for (var i = start; i < _holes.Count; i++)
+            // A slot refusal beside a merge whose results have no common type
+            // is no follower of the parameter that merge leaves unpinned: the
+            // join refusal does not cause it (§3.3.1, #1473).
+            var besideJoins = !generic.Parameters.All(bindings.ContainsKey)
+                && construct.Assignments.Any(assignment => JoinFailsBelow(assignment.Value));
+            for (var i = _holes.Count - 1; i >= start; i--)
+            {
+                if (besideJoins && _slotRefusals.Contains(_holes[i].Node)) continue;
                 _followers.Add(_holes[i].Node);
-            Retract(start, _holes.Count);
+                Retract(i, i + 1);
+            }
             if (generic.Parameters.All(bindings.ContainsKey))
             {
                 var instance = _analysis.Relocate(
@@ -2584,23 +2636,29 @@ internal sealed partial class Typer
             }
             var keys = map.Assignments.Select(assignment => (AstNode)assignment.Key!).ToList();
             var values = map.Assignments.Select(assignment => assignment.Value).ToList();
-            // A key or a value with no type is its own hole.
-            if (keys.Concat(values).Any(part => _typed.TypeOf(part) is null))
+            // A key or a value with no type is its own hole; a construction
+            // refused for a sibling pair joins at its agreeing instance, but
+            // gives the map no type (§3.3.1, #1473).
+            var typeOf = JoinTypeOf(keys.Concat(values));
+            var partOf = typeOf ?? _typed.TypeOf;
+            if (keys.Concat(values).Any(part => partOf(part) is null))
                 return null;
-            var key = Results(keys, map);
-            var value = Results(values, map);
+            var key = Results(keys, map, typeOf);
+            var value = Results(values, map, typeOf);
             if (key is null || value is null)
             {
                 var (what, parts) = key is null ? ("keys", keys) : ("values", values);
                 var distinct = new List<BoundType>();
                 foreach (var part in parts)
-                    if (_typed.TypeOf(part) is { } partType && !distinct.Any(seen => ModuleAnalysis.SameType(seen, partType)))
+                    if (partOf(part) is { } partType && !distinct.Any(seen => ModuleAnalysis.SameType(seen, partType)))
                         distinct.Add(partType);
                 _unpinnedVariants[map] =
                     $"the {what} of this map are {string.Join(" and ", distinct.Take(2).Select(type => $"`{type.Type.Format()}`"))}, "
                     + "which have no common type. Write `Map<…, …> { … }`, " + Remedy;
+                _mapJoins.Add(map);
                 return null;
             }
+            if (typeOf is not null) return null;
             var instance = _analysis.BuiltInType("Map", [key, value], map.Location);
             Children(map, env, instance, expected);
             return instance;
@@ -2668,6 +2726,8 @@ internal sealed partial class Typer
                 {
                     typer._contextFreeMerges.Add(construct);
                     var partial = AgreeingInstance(owner, module, union, parameters, bindings);
+                    _typed.RecordRefusedInstance(construct, partial,
+                        _analysis.Relocate(FirstEvidenceInstance(partial, parameters, bindings), construct.Location));
                     bool Agrees(FieldAssignment assignment) => assignment.Path.Count == 1
                         && payload?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
                         && _analysis.BindType(field.Type) is { } declared && MentionsTypeParameter(declared)
@@ -3037,7 +3097,11 @@ internal sealed partial class Typer
         private BoundType? ResultJoin(AstNode branch)
         {
             var join = Join(branch, _typed.TypeOf, _analysis);
-            _typed.RecordJoin(branch, join, Disagreement(branch, join, _typed.TypeOf, _analysis));
+            // A construction refused for a sibling pair joins at its agreeing
+            // instance, so the refusal hides no join refusal (§3.3.1, #1473).
+            var judgedOf = JoinTypeOf(ResultFlow.Leaves(branch).Concat(ResultFlow.Results(branch).Select(result => result.Node)));
+            var judged = judgedOf is null ? join : Join(branch, judgedOf, _analysis);
+            _typed.RecordJoin(branch, join, Disagreement(branch, judged, judgedOf ?? _typed.TypeOf, _analysis));
             return join is { Agrees: true, Unknown: false, Type: { } landing }
                 ? _analysis.Relocate(landing, branch.Location)
                 : HostJoin(branch);
@@ -3053,13 +3117,21 @@ internal sealed partial class Typer
             _ => [],
         }, branch);
 
-        private BoundType? Results(IEnumerable<AstNode> results, AstNode branch)
+        /// <summary>The type of each node, where <paramref name="results"/>
+        /// hold a construction refused for a sibling pair: as it takes part in
+        /// their join (<see cref="JoinTypes"/>). Null where none does.</summary>
+        private Func<AstNode, BoundType?>? JoinTypeOf(IEnumerable<AstNode> results) =>
+            JoinTypes(results, _typed.TypeOf, _typed, _analysis) is { } joined
+                ? node => joined.TryGetValue(Unwrap(node), out var type) ? type : _typed.TypeOf(node)
+                : null;
+
+        private BoundType? Results(IEnumerable<AstNode> results, AstNode branch, Func<AstNode, BoundType?>? typeOf = null)
         {
             var types = new List<BoundType>();
             foreach (var result in results.SelectMany(ResultFlow.Results))
             {
                 if (result.Node is ReturnStatement or RejectStatement) continue;
-                if (_typed.TypeOf(result.Node) is not { } type)
+                if ((typeOf ?? _typed.TypeOf)(result.Node) is not { } type)
                     return null;
                 types.Add(result.Whole(type, _analysis));
             }
@@ -3565,6 +3637,20 @@ internal sealed partial class Typer
                     && ConversionLattice.SiblingsAmong(evidence, _analysis) is null
                         ? evidence[0]
                         : new BoundType(TypeRef.Simple(parameter), new BoundTypeIdentity.TypeParameter(module, declaration, parameter), []))],
+            };
+
+        /// <summary>The instance <paramref name="agreeing"/> has where each
+        /// parameter with a sibling pair is its first evidence, as in the
+        /// program with the later sibling replaced by the earlier.</summary>
+        private static BoundType FirstEvidenceInstance(BoundType agreeing, IReadOnlyList<string> parameters,
+            Dictionary<string, List<BoundType>> bindings) =>
+            agreeing with
+            {
+                TypeArguments = [.. agreeing.TypeArguments.Select((argument, index) =>
+                    argument.Identity is BoundTypeIdentity.TypeParameter
+                    && bindings.TryGetValue(parameters[index], out var evidence) && !MentionsAParameter(evidence[0])
+                        ? evidence[0]
+                        : argument)],
             };
 
         /// <summary>Takes back the holes raised since <paramref name="start"/>

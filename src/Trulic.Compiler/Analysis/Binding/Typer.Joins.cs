@@ -297,6 +297,68 @@ internal sealed partial class Typer
 
     private static AstNode Unwrap(AstNode node) => node is ExprStatement { Expression: var inner } ? inner : node;
 
+    /// <summary>
+    /// The type each of <paramref name="results"/> takes part in the join of
+    /// a merge with no slot as (§3.3.1, #1473), where one of them is a
+    /// construction refused for a sibling pair (<see cref="TypedModule.RefusedInstance"/>),
+    /// or a list or a <c>Some</c> of one: that construction joins at the
+    /// instance its own fields agree on, and a parameter with a sibling pair
+    /// matches any type, so it takes the argument of the first other result
+    /// that agrees with that instance everywhere else, and else its first
+    /// evidence. Every other result is its own type. Null where no result
+    /// holds such a construction.
+    /// </summary>
+    internal static Dictionary<AstNode, BoundType?>? JoinTypes(
+        IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, TypedModule typed, ModuleAnalysis analysis)
+    {
+        var parts = results.Select(Unwrap).ToList();
+        if (!parts.Any(part => HoldsARefusal(part, typeOf, typed))) return null;
+        var types = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
+        foreach (var part in parts.Where(part => !HoldsARefusal(part, typeOf, typed)))
+            types[part] = typeOf(part);
+        foreach (var part in parts.Where(part => HoldsARefusal(part, typeOf, typed)))
+            types[part] = JoinTypeOf(part, [.. parts.Where(types.ContainsKey).Select(peer => types[peer]).OfType<BoundType>()],
+                typeOf, typed, analysis);
+        return types;
+    }
+
+    /// <summary>Whether <paramref name="node"/> is a refused construction
+    /// with no type, or a list or a <c>Some</c> of one, whose type the
+    /// syntax alone gives at most (<c>List&lt;Quad&gt;</c>).</summary>
+    private static bool HoldsARefusal(AstNode node, Func<AstNode, BoundType?> typeOf, TypedModule typed) =>
+        node switch
+        {
+            ListExpr list => list.Elements.Any(element => HoldsARefusal(Unwrap(element), typeOf, typed)),
+            SomeExpr some => HoldsARefusal(Unwrap(some.Value), typeOf, typed),
+            _ => typeOf(node) is null && typed.RefusedInstance(node) is not null,
+        };
+
+    private static BoundType? JoinTypeOf(
+        AstNode node, IReadOnlyList<BoundType> peers, Func<AstNode, BoundType?> typeOf, TypedModule typed, ModuleAnalysis analysis)
+    {
+        if (typed.RefusedInstance(node) is var (agreeing, firstEvidence))
+        {
+            var joined = peers.FirstOrDefault(peer => peer.Identity == agreeing.Identity
+                && peer.TypeArguments.Count == agreeing.TypeArguments.Count
+                && agreeing.TypeArguments.Select((argument, index) => argument.Identity is BoundTypeIdentity.TypeParameter
+                    || ModuleAnalysis.SameType(argument, peer.TypeArguments[index])).All(agrees => agrees)) ?? firstEvidence;
+            return Open(joined) ? null : joined;
+        }
+        if (node is SomeExpr some)
+            return JoinTypeOf(Unwrap(some.Value), [], typeOf, typed, analysis) is { } payload
+                ? analysis.BuiltInType("Option", [payload], payload.Type.Location)
+                : null;
+        if (node is not ListExpr list
+            || JoinTypes(list.Elements, typeOf, typed, analysis) is not { } items
+            || items.Values.FirstOrDefault() is not { } item
+            || !items.Values.All(other => other is not null && ModuleAnalysis.SameType(other, item)))
+            return null;
+        return analysis.BuiltInType("List", [item], item.Type.Location);
+    }
+
+    private static bool Open(BoundType type) =>
+        type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(Open);
+
     private static bool IsNone(AstNode node) =>
         node is NoneExpr or IdentifierExpr { Name: "None" } or LiteralExpr { Kind: LiteralKind.None };
 

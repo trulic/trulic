@@ -1,0 +1,163 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// A merge with no slot (§3.3.1, #1473): a list, <c>if</c>, <c>match</c>, <c>table</c> or open map
+/// literal joins its results. A construction refused for a sibling pair takes part in the join with
+/// the instance its own fields agree on, so the program gives its control's diagnostics and the
+/// pair's TRULIC2093; and a join refusal and a slot refusal inside a result do not hide each other,
+/// so a program gives what the merge gives with each refused field fixed and what each result
+/// gives on its own.
+/// </summary>
+public class UnreadMergeTests
+{
+    private const string Header = "module Probe\ntype UserId: Integer\ntype OrderId: Integer\ntype RoomId: Integer\ntype FloorId: Integer\n"
+        + "shape Quad<K, V> { A: K, B: K, C: V, D: V }\nshape P2<T, S> { A: T, B: T, C: List<S> }\nshape W<T> { X: T }\n"
+        + "private pure Gl(q: List<Quad<OrderId, RoomId>>): Integer { return 1; }\n";
+
+    private static string Program(string body) =>
+        Header + $"private pure F(o: OrderId, u: UserId, r: RoomId, f: FloorId, n: Integer, b: Boolean): Integer {{ {body} }}\n";
+
+    private const string Ok = "Quad {{ A: o, B: o, C: r, D: r }}";
+    private const string Int = "Quad {{ A: o, B: o, C: 1, D: 2 }}";
+    private const string Xc = "Quad { A: o, B: o, C: \"x\", D: f }";
+
+    /// <summary>The sibling form (<c>B: u</c>) gives its control's diagnostics (<c>B: o</c>) and one
+    /// TRULIC2093 at each later sibling, read or unread (criteria 1–3, 8, 9).</summary>
+    [Theory]
+    // 1: the control's join refusal appears beside the TRULIC2093, in either position.
+    [InlineData("let q = [" + Ok + ", Quad {{ A: o, B: {0}, C: f, D: f }}]; return 1;")]
+    [InlineData("let q = [Quad {{ A: o, B: {0}, C: f, D: f }}, " + Ok + "]; return 1;")]
+    [InlineData("let q = [" + Ok + ", Quad {{ A: o, B: {0}, C: \"x\", D: \"y\" }}]; return 1;")]
+    [InlineData("let q = if (b) {{ " + Ok + " }} else {{ Quad {{ A: o, B: {0}, C: f, D: f }} }}; return 1;")]
+    [InlineData("let q = match n {{ 1 => " + Ok + ", _ => Quad {{ A: o, B: {0}, C: f, D: f }} }}; return 1;")]
+    [InlineData("let q = table (n) {{ (1) => " + Ok + ", (_) => Quad {{ A: o, B: {0}, C: f, D: f }} }}; return 1;")]
+    [InlineData("let q = Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }}; return 1;")]
+    // 2: one holder deep; no message names `List<Quad>`.
+    [InlineData("let q = [[" + Ok + "], [Quad {{ A: o, B: {0}, C: f, D: f }}]]; return 1;")]
+    [InlineData("let q = [[" + Ok + "], [Quad {{ A: o, B: {0}, C: r, D: r }}]]; return 1;")]
+    [InlineData("let q = [Some(" + Ok + "), Some(Quad {{ A: o, B: {0}, C: r, D: r }})]; return 1;")]
+    // 3: a join refusal between other results, and two refused results.
+    [InlineData("let q = [" + Ok + ", " + Int + ", Quad {{ A: o, B: {0}, C: \"x\", D: f }}]; return 1;")]
+    [InlineData("let q = [Quad {{ A: o, B: {0}, C: r, D: r }}, Quad {{ A: o, B: {0}, C: f, D: f }}]; return 1;")]
+    // 8: with criterion 5's control.
+    [InlineData("let q = if (b) {{ " + Int + " }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }}; return 1;")]
+    [InlineData("let q = [" + Int + ", Quad {{ A: o, B: {0}, C: \"x\", D: f }}]; return 1;")]
+    [InlineData("let q = [" + Ok + ", Quad {{ A: o, B: {0}, C: 1, D: \"s\" }}]; return 1;")]
+    [InlineData("let q = if (b) {{ " + Ok + " }} else {{ if (o == o) {{ " + Int + " }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }} }}; return 1;")]
+    [InlineData("let q = if (b) {{ " + Ok + " }} else {{ if (o == o) {{ " + Ok + " }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }} }}; return 1;")]
+    [InlineData("let q = match n {{ 1 => " + Ok + ", 2 => " + Int + ", _ => Quad {{ A: o, B: {0}, C: \"x\", D: f }} }}; return 1;")]
+    // 9: a read form and a generic holder keep item 2's output.
+    [InlineData("let q = [" + Ok + ", Quad {{ A: o, B: {0}, C: f, D: f }}]; return Gl(q);")]
+    [InlineData("let q = P2 {{ A: " + Ok + ", B: Quad {{ A: o, B: {0}, C: f, D: f }}, C: [1] }}; return 1;")]
+    public void ARefusedResult_JoinsAsItsControl(string body)
+    {
+        var control = Analyze(Program(string.Format(body, "o")));
+        var source = Program(string.Format(body, "u"));
+        var pairs = new List<string>();
+        for (var at = source.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = source.IndexOf("B: u", at + 1, StringComparison.Ordinal))
+            pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(source, at + 3), Sibling("OrderId", "UserId")));
+        Assert.NotEmpty(pairs);
+        Assert.Equal(Sorted([.. control.Select(Key), .. pairs]), Sorted(Analyze(source).Select(Key)));
+    }
+
+    /// <summary>The parameter with the sibling pair matches any type in the join: the pair is one
+    /// TRULIC2093 and no join refusal, in either field order (criterion 4).</summary>
+    [Theory]
+    [InlineData("let q = [Quad { A: u, B: u, C: r, D: r }, Quad { A: o, B: u, C: r, D: r }]; return 1;")]
+    [InlineData("let q = [Quad { A: u, B: u, C: r, D: r }, Quad { A: u, B: o, C: r, D: r }]; return 1;")]
+    [InlineData("let q = [Quad { A: o, B: o, C: r, D: r }, Quad { A: o, B: u, C: r, D: r }]; return 1;")]
+    public void TheSiblingParameter_MatchesAnyTypeInTheJoin(string body) =>
+        Assert.Equal([DiagnosticCodes.DistinctAliasMixing], Analyze(Program(body)).Select(diagnostic => diagnostic.Code));
+
+    /// <summary>With no sibling pair, a merge gives the join refusal it gives with each refused field
+    /// fixed (<paramref name="fixes"/>, <c>old=&gt;new</c> separated by <c>|</c>) and the refusals
+    /// each of <paramref name="results"/> gives as the value of its own <c>let</c>, at their places
+    /// in the merge (criteria 5–7, and 10's guards).</summary>
+    [Theory]
+    // 5: a join refusal hides no slot refusal inside a result.
+    [InlineData("let q = if (b) { Quad { A: o, B: o, C: 1, D: 2 } } else { " + Xc + " }; return 1;", Fix, Xc)]
+    [InlineData("let q = [Quad { A: o, B: o, C: 1, D: 2 }, " + Xc + "]; return 1;", Fix, Xc)]
+    [InlineData("let q = match n { 1 => Quad { A: o, B: o, C: 1, D: 2 }, _ => " + Xc + " }; return 1;", Fix, Xc)]
+    [InlineData("let q = table (n) { (1) => Quad { A: o, B: o, C: 1, D: 2 }, (_) => " + Xc + " }; return 1;", Fix, Xc)]
+    [InlineData("let q = match n { 1 => Quad { A: o, B: o, C: 1, D: 2 }, 2 => " + Xc + ", _ => Quad { A: o, B: o, C: r, D: r } }; return 1;", Fix, Xc)]
+    [InlineData("let q = match n { 1 => " + Xc + ", 2 => Quad { A: o, B: o, C: 1, D: 2 }, _ => Quad { A: o, B: o, C: r, D: r } }; return 1;", Fix, Xc)]
+    [InlineData("let q = if (b) { Quad { A: o, B: o, C: r, D: r } } else { if (o == o) { Quad { A: o, B: o, C: 1, D: 2 } } else { " + Xc + " } }; return 1;", Fix, Xc)]
+    [InlineData("let q = match n { 1 => Quad { A: o, B: o, C: r, D: r }, 2 => Quad { A: o, B: o, C: 1, D: 2 }, _ => " + Xc + " }; return 1;", Fix, Xc)]
+    [InlineData("let q = [P2 { A: Quad { A: o, B: o, C: 1, D: 2 }, B: Quad { A: o, B: o, C: 1, D: 2 }, C: [1] }, " + Pf + "]; return 1;",
+        "C: f, D: f=>C: r, D: r", Pf)]
+    [InlineData("let q = [" + OneS + ", " + Xc + "]; return 1;", Fix + "|D: \"s\"=>D: 2", OneS + "|" + Xc)]
+    // 6: a slot refusal hides no join refusal (the map).
+    [InlineData("let q = Map { \"a\": Quad { A: o, B: o, C: 1, D: 2 }, \"b\": " + Xc + " }; return 1;", Fix, Xc)]
+    // 7: the same holds elsewhere in the statement.
+    [InlineData("let q = W { X: [[Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: o, C: \"x\", D: \"y\" }], [" + Xc + "]] }; return 1;", Fix, Xc)]
+    // 10: results that join, and two statements, are unchanged.
+    [InlineData("let q = if (b) { Quad { A: o, B: o, C: \"y\", D: \"z\" } } else { " + Xc + " }; return 1;", Fix, Xc)]
+    [InlineData("let w = [Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: o, C: \"x\", D: \"y\" }]; let q = " + Xc + "; return 1;", Fix, Xc)]
+    public void AJoinRefusalAndASlotRefusal_HideNeitherOther(string body, string fixes, string results)
+    {
+        var source = Program(body);
+        var expected = new List<string>();
+        var joinAlone = source;
+        var shifts = new List<(int At, int By)>();
+        foreach (var fix in fixes.Split('|'))
+        {
+            var (old, fixedText) = (fix[..fix.IndexOf("=>", StringComparison.Ordinal)], fix[(fix.IndexOf("=>", StringComparison.Ordinal) + 2)..]);
+            var at = joinAlone.IndexOf(old, StringComparison.Ordinal);
+            Assert.True(at >= 0 && joinAlone.IndexOf(old, at + 1, StringComparison.Ordinal) < 0, old);
+            joinAlone = joinAlone[..at] + fixedText + joinAlone[(at + old.Length)..];
+            shifts.Add((at, fixedText.Length - old.Length));
+        }
+        foreach (var diagnostic in Analyze(joinAlone))
+        {
+            var index = Index(joinAlone, diagnostic);
+            foreach (var (at, by) in Enumerable.Reverse(shifts))
+                if (index > at) index -= by;
+            expected.Add(Key(diagnostic.Code, Place(source, index), diagnostic.Message));
+        }
+        foreach (var result in results.Split('|'))
+        {
+            var at = source.IndexOf(result, StringComparison.Ordinal);
+            Assert.True(at >= 0 && source.IndexOf(result, at + 1, StringComparison.Ordinal) < 0, result);
+            var alone = Program($"let q = {result}; return 1;");
+            var from = alone.IndexOf(result, StringComparison.Ordinal);
+            expected.AddRange(Analyze(alone).Select(diagnostic =>
+                Key(diagnostic.Code, Place(source, Index(alone, diagnostic) - from + at), diagnostic.Message)));
+        }
+        Assert.Equal(Sorted(expected.Distinct()), Sorted(Analyze(source).Select(Key)));
+    }
+
+    private const string Fix = "C: \"x\", D: f=>C: \"x\", D: \"y\"";
+    private const string Pf = "P2 { A: Quad { A: o, B: o, C: r, D: r }, B: Quad { A: o, B: o, C: f, D: f }, C: [1] }";
+    private const string OneS = "Quad { A: o, B: o, C: 1, D: \"s\" }";
+
+    private static IReadOnlyList<Diagnostic> Analyze(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+
+    private static string Sibling(string first, string second) =>
+        $"sibling aliases `{first}` and `{second}` have no common type; widen each source with a base-annotated `let` before joining them";
+
+    private static string Key(Diagnostic diagnostic) =>
+        Key(diagnostic.Code, (diagnostic.Location.Line, diagnostic.Location.Column), diagnostic.Message);
+
+    private static string Key(string code, (int Line, int Column) place, string message) =>
+        $"{code} {place.Line}:{place.Column} {message}";
+
+    private static List<string> Sorted(IEnumerable<string> keys) => [.. keys.Order(StringComparer.Ordinal)];
+
+    /// <summary>The index in <paramref name="source"/> of the diagnostic's place.</summary>
+    private static int Index(string source, Diagnostic diagnostic)
+    {
+        var index = 0;
+        for (var line = 1; line < diagnostic.Location.Line; line++)
+            index = source.IndexOf('\n', index) + 1;
+        return index + diagnostic.Location.Column - 1;
+    }
+
+    /// <summary>The line and column of <paramref name="index"/> in <paramref name="source"/>.</summary>
+    private static (int Line, int Column) Place(string source, int index) =>
+        (source[..index].Count(c => c == '\n') + 1, index - source.LastIndexOf('\n', index - 1));
+}
