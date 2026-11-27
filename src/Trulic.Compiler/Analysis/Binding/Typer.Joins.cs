@@ -363,7 +363,9 @@ internal sealed partial class Typer
                  && analysis.DeclarationOf(resolved) is { Arity: > 0, Declaration: Ast.ShapeDecl or Ast.EntityDecl }
             : type.TypeArguments.Any(argument => OpenWithin(argument, analysis));
 
-    private static bool Empty(AstNode part) => part is ListExpr { Elements.Count: 0 } || IsNone(part);
+    /// <summary>Whether <paramref name="part"/> is an empty result: a
+    /// <c>[]</c>, a <c>None</c>, or a list of them (<c>[[]]</c>).</summary>
+    private static bool Empty(AstNode part) => part is ListExpr list ? list.Elements.All(element => Empty(Unwrap(element))) : IsNone(part);
 
     /// <summary>Whether <paramref name="node"/> is a refused construction
     /// with no type, or a list or a <c>Some</c> of one, whose type the

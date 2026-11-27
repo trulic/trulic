@@ -1878,25 +1878,34 @@ public static class NumericNarrowingAnalyzer
     {
         if (ctx.Analysis is not { } analysis)
             return false;
-        var typed = new List<BoundType>();
         // A result that holds a construction refused for a sibling pair is
-        // read as it joins (§3.3.1, #1473).
+        // read as it joins, where it lands the empty list as its control
+        // does; a merge a use reads has no join, so its results are also
+        // read as they stand (§3.3.1, #1473).
         var joined = Binding.Typer.JoinTypes(ResultFlow.Leaves(initializer), analysis.Typed.TypeOf, analysis.Typed, analysis);
-        foreach (var leaf in ResultFlow.Leaves(initializer))
+        return joined is null || analysis.Typed.IsReadMerge(initializer)
+            ? Lists(null) || joined is not null && Lists(joined)
+            : Lists(joined);
+
+        bool Lists(Dictionary<AstNode, BoundType?>? view)
         {
-            if (Unwrap(leaf) is ListExpr { Elements.Count: 0 })
-                continue;
-            if ((joined is not null && joined.TryGetValue(Unwrap(leaf), out var join)
-                    ? join
-                    : Binding.ExpressionTypes.Read(
-                        Unwrap(leaf), ctx.ScopeAt(leaf), ctx.TypesAt(leaf), ctx.BoundTypesAt(leaf), analysis, ctx.BindersAt(leaf))) is not { } type)
+            var typed = new List<BoundType>();
+            foreach (var leaf in ResultFlow.Leaves(initializer))
             {
-                return false;
+                if (Unwrap(leaf) is ListExpr { Elements.Count: 0 })
+                    continue;
+                if ((view is not null && view.TryGetValue(Unwrap(leaf), out var join)
+                        ? join
+                        : Binding.ExpressionTypes.Read(
+                            Unwrap(leaf), ctx.ScopeAt(leaf), ctx.TypesAt(leaf), ctx.BoundTypesAt(leaf), analysis, ctx.BindersAt(leaf))) is not { } type)
+                {
+                    return false;
+                }
+                typed.Add(type);
             }
-            typed.Add(type);
+            return Binding.ExpressionTypes.CommonType(typed, analysis) is { } common
+                && analysis.ResolveBaseType(common)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" } };
         }
-        return Binding.ExpressionTypes.CommonType(typed, analysis) is { } common
-            && analysis.ResolveBaseType(common)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" } };
     }
 
     private static void ReportUntargetedListConflict(ListExpr list, Context ctx)

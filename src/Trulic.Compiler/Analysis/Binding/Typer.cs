@@ -1340,9 +1340,10 @@ internal sealed partial class Typer
         /// <summary>Lets that state no type and whose value has none of its own.</summary>
         private readonly List<LetStatement> _unfinishedLets = [];
 
-        /// <summary>Lists of refused constructions whose read gives them their
-        /// type without a pin (see <see cref="PinUnfinishedLets"/>).</summary>
-        private readonly List<LetStatement> _readLists = [];
+        /// <summary>Merges of refused constructions (a list literal, <c>if</c>,
+        /// <c>match</c> or <c>table</c>) whose read gives them their type
+        /// without a pin (see <see cref="PinUnfinishedLets"/>).</summary>
+        private readonly List<LetStatement> _readMerges = [];
 
         /// <summary>
         /// The values whose slot is inherited from a reader's pin (§3.3.1):
@@ -1549,13 +1550,13 @@ internal sealed partial class Typer
         /// </summary>
         public bool PinUnfinishedLets(AstNode root, Dictionary<LetStatement, BoundType> pins)
         {
-            if (_unfinishedLets.Count == 0 && _readLists.Count == 0) return false;
+            if (_unfinishedLets.Count == 0 && _readMerges.Count == 0) return false;
             var uses = new Dictionary<LetStatement, List<(AstNode Site, BoundType Type)>>(ByReference.Instance);
             void Visit(AstNode node, AstNode? parent, AstNode? grandparent)
             {
                 if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
                     && (_unfinishedLets.Any(candidate => ReferenceEquals(candidate, let))
-                        || _readLists.Any(candidate => ReferenceEquals(candidate, let)))
+                        || _readMerges.Any(candidate => ReferenceEquals(candidate, let)))
                     && UseType(node, parent, grandparent) is { } type)
                 {
                     if (!uses.TryGetValue(let, out var list)) uses[let] = list = [];
@@ -1564,8 +1565,8 @@ internal sealed partial class Typer
                 foreach (var child in AstWalk.Children(node)) Visit(child, node, parent);
             }
             Visit(root, null, null);
-            foreach (var let in _readLists.Where(uses.ContainsKey))
-                _typed.RecordReadList(let.Value);
+            foreach (var let in _readMerges.Where(uses.ContainsKey))
+                _typed.RecordReadMerge(let.Value);
             var found = false;
             foreach (var let in _unfinishedLets)
             {
@@ -2093,11 +2094,14 @@ internal sealed partial class Typer
                         && let.Value is not ConstructExpr { Bare: true })
                         _unfinishedLets.Add(let);
                     // A list of refused constructions that the syntax alone
-                    // types (`List<Quad>`) stays as it is, but a read of it
-                    // gives it its type, so its elements do not join (§3.3.1).
+                    // types (`List<Quad>`), or a branch whose results hold
+                    // them, stays as it is, but a read of it gives it its
+                    // type, so it has no join (§3.3.1).
                     else if (annotation is null && pin is null && value is not null
-                        && let.Value is ListExpr { Elements.Count: > 1 } && UnfinishedWithin(value) && HoldsARefusedConstruction(let.Value))
-                        _readLists.Add(let);
+                        && (let.Value is ListExpr { Elements.Count: > 1 } && UnfinishedWithin(value)
+                            || let.Value is TableExpr || let.Value is IfExpr or MatchExpr && !Statements(let.Value))
+                        && HoldsARefusedConstruction(let.Value))
+                        _readMerges.Add(let);
                     env = env.SetItem(let.Name, new Symbol.Let(let.Name, let));
                     return;
                 }
@@ -3120,8 +3124,11 @@ internal sealed partial class Typer
             // A construction refused for a sibling pair joins at its agreeing
             // instance, so the refusal hides no join refusal (§3.3.1, #1473).
             var judgedOf = JoinTypeOf(ResultFlow.Leaves(branch).Concat(ResultFlow.Results(branch).Select(result => result.Node)));
-            var judged = judgedOf is null ? join : Join(branch, judgedOf, _analysis);
-            _typed.RecordJoin(branch, join, Disagreement(branch, judged, judgedOf ?? _typed.TypeOf, _analysis));
+            if (judgedOf is null)
+                _typed.RecordJoin(branch, join, Disagreement(branch, join, _typed.TypeOf, _analysis));
+            else
+                _typed.RecordJoin(branch, join, Disagreement(branch, Join(branch, judgedOf, _analysis), judgedOf, _analysis),
+                    Disagreement(branch, join, _typed.TypeOf, _analysis));
             return join is { Agrees: true, Unknown: false, Type: { } landing }
                 ? _analysis.Relocate(landing, branch.Location)
                 : HostJoin(branch);
@@ -4168,14 +4175,15 @@ internal sealed partial class Typer
                     {
                         otherwise = Value(conditional.ElseBranch, env, null);
                         middle = _holes.Count;
-                        then = Value(conditional.ThenBranch, env, otherwise);
+                        then = EmptyResult(conditional.ThenBranch, conditional, env, otherwise);
                     }
                     else
                     {
                         then = Value(conditional.ThenBranch, env, expected);
                         middle = _holes.Count;
-                        otherwise = Value(conditional.ElseBranch, env,
-                            expected ?? (HoleShaped(conditional.ElseBranch) ? then : null));
+                        otherwise = expected is null && HoleShaped(conditional.ElseBranch)
+                            ? EmptyResult(conditional.ElseBranch, conditional, env, then)
+                            : Value(conditional.ElseBranch, env, expected);
                     }
                     if (then is null || otherwise is null)
                         RetryAtJoin([(conditional.ThenBranch, env, mark, _holes.Count), (conditional.ElseBranch, env, mark, mark)],
@@ -4202,11 +4210,15 @@ internal sealed partial class Typer
                     // join the control refuses, the others land at no type,
                     // not at one read from the refused syntax (§3.3.1).
                     var typed = list.Elements.Where(item => !HoleShaped(item)).ToList();
-                    var known = JoinTypeOf(list.Elements) is { } judged && Results(typed, list, judged) is null
+                    var judged = JoinTypeOf(list.Elements);
+                    var known = judged is not null && Results(typed, list, judged) is null
                         ? null
                         : Results(typed, list);
                     foreach (var item in list.Elements.Where(HoleShaped))
-                        Value(item, env, known);
+                    {
+                        if (known is null && LandsAtJoin(judged, item)) Hole(item, null);
+                        else Value(item, env, known);
+                    }
                     return;
                 }
                 case SomeExpr some:
@@ -4751,7 +4763,9 @@ internal sealed partial class Typer
                 if (arm.Guard is not null)
                     BooleanCondition(arm.Guard, Value(arm.Guard, context.Env, Boolean(arm.Guard)), "a `when` guard");
                 var start = _holes.Count;
-                if (Value(arm.Body, context.Env, HoleShaped(arm.Body) ? holeSlot : expected) is null)
+                if ((expected is null && HoleShaped(arm.Body)
+                        ? EmptyResult(arm.Body, match, context.Env, holeSlot)
+                        : Value(arm.Body, context.Env, expected)) is null)
                     untyped.Add((arm.Body, context.Env, start, _holes.Count));
                 else
                     typedBodies.Add((arm.Body, context.Env, start, _holes.Count));
@@ -4808,6 +4822,31 @@ internal sealed partial class Typer
                 Value(result, resultEnv, joined);
         }
 
+        /// <summary>Walks the hole-shaped result <paramref name="result"/> of
+        /// <paramref name="branch"/>, which no slot types, at
+        /// <paramref name="known"/>, its peers' type. Where they have none
+        /// but their join lands it (<see cref="LandsAtJoin"/>), it is a
+        /// cascade with no message instead.</summary>
+        private BoundType? EmptyResult(AstNode result, AstNode branch, ImmutableDictionary<string, Symbol> env, BoundType? known)
+        {
+            if (known is null && LandsAtJoin(JoinTypeOf(ResultFlow.Leaves(branch)), result))
+            {
+                Hole(result, null);
+                return null;
+            }
+            return Value(result, env, known);
+        }
+
+        /// <summary>Whether the join of a merge with no slot
+        /// (<paramref name="judged"/>) lands the hole-shaped
+        /// <paramref name="part"/> (a <c>[]</c> or <c>None</c>) at a type:
+        /// beside a construction refused for a sibling pair whose other
+        /// results agree, it takes their type as in the control. The walk
+        /// gives it no type of its own, so it is a cascade with no message,
+        /// and the merge keeps its type (§3.3.1, #1473).</summary>
+        private static bool LandsAtJoin(Func<AstNode, BoundType?>? judged, AstNode part) =>
+            judged is not null && ResultFlow.Leaves(part).All(leaf => judged(leaf) is not null);
+
         private void Table(TableExpr table, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
             var outerDead = _deadArm;
@@ -4852,7 +4891,9 @@ internal sealed partial class Typer
                     holeSlot ??= Results(table.Rows.Select(r => r.Result).Where(result => !HoleShaped(result)), table);
                 var rowEnv = rows[row].Env;
                 var start = _holes.Count;
-                if (Value(row.Result, rowEnv, HoleShaped(row.Result) ? holeSlot : expected) is null)
+                if ((expected is null && HoleShaped(row.Result)
+                        ? EmptyResult(row.Result, table, rowEnv, holeSlot)
+                        : Value(row.Result, rowEnv, expected)) is null)
                     untyped.Add((row.Result, rowEnv, start, _holes.Count));
                 else
                     typedResults.Add((row.Result, rowEnv, start, _holes.Count));

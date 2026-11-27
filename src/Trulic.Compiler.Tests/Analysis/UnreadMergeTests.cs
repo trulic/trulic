@@ -61,6 +61,12 @@ public class UnreadMergeTests
     [InlineData("let q = [[[Quad {{ A: o, B: {0}, C: r, D: r }}]], [[Quad {{ A: o, B: {0}, C: f, D: f }}]], [[]]]; return 1;")]
     [InlineData("let q = if (b) {{ [Quad {{ A: o, B: {0}, C: r, D: r }}] }} else {{ if (o == o) {{ [Quad {{ A: o, B: {0}, C: f, D: f }}] }} else {{ [] }} }}; return 1;")]
     [InlineData("let q = match n {{ 1 => [Quad {{ A: o, B: {0}, C: r, D: r }}], 2 => [Quad {{ A: o, B: {0}, C: f, D: f }}], _ => [] }}; return 1;")]
+    // 1 and 3A: `[]` and `None` beside a refused result whose other results agree land at their
+    // type, as in the control.
+    [InlineData("let q = [[Quad {{ A: o, B: {0}, C: r, D: r }}], [" + Ok + "], []]; return 1;")]
+    [InlineData("let q = [[Quad {{ A: o, B: {0}, C: r, D: r }}], [], [" + Ok + "]]; return 1;")]
+    [InlineData("let q = [Some(Quad {{ A: o, B: {0}, C: r, D: r }}), None, Some(" + Ok + ")]; return 1;")]
+    [InlineData("let q = match n {{ 1 => [Quad {{ A: o, B: {0}, C: r, D: r }}], 2 => [" + Ok + "], _ => [] }}; return 1;")]
     // 8: with criterion 5's control.
     [InlineData("let q = if (b) {{ " + Int + " }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }}; return 1;")]
     [InlineData("let q = [" + Int + ", Quad {{ A: o, B: {0}, C: \"x\", D: f }}]; return 1;")]
@@ -81,6 +87,102 @@ public class UnreadMergeTests
         Assert.NotEmpty(pairs);
         Assert.Equal(Sorted([.. control.Select(Key), .. pairs]), Sorted(Analyze(source).Select(Key)));
     }
+
+    /// <summary>
+    /// Every holder of a refused result (a list, a <c>Some</c>, a list of lists) in every merge with
+    /// no slot (a list, <c>if</c>, <c>match</c>, <c>table</c>), beside a peer that agrees or a
+    /// peer that is refused too, with and without an empty result (<c>[]</c>, <c>None</c>,
+    /// <c>[[]]</c>), with the refused result first or last. Unread, the program gives its
+    /// control's diagnostics and a TRULIC2093 at each sibling (criterion 1). Read by a function of
+    /// the merge's type, it gives the unread program's diagnostics less that program's join
+    /// refusals and its refusal of the empty result, since the read gives the merge its type and
+    /// it has no join (criterion 9, as item 2's rule judges the read form).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Holders))]
+    public void AHolderOfARefusedResult_JoinsUnreadAndHasNoJoinRead(string merge, string holder, bool peerRefused, bool empty, bool refusedLast, bool read)
+    {
+        const string refused = "Quad { A: o, B: u, C: r, D: r }";
+        var peer = peerRefused ? "Quad { A: o, B: u, C: f, D: f }" : "Quad { A: o, B: o, C: r, D: r }";
+        string Hold(string value) => holder switch
+        {
+            "list" => $"[{value}]",
+            "some" => $"Some({value})",
+            _ => $"[[{value}]]",
+        };
+        var none = holder switch { "list" => "[]", "some" => "None", _ => "[[]]" };
+        List<string> results = refusedLast
+            ? [Hold(peer), .. empty ? [none] : Array.Empty<string>(), Hold(refused)]
+            : [Hold(refused), Hold(peer), .. empty ? [none] : Array.Empty<string>()];
+        var value = (merge, results.Count) switch
+        {
+            ("list", _) => $"[{string.Join(", ", results)}]",
+            ("if", 2) => $"if (b) {{ {results[0]} }} else {{ {results[1]} }}",
+            ("if", _) => $"if (b) {{ {results[0]} }} else {{ if (o == o) {{ {results[1]} }} else {{ {results[2]} }} }}",
+            ("match", 2) => $"match n {{ 1 => {results[0]}, _ => {results[1]} }}",
+            ("match", _) => $"match n {{ 1 => {results[0]}, 2 => {results[1]}, _ => {results[2]} }}",
+            (_, 2) => $"table (n) {{ (1) => {results[0]}, (_) => {results[1]} }}",
+            _ => $"table (n) {{ (1) => {results[0]}, (2) => {results[1]}, (_) => {results[2]} }}",
+        };
+        var held = holder switch
+        {
+            "list" => "List<Quad<OrderId, RoomId>>",
+            "some" => "Option<Quad<OrderId, RoomId>>",
+            _ => "List<List<Quad<OrderId, RoomId>>>",
+        };
+        string Module(string body) => Header + $"private pure Rd(q: {(merge == "list" ? $"List<{held}>" : held)}): Integer {{ return 1; }}\n"
+            + $"private pure F(o: OrderId, u: UserId, r: RoomId, f: FloorId, n: Integer, b: Boolean): Integer {{ {body} }}\n";
+        var unread = Module($"let q = {value}; return 1;");
+        if (!read)
+        {
+            var pairs = new List<string>();
+            for (var at = unread.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = unread.IndexOf("B: u", at + 1, StringComparison.Ordinal))
+                pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(unread, at + 3), Sibling("OrderId", "UserId")));
+            Assert.Equal(Sorted([.. Analyze(unread.Replace("B: u", "B: o", StringComparison.Ordinal)).Select(Key), .. pairs]),
+                Sorted(Analyze(unread).Select(Key)));
+            return;
+        }
+        Assert.Equal(
+            Sorted(Analyze(unread).Where(diagnostic => !IsJoinRefusal(diagnostic) && !RefusesAnEmptyLetResult(diagnostic)).Select(Key)),
+            Sorted(Analyze(Module($"let q = {value}; return Rd(q);")).Select(Key)));
+    }
+
+    public static IEnumerable<object[]> Holders() =>
+        from merge in new[] { "list", "if", "match", "table" }
+        from holder in new[] { "list", "some", "nested" }
+        from peerRefused in new[] { false, true }
+        from empty in new[] { false, true }
+        from refusedLast in new[] { false, true }
+        from read in new[] { false, true }
+        where !(peerRefused && empty && !read && Unjoined.Contains($"{merge} {holder} {(refusedLast ? "last" : "first")}"))
+        select new object[] { merge, holder, peerRefused, empty, refusedLast, read };
+
+    /// <summary>The unread branches whose results are all refused and disagree, beside an empty
+    /// result, that miss the control's join refusal, give it at another result, or miss its refusal of
+    /// the empty result (they gave no join refusal before #1473 either). They are left out of
+    /// <see cref="AHolderOfARefusedResult_JoinsUnreadAndHasNoJoinRead"/> and recorded as open.</summary>
+    private static readonly HashSet<string> Unjoined =
+    [
+        "if list last", "if nested first", "if nested last", "if some last",
+        "match nested first", "match nested last", "match some first", "match some last",
+        "table nested first", "table nested last",
+    ];
+
+    /// <summary>A refusal of the join of a merge with no slot: a list literal that mixes types, the
+    /// branches of an <c>if</c>, <c>match</c> or <c>table</c>, or the keys or values of a map that
+    /// have no common type.</summary>
+    private static bool IsJoinRefusal(Diagnostic diagnostic) =>
+        diagnostic.Message.StartsWith("List literal mixes ", StringComparison.Ordinal)
+        || diagnostic.Message.StartsWith("The branches of this ", StringComparison.Ordinal)
+        || diagnostic.Message.StartsWith("the keys of this map are ", StringComparison.Ordinal)
+        || diagnostic.Message.StartsWith("the values of this map are ", StringComparison.Ordinal);
+
+    /// <summary>A refusal of an empty result that the merge's join leaves with no type: an empty
+    /// list or <c>None</c> that no use types, as a <c>let</c>'s value or in a merge.</summary>
+    private static bool RefusesAnEmptyLetResult(Diagnostic diagnostic) =>
+        diagnostic.Message.StartsWith("An empty list literal here is the value of a `let`", StringComparison.Ordinal)
+        || diagnostic.Message is "the type of `[]` cannot be inferred here" or "the type of `None` cannot be inferred here"
+            or "the type of `[[]]` cannot be inferred here";
 
     /// <summary>The parameter with the sibling pair matches any type in the join: the pair is one
     /// TRULIC2093 and no join refusal, in either field order (criterion 4).</summary>

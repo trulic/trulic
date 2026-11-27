@@ -160,7 +160,7 @@ internal sealed class TypedModule
     /// none.</summary>
     private bool IsJoinRefusal(Diagnostic error, AstNode within)
     {
-        _joinRefusals ??= [.. _joins.Values.Select(entry => entry.Disagreement).OfType<BranchDisagreement>()
+        _joinRefusals ??= [.. _joins.Select(entry => DisagreementAt(entry.Key, entry.Value.Disagreement)).OfType<BranchDisagreement>()
             .Select(disagreement => (disagreement.Result.Location, disagreement.Mismatch switch
             {
                 null => DiagnosticCodes.ScalarSlotTypeMismatch,
@@ -181,7 +181,7 @@ internal sealed class TypedModule
         {
             ListExpr { Elements.Count: > 1 } list when SlotAt(list) is null && errors.Any(other =>
                 other.Code == DiagnosticCodes.ListLiteralNeedsElementType && other.Location == list.Location) => list.Elements,
-            _ when JoinEntry(node)?.Disagreement is { } disagreement
+            _ when JoinEntry(node) is { } entry && DisagreementAt(node, entry.Disagreement) is { } disagreement
                 && errors.Any(other => other.Location == disagreement.Result.Location) => [.. ResultFlow.Leaves(node)],
             _ => null,
         };
@@ -720,7 +720,7 @@ internal sealed class TypedModule
     /// </summary>
     internal IReadOnlyList<BranchDisagreement> DisagreementsBelow(AstNode value) =>
         [.. ResultFlow.OutermostBranches(value)
-            .Select(branch => JoinEntry(branch)?.Disagreement)
+            .Select(branch => JoinEntry(branch) is { } entry ? DisagreementAt(branch, entry.Disagreement) : null)
             .OfType<BranchDisagreement>()];
 
     /// <summary>The instance a construction refused for a sibling pair has
@@ -739,14 +739,19 @@ internal sealed class TypedModule
 
     /// <summary>Whether the pass last walked the list literal
     /// <paramref name="list"/> with no slot, so its elements join.</summary>
-    internal bool HasNoSlot(AstNode list) => _unslottedLists.Contains(SiteKey.Of(list)) && !_readLists.Contains(SiteKey.Of(list));
+    internal bool HasNoSlot(AstNode list) => _unslottedLists.Contains(SiteKey.Of(list)) && !IsReadMerge(list);
 
-    /// <summary>Records that a use reads the list literal
-    /// <paramref name="list"/>, the value of a <c>let</c> that states no type:
-    /// the read gives it its type, so its elements do not join (§3.3.1).</summary>
-    internal void RecordReadList(AstNode list) => _readLists.Add(SiteKey.Of(list));
+    /// <summary>Records that a use reads the merge <paramref name="value"/> (a
+    /// list literal, <c>if</c>, <c>match</c> or <c>table</c>), the value of a
+    /// <c>let</c> that states no type: the read gives it its type, so it has
+    /// no join (§3.3.1).</summary>
+    internal void RecordReadMerge(AstNode value) => _readMerges.Add(SiteKey.Of(value));
 
-    private readonly HashSet<SiteKey> _readLists = new();
+    /// <summary>Whether a use reads the merge <paramref name="value"/>
+    /// (<see cref="RecordReadMerge"/>).</summary>
+    internal bool IsReadMerge(AstNode value) => _readMerges.Contains(SiteKey.Of(value));
+
+    private readonly HashSet<SiteKey> _readMerges = new();
 
     internal void RecordListSlot(AstNode list, bool slotted)
     {
@@ -763,7 +768,26 @@ internal sealed class TypedModule
     {
         _joins[branch] = (join, disagreement);
         _joinsAt[SiteKey.Of(branch)] = (join, disagreement);
+        _unjudged.Remove(SiteKey.Of(branch));
     }
+
+    /// <summary>As <see cref="RecordJoin(AstNode, BranchJoin, BranchDisagreement?)"/>,
+    /// where the results hold a construction refused for a sibling pair: the
+    /// disagreement judged as they join, and the one as they stand
+    /// (<paramref name="unjudged"/>), which a read merge keeps (§3.3.1).</summary>
+    internal void RecordJoin(AstNode branch, BranchJoin join, BranchDisagreement? disagreement, BranchDisagreement? unjudged)
+    {
+        RecordJoin(branch, join, disagreement);
+        _unjudged[SiteKey.Of(branch)] = unjudged;
+    }
+
+    private readonly Dictionary<SiteKey, BranchDisagreement?> _unjudged = new();
+
+    /// <summary>The disagreement of a branch's results: as they join, or, for
+    /// a branch a use reads, as they stand, since the read gives it its type
+    /// and it has no join (§3.3.1).</summary>
+    private BranchDisagreement? DisagreementAt(AstNode branch, BranchDisagreement? judged) =>
+        IsReadMerge(branch) && _unjudged.TryGetValue(SiteKey.Of(branch), out var unjudged) ? unjudged : judged;
 
     /// <summary>Forgets the join of a branch the pass walks again at a
     /// slot.</summary>
@@ -771,6 +795,7 @@ internal sealed class TypedModule
     {
         _joins.Remove(branch);
         _joinsAt.Remove(SiteKey.Of(branch));
+        _unjudged.Remove(SiteKey.Of(branch));
     }
 
     internal void RecordSymbol(AstNode node, Symbol symbol)
