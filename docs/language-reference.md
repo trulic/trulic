@@ -1230,7 +1230,10 @@ widening, or into the case of a union it enters. A `List<Integer>` fills a
 `List`, `Map` and `Result` layers inside it. Nothing narrows: the reverse of
 each, and a part of another kind, is `TRULIC2115` (a `List<Option<Decimal>>`
 at a `List<Option<Integer>>`, a `List<Result<Integer, String>>` at a
-`List<Result<String, String>>`). A list literal, a
+`List<Result<String, String>>`). An element converts as a whole value
+does, so one alias does not fill another: a `List<Count>` at a
+`List<Money>`, with `type Money: Decimal`, is **`TRULIC2147`**, as `Count`
+at `Money` is, though an `Integer` element widens into `Money`. A list literal, a
 `List.Repeat`, a constant `map` callback and a `fold` seed take the slot's
 element instead, and an untyped map literal gives each key the slot's key
 and each value its value, so `Map { "a": m }` with `m: Map<String, Decimal>` is

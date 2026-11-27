@@ -55,9 +55,12 @@ public sealed class StoredContainerScalarGridTests
         };
 
     /// <summary>The scalar pairs: the value's scalar and the slot's.
-    /// <c>Count</c> is an alias over <c>Integer</c>, and <c>Choice</c> the
-    /// union <c>Choice(Count, Integer)</c>, whose cases a stored element of
-    /// either type enters (§3.5.3).</summary>
+    /// <c>Count</c> is an alias over <c>Integer</c>, <c>Money</c> one over
+    /// <c>Decimal</c>, and <c>Choice</c> the union <c>Choice(Count,
+    /// Integer)</c>, whose cases a stored element of either type enters
+    /// (§3.5.3). An <c>Integer</c> widens into <c>Money</c>; a <c>Count</c>
+    /// does not, since an alias converts to its base, never to another
+    /// alias.</summary>
     private static readonly (string Value, string Slot)[] Pairs =
     [
         ("Integer", "Decimal"),
@@ -70,6 +73,8 @@ public sealed class StoredContainerScalarGridTests
         ("Count", "Choice"),
         ("Integer", "Choice"),
         ("String", "Choice"),
+        ("Count", "Money"),
+        ("Integer", "Money"),
     ];
 
     /// <summary>Where an alias stands: nowhere, around the whole slot type
@@ -85,6 +90,7 @@ public sealed class StoredContainerScalarGridTests
         ["Decimal"] = "Decimal",
         ["String"] = "String",
         ["Choice"] = "Choice",
+        ["Money"] = "Decimal",
     };
 
     /// <summary>A literal of each scalar. A legal cell writes <c>1</c> on
@@ -96,6 +102,7 @@ public sealed class StoredContainerScalarGridTests
         ["Decimal"] = "1.5",
         ["String"] = "\"1\"",
         ["Choice"] = "1",
+        ["Money"] = "1.5",
     };
 
     /// <summary>The prose name of each base, written down here so that the
@@ -269,17 +276,21 @@ public sealed class StoredContainerScalarGridTests
 
     /// <summary>The cells the grid leaves out, with the reason: a list
     /// literal of two option spellings is <c>TRULIC2121</c> before any slot
-    /// judges it, and lifting that is a typing change, not a landing.</summary>
-    private static bool IsOmitted(string container, string position) =>
-        position == "pinned-let" && container is "option" or "option-of-map";
+    /// judges it, and lifting that is a typing change, not a landing. A row
+    /// that expects a container of <c>Count</c> where the result is an alias
+    /// over a container of <c>Money</c> fails in the host (CS0029) on the
+    /// base too: that is the row equality's gap, not a landing.</summary>
+    private static bool IsOmitted(string container, string value, string slot, string position, string alias) =>
+        position == "pinned-let" && container is "option" or "option-of-map"
+        || (value, slot, position, alias) is ("Count", "Money", "row-expectation", "slot");
 
     public static TheoryData<string, string, string, string, string> Cells()
     {
         var data = new TheoryData<string, string, string, string, string>();
         foreach (var container in Containers.Keys)
             foreach (var (value, slot) in Pairs)
-                foreach (var position in Positions.Keys.Where(position => !IsOmitted(container, position)))
-                    foreach (var alias in Aliases)
+                foreach (var position in Positions.Keys)
+                    foreach (var alias in Aliases.Where(alias => !IsOmitted(container, value, slot, position, alias)))
                         data.Add(container, value, slot, position, alias);
         return data;
     }
@@ -296,18 +307,20 @@ public sealed class StoredContainerScalarGridTests
     public void TheGrid_CrossesEveryAxis()
     {
         Assert.Equal(8, Containers.Count);
-        Assert.Equal(10, Pairs.Length);
+        Assert.Equal(12, Pairs.Length);
         Assert.Equal(20, Positions.Count);
         Assert.Equal(3, Aliases.Length);
         // The two option containers at `pinned-let`, for every pair and
         // alias, are omitted (IsOmitted).
-        Assert.Equal((8 * 10 * 20 - 2 * 10) * 3, Cells().Count);
-        // One base (3 pairs), a widening (2) and a case of the union (2), in
+        // So is a row that expects `Count` elements at an alias over a
+        // container of `Money`, in every container.
+        Assert.Equal((8 * 12 * 20 - 2 * 12) * 3 - 8, Cells().Count);
+        // One base (3 pairs), a widening (3) and a case of the union (2), in
         // every container and position but the slot's own builder, less the
-        // 2 omitted cells. A row expectation of two numbers: 1 more pair, the
-        // narrowing, in every container. The slot's own builder: every pair in
-        // every container. Each under every alias.
-        Assert.Equal((7 * (8 * 19 - 2) + 8 * 1 + 8 * 10) * 3,
+        // 2 omitted cells. A row expectation of two numbers: 2 more pairs, the
+        // narrowing and `Count` beside `Money`, in every container. The slot's
+        // own builder: every pair in every container. Each under every alias.
+        Assert.Equal((8 * (8 * 19 - 2) + 8 * 2 + 8 * 12) * 3 - 8,
             Cells().Count(cell => IsLegal((string)cell[0], (string)cell[1], (string)cell[2], (string)cell[3])));
     }
 
@@ -317,6 +330,7 @@ public sealed class StoredContainerScalarGridTests
             ? value != "String"
             : Bases[value] == Bases[slot]
               || Bases[value] == "Integer" && slot == "Decimal"
+              || value == "Integer" && slot == "Money"
               || position == "row-expectation" && Bases[value] != "String" && Bases[slot] != "String");
 
     /// <summary>The module of a cell, with <c>@</c> still in it.</summary>
@@ -334,6 +348,7 @@ public sealed class StoredContainerScalarGridTests
         return $$"""
             module Grid.Stored
             type Count: Integer
+            type Money: Decimal
             {{union}}{{aliases}}shape Box {
               V: {{s}}
             }
@@ -414,16 +429,19 @@ public sealed class StoredContainerScalarGridTests
         // A stored map in a `map` callback or a `Some` is judged as the list
         // or option the builder makes, at the builder: the callback's list
         // names its element, the option names the map's part.
+        // A `Count` at a `Money` is the whole-value rule's refusal of one
+        // alias at another (TRULIC2147), whatever their bases accept.
+        var code = slot == "Money" ? DiagnosticCodes.DeclaredTypeMismatch : DiagnosticCodes.ScalarSlotTypeMismatch;
         if (builder is { } built && container is "map-key" or "map-value")
         {
-            Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, refusal.Code);
+            Assert.Equal(code, refusal.Code);
             Assert.Equal(built, (refusal.Location.Line, refusal.Location.Column));
             var (outer, kind, outerPart) = position == "map-callback"
                 ? ("List", "list", "element")
                 : ("Option", "option-of-map", part);
             Assert.Equal(
                 Message(kind, outerPart, $"{outer}<{valueSpelled}>", $"{outer}<{slotSpelled}>", $"{outer}<{slotSpelled}>",
-                    Bases[value], Bases[slot], ""),
+                    value, slot, ""),
                 refusal.Message);
             return;
         }
@@ -437,10 +455,10 @@ public sealed class StoredContainerScalarGridTests
                 refusal.Message);
             return;
         }
-        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, refusal.Code);
+        Assert.Equal(code, refusal.Code);
         var position_ = position == "map-entry" ? "" : Positions[position].Source;
         Assert.Equal(
-            Message(container, part, valueSpelled, slotSpelled, slotType, Bases[value], Bases[slot], position_),
+            Message(container, part, valueSpelled, slotSpelled, slotType, value, slot, position_),
             refusal.Message);
     }
 
@@ -480,14 +498,23 @@ public sealed class StoredContainerScalarGridTests
 
     /// <summary>The refusal: a stored list or map names the part of the outer
     /// container that does not convert; a scalar option payload names the
-    /// scalar pair. The bare remedy names the container the slot is.</summary>
+    /// scalar pair. The bare remedy names the container the slot is. One
+    /// alias at another is named by the aliases, since their bases convert.</summary>
     private static string Message(
         string container, string part, string valueSpelled, string slotSpelled, string slotType,
-        string valueBase, string slotBase, string source)
+        string value, string slot, string source)
     {
+        var (valueBase, slotBase) = (Bases[value], Bases[slot]);
         var head = $"A value of type `{valueSpelled}` cannot fill the `{slotSpelled}` slot required here{source}: ";
+        var aliases = slot == "Money";
+        string Element(string named) =>
+            aliases
+                ? $"a `{value}` {named} does not convert to a `{slot}` one: an alias converts to its base, never to another alias."
+                : $"{Described[valueBase]} {named} does not convert to {Described[slotBase]} one.";
         return container switch
         {
+            "option" when aliases => head + $"an option converts its payload, and {Element("payload")} "
+                + $"Declare the value as `{slotSpelled}` (a `let` takes an annotation), or declare the slot as `{valueSpelled}`.",
             "option" => head + (valueBase, slotBase) switch
             {
                 ("Integer", "String") => "an `Integer` is not a `String`, and this language defines no conversion between them.",
@@ -495,11 +522,11 @@ public sealed class StoredContainerScalarGridTests
                     + "Write `.toIntegerExact()` to check exact representability, or widen the slot.",
                 _ => throw new InvalidOperationException($"no option message for {valueBase} at {slotBase}"),
             },
-            "option-of-map" => head + $"a map converts its {part}s one by one, and {Described[valueBase]} {part} does "
-                + $"not convert to {Described[slotBase]} one. Declare the value as `{slotSpelled}` (a `let` takes an annotation), "
+            "option-of-map" => head + $"a map converts its {part}s one by one, and {Element(part)} "
+                + $"Declare the value as `{slotSpelled}` (a `let` takes an annotation), "
                 + $"or declare the slot as `{valueSpelled}`.",
             _ => head + $"a {(container.StartsWith("map", StringComparison.Ordinal) ? "map" : "list")} converts its "
-                + $"{part}s one by one, and {Described[valueBase]} {part} does not convert to {Described[slotBase]} one. "
+                + $"{part}s one by one, and {Element(part)} "
                 + $"Declare the value as a `{slotType}` (a `let` takes an annotation), or declare the slot as a `{valueSpelled}`.",
         };
     }
