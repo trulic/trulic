@@ -606,4 +606,33 @@ public sealed class StoredInstanceLandingE2ETests
                 + "Trunk = Node { V: 1, Kids: [Node { V: 2, Kids: [Leaf] }, Leaf] } }",
                 text);
     }
+
+    /// <summary>A shape over a recursive generic shape reads and writes JSON
+    /// through its field's converter, which reads each kid with the element
+    /// parser of <c>T</c> it now takes (criterion 6).</summary>
+    [Fact]
+    public void ARecursiveGenericField_ReadsAndWritesJson()
+    {
+        const string module = """
+            module Instance.Orchard
+            shape Rose<T> { V: T, Kids: List<Rose<T>> }
+            shape Orchard { Root: Rose<Integer> }
+            """;
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["Instance.Orchard.trulic"], config: null).ToList();
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
+        using var peStream = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, "The orchard did not compile");
+        const string json = """{"Root":{"V":1,"Kids":[{"V":2,"Kids":[{"V":3,"Kids":[]}]}]}}""";
+        var (text, written) = RoslynReferences.RunInCollectible(peStream, assembly =>
+        {
+            var orchard = assembly.GetType("Instance.Orchard.Orchard")!;
+            var read = System.Text.Json.JsonSerializer.Deserialize(json, orchard)!;
+            return (read.ToString(), System.Text.Json.JsonSerializer.Serialize(read, orchard));
+        });
+        Assert.Equal("Orchard { Root = Rose { V = 1, Kids = [Rose { V = 2, Kids = [Rose { V = 3, Kids = [] }] }] } }", text);
+        Assert.Equal(json, written);
+    }
 }
