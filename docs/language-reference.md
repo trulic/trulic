@@ -4415,10 +4415,11 @@ A generic value takes its type arguments from its slot, its contents or a
 later use ([§3.15](#315-type-inference)): `None` and `[]` need no annotation
 where something pins them ([§3.15.3](#3153-let-bindings-typed-by-their-uses)).
 
-A generic case's resolved payload field uses the stored-container landing
-rules of §3.1, as a shape field does. Checks on the target alias still
-require proof or a clause that carries their rejection. This does not convert
-one declared generic instance to another. `GenericStoredPayloadTests` and
+A stored container can land at a generic case's resolved payload field under
+the [coercion rules](#331-coercion-lattice-nominal-isolation). A payload
+incompatibility can report `TRULIC2146`. Checks on the target alias still
+require proof or a clause that carries their rejection. Declared generic
+instances remain invariant. `GenericStoredPayloadTests` and
 `GenericPayloadProofTests` check these landings.
 
 **Option<T> (Null Safety):** consumed by `match` — there is no `null`.
