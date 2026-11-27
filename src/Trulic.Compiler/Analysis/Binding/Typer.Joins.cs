@@ -319,6 +319,11 @@ internal sealed partial class Typer
         foreach (var part in parts.Where(part => HoldsARefusal(part, typeOf, typed)))
             types[part] = JoinTypeOf(part, [.. parts.Where(types.ContainsKey).Select(peer => types[peer]).OfType<BoundType>()],
                 typeOf, typed, analysis);
+        // `[]` and `None` land at the others' type, not at one read from a
+        // refused construction's syntax.
+        if (parts.FirstOrDefault(part => part is not ListExpr { Elements.Count: 0 } && !IsNone(part) && types[part] is not null) is { } typedPart)
+            foreach (var part in parts.Where(part => part is ListExpr { Elements.Count: 0 } || IsNone(part)))
+                types[part] = types[typedPart];
         return types;
     }
 

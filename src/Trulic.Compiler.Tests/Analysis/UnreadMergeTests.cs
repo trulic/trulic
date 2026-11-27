@@ -16,7 +16,8 @@ public class UnreadMergeTests
 {
     private const string Header = "module Probe\ntype UserId: Integer\ntype OrderId: Integer\ntype RoomId: Integer\ntype FloorId: Integer\n"
         + "shape Quad<K, V> { A: K, B: K, C: V, D: V }\nshape P2<T, S> { A: T, B: T, C: List<S> }\nshape W<T> { X: T }\n"
-        + "private pure Gl(q: List<Quad<OrderId, RoomId>>): Integer { return 1; }\n";
+        + "private pure Gl(q: List<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
+        + "private pure Gll(q: List<List<Quad<OrderId, RoomId>>>): Integer { return 1; }\n";
 
     private static string Program(string body) =>
         Header + $"private pure F(o: OrderId, u: UserId, r: RoomId, f: FloorId, n: Integer, b: Boolean): Integer {{ {body} }}\n";
@@ -72,6 +73,16 @@ public class UnreadMergeTests
     [InlineData("let q = [Quad { A: o, B: o, C: r, D: r }, Quad { A: o, B: u, C: r, D: r }]; return 1;")]
     public void TheSiblingParameter_MatchesAnyTypeInTheJoin(string body) =>
         Assert.Equal([DiagnosticCodes.DistinctAliasMixing], Analyze(Program(body)).Select(diagnostic => diagnostic.Code));
+
+    /// <summary>An empty list lands at the type its peer joins at, not at one read from a refused
+    /// construction's syntax, so beside a list of that construction it gives no join refusal, read
+    /// or unread: the pair is one TRULIC2093, as on item 2's head.</summary>
+    [Theory]
+    [InlineData("return 1;")]
+    [InlineData("return Gll(q);")]
+    public void AnEmptyListBesideARefusedResult_GivesNoJoinRefusal(string result) =>
+        Assert.Equal([DiagnosticCodes.DistinctAliasMixing],
+            Analyze(Program("let q = [[], [Quad { A: o, B: u, C: \"x\", D: \"y\" }]]; " + result)).Select(diagnostic => diagnostic.Code));
 
     /// <summary>With no sibling pair, a merge gives the join refusal it gives with each refused field
     /// fixed (<paramref name="fixes"/>, <c>old=&gt;new</c> separated by <c>|</c>) and the refusals

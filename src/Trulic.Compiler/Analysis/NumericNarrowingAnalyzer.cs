@@ -1899,7 +1899,7 @@ public static class NumericNarrowingAnalyzer
         if (ctx.Analysis is not { } analysis) return;
         if (analysis.Typed.JoinAt(list)?.RefusedSiblings == true) return;
         // A construction refused for a sibling pair joins at its agreeing
-        // instance (§3.3.1, #1473).
+        // instance where no slot types the list (§3.3.1, #1473).
         var composition = ExpressionTypes.ComposeList(
             list,
             ctx.ScopeAt(list),
@@ -1907,7 +1907,9 @@ public static class NumericNarrowingAnalyzer
             ctx.BoundTypesAt(list),
             analysis,
             ctx.BindersAt(list),
-            Binding.Typer.JoinTypes(list.Elements, analysis.Typed.TypeOf, analysis.Typed, analysis));
+            analysis.Typed.HasNoSlot(list)
+                ? Binding.Typer.JoinTypes(list.Elements, analysis.Typed.TypeOf, analysis.Typed, analysis)
+                : null);
         if (composition.Kind != ExpressionTypes.ListCompositionKind.Conflict)
             return;
 

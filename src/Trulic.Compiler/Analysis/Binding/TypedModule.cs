@@ -728,6 +728,18 @@ internal sealed class TypedModule
         _refusedInstancesAt[SiteKey.Of(construct)] = (agreeing, firstEvidence);
     }
 
+    /// <summary>Whether the pass last walked the list literal
+    /// <paramref name="list"/> with no slot, so its elements join.</summary>
+    internal bool HasNoSlot(AstNode list) => _unslottedLists.Contains(SiteKey.Of(list));
+
+    internal void RecordListSlot(AstNode list, bool slotted)
+    {
+        if (slotted) _unslottedLists.Remove(SiteKey.Of(list));
+        else _unslottedLists.Add(SiteKey.Of(list));
+    }
+
+    private readonly HashSet<SiteKey> _unslottedLists = new();
+
     private readonly Dictionary<AstNode, (BoundType, BoundType)> _refusedInstances = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, (BoundType, BoundType)> _refusedInstancesAt = new();
 

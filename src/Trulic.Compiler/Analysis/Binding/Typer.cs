@@ -2182,6 +2182,7 @@ internal sealed partial class Typer
             var outer = _current;
             _current = sites.Find(node) ?? _current;
             if (expected is not null) _expectedAt[node] = expected;
+            if (node is ListExpr) _typed.RecordListSlot(node, expected is not null);
             try
             {
                 var named = true;
