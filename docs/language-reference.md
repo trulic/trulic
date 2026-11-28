@@ -2701,8 +2701,11 @@ reports what it reports with `let e: List<UserId> = [];`: the TRULIC2093 at
 exception: it stays at the read's slot, so `let e = [o, u];` there reports
 TRULIC2093 at `u`, where `let e: List<UserId> = [o, u];` reports TRULIC2147 at
 `o`. A read whose type forms no sibling pair with a slot the construction's
-peers give types nothing this way. Where the construction holds the `let`
-before the read, the construction types it and the read is refused.
+peers give types nothing this way. A construction that infers its instance
+only once a read has pinned such a `let` is judged in the same way, so a read
+of its own `let` does not give it the reader's instance first. Where the
+construction holds the `let` before the read, the construction types it and
+the read is refused.
 
 A join of an alias with its base or a raw value widens to the base. A later
 landing of that base value into any alias validates it and runs the target's

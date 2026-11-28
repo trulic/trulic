@@ -1157,7 +1157,8 @@ internal sealed partial class Typer
         // where it makes a construction a sibling refusal: before the
         // construction's peers give the `let` another type, or where it gives
         // a construction that is refused only once the `let` is pinned its
-        // conflicting evidence. Once a cycle of rounds ends, the rounds start
+        // conflicting evidence, or the instance of a construction that only
+        // a later round infers. Once a cycle of rounds ends, the rounds start
         // again from the state with no other pin (§3.3.1, #1473). Each restart
         // adds a `let`, so there are at most as many restarts as lets.
         var written = new HashSet<LetStatement>(ByReference.Instance);
@@ -1166,6 +1167,7 @@ internal sealed partial class Typer
         var lets = LetsWithin(root.Node);
         Walker walker;
         Dictionary<AstNode, List<AstNode>> refusedUnpinned = new(ByReference.Instance);
+        Dictionary<AstNode, List<AstNode>> uninferredUnpinned = new(ByReference.Instance);
         var cycle = 0;
         for (var round = 0; ; round++)
         {
@@ -1177,10 +1179,12 @@ internal sealed partial class Typer
             {
                 walker.KeepUnpinnedTypes();
                 refusedUnpinned = walker.RefusedConstructions;
+                uninferredUnpinned = walker.UninferredConstructions;
             }
             else
-                foreach (var refused in walker.RefusedConstructions.Where(refused => !refusedUnpinned.ContainsKey(refused.Key)))
-                    written.UnionWith(refused.Value.SelectMany(walker.EvidenceLets).Where(let => readTyped.Contains(let) && pins.ContainsKey(let)));
+                foreach (var late in walker.RefusedConstructions.Where(refused => !refusedUnpinned.ContainsKey(refused.Key))
+                             .Concat(uninferredUnpinned.Where(uninferred => _typed.RecordedTypeOf(uninferred.Key) is not null)))
+                    written.UnionWith(late.Value.SelectMany(walker.EvidenceLets).Where(let => readTyped.Contains(let) && pins.ContainsKey(let)));
             if (walker.PinUnfinishedLets(root.Node, pins, written, readTyped) && round <= lets) continue;
             if (written.Count == cycle) break;
             cycle = written.Count;
@@ -1396,6 +1400,10 @@ internal sealed partial class Typer
         /// <summary>The generic constructions this round refused for a sibling
         /// pair, each with its field values at a parameter with a sibling pair.</summary>
         public Dictionary<AstNode, List<AstNode>> RefusedConstructions { get; } = new(ByReference.Instance);
+
+        /// <summary>The generic constructions this round could not infer an
+        /// instance for, each with its field values at a type parameter.</summary>
+        public Dictionary<AstNode, List<AstNode>> UninferredConstructions { get; } = new(ByReference.Instance);
 
         /// <summary>The depth of the values being typed at a reader's pin.</summary>
         private int _pinnedValues;
@@ -2672,7 +2680,8 @@ internal sealed partial class Typer
             }
             // A field walked against its declared type types a hole as the
             // parameter itself (`None` at `Option<T>`), which pins nothing.
-            DropParameterEvidence(bindings, construct.Assignments);
+            foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value[0])).Select(binding => binding.Key).ToList())
+                bindings.Remove(parameter);
             // A sibling refusal in a field is that pair's one diagnostic: with no
             // instance pinned, the construction adds no TRULIC2157 of its own.
             if (!generic.Parameters.All(bindings.ContainsKey)
@@ -2703,6 +2712,7 @@ internal sealed partial class Typer
                 Children(construct, env, instance, expected);
                 return instance;
             }
+            UninferredConstructions[construct] = [.. ParameterisedFields(construct.Assignments, fields)];
             var missing = generic.Parameters.Where(parameter => !bindings.ContainsKey(parameter)).ToList();
             _unpinnedVariants[construct] =
                 $"cannot infer {string.Join(" and ", missing.Select(parameter => $"`{parameter}`"))} of `{generic.Name}` "
@@ -2772,20 +2782,6 @@ internal sealed partial class Typer
             var instance = _analysis.BuiltInType("Map", [key, value], map.Location);
             Children(map, env, instance, expected);
             return instance;
-        }
-
-        /// <summary>Drops each parameter whose first evidence is the parameter
-        /// itself, such as a field walked against its declared type. Where a
-        /// field holds a `let` with no type yet, in a `Some` or a branch, only
-        /// that evidence is dropped: the other fields still pin the parameter,
-        /// as in the program with the `let`'s type written (#1473).</summary>
-        private void DropParameterEvidence(Dictionary<string, List<BoundType>> bindings, IEnumerable<FieldAssignment> fields)
-        {
-            var holdsALet = fields.Any(field => field.Value is not IdentifierExpr
-                && EvidenceLets(field.Value).Any(let => _unfinishedLets.Any(candidate => ReferenceEquals(candidate, let))));
-            foreach (var binding in bindings.ToList())
-                if (holdsALet ? binding.Value.RemoveAll(MentionsAParameter) > 0 && binding.Value.Count == 0 : MentionsAParameter(binding.Value[0]))
-                    bindings.Remove(binding.Key);
         }
 
         internal static bool MentionsAParameter(BoundType type) =>
@@ -2861,7 +2857,8 @@ internal sealed partial class Typer
                     BraceVariantFields(construct, env, payload, partial, Agrees);
                     return null;
                 }
-                DropParameterEvidence(bindings, construct.Assignments);
+                foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value[0])).Select(binding => binding.Key).ToList())
+                    bindings.Remove(parameter);
                 // As for a construction: a field's sibling refusal stands alone.
                 if (!parameters.All(bindings.ContainsKey)
                     && construct.Assignments.Any(assignment => _typed.HasSiblingRefusalBelow(assignment.Value, _analysis)))
@@ -2875,6 +2872,7 @@ internal sealed partial class Typer
                 Retract(start, _holes.Count);
                 if (!parameters.All(bindings.ContainsKey))
                 {
+                    UninferredConstructions[construct] = [.. ParameterisedFields(construct.Assignments, payload)];
                     var missing = parameters.Where(parameter => !bindings.ContainsKey(parameter)).ToList();
                     _unpinnedVariants[construct] =
                         $"cannot infer {string.Join(" and ", missing.Select(parameter => $"`{parameter}`"))} of `{union}` "

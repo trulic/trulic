@@ -24,7 +24,9 @@ public class ReadTypedLetEvidenceTests
         + "private pure Gli(e: List<OrderId>): Integer { return 1; }\nprivate pure Gb(e: List<Boolean>): Integer { return 1; }\n"
         + "private pure Gio(e: List<Integer>): Integer { return 1; }\n"
         + "shape Quad<K, V> { A: K, B: K, C: V, D: V }\nprivate pure H(q: P2<Quad<OrderId, RoomId>, Integer>): Integer { return 1; }\n"
-        + "private pure Gl(q: List<Quad<OrderId, RoomId>>): Integer { return 1; }\nshape Pair<T> { A: T, B: T }\n";
+        + "private pure Gl(q: List<Quad<OrderId, RoomId>>): Integer { return 1; }\nshape Pair<T> { A: T, B: T }\n"
+        + "shape Tri<T> { A: T, B: T, C: List<T> }\nshape TO<T> { A: T, B: T, C: Option<T> }\n"
+        + "private pure Guo2(e: Option<OrderId>): Integer { return 1; }\n";
 
     private const string Users = ": List<UserId>";
 
@@ -106,6 +108,18 @@ public class ReadTypedLetEvidenceTests
     public void ALetAReadPinsInAHolderOfAField_GivesTheInstanceOfItsAnnotatedProgram(string body, string codes) =>
         AssertAnnotatedProgram(body, codes);
 
+    /// <summary>A construction that only a later round can infer, once a read has pinned its
+    /// <c>let</c>s, is not typed by a reader of its own <c>let</c> first: with no sibling pair, it
+    /// gives the program with the types written (<c>@T</c> and <c>@O</c>).</summary>
+    [Theory]
+    [InlineData("let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gb(e); let q = LQ { A: a1, B: e, C: 1, D: \"s\" }; return Glq1(q) + x + z;", "2115 2115 2146")]
+    public void AConstructionInferredOnlyOnceItsLetsArePinned_GivesItsAnnotatedProgram(string body, string codes)
+    {
+        var annotated = AsAnnotated(body, ("@T", ": List<Boolean>"), ("@O", Orders));
+        Assert.Equal(codes, string.Join(" ", annotated.Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
+        Assert.Equal(annotated, OrderedByPlace(Analyze(Program(Plain(body)))));
+    }
+
     /// <summary>A <c>let</c> read inside the construction that gives it no evidence at a sibling
     /// type parameter (in a call argument, or in a list at another parameter) is not typed as
     /// written: it keeps the refusals of the slots its own construction's peers give, as in the
@@ -127,6 +141,23 @@ public class ReadTypedLetEvidenceTests
     {
         var diagnostics = Analyze(Program("let q = Pair { A: if (b) { o } else { n }, B: n }; return 1;"));
         Assert.Equal([DiagnosticCodes.TypeNotInferred], diagnostics.Select(diagnostic => diagnostic.Code));
+    }
+
+    /// <summary>Only the field that holds the untyped <c>let</c> gives up its evidence: a base
+    /// join or a leading <c>None</c> in another field still leaves its parameter unpinned, read
+    /// or unread, as on the base and in the program with the <c>let</c>'s type written
+    /// (<c>@T</c>).</summary>
+    [Theory]
+    [InlineData("let e@T = []; let y = Gio(e); let x = Tri { A: if (b) { o } else { n }, B: n, C: if (b) { e } else { e } }; return y;", ": List<Integer>", "2157")]
+    [InlineData("let e = []; let x = Tri { A: if (b) { o } else { n }, B: n, C: if (b) { e } else { e } }; return 1;", "", "2121")]
+    [InlineData("let e@T = []; let y = Gio(e); let q = OQ { A: None, B: Some(o), C: if (b) { e } else { e }, D: [1] }; return y;", ": List<Integer>", "2157")]
+    [InlineData("let e@T = None; let y = Guo2(e); let x = TO { A: if (b) { o } else { n }, B: n, C: if (b) { e } else { e } }; return y;", ": Option<OrderId>", "2157")]
+    [InlineData("let e@T = []; let y = Gio(e); let x = Tri { A: if (b) { o } else { n }, B: n, C: [e] }; return y;", ": List<Integer>", "2157")]
+    public void AFieldThatHoldsNoUntypedLet_KeepsTheFirstEvidenceRule(string body, string annotation, string codes)
+    {
+        var annotated = AsAnnotated(body, ("@T", annotation));
+        Assert.Equal(codes, string.Join(" ", annotated.Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
+        Assert.Equal(annotated, OrderedByPlace(Analyze(Program(Plain(body)))));
     }
 
     private static void AssertAnnotatedProgram(string body, string codes)
