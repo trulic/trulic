@@ -1153,23 +1153,33 @@ internal sealed partial class Typer
         // length is reached; each round that goes on pins one more, so there
         // are at most as many rounds as the root has lets.
         var pins = new Dictionary<LetStatement, BoundType>(ByReference.Instance);
-        // A `let` a read types before a construction's peers give it another
-        // type is typed as if that type were written on it: the rounds start
-        // again from the state with no other pin (§3.3.1, #1473). Each restart
-        // adds one such `let`, so there are at most as many restarts as lets.
+        // A `let` a read types is typed as if that type were written on it
+        // where it makes a construction a sibling refusal: before the
+        // construction's peers give the `let` another type, or where the
+        // construction is refused only once the `let` is pinned. The rounds
+        // then start again from the state with no other pin (§3.3.1, #1473).
+        // Each restart adds a `let`, so there are at most as many restarts as lets.
         var written = new HashSet<LetStatement>(ByReference.Instance);
         _unpinnedTypes.Clear();
         var lets = LetsWithin(root.Node);
         Walker walker;
+        HashSet<AstNode> refusedUnpinned = new(ByReference.Instance);
         for (var round = 0; ; round++)
         {
             walker = new Walker(this, sites, returnSlot, rowOwner, names,
                 _eventBindings.TryGetValue(root.Node, out var eventBinding) ? eventBinding : null, pins);
             using (ExpressionTypes.KnownTypes(_typed.RecordedTypeOf))
                 walker.Root(root.Node, env);
-            if (round == 0) walker.KeepUnpinnedTypes();
+            if (round == 0)
+            {
+                walker.KeepUnpinnedTypes();
+                refusedUnpinned = walker.RefusedConstructions;
+            }
             var before = written.Count;
-            if (!walker.PinUnfinishedLets(root.Node, pins, written) || round > lets) break;
+            if (round > 0)
+                foreach (var construction in walker.RefusedConstructions.Where(node => !refusedUnpinned.Contains(node)))
+                    written.UnionWith(walker.LetsHeldBy(construction).Where(pins.ContainsKey));
+            if (written.Count == before && (!walker.PinUnfinishedLets(root.Node, pins, written) || round > lets)) break;
             if (written.Count == before) continue;
             foreach (var let in pins.Keys.Where(let => !written.Contains(let)).ToList()) pins.Remove(let);
             _unpinnedTypes.Clear();
@@ -1370,6 +1380,9 @@ internal sealed partial class Typer
         /// <summary>The fields of generic constructions whose instance their
         /// own fields infer: a slot one of them takes is given by its peers.</summary>
         private readonly HashSet<AstNode> _givenByPeers = new(ByReference.Instance);
+
+        /// <summary>The generic constructions this round refused for a sibling pair.</summary>
+        public HashSet<AstNode> RefusedConstructions { get; } = new(ByReference.Instance);
 
         /// <summary>The depth of the values being typed at a reader's pin.</summary>
         private int _pinnedValues;
@@ -1648,15 +1661,23 @@ internal sealed partial class Typer
         /// <summary>The type a read gives a <c>let</c> before the slot that a
         /// generic construction's peers give it (<paramref name="peerSlots"/>)
         /// refuses it for a sibling pair: the first use is a read, and every
-        /// read gives that type (§3.3.1, #1473).</summary>
+        /// other use has that type or is a peer slot that forms a sibling pair
+        /// with it (§3.3.1, #1473).</summary>
         private BoundType? WrittenByARead(List<(AstNode Site, BoundType Type)> uses, Dictionary<AstNode, AstNode> peerSlots)
         {
-            return !peerSlots.ContainsKey(uses[0].Site)
-                && uses.All(use => peerSlots.ContainsKey(use.Site) || ModuleAnalysis.SameType(use.Type, uses[0].Type))
-                && SiblingJoin(uses.Select(use => (use.Site, use.Type)).ToList(), _analysis) is not null
-                    ? uses[0].Type
-                    : null;
+            var read = uses[0];
+            if (peerSlots.ContainsKey(read.Site)) return null;
+            foreach (var use in uses)
+                if (!ModuleAnalysis.SameType(use.Type, read.Type)
+                    && (!peerSlots.ContainsKey(use.Site) || SiblingJoin([read, use], _analysis) is null))
+                    return null;
+            return read.Type;
         }
+
+        /// <summary>The <c>let</c>s that <paramref name="node"/> reads.</summary>
+        public IEnumerable<LetStatement> LetsHeldBy(AstNode node) =>
+            AstWalk.Children(node).SelectMany(LetsHeldBy)
+                .Concat(node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let } ? [let] : []);
 
         private void Forget(AstNode node)
         {
@@ -2619,6 +2640,7 @@ internal sealed partial class Typer
             if (refused)
             {
                 typer._contextFreeMerges.Add(construct);
+                RefusedConstructions.Add(construct);
                 var partial = AgreeingInstance(generic.Owner, generic.Module, generic.Name, generic.Parameters, bindings);
                 _typed.RecordRefusedInstance(construct, partial,
                     _analysis.Relocate(FirstEvidenceInstance(partial, generic.Parameters, bindings), construct.Location));
@@ -2796,6 +2818,7 @@ internal sealed partial class Typer
                 if (refused)
                 {
                     typer._contextFreeMerges.Add(construct);
+                    RefusedConstructions.Add(construct);
                     var partial = AgreeingInstance(owner, module, union, parameters, bindings);
                     _typed.RecordRefusedInstance(construct, partial,
                         _analysis.Relocate(FirstEvidenceInstance(partial, parameters, bindings), construct.Location));
@@ -3837,6 +3860,7 @@ internal sealed partial class Typer
             }
             if (!refused) return false;
             Hole(node, null);
+            RefusedConstructions.Add(node);
             return true;
         }
 

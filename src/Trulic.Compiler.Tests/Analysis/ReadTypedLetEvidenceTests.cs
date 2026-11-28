@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -20,9 +21,12 @@ public class ReadTypedLetEvidenceTests
         + "private pure Glq1(q: LQ<OrderId, RoomId>): Integer { return 1; }\n"
         + "private pure Goq(q: OQ<OrderId, RoomId>): Integer { return 1; }\n"
         + "private pure Gu(e: List<UserId>): Integer { return 1; }\nprivate pure Guo(e: Option<UserId>): Integer { return 1; }\n"
-        + "private pure Gli(e: List<OrderId>): Integer { return 1; }\n";
+        + "private pure Gli(e: List<OrderId>): Integer { return 1; }\nprivate pure Gb(e: List<Boolean>): Integer { return 1; }\n"
+        + "private pure Gio(e: List<Integer>): Integer { return 1; }\n";
 
     private const string Users = ": List<UserId>";
+
+    private const string Orders = ": List<OrderId>";
 
     private const string P2Body = "let x = Gu(e); let q = P2 { A: LQ { A: [o], B: [o], C: 1, D: 2 }, "
         + "B: LQ { A: [o], B: e, C: 1, D: \"s\" }, C: [] };";
@@ -59,9 +63,43 @@ public class ReadTypedLetEvidenceTests
     [MemberData(nameof(Late))]
     public void AConstructionRefusedWithTheReadsType_GivesItsAnnotatedProgram(string body, string annotation, string codes)
     {
-        var annotated = AsAnnotated(body, annotation);
+        var annotated = AsAnnotated(body, ("@T", annotation));
         Assert.Equal(codes, string.Join(" ", annotated.Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
-        Assert.Equal(annotated, OrderedByPlace(Analyze(Program(body.Replace("@T", "", StringComparison.Ordinal)))));
+        Assert.Equal(annotated, OrderedByPlace(Analyze(Program(Plain(body)))));
+    }
+
+    /// <summary>Where the other evidence is also a <c>let</c> that a read types, the construction
+    /// is refused only once both are pinned; it is judged as the program with both types written
+    /// (<c>@T</c> and <c>@O</c>), in either order of the lets and of the fields.</summary>
+    [Theory]
+    [InlineData("let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); let q = LQ { A: a1, B: e, C: 1, D: \"s\" }; return Glq1(q) + x + z;", "2093 2115")]
+    [InlineData("let e@T = []; let x = Gu(e); let a1@O = []; let z = Gli(a1); let q = LQ { A: e, B: a1, C: 1, D: \"s\" }; return Glq1(q) + x + z;", "2093 2115")]
+    [InlineData("let a1@O = []; let a2 = a1; let z = Gli(a2); let e@T = []; let x = Gu(e); let q = LQ { A: a1, B: e, C: 1, D: \"s\" }; return Glq1(q) + x + z;", "2093 2115")]
+    [InlineData("let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); let q = LQ { A: a1, B: e, C: \"a\", D: \"b\" }; return Glq1(q) + x + z;", "2093")]
+    [InlineData("let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); let q = P2 { A: LQ { A: [o], B: [o], C: 1, D: 2 }, "
+        + "B: LQ { A: a1, B: e, C: 1, D: \"s\" }, C: [] }; return Glq(q) + x + z;", "2093 2115")]
+    public void AConstructionRefusedOnlyOnceTwoLetsArePinned_GivesItsAnnotatedProgram(string body, string codes)
+    {
+        var annotated = AsAnnotated(body, ("@T", Users), ("@O", Orders));
+        Assert.Equal(codes, string.Join(" ", annotated.Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
+        Assert.Equal(annotated, OrderedByPlace(Analyze(Program(Plain(body)))));
+    }
+
+    /// <summary>A read whose type forms a sibling pair with no slot that a construction's peers
+    /// give types nothing as written: the peers' own pair is refused at the later peer, as with
+    /// no read (<c>@@</c> marks the place).</summary>
+    [Theory]
+    [InlineData("let e = []; let x = Gio(e); let q = LQ { A: [o], B: e, C: 1, D: 2 }; let q2 = LQ { A: [u], B: @@e, C: 1, D: 2 }; return x + 1;", "OrderId", "UserId")]
+    [InlineData("let e = []; let x = Gb(e); let q = LQ { A: [o], B: e, C: 1, D: 2 }; let q2 = LQ { A: [u], B: @@e, C: 1, D: 2 }; return x;", "OrderId", "UserId")]
+    [InlineData("let e = []; let x = Gb(e); let q2 = LQ { A: [u], B: e, C: 1, D: 2 }; let q = LQ { A: [o], B: @@e, C: 1, D: 2 }; return x;", "UserId", "OrderId")]
+    public void AReadThatPairsWithNoPeerSlot_TypesNothingAsWritten(string body, string first, string second)
+    {
+        var marked = Program(body);
+        var at = marked.IndexOf("@@", StringComparison.Ordinal);
+        var expected = new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
+            $"sibling aliases `{first}` and `{second}` have no common type; widen each source with a base-annotated `let` before joining them",
+            DiagnosticSeverity.Error, new SourceLocation(marked[..at].Count(c => c == '\n') + 1, at - marked.LastIndexOf('\n', at)));
+        Assert.Equal([expected], Analyze(marked.Replace("@@", "", StringComparison.Ordinal)));
     }
 
     /// <summary>More binding rounds before the construction (a chain that a later read types) or
@@ -72,8 +110,8 @@ public class ReadTypedLetEvidenceTests
     [InlineData("let e@T = []; " + P2Body + " let q2 = q; return Glq(q2) + x;")]
     public void TheJudgementOfALateRefusal_DoesNotDependOnTheRounds(string body)
     {
-        var late = OrderedByPlace(Analyze(Program(body.Replace("@T", "", StringComparison.Ordinal)))).ToList();
-        Assert.Equal(AsAnnotated(body, Users), late);
+        var late = OrderedByPlace(Analyze(Program(Plain(body)))).ToList();
+        Assert.Equal(AsAnnotated(body, ("@T", Users)), late);
         var once = Analyze(Program("let e = []; " + P2Body + " return Glq(q) + x;"));
         Assert.Equal(Unplaced(once), Unplaced(late));
     }
@@ -85,25 +123,41 @@ public class ReadTypedLetEvidenceTests
     public void AReadAfterTheConstruction_KeepsTheLetRule()
     {
         const string body = "let e@T = []; let q = LQ { A: [o], B: e, C: 1, D: \"s\" }; return Gu(e);";
-        var late = Analyze(Program(body.Replace("@T", "", StringComparison.Ordinal)));
+        var late = Analyze(Program(Plain(body)));
         Assert.Equal(
-            AsAnnotated(body, ": List<OrderId>").Select(diagnostic => (diagnostic.Code, diagnostic.Location)),
+            AsAnnotated(body, ("@T", Orders)).Select(diagnostic => (diagnostic.Code, diagnostic.Location)),
             OrderedByPlace(late).Select(diagnostic => (diagnostic.Code, diagnostic.Location)));
     }
 
-    /// <summary>The diagnostics of the program with <paramref name="annotation"/> written at
-    /// <c>@T</c>, each at its place in the program without it.</summary>
-    private static List<Diagnostic> AsAnnotated(string body, string annotation)
+    /// <summary>The diagnostics of the program with each annotation written at its marker, each
+    /// at its place in the program without them.</summary>
+    private static List<Diagnostic> AsAnnotated(string body, params (string Marker, string Annotation)[] annotations)
     {
         var line = Program("").Count(c => c == '\n');
-        var prefix = Program(body)[..Program(body).IndexOf("@T", StringComparison.Ordinal)];
-        var column = prefix.Length - prefix.LastIndexOf('\n');
-        return OrderedByPlace(Analyze(Program(body.Replace("@T", annotation, StringComparison.Ordinal))))
-            .Select(diagnostic => diagnostic.Location.Line == line && diagnostic.Location.Column > column
-                ? diagnostic with { Location = diagnostic.Location with { Column = diagnostic.Location.Column - annotation.Length } }
-                : diagnostic)
+        var bodyColumn = Program("").Split('\n')[line - 1].Length - 1;
+        // Each insertion as the column it starts at in the annotated line, and its length.
+        var insertions = new List<(int Column, int Length)>();
+        var annotated = body;
+        foreach (var (marker, annotation) in annotations.OrderBy(each => body.IndexOf(each.Marker, StringComparison.Ordinal)))
+        {
+            var at = annotated.IndexOf(marker, StringComparison.Ordinal);
+            annotated = annotated.Remove(at, marker.Length).Insert(at, annotation);
+            insertions.Add((bodyColumn + at, annotation.Length));
+        }
+        annotated = Plain(annotated);
+        return OrderedByPlace(Analyze(Program(annotated)))
+            .Select(diagnostic => diagnostic.Location.Line != line ? diagnostic : diagnostic with
+            {
+                Location = diagnostic.Location with
+                {
+                    Column = diagnostic.Location.Column - insertions.Where(each => diagnostic.Location.Column > each.Column).Sum(each => each.Length),
+                },
+            })
             .ToList();
     }
+
+    private static string Plain(string body) =>
+        body.Replace("@T", "", StringComparison.Ordinal).Replace("@O", "", StringComparison.Ordinal);
 
     private static IEnumerable<(string Code, string Message)> Unplaced(IEnumerable<Diagnostic> diagnostics) =>
         diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message)).Order();
