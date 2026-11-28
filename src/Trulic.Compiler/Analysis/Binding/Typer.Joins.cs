@@ -380,7 +380,7 @@ internal sealed partial class Typer
         {
             ListExpr list => list.Elements.Any(element => HoldsARefusal(Unwrap(element), typeOf, typed)),
             SomeExpr some => HoldsARefusal(Unwrap(some.Value), typeOf, typed),
-            _ when ResultFlow.Branches(node) => ResultFlow.Leaves(node).Any(leaf => HoldsARefusal(Unwrap(leaf), typeOf, typed)),
+            _ when ResultFlow.Branches(node) => BranchResults(node).Any(result => HoldsARefusal(result, typeOf, typed)),
             _ => typeOf(node) is null && typed.RefusedInstance(node) is not null,
         };
 
@@ -396,7 +396,7 @@ internal sealed partial class Typer
             return Walker.MentionsAParameter(joined) ? null : joined;
         }
         if (ResultFlow.Branches(node))
-            return Agreed(JoinTypes(ResultFlow.Leaves(node), typeOf, typed, analysis, peers, out _));
+            return Agreed(JoinTypes(BranchResults(node), typeOf, typed, analysis, peers, out _));
         if (node is SomeExpr some)
             return JoinTypeOf(Unwrap(some.Value), Inner(peers, "Option"), typeOf, typed, analysis) is { } payload
                 ? analysis.BuiltInType("Option", [payload], payload.Type.Location)
@@ -406,6 +406,17 @@ internal sealed partial class Typer
             ? analysis.BuiltInType("List", [item], item.Type.Location)
             : null;
     }
+
+    /// <summary>The results of a branch, one level down: a nested branch is
+    /// one result, and joins through its own results.</summary>
+    private static IEnumerable<AstNode> BranchResults(AstNode branch) => Unwrap(branch) switch
+    {
+        IfExpr conditional => [Unwrap(conditional.ThenBranch), Unwrap(conditional.ElseBranch)],
+        MatchExpr match => match.Arms.Select(arm => Unwrap(arm.Body)),
+        TableExpr table => table.Rows.Select(row => Unwrap(row.Result)),
+        Block { TrailingExpr: { } trailing } => [Unwrap(trailing)],
+        _ => [],
+    };
 
     /// <summary>The one type all of <paramref name="parts"/> join at, or null
     /// where one has none or two disagree: that join is refused.</summary>
