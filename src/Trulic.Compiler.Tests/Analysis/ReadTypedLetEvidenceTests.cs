@@ -26,7 +26,7 @@ public class ReadTypedLetEvidenceTests
         + "shape Quad<K, V> { A: K, B: K, C: V, D: V }\nprivate pure H(q: P2<Quad<OrderId, RoomId>, Integer>): Integer { return 1; }\n"
         + "private pure Gl(q: List<Quad<OrderId, RoomId>>): Integer { return 1; }\nshape Pair<T> { A: T, B: T }\n"
         + "shape Tri<T> { A: T, B: T, C: List<T> }\nshape TO<T> { A: T, B: T, C: Option<T> }\n"
-        + "private pure Guo2(e: Option<OrderId>): Integer { return 1; }\n";
+        + "private pure Guo2(e: Option<OrderId>): Integer { return 1; }\nunion UO<K> { Two(A: Option<K>, B: Option<K>, C: List<K>) }\n";
 
     private const string Users = ": List<UserId>";
 
@@ -154,6 +154,20 @@ public class ReadTypedLetEvidenceTests
     [InlineData("let e@T = None; let y = Guo2(e); let x = TO { A: if (b) { o } else { n }, B: n, C: if (b) { e } else { e } }; return y;", ": Option<OrderId>", "2157")]
     [InlineData("let e@T = []; let y = Gio(e); let x = Tri { A: if (b) { o } else { n }, B: n, C: [e] }; return y;", ": List<Integer>", "2157")]
     public void AFieldThatHoldsNoUntypedLet_KeepsTheFirstEvidenceRule(string body, string annotation, string codes)
+    {
+        var annotated = AsAnnotated(body, ("@T", annotation));
+        Assert.Equal(codes, string.Join(" ", annotated.Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
+        Assert.Equal(annotated, OrderedByPlace(Analyze(Program(Plain(body)))));
+    }
+
+    /// <summary>A late brace variant is typed again from nothing on the restart, its list slots
+    /// too: a <c>[]</c> field keeps the TRULIC2157 of the program with the type written
+    /// (<c>@T</c>), as the variant with no late <c>let</c> gives it.</summary>
+    [Theory]
+    [InlineData("let e@T = None; let x = Guo(e); let q = UO.Two { A: Some(o), B: e, C: [] }; return x;", ": Option<UserId>", "2093 2157")]
+    [InlineData("let a1@T = None; let z = Guo2(a1); let q = UO.Two { A: a1, B: Some(u), C: [] }; return z;", ": Option<OrderId>", "2093 2157")]
+    [InlineData("let e = []; let x = Gu(e); let q = LQ { A: [o], B: e, C: 1, D: 2 }; let w = UO.Two { A: Some(o), B: Some(u), C: [] }; return x;", "", "2093 2093 2157")]
+    public void ALateBraceVariant_KeepsTheEmptyListRefusalOfItsAnnotatedProgram(string body, string annotation, string codes)
     {
         var annotated = AsAnnotated(body, ("@T", annotation));
         Assert.Equal(codes, string.Join(" ", annotated.Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));

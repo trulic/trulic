@@ -2702,8 +2702,12 @@ exception: it stays at the read's slot, so `let e = [o, u];` there reports
 TRULIC2093 at `u`, where `let e: List<UserId> = [o, u];` reports TRULIC2147 at
 `o`. A read whose type forms no sibling pair with a slot the construction's
 peers give types nothing this way. A construction that infers its instance
-only once a read has pinned such a `let` is judged in the same way, so a read
-of its own `let` does not give it the reader's instance first. Where the
+only once a read has pinned an unannotated `let` it holds is judged in the
+same way, also where it has no sibling pair, so a read of its own `let` does
+not give it the reader's instance first: with `Gu(e: List<UserId>)`,
+`let e = []; let x = Gu(e); let q = W { X: e };` read as a
+`W<List<OrderId>>` reports the TRULIC2146 at that read that
+`let e: List<UserId> = [];` reports, not a TRULIC2147 at `e`. Where the
 construction holds the `let` before the read, the construction types it and
 the read is refused.
 
