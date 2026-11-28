@@ -1153,6 +1153,11 @@ internal sealed partial class Typer
         // length is reached; each round that goes on pins one more, so there
         // are at most as many rounds as the root has lets.
         var pins = new Dictionary<LetStatement, BoundType>(ByReference.Instance);
+        // A `let` a read types before a construction's peers give it another
+        // type is typed as if that type were written on it: the rounds start
+        // again from the state with no other pin (§3.3.1, #1473). Each restart
+        // adds one such `let`, so there are at most as many restarts as lets.
+        var written = new HashSet<LetStatement>(ByReference.Instance);
         _unpinnedTypes.Clear();
         var lets = LetsWithin(root.Node);
         Walker walker;
@@ -1163,7 +1168,12 @@ internal sealed partial class Typer
             using (ExpressionTypes.KnownTypes(_typed.RecordedTypeOf))
                 walker.Root(root.Node, env);
             if (round == 0) walker.KeepUnpinnedTypes();
-            if (!walker.PinUnfinishedLets(root.Node, pins) || round > lets) break;
+            var before = written.Count;
+            if (!walker.PinUnfinishedLets(root.Node, pins, written) || round > lets) break;
+            if (written.Count == before) continue;
+            foreach (var let in pins.Keys.Where(let => !written.Contains(let)).ToList()) pins.Remove(let);
+            _unpinnedTypes.Clear();
+            round = -1;
         }
         var parents = ParentsWithin(root.Node);
         // A value of another declaration is no cascade: both its type and its
@@ -1357,6 +1367,10 @@ internal sealed partial class Typer
         /// </summary>
         private readonly HashSet<AstNode> _inherited = new(ByReference.Instance);
 
+        /// <summary>The fields of generic constructions whose instance their
+        /// own fields infer: a slot one of them takes is given by its peers.</summary>
+        private readonly HashSet<AstNode> _givenByPeers = new(ByReference.Instance);
+
         /// <summary>The depth of the values being typed at a reader's pin.</summary>
         private int _pinnedValues;
 
@@ -1545,15 +1559,19 @@ internal sealed partial class Typer
         /// Pins each unfinished <c>let</c> at the one type its uses give: a
         /// slot a use fills, an item a use adds (<c>tags.add(name)</c>), or
         /// the other operand of an equality. Uses that give two types are one
-        /// hole at the value that names both sites. Answers whether a new
-        /// pin was found, so the root is typed again.
+        /// hole at the value that names both sites, except where a read gives
+        /// the type first and a construction's peers give another
+        /// (<see cref="WrittenByARead"/>): that type is pinned as written.
+        /// Answers whether a new pin was found, so the root is typed again.
         /// </summary>
-        public bool PinUnfinishedLets(AstNode root, Dictionary<LetStatement, BoundType> pins)
+        public bool PinUnfinishedLets(AstNode root, Dictionary<LetStatement, BoundType> pins, HashSet<LetStatement> written)
         {
             if (_unfinishedLets.Count == 0 && _readMerges.Count == 0) return false;
             var uses = new Dictionary<LetStatement, List<(AstNode Site, BoundType Type)>>(ByReference.Instance);
-            void Visit(AstNode node, AstNode? parent, AstNode? grandparent)
+            var peerSlots = new Dictionary<AstNode, AstNode>(ByReference.Instance);
+            void Visit(AstNode node, AstNode? parent, AstNode? grandparent, AstNode? peers)
             {
+                peers ??= _givenByPeers.Contains(node) ? node : null;
                 if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
                     && (_unfinishedLets.Any(candidate => ReferenceEquals(candidate, let))
                         || _readMerges.Any(candidate => ReferenceEquals(candidate, let)))
@@ -1561,10 +1579,13 @@ internal sealed partial class Typer
                 {
                     if (!uses.TryGetValue(let, out var list)) uses[let] = list = [];
                     list.Add((node, type));
+                    if (peers is not null && _inherited.Contains(node) && _expectedAt.TryGetValue(node, out var slot)
+                        && ModuleAnalysis.SameType(slot, type))
+                        peerSlots[node] = peers;
                 }
-                foreach (var child in AstWalk.Children(node)) Visit(child, node, parent);
+                foreach (var child in AstWalk.Children(node)) Visit(child, node, parent, peers);
             }
-            Visit(root, null, null);
+            Visit(root, null, null, null);
             foreach (var let in _readMerges.Where(uses.ContainsKey))
                 foreach (var merge in ReadMerges(let.Value))
                     _typed.RecordReadMerge(merge);
@@ -1576,6 +1597,17 @@ internal sealed partial class Typer
                 foreach (var use in list)
                     if (!distinct.Any(seen => ModuleAnalysis.SameType(seen.Type, use.Type)))
                         distinct.Add(use);
+                if (distinct.Count > 1 && WrittenByARead(list, peerSlots) is { } read)
+                {
+                    // The next round types the field that took the peers' slot
+                    // from nothing, as the annotated program does.
+                    foreach (var field in list.Where(use => peerSlots.ContainsKey(use.Site)).Select(use => peerSlots[use.Site]))
+                        Forget(field);
+                    pins[let] = read;
+                    written.Add(let);
+                    found = true;
+                    continue;
+                }
                 if (distinct.Count == 1)
                 {
                     // Only a new pin is progress, so the rounds reach a fixed
@@ -1611,6 +1643,25 @@ internal sealed partial class Typer
                     + $", which are not one type. State it: `let {origin.Name}: … = …`");
             }
             return found;
+        }
+
+        /// <summary>The type a read gives a <c>let</c> before the slot that a
+        /// generic construction's peers give it (<paramref name="peerSlots"/>)
+        /// refuses it for a sibling pair: the first use is a read, and every
+        /// read gives that type (§3.3.1, #1473).</summary>
+        private BoundType? WrittenByARead(List<(AstNode Site, BoundType Type)> uses, Dictionary<AstNode, AstNode> peerSlots)
+        {
+            return !peerSlots.ContainsKey(uses[0].Site)
+                && uses.All(use => peerSlots.ContainsKey(use.Site) || ModuleAnalysis.SameType(use.Type, uses[0].Type))
+                && SiblingJoin(uses.Select(use => (use.Site, use.Type)).ToList(), _analysis) is not null
+                    ? uses[0].Type
+                    : null;
+        }
+
+        private void Forget(AstNode node)
+        {
+            _typed.ForgetTransient(node);
+            foreach (var child in AstWalk.Children(node)) Forget(child);
         }
 
         /// <summary>The unfinished <c>let</c> whose name is the whole value of
@@ -2552,7 +2603,7 @@ internal sealed partial class Typer
             var fields = _analysis.ConstructFields(construct.Type);
             // A field at a type parameter has no written slot while the fields
             // infer the instance, nor after one of them does (§3.3.1).
-            foreach (var value in ParameterisedFields(construct.Assignments, fields)) Inherit(value);
+            foreach (var value in ParameterisedFields(construct.Assignments, fields)) { Inherit(value); _givenByPeers.Add(value); }
             Children(construct, env, null, expected);
             var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
             var refused = false;
@@ -2731,7 +2782,7 @@ internal sealed partial class Typer
                 var start = _holes.Count;
                 // A payload field at a type parameter has no written slot while
                 // the fields infer the instance, nor after (§3.3.1).
-                foreach (var value in ParameterisedFields(construct.Assignments, payload)) Inherit(value);
+                foreach (var value in ParameterisedFields(construct.Assignments, payload)) { Inherit(value); _givenByPeers.Add(value); }
                 BraceVariantFields(construct, env, payload, null);
                 var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
                 var refused = false;
