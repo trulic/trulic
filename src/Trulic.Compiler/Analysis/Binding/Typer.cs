@@ -2684,7 +2684,7 @@ internal sealed partial class Typer
             return instance;
         }
 
-        private static bool MentionsAParameter(BoundType type) =>
+        internal static bool MentionsAParameter(BoundType type) =>
             type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(MentionsAParameter);
 
         /// <summary>
@@ -3126,11 +3126,9 @@ internal sealed partial class Typer
             // A construction refused for a sibling pair joins at its agreeing
             // instance, so the refusal hides no join refusal (§3.3.1, #1473).
             var judgedOf = JoinTypeOf(ResultFlow.Leaves(branch).Concat(ResultFlow.Results(branch).Select(result => result.Node)));
-            if (judgedOf is null)
-                _typed.RecordJoin(branch, join, Disagreement(branch, join, _typed.TypeOf, _analysis));
-            else
-                _typed.RecordJoin(branch, join, Disagreement(branch, Join(branch, judgedOf, _analysis), judgedOf, _analysis),
-                    Disagreement(branch, join, _typed.TypeOf, _analysis));
+            var unjudged = Disagreement(branch, join, _typed.TypeOf, _analysis);
+            _typed.RecordJoin(branch, join,
+                judgedOf is null ? unjudged : Disagreement(branch, Join(branch, judgedOf, _analysis), judgedOf, _analysis), unjudged);
             return join is { Agrees: true, Unknown: false, Type: { } landing }
                 ? _analysis.Relocate(landing, branch.Location)
                 : HostJoin(branch);

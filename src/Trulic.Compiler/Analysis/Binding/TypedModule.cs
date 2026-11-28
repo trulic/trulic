@@ -772,9 +772,9 @@ internal sealed class TypedModule
     }
 
     /// <summary>As <see cref="RecordJoin(AstNode, BranchJoin, BranchDisagreement?)"/>,
-    /// where the results hold a construction refused for a sibling pair: the
-    /// disagreement judged as they join, and the one as they stand
-    /// (<paramref name="unjudged"/>), which a read merge keeps (§3.3.1).</summary>
+    /// with the disagreement judged as the results join, where a construction
+    /// refused for a sibling pair joins at its agreeing instance, and the one
+    /// as they stand (<paramref name="unjudged"/>), which a read merge keeps (§3.3.1).</summary>
     internal void RecordJoin(AstNode branch, BranchJoin join, BranchDisagreement? disagreement, BranchDisagreement? unjudged)
     {
         RecordJoin(branch, join, disagreement);

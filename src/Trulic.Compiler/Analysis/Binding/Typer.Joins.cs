@@ -347,8 +347,6 @@ internal sealed partial class Typer
             types[part] = JoinTypeOf(part,
                 [.. parts.Where(peer => types.ContainsKey(peer) && !openParts.Contains(peer)).Select(peer => types[peer]).OfType<BoundType>(), .. outer ?? []],
                 typeOf, typed, analysis);
-        // A list, a `Some` or a branch whose own join is refused gives the
-        // join no type, as in the control; the others type it.
         var refusedWithin = parts.Where(part => types[part] is null && (part is ListExpr or SomeExpr || ResultFlow.Branches(part))
             && HoldsARefusal(part, typeOf, typed)).ToList();
         // An open result lands at the others' type, not at one read from a
@@ -363,7 +361,7 @@ internal sealed partial class Typer
 
     /// <summary>Whether <paramref name="type"/> holds a generic declaration
     /// with no type arguments (<c>Quad</c> in <c>List&lt;Quad&gt;</c>).</summary>
-    internal static bool OpenWithin(BoundType type, ModuleAnalysis analysis) =>
+    private static bool OpenWithin(BoundType type, ModuleAnalysis analysis) =>
         type.TypeArguments.Count == 0
             ? analysis.GenericUnionOf(type) is not null
               || analysis.ResolveBaseType(type)?.Base is { TypeArguments.Count: 0 } resolved
@@ -395,7 +393,7 @@ internal sealed partial class Typer
                 && peer.TypeArguments.Count == agreeing.TypeArguments.Count
                 && agreeing.TypeArguments.Select((argument, index) => argument.Identity is BoundTypeIdentity.TypeParameter
                     || ModuleAnalysis.SameType(argument, peer.TypeArguments[index])).All(agrees => agrees)) ?? firstEvidence;
-            return Open(joined) ? null : joined;
+            return Walker.MentionsAParameter(joined) ? null : joined;
         }
         if (ResultFlow.Branches(node))
             return Agreed(JoinTypes(ResultFlow.Leaves(node), typeOf, typed, analysis, peers, out _));
@@ -423,9 +421,6 @@ internal sealed partial class Typer
         [.. peers.Where(peer => peer.Identity is BoundTypeIdentity.BuiltIn { Name: var name } && name == holder
                 && peer.TypeArguments.Count == 1)
             .Select(peer => peer.TypeArguments[0])];
-
-    private static bool Open(BoundType type) =>
-        type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(Open);
 
     private static bool IsNone(AstNode node) =>
         node is NoneExpr or IdentifierExpr { Name: "None" } or LiteralExpr { Kind: LiteralKind.None };
