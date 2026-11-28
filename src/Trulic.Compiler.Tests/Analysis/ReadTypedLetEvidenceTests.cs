@@ -24,7 +24,7 @@ public class ReadTypedLetEvidenceTests
         + "private pure Gli(e: List<OrderId>): Integer { return 1; }\nprivate pure Gb(e: List<Boolean>): Integer { return 1; }\n"
         + "private pure Gio(e: List<Integer>): Integer { return 1; }\n"
         + "shape Quad<K, V> { A: K, B: K, C: V, D: V }\nprivate pure H(q: P2<Quad<OrderId, RoomId>, Integer>): Integer { return 1; }\n"
-        + "private pure Gl(q: List<Quad<OrderId, RoomId>>): Integer { return 1; }\n";
+        + "private pure Gl(q: List<Quad<OrderId, RoomId>>): Integer { return 1; }\nshape Pair<T> { A: T, B: T }\n";
 
     private const string Users = ": List<UserId>";
 
@@ -85,7 +85,25 @@ public class ReadTypedLetEvidenceTests
         + "let q = [LQ { A: [o], B: [o], C: r, D: r }, LQ { A: a1, B: e, C: f, D: f }]; return Glql(q) + x + z;", "2093 2147 2147")]
     [InlineData("let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); "
         + "let q = [LQ { A: a1, B: e, C: f, D: f }, LQ { A: [o], B: [o], C: r, D: r }]; return Glql(q) + x + z;", "2093 2147 2147")]
+    // A `let` held in a branch or a `Some` that a field holds, beside the other `let`.
+    [InlineData("let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); let q = LQ { A: a1, B: if (b) { e } else { e }, C: 1, D: 2 }; return x + z;", "2093")]
+    [InlineData("let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); let q = LQ { A: a1, B: match n { 1 => e, _ => e }, C: 1, D: 2 }; return x + z;", "2093")]
+    [InlineData("let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); let q = LQ { A: a1, B: if (b) { e } else { e }, C: 1, D: \"s\" }; return x + z;", "2093 2115")]
+    [InlineData("let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); let q = LQ { A: a1, B: if (b) { e } else { e }, C: 1, D: \"s\" }; return Glq1(q) + x + z;", "2093 2115")]
+    [InlineData("let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); let q = OQ { A: Some(a1), B: Some(e), C: 1, D: 2 }; return x + z;", "2093")]
+    [InlineData("let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); let q = LQ { A: if (b) { a1 } else { a1 }, B: e, C: 1, D: 2 }; return x + z;", "2093")]
     public void AConstructionRefusedOnlyOnceTwoLetsArePinned_GivesItsAnnotatedProgram(string body, string codes) =>
+        AssertAnnotatedProgram(body, codes);
+
+    /// <summary>A <c>let</c> that a read pins, held in a <c>Some</c> or a branch result that a
+    /// field holds, gives the construction the instance of the program with its type written
+    /// (<c>@O</c>), whichever field comes first and with no sibling pair.</summary>
+    [Theory]
+    [InlineData("let a1@O = []; let z = Gli(a1); let q = OQ { A: Some(a1), B: Some([o]), C: 1, D: 2 }; return z;", "")]
+    [InlineData("let a1@O = []; let z = Gli(a1); let q = OQ { A: Some(a1), B: None, C: 1, D: 2 }; return z;", "")]
+    [InlineData("let a1@O = []; let z = Gli(a1); let q = LQ { A: if (b) { a1 } else { a1 }, B: [o], C: 1, D: 2 }; return z;", "")]
+    [InlineData("let a1@O = []; let z = Gli(a1); let q = LQ { A: if (b) { a1 } else { a1 }, B: [o], C: 1, D: 2 }; return Glq1(q) + z;", "2146")]
+    public void ALetAReadPinsInAHolderOfAField_GivesTheInstanceOfItsAnnotatedProgram(string body, string codes) =>
         AssertAnnotatedProgram(body, codes);
 
     /// <summary>A <c>let</c> read inside the construction that gives it no evidence at a sibling
@@ -101,6 +119,15 @@ public class ReadTypedLetEvidenceTests
         + "let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); let w = P2 { A: a1, B: e, C: [q] }; return y + z + x;", "2093 2093 2115 2121")]
     public void ALetThatGivesTheRefusedConstructionNoEvidence_KeepsItsOwnRefusals(string body, string codes) =>
         AssertAnnotatedProgram(body, codes);
+
+    /// <summary>With no <c>let</c> in the holder, a field whose join is the parameter itself still
+    /// leaves the construction unpinned, as before (TRULIC2157 at the construction).</summary>
+    [Fact]
+    public void ABaseJoinInAParameterField_StillLeavesTheConstructionUnpinned()
+    {
+        var diagnostics = Analyze(Program("let q = Pair { A: if (b) { o } else { n }, B: n }; return 1;"));
+        Assert.Equal([DiagnosticCodes.TypeNotInferred], diagnostics.Select(diagnostic => diagnostic.Code));
+    }
 
     private static void AssertAnnotatedProgram(string body, string codes)
     {
@@ -162,7 +189,8 @@ public class ReadTypedLetEvidenceTests
         // Each insertion as the column it starts at in the annotated line, and its length.
         var insertions = new List<(int Column, int Length)>();
         var annotated = body;
-        foreach (var (marker, annotation) in annotations.OrderBy(each => body.IndexOf(each.Marker, StringComparison.Ordinal)))
+        foreach (var (marker, annotation) in annotations.Where(each => body.Contains(each.Marker, StringComparison.Ordinal))
+                     .OrderBy(each => body.IndexOf(each.Marker, StringComparison.Ordinal)))
         {
             var at = annotated.IndexOf(marker, StringComparison.Ordinal);
             annotated = annotated.Remove(at, marker.Length).Insert(at, annotation);

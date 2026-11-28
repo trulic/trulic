@@ -2335,6 +2335,11 @@ internal sealed partial class Typer
                     type = InferredMap(map, env, expected);
                 else
                 {
+                    // A field's `Some` or branch that an earlier round typed as
+                    // the field's parameter, its `let` not yet pinned, is read
+                    // again from its parts, not from that record (#1473).
+                    if (_inherited.Contains(node) && _typed.RecordedTypeOf(node) is { } earlier && MentionsAParameter(earlier))
+                        _typed.ForgetTransient(node);
                     type = node is ConstructExpr ? Synthesize(node, expected) : null;
                     Children(node, env, type, expected);
                     type ??= Synthesize(node, expected);
@@ -2667,8 +2672,7 @@ internal sealed partial class Typer
             }
             // A field walked against its declared type types a hole as the
             // parameter itself (`None` at `Option<T>`), which pins nothing.
-            foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value[0])).Select(binding => binding.Key).ToList())
-                bindings.Remove(parameter);
+            DropParameterEvidence(bindings, construct.Assignments);
             // A sibling refusal in a field is that pair's one diagnostic: with no
             // instance pinned, the construction adds no TRULIC2157 of its own.
             if (!generic.Parameters.All(bindings.ContainsKey)
@@ -2770,6 +2774,20 @@ internal sealed partial class Typer
             return instance;
         }
 
+        /// <summary>Drops each parameter whose first evidence is the parameter
+        /// itself, such as a field walked against its declared type. Where a
+        /// field holds a `let` with no type yet, in a `Some` or a branch, only
+        /// that evidence is dropped: the other fields still pin the parameter,
+        /// as in the program with the `let`'s type written (#1473).</summary>
+        private void DropParameterEvidence(Dictionary<string, List<BoundType>> bindings, IEnumerable<FieldAssignment> fields)
+        {
+            var holdsALet = fields.Any(field => field.Value is not IdentifierExpr
+                && EvidenceLets(field.Value).Any(let => _unfinishedLets.Any(candidate => ReferenceEquals(candidate, let))));
+            foreach (var binding in bindings.ToList())
+                if (holdsALet ? binding.Value.RemoveAll(MentionsAParameter) > 0 && binding.Value.Count == 0 : MentionsAParameter(binding.Value[0]))
+                    bindings.Remove(binding.Key);
+        }
+
         internal static bool MentionsAParameter(BoundType type) =>
             type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(MentionsAParameter);
 
@@ -2843,8 +2861,7 @@ internal sealed partial class Typer
                     BraceVariantFields(construct, env, payload, partial, Agrees);
                     return null;
                 }
-                foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value[0])).Select(binding => binding.Key).ToList())
-                    bindings.Remove(parameter);
+                DropParameterEvidence(bindings, construct.Assignments);
                 // As for a construction: a field's sibling refusal stands alone.
                 if (!parameters.All(bindings.ContainsKey)
                     && construct.Assignments.Any(assignment => _typed.HasSiblingRefusalBelow(assignment.Value, _analysis)))
