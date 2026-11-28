@@ -2671,11 +2671,10 @@ the merge does not yet report what its control reports:
   controls refuse. With `[Some(if …)]` beside `[]`, the branches of the
   `match` are refused at `RF` instead.
 
-A construction is under a reader's pin when it is refused for a sibling pair
-where its unannotated `let` is typed with no slot, a later read types the
-`let`, and the construction is the `let`'s value or is reached from it through
-fields of generic constructions and results of lists, `if`, `match`, `table`
-and open map literals. Its peers are the other fields and results along that
+A construction is under a reader's pin when it is refused for a sibling pair,
+a later read types its unannotated `let`, and the construction is the `let`'s
+value or is reached from it through fields of generic constructions and
+results of lists, `if`, `match`, `table` and open map literals. Its peers are the other fields and results along that
 path, each with the type it has where no `let` is pinned yet. The other
 results of a list, `if`, `match`, `table` or open map literal give a slot only
 when all of them that have such a type have the same one; if none has one or
@@ -2685,8 +2684,17 @@ parameters agree is judged at the slot that a peer's own type gives, whatever
 the read gives, and otherwise at the instance that the construction's own
 fields agree on. Other holders, such as a call-form variant of a generic
 union, are not covered: a construction under them can still be refused at the
-reader's slot. A construction that is refused only after another `let` is
-pinned is not covered either.
+reader's slot.
+
+An unannotated `let` that a read types before a generic construction holds it
+is judged as if the read's type were written on it, where that type makes the
+construction a sibling refusal. So with `Gu(e: List<UserId>)`,
+`let e = []; let x = Gu(e); let q = Quad { A: [o], B: e, C: 1, D: "s" };`
+reports what it reports with `let e: List<UserId> = [];`: the TRULIC2093 at
+`e`, naming `OrderId` and `UserId` in that order, beside the TRULIC2115 at
+`"s"`, and a later read of `q` is judged as above. Where the construction
+holds the `let` before the read, the construction types it and the read is
+refused.
 
 A join of an alias with its base or a raw value widens to the base. A later
 landing of that base value into any alias validates it and runs the target's
