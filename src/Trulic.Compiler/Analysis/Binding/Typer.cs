@@ -1155,15 +1155,18 @@ internal sealed partial class Typer
         var pins = new Dictionary<LetStatement, BoundType>(ByReference.Instance);
         // A `let` a read types is typed as if that type were written on it
         // where it makes a construction a sibling refusal: before the
-        // construction's peers give the `let` another type, or where the
-        // construction is refused only once the `let` is pinned. The rounds
-        // then start again from the state with no other pin (§3.3.1, #1473).
-        // Each restart adds a `let`, so there are at most as many restarts as lets.
+        // construction's peers give the `let` another type, or where it gives
+        // a construction that is refused only once the `let` is pinned its
+        // conflicting evidence. Once a cycle of rounds ends, the rounds start
+        // again from the state with no other pin (§3.3.1, #1473). Each restart
+        // adds a `let`, so there are at most as many restarts as lets.
         var written = new HashSet<LetStatement>(ByReference.Instance);
+        var readTyped = new HashSet<LetStatement>(ByReference.Instance);
         _unpinnedTypes.Clear();
         var lets = LetsWithin(root.Node);
         Walker walker;
-        HashSet<AstNode> refusedUnpinned = new(ByReference.Instance);
+        Dictionary<AstNode, List<AstNode>> refusedUnpinned = new(ByReference.Instance);
+        var cycle = 0;
         for (var round = 0; ; round++)
         {
             walker = new Walker(this, sites, returnSlot, rowOwner, names,
@@ -1175,13 +1178,16 @@ internal sealed partial class Typer
                 walker.KeepUnpinnedTypes();
                 refusedUnpinned = walker.RefusedConstructions;
             }
-            var before = written.Count;
-            if (round > 0)
-                foreach (var construction in walker.RefusedConstructions.Where(node => !refusedUnpinned.Contains(node)))
-                    written.UnionWith(walker.LetsHeldBy(construction).Where(pins.ContainsKey));
-            if (written.Count == before && (!walker.PinUnfinishedLets(root.Node, pins, written) || round > lets)) break;
-            if (written.Count == before) continue;
+            else
+                foreach (var refused in walker.RefusedConstructions.Where(refused => !refusedUnpinned.ContainsKey(refused.Key)))
+                    written.UnionWith(refused.Value.SelectMany(walker.EvidenceLets).Where(let => readTyped.Contains(let) && pins.ContainsKey(let)));
+            if (walker.PinUnfinishedLets(root.Node, pins, written, readTyped) && round <= lets) continue;
+            if (written.Count == cycle) break;
+            cycle = written.Count;
             foreach (var let in pins.Keys.Where(let => !written.Contains(let)).ToList()) pins.Remove(let);
+            // The root is typed again from nothing, as in the annotated program.
+            ForgetRoundsWithin(root.Node);
+            readTyped.Clear();
             _unpinnedTypes.Clear();
             round = -1;
         }
@@ -1209,6 +1215,12 @@ internal sealed partial class Typer
                 uses.Add((site, type));
             }
         }
+    }
+
+    private void ForgetRoundsWithin(AstNode node)
+    {
+        _typed.ForgetRound(node);
+        foreach (var child in AstWalk.Children(node)) ForgetRoundsWithin(child);
     }
 
     /// <summary>Each node of a root, by reference, mapped to the node that
@@ -1381,8 +1393,9 @@ internal sealed partial class Typer
         /// own fields infer: a slot one of them takes is given by its peers.</summary>
         private readonly HashSet<AstNode> _givenByPeers = new(ByReference.Instance);
 
-        /// <summary>The generic constructions this round refused for a sibling pair.</summary>
-        public HashSet<AstNode> RefusedConstructions { get; } = new(ByReference.Instance);
+        /// <summary>The generic constructions this round refused for a sibling
+        /// pair, each with its field values at a parameter with a sibling pair.</summary>
+        public Dictionary<AstNode, List<AstNode>> RefusedConstructions { get; } = new(ByReference.Instance);
 
         /// <summary>The depth of the values being typed at a reader's pin.</summary>
         private int _pinnedValues;
@@ -1577,7 +1590,8 @@ internal sealed partial class Typer
         /// (<see cref="WrittenByARead"/>): that type is pinned as written.
         /// Answers whether a new pin was found, so the root is typed again.
         /// </summary>
-        public bool PinUnfinishedLets(AstNode root, Dictionary<LetStatement, BoundType> pins, HashSet<LetStatement> written)
+        public bool PinUnfinishedLets(AstNode root, Dictionary<LetStatement, BoundType> pins, HashSet<LetStatement> written,
+            HashSet<LetStatement> readTyped)
         {
             if (_unfinishedLets.Count == 0 && _readMerges.Count == 0) return false;
             var uses = new Dictionary<LetStatement, List<(AstNode Site, BoundType Type)>>(ByReference.Instance);
@@ -1612,13 +1626,10 @@ internal sealed partial class Typer
                         distinct.Add(use);
                 if (distinct.Count > 1 && WrittenByARead(list, peerSlots) is { } read)
                 {
-                    // The next round types the field that took the peers' slot
-                    // from nothing, as the annotated program does.
-                    foreach (var field in list.Where(use => peerSlots.ContainsKey(use.Site)).Select(use => peerSlots[use.Site]))
-                        Forget(field);
+                    if (!pins.TryGetValue(let, out var earlier) || !ModuleAnalysis.SameType(earlier, read))
+                        found = true;
                     pins[let] = read;
                     written.Add(let);
-                    found = true;
                     continue;
                 }
                 if (distinct.Count == 1)
@@ -1628,6 +1639,7 @@ internal sealed partial class Typer
                     if (!pins.TryGetValue(let, out var pinned) || !ModuleAnalysis.SameType(pinned, distinct[0].Type))
                         found = true;
                     pins[let] = distinct[0].Type;
+                    if (list.Any(use => !peerSlots.ContainsKey(use.Site))) readTyped.Add(let);
                     continue;
                 }
                 // The value of each `let` the chain reads back to is used at
@@ -1674,16 +1686,17 @@ internal sealed partial class Typer
             return read.Type;
         }
 
-        /// <summary>The <c>let</c>s that <paramref name="node"/> reads.</summary>
-        public IEnumerable<LetStatement> LetsHeldBy(AstNode node) =>
-            AstWalk.Children(node).SelectMany(LetsHeldBy)
-                .Concat(node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let } ? [let] : []);
-
-        private void Forget(AstNode node)
+        /// <summary>The <c>let</c>s whose type <paramref name="value"/>, a field
+        /// value, gives the construction as evidence: the value itself, or an
+        /// element, payload or result that holds it.</summary>
+        public IEnumerable<LetStatement> EvidenceLets(AstNode value) => value switch
         {
-            _typed.ForgetTransient(node);
-            foreach (var child in AstWalk.Children(node)) Forget(child);
-        }
+            IdentifierExpr when _typed.SymbolOf(value) is Symbol.Let { Statement: var let } => [let],
+            ListExpr list => list.Elements.SelectMany(EvidenceLets),
+            SomeExpr some => EvidenceLets(some.Value),
+            IfExpr or MatchExpr or TableExpr => ResultFlow.Leaves(value).Where(leaf => !ReferenceEquals(leaf, value)).SelectMany(EvidenceLets),
+            _ => [],
+        };
 
         /// <summary>The unfinished <c>let</c> whose name is the whole value of
         /// <paramref name="let"/>, or null.</summary>
@@ -2640,7 +2653,6 @@ internal sealed partial class Typer
             if (refused)
             {
                 typer._contextFreeMerges.Add(construct);
-                RefusedConstructions.Add(construct);
                 var partial = AgreeingInstance(generic.Owner, generic.Module, generic.Name, generic.Parameters, bindings);
                 _typed.RecordRefusedInstance(construct, partial,
                     _analysis.Relocate(FirstEvidenceInstance(partial, generic.Parameters, bindings), construct.Location));
@@ -2648,6 +2660,7 @@ internal sealed partial class Typer
                     && fields?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
                     && _analysis.BindType(field.Type) is { } declared && MentionsTypeParameter(declared)
                     && _analysis.MemberTypeOf(partial, assignment.Path[0]) is { } slot && !MentionsTypeParameter(slot);
+                RefusedConstructions[construct] = [.. ParameterisedFields(construct.Assignments.Where(assignment => !Agrees(assignment)), fields)];
                 RetractHolesWithin(start, construct.Assignments.Where(Agrees).Select(assignment => assignment.Value).ToList());
                 Construct(construct, env, partial, Agrees);
                 return null;
@@ -2818,7 +2831,6 @@ internal sealed partial class Typer
                 if (refused)
                 {
                     typer._contextFreeMerges.Add(construct);
-                    RefusedConstructions.Add(construct);
                     var partial = AgreeingInstance(owner, module, union, parameters, bindings);
                     _typed.RecordRefusedInstance(construct, partial,
                         _analysis.Relocate(FirstEvidenceInstance(partial, parameters, bindings), construct.Location));
@@ -2826,6 +2838,7 @@ internal sealed partial class Typer
                         && payload?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
                         && _analysis.BindType(field.Type) is { } declared && MentionsTypeParameter(declared)
                         && !MentionsTypeParameter(_analysis.Instantiated(declared, partial));
+                    RefusedConstructions[construct] = [.. ParameterisedFields(construct.Assignments.Where(assignment => !Agrees(assignment)), payload)];
                     RetractHolesWithin(start, construct.Assignments.Where(Agrees).Select(assignment => assignment.Value).ToList());
                     BraceVariantFields(construct, env, payload, partial, Agrees);
                     return null;
@@ -3860,7 +3873,7 @@ internal sealed partial class Typer
             }
             if (!refused) return false;
             Hole(node, null);
-            RefusedConstructions.Add(node);
+            RefusedConstructions[node] = [.. fields.Where(part => !Agrees(part.Pattern)).Select(part => part.Value)];
             return true;
         }
 

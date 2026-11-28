@@ -581,6 +581,19 @@ internal sealed class TypedModule
 
     internal void ForgetTransient(AstNode node) => _types.Remove(node);
 
+    /// <summary>Forgets what a round of the binding rounds recorded for
+    /// <paramref name="node"/>: its type, a pin, a read merge and a use at two
+    /// types, so the rounds can start again from nothing.</summary>
+    internal void ForgetRound(AstNode node)
+    {
+        _types.Remove(node);
+        _readMerges.Remove(SiteKey.Of(node));
+        _usedAtTwoTypes.Remove(node);
+        if (node is not LetStatement let) return;
+        _pins.Remove(let);
+        _pinnedValues.Remove(let.Value);
+    }
+
     private readonly HashSet<AstNode> _unwraps = new(ByReference.Instance);
     private readonly HashSet<SiteKey> _unwrapsAt = new();
 

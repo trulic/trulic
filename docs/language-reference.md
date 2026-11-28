@@ -2686,10 +2686,13 @@ instance that the construction's own fields agree on. Other holders, such as a
 call-form variant of a generic union, are not covered: a construction under
 them can still be refused at the reader's slot.
 
-A generic construction that holds an unannotated `let` is judged as if the
-type a read gives that `let` were written on it, where that type makes the
-construction a sibling refusal: when the read comes before the construction,
-and when the other evidence is also a `let` that a read types. So with
+A generic construction whose evidence at a type parameter is an unannotated
+`let`, as a field or as an element, `Some` payload or result that a field
+holds, is judged as if the type a read gives that `let` were written on it,
+where that type makes the construction a sibling refusal: when the read comes
+before the construction, and when the other evidence is also a `let` that a
+read types. A `let` read elsewhere in the construction, such as in a call
+argument, is not typed this way. So with
 `Gu(e: List<UserId>)`,
 `let e = []; let x = Gu(e); let q = Quad { A: [o], B: e, C: 1, D: "s" };`
 reports what it reports with `let e: List<UserId> = [];`: the TRULIC2093 at

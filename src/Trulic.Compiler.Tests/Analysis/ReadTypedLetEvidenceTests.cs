@@ -22,7 +22,9 @@ public class ReadTypedLetEvidenceTests
         + "private pure Goq(q: OQ<OrderId, RoomId>): Integer { return 1; }\n"
         + "private pure Gu(e: List<UserId>): Integer { return 1; }\nprivate pure Guo(e: Option<UserId>): Integer { return 1; }\n"
         + "private pure Gli(e: List<OrderId>): Integer { return 1; }\nprivate pure Gb(e: List<Boolean>): Integer { return 1; }\n"
-        + "private pure Gio(e: List<Integer>): Integer { return 1; }\n";
+        + "private pure Gio(e: List<Integer>): Integer { return 1; }\n"
+        + "shape Quad<K, V> { A: K, B: K, C: V, D: V }\nprivate pure H(q: P2<Quad<OrderId, RoomId>, Integer>): Integer { return 1; }\n"
+        + "private pure Gl(q: List<Quad<OrderId, RoomId>>): Integer { return 1; }\n";
 
     private const string Users = ": List<UserId>";
 
@@ -78,7 +80,29 @@ public class ReadTypedLetEvidenceTests
     [InlineData("let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); let q = LQ { A: a1, B: e, C: \"a\", D: \"b\" }; return Glq1(q) + x + z;", "2093")]
     [InlineData("let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); let q = P2 { A: LQ { A: [o], B: [o], C: 1, D: 2 }, "
         + "B: LQ { A: a1, B: e, C: 1, D: \"s\" }, C: [] }; return Glq(q) + x + z;", "2093 2115")]
-    public void AConstructionRefusedOnlyOnceTwoLetsArePinned_GivesItsAnnotatedProgram(string body, string codes)
+    // A result of a read list, in either order of the elements: the read's slot refusals at the later element.
+    [InlineData("let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); "
+        + "let q = [LQ { A: [o], B: [o], C: r, D: r }, LQ { A: a1, B: e, C: f, D: f }]; return Glql(q) + x + z;", "2093 2147 2147")]
+    [InlineData("let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); "
+        + "let q = [LQ { A: a1, B: e, C: f, D: f }, LQ { A: [o], B: [o], C: r, D: r }]; return Glql(q) + x + z;", "2093 2147 2147")]
+    public void AConstructionRefusedOnlyOnceTwoLetsArePinned_GivesItsAnnotatedProgram(string body, string codes) =>
+        AssertAnnotatedProgram(body, codes);
+
+    /// <summary>A <c>let</c> read inside the construction that gives it no evidence at a sibling
+    /// type parameter (in a call argument, or in a list at another parameter) is not typed as
+    /// written: it keeps the refusals of the slots its own construction's peers give, as in the
+    /// program with the two evidence <c>let</c>s annotated (<c>@T</c> and <c>@O</c>).</summary>
+    [Theory]
+    [InlineData("let q = P2 { A: Quad { A: o, B: o, C: r, D: r }, B: Quad { A: o, B: u, C: f, D: f }, C: [] }; let y = H(q); "
+        + "let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); let w = P2 { A: a1, B: e, C: [H(q)] }; return z + x;", "2093 2093 2147 2147")]
+    [InlineData("let q = P2 { A: Quad { A: o, B: o, C: r, D: r }, B: Quad { A: o, B: u, C: f, D: f }, C: [] }; let y = H(q); "
+        + "let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); let w = P2 { A: a1, B: e, C: [q] }; return y + z + x;", "2093 2093 2147 2147")]
+    [InlineData("let q = [Quad { A: o, B: o, C: r, D: r }, Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: u, C: \"x\", D: f }]; let y = Gl(q); "
+        + "let a1@O = []; let z = Gli(a1); let e@T = []; let x = Gu(e); let w = P2 { A: a1, B: e, C: [q] }; return y + z + x;", "2093 2093 2115 2121")]
+    public void ALetThatGivesTheRefusedConstructionNoEvidence_KeepsItsOwnRefusals(string body, string codes) =>
+        AssertAnnotatedProgram(body, codes);
+
+    private static void AssertAnnotatedProgram(string body, string codes)
     {
         var annotated = AsAnnotated(body, ("@T", Users), ("@O", Orders));
         Assert.Equal(codes, string.Join(" ", annotated.Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
