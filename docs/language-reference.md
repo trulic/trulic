@@ -2661,8 +2661,9 @@ the merge does not yet report what its control reports:
   - A `match` over `Some`s or lists of lists, or a `match` over lists that is
     itself in a list or `Some`: the control's refusal of the empty result is
     not reported.
-- `Map { "a": if (b) { R } else { RF } }` reports only the sibling refusals, as
-  it did before #1473; its control also refuses the `if`.
+- An `if` as a map value, such as `Map { "a": if (b) { R } else { RF } }`,
+  reports only the sibling refusals, as it did before #1473; its control also
+  refuses the `if`.
 - `W { X: if (b) { R } else { RF } }` reports only the sibling refusals, as it
   did before #1473; its control also refuses `W`.
 - `match n { 1 => [if (b) { R } else { RF }], _ => [] }`, and the same with
