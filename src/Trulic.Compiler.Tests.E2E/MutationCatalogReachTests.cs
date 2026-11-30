@@ -37,7 +37,7 @@ public class MutationCatalogReachTests
             [PolicyModule + ".EqualityEncodingFor"] = 5,
             [PolicyModule + ".UndeclaredEquality"] = 10, // #1246: one width arm left with the widths
             [PolicyModule + ".PrimitiveEquality"] = 5,
-            [PolicyModule + ".RefusalOwnershipOf"] = 14,
+            [PolicyModule + ".RefusalOwnershipOf"] = 15,
             [PolicyModule + ".CanCarrySlotObligation"] = 4, // #1039: four arms return `true`
         };
 
@@ -66,13 +66,13 @@ public class MutationCatalogReachTests
         // any kind, so the total is asserted too.
         Assert.Equal(new Dictionary<MutationOp, int>
         {
-            [MutationOp.MatchArmResultStep] = 48,
+            [MutationOp.MatchArmResultStep] = 49,
             [MutationOp.RelationalSwap] = 7,
             [MutationOp.BooleanConnectiveSwap] = 5,
             [MutationOp.ParameterTransposition] = 1,
         }.OrderBy(pair => pair.Key), variants.GroupBy(variant => variant.Op)
             .ToDictionary(group => group.Key, group => group.Count()).OrderBy(pair => pair.Key));
-        Assert.Equal(61, variants.Count);
+        Assert.Equal(62, variants.Count);
     }
 
     /// <summary>The analysed `.trulic` modules of one dogfooded project — the

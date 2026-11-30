@@ -308,3 +308,22 @@ pure EqualityAccepts(left: String, right: String): Boolean
 {
   return left == right || RankOf(left) > 0 && RankOf(right) > 0;
 }
+
+/// Which stored container a conversion walks. Generic payload admission uses
+/// the List/Option/Map boundary; existing consumers also walk Result arms.
+pure StoredCarrier(name: String, resultArms: Boolean): Boolean
+  verify "stored carriers" {
+    (name: "List", resultArms: false) == true
+    (name: "Option", resultArms: false) == true
+    (name: "Map", resultArms: false) == true
+    (name: "Result", resultArms: false) == false
+    (name: "String", resultArms: false) == false
+    (name: "List", resultArms: true) == true
+    (name: "Option", resultArms: true) == true
+    (name: "Map", resultArms: true) == true
+    (name: "Result", resultArms: true) == true
+    (name: "String", resultArms: true) == false
+  }
+{
+  return name == "List" || name == "Option" || name == "Map" || resultArms && name == "Result";
+}

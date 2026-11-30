@@ -63,13 +63,14 @@ internal static partial class ConversionLattice
     /// <summary>Whether a stored container lands at <paramref name="join"/>
     /// with no element that widens or enters a case (<see cref="StoredLands"/>):
     /// through aliases and traits alone, which only a conversion of the whole
-    /// value reads through.</summary>
-    internal static bool StoredLandsThroughAliases(BoundType type, BoundType join, ModuleAnalysis analysis) =>
-        StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false, converts: false);
+    /// value reads through. <paramref name="resultArms"/> selects the carriers
+    /// in <see cref="Policy.ConversionLatticePolicyFunctions.StoredCarrier"/>.</summary>
+    internal static bool StoredLandsThroughAliases(BoundType type, BoundType join, ModuleAnalysis analysis, bool resultArms = true) =>
+        StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false, converts: false, resultArms: resultArms);
 
     private static bool StoredLands(
         BoundType type, BoundType join, ModuleAnalysis analysis, int depth, HashSet<string> visiting, bool element, bool converts,
-        bool wholePayload = true, bool instances = false, bool argument = false)
+        bool wholePayload = true, bool instances = false, bool argument = false, bool resultArms = true)
     {
         if (Siblings(type, join, analysis) is not null)
             return false;
@@ -96,7 +97,7 @@ internal static partial class ConversionLattice
         {
             return typeBase.TypeArguments.Zip(joinBase.TypeArguments, (argumentType, joined) =>
                     StoredLands(argumentType, joined, analysis, depth + 1, visiting, element: true, converts, wholePayload,
-                        instances, argument: true))
+                        instances, argument: true, resultArms: resultArms))
                 .All(lands => lands);
         }
         // An element at a union enters the case it fills as a whole, a
@@ -112,17 +113,17 @@ internal static partial class ConversionLattice
             if (fit.Fit is not Policy.CaseFit.Variants.NoCase)
                 return ElementCase(type, join, analysis) is not null;
         }
-        if (IsStoredContainer(typeBase) || IsStoredContainer(joinBase))
+        if (Traverses(typeBase, resultArms) || Traverses(joinBase, resultArms))
         {
             // A stored option of a scalar converts its payload as a whole
             // value, by `Map`; anything deeper converts element by element.
             var payloadAsWhole = wholePayload && depth == 0 && ContainerName(typeBase) == "Option"
                 && PayloadConvertsWhole(typeBase.TypeArguments[0], analysis);
-            return IsStoredContainer(typeBase) && IsStoredContainer(joinBase)
+            return Traverses(typeBase, resultArms) && Traverses(joinBase, resultArms)
                 && string.Equals(ContainerName(typeBase), ContainerName(joinBase), StringComparison.Ordinal)
                 && typeBase.TypeArguments.Zip(joinBase.TypeArguments, (held, joined) =>
                         StoredLands(held, joined, analysis, payloadAsWhole ? 0 : depth + 1, visiting, element: true, converts, wholePayload,
-                            instances, argument))
+                            instances, argument, resultArms))
                     .All(lands => lands);
         }
         if (type.Identity is BoundTypeIdentity.TypeParameter || join.Identity is BoundTypeIdentity.TypeParameter)
@@ -171,6 +172,10 @@ internal static partial class ConversionLattice
         Conversion.Path(var first, var second) => WidensAsATypeArgument(first) && WidensAsATypeArgument(second),
         _ => Policy.ConversionLatticePolicyFunctions.WidensAsATypeArgument(StepOf(conversion)),
     };
+
+    private static bool Traverses(BoundType type, bool resultArms) =>
+        IsStoredContainer(type)
+        && Policy.ConversionLatticePolicyFunctions.StoredCarrier(ContainerName(type)!, resultArms);
 
     /// <summary>A step of the scalar lattice that widens a number, alone or
     /// beside an alias's read or link (<see cref="Between"/>).</summary>

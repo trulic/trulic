@@ -675,6 +675,9 @@ public sealed class LandingConversionE2ETests
         /// Pairs a number with an error.
         public extern Pairs(n: Integer): List<Result<Integer, String>>
 
+        /// Pairs two keys with a success and an error.
+        public extern ResultMap(n: Integer): Map<Integer, Result<Integer, String>>
+
         /// Lists a number.
         public extern Numbers(n: Integer): List<Integer>
 
@@ -693,6 +696,16 @@ public sealed class LandingConversionE2ETests
 
         type UserId: Integer
           check value > 0 rejects IdError.NotPositive
+
+        union Box<T> { Full(V: T) }
+
+        pure GenericIdentity(n: Integer): Map<UserId, Result<Integer, String>>
+          rejects ExternFault
+        {
+          let m = ResultMap(n);
+          let b: Box<Map<UserId, Result<Integer, String>>> = Box.Full(m);
+          return match b { Box.Full(v) => v };
+        }
 
         pure Landed(n: Integer): List<Result<UserId, String>>
           rejects ExternFault
@@ -767,6 +780,9 @@ public sealed class LandingConversionE2ETests
             private static partial TrulicList<Result<long, string>> Pairs__Impl(long n) =>
                 TrulicList.Of(Result.Ok<long, string>(n), Result.Error<long, string>("bad"));
 
+            private static partial TrulicMap<long, Result<long, string>> ResultMap__Impl(long n) =>
+                default(TrulicMap<long, Result<long, string>>).Set(n, Result.Ok<long, string>(n)).Set(n + 1, Result.Error<long, string>("bad"));
+
             private static partial TrulicList<long> Numbers__Impl(long n) => TrulicList.Of(n);
 
             private static partial TrulicList<Result<decimal, string>> Decs__Impl(long n, bool frac) =>
@@ -799,6 +815,22 @@ public sealed class LandingConversionE2ETests
             Environment.NewLine,
             result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}")));
         return Assembly.Load(pe.ToArray());
+    }
+
+    [Fact]
+    public void AGenericMapLanding_PreservesUnchangedResultArms()
+    {
+        var landed = Call("GenericIdentity", 7);
+        Assert.True((bool)Read(landed, "IsOk"));
+        var entries = ((System.Collections.IEnumerable)Read(landed, "Value")).Cast<object>()
+            .OrderBy(entry => (long)Read(Read(entry, "Key"), "Value")).ToArray();
+        Assert.Equal(2, entries.Length);
+        Assert.All(entries, entry => Assert.Equal("Lc.App.UserId", Read(entry, "Key").GetType().FullName));
+        Assert.Equal(new[] { 7L, 8L }, entries.Select(entry => (long)Read(Read(entry, "Key"), "Value")));
+        Assert.True((bool)Read(Read(entries[0], "Value"), "IsOk"));
+        Assert.Equal(7L, Read(Read(entries[0], "Value"), "Value"));
+        Assert.True((bool)Read(Read(entries[1], "Value"), "IsError"));
+        Assert.Equal("bad", Read(Read(entries[1], "Value"), "Error"));
     }
 
     private static object Call(string name, long n) =>

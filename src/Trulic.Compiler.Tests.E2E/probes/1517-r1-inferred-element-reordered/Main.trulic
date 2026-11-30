@@ -1,0 +1,10 @@
+module Probe.InferredElement
+error E { Bad }
+type Count: Integer
+  check value > 0 rejects E.Bad
+  verify "count" { (1) == 1
+    (0) rejects E.Bad }
+union Box<T> { Full(Seed: T, V: Map<String, T>) }
+pure F(n: Count, m: Map<String, Integer>): Integer
+  verify "values" { (1, Map { "a": 3, "b": 7 }) == 2 }
+{ let b = Box.Full { V: m, Seed: n }; return match b { Box.Full { Seed: _, V: v } => v.Length }; }

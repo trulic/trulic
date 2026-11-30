@@ -1885,6 +1885,8 @@ internal sealed partial class Typer
         /// instance's field.</summary>
         private readonly Dictionary<AstNode, string> _payloadSlots = new(ByReference.Instance);
 
+        private HashSet<AstNode>? _writtenMapReceivers;
+
         /// <summary>Whether a name's type is missing because its binding's is:
         /// the binding is the cause.</summary>
         private bool Follows(AstNode node) => _typed.HasSiblingRefusalBelow(node, _analysis) || (_typed.SymbolOf(node) switch
@@ -2110,6 +2112,13 @@ internal sealed partial class Typer
 
             if (expected is null && typer._rootSlots.TryGetValue(node, out var rootSlot))
                 expected = rootSlot;
+            if (_writtenMapReceivers?.Contains(node) == true)
+            {
+                expected = null;
+                _expectedAt.Remove(node);
+                _typed.RecordConversion(node, Conversion.None.Instance);
+                _typed.ForgetMisfit(node);
+            }
             // A branch walked again at a slot no longer joins its results.
             if (node is IfExpr or MatchExpr or TableExpr)
                 _typed.ForgetJoin(node);
@@ -2186,7 +2195,7 @@ internal sealed partial class Typer
                     Children(node, env, type, expected);
                     type ??= Synthesize(node, expected);
                     if (node is CallExpr call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
-                        RecheckPayload(call, inferred, type);
+                        RecheckPayload(call, inferred, type, env);
                 }
                 if ((expected is null || _inherited.Contains(node)
                         || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
@@ -2727,7 +2736,7 @@ internal sealed partial class Typer
         /// so a later argument that gives it another type is refused at that
         /// argument, as the brace form and a construction refuse it.
         /// </summary>
-        private void RecheckPayload(CallExpr call, Symbol.Variant variant, BoundType instance)
+        private void RecheckPayload(CallExpr call, Symbol.Variant variant, BoundType instance, ImmutableDictionary<string, Symbol> env)
         {
             if (instance.TypeArguments.Count == 0
                 || _analysis.VariantDomainOf(instance, typer.InjectionScope)?.PayloadOf(variant.Name) is not { } payload)
@@ -2739,14 +2748,26 @@ internal sealed partial class Typer
                     || _analysis.Instantiated(declared, instance) is not { } slot
                     || MentionsTypeParameter(slot)
                     || _typed.TypeOf(argument) is not { } given
-                    || ConversionLattice.Between(given, slot, _analysis) is not null)
+                    || ModuleAnalysis.SameType(given, slot))
+                    continue;
+                // Positional calls with several fields are refused. Keep an unslotted
+                // Integer literal available to the range check in that refused call.
+                if (payload.Count > 1 && _typed.SlotAt(argument) is null
+                    && ExpressionTypes.IsIntegerLiteralSeed(argument)
+                    && ConversionLattice.Between(given, slot, _analysis) is not null)
                     continue;
                 _payloadSlots[argument] = $"payload field '{payload[i].Name}' of variant "
                     + $"'{instance.Type.Name}.{variant.Name}' at `{instance.Type.Format()}`, the instance its arguments pin";
-                if (DeclaredSlotMisfit(given, slot, argument) is { } refusal)
-                    DeclarationHole(argument, refusal);
-                else if (PayloadSlotMisfit(given, slot, argument) is { } misfit)
-                    Hole(argument, misfit.Message, misfit.Code);
+                var declaredMisfit = DeclaredSlotMisfit(given, slot, argument);
+                if ((declaredMisfit ?? PayloadSlotMisfit(given, slot, argument)) is { } refusal)
+                {
+                    _typed.RecordConversion(argument, Conversion.None.Instance);
+                    _typed.RecordMisfit(argument, slot);
+                    if (declaredMisfit is not null) DeclarationHole(argument, refusal);
+                    else Hole(argument, refusal.Message, refusal.Code);
+                    continue;
+                }
+                Value(argument, env, slot);
             }
         }
 
@@ -4085,7 +4106,7 @@ internal sealed partial class Typer
                                && ListBuilders.Leaves(member.Object).Any())
                         && IntrinsicCallSignatures.CollectionOperation(member.MemberName) is
                             { ResultKind: CollectionResultKind.Receiver }
-                            ? expected
+                            ? (IsBuiltIn(expected, "List") ? _analysis.ResolveBaseType(expected)?.Base : expected)
                             : EmptyListAtItsContract(member);
                     // `x.F()` types `x` at `F`'s first parameter, as `F(x)`
                     // types its argument: the UFCS rewrite spells it so, and
@@ -4096,7 +4117,7 @@ internal sealed partial class Typer
                         || _analysis.ReceiverCallParameterSlots(member) is not [{ } receiverParameter, ..]
                         || _analysis.BindType(receiverParameter.Type) is not { } receiverSlot)
                     {
-                        Value(member.Object, env, receiverExpected);
+                        ReceiverValue(member, env, receiverExpected);
                         return;
                     }
                     var start = _holes.Count;
@@ -4125,6 +4146,40 @@ internal sealed partial class Typer
                     Value(target, env, null);
                     return;
             }
+        }
+
+        // A completed-call context is not a destination for a written receiver's stored conversion.
+        private void ReceiverValue(MemberAccessExpr member, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            var outer = _writtenMapReceivers;
+            HashSet<AstNode>? projected = null;
+            if (expected is not null && IsBuiltIn(expected, "Map")
+                && IntrinsicMemberCalls.IsReserved(member.MemberName)
+                && IntrinsicCallSignatures.CollectionOperation(member.MemberName) is { ResultKind: CollectionResultKind.Receiver } contract)
+                _writtenMapReceivers = projected = new HashSet<AstNode>(ResultFlow.Leaves(member.Object).Where(leaf =>
+                    leaf is ConstructExpr { Type: { Name: "Map", TypeArgs.Count: > 0 } } written
+                    && _analysis.ConstructType(written.Type) is { } source && IsBuiltIn(source, "Map")
+                    && ConversionLattice.Between(source, expected, _analysis) is null
+                    && ConversionLattice.StoredLands(source, expected, _analysis)
+                    && IntrinsicCallSignatures.ResolveCollectionReceiver(contract, source, _analysis) is not null), ByReference.Instance);
+            try
+            {
+                Value(member.Object, env, expected);
+                // A mixed branch can join at a different entry type; that receiver join is a real destination.
+                if (projected is { Count: > 0 }
+                    && _typed.TypeOf(member.Object) is { } joined)
+                    foreach (var leaf in projected)
+                        if (_typed.TypeOf(leaf) is { } source && !ModuleAnalysis.SameType(source, joined)
+                            && ConversionLattice.StoredLands(source, joined, _analysis))
+                        {
+                            _expectedAt[leaf] = joined;
+                            if (ConversionLattice.Between(source, joined, _analysis) is { } conversion)
+                                _typed.RecordConversion(leaf, conversion, joined);
+                            else
+                                _typed.RecordMisfit(leaf, joined);
+                        }
+            }
+            finally { _writtenMapReceivers = outer; }
         }
 
         /// <summary>
@@ -4230,6 +4285,12 @@ internal sealed partial class Typer
             }
             if (call.Target is QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } && call.Arguments.Count == 2)
                 return [Argument(expected, "List", 0, 1), _analysis.BuiltInType("Integer", call.Location)];
+            if (ListBuilders.AddedTo(call) is { Receiver: var addedReceiver }
+                && Argument(expected, "List", 0, 1) is { } addedElement
+                && _typed.TypeOf(addedReceiver) is { } receiverType
+                && _analysis.ResolveBaseType(expected!) is { } expectedBase
+                && ConversionLattice.StoredLands(receiverType, expectedBase.Base, _analysis))
+                return [addedElement];
             if (IntrinsicMember(call.Target) is var (member, receiver) && IntrinsicSlots(member, receiver, call) is { } intrinsic)
                 return intrinsic;
             // A type case is written over the one value it holds, a value of
@@ -5238,12 +5299,14 @@ internal sealed partial class Typer
         /// <summary>
         /// A value at a payload field of a generic union's instance that the
         /// field's type refuses (#1241, D2): a declared value at a built-in
-        /// field, or the reverse, or a container of other type arguments.
+        /// field, or the reverse, or an unsupported stored-container landing.
         /// Another declaration is <see cref="DeclaredSlotMisfit"/>'s.
         /// </summary>
         private (string Code, string Message)? PayloadSlotMisfit(BoundType type, BoundType slot, AstNode node)
         {
-            if (!_payloadSlots.TryGetValue(node, out var source) || ConversionLattice.Between(type, slot, _analysis) is not null)
+            if (!_payloadSlots.TryGetValue(node, out var source)
+                || ConversionLattice.Between(type, slot, _analysis) is not null
+                || ConversionLattice.StoredLandsThroughAliases(type, slot, _analysis, resultArms: false))
                 return null;
             var lead = $"A value of type `{type.Type.Format()}` cannot fill the `{slot.Type.Format()}` slot required here by {source}: ";
             if (ConversionLattice.KindClash(type, slot, _analysis) is { } clash)
@@ -5262,7 +5325,7 @@ internal sealed partial class Typer
                 && _analysis.ResolveBaseType(slot)?.Base is { TypeArguments.Count: > 0 } slotContainer
                 && valueContainer.Identity == slotContainer.Identity)
                 return (DiagnosticCodes.GenericTypeArgumentMismatch,
-                    lead + "its type arguments differ, and a payload field takes no container of other type arguments. "
+                    lead + "its type arguments do not permit this stored container landing. "
                     + $"Pass a value of type `{slot.Type.Format()}`.");
             return null;
         }
@@ -5670,9 +5733,10 @@ internal sealed partial class Typer
             IdentifierExpr id when expected is not null && FunctionSymbol(id.Name) is null
                 && VariantOf(id.Name, expected) is Symbol.Variant slotted && !IsTypeCase(slotted) => slotted,
             IdentifierExpr id => FunctionSymbol(id.Name) ?? DeclarationNamed(id.Name) ?? VariantOf(id.Name, null),
-            QualifiedIdentifierExpr path => Spelled(path, OwnerQualifiedVariant(path, expected)
+            QualifiedIdentifierExpr path => AtSubjectInstance(Spelled(path, OwnerQualifiedVariant(path, expected)
                 ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
-                ?? ColorColorStatic(path.Parts, site) ?? ResolvePath(path.Parts, env, site))
+                ?? ColorColorStatic(path.Parts, site) ?? ResolvePath(path.Parts, env, site)),
+                ValueHead(path.Parts, env, site) ? null : expected)
                 ?? HiddenQualifiedFunction(path.Parts),
             _ => null,
         };
@@ -5734,7 +5798,7 @@ internal sealed partial class Typer
             ? new Symbol.Member(null, path.Parts[^1])
             : null;
 
-    /// <summary>A pattern's case of the subject's generic union, read at the
+    /// <summary>A case of the subject's generic union, read at the
     /// subject's instance, as <see cref="SlotVariant"/> reads a two-part one:
     /// <c>L.Box.Held(v)</c> over a <c>Box&lt;String&gt;</c> binds <c>v</c> as a
     /// <c>String</c>, never as the declaration's open <c>T</c>. A case of any

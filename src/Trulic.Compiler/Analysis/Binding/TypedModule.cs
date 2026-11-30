@@ -585,6 +585,12 @@ internal sealed class TypedModule
         _misfitsAt[SiteKey.Of(node)] = slot;
     }
 
+    internal void ForgetMisfit(AstNode node)
+    {
+        _misfits.Remove(node);
+        _misfitsAt.Remove(SiteKey.Of(node));
+    }
+
     private readonly Dictionary<AstNode, BoundType> _misfits = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, BoundType> _misfitsAt = new();
 

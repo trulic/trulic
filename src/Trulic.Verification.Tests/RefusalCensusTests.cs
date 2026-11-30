@@ -321,6 +321,7 @@ public class RefusalCensusTests
             "UnencodedListMember",
             "UnencodedMapMember",
             "UnencodedMatchExpression",
+            "UnencodedStoredElementProof",
             "UnencodedStringMember",
             "UnresolvedRejectionProducibility",
         };
@@ -375,6 +376,16 @@ public class RefusalCensusTests
     /// </remarks>
     public static TheoryData<string, string, string, string, string> CauseFixtures() => new()
     {
+        {
+            "ExpressionForm",
+            "module CensusFixture.ExpressionForm\nshape Basket {\n  Items: List<Integer>\n  check Items[0] > 0 rejects Bad(\"bad\")\n}\n",
+            "UnencodedExpressionForm", "EncoderOwned", "Refused"
+        },
+        {
+            "StoredElement",
+            "module CensusFixture.StoredElement\ntype Pos: Integer\n  check value > 0 rejects Low(\"low\")\nprivate pure F(xs: List<Integer>): List<Pos> { return xs; }\n",
+            "UnencodedStoredElementProof", "EncoderOwned", "Refused"
+        },
         {
             "RejectionValue",
             """
@@ -698,7 +709,10 @@ public class RefusalCensusTests
 
         var expected = new (string Cause, int Refused, int EncoderGap, int Modules)[]
         {
-            ("UnencodedCollectionMember", 3, 0, 3),
+            ("UnencodedExpressionForm", 25, 0, 17),
+            ("UnencodedStoredElementProof", 10, 0, 9),
+            ("UnencodedCollectionMember", 5, 0, 5),
+            ("UnencodedListMember", 4, 0, 4),
             ("UnresolvedRejectionProducibility", 3, 0, 3),
             ("UnencodedMatchExpression", 0, 2, 1),
             ("CivilConversion", 1, 0, 1),
@@ -710,8 +724,6 @@ public class RefusalCensusTests
             // each as exact Rational arithmetic, and both prove.
             ("StringRefinementBeyondEquality", 0, 0, 0),
             ("UnencodedCall", 0, 0, 0),
-            ("UnencodedExpressionForm", 0, 0, 0),
-            ("UnencodedListMember", 0, 0, 0),
             ("UnencodedMapMember", 0, 0, 0),
             ("UnencodedStringMember", 0, 0, 0),
         };
@@ -732,24 +744,33 @@ public class RefusalCensusTests
     /// by name. A count alone holds while a refusal migrates from one module to
     /// another, and the module list is what R2 asks for.
     /// </summary>
-    /// <remarks>
-    /// The top cause is ENCODER-OWNED: `UnencodedCollectionMember`, whose
-    /// modules the next test pins. It moved ahead of `DefectFreedomUnproven`
-    /// when <c>probes/961-parenless-hop-in-a-check-chain</c> began to compile
-    /// (#1036) and its byte-string check joined the corpus.
-    /// <c>probes/716-unbounded-high-degree-polynomial</c> left the
-    /// `DefectFreedomUnproven` list when a claim Z3 refuses began to be
-    /// sampled (#922): the sampler finds an overflow defect, and a sampled
-    /// Failed row reports the sampler's reason, not Z3's
-    /// (<see cref="EverySampledClaim_IsListedWithItsChannel"/>).
-    /// </remarks>
     [Fact]
     public void TheTopCause_ReachesTheseModules()
     {
         var census = Taken.Value;
         var top = census.Ranking()[0];
 
-        Assert.Equal("UnencodedCollectionMember", NameOf(top.Cause));
+        Assert.Equal("UnencodedExpressionForm", NameOf(top.Cause));
+        Assert.Equal(new[]
+        {
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-q1-chained-elements/Main.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-q1-mixed-receiver/Main.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-q1-repeat/Main.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-r1-list-literal-box/Main.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-r1-list-literal-holder/Main.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-r1-list-stored-box/Main.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-r1-qualified-literal/App.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-r2-exact-builder/Main.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-r2-written-empty-list/Main.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-r2-written-empty-map/Main.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-r2-written-map-branch/Main.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-r2-written-map-nested/Main.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-r2-written-map/Main.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-r3-map-set-carried/Main.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-r3-map-set-chain-carried/Main.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-r3-map-set-if/Main.trulic",
+            "src/Trulic.Compiler.Tests.E2E/probes/1517-r3-map-set-mixed/Main.trulic",
+        }, top.Modules.ToArray());
         var intended = census.Ranking().Single(r => NameOf(r.Cause) == "DefectFreedomUnproven");
         Assert.Equal(
             new[]
@@ -780,6 +801,8 @@ public class RefusalCensusTests
             new[]
             {
                 "examples/Shared.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/1517-r3-map-set-both/Main.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/1517-r3-map-set-single/Main.trulic",
                 "src/Trulic.Compiler.Tests.E2E/probes/961-bytes-member-in-a-shape-check/Probe.trulic",
                 "src/Trulic.Compiler.Tests.E2E/probes/961-parenless-hop-in-a-check-chain/Probe.trulic",
             },
@@ -800,7 +823,7 @@ public class RefusalCensusTests
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RefusedCount + r.EncoderGapCount), StringComparer.Ordinal);
 
         Assert.Equal(2, byOwnership.Count);
-        Assert.Equal(11, byOwnership["EncoderOwned"]);
+        Assert.Equal(52, byOwnership["EncoderOwned"]);
         Assert.Equal(2, byOwnership["LanguageIntended"]);
         Assert.Equal(census.AllRows.Count, byOwnership.Values.Sum());
     }
@@ -824,7 +847,7 @@ public class RefusalCensusTests
             census.UnverifiedByReason.Keys.OrderBy(name => name, StringComparer.Ordinal).ToArray());
 
         Assert.Equal(
-            new (string Reason, int Count)[] { (NoReason, 2), ("EncoderError", 2) },
+            new (string Reason, int Count)[] { (NoReason, 8), ("EncoderError", 2) },
             census.UnverifiedByReason
                 .Where(kv => kv.Value > 0)
                 .OrderByDescending(kv => kv.Value)
@@ -871,7 +894,7 @@ public class RefusalCensusTests
         // parameter is lowercase, so its two verify rows run, and each fails
         // as written (a pattern that names `St.Cancelled` without its payload,
         // and a rejection the field guard never makes).
-        Assert.Equal(13, census.ReasonlessByClaim["Verify"]);
+        Assert.Equal(21, census.ReasonlessByClaim["Verify"]);
     }
 
     [Fact]
@@ -1006,9 +1029,9 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 359),
-                ("Refused", 8),
-                ("Failed", 5),
+                ("Verified", 418),
+                ("Refused", 49),
+                ("Failed", 13),
                 ("Unverified", 0),
             },
             census.ModuleVcStates
@@ -1024,6 +1047,11 @@ public class RefusalCensusTests
             new[]
             {
                 "src/Trulic.Compiler.Tests.E2E/RejectionRound2/r9-ctrl-dead-explicit-only/M.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/1517-r1-inferred-outer/Main.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/1517-r1-qualified-if/App.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/1517-r1-qualified-match/App.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/1517-r1-self-qualified-if/Main.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/1517-r3-map-set-if/Main.trulic",
                 "src/Trulic.Compiler.Tests.E2E/probes/704-bare-call-foreign-rejecting-namesake/App2.trulic",
                 // `Bump` rejects the imported `E`, and its callee raises `Bad`, so
                 // `Bad` is live but handed on, and no row witnesses it. In probe
@@ -1318,6 +1346,18 @@ public class RefusalCensusTests
         }
     }
 
+    [Theory]
+    [InlineData("implicit stored-container landing into `Pos` requires an element proof the encoder cannot express\nconstruct each checked element explicitly, proving its checks or handling its rejection before storing the container", VerificationFailureReason.RefusedOperator, true)]
+    [InlineData("implicit stored-container landing into `Pos` requires an element proof the encoder cannot express\nconstruct each checked element explicitly, proving its checks or handling its rejection before storing the container", VerificationFailureReason.EncoderError, false)]
+    [InlineData("implicit stored-container landing into `` requires an element proof the encoder cannot express\nconstruct each checked element explicitly, proving its checks or handling its rejection before storing the container", VerificationFailureReason.RefusedOperator, false)]
+    [InlineData("implicit stored-container landing into `Pos` requires an element proof the encoder cannot express extra", VerificationFailureReason.RefusedOperator, false)]
+    [InlineData("stored-container landing into `Pos` requires an element proof the encoder cannot express\nconstruct each checked element explicitly, proving its checks or handling its rejection before storing the container", VerificationFailureReason.RefusedOperator, false)]
+    public void StoredElementCause_RequiresCanonicalMessageAndReason(string message, VerificationFailureReason reason, bool matches)
+    {
+        Assert.Equal(matches ? new[] { "UnencodedStoredElementProof" } : Array.Empty<string>(),
+            CausesMatching(reason, message).Select(NameOf));
+    }
+
     /// <summary>
     /// Every declared cause a row matches. Exactly one is the contract, and
     /// <see cref="EveryDemandRow_NamesExactlyOneCause"/> holds it, so the answer
@@ -1339,6 +1379,15 @@ public class RefusalCensusTests
         ArgumentNullException.ThrowIfNull(message);
 
         var matched = new List<RefusalCause>();
+
+        const string storedPrefix = "implicit stored-container landing into `";
+        const string storedSuffix = "` requires an element proof the encoder cannot express\nconstruct each checked element explicitly, proving its checks or handling its rejection before storing the container";
+        if (reason == VerificationFailureReason.RefusedOperator
+            && message.StartsWith(storedPrefix, StringComparison.Ordinal)
+            && message.EndsWith(storedSuffix, StringComparison.Ordinal)
+            && message.Length > storedPrefix.Length + storedSuffix.Length
+            && !message[storedPrefix.Length..^storedSuffix.Length].Contains('`'))
+            matched.Add(RefusalCause.UnencodedStoredElementProof);
 
         if (reason == VerificationFailureReason.RejectionProducibilityUnknown)
             matched.Add(RefusalCause.UnresolvedRejectionProducibility);

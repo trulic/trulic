@@ -62,4 +62,7 @@
     <Content Include="..\..\stdlib\**\*.trulic" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\stdlib\**\*.impl.cs" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Trulic.Compiler.Tests\Testing\ListLandingFixture.cs" Link="Testing\ListLandingFixture.cs" />
+  </ItemGroup>
 </Project>
