@@ -22,7 +22,9 @@ public class GenericLetTypeTests
         + "private pure Gbl(q: List<Box<List<Integer>>>): Integer { return 1; }\n"
         + "private pure Gil(q: List<List<Integer>>): Integer { return 1; }\n"
         + "private pure Mk(n: Integer): List<Box<Integer>> { return [Box { V: n }]; }\n"
-        + "shape Tri<T> { A: T, B: T, C: T }\nprivate pure Gt(q: Tri<Quad<OrderId, RoomId>>): Integer { return 1; }\n";
+        + "shape Tri<T> { A: T, B: T, C: T }\nprivate pure Gt(q: Tri<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
+        + "shape LQ<K, V> { A: List<K>, B: List<K>, C: V, D: V }\nprivate pure Glq1(q: LQ<OrderId, RoomId>): Integer { return 1; }\n"
+        + "private pure Gu(e: List<UserId>): Integer { return 1; }\nprivate pure Go2(e: List<OrderId>): Integer { return 1; }\n";
 
     private const string Boxes = ": List<Box<Integer>>";
 
@@ -189,7 +191,7 @@ public class GenericLetTypeTests
             .OfType<string>()
             .Concat(["List", "Option", "Map"])
             .ToHashSet(StringComparer.Ordinal);
-        Assert.Equal(10, generic.Count);
+        Assert.Equal(11, generic.Count);
         var bare = new List<string>();
         foreach (var diagnostic in Analyze(Program(Plain(body))))
             foreach (System.Text.RegularExpressions.Match span in System.Text.RegularExpressions.Regex.Matches(diagnostic.Message, "`([^`]*)`"))
@@ -261,6 +263,7 @@ public class GenericLetTypeTests
     [InlineData("let q = Tri { A: Quad { A: o, B: o, C: 1, D: 2 }, B: Quad { A: o, B: o, C: r, D: r }, C: Quad { A: o, B: u, C: \"x\", D: f } }; return Gt(q);", "2093 2115 2146")]
     [InlineData("let q = [Quad { A: o, B: o, C: 1, D: 1 }].add(Quad { A: o, B: u, C: \"a\", D: \"b\" }); return Gl(q);", "2093 2115 2115 2146")]
     [InlineData("let q = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [Quad { A: o, B: u, C: f, D: f }] }; let z = q; return Gl(z);", "2093 2093 2146")]
+    [InlineData("let a1 = []; let z = Go2(a1); let e = []; let x = Gu(e); let c = e; let q = LQ { A: a1, B: c, C: 1, D: \"s\" }; return Glq1(q) + x + z;", "2093 2115 2147")]
     public void ALetOverARefusedConstructionThatASlotReads_KeepsAType(string body, string codes) =>
         Assert.Equal(codes, string.Join(" ", Analyze(Program(body)).Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
 

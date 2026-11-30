@@ -2390,7 +2390,8 @@ internal sealed partial class Typer
             var refused = HoldsARefusedConstruction(let.Value);
             // A branch the syntax gives no type, such as one with an empty list, takes the pass's.
             if (syntactic is null
-                    ? pins.ContainsKey(let) || !refused && (recorded is not { TypeArguments.Count: > 0 } || UnfinishedWithin(recorded))
+                    ? pins.ContainsKey(let) || !ResultFlow.Branches(let.Value)
+                      || !refused && (recorded is not { TypeArguments.Count: > 0 } || UnfinishedWithin(recorded))
                     : _analysis.BindType(syntactic) is not { } bound || !UnfinishedWithin(bound))
                 return;
             // A `let` a use types keeps the scope its syntax reads (§3.3.1).
@@ -2413,7 +2414,9 @@ internal sealed partial class Typer
         /// it or the pass gives the value no type (6A, option 1).</summary>
         private TypeRef? RefusedLetScope(LetStatement let, TypeRef? syntactic)
         {
-            if (typer._readRefused.Contains(let) || _typed.TypeOf(let) is null) return syntactic;
+            if (_typed.TypeOf(let) is not { } recorded) return syntactic;
+            // A slot reads it: it holds the instance the pass gives the value, where there is one.
+            if (typer._readRefused.Contains(let)) return UnfinishedWithin(recorded) ? syntactic : recorded.Type;
             _refusedLets.Add(let);
             return null;
         }
