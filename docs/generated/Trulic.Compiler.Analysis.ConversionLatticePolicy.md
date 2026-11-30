@@ -291,9 +291,10 @@ case is the value's own type.
 
 ### `pure ComparisonCarrier`(name: `String`): `Boolean`
 
-Numeric comparison joins recurse through value containers, not Result contracts.
+Numeric comparison joins recurse through every container a stored value
+converts in: a list, an option, a map and either arm of a result.
 
-**Rule:** `name == "List" || name == "Option" || name == "Map"`
+**Rule:** `name == "List" || name == "Option" || name == "Map" || name == "Result"`
 
 **Verified behaviors:**
 
@@ -301,7 +302,7 @@ Numeric comparison joins recurse through value containers, not Result contracts.
   - `"List"` == true
   - `"Option"` == true
   - `"Map"` == true
-  - `"Result"` == false
+  - `"Result"` == true
   - `"Integer"` == false
   - `"Decimal"` == false
   - `"Rational"` == false
@@ -310,7 +311,7 @@ Numeric comparison joins recurse through value containers, not Result contracts.
 
 **Evidence:** no decision · CC 1
 
-**Mutation:** 5 variants · 5 by rows
+**Mutation:** 7 variants · 7 by rows
 
 <a id="/declarations/function/457175616c69747941636365707473"></a>
 
@@ -397,7 +398,7 @@ Which case of a union a value fills (#1241, D8b).
 
 **Evidence:** 43 outcomes · 43 by rows · CC 32
 
-**Mutation:** 60 variants · 56 by rows · 4 equivalent (Sampled)
+**Mutation:** 62 variants · 58 by rows · 4 equivalent (Sampled)
 
 ## Trust
 

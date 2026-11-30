@@ -5364,6 +5364,35 @@ where the type is missing. A `let` that no use pins gets what its value
 gets on its own, such as `TRULIC2121` for `[]`. Writing the type, as
 `let tags: List<String> = []`, is always legal.
 
+A `let` that its uses type converts a stored container its value holds
+at that type, element by element, as it converts at a written `let` type, a
+slot or a `return` ([§3.3.1](#331-coercion-lattice-nominal-isolation)).
+The type is not a target, though, as an annotation is: a merge that only a
+target settles, such as `let x = [U(), O()];` over two sibling aliases,
+reports `TRULIC2093` (§3.3.1), where the annotated `let` builds. Below, the
+`List<Integer>` beside the `List<UserId>` becomes a list of `UserId`
+values, and `UserId`'s checks run on each of them. The same holds for the
+accumulator of a `fold`, whose step's result lands at the seed's type, and
+for a verify row's expected side at an alias over a container.
+
+```trulic emit
+module Docs.LetUseLands
+
+type UserId: Integer
+
+private pure Other(): List<Integer> { return [1]; }
+private pure Valid(): List<UserId> { return [2]; }
+
+pure Both(): List<List<UserId>>
+  verify "both" {
+    () == [[1], [2]]
+  }
+{
+  let held = [Other(), Valid()];
+  return held;
+}
+```
+
 ```trulic fails TRULIC2157
 module Docs.LetTwoUses
 

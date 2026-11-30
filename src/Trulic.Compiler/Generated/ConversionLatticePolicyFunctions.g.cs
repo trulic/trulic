@@ -483,7 +483,8 @@ public static class ConversionLatticePolicyFunctions
     }
 
     /// <summary>
-    /// Numeric comparison joins recurse through value containers, not Result contracts.
+    /// Numeric comparison joins recurse through every container a stored value
+    /// converts in: a list, an option, a map and either arm of a result.
     /// </summary>
     public static bool ComparisonCarrier(string name)
     {
@@ -497,9 +498,9 @@ public static class ConversionLatticePolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
             #line default
-            __line = 242;
-            #line 242 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "List")) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Option"))) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Map"))));
+            __line = 243;
+            #line 243 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "List")) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Option"))) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Map"))) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Result"))));
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -525,8 +526,8 @@ public static class ConversionLatticePolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "right", right);
             #line default
-            __line = 261;
-            #line 261 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            __line = 262;
+            #line 262 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(left, right)) || ((RankOf(left) > 0) && (RankOf(right) > 0))));
             #line default
         }

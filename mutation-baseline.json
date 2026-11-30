@@ -10939,11 +10939,11 @@
       ]
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier": {
-      "Logic": "2a91c94e7f409885",
-      "Rows": "a992f3a82b73354c",
+      "Logic": "c87d0df425fae486",
+      "Rows": "5040f99fa9f2bfd2",
       "Verdicts": {
-        "Variants": 5,
-        "ByRow": 5,
+        "Variants": 7,
+        "ByRow": 7,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -10983,6 +10983,27 @@
           "Op": "BooleanConnectiveSwap",
           "Edit": "|| -> &&",
           "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "|| -> &&",
+          "Occurrence": 3,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
           "DiagnosticCode": null,
@@ -11046,6 +11067,27 @@
           "Op": "RelationalSwap",
           "Edit": "== -> !=",
           "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": "== -> !=",
+          "Occurrence": 4,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
           "DiagnosticCode": null,

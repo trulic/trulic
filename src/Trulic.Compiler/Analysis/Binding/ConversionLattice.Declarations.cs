@@ -169,7 +169,7 @@ internal static partial class ConversionLattice
 
     /// <summary>A type's identity with its arguments, the whole bound type
     /// without its source location.</summary>
-    private static string Key(BoundType type) =>
+    internal static string Key(BoundType type) =>
         type.TypeArguments.Count == 0
             ? type.Identity.ToString()
             : $"{type.Identity}<{string.Join(", ", type.TypeArguments.Select(Key))}>";

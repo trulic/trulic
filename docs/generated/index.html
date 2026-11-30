@@ -171,7 +171,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 834 outcomes · 831 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 839; mutation: 994 variants · 903 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 834 outcomes · 831 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 839; mutation: 996 variants · 905 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -4544,8 +4544,9 @@ case is the value's own type.</p>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier" data-name="comparisoncarrier">
 <p><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/436f6d70617269736f6e43617272696572"></a></p>
 <h3><code>pure ComparisonCarrier</code>(name: <code>String</code>): <code>Boolean</code></h3>
-<p>Numeric comparison joins recurse through value containers, not Result contracts.</p>
-<p><strong>Rule:</strong> <code>name == "List" || name == "Option" || name == "Map"</code></p>
+<p>Numeric comparison joins recurse through every container a stored value
+converts in: a list, an option, a map and either arm of a result.</p>
+<p><strong>Rule:</strong> <code>name == "List" || name == "Option" || name == "Map" || name == "Result"</code></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>comparison carriers</strong> <em>[verified]</em>
@@ -4553,7 +4554,7 @@ case is the value's own type.</p>
 <li><code>"List"</code> == true</li>
 <li><code>"Option"</code> == true</li>
 <li><code>"Map"</code> == true</li>
-<li><code>"Result"</code> == false</li>
+<li><code>"Result"</code> == true</li>
 <li><code>"Integer"</code> == false</li>
 <li><code>"Decimal"</code> == false</li>
 <li><code>"Rational"</code> == false</li>
@@ -4563,7 +4564,7 @@ case is the value's own type.</p>
 </li>
 </ul>
 <p><strong>Evidence:</strong> no decision · CC 1</p>
-<p><strong>Mutation:</strong> 5 variants · 5 by rows</p>
+<p><strong>Mutation:</strong> 7 variants · 7 by rows</p>
 </div>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts" data-name="equalityaccepts" data-trust="sampledequivalence">
 <p><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/457175616c69747941636365707473"></a></p>
@@ -4645,7 +4646,7 @@ positive statement that no step exists, not "unknown".</p>
 </div>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 43 outcomes · 43 by rows · CC 32</p>
-<p><strong>Mutation:</strong> 60 variants · 56 by rows · 4 equivalent (Sampled)</p>
+<p><strong>Mutation:</strong> 62 variants · 58 by rows · 4 equivalent (Sampled)</p>
 <h2>Trust</h2>
 <table>
 <thead>
