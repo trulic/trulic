@@ -249,13 +249,84 @@ public static class NumericNarrowingAnalyzer
             foreach (var assertion in block.Assertions)
             {
                 if (assertion.Expected.EqualityValue is { } expected)
+                {
                     TargetExpectedLists(expected, func.ReturnType, ctx);
+                    if (assertion.Expected.ComparisonOp is "==" or "!=")
+                        CheckExpectedResults(expected, ExternContracts.GetSuccessType(func), held: false, ctx);
+                }
                 if (assertion.Expected.RejectsValue is { } rejected)
                     CheckRejectedPayload(rejected, ctx);
             }
         }
         foreach (var block in func.ForallBlocks)
             CheckAssertionInputs(block.Assertions, func, ctx with { Surface = Surface.Forall });
+    }
+
+    /// <summary>
+    /// A row's expected value is written at the function's result type, so a
+    /// stored container it holds under a branch or a builder lands there as a
+    /// returned one does (#1465): each result is judged by the stored-container
+    /// rule, routed as <see cref="CheckValue"/> routes a returned value. A value
+    /// that types as a whole other than the slot, and a value held by no
+    /// branch or builder, are the row operator's (TRULIC2116).
+    /// </summary>
+    private static void CheckExpectedResults(AstNode value, TypeRef slot, bool held, Context ctx)
+    {
+        if (ctx.Analysis is not { } analysis)
+            return;
+        if (!held)
+        {
+            var scopes = Scopes.At(value, ctx);
+            if (Binding.ExpressionTypes.Read(
+                    Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, analysis, scopes.Binders) is { } whole
+                && !(analysis.BindType(slot) is { } bound && ModuleAnalysis.SameType(whole, bound)))
+            {
+                return;
+            }
+        }
+        if (ResultFlow.Branches(value))
+        {
+            foreach (var leaf in ResultFlow.Leaves(value))
+                CheckExpectedResults(leaf, slot, held: true, ctx);
+            return;
+        }
+        var element = ListElementTarget(slot, ctx);
+        switch (Unwrap(value))
+        {
+            case ListExpr list when element is not null:
+                foreach (var item in list.Elements)
+                    CheckExpectedResults(item, element, held: true, ctx);
+                return;
+            case ConstructExpr { Type: { Name: "Map", TypeArgs.Count: 0 } } map
+                when ListSlotOf(slot, ctx) is
+                    { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var keyType, var entryType] }:
+                foreach (var entry in map.Assignments.Where(a => a.IsMapEntry))
+                {
+                    CheckExpectedResults(entry.Key!, keyType.Type, held: true, ctx);
+                    CheckExpectedResults(entry.Value, entryType.Type, held: true, ctx);
+                }
+                return;
+            case CallExpr call when element is not null && ElementCallbackBodyOf(call) is { } body:
+                CheckExpectedResults(body, element, held: true, ctx);
+                return;
+            case CallExpr repeat when element is not null && ListBuilders.IsRepeat(repeat):
+                CheckExpectedResults(repeat.Arguments[0], element, held: true, ctx);
+                return;
+            case CallExpr added when element is not null && ListBuilders.AddedTo(added) is var (receiver, _):
+                // A receiver takes the slot only where it branches; else its
+                // own items type it (TRULIC2121), and the added item is the
+                // `add` rule's (TRULIC2132).
+                if (ResultFlow.BranchesBelow(receiver))
+                    CheckExpectedResults(receiver, slot, held, ctx);
+                return;
+            case SomeExpr some when OptionPayloadOf(slot, ctx) is { } payload:
+                CheckExpectedResults(some.Value, payload, held: true, ctx);
+                return;
+            case var result when held
+                && ListSlotOf(slot, ctx)?.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" }:
+                ReportIfStoredElementMismatch(result, slot, ctx, null);
+                return;
+        }
     }
 
     /// <summary>
@@ -2776,8 +2847,12 @@ public static class NumericNarrowingAnalyzer
     /// <summary>The first pair of governed built-in scalars of different
     /// bases inside two types of one container shape, layer by layer; null
     /// where none differ or a layer is no built-in container.</summary>
-    private static (string Value, string Slot)? DifferingScalars(BoundType value, BoundType slot, Context ctx)
+    private static (string Value, string Slot)? DifferingScalars(BoundType value, BoundType slot, Context ctx, int depth = 0)
     {
+        // One type holds no differing scalar, and a recursive alias
+        // (`type Pile: List<Result<Integer, Pile>>`) ends the walk.
+        if (ModuleAnalysis.SameType(value, slot) || depth > 16)
+            return null;
         if (ctx.Analysis!.ResolveBaseType(value)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var valueName } } valueBase
             || ctx.Analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotName } } slotBase)
         {
@@ -2792,14 +2867,14 @@ public static class NumericNarrowingAnalyzer
                 ? (valueName, slotName)
                 : null;
         }
-        if (valueName is not ("List" or "Option" or "Map")
+        if (valueName is not ("List" or "Option" or "Map" or "Result")
             || valueName != slotName
             || valueBase.TypeArguments.Count != slotBase.TypeArguments.Count)
         {
             return null;
         }
         for (var i = 0; i < valueBase.TypeArguments.Count; i++)
-            if (DifferingScalars(valueBase.TypeArguments[i], slotBase.TypeArguments[i], ctx) is { } pair)
+            if (DifferingScalars(valueBase.TypeArguments[i], slotBase.TypeArguments[i], ctx, depth + 1) is { } pair)
                 return pair;
         return null;
     }
