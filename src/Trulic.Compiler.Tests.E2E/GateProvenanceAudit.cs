@@ -1375,6 +1375,13 @@ internal static class GateProvenanceAudit
                 + "directions. Each family's cell count is asserted against the product of its "
                 + "axis lengths",
                 Owner.Resolving("Trulic.Compiler.Tests.E2E.InvariantSweep.SweepAxes", "AstDeclarationTypes")),
+            ["CaseContainerLandingE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1477 and #1491: each container shape the criteria name at a "
+                + "return, an argument, a field and a row expectation, the issue programs, the "
+                + "widening forms, and the refusals of a container of no case, each compiled and "
+                + "its rows run. The position and pair product is crossed in "
+                + "StoredContainerScalarGridTests, not here"),
             ["LandingConversionE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1454, #1464, #1467, #1469, #1479 and #1215: each form the criteria "

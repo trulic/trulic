@@ -127,6 +127,42 @@ public static class TypeProse
             : $"{name}<{string.Join(", ", System.Linq.Enumerable.Select(type.TypeArguments, Qualified))}>";
     }
 
+    /// <summary>Why a stored element lands at no slot element
+    /// (<see cref="ConversionLattice.ElementClash"/>), read from how it fills
+    /// the slot's union: as two cases, as one case by a step no element
+    /// enters by, through an alias over the union, or as no case.</summary>
+    internal static string ElementReason((BoundType Value, BoundType Slot, bool Union) clash, ModuleAnalysis analysis)
+    {
+        var (value, slot) = (clash.Value.Type.Format(), clash.Slot.Type.Format());
+        if (analysis.ResolveBaseType(clash.Slot) is { AliasHops: > 0, Base: var aliased }
+            && ConversionLattice.TypeCaseFit(clash.Value, aliased, analysis) is { Fit: not ConversionLatticePolicy.CaseFit.Variants.NoCase })
+        {
+            var union = aliased.Type.Format();
+            return $"`{slot}` is an alias over the union `{union}`, and takes a `{union}`, not one of its cases";
+        }
+        if (!clash.Union)
+            return "one is a declared type and the other is built in, and neither converts to the other";
+        return ConversionLattice.TypeCaseFit(clash.Value, clash.Slot, analysis) switch
+        {
+            { Fit: ConversionLatticePolicy.CaseFit.Variants.Ambiguous, Cases: var cases } =>
+                $"`{value}` converts to {cases.Count} cases of `{slot}`, "
+                + $"{string.Join(", ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Take(cases, cases.Count - 1), c => $"`{c.Case}`"))} "
+                + $"and `{cases[^1].Case}`, and is the type of none of them, so nothing picks one",
+            { Fit: ConversionLatticePolicy.CaseFit.Variants.Converted, Cases: [var only] } =>
+                $"`{value}` reaches the `{only.Case}` case of `{slot}` only by {StepPhrase(only.Step)}, "
+                + "and an element enters a case only as its own type or down its alias chain",
+            _ => $"`{value}` is the type of no case of `{slot}`, nor an alias over one",
+        };
+    }
+
+    private static string StepPhrase(Conversion step) => step switch
+    {
+        Conversion.Widen => "a widening",
+        Conversion.ToAlias => "a step into an alias",
+        Conversion.ToTrait => "its trait",
+        _ => "a conversion",
+    };
+
     /// <summary>Why two declarations disagree, as one clause;
     /// <paramref name="owner"/> names whose type arguments differ.</summary>
     internal static string Reason(ConversionLattice.Mismatch mismatch, string owner)

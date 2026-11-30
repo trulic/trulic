@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
@@ -267,7 +268,8 @@ public static class ScalarEqualityAnalyzer
         if (left is not null && right is not null)
         {
             if (!ForeignBareVariant(node.Left, right, analysis) && !ForeignBareVariant(node.Right, left, analysis))
-                ReportIfDeclarationsDiffer(left, right, node.Operator, node.Location, analysis, diagnostics);
+                ReportIfDeclarationsDiffer(left, right, node.Operator, node.Location, analysis, diagnostics,
+                    built: Builds(node.Left) || Builds(node.Right));
             return;
         }
         if ((left ?? right) is not { } typed)
@@ -345,12 +347,43 @@ public static class ScalarEqualityAnalyzer
         && analysis.VariantDomainOf(other, analysis.VariantInjectionScope()) is { } domain
         && !domain.Declares(variant.Name);
 
+    /// <summary>Whether an operand is a builder the emitter builds at the
+    /// other operand's type (<c>Some(3)</c>, a list or map literal,
+    /// <c>None</c>), so it lands there as a value at a slot does.</summary>
+    private static bool Builds(AstNode operand) =>
+        operand is SomeExpr or NoneExpr || ListBuilders.Builds(operand)
+        || operand is ConstructExpr { Type.Name: "Map" or "Set" or "List" };
+
     private static void ReportIfDeclarationsDiffer(
         BoundType left, BoundType right, string op, SourceLocation location,
-        ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+        ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool built = false)
     {
+        // A builder lands at the other operand's type as at a slot; two
+        // stored values compare as they are (ConversionLattice.StoredCompares).
+        Func<BoundType, BoundType, ModuleAnalysis, bool> compares =
+            built ? ConversionLattice.StoredLands : ConversionLattice.StoredCompares;
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
-        if (ConversionLattice.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch)
+        // A case written before its union fills it only at a slot; an
+        // equality converts neither operand, so where the host cannot
+        // compare the two (a trait case, or two cases) it is refused. The
+        // union written first is another declaration (Judge, below).
+        if (CaseNotCompared(left, right, analysis) is { } uncompared)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DeclaredTypeMismatch,
+                $"`{leftText} {op} {rightText}` is not an equality this language defines: {uncompared}. "
+                + "Compare two values of one type.",
+                DiagnosticSeverity.Error,
+                location));
+            return;
+        }
+        // Two stored containers are judged both ways: a stored element that
+        // enters a case of the other side's union disagrees in neither
+        // (ConversionLattice.ElementCase). Outside a container a union
+        // beside one of its cases is judged as written.
+        if (ConversionLattice.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch
+            || ExpressionTypes.IsStoredContainer(left, analysis) && ExpressionTypes.IsStoredContainer(right, analysis)
+               && compares(right, left, analysis))
         {
             // A declared value beside a built-in one (#1241): the host's
             // equality helper takes one type, and neither converts.
@@ -360,6 +393,21 @@ public static class ScalarEqualityAnalyzer
                     DiagnosticCodes.DeclaredTypeMismatch,
                     $"`{leftText} {op} {rightText}` is not an equality this language defines: one is a declared "
                     + "type and the other is built in, and neither converts to the other. Compare two values of one type.",
+                    DiagnosticSeverity.Error,
+                    location));
+            }
+            // The same one element down, where neither stored container
+            // lands at the other (ConversionLattice.ElementClash).
+            else if (ConversionLattice.ElementClash(left, right, analysis) is { } leftClash
+                && ConversionLattice.ElementClash(right, left, analysis) is { } rightClash
+                && !compares(left, right, analysis)
+                && !compares(right, left, analysis))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DeclaredTypeMismatch,
+                    $"`{leftText} {op} {rightText}` is not an equality this language defines: one holds "
+                    + $"`{leftClash.Value.Type.Format()}` where the other holds `{leftClash.Slot.Type.Format()}`, and "
+                    + TypeProse.ElementReason(rightClash.Union ? rightClash : leftClash, analysis) + ". Compare two values of one type.",
                     DiagnosticSeverity.Error,
                     location));
             }
@@ -374,6 +422,29 @@ public static class ScalarEqualityAnalyzer
             + TypeProse.Reason(mismatch, "their") + ". " + remedy,
             DiagnosticSeverity.Error,
             location));
+    }
+
+    /// <summary>Why a value that fills a case of <paramref name="union"/>
+    /// at a slot is still no operand beside it: it fills the case only
+    /// through a trait, or converts to two cases. Null for any other
+    /// pair.</summary>
+    private static string? CaseNotCompared(BoundType value, BoundType union, ModuleAnalysis analysis)
+    {
+        if (ModuleAnalysis.SameType(value, union)
+            || ConversionLattice.TypeCaseFit(value, union, analysis) is not { } fit)
+            return null;
+        var unionName = (analysis.ResolveBaseType(union)?.Base ?? union).Type.Name;
+        if (fit.Fit is ConversionLatticePolicy.CaseFit.Variants.Ambiguous)
+        {
+            var names = fit.Cases.Select(c => $"`{c.Case}`").ToList();
+            return $"`{value.Type.Format()}` converts to {names.Count} cases of `{unionName}`, "
+                + $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}, and is the type of none of them, "
+                + "so nothing picks one";
+        }
+        return fit is { Fit: ConversionLatticePolicy.CaseFit.Variants.Converted, Cases: [{ Step: Conversion.ToTrait } traitCase] }
+            ? $"`{value.Type.Format()}` fills the `{traitCase.Case}` case of `{unionName}` only through its trait, "
+                + "and an equality converts neither operand"
+            : null;
     }
 
     /// <summary>A declared value beside a built-in one; a trait value is

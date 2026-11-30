@@ -4045,7 +4045,9 @@ public static partial class ExpressionEmitter
     /// (<see cref="ConvertContainerValue"/>). Null for a builder, a
     /// <c>Some</c>, a <c>None</c> or a branch, which land their parts at the slot
     /// themselves, for a <c>fold</c> whose seed takes the slot, and for any
-    /// other pair.
+    /// other pair, and for a <c>map</c> whose callback lands each element at
+    /// the slot's itself (<see cref="LandedStoredElement"/>) by widening it
+    /// or entering a case.
     /// </summary>
     private static string? EmitAliasedContainer(AstNode value, Analysis.BoundType target)
     {
@@ -4057,7 +4059,10 @@ public static partial class ExpressionEmitter
             || SourceTypeOf(value) is not { } source
             || Analysis.ModuleAnalysis.SameType(source, target)
             || !Analysis.Binding.ExpressionTypes.IsStoredContainer(source, analysis)
-            || !Analysis.Binding.ConversionLattice.StoredLands(source, target, analysis))
+            || !Analysis.Binding.ConversionLattice.StoredLands(source, target, analysis)
+            || value is CallExpr { Target: MemberAccessExpr { MemberName: var member } } call
+               && LandedStoredElement(member, call.Arguments, target) is not null
+               && !Analysis.Binding.ConversionLattice.StoredLandsThroughAliases(source, target, analysis))
         {
             return null;
         }
@@ -4262,6 +4267,16 @@ public static partial class ExpressionEmitter
         var targetResolution = analysis.ResolveBaseType(target);
         var sourceBase = sourceResolution?.Base;
         var targetBase = targetResolution?.Base;
+        // A value enters the case of a union whose type it is through the
+        // union's constructor, not the host's implicit operator: an element
+        // of a stored container (`UserId` at `Choice(UserId, Integer)`), or a
+        // container as a whole value (`List<Card>` at `Hand(List<Card>, …)`).
+        if ((depth > 0 || IsContainerType(sourceBase)) && TypeUnionAt(target) is { } at
+            && Analysis.Binding.ConversionLattice.ElementCase(source, target, analysis) is { } caseType
+            && ConvertContainerValue(value, source, caseType, analysis, depth, converting) is { } entered)
+        {
+            return LandUpThePath($"new {CommonEmitter.SpellBoundType(at.Union, BoundTypeNamespace)}({entered})", targetResolution!);
+        }
         if (!IsContainerType(sourceBase) && !IsContainerType(targetBase)
             && sourceResolution is not null && targetResolution is not null
             && ThroughAliases(value, sourceResolution, targetResolution) is { } aliased)
@@ -4321,7 +4336,8 @@ public static partial class ExpressionEmitter
         }
         if (sourceName == "Option" && sourceBase.TypeArguments is [var sourcePayload]
             && targetBase.TypeArguments is [var targetPayload]
-            && ConvertContainerValue(item, sourcePayload, targetPayload, analysis, depth + 1, converting) is { } payload)
+            && (EnterPayloadCase(item, sourcePayload, targetPayload, analysis, depth, converting)
+                ?? ConvertContainerValue(item, sourcePayload, targetPayload, analysis, depth + 1, converting)) is { } payload)
         {
             return $"({value}).Map<{CommonEmitter.ResolveType(targetPayload)}>(({CommonEmitter.ResolveType(sourcePayload)} {item}) => {payload})";
         }
@@ -4351,6 +4367,30 @@ public static partial class ExpressionEmitter
         }
         return null;
     }
+
+    /// <summary>
+    /// The scalar payload of a stored option at a union with type cases,
+    /// entered as a whole value enters it (<see cref="Analysis.Binding.ConversionLattice.PayloadCase"/>):
+    /// converted to the case's type, then given to the union's constructor,
+    /// so an <c>Integer</c> enters the <c>Decimal</c> case of
+    /// <c>Amount(Decimal, String)</c> as <c>new Amount((decimal)x)</c>. Null
+    /// below the outermost option, for a container payload and for any
+    /// other slot.
+    /// </summary>
+    private static string? EnterPayloadCase(
+        string item,
+        Analysis.BoundType source,
+        Analysis.BoundType target,
+        Analysis.ModuleAnalysis analysis,
+        int depth,
+        Dictionary<string, Recursion> converting) =>
+        depth == 0
+        && Analysis.Binding.ConversionLattice.PayloadConvertsWhole(source, analysis)
+        && TypeUnionAt(target) is { } at
+        && Analysis.Binding.ConversionLattice.PayloadCase(source, target, analysis) is { } caseType
+        && ConvertContainerValue(item, source, caseType, analysis, depth + 1, converting) is { } entered
+            ? $"new {CommonEmitter.SpellBoundType(at.Union, BoundTypeNamespace)}({entered})"
+            : null;
 
     /// <summary>
     /// The ONE list type both operands of an equality take when one of them is
@@ -4958,7 +4998,17 @@ public static partial class ExpressionEmitter
         // decoding stays Standard.Encoding.FromHex → Result). Dispatched through
         // the shared table so the propagation guard reads the same answer.
         if (IntrinsicConstructorFor(call) is { } intrinsic)
+        {
+            // A `List.Repeat` no slot types is spelled at the list the typing
+            // pass gives it, so the host infers no type argument.
+            if (IsListRepeat(call)
+                && ListElementOf(_typeAnalysis?.Typed.TypeOf(call)) is { } item)
+            {
+                return $"{EmittedTypeNames.TrulicList}.Repeat<{CommonEmitter.SpellBoundType(item, BoundTypeNamespace)}>("
+                    + $"{Emit(call.Arguments[0])}, {Emit(call.Arguments[1])})";
+            }
             return intrinsic.Lower([.. call.Arguments.Select(Emit)]);
+        }
 
         // The literal spellings — `Instant("…")`, `Date("…")`, `Time("…")`,
         // `LocalDateTime("…")`, `Duration("…")`, `Uuid("…")` (ADR-0029). Lowered
@@ -5309,16 +5359,26 @@ public static partial class ExpressionEmitter
     /// </summary>
     private static IntrinsicTypes LandedElementTypes(
         string member, IReadOnlyList<AstNode> arguments, IntrinsicCallSlots slots, IntrinsicTypes types) =>
+        LandedStoredElement(member, arguments, slots.ResultSlot) is { } element
+            ? types with { ResultElement = CommonEmitter.ResolveType(element) }
+            : types;
+
+    /// <summary>The element of <paramref name="resultSlot"/> at which the
+    /// element callback of an intrinsic call lands a stored container of
+    /// another type, or null. The call then builds the slot's list itself,
+    /// so no conversion of its result follows (<see cref="EmitAliasedContainer"/>).</summary>
+    private static Analysis.BoundType? LandedStoredElement(
+        string member, IReadOnlyList<AstNode> arguments, Analysis.BoundType? resultSlot) =>
         _typeAnalysis is { } analysis
         && arguments.Count > 0
         && GivesEveryElement(member, arguments.Count - 1)
         && arguments[^1] is LambdaExpr callback
-        && LandedCallbackElement(callback, slots.ResultSlot) is { } element
+        && LandedCallbackElement(callback, resultSlot) is { } element
         && SourceTypeOf(callback.Body is ExprStatement { Expression: var body } ? body : callback.Body) is { } own
         && Analysis.Binding.ExpressionTypes.IsStoredContainer(own, analysis)
         && !Analysis.ModuleAnalysis.SameType(own, element)
-            ? types with { ResultElement = CommonEmitter.ResolveType(element) }
-            : types;
+            ? element
+            : null;
 
     /// <summary>Whether a list's element is an <c>Option</c> through any alias.</summary>
     private static bool IsOptionElement(Analysis.BoundType element) =>

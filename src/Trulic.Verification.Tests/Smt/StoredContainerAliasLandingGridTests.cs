@@ -247,6 +247,19 @@ public class StoredContainerAliasLandingGridTests
                 (0) rejects E.Bad
               }
 
+            type Price: Decimal
+              check value > 0 rejects E.Bad
+              verify "price" {
+                (1.5) == 1.5
+                (0) rejects E.Bad
+              }
+
+            union Pick(Pos, String)
+
+            type Free: Integer
+
+            union Open(Free, String)
+
             type Rows: List<Gate>
 
             type Loose: List<B>
@@ -302,6 +315,34 @@ public class StoredContainerAliasLandingGridTests
         Add("ResultInMap", "(m: Map<String, Result<Integer, String>>): Map<String, Result<Pos, String>>",
             "    (Map { }) == Map { }", "return m;", "return m;");
         Add("ElementOfList", "(m: List<Integer>): List<Pos>", "    ([1]) == [1]", "return m;", "return m;");
+        // A stored list widens element by element (#1477): an element that
+        // widens into an alias with a check owes the proof, as an element
+        // that enters it unwidened does; widening into the bare number owes
+        // none, nor does an element that is already the type of a case.
+        Add("WidenedElement", "(m: List<Integer>): List<Price>", "    ([1]) == [1]", "return m;", "return m;");
+        Add("WidenedElementOpen", "(m: List<Integer>): List<Decimal>", "    ([1]) == [1]", "return m;", "return m;");
+        Add("CaseElement", "(m: List<Pos>): List<Pick>", "    ([1]) == [Pos(1)]", "return m;", "return m;");
+        // An option's scalar payload enters a case as a whole value does: a
+        // step into an alias with a check owes the proof, as an element
+        // that enters the alias does, and one into an alias with none owes
+        // nothing. So does a whole value that enters the case.
+        Add("PayloadCase", "(m: Option<Integer>): Option<Pick>", "    (None) == None", "return m;", "return m;");
+        Add("PayloadCaseOpen", "(m: Option<Integer>): Option<Open>", "    (None) == None", "return m;", "return m;");
+        Add("WholeCase", "(m: Integer): Pick", "    (1) == Pick.Pos(Pos(1))", "return m;", "return m;");
+        Add("WholeCaseOpen", "(m: Integer): Open", "    (1) == Open.Free(Free(1))", "return m;", "return m;");
+        // A case entry owes the proof at the case's type, as a landing at
+        // `Pos` itself does: a value the facts prove passes, wherever it
+        // lands at the union.
+        Add("WholeCaseLet", "(n: Integer): Pick", "    (1) == Pick.Pos(Pos(5))",
+            "let m = 5;\n  let x: Pick = m;\n  return x;", "Pick = m");
+        Add("WholeCaseBranch", "(m: Integer): Pick", "    (1) == Pick.Pos(Pos(1))\n    (0) == Pick.Pos(Pos(1))",
+            "return if (m > 0) { m } else { 1 };", "{ m } else");
+        Add("WholeCaseGuardClause", "(m: Integer): Pick", "    (1) == Pick.Pos(Pos(1))\n    (0) == Pick.Pos(Pos(1))",
+            "if (m <= 0) {\n    return 1;\n  }\n  return m;", "return m;");
+        Add("WholeCaseListLiteral", "(n: Integer): List<Pick>", "    (1) == [Pick.Pos(Pos(5))]",
+            "let m = 5;\n  return [m];", "[m]");
+        Add("WholeCaseSome", "(n: Integer): Option<Pick>", "    (1) == Some(Pick.Pos(Pos(5)))",
+            "let m = 5;\n  return Some(m);", "Some(m)");
         // A seed the slot builds takes the slot at the alias's base, so it is
         // no landing either; only the fold's result lands.
         Add("FoldSlotSeed", "(ms: List<B>): Gate\n  rejects E.Bad",
@@ -1148,6 +1189,19 @@ public class StoredContainerAliasLandingGridTests
         { "ResultError", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
         { "ResultInMap", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
         { "ElementOfList", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
+        { "WidenedElement", ["implicit stored-container landing into `Price` requires an element proof the encoder cannot express"] },
+        { "WidenedElementOpen", [] },
+        { "CaseElement", [] },
+        { "PayloadCase", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
+        { "PayloadCaseOpen", [] },
+        // Z3 reads the value before it enters the case, at the case's type.
+        { "WholeCase", ["`m` may not be a valid Pos: Z3 found it can be 0, which fails `value > 0` (E.Bad)."] },
+        { "WholeCaseOpen", [] },
+        { "WholeCaseLet", [] },
+        { "WholeCaseBranch", [] },
+        { "WholeCaseGuardClause", [] },
+        { "WholeCaseListLiteral", [] },
+        { "WholeCaseSome", [] },
         { "FoldSlotSeed", [] },
         { "ZeroSeed", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
         { "RecursiveChecked", ["implicit stored-container landing into `RB` requires an element proof the encoder cannot express"] },

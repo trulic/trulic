@@ -132,8 +132,8 @@ public class DeclaredSlotEqualityJoinGridTests
                 source[..at].Count(c => c == '\n') + 1,
                 at - source.LastIndexOf('\n', at),
                 raw
-                    ? "A value of type `List<String>` cannot fill the `List<Integer>` slot required here: a list converts none of its "
-                        + "elements, and a `String` element is not an `Integer` one. Declare the value as a `List<Integer>` "
+                    ? "A value of type `List<String>` cannot fill the `List<Integer>` slot required here: a list converts its "
+                        + "elements one by one, and a `String` element does not convert to an `Integer` one. Declare the value as a `List<Integer>` "
                         + "(a `let` takes an annotation), or declare the slot as a `List<String>`."
                     : "A value of type `Probe.Lib.Point` cannot fill the `Probe.Use.Point` slot required here: "
                         + "`Probe.Lib.Point` and `Probe.Use.Point` are different declarations, and a declared type converts to no other. "

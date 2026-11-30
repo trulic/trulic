@@ -82,7 +82,7 @@ public sealed class ContainerRowExpectationTests
         var error = Assert.Single(Errors(source));
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
         Assert.Equal("A value of type `List<Result<Integer, String>>` cannot fill the `List<Result<String, String>>` slot "
-            + "required here: a list converts none of its elements, and an `Integer` element is not a `String` one. "
+            + "required here: a list converts its elements one by one, and an `Integer` element does not convert to a `String` one. "
             + "Declare the value as a `List<Result<String, String>>` (a `let` takes an annotation), "
             + "or declare the slot as a `List<Result<Integer, String>>`.", error.Message);
         Assert.Equal(3, error.Location.Line);
@@ -104,22 +104,35 @@ public sealed class ContainerRowExpectationTests
         Assert.Equal(source.Split('\n')[3].IndexOf("()", StringComparison.Ordinal) + 1, error.Location.Column);
     }
 
-    /// <summary>A payload of another number is refused as a list element of
-    /// one is: a stored container converts none of its parts.</summary>
+    /// <summary>A payload of a narrower number is refused as a list element
+    /// of one is: a stored container converts its parts one by one, and
+    /// nothing narrows.</summary>
     [Fact]
-    public void AStoredResultPayloadOfAnotherNumber_IsRefusedAsAListElementIs()
+    public void AStoredResultPayloadOfANarrowerNumber_IsRefusedAsAListElementIs()
     {
         string Source(string inner) => "module Probe.Payload\n"
             + $"private pure Base(): List<{inner}> {{ return []; }}\n"
-            + $"private pure Same(): List<{inner.Replace("Integer", "Decimal", StringComparison.Ordinal)}> {{ return Base(); }}\n";
-        var result = Assert.Single(Errors(Source("Result<Integer, String>")));
-        var list = Assert.Single(Errors(Source("List<Integer>")));
+            + $"private pure Same(): List<{inner.Replace("Decimal", "Integer", StringComparison.Ordinal)}> {{ return Base(); }}\n";
+        var result = Assert.Single(Errors(Source("Result<Decimal, String>")));
+        var list = Assert.Single(Errors(Source("List<Decimal>")));
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, result.Code);
         Assert.Equal(list.Code, result.Code);
         Assert.Equal(list.Message.Replace("List<List<", "List<Result<", StringComparison.Ordinal)
                 .Replace("Integer>>", "Integer, String>>", StringComparison.Ordinal)
                 .Replace("Decimal>>", "Decimal, String>>", StringComparison.Ordinal),
             result.Message);
+    }
+
+    /// <summary>A payload of a wider number takes it as a list element
+    /// does: the stored container widens part by part.</summary>
+    [Fact]
+    public void AStoredResultPayloadOfAWiderNumber_LandsAsAListElementDoes()
+    {
+        string Source(string inner) => "module Probe.Payload\n"
+            + $"private pure Base(): List<{inner}> {{ return []; }}\n"
+            + $"private pure Same(): List<{inner.Replace("Integer", "Decimal", StringComparison.Ordinal)}> {{ return Base(); }}\n";
+        Assert.Empty(Errors(Source("Result<Integer, String>")));
+        Assert.Empty(Errors(Source("List<Integer>")));
     }
 
     private static Diagnostic[] Errors(string source) =>

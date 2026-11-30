@@ -225,6 +225,29 @@ pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit
   return CaseFit.Ambiguous;
 }
 
+/// Whether a stored container's element enters a case of the slot's union by
+/// the step it takes to the case's type (§3.5.3): as the case's own type, or
+/// down its alias chain to it. A stored element enters a case by no other
+/// step, so a case reached by widening, by entering an alias or through a
+/// trait is no landing inside a container.
+pure EntersACaseAsAnElement(step: Step): Boolean
+  verify "case entries of an element" {
+    (Step.Identity) == true
+    (Step.ToBase) == true
+    (Step.Widen) == false
+    (Step.ToAlias) == false
+    (Step.ToTrait) == false
+    (Step.ToCase) == false
+    (Step.Refused) == false
+  }
+{
+  return match step {
+    Identity => true
+    ToBase => true
+    _ => false
+  };
+}
+
 /// Numeric comparison joins recurse through every container a stored value
 /// converts in: a list, an option, a map and either arm of a result.
 pure ComparisonCarrier(name: String): Boolean
