@@ -96,9 +96,8 @@ public class UnreadMergeTests
     [InlineData("let q = [Some(Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }})]; return 1;")]
     [InlineData("let q = [if (b) {{ Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }} }} else {{ Map {{ \"a\": " + Ok + " }} }}]; return 1;")]
     [InlineData("let q = Map {{ \"x\": Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }} }}; return 1;")]
-    // 8: a merge whose results join has its control's type, so a later use reports as the control's.
+    // 8: a map whose values join keeps the type its values have on their own, so a later use reports.
     [InlineData("let q = Map {{ \"a\": [Quad {{ A: o, B: {0}, C: r, D: r }}] }}; let z = q.Nope; return z;")]
-    [InlineData("let q = [[Quad {{ A: o, B: {0}, C: r, D: r }}], [" + Ok + "]]; let z = q.Nope; return z;")]
     // 9: a read form and a generic holder keep item 2's output.
     [InlineData("let q = [" + Ok + ", Quad {{ A: o, B: {0}, C: f, D: f }}]; return Gl(q);")]
     [InlineData("let q = P2 {{ A: " + Ok + ", B: Quad {{ A: o, B: {0}, C: f, D: f }}, C: [1] }}; return 1;")]

@@ -3634,7 +3634,7 @@ internal sealed partial class Typer
             _ => false,
         };
 
-        private BoundType? ElementJoin(ListExpr list) => JoinedParts(list.Elements, list, JoinTypeOf(list.Elements));
+        private BoundType? ElementJoin(ListExpr list) => Results(list.Elements, list);
 
         /// <summary>The type <paramref name="parts"/> join at. Where they hold
         /// a construction refused for a sibling pair, each part is one result

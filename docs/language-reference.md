@@ -2667,8 +2667,9 @@ the merge does not yet report what its control reports:
 - `W { X: if (b) { R } else { RF } }` reports only the sibling refusals, as it
   did before #1473; its control also refuses `W`.
 - A map whose value is a refused construction itself, such as
-  `Map { "a": R }`, has no type, as it did before #1473, so a later use of its
-  `let` (`m.Nope`) reports nothing; its control reports TRULIC2123 there.
+  `Map { "a": R }`, and a list such as `[[R], [OK]]`, where `OK` is `R` with
+  `B: o`, have no type, as before #1473, so a later use of their `let`
+  (`m.Nope`) reports nothing; their controls report TRULIC2123 there.
 - `match n { 1 => [if (b) { R } else { RF }], _ => [] }`, and the same with
   `Some(if …)` beside `None`, do not refuse the inner `if`, which their
   controls refuse. With `[Some(if …)]` beside `[]`, the branches of the
