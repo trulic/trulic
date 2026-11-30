@@ -33,6 +33,8 @@ public class GridPartitionTests
         ["SameNamedTypeAndFunctionGridTests.Cell_BesideASameNamedMember_HasItsTrulicOutcome"] = SameNamedTypeAndFunctionGridTests.Cells,
         ["StoredContainerScalarGridTests.ACell_IsRefusedAtTheValueOrRuns"] = () =>
             GridSample.Of(StoredContainerScalarGridTests.Cells(), StoredContainerScalarGridTests.Axes),
+        ["StoredInstanceGridTests.ACell_IsRefusedAtTheValueOrRuns"] = () =>
+            GridSample.Of(StoredInstanceGridTests.Cells(), StoredInstanceGridTests.Axes),
         ["TransitionEntryNamedLikeAFunctionGridTests.Cell_RunsItsRowsAsTheModuleWithAnotherEntryName"] = TransitionEntryNamedLikeAFunctionGridTests.Cells,
         ["WorkflowMutationHonestyTests.ARun_PublishesOnlyWhenItLostNothing"] = WorkflowMutationHonestyTests.EveryRun,
     };

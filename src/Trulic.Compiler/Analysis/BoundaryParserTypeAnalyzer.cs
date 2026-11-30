@@ -12,7 +12,11 @@ namespace Trulic.Compiler.Analysis;
 /// type argument is not composable as an element parser — a container
 /// (<c>List</c>/<c>Map</c>/<c>Option</c>), a type parameter, a trait, an
 /// error, or a declaration over one of them (e.g.
-/// <c>Page&lt;List&lt;Order&gt;&gt;</c>). The message names the innermost such
+/// <c>Page&lt;List&lt;Order&gt;&gt;</c>). A field may pass its own declaration's
+/// type parameter on (<c>Kids: List&lt;Tree&lt;T&gt;&gt;</c>): the declaration's
+/// parser takes that parameter's element parser, so the field's parser
+/// composes it. A type case and an alias base are not fields, and keep the
+/// refusal. The message names the innermost such
 /// argument and its kind. The generated parser
 /// composes one element parser per type argument (see
 /// <c>ParserEmitter.TryBuildElementParsers</c>) and can only do so for scalars
@@ -78,7 +82,8 @@ public static class BoundaryParserTypeAnalyzer
     {
         foreach (var field in fields)
         {
-            var offending = FindUnsupported(field.Type, analysis);
+            var offending = string.IsNullOrEmpty(field.Type.Name) ? null
+                : FindUnsupported(field.Type, analysis.Value, parameters: true);
             if (offending is not null)
                 diagnostics.Add(new ModuleDiagnostic(moduleName, new Diagnostic(
                     DiagnosticCodes.BoundaryParserUnsupportedType,
@@ -93,7 +98,7 @@ public static class BoundaryParserTypeAnalyzer
     /// <paramref name="type"/>, the question this analyzer asks of a field.
     /// A converter that reads through the parser asks it too.</summary>
     internal static bool HasBoundaryParser(TypeRef type, ModuleAnalysis analysis) =>
-        FindUnsupported(type, analysis) is null;
+        FindUnsupported(type, analysis, parameters: true) is null;
 
     /// <summary>The innermost generic type argument that has no element
     /// parser, and the reason for its kind.</summary>
@@ -110,10 +115,14 @@ public static class BoundaryParserTypeAnalyzer
     /// boundary parser cannot be generated, else null. Recurses through
     /// container element types (which are parsed structurally) and mirrors
     /// <c>ParserEmitter.TryBuildElementParsers</c> at a generic instantiation.
+    /// With <paramref name="parameters"/>, a type parameter composes as an
+    /// argument: the parser of the declaration that declares it takes its
+    /// element parser.
     /// </summary>
     private static Unsupported? FindUnsupported(
         TypeRef type,
-        ModuleAnalysis analysis)
+        ModuleAnalysis analysis,
+        bool parameters = false)
     {
         // Recovered syntax can carry an empty type name, which cannot identify
         // an unsupported type.
@@ -127,10 +136,10 @@ public static class BoundaryParserTypeAnalyzer
             {
                 case "List" when type.TypeArgs.Count == 1:
                 case "Option" when type.TypeArgs.Count == 1:
-                    return FindUnsupported(type.TypeArgs[0], analysis);
+                    return FindUnsupported(type.TypeArgs[0], analysis, parameters);
                 case "Map" when type.TypeArgs.Count == 2:
-                    return FindUnsupported(type.TypeArgs[0], analysis)
-                        ?? FindUnsupported(type.TypeArgs[1], analysis);
+                    return FindUnsupported(type.TypeArgs[0], analysis, parameters)
+                        ?? FindUnsupported(type.TypeArgs[1], analysis, parameters);
             }
             return null;
         }
@@ -141,7 +150,7 @@ public static class BoundaryParserTypeAnalyzer
             // A wrong argument count is TRULIC2019's; no parser claim is made.
             if (type.TypeArgs.Count != declaration.Arity) return null;
             for (var i = 0; i < type.TypeArgs.Count; i++)
-                if (UnsupportedArg(type.TypeArgs[i], bound.TypeArguments[i], analysis) is { } unsupported)
+                if (UnsupportedArg(type.TypeArgs[i], bound.TypeArguments[i], analysis, parameters) is { } unsupported)
                     return unsupported;
         }
         return null;
@@ -150,17 +159,19 @@ public static class BoundaryParserTypeAnalyzer
     /// <summary>
     /// A type argument is composable as an element parser iff it is a scalar
     /// the generated parser reads, or a declared (recursively composable)
-    /// named type — never a container, a type parameter, a trait or an error.
+    /// named type — never a container, a trait or an error, and a type
+    /// parameter only with <paramref name="parameters"/>.
     /// Returns null when it composes, else the innermost argument that does
     /// not, with its reason.
     /// </summary>
     private static Unsupported? UnsupportedArg(
         TypeRef arg,
         BoundType bound,
-        ModuleAnalysis analysis)
+        ModuleAnalysis analysis,
+        bool parameters)
     {
         if (bound.Identity is BoundTypeIdentity.TypeParameter)
-            return new(arg, "is a type parameter, " + NotComposable);
+            return parameters ? null : new(arg, "is a type parameter, " + NotComposable);
         if (bound.Identity is BoundTypeIdentity.BuiltIn)
             return CodeGen.ParserEmitter.HasScalarParser(arg.Name) ? null
                 : arg.Name is "List" or "Map" or "Option" ? new(arg, "is a container, " + NotComposable)
@@ -170,7 +181,7 @@ public static class BoundaryParserTypeAnalyzer
             if (parserDeclaration.Arity == 0 || arg.TypeArgs.Count == 0) return null;
             if (arg.TypeArgs.Count != parserDeclaration.Arity) return null;
             for (var i = 0; i < arg.TypeArgs.Count; i++)
-                if (UnsupportedArg(arg.TypeArgs[i], bound.TypeArguments[i], analysis) is { } unsupported)
+                if (UnsupportedArg(arg.TypeArgs[i], bound.TypeArguments[i], analysis, parameters) is { } unsupported)
                     return unsupported;
             return null;
         }

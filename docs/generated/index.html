@@ -171,7 +171,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 837 outcomes · 834 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 842; mutation: 999 variants · 908 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 842 outcomes · 839 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 847; mutation: 1004 variants · 913 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -4577,6 +4577,43 @@ trait is no landing inside a container.</p>
 <p><strong>Evidence:</strong> 3 outcomes · 3 by rows · CC 3</p>
 <p><strong>Mutation:</strong> 3 variants · 3 by rows</p>
 </div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument" data-name="widensasatypeargument">
+<p><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/576964656e7341734154797065417267756d656e74"></a></p>
+<h3><code>pure WidensAsATypeArgument</code>(step: <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/union/53746570">Step</a>): <code>Boolean</code></h3>
+<p>Whether a type argument of a stored generic instance takes the step to
+the slot instance's argument (§3.9): it stays, reads down its alias chain,
+widens as a number, or enters the case of a union. A type argument never
+narrows, so it enters no alias and no trait.</p>
+<p><strong>Rule:</strong> cases of <code>step</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Identity</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/1">"type argument steps", row 1</a></td></tr>
+<tr><td><code>ToBase</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/2">"type argument steps", row 2</a></td></tr>
+<tr><td><code>Widen</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/3">"type argument steps", row 3</a></td></tr>
+<tr><td><code>ToCase</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/4">"type argument steps", row 4</a></td></tr>
+<tr><td><code>_</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/5">"type argument steps", row 5</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/6">"type argument steps", row 6</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/7">"type argument steps", row 7</a></td></tr>
+</tbody>
+</table>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>type argument steps</strong> <em>[verified]</em>
+<ul>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/1"></a><code>Step.Identity</code> == true</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/2"></a><code>Step.ToBase</code> == true</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/3"></a><code>Step.Widen</code> == true</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/4"></a><code>Step.ToCase</code> == true</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/5"></a><code>Step.ToAlias</code> == false</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/6"></a><code>Step.ToTrait</code> == false</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/7"></a><code>Step.Refused</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 5 outcomes · 5 by rows · CC 5</p>
+<p><strong>Mutation:</strong> 5 variants · 5 by rows</p>
+</div>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier" data-name="comparisoncarrier">
 <p><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/436f6d70617269736f6e43617272696572"></a></p>
 <h3><code>pure ComparisonCarrier</code>(name: <code>String</code>): <code>Boolean</code></h3>
@@ -4681,8 +4718,8 @@ positive statement that no step exists, not "unknown".</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 46 outcomes · 46 by rows · CC 35</p>
-<p><strong>Mutation:</strong> 65 variants · 61 by rows · 4 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 51 outcomes · 51 by rows · CC 40</p>
+<p><strong>Mutation:</strong> 70 variants · 66 by rows · 4 equivalent (Sampled)</p>
 <h2>Trust</h2>
 <table>
 <thead>

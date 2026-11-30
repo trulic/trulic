@@ -743,6 +743,10 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "TheGrid_CrossesEveryAxis",
                 "the container, scalar pair, position and alias axes are hand-kept, and the class "
                 + "states that a member the language adds is not crossed until an axis names it"),
+            ["StoredInstanceGridTests"] = new(
+                StatedUnowned, "TheGrid_CrossesEveryAxis",
+                "the declaration, relation, holder and position axes are hand-kept, and the class "
+                + "states that a member the language adds is not crossed until an axis names it"),
             ["AliasEqualityGridTests"] = new(
                 StatedUnowned, "TheGrid_CrossesEveryAxis",
                 "the base, position, operator and side axes are hand-kept, and the class states "
@@ -1382,6 +1386,13 @@ internal static class GateProvenanceAudit
                 + "widening forms, and the refusals of a container of no case, each compiled and "
                 + "its rows run. The position and pair product is crossed in "
                 + "StoredContainerScalarGridTests, not here"),
+            ["StoredInstanceLandingE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1480: each instance form the criteria name at a return, an "
+                + "argument, a field, a row expectation and a branch, the issue programs, the "
+                + "argument steps, nested and recursive declarations, and the refusals of an "
+                + "argument that does not widen, each compiled and its rows run. The declaration, "
+                + "relation, holder and position product is crossed in StoredInstanceGridTests, not here"),
             ["LandingConversionE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1454, #1464, #1467, #1469, #1479 and #1215: each form the criteria "

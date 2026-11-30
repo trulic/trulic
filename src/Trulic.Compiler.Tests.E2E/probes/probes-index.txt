@@ -178,6 +178,12 @@
 1477-an-option-payload-enters-a-case
 1477-stored-list-at-a-case-container
 1479-literal-at-integer-case
+1480-a-let-of-a-list-of-shapes-at-a-wider-instance
+1480-a-let-of-a-shape-at-a-wider-instance
+1480-a-let-of-a-variant-at-a-wider-instance
+1480-a-recursive-tree-at-a-wider-instance
+1480-a-stored-variant-at-a-wider-instance
+1480-a-variant-whose-argument-narrows
 1491-an-untargeted-list-repeat
 1491-branch-list-at-a-case-container
 1496-body-scalar-value-type

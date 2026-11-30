@@ -429,7 +429,7 @@ public class GenericEvidenceSetTests
             ? order.Select((item, index) => (Item: item, Field: "ABC"[index])).Skip(1).Where(value => Type(value.Item) != Type(order[0]))
                 .Select(value => At(source, $"{value.Field}: {(value.Item == 'b' ? "Base()" : "Other()")}", 3, DiagnosticCodes.GenericTypeArgumentMismatch,
                     $"A value of type `{Type(value.Item)}` cannot fill the `{Type(order[0])}` slot required here by payload field '{value.Field}' "
-                    + "of variant 'Triple.All': its type arguments differ, and a generic type converts to no other instantiation of itself. "
+                    + "of variant 'Triple.All': its type arguments differ, and a payload field takes no container of other type arguments. "
                     + $"Pass a value of type `{Type(order[0])}`."))
                 .ToList()
             : [];
