@@ -145,7 +145,8 @@ internal sealed class TypedModule
     /// holds it, or a binding its names read (<see cref="Hole.Causes"/>). An
     /// independent hole in the same body still reports (Codex P3).
     /// A join refusal is never the cause of a slot refusal whose value type
-    /// and slot type are both known (§3.3.1, #1473).</summary>
+    /// and slot type are both known, and neither is any error in another
+    /// result of a merge whose join is refused (§3.3.1, #1473).</summary>
     internal IEnumerable<Diagnostic> DiagnosticsBeside(IReadOnlyList<Diagnostic> errors) =>
         _holes.Where(hole => !errors.Any(error => hole.Causes.Any(cause => Within(error.Location, cause)
                 && !(hole.BesideJoins && (IsJoinRefusal(error, cause)
@@ -174,7 +175,8 @@ internal sealed class TypedModule
     /// <summary>Whether <paramref name="error"/> and <paramref name="hole"/>
     /// lie in two different results of a merge within
     /// <paramref name="within"/> whose join is refused: each result is
-    /// judged as it stands alone.</summary>
+    /// judged as it stands alone. The results are the ones the join reads,
+    /// one level down (<see cref="Typer.BranchResults"/>).</summary>
     private bool InAnotherResult(SourceLocation error, SourceLocation hole, AstNode within, IReadOnlyList<Diagnostic> errors)
     {
         IReadOnlyList<AstNode>? ResultsOf(AstNode node) => node switch
@@ -182,7 +184,7 @@ internal sealed class TypedModule
             ListExpr { Elements.Count: > 1 } list when SlotAt(list) is null && errors.Any(other =>
                 other.Code == DiagnosticCodes.ListLiteralNeedsElementType && other.Location == list.Location) => list.Elements,
             _ when JoinEntry(node) is { } entry && DisagreementAt(node, entry.Disagreement) is { } disagreement
-                && errors.Any(other => other.Location == disagreement.Result.Location) => [.. ResultFlow.Leaves(node)],
+                && errors.Any(other => other.Location == disagreement.Result.Location) => [.. Typer.BranchResults(node)],
             _ => null,
         };
         if (ResultsOf(within) is { } results

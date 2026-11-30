@@ -2661,11 +2661,14 @@ the merge does not yet report what its control reports:
   - A `match` over `Some`s or lists of lists, or a `match` over lists that is
     itself in a list or `Some`: the control's refusal of the empty result is
     not reported.
-- An `if` as a map value, such as `Map { "a": if (b) { R } else { RF } }`,
-  reports only the sibling refusals, as it did before #1473; its control also
-  refuses the `if`.
+- An `if`, `match` or `table` as a map value whose results are all refused,
+  such as `Map { "a": if (b) { R } else { RF } }`, reports only the sibling
+  refusals, as it did before #1473; its control also refuses the branch.
 - `W { X: if (b) { R } else { RF } }` reports only the sibling refusals, as it
   did before #1473; its control also refuses `W`.
+- A map whose value is a refused construction itself, such as
+  `Map { "a": R }`, has no type, as it did before #1473, so a later use of its
+  `let` (`m.Nope`) reports nothing; its control reports TRULIC2123 there.
 - `match n { 1 => [if (b) { R } else { RF }], _ => [] }`, and the same with
   `Some(if …)` beside `None`, do not refuse the inner `if`, which their
   controls refuse. With `[Some(if …)]` beside `[]`, the branches of the

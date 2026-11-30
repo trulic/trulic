@@ -90,6 +90,15 @@ public class UnreadMergeTests
     [InlineData("let q = if (b) {{ " + Ok + " }} else {{ if (o == o) {{ " + Int + " }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }} }}; return 1;")]
     [InlineData("let q = if (b) {{ " + Ok + " }} else {{ if (o == o) {{ " + Ok + " }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }} }}; return 1;")]
     [InlineData("let q = match n {{ 1 => " + Ok + ", 2 => " + Int + ", _ => Quad {{ A: o, B: {0}, C: \"x\", D: f }} }}; return 1;")]
+    // 1: an open map literal inside a list, a `Some` in a list, an `if` in a list or another map.
+    [InlineData("let q = [Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }}]; return 1;")]
+    [InlineData("let q = [Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }}, Map {{ \"a\": " + Ok + " }}]; return 1;")]
+    [InlineData("let q = [Some(Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }})]; return 1;")]
+    [InlineData("let q = [if (b) {{ Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }} }} else {{ Map {{ \"a\": " + Ok + " }} }}]; return 1;")]
+    [InlineData("let q = Map {{ \"x\": Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }} }}; return 1;")]
+    // 8: a merge whose results join has its control's type, so a later use reports as the control's.
+    [InlineData("let q = Map {{ \"a\": [Quad {{ A: o, B: {0}, C: r, D: r }}] }}; let z = q.Nope; return z;")]
+    [InlineData("let q = [[Quad {{ A: o, B: {0}, C: r, D: r }}], [" + Ok + "]]; let z = q.Nope; return z;")]
     // 9: a read form and a generic holder keep item 2's output.
     [InlineData("let q = [" + Ok + ", Quad {{ A: o, B: {0}, C: f, D: f }}]; return Gl(q);")]
     [InlineData("let q = P2 {{ A: " + Ok + ", B: Quad {{ A: o, B: {0}, C: f, D: f }}, C: [1] }}; return 1;")]
@@ -106,10 +115,11 @@ public class UnreadMergeTests
 
     /// <summary>
     /// Every holder of a refused result (a list, a <c>Some</c>, a list of lists) in every merge with
-    /// no slot (a list, <c>if</c>, <c>match</c>, <c>table</c>), beside a peer that agrees or a
-    /// peer that is refused too, with and without an empty result (<c>[]</c>, <c>None</c>,
-    /// <c>[[]]</c>), with the refused result first or last, the merge being the <c>let</c>'s value
-    /// or inside a list or a <c>Some</c> that is. Unread, the program gives its control's
+    /// no slot (a list, <c>if</c>, <c>match</c>, <c>table</c>, open map literal), beside a peer that
+    /// agrees or a peer that is refused too, with and without an empty result (<c>[]</c>,
+    /// <c>None</c>, <c>[[]]</c>), with the refused result first or last, the merge being the
+    /// <c>let</c>'s value or inside a list, a <c>Some</c> or an open map literal that is, less the
+    /// cells of <see cref="LeftOut"/>. Unread, the program gives its control's
     /// diagnostics and a TRULIC2093 at each sibling (criterion 1), except the cells of
     /// <see cref="Unjoined"/>, which are pinned to their output. Read by a function of the value's
     /// type, it gives the unread program's diagnostics less that program's join refusals and its
@@ -136,6 +146,7 @@ public class UnreadMergeTests
         var merged = (merge, results.Count) switch
         {
             ("list", _) => $"[{string.Join(", ", results)}]",
+            ("map", _) => $"Map {{ {string.Join(", ", results.Select((result, index) => $"\"{index}\": {result}"))} }}",
             ("if", 2) => $"if (b) {{ {results[0]} }} else {{ {results[1]} }}",
             ("if", _) => $"if (b) {{ {results[0]} }} else {{ if (o == o) {{ {results[1]} }} else {{ {results[2]} }} }}",
             ("match", 2) => $"match n {{ 1 => {results[0]}, _ => {results[1]} }}",
@@ -149,11 +160,12 @@ public class UnreadMergeTests
             "some" => "Option<Quad<OrderId, RoomId>>",
             _ => "List<List<Quad<OrderId, RoomId>>>",
         };
-        var mergeType = merge == "list" ? $"List<{held}>" : held;
+        var mergeType = merge switch { "list" => $"List<{held}>", "map" => $"Map<String, {held}>", _ => held };
         var (value, type) = within switch
         {
             "list" => ($"[{merged}]", $"List<{mergeType}>"),
             "some" => ($"Some({merged})", $"Option<{mergeType}>"),
+            "map" => ($"Map {{ \"x\": {merged} }}", $"Map<String, {mergeType}>"),
             _ => (merged, mergeType),
         };
         string Module(string body) => Header + $"private pure Rd(q: {type}): Integer {{ return 1; }}\n"
@@ -183,14 +195,26 @@ public class UnreadMergeTests
     }
 
     public static IEnumerable<object[]> Holders() =>
-        from merge in new[] { "list", "if", "match", "table" }
+        from merge in new[] { "list", "if", "match", "table", "map" }
         from holder in new[] { "list", "some", "nested" }
         from peerRefused in new[] { false, true }
         from empty in new[] { false, true }
         from refusedLast in new[] { false, true }
-        from within in new[] { "let", "list", "some" }
+        from within in new[] { "let", "list", "some", "map" }
         from read in new[] { false, true }
+        where !LeftOut(merge, peerRefused, empty, within, read)
         select new object[] { merge, holder, peerRefused, empty, refusedLast, within, read };
+
+    /// <summary>
+    /// The cells the grid leaves out, each giving the output it gave before #1473. Unread, an
+    /// <c>if</c>, <c>match</c> or <c>table</c> as a map value whose results are all refused misses
+    /// its control's refusal of the branch (a known limit in §3.3.1). Read, a map with an empty
+    /// value inside a list or a <c>Some</c> keeps its refusal of the empty value, which the unread
+    /// program's oracle leaves out.
+    /// </summary>
+    private static bool LeftOut(string merge, bool peerRefused, bool empty, string within, bool read) =>
+        !read && peerRefused && within == "map" && merge is "if" or "match" or "table"
+        || read && empty && merge == "map" && within is "list" or "some";
 
     private static string Cell(string merge, string holder, bool peerRefused, bool empty, bool refusedLast, string within) =>
         $"{merge} {holder} {(peerRefused ? "refused" : "agrees")} {(empty ? "empty" : "full")} {(refusedLast ? "last" : "first")} {within}";
@@ -202,8 +226,7 @@ public class UnreadMergeTests
     /// beside an empty result, misses its control's join refusal (lists of lists), gives it at
     /// another result (<c>if</c> with the empty result before the last refused one), or misses the
     /// control's refusal of the empty result (<c>match</c> over <c>Some</c> or lists of lists, and
-    /// over lists where the merge is inside a list or a <c>Some</c>). Before #1473 they gave the
-    /// TRULIC2093s alone. Open under #1473 (ship plan 1473, item 4).
+    /// over lists where the merge is inside a list or a <c>Some</c>). Open under #1473.
     /// </summary>
     private static readonly Dictionary<string, (int Issue, string Output)> Unjoined = new()
     {
@@ -314,6 +337,10 @@ public class UnreadMergeTests
     [InlineData("let q = match n { 1 => " + Xc + ", 2 => Quad { A: o, B: o, C: 1, D: 2 }, _ => Quad { A: o, B: o, C: r, D: r } }; return 1;", Fix, Xc)]
     [InlineData("let q = if (b) { Quad { A: o, B: o, C: r, D: r } } else { if (o == o) { Quad { A: o, B: o, C: 1, D: 2 } } else { " + Xc + " } }; return 1;", Fix, Xc)]
     [InlineData("let q = match n { 1 => Quad { A: o, B: o, C: r, D: r }, 2 => Quad { A: o, B: o, C: 1, D: 2 }, _ => " + Xc + " }; return 1;", Fix, Xc)]
+    // 5: a result is one level down, so an `if` that joins inside an `if` is one result, as the list form's inner list.
+    [InlineData("let q = if (b) { Quad { A: o, B: o, C: r, D: r } } else { " + NestedIf + " }; return 1;", Fix, NestedIf)]
+    [InlineData("let q = match n { 1 => Quad { A: o, B: o, C: r, D: r }, _ => " + NestedIf + " }; return 1;", Fix, NestedIf)]
+    [InlineData("let q = [[Quad { A: o, B: o, C: r, D: r }], [" + OneInt + ", " + Xc + "]]; return 1;", Fix, "[" + OneInt + ", " + Xc + "]")]
     [InlineData("let q = [P2 { A: Quad { A: o, B: o, C: 1, D: 2 }, B: Quad { A: o, B: o, C: 1, D: 2 }, C: [1] }, " + Pf + "]; return 1;",
         "C: f, D: f=>C: r, D: r", Pf)]
     [InlineData("let q = [" + OneS + ", " + Xc + "]; return 1;", Fix + "|D: \"s\"=>D: 2", OneS + "|" + Xc)]
@@ -366,6 +393,8 @@ public class UnreadMergeTests
     private const string Fix = "C: \"x\", D: f=>C: \"x\", D: \"y\"";
     private const string Pf = "P2 { A: Quad { A: o, B: o, C: r, D: r }, B: Quad { A: o, B: o, C: f, D: f }, C: [1] }";
     private const string OneS = "Quad { A: o, B: o, C: 1, D: \"s\" }";
+    private const string OneInt = "Quad { A: o, B: o, C: \"x\", D: 1 }";
+    private const string NestedIf = "if (o == o) { " + OneInt + " } else { " + Xc + " }";
 
     private static IReadOnlyList<Diagnostic> Analyze(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;

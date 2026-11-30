@@ -409,7 +409,7 @@ internal sealed partial class Typer
 
     /// <summary>The results of a branch, one level down: a nested branch is
     /// one result, and joins through its own results.</summary>
-    private static IEnumerable<AstNode> BranchResults(AstNode branch) => Unwrap(branch) switch
+    internal static IEnumerable<AstNode> BranchResults(AstNode branch) => Unwrap(branch) switch
     {
         IfExpr conditional => [Unwrap(conditional.ThenBranch), Unwrap(conditional.ElseBranch)],
         MatchExpr match => match.Arms.Select(arm => Unwrap(arm.Body)),
