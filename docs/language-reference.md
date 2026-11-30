@@ -5454,11 +5454,13 @@ where the type is missing. A `let` that no use pins gets what its value
 gets on its own, such as `TRULIC2121` for `[]`. Where that is a type
 argument nothing pins, such as the `TRULIC2157` of `[Opt2.Nil]` over
 `union Opt2<T> { Has(V: T), Nil }`, the name has no type, and a use of it
-that the open type argument reaches (an element, a callback parameter, a
-binder over the name) reports nothing more; a binder of a variant pattern
-inside a callback, such as `v` in `Opt2.Has(v)`, is outside this rule. A
-read the open type argument does not reach keeps its type, so `q.Length`
-is an `Integer`. Writing the type, as
+that the open type argument reaches (an element, a construction field, a
+callback parameter, an `Option` binder over the name) reports nothing
+more; a binder of a generic variant's pattern, such as `v` in
+`Opt2.Has(v)`, is outside this rule. A read the open type argument does
+not reach keeps its type, so `q.Length` is an `Integer`, and a member that
+type does not declare, such as `q.Lenght`, is refused as on any value.
+Writing the type, as
 `let tags: List<String> = []`, is always legal.
 
 ```trulic fails TRULIC2157
