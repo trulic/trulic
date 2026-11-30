@@ -5462,8 +5462,8 @@ in `Opt2.Has(v)`, and a member read through another `let` over the name
 are outside this rule. A built-in member whose type does not depend on the
 open argument keeps that type, so `q.Length` is an `Integer`; a member read
 directly off the name that its partial type does not declare, such as
-`q.Lenght`, is refused as on any value, and one read past such a member,
-such as `q.X.Zz`, is not judged. Writing the type, as
+`q.Lenght`, is refused as on any value, and one read past a member that
+it declares, such as `q.X.Zz`, is not judged. Writing the type, as
 `let tags: List<String> = []`, is always legal.
 
 ```trulic fails TRULIC2157
