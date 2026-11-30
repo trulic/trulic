@@ -2242,7 +2242,12 @@ container lands at that alias as a whole value: with `m: Map<String, B>` and
 each entry and then builds a `Prices`, which runs its check, so it lands as a
 value of `Map<String, BA>` does, at every position above and inside `Some(…)`
 or a list literal. At an alias over `Prices` it lands at each alias of the
-chain. An element that enters an alias with checks lands on its own (§3.10).
+chain. The same stored-element rule applies to a list literal, `List.Repeat`
+and an `add` onto a list builder. The completed list enters the outer alias;
+an intermediate receiver takes its base List slot. Elements keep their own
+landing positions, and branch results land separately. `ListBuilderLandingTests`
+and `ListBuilderProofTests` check these positions and their proof obligations.
+An element that enters an alias with checks lands on its own (§3.10).
 The seed of a `fold` that is no list literal, `List.Repeat` or intrinsic call
 (`ms.fold(m, …)`, `ms.fold(Some(m), …)`) is no landing, nor is a branch
 result or a payload of it: the fold accumulates at the seed's own type,

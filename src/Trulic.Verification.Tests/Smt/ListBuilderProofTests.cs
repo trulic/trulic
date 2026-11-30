@@ -1,0 +1,102 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Trulic.Testing;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+public class ListBuilderProofTests
+{
+    public static IEnumerable<object[]> Cells =>
+        from route in ListLandingFixture.Routes
+        from form in ListLandingFixture.Forms
+        from checks in ListLandingFixture.Checks
+        select new object[] { route, form, checks };
+
+    private static VerifyRun Run(string source, params string[] analysisCodes)
+    {
+        var module = TrulicParser.Parse(source);
+        Assert.Equal(analysisCodes, SemanticAnalyzer.Analyze([module]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-q1-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), "{}");
+            File.WriteAllText(Path.Combine(dir, "Main.trulic"), source);
+            return VerifyRunner.Run(dir);
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void UncarriedChecks_KeepExactOuterAndElementObligations(string route, string form, string checks)
+    {
+        var run = Run(ListLandingFixture.Source(route, form, checks));
+        var outer = checks is "outer" or "both" ? (form == "branch" ? 2 : 1) : 0;
+        var stored = checks is "element" or "both" && form is "stored" or "parameter-add" or "mixed-receiver" ? 1 : 0;
+        var parts = checks is "element" or "both" ? ListLandingFixture.Parts(form) : 0;
+        var proven = checks is "element" or "both" && form == "chain" ? 1 : 0;
+        var claims = run.Results.Where(r => r.TargetFunction == "Test.ListLanding.F" && r.Claim == ModuleVcClaim.AliasLanding).ToArray();
+        Assert.Equal(outer + stored + parts, claims.Length);
+        Assert.Equal(outer + stored, claims.Count(r => r.State == VerificationState.Refused));
+        Assert.Equal(parts - proven, claims.Count(r => r.State == VerificationState.Failed));
+        Assert.Equal(proven, claims.Count(r => r.State == VerificationState.Verified));
+        var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.Equal(Enumerable.Repeat("TRULIC3020", claims.Length - proven), errors.Select(d => d.Code));
+        Assert.Equal(claims.Where(r => r.State != VerificationState.Verified).Select(r => (r.Line, r.Column)).Order(), errors.Select(d => (d.Location.Line, d.Location.Column)).Order());
+    }
+
+    [Theory]
+    [InlineData("literal")]
+    [InlineData("add")]
+    [InlineData("repeat")]
+    [InlineData("chain")]
+    [InlineData("branch-receiver")]
+    [InlineData("branch")]
+    [InlineData("mixed-receiver")]
+    [InlineData("stored")]
+    [InlineData("parameter-add")]
+    public void CarriedChecks_ExecuteBothChannels_AndStillNeedTheirRows(string form)
+    {
+        foreach (var route in new[] { "context", "named", "holder" })
+        {
+            var source = ListLandingFixture.Source(route, form, "outer", "carried");
+            var run = Run(source);
+            var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+            Assert.Empty(errors);
+            Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3003");
+            var rows = run.Results.Where(r => r.TargetFunction == "Test.ListLanding.F" && r.Claim == ModuleVcClaim.None).ToArray();
+            Assert.Equal(3, rows.Length);
+            Assert.All(rows, r => Assert.Equal(VerificationState.Verified, r.State));
+            var missing = Run(ListLandingFixture.Source(route, form, "outer", "missing"), "TRULIC3002");
+            Assert.Equal(new[] { "TRULIC3002" }, missing.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+            Assert.DoesNotContain(missing.Diagnostics, d => d.Code == "TRULIC3003");
+        }
+    }
+
+    [Fact]
+    public void AGuardProvesAStoredList_ButDoesNotPretendToEncodeALiteral()
+    {
+        var stored = ListLandingFixture.Source("context", "stored", "outer")
+            .Replace("error E", "error Guard { Short }\nerror E", StringComparison.Ordinal)
+            .Replace("value.Length > 1 && value[0].N > 0", "value.Length > 1", StringComparison.Ordinal)
+            .Replace("([BA(B { N: 0 }), BA(B { N: 7 })]) rejects E.Bad", "([]) rejects E.Bad", StringComparison.Ordinal)
+            .Replace("verify \"first result\"", "rejects Guard.Short\n  check xs.Length > 1 rejects Guard.Short\n  verify \"guard failure\" { (B { N: 3 }, B { N: 7 }, [], true) rejects Guard.Short }\n  verify \"first result\"", StringComparison.Ordinal);
+        var proven = Run(stored);
+        Assert.DoesNotContain(proven.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var landing = Assert.Single(proven.Results, r => r.TargetFunction == "Test.ListLanding.F" && r.Claim == ModuleVcClaim.AliasLanding);
+        Assert.Equal(VerificationState.Verified, landing.State);
+        var literal = ListLandingFixture.Source("context", "literal", "outer")
+            .Replace("error E", "error Guard { Short }\nerror E", StringComparison.Ordinal)
+            .Replace("verify \"first result\"", "rejects Guard.Short\n  check b.N > 0 && c.N > 0 rejects Guard.Short\n  verify \"first guard\" { (B { N: 0 }, B { N: 7 }, [], true) rejects Guard.Short }\n  verify \"second guard\" { (B { N: 3 }, B { N: 0 }, [], true) rejects Guard.Short }\n  verify \"first result\"", StringComparison.Ordinal);
+        var refused = Run(literal);
+        Assert.Equal(new[] { "TRULIC3020" }, refused.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+        Assert.Equal(VerificationState.Refused, Assert.Single(refused.Results, r => r.TargetFunction == "Test.ListLanding.F" && r.Claim == ModuleVcClaim.AliasLanding).State);
+    }
+}

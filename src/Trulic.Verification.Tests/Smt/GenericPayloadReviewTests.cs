@@ -161,4 +161,19 @@ public class GenericPayloadReviewTests
         Codes(run, "TRULIC3020");
         Assert.Equal(VerificationState.Refused, Assert.Single(Landings(run)).State);
     }
+
+    [Theory]
+    [InlineData("list-literal-box")]
+    [InlineData("list-literal-holder")]
+    [InlineData("list-builder-box")]
+    [InlineData("list-builder-holder")]
+    [InlineData("list-parameter-builder-box")]
+    [InlineData("list-parameter-builder-holder")]
+    [InlineData("list-stored-box")]
+    public void ListConstruction_KeepsItsOuterAliasCheck(string probe)
+    {
+        var run = Run(probe);
+        Codes(run, probe == "list-stored-box" ? ["TRULIC3005", "TRULIC3020"] : ["TRULIC3020"]);
+        Assert.Equal(VerificationState.Refused, Assert.Single(Landings(run)).State);
+    }
 }

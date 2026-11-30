@@ -62,6 +62,16 @@ internal static class LandingSites
             return [];
         if (LiteralTypedAsAlias(node, analysis) is { } literal)
             return Checked(literal.TargetLandings, analysis);
+        // A builder's receiver may branch; only its completed list enters the outer alias.
+        if (Binding.ListBuilders.Builds(node)
+            && typed.SlotAt(node) is null
+            && typed.MisfitSlotAt(node) is { } builderSlot
+            && typed.TypeOf(node) is { } builderType
+            && !ModuleAnalysis.SameType(builderType, builderSlot)
+            && analysis.ResolveBaseType(builderType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" }
+            && analysis.ResolveBaseType(builderSlot)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" }
+            && Binding.ConversionLattice.StoredLands(builderType, builderSlot, analysis))
+            return Checked(ContainerAliasLandings(builderType, builderSlot, analysis), analysis);
         if (typed.SlotAt(node) is null
             && StoredContainerAt(node, analysis) is ({ } source, { } target)
             && (Binding.ExpressionTypes.IsStoredContainer(source, analysis) || RebuiltInstance(source, target, analysis))

@@ -56,4 +56,7 @@
   <ItemGroup>
     <Using Include="Trulic.Testing" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Trulic.Compiler.Tests\Testing\ListLandingFixture.cs" Link="Testing\ListLandingFixture.cs" />
+  </ItemGroup>
 </Project>

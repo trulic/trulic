@@ -4091,7 +4091,7 @@ internal sealed partial class Typer
                                && ListBuilders.Leaves(member.Object).Any())
                         && IntrinsicCallSignatures.CollectionOperation(member.MemberName) is
                             { ResultKind: CollectionResultKind.Receiver }
-                            ? expected
+                            ? (IsBuiltIn(expected, "List") ? _analysis.ResolveBaseType(expected)?.Base : expected)
                             : EmptyListAtItsContract(member);
                     // `x.F()` types `x` at `F`'s first parameter, as `F(x)`
                     // types its argument: the UFCS rewrite spells it so, and
@@ -4236,6 +4236,8 @@ internal sealed partial class Typer
             }
             if (call.Target is QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } && call.Arguments.Count == 2)
                 return [Argument(expected, "List", 0, 1), _analysis.BuiltInType("Integer", call.Location)];
+            if (ListBuilders.AddedTo(call) is not null && Argument(expected, "List", 0, 1) is { } addedElement)
+                return [addedElement];
             if (IntrinsicMember(call.Target) is var (member, receiver) && IntrinsicSlots(member, receiver, call) is { } intrinsic)
                 return intrinsic;
             // A type case is written over the one value it holds, a value of

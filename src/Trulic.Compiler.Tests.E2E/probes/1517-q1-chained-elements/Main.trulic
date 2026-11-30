@@ -1,0 +1,58 @@
+module Test.ListLanding
+
+error E {
+    Bad
+    Element
+}
+
+shape B {
+    N: Integer
+}
+
+type BA: B
+    check value.N >= 0 rejects E.Element
+    verify "element failure" {
+        (B { N: -1 }) rejects E.Element
+    }
+
+type Prices: List<BA>
+    check value.Length > 1 && value[0].N > 0 rejects E.Bad
+    verify "outer failure" {
+        ([BA(B { N: 0 }), BA(B { N: 7 })]) rejects E.Bad
+    }
+    verify "outer short" {
+        ([BA(B { N: 3 })]) rejects E.Bad
+    }
+
+union Box<T> {
+    Full(V: T)
+}
+
+union Later<T> {
+    Full(Seed: T, V: T)
+}
+
+shape Holder<T> {
+    V: T
+}
+
+pure F(b: B, c: B, xs: List<B>, flag: Boolean): List<Integer>
+    rejects E
+    verify "first result" {
+        (B { N: 3 }, B { N: 7 }, [B { N: 3 }, B { N: 7 }], true) == [3, 7, 3]
+    }
+    verify "second result" {
+        (B { N: 3 }, B { N: 7 }, [B { N: 3 }, B { N: 7 }], false) == [3, 7, 3]
+    }
+    verify "outer failure" {
+        (B { N: 0 }, B { N: 7 }, [B { N: 0 }, B { N: 7 }], true) rejects E.Bad
+    }
+    verify "element failure" {
+        (B { N: -1 }, B { N: 7 }, [B { N: -1 }, B { N: 7 }], true) rejects E.Element
+    }
+{
+    let h: Box<Prices> = Box.Full { V: [b].add(c).add(b) };
+    return match h {
+        Box.Full(v) => v.map(x => x.N)
+    };
+}
