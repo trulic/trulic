@@ -3131,24 +3131,12 @@ internal sealed partial class Typer
                 return instance;
             }
             UninferredConstructions[construct] = [.. ParameterisedFields(construct.Assignments, fields)];
-            var missing = generic.Parameters.Where(parameter => !bindings.ContainsKey(parameter)).ToList();
-            // A parameter only a field over a name with no type gives evidence
-            // for follows from that name's hole (§3.15.3); when every one does,
-            // the construction has no type either, and its holders follow too.
-            var declared = _analysis.DeclarationOf(generic.Owner)?.Declaration switch
+            var missing = Unfollowed(construct, _analysis.DeclarationOf(generic.Owner)?.Declaration switch
             {
                 ShapeDecl shape => shape.Fields,
                 EntityDecl entity => entity.Fields,
                 _ => null,
-            };
-            var followed = missing.Where(parameter => construct.Assignments.Any(assignment => assignment.Path.Count == 1
-                && _untyped.Contains(assignment.Value)
-                && declared?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
-                && Names(field.Type, parameter))).ToList();
-            if (followed.Count == missing.Count)
-                _untyped.Add(construct);
-            else
-                missing = [.. missing.Except(followed)];
+            }, [.. generic.Parameters.Where(parameter => !bindings.ContainsKey(parameter))]);
             _unpinnedVariants[construct] =
                 $"cannot infer {string.Join(" and ", missing.Select(parameter => $"`{parameter}`"))} of `{generic.Name}` "
                 + $"for `{construct.Type.Name} {{ … }}`: nothing here pins it. "
@@ -3217,6 +3205,21 @@ internal sealed partial class Typer
             var instance = _analysis.BuiltInType("Map", [key, value], map.Location);
             Children(map, env, instance, expected);
             return instance;
+        }
+
+        /// <summary>The parameters of <paramref name="missing"/> that no field over a
+        /// name with no type gives evidence for: those follow from that name's hole
+        /// (§3.15.3). When every one does, <paramref name="construct"/> has no type
+        /// either, its holders follow too, and all of <paramref name="missing"/> stay.</summary>
+        private List<string> Unfollowed(ConstructExpr construct, IReadOnlyList<FieldDecl>? declared, List<string> missing)
+        {
+            var rest = missing.Where(parameter => !construct.Assignments.Any(assignment => assignment.Path.Count == 1
+                && _untyped.Contains(assignment.Value)
+                && declared?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
+                && Names(field.Type, parameter))).ToList();
+            if (rest.Count > 0) return rest;
+            _untyped.Add(construct);
+            return missing;
         }
 
         private static bool Names(TypeRef type, string parameter) =>
@@ -3311,7 +3314,7 @@ internal sealed partial class Typer
                 if (!parameters.All(bindings.ContainsKey))
                 {
                     UninferredConstructions[construct] = [.. ParameterisedFields(construct.Assignments, payload)];
-                    var missing = parameters.Where(parameter => !bindings.ContainsKey(parameter)).ToList();
+                    var missing = Unfollowed(construct, payload, [.. parameters.Where(parameter => !bindings.ContainsKey(parameter))]);
                     _unpinnedVariants[construct] =
                         $"cannot infer {string.Join(" and ", missing.Select(parameter => $"`{parameter}`"))} of `{union}` "
                         + $"for `{construct.Type.Name} {{ … }}`: nothing here pins it. "
