@@ -53,4 +53,33 @@ public class ListBuilderProbeTests
         var formatted = Formatter.Format(source);
         Assert.NotNull(formatted.Output);
         GoldenFile.AssertMatches(PathOf("1517-r2-exact-builder"), formatted.Output, "The exact-element builder capture differs from its fixture.");
-    }}
+    }
+
+    [Theory]
+    [InlineData("guard")]
+    [InlineData("single")]
+    [InlineData("both")]
+    [InlineData("carried")]
+    [InlineData("chain-carried")]
+    public void SavedMapReceiverPrograms_AreFormatted(string name)
+    {
+        var path = PathOf("1517-r3-map-set-" + name);
+        var formatted = Formatter.Format(File.ReadAllText(path));
+        Assert.NotNull(formatted.Output);
+        Assert.Equal(formatted.Output, Formatter.Format(formatted.Output).Output);
+        GoldenFile.AssertMatches(path, formatted.Output, "The saved receiver program is not formatted.");
+    }
+    [Theory]
+    [InlineData("if", "both")]
+    [InlineData("mixed", "outer")]
+    public void MapReceiverFlows_AreCaptured(string form, string checks)
+    {
+        var source = MapReceiverFixture.Source("let", form, checks, "carried");
+        if (form == "mixed")
+            source = source.Replace("Map { \"a\": c }", "Map { \"a\": BA(c) }", StringComparison.Ordinal)
+                .Replace(".set(\"b\", c)", ".set(\"b\", BA(c))", StringComparison.Ordinal);
+        var formatted = Formatter.Format(source);
+        Assert.NotNull(formatted.Output);
+        GoldenFile.AssertMatches(PathOf("1517-r3-map-set-" + form), formatted.Output, "The receiver-flow program differs from its fixture.");
+    }
+}

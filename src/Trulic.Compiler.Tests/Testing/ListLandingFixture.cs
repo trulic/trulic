@@ -127,3 +127,27 @@ internal static class TypedContainerFixture
         return source.Replace("[b, c]", expression, StringComparison.Ordinal);
     }
 }
+internal static class MapReceiverFixture
+{
+    internal static readonly string[] Forms = ["direct", "if", "match", "table", "chain", "mixed"];
+    internal static string Source(string route, string form, string checks, string state = "open")
+    {
+        const string one = "Map<String, B> { \"a\": b }";
+        const string other = "Map<String, B> { \"a\": c }";
+        var receiver = form switch
+        {
+            "if" => $"(if (flag) {{ {one} }} else {{ {other} }})",
+            "match" => $"(match flag {{ true => {one}, false => {other} }})",
+            "table" => $"(table (flag) {{ (true) => {one}, (false) => {other} }})",
+            "mixed" => $"(if (flag) {{ {one} }} else {{ Map {{ \"a\": c }} }})",
+            _ => one,
+        };
+        var expression = receiver + ".set(\"b\", c)" + (form == "chain" ? ".set(\"c\", b)" : "");
+        var source = TypedContainerFixture.Source(route, "map", checks, state)
+            .Replace("Map<String, B> { \"a\": b, \"b\": c }", expression, StringComparison.Ordinal);
+        if (form is "if" or "match" or "table" or "mixed")
+            source = source.Replace("false) == [3, 7]", "false) == [7, 7]", StringComparison.Ordinal);
+        if (form == "chain") source = source.Replace("== [3, 7]", "== [3, 7, 3]", StringComparison.Ordinal);
+        return source;
+    }
+}

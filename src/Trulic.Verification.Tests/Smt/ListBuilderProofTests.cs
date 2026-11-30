@@ -135,7 +135,9 @@ public class ListBuilderProofTests
         var missing = Run(TypedContainerFixture.Source(route, "map", "outer", "missing"), "TRULIC3002");
         Assert.Equal(new[] { "TRULIC3002" }, missing.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
         Assert.DoesNotContain(missing.Diagnostics, d => d.Code == "TRULIC3003");
-    }    [Theory]
+    }
+
+    [Theory]
     [InlineData("empty-map", "outer")]
     [InlineData("empty-map", "element")]
     [InlineData("empty-map", "both")]
@@ -152,4 +154,50 @@ public class ListBuilderProofTests
         var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
         Assert.Equal(Enumerable.Repeat("TRULIC3005", checks == "both" ? 3 : 2).Concat(Enumerable.Repeat("TRULIC3020", count)).Order(), errors.Select(d => d.Code).Order());
         Assert.Equal(claims.Select(r => (r.Line, r.Column)).Order(), errors.Where(d => d.Code == "TRULIC3020").Select(d => (d.Location.Line, d.Location.Column)).Order());
-    }}
+    }
+
+    public static IEnumerable<object[]> ReceiverCells =>
+        from route in new[] { "context", "holder", "let" }
+        from form in MapReceiverFixture.Forms.Where(f => f != "mixed")
+        from checks in ListLandingFixture.Checks
+        select new object[] { route, form, checks };
+    [Theory]
+    [MemberData(nameof(ReceiverCells))]
+    public void WrittenMapReceiver_OnlyRealCallsOweStoredChecks(string route, string form, string checks)
+    {
+        var run = Run(MapReceiverFixture.Source(route, form, checks));
+        var count = (form == "chain" ? 2 : 1) * (checks == "both" ? 2 : 1);
+        var claims = run.Results.Where(r => r.TargetFunction == "Test.ListLanding.F" && r.Claim == ModuleVcClaim.AliasLanding).ToArray();
+        Assert.Equal(count, claims.Length);
+        Assert.All(claims, r => Assert.Equal(VerificationState.Refused, r.State));
+        var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.Equal(Enumerable.Repeat("TRULIC3020", count), errors.Select(d => d.Code));
+        Assert.Equal(claims.Select(r => (r.Line, r.Column)).Order(), errors.Select(d => (d.Location.Line, d.Location.Column)).Order());
+    }
+    [Theory]
+    [InlineData("context")]
+    [InlineData("holder")]
+    [InlineData("let")]
+    public void WrittenMapReceiver_CarriedOuterCheckStillNeedsItsRow(string route)
+    {
+        var run = Run(MapReceiverFixture.Source(route, "direct", "outer", "carried"));
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error || d.Code == "TRULIC3003");
+        var rows = run.Results.Where(r => r.TargetFunction == "Test.ListLanding.F" && r.Claim == ModuleVcClaim.None).ToArray();
+        Assert.Equal(3, rows.Length);
+        Assert.All(rows, r => Assert.Equal(VerificationState.Verified, r.State));
+        var missing = Run(MapReceiverFixture.Source(route, "direct", "outer", "missing"), "TRULIC3002");
+        Assert.Equal(new[] { "TRULIC3002" }, missing.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+        Assert.DoesNotContain(missing.Diagnostics, d => d.Code == "TRULIC3003");
+    }
+    [Fact]
+    public void RestatedGuard_ProvesCompletedSetWithoutAReceiverRefusal()
+    {
+        var path = Path.Combine(RecordedProjectMetadata.RepositoryRoot, "src", "Trulic.Compiler.Tests.E2E", "probes", "1517-r3-map-set-guard", "Main.trulic");
+        var run = Run(File.ReadAllText(path));
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claims = run.Results.Where(r => r.TargetFunction == "Test.R301l.F" && r.Claim == ModuleVcClaim.AliasLanding).ToArray();
+        Assert.Equal(VerificationState.Verified, Assert.Single(claims).State);
+        Assert.Equal(5, run.Results.Count(r => r.State == VerificationState.Verified));
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+}

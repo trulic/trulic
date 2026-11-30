@@ -1885,6 +1885,8 @@ internal sealed partial class Typer
         /// instance's field.</summary>
         private readonly Dictionary<AstNode, string> _payloadSlots = new(ByReference.Instance);
 
+        private HashSet<AstNode>? _writtenMapReceivers;
+
         /// <summary>Whether a name's type is missing because its binding's is:
         /// the binding is the cause.</summary>
         private bool Follows(AstNode node) => _typed.HasSiblingRefusalBelow(node, _analysis) || (_typed.SymbolOf(node) switch
@@ -2110,6 +2112,13 @@ internal sealed partial class Typer
 
             if (expected is null && typer._rootSlots.TryGetValue(node, out var rootSlot))
                 expected = rootSlot;
+            if (_writtenMapReceivers?.Contains(node) == true)
+            {
+                expected = null;
+                _expectedAt.Remove(node);
+                _typed.RecordConversion(node, Conversion.None.Instance);
+                _typed.ForgetMisfit(node);
+            }
             // A branch walked again at a slot no longer joins its results.
             if (node is IfExpr or MatchExpr or TableExpr)
                 _typed.ForgetJoin(node);
@@ -4108,7 +4117,7 @@ internal sealed partial class Typer
                         || _analysis.ReceiverCallParameterSlots(member) is not [{ } receiverParameter, ..]
                         || _analysis.BindType(receiverParameter.Type) is not { } receiverSlot)
                     {
-                        Value(member.Object, env, receiverExpected);
+                        ReceiverValue(member, env, receiverExpected);
                         return;
                     }
                     var start = _holes.Count;
@@ -4137,6 +4146,40 @@ internal sealed partial class Typer
                     Value(target, env, null);
                     return;
             }
+        }
+
+        // A completed-call context is not a destination for a written receiver's stored conversion.
+        private void ReceiverValue(MemberAccessExpr member, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            var outer = _writtenMapReceivers;
+            HashSet<AstNode>? projected = null;
+            if (expected is not null && IsBuiltIn(expected, "Map")
+                && IntrinsicMemberCalls.IsReserved(member.MemberName)
+                && IntrinsicCallSignatures.CollectionOperation(member.MemberName) is { ResultKind: CollectionResultKind.Receiver } contract)
+                _writtenMapReceivers = projected = new HashSet<AstNode>(ResultFlow.Leaves(member.Object).Where(leaf =>
+                    leaf is ConstructExpr { Type: { Name: "Map", TypeArgs.Count: > 0 } } written
+                    && _analysis.ConstructType(written.Type) is { } source && IsBuiltIn(source, "Map")
+                    && ConversionLattice.Between(source, expected, _analysis) is null
+                    && ConversionLattice.StoredLands(source, expected, _analysis)
+                    && IntrinsicCallSignatures.ResolveCollectionReceiver(contract, source, _analysis) is not null), ByReference.Instance);
+            try
+            {
+                Value(member.Object, env, expected);
+                // A mixed branch can join at a different entry type; that receiver join is a real destination.
+                if (projected is { Count: > 0 }
+                    && _typed.TypeOf(member.Object) is { } joined)
+                    foreach (var leaf in projected)
+                        if (_typed.TypeOf(leaf) is { } source && !ModuleAnalysis.SameType(source, joined)
+                            && ConversionLattice.StoredLands(source, joined, _analysis))
+                        {
+                            _expectedAt[leaf] = joined;
+                            if (ConversionLattice.Between(source, joined, _analysis) is { } conversion)
+                                _typed.RecordConversion(leaf, conversion, joined);
+                            else
+                                _typed.RecordMisfit(leaf, joined);
+                        }
+            }
+            finally { _writtenMapReceivers = outer; }
         }
 
         /// <summary>
