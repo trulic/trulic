@@ -2326,7 +2326,9 @@ internal sealed partial class Typer
                     Hole(node, typer._rejectionTargets.Contains(node) || typer.UnboundHeadArgument(node)
                         ? null
                         : $"`{TrulicExpressionFormatter.Format(node)}` names nothing here");
-                else if (type is null && _unpinnedVariants.TryGetValue(node, out var unpinned))
+                // A map whose join is refused reports it also where it keeps
+                // the type its parts have alone.
+                else if ((type is null || _mapJoins.Contains(node)) && _unpinnedVariants.TryGetValue(node, out var unpinned))
                 {
                     // A generic row's state that pins nothing is the row's
                     // refusal (TRULIC2145, raised at the row); a hole here
@@ -2627,7 +2629,7 @@ internal sealed partial class Typer
 
         /// <summary><c>Map { … }</c>: a map literal that spells no type
         /// arguments (#1241, D11).</summary>
-        private static bool OpenMap(ConstructExpr construct) =>
+        internal static bool OpenMap(ConstructExpr construct) =>
             construct.Type is { Name: "Map", TypeArgs.Count: 0 }
             && construct.Assignments.All(assignment => assignment.IsMapEntry);
 
@@ -2661,9 +2663,15 @@ internal sealed partial class Typer
             var values = map.Assignments.Select(assignment => assignment.Value).ToList();
             // A key or a value with no type is its own hole; a construction
             // refused for a sibling pair joins at its agreeing instance, but
-            // gives the map only the type its parts have on their own, which
-            // a read still pins (§3.3.1, #1473).
+            // the map records only the type its parts have on their own, for
+            // a later use and a read; an outer join reads its joined instance
+            // (§3.3.1, #1473).
             var typeOf = JoinTypeOf(keys.Concat(values));
+            BoundType? OwnType() =>
+                keys.Concat(values).All(part => _typed.TypeOf(part) is not null)
+                && Results(keys, map) is { } ownKey && Results(values, map) is { } ownValue
+                    ? _analysis.BuiltInType("Map", [ownKey, ownValue], map.Location)
+                    : null;
             var partOf = typeOf ?? _typed.TypeOf;
             if (keys.Concat(values).Any(part => partOf(part) is null))
                 return null;
@@ -2680,13 +2688,9 @@ internal sealed partial class Typer
                     $"the {what} of this map are {string.Join(" and ", distinct.Take(2).Select(type => $"`{type.Type.Format()}`"))}, "
                     + "which have no common type. Write `Map<…, …> { … }`, " + Remedy;
                 _mapJoins.Add(map);
-                return null;
+                return typeOf is null ? null : OwnType();
             }
-            if (typeOf is not null)
-                return keys.Concat(values).All(part => _typed.TypeOf(part) is not null)
-                       && Results(keys, map) is { } ownKey && Results(values, map) is { } ownValue
-                    ? _analysis.BuiltInType("Map", [ownKey, ownValue], map.Location)
-                    : null;
+            if (typeOf is not null) return OwnType();
             var instance = _analysis.BuiltInType("Map", [key, value], map.Location);
             Children(map, env, instance, expected);
             return instance;
@@ -4854,7 +4858,10 @@ internal sealed partial class Typer
             List<(AstNode Result, ImmutableDictionary<string, Symbol> Env, int Start, int End)> results,
             AstNode branch, BoundType? expected)
         {
+            // Beside a construction refused for a sibling pair no result gives
+            // another a slot (§3.3.1).
             if (expected is not null || !results.Any(result => HoldsOpenMap(result.Result))
+                || JoinTypeOf(results.Select(result => result.Result)) is not null
                 || ResultJoin(branch) is not { } joined)
                 return;
             var again = results

@@ -2620,9 +2620,10 @@ base-annotated `let` before the merge; scalar aliases can also use `.Value`.
 
 Where no slot types a list, `if`, `match`, `table` or open map literal, a
 construction refused for a sibling pair that is one of its results, or sits in
-a list or `Some` that is one, still takes part in the join at the instance its
-own fields agree on. Its parameter with the sibling pair matches any type
-there, at any depth of list or `Some`, and no result gives another a slot. A
+a list, `Some` or open map literal that is one, still takes part in the join at
+the instance its own fields agree on. Its parameter with the sibling pair
+matches any type there, at any depth of list, `Some` or map, and no result
+gives another a slot. A
 `[]` or `None` result, or one whose type is still open (`[[]]`), takes no type
 from refused syntax: it lands at the other results' type only where they all
 agree on one, and reports nothing of its own there, read or unread, and has
@@ -2666,10 +2667,12 @@ the merge does not yet report what its control reports:
   refusals, as it did before #1473; its control also refuses the branch.
 - `W { X: if (b) { R } else { RF } }` reports only the sibling refusals, as it
   did before #1473; its control also refuses `W`.
-- A map whose value is a refused construction itself, such as
-  `Map { "a": R }`, and a list such as `[[R], [OK]]`, where `OK` is `R` with
-  `B: o`, have no type, as before #1473, so a later use of their `let`
-  (`m.Nope`) reports nothing; their controls report TRULIC2123 there.
+- A list or map whose parts have no common type as each stands alone has no
+  type, as before #1473, so a later use of its `let` (`m.Nope`) reports
+  nothing; its control reports TRULIC2123 there. A refused construction has no
+  type alone (`Map { "a": R }`, `[R, OK]`, `[Some(R), Some(OK)]`, where `OK`
+  is `R` with `B: o`), and a list of one is `List<Quad>` beside
+  `List<Quad<OrderId, RoomId>>` (`[[R], [OK]]`, `Map { "a": [R], "b": [OK] }`).
 - `match n { 1 => [if (b) { R } else { RF }], _ => [] }`, and the same with
   `Some(if …)` beside `None`, do not refuse the inner `if`, which their
   controls refuse. With `[Some(if …)]` beside `[]`, the branches of the

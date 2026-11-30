@@ -187,11 +187,19 @@ internal sealed class TypedModule
                 && errors.Any(other => other.Location == disagreement.Result.Location) => [.. Typer.BranchResults(node)],
             _ => null,
         };
-        if (ResultsOf(within) is { } results
-            && results.FirstOrDefault(result => Within(error, result)) is { } errorIn
-            && results.FirstOrDefault(result => Within(hole, result)) is { } holeIn
-            && !ReferenceEquals(errorIn, holeIn))
-            return true;
+        // A nested branch joins through the merge that holds it; where its
+        // own results disagree, each of them is a result too.
+        for (var results = ResultsOf(within); results is not null
+             && results.FirstOrDefault(result => Within(error, result)) is { } errorIn
+             && results.FirstOrDefault(result => Within(hole, result)) is { } holeIn;)
+        {
+            if (!ReferenceEquals(errorIn, holeIn))
+                return true;
+            results = ResultFlow.Branches(holeIn) && Typer.BranchResults(holeIn).Select(TypeOf).ToList() is [{ } first, _, ..] own
+                && own.All(type => type is not null) && own.Any(type => !ModuleAnalysis.SameType(type!, first))
+                ? [.. Typer.BranchResults(holeIn)]
+                : null;
+        }
         return (within.End is null || Within(error, within) && Within(hole, within))
             && AstWalk.Children(within).Any(child => InAnotherResult(error, hole, child, errors));
     }
