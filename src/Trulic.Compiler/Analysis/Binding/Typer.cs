@@ -2478,7 +2478,11 @@ internal sealed partial class Typer
             var type = _untyped.Contains(let.Value) ? null
                 // A `let` a use types keeps the scope its syntax reads (§3.3.1).
                 : pins.ContainsKey(let) ? syntactic
-                : refused ? RefusedLetScope(let, syntactic)
+                // A value that holds a construction refused for a sibling pair, at any depth, has
+                // none, as a bare one has (§3.3.1), unless the pass gives it no type, or a slot reads
+                // it and the pass gives it an instance (6A, option 1).
+                : refused ? (recorded is null ? syntactic
+                    : typer._readRefused.Contains(let) && !UnfinishedWithin(recorded) ? recorded.Type : null)
                 : recorded is not null && !UnfinishedWithin(recorded) ? recorded.Type
                 // A value with a type argument nothing pins is the one mistake;
                 // its name has no type to judge a use by (§3.15.3).
@@ -2495,21 +2499,6 @@ internal sealed partial class Typer
             var current = sites.Lets.TryGetValue((let.Location, let.Name), out var scoped) ? scoped : syntactic;
             if (!SameScopeType(current, type))
                 sites.Retype(let, type);
-        }
-
-        /// <summary>The scope type of a <c>let</c> whose value holds a
-        /// construction refused for a sibling pair, at any depth: none, as for a
-        /// <c>let</c> over the bare construction (§3.3.1), unless a slot reads
-        /// it and the pass gives the value an instance, or the pass gives the
-        /// value no type (6A, option 1). With none, the name keeps its partial
-        /// type for what does not depend on the open argument
-        /// (<see cref="_typeless"/>).</summary>
-        private TypeRef? RefusedLetScope(LetStatement let, TypeRef? syntactic)
-        {
-            if (_typed.TypeOf(let) is not { } recorded) return syntactic;
-            // A slot reads it: it holds the instance the pass gives the value, where there is one.
-            if (typer._readRefused.Contains(let) && !UnfinishedWithin(recorded)) return recorded.Type;
-            return null;
         }
 
         /// <summary>Each <c>let</c> that has no type in this round: a read of it has
@@ -2533,8 +2522,8 @@ internal sealed partial class Typer
                     || node is CallExpr { Target: MemberAccessExpr { Object: var receiver } } && _untyped.Contains(receiver)),
         };
 
-        /// <summary>Whether a slot reads a <c>let</c> <see cref="RefusedLetScope"/>
-        /// gave no type, directly or through a <c>let</c> over its name, so the
+        /// <summary>Whether a slot reads a <c>let</c> over a refused construction
+        /// that has no type, directly or through a <c>let</c> over its name, so the
         /// root is typed again with its type.</summary>
         public bool ReadRefusedLets(AstNode root)
         {
