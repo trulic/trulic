@@ -2523,7 +2523,7 @@ internal sealed partial class Typer
         /// <summary>Whether <paramref name="node"/>, of <paramref name="type"/>, has no type
         /// because of a <c>let</c> with none: a read of the name, of a callback parameter
         /// or binder over it, or a value over one of those whose own type is open.</summary>
-        private bool Untyped(AstNode node, BoundType? type) => _typed.SymbolOf(node) switch
+        private bool Untyped(AstNode node, BoundType? type) => _typeless.Count > 0 && _typed.SymbolOf(node) switch
         {
             Symbol.Let { Statement: var let } when node is IdentifierExpr => _typeless.Contains(let),
             Symbol.LambdaParam { Lambda: var lambda } when node is IdentifierExpr => _untyped.Contains(lambda),
