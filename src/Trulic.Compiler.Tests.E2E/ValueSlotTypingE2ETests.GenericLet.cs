@@ -26,6 +26,10 @@ public partial class ValueSlotTypingE2ETests
         { "let q@T = [Box { V: n }]; return q.add(Box { V: n }).map(x => x.V).Length;", BoxIntegers, "(3, true) == 2" },
         { "let q@T = [Box { V: n }]; return q.fold(0, acc => x => acc + x.V);", BoxIntegers, "(3, true) == 3" },
         { "let q@T = [Box { V: n }]; return match q.get(0) { Some(x) => x.V, None => 0 };", BoxIntegers, "(3, true) == 3" },
+        { "let z@T = if (b) { [Box { V: n }] } else { [] }; return z.fold(0, acc => x => acc + x.V);", BoxIntegers, "(3, true) == 3|(3, false) == 0" },
+        { "let z@T = match n { 3 => [Box { V: n }], _ => [] }; return z.map(x => x.V).Length;", BoxIntegers, "(3, true) == 1|(2, true) == 0" },
+        { "let q = [Box { V: n }]; let z@T = if (b) { q } else { [] }; return z.map(x => x.V).fold(0, acc => x => acc + x);", BoxIntegers, "(3, true) == 3|(3, false) == 0" },
+        { "let z@T = if (b) { Some(Box { V: n }) } else { None }; return match z { Some(x) => x.V, None => 0 };", BoxOption, "(3, true) == 3|(3, false) == 0" },
     };
 
     [Theory]

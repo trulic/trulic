@@ -216,6 +216,29 @@ public class InferredTypeHoverTests
         Assert.DoesNotContain(TrulicLanguageServer.BuildMergedDiagnostics(workspace, null, Uri), d => d.Tags is not null);
     }
 
+    /// <summary>A <c>let</c> over a list of a generic shape holds the instance (§3.15.3, #1473):
+    /// its hint, a hover on its name where it is read, and a hover on a callback's parameter
+    /// over it show the type arguments.</summary>
+    [Theory]
+    [InlineData("let q = [Box { V: n }];\n  return q.map(x => ‸x.V).Length;", "Box<Integer>")]
+    [InlineData("let q = [Box { V: n }];\n  return ‸q.map(x => x.V).Length;", "List<Box<Integer>>")]
+    [InlineData("let q = if (n > 0) { [Box { V: n }] } else { [] };\n  return ‸q.fold(0, acc => x => acc + x.V);", "List<Box<Integer>>")]
+    public void ALetOverAGenericConstruction_ShowsItsInstance(string body, string type)
+    {
+        var lines = $"module Test.Generic\n\nshape Box<T> {{ V: T }}\n\npure Probe(n: Integer): Integer\n{{\n  {body}\n}}".Split('\n');
+        var line = Array.FindIndex(lines, l => l.Contains(Marker));
+        var column = lines[line].IndexOf(Marker) + 1;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, string.Join('\n', lines).Replace(Marker.ToString(), "", StringComparison.Ordinal));
+
+        var hover = HoverProvider.GetHover(workspace, Uri, line + 1, column);
+
+        Assert.NotNull(hover);
+        Assert.Equal($"```trulic\n{type}\n```", hover.Markdown);
+        var hint = Assert.Single(InferredTypeProvider.LetHints(workspace, Uri));
+        Assert.Equal(": List<Box<Integer>>", hint.Label);
+    }
+
     /// <summary>The line of the first body statement.</summary>
     private const int Body = 16;
 

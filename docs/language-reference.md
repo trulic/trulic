@@ -2646,10 +2646,16 @@ refusal in this one. For example, with `shape Quad<K, V> { A: K, B: K, C: V, D: 
 `o: OrderId` and `f: FloorId`,
 `let q = [Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: o, C: "x", D: f }];`
 reports TRULIC2121 at the list and TRULIC2115 at `f`. An unannotated `let`
-whose value is a list or `Some` that holds such a construction, and
-that no read types, has no type, as a `let` over the bare construction has:
+whose value holds such a construction at any depth, in a list, a `Some`, a
+branch or another construction, and that no slot reads, has no type, as a
+`let` over the bare construction has:
 `let q = [Quad { A: o, B: u, C: r, D: r }]; let z = [q, [Quad { A: o, B: o, C: f, D: f }]];`
-reports the TRULIC2093 alone.
+reports the TRULIC2093 alone. A `let` that a slot reads keeps the type its
+value gives, and a refused construction that `add` adds to the value does not
+take that type away: with `Gl(q: List<Quad<OrderId, RoomId>>)`,
+`let q = [Quad { A: o, B: o, C: 1, D: 1 }].add(Quad { A: o, B: u, C: "a", D: "b" }); return Gl(q);`
+reports TRULIC2146 for the `List<Quad<OrderId, Integer>>` at `q` beside the
+refusals of the added construction.
 
 **Known limits (#1473).** In these unread forms, with `R` for
 `Quad { A: o, B: u, C: r, D: r }` and `RF` for `Quad { A: o, B: u, C: f, D: f }`,

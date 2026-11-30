@@ -95,6 +95,71 @@ public class GenericLetTypeTests
         { $"let q@T = [{QuadValue}]; let z = [q, [{QuadValue}]]; return Gll(z);", Quads, "" },
     };
 
+    /// <summary>Each value that holds a generic construction with an instance (§3.15.3 holder),
+    /// read by each use: <c>@T</c> goes on <c>q</c>, and <c>{0}</c> in a use stands for the name.</summary>
+    private static readonly (string Prefix, string Value)[] ListHolders =
+    [
+        ("", "[Box { V: n }]"),
+        ("", "if (b) { [Box { V: n }] } else { [] }"),
+        ("", "if (b) { [] } else { [Box { V: n }] }"),
+        ("let p = [Box { V: n }]; ", "if (b) { p } else { [] }"),
+        ("", "match n { 1 => [Box { V: n }], _ => [] }"),
+        ("let p = [Box { V: n }]; ", "match n { 1 => p, _ => [] }"),
+        ("", "[Box { V: n }].add(Box { V: 2 })"),
+        ("let p = [Box { V: n }]; ", "p"),
+        ("", "Mk(n).add(Box { V: n })"),
+    ];
+
+    private static readonly string[] ListUses =
+    [
+        "return q.map(x => x.V).Length;",
+        "return q.fold(0, acc => x => acc + x.V);",
+        "return match q.get(0) { Some(x) => x.V, None => 0 };",
+        "return q.add(Box { V: n }).map(x => x.V).Length;",
+        "let z = [q, [Box { V: 2 }]]; return z.map(l => l.map(x => x.V).Length).Length;",
+        "let z = if (b) { q } else { [Box { V: 2 }] }; return z.fold(0, acc => x => acc + x.V);",
+    ];
+
+    private static readonly (string Prefix, string Value)[] OptionHolders =
+    [
+        ("", "Some(Box { V: n })"),
+        ("", "if (b) { Some(Box { V: n }) } else { None }"),
+        ("", "match n { 1 => Some(Box { V: n }), _ => None }"),
+        ("let p = Some(Box { V: n }); ", "if (b) { p } else { None }"),
+        ("let p = [Box { V: n }]; ", "p.get(0)"),
+    ];
+
+    private static readonly string[] OptionUses =
+    [
+        "return match q { Some(x) => x.V, None => 0 };",
+        "let z = [q, Some(Box { V: 2 })]; return z.Length;",
+        "return if (q == Some(Box { V: 1 })) { 1 } else { 2 };",
+        "let z = [q].map(o => match o { Some(x) => x.V, None => 0 }); return z.Length;",
+    ];
+
+    public static TheoryData<string, string> HolderUses()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var (prefix, value) in ListHolders)
+            foreach (var use in ListUses)
+                data.Add($"{prefix}let q@T = {value}; {use}", Boxes);
+        foreach (var (prefix, value) in OptionHolders)
+            foreach (var use in OptionUses)
+                data.Add($"{prefix}let q@T = {value}; {use}", ": Option<Box<Integer>>");
+        return data;
+    }
+
+    /// <summary>Every holder of a generic construction crossed with every use of its name: the
+    /// program is its annotated program, and the annotated program has no diagnostic.</summary>
+    [Theory]
+    [MemberData(nameof(HolderUses))]
+    public void EachHolderAndEachUse_GivesItsAnnotatedProgram(string body, string annotation)
+    {
+        var annotated = AsAnnotated(body, annotation);
+        Assert.Empty(annotated);
+        Assert.Equal(annotated, OrderedByPlace(Analyze(Program(Plain(body)))));
+    }
+
     [Theory]
     [MemberData(nameof(Instances))]
     [MemberData(nameof(Unchanged))]
@@ -143,6 +208,9 @@ public class GenericLetTypeTests
     [InlineData("let q = [Box { V: [] }]; return Gbl(q);", "Box { V: [] }")]
     [InlineData("let q = [Opt2.Nil]; let z = q.add(Opt2.Has(n)); return 1;", "Opt2.Nil")]
     [InlineData("let q = Opt2.Nil; let z = [q, Opt2.Has(n)]; return 1;", "Opt2.Nil")]
+    [InlineData("let q = [Opt2.Nil]; return q.filter(x => true).Length;", "Opt2.Nil")]
+    [InlineData("let q = [Opt2.Nil]; return q.map(x => 1).fold(0, acc => y => acc + y);", "Opt2.Nil")]
+    [InlineData("let q = Some(Opt2.Nil); return match q { Some(x) => 1, None => 0 };", "Opt2.Nil")]
     public void AValueWithAHole_KeepsItsOneDiagnostic(string body, string? hole)
     {
         var diagnostics = Analyze(Program(body));
@@ -168,6 +236,13 @@ public class GenericLetTypeTests
     [InlineData("let q = Some(Quad { A: o, B: u, C: r, D: r }); let z = [q, Some(Quad { A: o, B: o, C: f, D: f })]; return 1;")]
     [InlineData("let q = [[Quad { A: o, B: u, C: r, D: r }]]; let z = [q, [[Quad { A: o, B: o, C: f, D: f }]]]; return 1;")]
     [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }, Quad { A: o, B: u, C: r, D: r }]; let z = [q, [Quad { A: o, B: o, C: f, D: f }]]; return 1;")]
+    [InlineData("let q = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [Quad { A: o, B: o, C: r, D: r }] }; let z = [q, [Quad { A: o, B: o, C: f, D: f }]]; return 1;")]
+    [InlineData("let q = match n { 1 => [Quad { A: o, B: u, C: r, D: r }], _ => [] }; let z = [q, [Quad { A: o, B: o, C: f, D: f }]]; return 1;")]
+    [InlineData("let q = W { X: [Quad { A: o, B: u, C: r, D: r }] }; let z = [q, W { X: [Quad { A: o, B: o, C: f, D: f }] }]; return 1;")]
+    [InlineData("let q = W { X: Quad { A: o, B: u, C: r, D: r } }; let z = [q, W { X: Quad { A: o, B: o, C: f, D: f } }]; return 1;")]
+    [InlineData("let q = Some(Quad { A: o, B: u, C: r, D: r }); return match q { Some(x) => 1, None => 0 };")]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; return q.map(x => 1).Length;")]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; return match q.get(0) { Some(x) => 1, None => 0 };")]
     public void ALetOverARefusedConstruction_HasNoType(string body)
     {
         var siblings = new List<(int Line, int Column)>();
@@ -178,16 +253,16 @@ public class GenericLetTypeTests
         Assert.Equal(siblings, diagnostics.Select(diagnostic => (diagnostic.Location.Line, diagnostic.Location.Column)));
     }
 
-    /// <summary>A <c>let</c> over a bare construction that holds a refused one is judged as it was:
-    /// its own fields agree on an instance, so a call reads it (TRULIC2146) beside the refusals of
-    /// the inner construction.</summary>
-    [Fact]
-    public void ALetOverABareConstructionThatHoldsARefusedOne_KeepsItsInstance()
-    {
-        const string body = "let q = Tri { A: Quad { A: o, B: o, C: 1, D: 2 }, B: Quad { A: o, B: o, C: r, D: r }, "
-            + "C: Quad { A: o, B: u, C: \"x\", D: f } }; return Gt(q);";
-        Assert.Equal("2093 2115 2146", string.Join(" ", Analyze(Program(body)).Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
-    }
+    /// <summary>A <c>let</c> over a refused construction that a slot reads keeps a type: a bare
+    /// construction the instance its own fields agree on, a value the refused item is added to the
+    /// one its receiver gives, and a branch read through another <c>let</c> its own join; the slot
+    /// judges it (TRULIC2146) beside the refusals of the construction (§3.3.1).</summary>
+    [Theory]
+    [InlineData("let q = Tri { A: Quad { A: o, B: o, C: 1, D: 2 }, B: Quad { A: o, B: o, C: r, D: r }, C: Quad { A: o, B: u, C: \"x\", D: f } }; return Gt(q);", "2093 2115 2146")]
+    [InlineData("let q = [Quad { A: o, B: o, C: 1, D: 1 }].add(Quad { A: o, B: u, C: \"a\", D: \"b\" }); return Gl(q);", "2093 2115 2115 2146")]
+    [InlineData("let q = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [Quad { A: o, B: u, C: f, D: f }] }; let z = q; return Gl(z);", "2093 2093 2146")]
+    public void ALetOverARefusedConstructionThatASlotReads_KeepsAType(string body, string codes) =>
+        Assert.Equal(codes, string.Join(" ", Analyze(Program(body)).Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
 
     private static List<Diagnostic> AsAnnotated(string body, string annotation)
     {
