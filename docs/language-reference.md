@@ -5455,12 +5455,15 @@ gets on its own, such as `TRULIC2121` for `[]`. Where that is a type
 argument nothing pins, such as the `TRULIC2157` of `[Opt2.Nil]` over
 `union Opt2<T> { Has(V: T), Nil }`, the name has no type, and a use of it
 that the open type argument reaches (an element, a construction field, a
-callback parameter, an `Option` binder over the name) reports nothing
-more; a binder of a generic variant's pattern, such as `v` in
-`Opt2.Has(v)`, is outside this rule. A read the open type argument does
-not reach keeps its type, so `q.Length` is an `Integer`, and a member that
-type does not declare, such as `q.Lenght`, is refused as on any value.
-Writing the type, as
+callback parameter, an `Option` binder over the name, or a member that the
+value's construction declares, such as `q.X` over `W { X: [Opt2.Nil] }`)
+reports nothing more. A binder of a generic variant's pattern, such as `v`
+in `Opt2.Has(v)`, and a member read through another `let` over the name
+are outside this rule. A built-in member whose type does not depend on the
+open argument keeps that type, so `q.Length` is an `Integer`; a member read
+directly off the name that its partial type does not declare, such as
+`q.Lenght`, is refused as on any value, and one read past such a member,
+such as `q.X.Zz`, is not judged. Writing the type, as
 `let tags: List<String> = []`, is always legal.
 
 ```trulic fails TRULIC2157
