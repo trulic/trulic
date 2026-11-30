@@ -2836,10 +2836,13 @@ internal sealed partial class Typer
                 {
                     // A generic row's state that pins nothing is the row's
                     // refusal (TRULIC2145, raised at the row); a hole here
-                    // would stand beneath it and hide it.
+                    // would stand beneath it and hide it. A construction over a
+                    // name with no type follows from that name's hole (§3.15.3).
                     if (!typer._unpinnedRowValues.Contains(node))
                         Hole(node, typer._rejectionTargets.Contains(node) && !typer._unclosedHeads.Contains(node)
-                            || typer._unpinnedRowValues.Contains(typer._root!) || _followers.Contains(node) ? null : unpinned);
+                            || typer._unpinnedRowValues.Contains(typer._root!) || _followers.Contains(node)
+                            || node is ConstructExpr { Assignments: var assignments } && assignments.Any(assignment => _untyped.Contains(assignment.Value))
+                            ? null : unpinned);
                 }
                 // A refused path's value has its slot as context only (BuildSlot).
                 else if (typer._pathValues.Contains(node) && type is not null)

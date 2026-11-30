@@ -227,6 +227,9 @@ public class GenericLetTypeTests
     [InlineData("let q = W { X: [Opt2.Nil] }; return q.X.Length;", "W { X: [Opt2.Nil] }")]
     [InlineData("let q = W { X: [Opt2.Nil] }; let k = q.X; return k.Length;", "W { X: [Opt2.Nil] }")]
     [InlineData("let q = W { X: [Opt2.Nil] }; return q.X.map(x => 1).Length;", "W { X: [Opt2.Nil] }")]
+    [InlineData("let e = Opt2.Nil; let q = W { X: e }; return 1;", "Opt2.Nil")]
+    [InlineData("let e = [Opt2.Nil]; let q = W { X: e }; return 1;", "Opt2.Nil")]
+    [InlineData("let e = [Opt2.Nil]; return [W { X: e }].Length;", "Opt2.Nil")]
     public void AValueWithAHole_KeepsItsOneDiagnostic(string body, string? hole)
     {
         var diagnostics = Analyze(Program(body));
