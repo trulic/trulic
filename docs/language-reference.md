@@ -2645,7 +2645,11 @@ as it stands alone: an error of any kind in another result does not hide a
 refusal in this one. For example, with `shape Quad<K, V> { A: K, B: K, C: V, D: V }`,
 `o: OrderId` and `f: FloorId`,
 `let q = [Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: o, C: "x", D: f }];`
-reports TRULIC2121 at the list and TRULIC2115 at `f`.
+reports TRULIC2121 at the list and TRULIC2115 at `f`. An unannotated `let`
+whose value is a list, `Some` or branch that holds such a construction, and
+that no read types, has no type, as a `let` over the bare construction has:
+`let q = [Quad { A: o, B: u, C: r, D: r }]; let z = [q, [Quad { A: o, B: o, C: f, D: f }]];`
+reports the TRULIC2093 alone.
 
 **Known limits (#1473).** In these unread forms, with `R` for
 `Quad { A: o, B: u, C: r, D: r }` and `RF` for `Quad { A: o, B: u, C: f, D: f }`,
@@ -5440,7 +5444,10 @@ takes the type the uses of the last one give, through a chain of any
 length. Uses that give two types are one `TRULIC2157` at the value, naming
 both sites; at the end of a chain the error is at the chain's first value,
 where the type is missing. A `let` that no use pins gets what its value
-gets on its own, such as `TRULIC2121` for `[]`. Writing the type, as
+gets on its own, such as `TRULIC2121` for `[]`. Where that is a type
+argument nothing pins, such as the `TRULIC2157` of `[Opt2.Nil]` over
+`union Opt2<T> { Has(V: T), Nil }`, the name has no type, and a use of it
+reports nothing more. Writing the type, as
 `let tags: List<String> = []`, is always legal.
 
 ```trulic fails TRULIC2157

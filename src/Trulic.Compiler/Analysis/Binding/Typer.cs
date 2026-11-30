@@ -847,7 +847,7 @@ internal sealed partial class Typer
     {
         if (_transitionPatterns.Count == 0)
             return;
-        var walker = new Walker(this, new SiteIndex([]), null, null, null, null,
+        var walker = new Walker(this, new SiteIndex(null, _analysis), null, null, null, null,
             new Dictionary<LetStatement, BoundType>(ByReference.Instance));
         foreach (var (pattern, subject, roots) in _transitionPatterns)
         {
@@ -1119,7 +1119,7 @@ internal sealed partial class Typer
 
     private void TypeRoot(ExpressionRoot root)
     {
-        var sites = new SiteIndex(BoundSites.Collect(root, _analysis, static _ => true));
+        var sites = new SiteIndex(root, _analysis);
         var env = ImmutableDictionary.Create<string, Symbol>(StringComparer.Ordinal);
         var subjectFields = SubjectMemberBindings.FieldTypes(root.PredicateSubject, _analysis);
         foreach (var name in root.Scope.Keys)
@@ -1174,6 +1174,7 @@ internal sealed partial class Typer
             walker = new Walker(this, sites, returnSlot, rowOwner, names,
                 _eventBindings.TryGetValue(root.Node, out var eventBinding) ? eventBinding : null, pins);
             using (ExpressionTypes.KnownTypes(_typed.RecordedTypeOf))
+            using (BoundSites.TypedLets(sites.Lets))
                 walker.Root(root.Node, env);
             if (round == 0)
             {
@@ -1195,6 +1196,8 @@ internal sealed partial class Typer
             _unpinnedTypes.Clear();
             round = -1;
         }
+        foreach (var scoped in sites.Lets)
+            _typed.RecordLetScope(scoped.Key.Item1, scoped.Key.Item2, scoped.Value);
         var parents = ParentsWithin(root.Node);
         // A value of another declaration is no cascade: both its type and its
         // slot's are known, so only an error inside the value, or inside the
@@ -1340,26 +1343,63 @@ internal sealed partial class Typer
     }
 
     /// <summary>The bound sites of one root, by node and by place: a tree the
-    /// <c>self</c> normalization rebuilt reaches its site by place.</summary>
+    /// <c>self</c> normalization rebuilt reaches its site by place. A
+    /// <c>let</c> the walk types is read at the type <see cref="Retype"/> gives
+    /// it; the sites as the syntax alone reads them stay at hand.</summary>
     private sealed class SiteIndex
     {
-        private readonly Dictionary<AstNode, BoundSite> _byNode = new(ByReference.Instance);
-        private readonly Dictionary<(Type, SourceLocation, SourceLocation?), BoundSite> _byPlace = new();
+        private readonly ExpressionRoot? _root;
+        private readonly ModuleAnalysis _analysis;
+        private readonly Dictionary<(SourceLocation, string), TypeRef?> _lets = new();
+        private readonly Places _syntactic;
+        private Places _live;
 
-        public SiteIndex(IReadOnlyList<BoundSite> sites)
+        public SiteIndex(ExpressionRoot? root, ModuleAnalysis analysis)
         {
-            foreach (var site in sites)
-            {
-                if (!_byNode.ContainsKey(site.Node)) _byNode[site.Node] = site;
-                var place = (site.Node.GetType(), site.Node.Location, site.Node.End);
-                if (!_byPlace.ContainsKey(place)) _byPlace[place] = site;
-            }
+            _root = root;
+            _analysis = analysis;
+            _syntactic = _live = new Places(root is null ? [] : BoundSites.Collect(root.Value, analysis, static _ => true));
         }
 
-        public BoundSite? Find(AstNode node) =>
-            _byNode.TryGetValue(node, out var site)
-                ? site
-                : _byPlace.TryGetValue((node.GetType(), node.Location, node.End), out site) ? site : null;
+        /// <summary>The scope type of each <c>let</c> the walk retyped.</summary>
+        public Dictionary<(SourceLocation, string), TypeRef?> Lets => _lets;
+
+        public BoundSite? Find(AstNode node) => _live.Find(node);
+
+        public BoundSite? FindSyntactic(AstNode node) => _syntactic.Find(node);
+
+        /// <summary>Collects the sites again with <paramref name="let"/> at
+        /// <paramref name="type"/>, or with no type. The rest is read from the
+        /// syntax, as the first collection reads it.</summary>
+        public void Retype(LetStatement let, TypeRef? type)
+        {
+            _lets[(let.Location, let.Name)] = type;
+            if (_root is null) return;
+            using (ExpressionTypes.KnownTypes(static _ => null))
+            using (BoundSites.TypedLets(_lets))
+                _live = new Places(BoundSites.Collect(_root.Value, _analysis, static _ => true));
+        }
+
+        private sealed class Places
+        {
+            private readonly Dictionary<AstNode, BoundSite> _byNode = new(ByReference.Instance);
+            private readonly Dictionary<(Type, SourceLocation, SourceLocation?), BoundSite> _byPlace = new();
+
+            public Places(IReadOnlyList<BoundSite> sites)
+            {
+                foreach (var site in sites)
+                {
+                    if (!_byNode.ContainsKey(site.Node)) _byNode[site.Node] = site;
+                    var place = (site.Node.GetType(), site.Node.Location, site.Node.End);
+                    if (!_byPlace.ContainsKey(place)) _byPlace[place] = site;
+                }
+            }
+
+            public BoundSite? Find(AstNode node) =>
+                _byNode.TryGetValue(node, out var site)
+                    ? site
+                    : _byPlace.TryGetValue((node.GetType(), node.Location, node.End), out site) ? site : null;
+        }
     }
 
     private sealed class Walker(
@@ -2006,7 +2046,9 @@ internal sealed partial class Typer
         /// the binding is the cause.</summary>
         private bool Follows(AstNode node) => _typed.HasSiblingRefusalBelow(node, _analysis) || (_typed.SymbolOf(node) switch
         {
-            Symbol.Let let => _holeNodes.Contains(let.Statement.Value) || _holeNodes.Contains(let.Statement),
+            Symbol.Let let => _holeNodes.Contains(let.Statement.Value) || _holeNodes.Contains(let.Statement)
+                || sites.Lets.TryGetValue((let.Statement.Location, let.Name), out var scoped) && scoped is null
+                && UnpinnedBeneath(let.Statement.Value),
             Symbol.ArmBinder binder => _holeNodes.Contains(binder.Binder) || _followers.Contains(binder.Binder),
             Symbol.LambdaParam parameter => _holeNodes.Contains(parameter.Lambda),
             // A parameter whose declared type names nothing: the undefined
@@ -2097,6 +2139,9 @@ internal sealed partial class Typer
             }
         }
 
+        private bool UnpinnedBeneath(AstNode node) =>
+            _unpinnedVariants.ContainsKey(node) || AstWalk.Children(node).Any(UnpinnedBeneath);
+
         private bool HoleBeneath(AstNode node) =>
             _holeNodes.Contains(node) || AstWalk.Children(node).Any(HoleBeneath);
 
@@ -2146,6 +2191,47 @@ internal sealed partial class Typer
             }
         }
 
+        /// <summary>
+        /// Gives the name of an unannotated <paramref name="let"/> the type the
+        /// pass gave it, in the sites from <paramref name="next"/> on, where the
+        /// syntax alone reads a generic declaration without its type arguments
+        /// (<c>List&lt;Box&gt;</c> for <c>[Box { V: n }]</c>): a <c>let</c>
+        /// takes the type of its value (§3.15.3).
+        /// </summary>
+        private void ScopeLet(LetStatement let, AstNode? next)
+        {
+            // A `let` has no site of its own; its value stands in the scope after the one before.
+            if (next is LetStatement following) next = following.Value;
+            if (next is null || let.TypeAnnotation is not null && !ReferenceEquals(let, typer._unannotated)
+                || sites.FindSyntactic(next) is not { } before
+                || !before.Types.TryGetValue(let.Name, out var syntactic)
+                || _analysis.BindType(syntactic) is not { } read || !UnfinishedWithin(read))
+                return;
+            // A `let` a use types keeps the scope its syntax reads (§3.3.1).
+            var type = pins.ContainsKey(let) ? syntactic
+                : _typed.TypeOf(let) is { } recorded && !UnfinishedWithin(recorded) ? recorded.Type
+                : _typed.TypeOf(let) is not null && HoldsARefusedConstruction(let.Value) ? RefusedLetScope(let)
+                // A value with a type argument nothing pins is the one mistake;
+                // its name has no type to judge a use by (§3.15.3).
+                : UnpinnedBeneath(let.Value) ? null
+                : syntactic;
+            if (type is null) _typed.RecordType(let, null);
+            var current = sites.Find(next) is { } after && after.Types.TryGetValue(let.Name, out var scoped) ? scoped : null;
+            if (!SameScopeType(current, type))
+                sites.Retype(let, type);
+        }
+
+        /// <summary>The scope type of a <c>let</c> whose value holds a
+        /// construction refused for a sibling pair: none, as for a <c>let</c>
+        /// over the bare construction (§3.3.1).</summary>
+        private static TypeRef? RefusedLetScope(LetStatement let) => null;
+
+        private bool SameScopeType(TypeRef? left, TypeRef? right) =>
+            ReferenceEquals(left, right)
+            || left is not null && right is not null
+            && _analysis.BindType(left) is { } leftType && _analysis.BindType(right) is { } rightType
+            && ModuleAnalysis.SameType(leftType, rightType);
+
         private void Statement(AstNode node, ref ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
             switch (node)
@@ -2153,8 +2239,12 @@ internal sealed partial class Typer
                 case Block block:
                 {
                     var inner = env;
-                    foreach (var statement in block.Statements)
-                        Statement(statement, ref inner, null);
+                    for (var i = 0; i < block.Statements.Count; i++)
+                    {
+                        Statement(block.Statements[i], ref inner, null);
+                        if (block.Statements[i] is LetStatement let)
+                            ScopeLet(let, i + 1 < block.Statements.Count ? block.Statements[i + 1] : block.TrailingExpr);
+                    }
                     if (block.TrailingExpr is not null)
                         Value(block.TrailingExpr, inner, expected);
                     return;

@@ -163,6 +163,35 @@ internal static class BoundSites
             types);
     }
 
+    [ThreadStatic] private static IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? _typedLets;
+
+    /// <summary>Gives each <c>let</c> in <paramref name="lets"/>, by place and
+    /// name, the scope type the typing pass gave it (null: no type) while the
+    /// returned scope is open, in place of the one its value's syntax reads
+    /// (<see cref="Typer"/>).</summary>
+    internal static IDisposable TypedLets(IReadOnlyDictionary<(SourceLocation, string), TypeRef?> lets)
+    {
+        var outer = _typedLets;
+        _typedLets = lets;
+        return new RestoreTypedLets(outer);
+    }
+
+    /// <summary>The scope type the typing pass gave <paramref name="let"/>:
+    /// while it types the root, the one <see cref="TypedLets"/> holds, and
+    /// after, the one the typed table records.</summary>
+    private static bool TypedLet(LetStatement let, ModuleAnalysis analysis, out TypeRef? type)
+    {
+        type = null;
+        if (_typedLets is { } typing)
+            return typing.TryGetValue((let.Location, let.Name), out type);
+        return !analysis.IsTyping && analysis.Typed.TryGetLetScope(let.Location, let.Name, out type);
+    }
+
+    private sealed class RestoreTypedLets(IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? outer) : IDisposable
+    {
+        public void Dispose() => _typedLets = outer;
+    }
+
     /// <summary>Collect the sites selected by <paramref name="select"/> under
     /// <paramref name="root"/>, with the root's scope and entry preconditions in
     /// effect.</summary>
@@ -617,7 +646,9 @@ internal static class BoundSites
                         // still sees the outer guards.
                         Visit(let.Value, local, localTypes, localLets, localInitializers, sites, analysis, blockGuards, select, binders, localInScope, untypedCallbacks, blockUnrecorded);
                         localInScope.Add(let.Name);
-                        var inferredTypeRef = ExpressionTypes.InferLetTypeRef(let, local, localTypes, analysis);
+                        var inferredTypeRef = TypedLet(let, analysis, out var typedLet)
+                            ? typedLet
+                            : ExpressionTypes.InferLetTypeRef(let, local, localTypes, analysis);
                         var inferred = inferredTypeRef is null
                             ? null
                             : ExpressionTypes.ScopeName(inferredTypeRef, analysis);

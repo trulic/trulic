@@ -432,6 +432,19 @@ internal sealed class TypedModule
         _lambdaParameters.TryGetValue((lambda, 0), out type)
         || _lambdaParametersAt.TryGetValue(SiteKey.Of(lambda), out type);
 
+    /// <summary>Records the type the name of an unannotated <c>let</c> holds
+    /// where its value's syntax alone reads a generic declaration without its
+    /// type arguments: the pass's type for the value, or none
+    /// (<see cref="BoundSites"/> reads it).</summary>
+    internal void RecordLetScope(SourceLocation let, string name, TypeRef? type) => _letScopes[(let, name)] = type;
+
+    /// <summary>The type <see cref="RecordLetScope"/> recorded for the
+    /// <c>let</c> of <paramref name="name"/> at <paramref name="let"/>.</summary>
+    internal bool TryGetLetScope(SourceLocation let, string name, out TypeRef? type) =>
+        _letScopes.TryGetValue((let, name), out type);
+
+    private readonly Dictionary<(SourceLocation, string), TypeRef?> _letScopes = new();
+
     internal void RecordType(AstNode node, BoundType? type)
     {
         _types[node] = type;
