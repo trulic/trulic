@@ -1184,7 +1184,7 @@ internal sealed partial class Typer
             else
                 foreach (var late in walker.RefusedConstructions.Where(refused => !refusedUnpinned.ContainsKey(refused.Key))
                              .Concat(uninferredUnpinned.Where(uninferred => _typed.RecordedTypeOf(uninferred.Key) is not null)))
-                    written.UnionWith(late.Value.SelectMany(walker.EvidenceLets).Where(let => readTyped.Contains(let) && pins.ContainsKey(let)));
+                    written.UnionWith(late.Value.SelectMany(walker.EvidenceLets).Where(readTyped.Contains));
             if (walker.PinUnfinishedLets(root.Node, pins, written, readTyped) && round <= lets) continue;
             if (written.Count == cycle) break;
             cycle = written.Count;
@@ -1603,10 +1603,10 @@ internal sealed partial class Typer
         {
             if (_unfinishedLets.Count == 0 && _readMerges.Count == 0) return false;
             var uses = new Dictionary<LetStatement, List<(AstNode Site, BoundType Type)>>(ByReference.Instance);
-            var peerSlots = new Dictionary<AstNode, AstNode>(ByReference.Instance);
-            void Visit(AstNode node, AstNode? parent, AstNode? grandparent, AstNode? peers)
+            var peerSlots = new HashSet<AstNode>(ByReference.Instance);
+            void Visit(AstNode node, AstNode? parent, AstNode? grandparent, bool givenByPeers)
             {
-                peers ??= _givenByPeers.Contains(node) ? node : null;
+                givenByPeers |= _givenByPeers.Contains(node);
                 if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
                     && (_unfinishedLets.Any(candidate => ReferenceEquals(candidate, let))
                         || _readMerges.Any(candidate => ReferenceEquals(candidate, let)))
@@ -1614,13 +1614,13 @@ internal sealed partial class Typer
                 {
                     if (!uses.TryGetValue(let, out var list)) uses[let] = list = [];
                     list.Add((node, type));
-                    if (peers is not null && _inherited.Contains(node) && _expectedAt.TryGetValue(node, out var slot)
+                    if (givenByPeers && _inherited.Contains(node) && _expectedAt.TryGetValue(node, out var slot)
                         && ModuleAnalysis.SameType(slot, type))
-                        peerSlots[node] = peers;
+                        peerSlots.Add(node);
                 }
-                foreach (var child in AstWalk.Children(node)) Visit(child, node, parent, peers);
+                foreach (var child in AstWalk.Children(node)) Visit(child, node, parent, givenByPeers);
             }
-            Visit(root, null, null, null);
+            Visit(root, null, null, false);
             foreach (var let in _readMerges.Where(uses.ContainsKey))
                 foreach (var merge in ReadMerges(let.Value))
                     _typed.RecordReadMerge(merge);
@@ -1632,22 +1632,15 @@ internal sealed partial class Typer
                 foreach (var use in list)
                     if (!distinct.Any(seen => ModuleAnalysis.SameType(seen.Type, use.Type)))
                         distinct.Add(use);
-                if (distinct.Count > 1 && WrittenByARead(list, peerSlots) is { } read)
-                {
-                    if (!pins.TryGetValue(let, out var earlier) || !ModuleAnalysis.SameType(earlier, read))
-                        found = true;
-                    pins[let] = read;
-                    written.Add(let);
-                    continue;
-                }
-                if (distinct.Count == 1)
+                if ((distinct.Count == 1 ? distinct[0].Type : WrittenByARead(list, peerSlots)) is { } pin)
                 {
                     // Only a new pin is progress, so the rounds reach a fixed
                     // point.
-                    if (!pins.TryGetValue(let, out var pinned) || !ModuleAnalysis.SameType(pinned, distinct[0].Type))
+                    if (!pins.TryGetValue(let, out var pinned) || !ModuleAnalysis.SameType(pinned, pin))
                         found = true;
-                    pins[let] = distinct[0].Type;
-                    if (list.Any(use => !peerSlots.ContainsKey(use.Site))) readTyped.Add(let);
+                    pins[let] = pin;
+                    if (distinct.Count > 1) written.Add(let);
+                    else if (list.Any(use => !peerSlots.Contains(use.Site))) readTyped.Add(let);
                     continue;
                 }
                 // The value of each `let` the chain reads back to is used at
@@ -1683,13 +1676,13 @@ internal sealed partial class Typer
         /// refuses it for a sibling pair: the first use is a read, and every
         /// other use has that type or is a peer slot that forms a sibling pair
         /// with it (§3.3.1, #1473).</summary>
-        private BoundType? WrittenByARead(List<(AstNode Site, BoundType Type)> uses, Dictionary<AstNode, AstNode> peerSlots)
+        private BoundType? WrittenByARead(List<(AstNode Site, BoundType Type)> uses, HashSet<AstNode> peerSlots)
         {
             var read = uses[0];
-            if (peerSlots.ContainsKey(read.Site)) return null;
+            if (peerSlots.Contains(read.Site)) return null;
             foreach (var use in uses)
                 if (!ModuleAnalysis.SameType(use.Type, read.Type)
-                    && (!peerSlots.ContainsKey(use.Site) || SiblingJoin([read, use], _analysis) is null))
+                    && (!peerSlots.Contains(use.Site) || SiblingJoin([read, use], _analysis) is null))
                     return null;
             return read.Type;
         }
@@ -1702,7 +1695,7 @@ internal sealed partial class Typer
             IdentifierExpr when _typed.SymbolOf(value) is Symbol.Let { Statement: var let } => [let],
             ListExpr list => list.Elements.SelectMany(EvidenceLets),
             SomeExpr some => EvidenceLets(some.Value),
-            IfExpr or MatchExpr or TableExpr => ResultFlow.Leaves(value).Where(leaf => !ReferenceEquals(leaf, value)).SelectMany(EvidenceLets),
+            IfExpr or MatchExpr or TableExpr => ResultFlow.Leaves(value).SelectMany(EvidenceLets),
             _ => [],
         };
 
