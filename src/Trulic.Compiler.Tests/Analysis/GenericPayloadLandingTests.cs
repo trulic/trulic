@@ -136,6 +136,40 @@ public class GenericPayloadLandingTests
     }
 
     [Theory]
+    [InlineData("Count", "9223372036854775808", true)]
+    [InlineData("Count", "-9223372036854775809", true)]
+    [InlineData("Plain", "9223372036854775808", true)]
+    [InlineData("Decimal", "9223372036854775808", true)]
+    [InlineData("Integer", "9223372036854775808", true)]
+    [InlineData("Count", "9223372036854775807", false)]
+    public void InferredLaterIntegerPayload_KeepsItsRangeDiagnostic(string seedType, string value, bool outside)
+    {
+        var source = $$"""
+            module Test.InferredLaterRange
+            error E { Bad }
+            type Count: Integer
+              check value > 0 rejects E.Bad
+              verify "zero" { (0) rejects E.Bad }
+            type Plain: Integer
+            union Two<T> { Full(Seed: T, V: T) }
+            pure F(n: {{seedType}}): Integer
+              verify "v" { (1) == 0 }
+            { let b = Two.Full(n, {{value}}); return 0; }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.Equal(outside ? ["TRULIC2054", "TRULIC2067"] : new[] { "TRULIC2067" },
+            errors.Select(d => d.Code).OrderBy(c => c));
+        if (outside)
+        {
+            var range = Assert.Single(errors, d => d.Code == "TRULIC2054");
+            Assert.Equal(10, range.Location.Line);
+            Assert.Equal(23, range.Location.Column);
+            Assert.Contains($"integer literal `{value}` is outside the runtime range", range.Message, System.StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
     [InlineData("Integer", "Count", true)]
     [InlineData("List<String>", "List<Integer>", false)]
     public void RecheckedScalarSlots_DistinguishConversionsAndRefusals(string source, string target, bool converts)

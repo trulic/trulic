@@ -2741,6 +2741,12 @@ internal sealed partial class Typer
                     || _typed.TypeOf(argument) is not { } given
                     || ModuleAnalysis.SameType(given, slot))
                     continue;
+                // Positional calls with several fields are refused. Keep an unslotted
+                // Integer literal available to the range check in that refused call.
+                if (payload.Count > 1 && _typed.SlotAt(argument) is null
+                    && ExpressionTypes.IsIntegerLiteralSeed(argument)
+                    && ConversionLattice.Between(given, slot, _analysis) is not null)
+                    continue;
                 _payloadSlots[argument] = $"payload field '{payload[i].Name}' of variant "
                     + $"'{instance.Type.Name}.{variant.Name}' at `{instance.Type.Format()}`, the instance its arguments pin";
                 var declaredMisfit = DeclaredSlotMisfit(given, slot, argument);
