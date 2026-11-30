@@ -1,5 +1,6 @@
 namespace Trulic.Compiler.Tests.E2E;
 
+/// <summary>Cells selects three containers, five routes and three landings by hand; missing language routes receive no coverage.</summary>
 public class GenericStoredPayloadTests
 {
     public static IEnumerable<object[]> Cells =>

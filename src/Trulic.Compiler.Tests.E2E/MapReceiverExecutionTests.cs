@@ -2,6 +2,7 @@ using Trulic.Testing;
 
 namespace Trulic.Compiler.Tests.E2E;
 
+/// <summary>Cells selects context, holder and let, six fixture forms and three checks, including mixed expected failures. The hand-kept forms do not exhaust receivers.</summary>
 public class MapReceiverExecutionTests
 {
     public static IEnumerable<object[]> Cells =>

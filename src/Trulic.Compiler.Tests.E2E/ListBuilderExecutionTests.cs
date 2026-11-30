@@ -2,6 +2,7 @@ using Trulic.Testing;
 
 namespace Trulic.Compiler.Tests.E2E;
 
+/// <summary>Cells uses seven routes, nine forms and three checks from hand-kept fixture arrays. The short Repeat test selects three routes; omitted forms receive no coverage.</summary>
 public class ListBuilderExecutionTests
 {
     public static IEnumerable<object[]> Cells =>

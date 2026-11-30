@@ -457,6 +457,24 @@ internal static class GateProvenanceAudit
     public static readonly IReadOnlyDictionary<string, Judged> Rows =
         new Dictionary<string, Judged>(StringComparer.Ordinal)
         {
+            ["GenericStoredPayloadTests"] = new(
+                StatedUnowned, "StoredPayload_CompilesAndPreservesValues",
+                "Cells selects three containers, five routes and three landings by hand. Population pins 45 cells; an omitted language route receives no coverage"),
+            ["ListBuilderExecutionTests"] = new(
+                StatedUnowned, "CarriedListLandings_PreserveValuesAndBothRejectionChannels",
+                "Cells crosses seven routes, nine forms and three checks from hand-kept ListLandingFixture arrays. ShortCompletedLists_RejectThroughTheOuterChannel selects context, named and holder; omitted routes or forms receive no coverage"),
+            ["MapReceiverExecutionTests"] = new(
+                StatedUnowned, "CompletedSet_PreservesValuesAndRejectionChannels",
+                "Cells selects context, holder and let, six hand-kept MapReceiverFixture forms and three checks, including mixed expected failures. This does not exhaust receiver forms"),
+            ["TypedContainerExecutionTests"] = new(
+                StatedUnowned, "WrittenMap_PreservesValuesAndOuterRejection",
+                "Cells selects six routes excluding inferred, three checks and direct, branch and nested flows by hand. Six ExactBuilder_DoesNotCheckItsShortReceiver controls are separate cases; omitted flows receive no coverage"),
+            ["ListBuilderProbeTests"] = new(
+                NoClaim, "", "Separate capture and format assertions name their fixtures. ProbeCorpusTests owns discovery of all committed probes"),
+            ["GenericPayloadReviewExecutionTests"] = new(
+                Derived, "CapturedPrograms_ExecuteEveryAuthoredRow",
+                "Each separately selected probe reads all immediate Trulic files and compiled authored rows. The seven selections do not exhaust generic payload forms or all probes",
+                Owner.Filling("src/Trulic.Compiler.Tests.E2E/probes/1517-r1-{nested-map,outer-named,outer-reordered,outer-holder,outer-and-element,inferred-element,inferred-element-reordered}")),
             ["RejectionExpectationExecutionTests"] = new(
                 StatedUnowned, "OwnerExecutionPopulation_IsTheCompleteIndependentCore",
                 "Forms and owner cells use hand-kept RowRootDisclosureFixture axes. The class "

@@ -4285,7 +4285,11 @@ internal sealed partial class Typer
             }
             if (call.Target is QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } && call.Arguments.Count == 2)
                 return [Argument(expected, "List", 0, 1), _analysis.BuiltInType("Integer", call.Location)];
-            if (ListBuilders.AddedTo(call) is not null && Argument(expected, "List", 0, 1) is { } addedElement)
+            if (ListBuilders.AddedTo(call) is { Receiver: var addedReceiver }
+                && Argument(expected, "List", 0, 1) is { } addedElement
+                && _typed.TypeOf(addedReceiver) is { } receiverType
+                && _analysis.ResolveBaseType(expected!) is { } expectedBase
+                && ConversionLattice.StoredLands(receiverType, expectedBase.Base, _analysis))
                 return [addedElement];
             if (IntrinsicMember(call.Target) is var (member, receiver) && IntrinsicSlots(member, receiver, call) is { } intrinsic)
                 return intrinsic;

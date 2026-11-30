@@ -1,5 +1,6 @@
 using Trulic.Testing;
 namespace Trulic.Compiler.Tests.E2E;
+/// <summary>Cells selects six routes, three checks and direct, branch and nested flows by hand. Inferred routes are excluded; omitted flows receive no coverage.</summary>
 public class TypedContainerExecutionTests
 {
     // Argument-inferred cases are outside this grid, which isolates slots known before the payload walk.
