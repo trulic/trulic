@@ -2457,9 +2457,10 @@ internal sealed partial class Typer
             if (reread && sites.Reinferred(let) is { } again) syntactic = again;
             var recorded = _typed.TypeOf(let);
             var refused = HoldsARefusedConstruction(let.Value);
-            // A branch the syntax gives no type, such as one with an empty list, takes the pass's.
+            // A branch or a list the syntax gives no type, such as one with an empty list or one
+            // that joins an annotated name with a bare construction, takes the pass's.
             if (syntactic is null
-                    ? pins.ContainsKey(let) || !ResultFlow.Branches(let.Value)
+                    ? pins.ContainsKey(let) || !(ResultFlow.Branches(let.Value) || let.Value is ListExpr)
                       || !refused && (recorded is not { TypeArguments.Count: > 0 } || UnfinishedWithin(recorded))
                     : _analysis.BindType(syntactic) is not { } bound || !UnfinishedWithin(bound))
             {
