@@ -2209,8 +2209,8 @@ internal sealed partial class Typer
                 return;
             // A `let` a use types keeps the scope its syntax reads (§3.3.1).
             var type = pins.ContainsKey(let) ? syntactic
+                : HoldsARefusedConstruction(let.Value) ? RefusedLetScope(let, syntactic)
                 : _typed.TypeOf(let) is { } recorded && !UnfinishedWithin(recorded) ? recorded.Type
-                : _typed.TypeOf(let) is not null && HoldsARefusedConstruction(let.Value) ? RefusedLetScope(let)
                 // A value with a type argument nothing pins is the one mistake;
                 // its name has no type to judge a use by (§3.15.3).
                 : UnpinnedBeneath(let.Value) ? null
@@ -2223,8 +2223,11 @@ internal sealed partial class Typer
 
         /// <summary>The scope type of a <c>let</c> whose value holds a
         /// construction refused for a sibling pair: none, as for a <c>let</c>
-        /// over the bare construction (§3.3.1).</summary>
-        private static TypeRef? RefusedLetScope(LetStatement let) => null;
+        /// over the bare construction (§3.3.1). A branch, which joins its
+        /// results itself, and a value the pass gives no type keep the type
+        /// their syntax reads.</summary>
+        private TypeRef? RefusedLetScope(LetStatement let, TypeRef syntactic) =>
+            ResultFlow.Branches(let.Value) || _typed.TypeOf(let) is null ? syntactic : null;
 
         private bool SameScopeType(TypeRef? left, TypeRef? right) =>
             ReferenceEquals(left, right)

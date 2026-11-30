@@ -2646,7 +2646,7 @@ refusal in this one. For example, with `shape Quad<K, V> { A: K, B: K, C: V, D: 
 `o: OrderId` and `f: FloorId`,
 `let q = [Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: o, C: "x", D: f }];`
 reports TRULIC2121 at the list and TRULIC2115 at `f`. An unannotated `let`
-whose value is a list, `Some` or branch that holds such a construction, and
+whose value is a list or `Some` that holds such a construction, and
 that no read types, has no type, as a `let` over the bare construction has:
 `let q = [Quad { A: o, B: u, C: r, D: r }]; let z = [q, [Quad { A: o, B: o, C: f, D: f }]];`
 reports the TRULIC2093 alone.

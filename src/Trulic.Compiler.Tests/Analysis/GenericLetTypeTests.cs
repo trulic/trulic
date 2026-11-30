@@ -167,7 +167,6 @@ public class GenericLetTypeTests
     [InlineData("let q = Some(Quad { A: o, B: u, C: r, D: r }); let z = [q, Some(Quad { A: o, B: o, C: f, D: f })]; return 1;")]
     [InlineData("let q = [[Quad { A: o, B: u, C: r, D: r }]]; let z = [q, [[Quad { A: o, B: o, C: f, D: f }]]]; return 1;")]
     [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }, Quad { A: o, B: u, C: r, D: r }]; let z = [q, [Quad { A: o, B: o, C: f, D: f }]]; return 1;")]
-    [InlineData("let q = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [Quad { A: o, B: u, C: r, D: r }] }; let z = [q, [Quad { A: o, B: o, C: f, D: f }]]; return 1;")]
     public void ALetOverARefusedConstruction_HasNoType(string body)
     {
         var siblings = new List<(int Line, int Column)>();
