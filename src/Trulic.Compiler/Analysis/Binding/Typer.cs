@@ -2530,9 +2530,7 @@ internal sealed partial class Typer
             Symbol.ArmBinder { Binder: var binder } when node is IdentifierExpr => _untyped.Contains(binder),
             _ => (type is null || UnfinishedWithin(type))
                 && (AstWalk.Children(node).Any(_untyped.Contains)
-                    || node is CallExpr { Target: MemberAccessExpr { Object: var receiver } } && _untyped.Contains(receiver)
-                    || node is QualifiedIdentifierExpr path && _typed.PathHeadSymbolOf(path) is Symbol.Let { Statement: var head }
-                    && _typeless.Contains(head)),
+                    || node is CallExpr { Target: MemberAccessExpr { Object: var receiver } } && _untyped.Contains(receiver)),
         };
 
         /// <summary>Whether a slot reads a <c>let</c> <see cref="RefusedLetScope"/>
