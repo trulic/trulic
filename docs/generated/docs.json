@@ -2,9 +2,9 @@
   "version": "0.42",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 847,
+    "cc": 849,
     "coverage": {
-      "byExample": 839,
+      "byExample": 840,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 1004,
-      "byRow": 913,
+      "variants": 1013,
+      "byRow": 922,
       "byDefect": 7,
       "byAnalysis": 52,
       "byProof": 0,
@@ -17677,7 +17677,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 393,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -17695,7 +17695,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 393,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -17713,7 +17713,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 393,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -17731,7 +17731,7 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 393,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 3
@@ -17749,28 +17749,10 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 393,
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 4
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-            "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case4",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 393,
-          "column": 10,
-          "kind": "Match",
-          "ordinal": 5
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -17785,10 +17767,10 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 393,
+          "line": 396,
           "column": 10,
           "kind": "Match",
-          "ordinal": 6
+          "ordinal": 5
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -17803,10 +17785,46 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 393,
+          "line": 396,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 6
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+            "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+          "line": 396,
           "column": 10,
           "kind": "Match",
           "ordinal": 7
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+            "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case6",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+          "line": 396,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 8
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -17821,10 +17839,10 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 393,
+          "line": 396,
           "column": 10,
           "kind": "Match",
-          "ordinal": 8
+          "ordinal": 9
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -17839,10 +17857,10 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 393,
+          "line": 396,
           "column": 10,
           "kind": "Match",
-          "ordinal": 9
+          "ordinal": 10
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -17857,10 +17875,10 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 393,
+          "line": 396,
           "column": 10,
           "kind": "Match",
-          "ordinal": 10
+          "ordinal": 11
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -17875,10 +17893,10 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 393,
+          "line": 396,
           "column": 10,
           "kind": "Match",
-          "ordinal": 11
+          "ordinal": 12
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -17893,10 +17911,10 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 393,
+          "line": 396,
           "column": 10,
           "kind": "Match",
-          "ordinal": 12
+          "ordinal": 13
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -17911,10 +17929,10 @@
       {
         "id": {
           "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "line": 393,
+          "line": 396,
           "column": 10,
           "kind": "Match",
-          "ordinal": 13
+          "ordinal": 14
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -28871,6 +28889,174 @@
         "inDenominator": true
       },
       {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "|| -> &&",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "|| -> &&",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "|| -> &&",
+        "occurrence": 3,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "RelationalSwap",
+        "edit": "== -> !=",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "RelationalSwap",
+        "edit": "== -> !=",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "RelationalSwap",
+        "edit": "== -> !=",
+        "occurrence": 3,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "&& -> ||",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "RelationalSwap",
+        "edit": "== -> !=",
+        "occurrence": 4,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
         "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
         "owners": [
           "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
@@ -39401,7 +39587,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39422,7 +39608,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39443,7 +39629,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39464,7 +39650,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39485,7 +39671,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39506,7 +39692,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39527,7 +39713,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39548,7 +39734,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39569,7 +39755,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39590,7 +39776,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39611,7 +39797,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39632,7 +39818,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39653,7 +39839,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -39674,7 +39860,28 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+        "owners": [
+          "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "RefusalOwnership.EncoderOwned -> RefusalOwnership.LanguageIntended",
+        "occurrence": 13,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -101407,7 +101614,7 @@
       "name": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 40,
+        "cc": 41,
         "coverage": {
           "byExample": 51,
           "byProofOnly": 0,
@@ -101417,8 +101624,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 70,
-          "byRow": 66,
+          "variants": 78,
+          "byRow": 74,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -104281,6 +104488,174 @@
             "oracleRows": 8,
             "disqualifiedRows": 0,
             "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "|| -> &&",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "|| -> &&",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "|| -> &&",
+            "occurrence": 3,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "RelationalSwap",
+            "edit": "== -> !=",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "RelationalSwap",
+            "edit": "== -> !=",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "RelationalSwap",
+            "edit": "== -> !=",
+            "occurrence": 3,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "&& -> ||",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "RelationalSwap",
+            "edit": "== -> !=",
+            "occurrence": 4,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
             "siteReached": true,
             "inDenominator": true
           },
@@ -107724,6 +108099,208 @@
                 "oracleRows": 11,
                 "disqualifiedRows": 0,
                 "executedRows": 11,
+                "siteReached": true,
+                "inDenominator": true
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+          "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 8,
+              "byRow": 8,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "|| -> &&",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "|| -> &&",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "|| -> &&",
+                "occurrence": 3,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 3,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "&& -> ||",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 4,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
                 "siteReached": true,
                 "inDenominator": true
               }
@@ -111941,6 +112518,387 @@
               ]
             }
           ]
+        },
+        {
+          "name": "StoredCarrier",
+          "docs": "Which stored container a conversion walks. Generic payload admission uses\nthe List/Option/Map boundary; existing consumers also walk Result arms.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            },
+            {
+              "name": "resultArms",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "formula",
+            "text": {
+              "kind": "shown",
+              "text": "name == \"List\" || name == \"Option\" || name == \"Map\" || resultArms && name == \"Result\""
+            }
+          },
+          "verifications": [
+            {
+              "name": "stored carriers",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"List\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Option\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Map\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Result\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"String\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"List\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Option\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Map\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Result\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"String\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                }
+              ]
+            }
+          ]
         }
       ],
       "trust": [
@@ -112549,6 +113507,35 @@
                     "name": "Step",
                     "anchor": "/declarations/union/53746570"
                   }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
+            "kind": "function",
+            "name": "StoredCarrier",
+            "anchor": "/declarations/function/53746f72656443617272696572"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
                 }
               ]
             }
@@ -223436,9 +224423,9 @@
       "name": "Trulic.Verification.SmtEncodingPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 53,
+        "cc": 54,
         "coverage": {
-          "byExample": 51,
+          "byExample": 52,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -223446,8 +224433,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 61,
-          "byRow": 61,
+          "variants": 62,
+          "byRow": 62,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -224372,7 +225359,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 393,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -224390,7 +225377,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 393,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -224408,7 +225395,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 393,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -224426,7 +225413,7 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 393,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 3
@@ -224444,28 +225431,10 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 393,
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 4
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case4",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 393,
-              "column": 10,
-              "kind": "Match",
-              "ordinal": 5
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -224480,10 +225449,10 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 393,
+              "line": 396,
               "column": 10,
               "kind": "Match",
-              "ordinal": 6
+              "ordinal": 5
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -224498,10 +225467,46 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 393,
+              "line": 396,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 6
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+                "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+              "line": 396,
               "column": 10,
               "kind": "Match",
               "ordinal": 7
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+                "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case6",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+              "line": 396,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 8
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -224516,10 +225521,10 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 393,
+              "line": 396,
               "column": 10,
               "kind": "Match",
-              "ordinal": 8
+              "ordinal": 9
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -224534,10 +225539,10 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 393,
+              "line": 396,
               "column": 10,
               "kind": "Match",
-              "ordinal": 9
+              "ordinal": 10
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -224552,10 +225557,10 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 393,
+              "line": 396,
               "column": 10,
               "kind": "Match",
-              "ordinal": 10
+              "ordinal": 11
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -224570,10 +225575,10 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 393,
+              "line": 396,
               "column": 10,
               "kind": "Match",
-              "ordinal": 11
+              "ordinal": 12
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -224588,10 +225593,10 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 393,
+              "line": 396,
               "column": 10,
               "kind": "Match",
-              "ordinal": 12
+              "ordinal": 13
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -224606,10 +225611,10 @@
           {
             "id": {
               "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-              "line": 393,
+              "line": 396,
               "column": 10,
               "kind": "Match",
-              "ordinal": 13
+              "ordinal": 14
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -224953,7 +225958,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -224974,7 +225979,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -224995,7 +226000,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -225016,7 +226021,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -225037,7 +226042,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -225058,7 +226063,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -225079,7 +226084,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -225100,7 +226105,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -225121,7 +226126,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -225142,7 +226147,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -225163,7 +226168,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -225184,7 +226189,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -225205,7 +226210,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -225226,7 +226231,28 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+            "owners": [
+              "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "RefusalOwnership.EncoderOwned -> RefusalOwnership.LanguageIntended",
+            "occurrence": 13,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -227711,11 +228737,11 @@
           "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
           "kind": "function",
           "declaration": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-          "cc": 14,
+          "cc": 15,
           "evidence": {
-            "cc": 14,
+            "cc": 15,
             "coverage": {
-              "byExample": 14,
+              "byExample": 15,
               "byProofOnly": 0,
               "sampledOnly": 0,
               "unverifiedOnly": 0,
@@ -227723,8 +228749,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 14,
-              "byRow": 14,
+              "variants": 15,
+              "byRow": 15,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -227738,7 +228764,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -227756,7 +228782,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -227774,7 +228800,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -227792,7 +228818,7 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -227810,28 +228836,10 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                    "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case4",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 5
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -227846,10 +228854,10 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 6
+                  "ordinal": 5
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -227864,10 +228872,46 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 6
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+                    "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 7
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+                    "entry": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case6",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+                  "line": 396,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 8
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -227882,10 +228926,10 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 8
+                  "ordinal": 9
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -227900,10 +228944,10 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 9
+                  "ordinal": 10
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -227918,10 +228962,10 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 10
+                  "ordinal": 11
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -227936,10 +228980,10 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 11
+                  "ordinal": 12
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -227954,10 +228998,10 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 12
+                  "ordinal": 13
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -227972,10 +229016,10 @@
               {
                 "id": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 13
+                  "ordinal": 14
                 },
                 "evidence": "ByExample",
                 "requiresEvidence": true,
@@ -228004,7 +229048,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -228025,7 +229069,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -228046,7 +229090,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -228067,7 +229111,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -228088,7 +229132,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -228109,7 +229153,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -228130,7 +229174,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -228151,7 +229195,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -228172,7 +229216,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -228193,7 +229237,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -228214,7 +229258,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -228235,7 +229279,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -228256,7 +229300,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -228277,7 +229321,28 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+                "owners": [
+                  "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "RefusalOwnership.EncoderOwned -> RefusalOwnership.LanguageIntended",
+                "occurrence": 13,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -228285,8 +229350,8 @@
               }
             ]
           },
-          "lines": 15,
-          "outcomes": 14
+          "lines": 16,
+          "outcomes": 15
         },
         {
           "target": "Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain",
@@ -228823,6 +229888,10 @@
               "docs": "Another expression form the encoder has no case for. Closing it means a\ncase for that form."
             },
             {
+              "name": "UnencodedStoredElementProof",
+              "docs": "An implicit stored conversion needs a proof for every element."
+            },
+            {
               "name": "OpaqueEquality",
               "docs": "Equality over a type whose declared structure the encoder cannot expand.\nCollections, envelopes, unions, traits and bare type parameters remain\nopaque until the encoder gives them a declared equality model."
             },
@@ -228881,6 +229950,11 @@
               "name": "UnencodedExpressionForm",
               "kind": "inline",
               "docs": "Another expression form the encoder has no case for. Closing it means a\ncase for that form."
+            },
+            {
+              "name": "UnencodedStoredElementProof",
+              "kind": "inline",
+              "docs": "An implicit stored conversion needs a proof for every element."
             },
             {
               "name": "OpaqueEquality",
@@ -232105,7 +233179,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -232122,7 +233196,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -232139,7 +233213,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -232156,10 +233230,27 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "UnencodedStoredElementProof"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "RefusalOwnership.EncoderOwned"
+                },
+                "outcome": {
+                  "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+                  "line": 396,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 4
                 }
               },
               {
@@ -232173,10 +233264,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 4
+                  "ordinal": 5
                 }
               },
               {
@@ -232190,10 +233281,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 5
+                  "ordinal": 6
                 }
               },
               {
@@ -232207,10 +233298,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 6
+                  "ordinal": 7
                 }
               },
               {
@@ -232224,10 +233315,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 7
+                  "ordinal": 8
                 }
               },
               {
@@ -232241,10 +233332,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 8
+                  "ordinal": 9
                 }
               },
               {
@@ -232258,10 +233349,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 9
+                  "ordinal": 10
                 }
               },
               {
@@ -232275,10 +233366,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 10
+                  "ordinal": 11
                 }
               },
               {
@@ -232292,10 +233383,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 11
+                  "ordinal": 12
                 }
               },
               {
@@ -232309,10 +233400,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 12
+                  "ordinal": 13
                 }
               },
               {
@@ -232326,10 +233417,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                  "line": 393,
+                  "line": 396,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 13
+                  "ordinal": 14
                 }
               }
             ]
@@ -232366,7 +233457,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 393,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -232398,10 +233489,42 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 393,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 3
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "RefusalCause.UnencodedStoredElementProof",
+                        "type": "RefusalCause"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "RefusalCause"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "RefusalOwnership.EncoderOwned",
+                      "type": "RefusalOwnership"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+                      "line": 396,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 4
                     }
                   ]
                 },
@@ -232430,10 +233553,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 393,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 5
+                      "ordinal": 6
                     }
                   ]
                 },
@@ -232462,10 +233585,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 393,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 4
+                      "ordinal": 5
                     }
                   ]
                 },
@@ -232494,10 +233617,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 393,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 6
+                      "ordinal": 7
                     }
                   ]
                 }
@@ -232534,10 +233657,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 393,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 7
+                      "ordinal": 8
                     }
                   ]
                 },
@@ -232566,10 +233689,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 393,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 8
+                      "ordinal": 9
                     }
                   ]
                 },
@@ -232598,10 +233721,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 393,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 9
+                      "ordinal": 10
                     }
                   ]
                 },
@@ -232630,10 +233753,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 393,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 10
+                      "ordinal": 11
                     }
                   ]
                 },
@@ -232662,10 +233785,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 393,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 11
+                      "ordinal": 12
                     }
                   ]
                 },
@@ -232694,10 +233817,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 393,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 12
+                      "ordinal": 13
                     }
                   ]
                 },
@@ -232726,10 +233849,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 393,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 13
+                      "ordinal": 14
                     }
                   ]
                 }
@@ -232766,7 +233889,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 393,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -232798,7 +233921,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
-                      "line": 393,
+                      "line": 396,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1

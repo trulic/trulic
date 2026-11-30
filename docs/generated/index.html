@@ -171,7 +171,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 842 outcomes · 839 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 847; mutation: 1004 variants · 913 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 843 outcomes · 840 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 849; mutation: 1013 variants · 922 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -4666,6 +4666,32 @@ converts in: a list, an option, a map and either arm of a result.</p>
 <p><strong>Evidence:</strong> no decision · CC 1</p>
 <p><strong>Mutation:</strong> 6 variants · 5 by rows · 1 equivalent (Sampled)</p>
 </div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier" data-name="storedcarrier">
+<p><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/53746f72656443617272696572"></a></p>
+<h3><code>pure StoredCarrier</code>(name: <code>String</code>, resultArms: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>Which stored container a conversion walks. Generic payload admission uses
+the List/Option/Map boundary; existing consumers also walk Result arms.</p>
+<p><strong>Rule:</strong> <code>name == "List" || name == "Option" || name == "Map" || resultArms &amp;&amp; name == "Result"</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>stored carriers</strong> <em>[verified]</em>
+<ul>
+<li><code>(name: "List", resultArms: false)</code> == true</li>
+<li><code>(name: "Option", resultArms: false)</code> == true</li>
+<li><code>(name: "Map", resultArms: false)</code> == true</li>
+<li><code>(name: "Result", resultArms: false)</code> == false</li>
+<li><code>(name: "String", resultArms: false)</code> == false</li>
+<li><code>(name: "List", resultArms: true)</code> == true</li>
+<li><code>(name: "Option", resultArms: true)</code> == true</li>
+<li><code>(name: "Map", resultArms: true)</code> == true</li>
+<li><code>(name: "Result", resultArms: true)</code> == true</li>
+<li><code>(name: "String", resultArms: true)</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> 8 variants · 8 by rows</p>
+</div>
 <h2>Unions</h2>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.Step" data-name="step">
 <p><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/union/53746570"></a></p>
@@ -4718,8 +4744,8 @@ positive statement that no step exists, not "unknown".</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 51 outcomes · 51 by rows · CC 40</p>
-<p><strong>Mutation:</strong> 70 variants · 66 by rows · 4 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 51 outcomes · 51 by rows · CC 41</p>
+<p><strong>Mutation:</strong> 78 variants · 74 by rows · 4 equivalent (Sampled)</p>
 <h2>Trust</h2>
 <table>
 <thead>
@@ -9718,9 +9744,10 @@ refusal; explicit conversions retain their representability obligations.</p>
 <tr><td><code>DefectFreedomUnproven</code></td><td><code>RefusalOwnership.LanguageIntended</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/3/row/2">"The language intends an answer a wider encoder would make wrong", row 2</a></td></tr>
 <tr><td><code>UnencodedMatchExpression</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/1">"A missing expression case is the encoder's", row 1</a></td></tr>
 <tr><td><code>UnencodedExpressionForm</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/2">"A missing expression case is the encoder's", row 2</a></td></tr>
-<tr><td><code>OpaqueEquality</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/4">"A missing expression case is the encoder's", row 4</a></td></tr>
-<tr><td><code>UnencodedCall</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/3">"A missing expression case is the encoder's", row 3</a></td></tr>
-<tr><td><code>UnresolvedRejectionProducibility</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/5">"A missing expression case is the encoder's", row 5</a></td></tr>
+<tr><td><code>UnencodedStoredElementProof</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/3">"A missing expression case is the encoder's", row 3</a></td></tr>
+<tr><td><code>OpaqueEquality</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/5">"A missing expression case is the encoder's", row 5</a></td></tr>
+<tr><td><code>UnencodedCall</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/4">"A missing expression case is the encoder's", row 4</a></td></tr>
+<tr><td><code>UnresolvedRejectionProducibility</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/6">"A missing expression case is the encoder's", row 6</a></td></tr>
 <tr><td><code>UnencodedStringMember</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/2/row/1">"A missing collection or string encoding is the encoder's", row 1</a></td></tr>
 <tr><td><code>UnencodedListMember</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/2/row/2">"A missing collection or string encoding is the encoder's", row 2</a></td></tr>
 <tr><td><code>UnencodedMapMember</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/2/row/3">"A missing collection or string encoding is the encoder's", row 3</a></td></tr>
@@ -9736,9 +9763,10 @@ refusal; explicit conversions retain their representability obligations.</p>
 <ul>
 <li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/1"></a><code>RefusalCause.UnencodedMatchExpression</code> == RefusalOwnership.EncoderOwned</li>
 <li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/2"></a><code>RefusalCause.UnencodedExpressionForm</code> == RefusalOwnership.EncoderOwned</li>
-<li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/3"></a><code>RefusalCause.UnencodedCall</code> == RefusalOwnership.EncoderOwned</li>
-<li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/4"></a><code>RefusalCause.OpaqueEquality</code> == RefusalOwnership.EncoderOwned</li>
-<li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/5"></a><code>RefusalCause.UnresolvedRejectionProducibility</code> == RefusalOwnership.EncoderOwned</li>
+<li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/3"></a><code>RefusalCause.UnencodedStoredElementProof</code> == RefusalOwnership.EncoderOwned</li>
+<li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/4"></a><code>RefusalCause.UnencodedCall</code> == RefusalOwnership.EncoderOwned</li>
+<li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/5"></a><code>RefusalCause.OpaqueEquality</code> == RefusalOwnership.EncoderOwned</li>
+<li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/6"></a><code>RefusalCause.UnresolvedRejectionProducibility</code> == RefusalOwnership.EncoderOwned</li>
 </ul>
 </li>
 <li><strong>A missing collection or string encoding is the encoder's</strong> <em>[verified]</em>
@@ -9759,8 +9787,8 @@ refusal; explicit conversions retain their representability obligations.</p>
 </ul>
 </li>
 </ul>
-<p><strong>Evidence:</strong> 14 outcomes · 14 by rows · CC 14</p>
-<p><strong>Mutation:</strong> 14 variants · 14 by rows</p>
+<p><strong>Evidence:</strong> 15 outcomes · 15 by rows · CC 15</p>
+<p><strong>Mutation:</strong> 15 variants · 15 by rows</p>
 </div>
 <div class="decl" id="d-Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain" data-name="hasdecimaldomain">
 <p><a id="m-Trulic.Verification.SmtEncodingPolicy/declarations/function/486173446563696d616c446f6d61696e"></a></p>
@@ -9872,6 +9900,7 @@ that kind rather than that the census cannot see it.</p>
 <ul>
 <li><strong><code>UnencodedMatchExpression</code></strong> — A <code>match</code> FORM the expression encoder still declines. The encoder lowers the arms to a chain of conditional terms, so a wildcard, a literal, a variant and a variant with payload bindings all encode. What remains is a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, a match over a rejecting call, and a union whose effective variant list the binder cannot pin. Closing one means a recogniser over the payload's own sort, or a lowering of a statement body to a value.</li>
 <li><strong><code>UnencodedExpressionForm</code></strong> — Another expression form the encoder has no case for. Closing it means a case for that form.</li>
+<li><strong><code>UnencodedStoredElementProof</code></strong> — An implicit stored conversion needs a proof for every element.</li>
 <li><strong><code>OpaqueEquality</code></strong> — Equality over a type whose declared structure the encoder cannot expand. Collections, envelopes, unions, traits and bare type parameters remain opaque until the encoder gives them a declared equality model.</li>
 <li><strong><code>UnencodedCall</code></strong> — A call the encoder cannot inline. A call to a visible same-module function IS inlined, on every tier, so what remains is a callee whose body this module cannot see — imported, or reached through an extern — a callee with no body at all, and a recursive one, which is a finite unfolding with no fixed point this tier builds. Closing the first means reading a body across the module boundary. A name no function of the module answers lands on the COLLECTION and string causes below rather than here, and the split is exact rather than a guess. After the UFCS rewrite an imported function and a collection intrinsic both arrive as a bare call, but the two name spaces cannot meet: a function name is a capitalised identifier — anything else is TRULIC1001 at the declaration, "expected a name after <code>pure</code> to name the function" — while every intrinsic member name is lower case (<code>IntrinsicMemberCalls.CollectionAndStringNames</code>). So a bare name the member table answers IS the member, and no imported function can be spelled to look like one.</li>
 <li><strong><code>UnresolvedRejectionProducibility</code></strong> — The solver cannot establish which rejection values a function can produce.</li>
@@ -9887,8 +9916,8 @@ that kind rather than that the census cannot see it.</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 51 outcomes · 51 by rows · CC 53</p>
-<p><strong>Mutation:</strong> 61 variants · 61 by rows</p>
+<p><strong>Evidence:</strong> 52 outcomes · 52 by rows · CC 54</p>
+<p><strong>Mutation:</strong> 62 variants · 62 by rows</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

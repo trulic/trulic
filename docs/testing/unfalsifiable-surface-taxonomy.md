@@ -222,6 +222,11 @@ this row describes the derived half only.
 
 ### Cannot generate the input
 
+`GenericStoredPayloadTests`, `ListBuilderExecutionTests`, `MapReceiverExecutionTests`
+and `TypedContainerExecutionTests` cross hand-kept axes. Their stated limits and
+`GateProvenanceAudit` judgments expose omitted routes; product counts do not
+establish completeness against the language.
+
 An owner-derived CC fixture population cannot detect a missing owner or root.
 `ComplexityOwnerGridTests` bounds declarations and boundary properties independently,
 pins source-derived locations and counts, and detects owner/root omission mutants.

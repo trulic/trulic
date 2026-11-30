@@ -1,0 +1,32 @@
+module Test.R301l
+
+error E {
+    Bad
+}
+
+shape B {
+    N: Integer
+}
+
+type BA: B
+
+type Prices: Map<String, BA>
+    check value.Length > 1 rejects E.Bad
+    verify "short" {
+        (Map { "a": BA(B { N: 3 }) }) rejects E.Bad
+    }
+
+pure F(k: String, b: B): Integer
+    verify "two" {
+        (k: "b", b: B { N: 3 }) == 2
+    }
+    verify "one" {
+        (k: "a", b: B { N: 3 }) == 0
+    }
+{
+    if (Map<String, B> { "a": b }.set(k, b).Length > 1) {
+        let p: Prices = Map<String, B> { "a": b }.set(k, b);
+        return p.Length;
+    }
+    return 0;
+}

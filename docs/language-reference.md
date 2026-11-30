@@ -2242,7 +2242,12 @@ container lands at that alias as a whole value: with `m: Map<String, B>` and
 each entry and then builds a `Prices`, which runs its check, so it lands as a
 value of `Map<String, BA>` does, at every position above and inside `Some(…)`
 or a list literal. At an alias over `Prices` it lands at each alias of the
-chain. An element that enters an alias with checks lands on its own (§3.10).
+chain. The same stored-element rule applies to a list literal, `List.Repeat`
+and an `add` onto a list builder. The completed list enters the outer alias;
+an intermediate receiver takes its base List slot. Elements keep their own
+landing positions, and branch results land separately. `ListBuilderLandingTests`
+and `ListBuilderProofTests` check these positions and their proof obligations.
+A Map or List construction with written type arguments keeps its entry types. Its later stored conversion owes the outer and element checks. Open contextual literals keep their entry landings. `TypedContainerLandingTests` checks this distinction. An element that enters an alias with checks lands on its own (§3.10).
 The seed of a `fold` that is no list literal, `List.Repeat` or intrinsic call
 (`ms.fold(m, …)`, `ms.fold(Some(m), …)`) is no landing, nor is a branch
 result or a payload of it: the fold accumulates at the seed's own type,
@@ -4414,6 +4419,17 @@ Because type parameters are opaque in checks, a generic envelope's check contrib
 A generic value takes its type arguments from its slot, its contents or a
 later use ([§3.15](#315-type-inference)): `None` and `[]` need no annotation
 where something pins them ([§3.15.3](#3153-let-bindings-typed-by-their-uses)).
+
+A stored container can land at a generic case's resolved payload field under
+the [coercion rules](#331-coercion-lattice-nominal-isolation). A payload
+incompatibility can report `TRULIC2146`. This added stored-container admission follows aliases and declared traits;
+it adds no width, case or Result-arm conversion. An unchanged Result element can remain inside
+a List, Option or Map conversion; existing direct conversions still apply.
+`GenericPayloadLandingTests.ResultDependentPayloadAdmission_StaysWithinItsBoundary`
+checks this boundary. Checks on the target alias still
+require proof or a clause that carries their rejection. Stored declared
+instances follow [their type-argument rules](#398-constructing-generic-values).
+`GenericStoredPayloadTests` and `GenericPayloadProofTests` check these landings.
 
 **Option<T> (Null Safety):** consumed by `match` — there is no `null`.
 

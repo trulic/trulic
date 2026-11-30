@@ -300,6 +300,8 @@ union RefusalCause {
   /// Another expression form the encoder has no case for. Closing it means a
   /// case for that form.
   UnencodedExpressionForm
+  /// An implicit stored conversion needs a proof for every element.
+  UnencodedStoredElementProof
   /// Equality over a type whose declared structure the encoder cannot expand.
   /// Collections, envelopes, unions, traits and bare type parameters remain
   /// opaque until the encoder gives them a declared equality model.
@@ -372,6 +374,7 @@ pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
   verify "A missing expression case is the encoder's" {
     (RefusalCause.UnencodedMatchExpression) == RefusalOwnership.EncoderOwned
     (RefusalCause.UnencodedExpressionForm) == RefusalOwnership.EncoderOwned
+    (RefusalCause.UnencodedStoredElementProof) == RefusalOwnership.EncoderOwned
     (RefusalCause.UnencodedCall) == RefusalOwnership.EncoderOwned
     (RefusalCause.OpaqueEquality) == RefusalOwnership.EncoderOwned
     (RefusalCause.UnresolvedRejectionProducibility) == RefusalOwnership.EncoderOwned
@@ -395,6 +398,7 @@ pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
     DefectFreedomUnproven => RefusalOwnership.LanguageIntended
     UnencodedMatchExpression => RefusalOwnership.EncoderOwned
     UnencodedExpressionForm => RefusalOwnership.EncoderOwned
+    UnencodedStoredElementProof => RefusalOwnership.EncoderOwned
     OpaqueEquality => RefusalOwnership.EncoderOwned
     UnencodedCall => RefusalOwnership.EncoderOwned
     UnresolvedRejectionProducibility => RefusalOwnership.EncoderOwned

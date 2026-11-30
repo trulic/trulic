@@ -409,6 +409,33 @@ Numeric equality compares exact values at their common numeric representation.
 
 **Mutation:** 6 variants · 5 by rows · 1 equivalent (Sampled)
 
+<a id="/declarations/function/53746f72656443617272696572"></a>
+
+### `pure StoredCarrier`(name: `String`, resultArms: `Boolean`): `Boolean`
+
+Which stored container a conversion walks. Generic payload admission uses
+the List/Option/Map boundary; existing consumers also walk Result arms.
+
+**Rule:** `name == "List" || name == "Option" || name == "Map" || resultArms && name == "Result"`
+
+**Verified behaviors:**
+
+- **stored carriers** _[verified]_
+  - `(name: "List", resultArms: false)` == true
+  - `(name: "Option", resultArms: false)` == true
+  - `(name: "Map", resultArms: false)` == true
+  - `(name: "Result", resultArms: false)` == false
+  - `(name: "String", resultArms: false)` == false
+  - `(name: "List", resultArms: true)` == true
+  - `(name: "Option", resultArms: true)` == true
+  - `(name: "Map", resultArms: true)` == true
+  - `(name: "Result", resultArms: true)` == true
+  - `(name: "String", resultArms: true)` == false
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 8 variants · 8 by rows
+
 ## Unions
 
 <a id="/declarations/union/53746570"></a>
@@ -463,9 +490,9 @@ Which case of a union a value fills (#1241, D8b).
 
 ## Module evidence
 
-**Evidence:** 51 outcomes · 51 by rows · CC 40
+**Evidence:** 51 outcomes · 51 by rows · CC 41
 
-**Mutation:** 70 variants · 66 by rows · 4 equivalent (Sampled)
+**Mutation:** 78 variants · 74 by rows · 4 equivalent (Sampled)
 
 ## Trust
 
