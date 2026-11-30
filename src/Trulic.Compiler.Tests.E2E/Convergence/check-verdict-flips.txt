@@ -444,3 +444,6 @@
 + probe:1517-r3-map-set-mixed	Warning TRULIC6006 38:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
 + probe:1517-r3-map-set-mixed	Warning TRULIC6006 41:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
 + probe:1517-r3-map-set-mixed	Warning TRULIC6006 44:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
++ probe:1517-r6-result-success	Error TRULIC2146 17:52 # the new capture retains the generic payload refusal when a stored List conversion needs a Result success-arm conversion (#1517)
++ probe:1517-r6-result-error	Error TRULIC2146 17:52 # the new capture retains the generic payload refusal when a stored List conversion needs a Result error-arm conversion (#1517)
++ probe:1517-r6-result-nested	Error TRULIC2146 19:68 # the new capture retains the generic payload refusal when a stored List conversion needs nested Result-arm conversion (#1517)

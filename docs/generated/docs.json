@@ -2,7 +2,7 @@
   "version": "0.42",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 848,
+    "cc": 849,
     "coverage": {
       "byExample": 840,
       "byProofOnly": 1,
@@ -12,8 +12,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 1005,
-      "byRow": 914,
+      "variants": 1013,
+      "byRow": 922,
       "byDefect": 7,
       "byAnalysis": 52,
       "byProof": 0,
@@ -28885,6 +28885,174 @@
         "oracleRows": 8,
         "disqualifiedRows": 0,
         "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "|| -> &&",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "|| -> &&",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "|| -> &&",
+        "occurrence": 3,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "RelationalSwap",
+        "edit": "== -> !=",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "RelationalSwap",
+        "edit": "== -> !=",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "RelationalSwap",
+        "edit": "== -> !=",
+        "occurrence": 3,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "&& -> ||",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+        "owners": [
+          "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+        ],
+        "op": "RelationalSwap",
+        "edit": "== -> !=",
+        "occurrence": 4,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
         "siteReached": true,
         "inDenominator": true
       },
@@ -101446,7 +101614,7 @@
       "name": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 40,
+        "cc": 41,
         "coverage": {
           "byExample": 51,
           "byProofOnly": 0,
@@ -101456,8 +101624,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 70,
-          "byRow": 66,
+          "variants": 78,
+          "byRow": 74,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -104320,6 +104488,174 @@
             "oracleRows": 8,
             "disqualifiedRows": 0,
             "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "|| -> &&",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "|| -> &&",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "|| -> &&",
+            "occurrence": 3,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "RelationalSwap",
+            "edit": "== -> !=",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "RelationalSwap",
+            "edit": "== -> !=",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "RelationalSwap",
+            "edit": "== -> !=",
+            "occurrence": 3,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "&& -> ||",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+            "owners": [
+              "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+            ],
+            "op": "RelationalSwap",
+            "edit": "== -> !=",
+            "occurrence": 4,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
             "siteReached": true,
             "inDenominator": true
           },
@@ -107763,6 +108099,208 @@
                 "oracleRows": 11,
                 "disqualifiedRows": 0,
                 "executedRows": 11,
+                "siteReached": true,
+                "inDenominator": true
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+          "kind": "function",
+          "declaration": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 8,
+              "byRow": 8,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "|| -> &&",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "|| -> &&",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "|| -> &&",
+                "occurrence": 3,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 3,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "&& -> ||",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 4,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
                 "siteReached": true,
                 "inDenominator": true
               }
@@ -111980,6 +112518,387 @@
               ]
             }
           ]
+        },
+        {
+          "name": "StoredCarrier",
+          "docs": "Which stored container a conversion walks. Generic payload admission uses\nthe List/Option/Map boundary; existing consumers also walk Result arms.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            },
+            {
+              "name": "resultArms",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "formula",
+            "text": {
+              "kind": "shown",
+              "text": "name == \"List\" || name == \"Option\" || name == \"Map\" || resultArms && name == \"Result\""
+            }
+          },
+          "verifications": [
+            {
+              "name": "stored carriers",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"List\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Option\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Map\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Result\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"String\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"List\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Option\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Map\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Result\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "name",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"String\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "resultArms",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": []
+                }
+              ]
+            }
+          ]
         }
       ],
       "trust": [
@@ -112588,6 +113507,35 @@
                     "name": "Step",
                     "anchor": "/declarations/union/53746570"
                   }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "target": {
+            "module": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
+            "kind": "function",
+            "name": "StoredCarrier",
+            "anchor": "/declarations/function/53746f72656443617272696572"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
                 }
               ]
             }

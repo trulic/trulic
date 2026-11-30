@@ -282,6 +282,9 @@
 1517-r3-r3-n1-let-field-member-clause-fix
 1517-r3-r3-n2-clause-free-check-emitting
 1517-r3-r3-n2-clause-free-imported
+1517-r6-result-error
+1517-r6-result-nested
+1517-r6-result-success
 1517-refused-guard-fix
 1517-stored-map-generic-payload
 592-bare-pattern-hidden-base-collision

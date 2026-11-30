@@ -17,16 +17,18 @@ public class ListBuilderLandingTests
         from checks in ListLandingFixture.Checks
         select new object[] { route, form, checks };
 
-    public static IEnumerable<object[]> Refusals =>
+    public static IEnumerable<object[]> PartConversions =>
         from form in ListLandingFixture.Forms
-        from types in new[] { (Source: "Other", Target: "BA"), (Source: "String", Target: "BA"), (Source: "Integer", Target: "Decimal") }
-        select new object[] { form, types.Source, types.Target };
+        from types in new[] { (Source: "Other", Target: "BA", Lands: false), (Source: "String", Target: "BA", Lands: false), (Source: "Integer", Target: "Decimal", Lands: true), (Source: "Decimal", Target: "Integer", Lands: false) }
+        select new object[] { form, types.Source, types.Target, types.Lands };
 
     [Fact]
     public void Population()
     {
         Assert.Equal(189, Cells.Count());
-        Assert.Equal(27, Refusals.Count());
+        Assert.Equal(36, PartConversions.Count());
+        Assert.Equal(9, PartConversions.Count(c => (bool)c[3]));
+        Assert.Equal(27, PartConversions.Count(c => !(bool)c[3]));
     }
 
     private static IEnumerable<AstNode> Nodes(AstNode node) =>
@@ -76,8 +78,8 @@ public class ListBuilderLandingTests
     }
 
     [Theory]
-    [MemberData(nameof(Refusals))]
-    public void UnsupportedParts_DoNotAcquireAnOuterLanding(string form, string sourceType, string targetType)
+    [MemberData(nameof(PartConversions))]
+    public void PartConversions_ControlTheCompletedOuterLanding(string form, string sourceType, string targetType, bool lands)
     {
         var module = TrulicParser.Parse($$"""
             module Test.RefusedList
@@ -87,7 +89,7 @@ public class ListBuilderLandingTests
             type Other: B
             type Prices: List<{{targetType}}> check value.Length > 1 rejects E.Bad
             union Box<T> { Full(V: T) }
-            pure F(b: {{sourceType}}, c: {{sourceType}}, xs: List<{{sourceType}}>, flag: Boolean): Integer
+            private pure F(b: {{sourceType}}, c: {{sourceType}}, xs: List<{{sourceType}}>, flag: Boolean): Integer
             { let h: Box<Prices> = Box.Full({{ListLandingFixture.Expression(form)}}); return 0; }
             """);
         var analysis = ModuleAnalysis.Build(module, [module]);
@@ -96,7 +98,20 @@ public class ListBuilderLandingTests
         var value = call.Arguments[0];
         Assert.Equal($"List<{sourceType}>", analysis.Typed.TypeOf(value)!.Type.Format());
         Assert.Equal("Prices", analysis.Typed.MisfitSlotAt(value)?.Type.Format());
-        Assert.Empty(LandingSites.InFunction(fn, analysis));
+        Assert.Equal(Enumerable.Repeat("Prices", lands ? form == "branch" ? 2 : 1 : 0),
+            LandingSites.InFunction(fn, analysis).Select(landing => landing.Type.Name));
+        if (lands)
+        {
+            Assert.True(ConversionLattice.StoredLands(
+                analysis.BindType(TrulicParser.ParseTypeRef($"List<{sourceType}>"))!,
+                analysis.BindType(TrulicParser.ParseTypeRef($"List<{targetType}>"))!, analysis));
+            var error = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics,
+                d => d.Severity == DiagnosticSeverity.Error);
+            Assert.Equal("TRULIC2146", error.Code);
+            Assert.Equal($"A value of type `List<{sourceType}>` cannot fill the `Prices` slot required here by payload field 'V' of variant 'Box.Full': "
+                + "its type arguments do not permit this stored container landing. Pass a value of type `Prices`.", error.Message);
+            Assert.Equal(value.Location, error.Location);
+        }
     }
 
     [Fact]

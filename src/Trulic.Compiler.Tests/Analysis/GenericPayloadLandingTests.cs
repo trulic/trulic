@@ -43,9 +43,11 @@ public class GenericPayloadLandingTests
     [InlineData("List<Integer>", "List<Decimal>", "TRULIC2146")]
     [InlineData("Map<String, Integer>", "Map<String, Decimal>", "TRULIC2146")]
     [InlineData("Set<Integer>", "Set<Decimal>", "TRULIC2001")]
-    [InlineData("Inner<Count>", "Inner<Integer>", "TRULIC2146")]
+    [InlineData("Inner<Count>", "Inner<Integer>", null)]
+    [InlineData("Inner<Integer>", "Inner<Count>", "TRULIC2146")]
+    [InlineData("Inner<Decimal>", "Inner<Integer>", "TRULIC2146")]
     [InlineData("Different", "Inner<Integer>", "TRULIC2147")]
-    public void ExistingRefusalsRemain(string source, string target, string code)
+    public void ExistingRelationsFollowCurrentMainAndPayloadRules(string source, string target, string? code)
     {
         foreach (var braces in new[] { false, true })
         {
@@ -53,7 +55,7 @@ public class GenericPayloadLandingTests
             var input = source.StartsWith("Map", System.StringComparison.Ordinal) ? "Map {}"
                 : source.StartsWith("List", System.StringComparison.Ordinal) ? "[]"
                 : source.StartsWith("Set", System.StringComparison.Ordinal) ? "Set {}"
-                : source == "Different" ? "Different { V: 1 }" : "Inner<Count> { V: 1 }";
+                : source == "Different" ? "Different { V: 1 }" : $"{source} {{ V: 1 }}";
             var text = $$"""
                 module Test.PayloadRefusal
                 type Count: Integer
@@ -67,6 +69,11 @@ public class GenericPayloadLandingTests
                 """;
             var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(text)]).Diagnostics
                 .Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+            if (code is null)
+            {
+                Assert.Empty(errors);
+                continue;
+            }
             Assert.Equal(Enumerable.Repeat(code, source.StartsWith("Set", System.StringComparison.Ordinal) ? 3 : 1), errors.Select(d => d.Code));
             Assert.All(errors, error => Assert.Contains(source.StartsWith("Set", System.StringComparison.Ordinal) ? "Set" : target, error.Message, System.StringComparison.Ordinal));
             Assert.True(errors[0].Location.Line > 0 && errors[0].Location.Column > 0);
@@ -263,5 +270,146 @@ public class GenericPayloadLandingTests
         Assert.Contains("Integer", error.Message, System.StringComparison.Ordinal);
         Assert.Equal((5, source.Split('\n')[4].IndexOf("d)", System.StringComparison.Ordinal) + 1),
             (error.Location.Line, error.Location.Column));
+    }
+
+    public static System.Collections.Generic.IEnumerable<object[]> ResultBoundaryCells =>
+        from pair in new (string Source, string Target, bool Refused)[]
+        {
+            ("List<Result<Count, String>>", "List<Result<Integer, String>>", true),
+            ("List<Result<Integer, Name>>", "List<Result<Integer, String>>", true),
+            ("List<Result<Result<Count, String>, Name>>", "List<Result<Result<Integer, String>, String>>", true),
+            ("Map<String, Result<Count, String>>", "Map<String, Result<Integer, String>>", true),
+            ("List<Option<Result<Count, String>>>", "List<Option<Result<Integer, String>>>", true),
+            ("Map<Count, Result<Integer, String>>", "Map<Integer, Result<Integer, String>>", false),
+            ("Map<Count, Result<Count, String>>", "Map<Integer, Result<Count, String>>", false),
+            ("List<Result<Count, String>>", "List<Result<Count, String>>", false),
+            ("List<Count>", "List<Integer>", false),
+            ("Map<String, Count>", "Map<String, Integer>", false),
+            ("Option<List<Count>>", "Option<List<Integer>>", false),
+            ("Result<Count, String>", "Result<Integer, String>", false),
+        }
+        from chain in new[] { "none", "elements", "source", "target" }
+        from route in new[] { "explicit", "context", "context-named", "holder", "later-named" }
+        select new object[] { pair.Source, pair.Target, pair.Refused, chain, route };
+
+    // Explicit typed brace heads do not parse; multi-field positional payloads are refused by ADR-0013.
+    [Fact]
+    public void ResultBoundaryPopulation_IsTheDeclaredCross()
+    {
+        Assert.Equal(240, ResultBoundaryCells.Count());
+        Assert.Equal(80, ResultBoundaryCells.Count(c => (bool)c[2] && (string)c[4] != "holder"));
+        Assert.Equal(160, ResultBoundaryCells.Count(c => !(bool)c[2] || (string)c[4] == "holder"));
+    }
+
+    [Theory]
+    [MemberData(nameof(ResultBoundaryCells))]
+    public void ResultDependentPayloadAdmission_StaysWithinItsBoundary(
+        string sourceType, string targetType, bool refused, string chain, string route)
+    {
+        var source = chain == "source" ? "Source" : sourceType;
+        var target = chain == "target" ? "Target" : targetType;
+        var expression = route switch
+        {
+            "explicit" => $"Box<{target}>.Full(m)",
+            "context" => "Box.Full(m)",
+            "context-named" => "Box.Full { V: m }",
+            "holder" => $"Holder<{target}> {{ V: m }}",
+            _ => "Later.Full { Seed: seed, V: m }",
+        };
+        var later = route.StartsWith("later", System.StringComparison.Ordinal);
+        var text = $$"""
+            module Test.ResultBoundary
+            type CountRoot: Integer
+            type Count: {{(chain == "elements" ? "CountRoot" : "Integer")}}
+            type Name: String
+            type SourceRoot: {{sourceType}}
+            type Source: SourceRoot
+            type TargetRoot: {{targetType}}
+            type Target: TargetRoot
+            union Box<T> { Full(V: T) }
+            union Later<T> { Full(Seed: T, V: T) }
+            shape Holder<T> { V: T }
+            private pure F({{(later ? $"seed: {target}, " : "")}}m: {{source}}): {{(later ? "Integer" : $"{(route == "holder" ? "Holder" : "Box")}<{target}>")}}
+            { {{(later ? $"let b = {expression}; return 0;" : $"return {expression};")}} }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(text)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        if (!refused || route == "holder")
+        {
+            Assert.Empty(errors);
+            return;
+        }
+        var error = Assert.Single(errors);
+        Assert.Equal("TRULIC2146", error.Code);
+        Assert.Equal($"A value of type `{source}` cannot fill the `{target}` slot required here by payload field 'V' of variant '{(later ? "Later" : "Box")}.Full': "
+            + "its type arguments do not permit this stored container landing. "
+            + $"Pass a value of type `{target}`.", error.Message);
+        var at = text.LastIndexOf('m');
+        Assert.Equal(text[..at].Count(c => c == '\n') + 1, error.Location.Line);
+        Assert.Equal(at - text.LastIndexOf('\n', at), error.Location.Column);
+    }
+
+    public static System.Collections.Generic.IEnumerable<object[]> WidthAndCaseCells =>
+        from pair in new[]
+        {
+            ("List<Integer>", "List<Decimal>", true),
+            ("Map<String, Integer>", "Map<String, Decimal>", true),
+            ("List<Card>", "List<Choice>", true),
+            ("Map<String, Card>", "Map<String, Choice>", true),
+            ("Option<List<Integer>>", "Option<List<Decimal>>", false),
+        }
+        from route in new[] { "explicit", "context", "named", "later-named", "holder", "ordinary" }
+        select new object[] { pair.Item1, pair.Item2, pair.Item3, route };
+
+    [Theory]
+    [MemberData(nameof(WidthAndCaseCells))]
+    public void WidthAndCaseAdmission_KeepsTheExistingRouteBoundary(string sourceType, string targetType, bool refused, string route)
+    {
+        var later = route == "later-named";
+        var independent = !refused || route is "holder" or "ordinary";
+        var expression = route switch
+        {
+            "explicit" => $"Box<{targetType}>.Full(m)",
+            "context" => "Box.Full(m)",
+            "named" => "Box.Full { V: m }",
+            "later-named" => "Later.Full { Seed: seed, V: m }",
+            "holder" => $"Holder<{targetType}> {{ V: m }}",
+            _ => "m",
+        };
+        var returns = later ? "Integer" : route == "ordinary" ? targetType
+            : $"{(route == "holder" ? "Holder" : "Box")}<{targetType}>";
+        var text = $$"""
+            module Test.WidthCaseBoundary
+            shape Card { N: Integer }
+            union Choice(Card, String)
+            union Box<T> { Full(V: T) }
+            union Later<T> { Full(Seed: T, V: T) }
+            shape Holder<T> { V: T }
+            private pure F({{(later ? $"seed: {targetType}, " : "")}}m: {{sourceType}}): {{returns}}
+            { {{(later ? $"let b = {expression}; return 0;" : $"return {expression};")}} }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(text)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        if (independent)
+        {
+            Assert.Empty(errors);
+            return;
+        }
+        var error = Assert.Single(errors);
+        Assert.Equal("TRULIC2146", error.Code);
+        Assert.Equal($"A value of type `{sourceType}` cannot fill the `{targetType}` slot required here by payload field 'V' of variant '{(later ? "Later" : "Box")}.Full': "
+            + "its type arguments do not permit this stored container landing. "
+            + $"Pass a value of type `{targetType}`.", error.Message);
+        var at = text.LastIndexOf('m');
+        Assert.Equal((text[..at].Count(c => c == '\n') + 1, at - text.LastIndexOf('\n', at)),
+            (error.Location.Line, error.Location.Column));
+    }
+
+    [Fact]
+    public void WidthAndCasePopulation_IsTheDeclaredCross()
+    {
+        Assert.Equal(30, WidthAndCaseCells.Count());
+        Assert.Equal(16, WidthAndCaseCells.Count(c => (bool)c[2] && (string)c[3] is not ("holder" or "ordinary")));
+        Assert.Equal(14, WidthAndCaseCells.Count(c => !(bool)c[2] || (string)c[3] is "holder" or "ordinary"));
     }
 }

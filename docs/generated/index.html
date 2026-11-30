@@ -171,7 +171,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 843 outcomes · 840 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 848; mutation: 1005 variants · 914 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 843 outcomes · 840 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 849; mutation: 1013 variants · 922 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -4666,6 +4666,32 @@ converts in: a list, an option, a map and either arm of a result.</p>
 <p><strong>Evidence:</strong> no decision · CC 1</p>
 <p><strong>Mutation:</strong> 6 variants · 5 by rows · 1 equivalent (Sampled)</p>
 </div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier" data-name="storedcarrier">
+<p><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/53746f72656443617272696572"></a></p>
+<h3><code>pure StoredCarrier</code>(name: <code>String</code>, resultArms: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>Which stored container a conversion walks. Generic payload admission uses
+the List/Option/Map boundary; existing consumers also walk Result arms.</p>
+<p><strong>Rule:</strong> <code>name == "List" || name == "Option" || name == "Map" || resultArms &amp;&amp; name == "Result"</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>stored carriers</strong> <em>[verified]</em>
+<ul>
+<li><code>(name: "List", resultArms: false)</code> == true</li>
+<li><code>(name: "Option", resultArms: false)</code> == true</li>
+<li><code>(name: "Map", resultArms: false)</code> == true</li>
+<li><code>(name: "Result", resultArms: false)</code> == false</li>
+<li><code>(name: "String", resultArms: false)</code> == false</li>
+<li><code>(name: "List", resultArms: true)</code> == true</li>
+<li><code>(name: "Option", resultArms: true)</code> == true</li>
+<li><code>(name: "Map", resultArms: true)</code> == true</li>
+<li><code>(name: "Result", resultArms: true)</code> == true</li>
+<li><code>(name: "String", resultArms: true)</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> 8 variants · 8 by rows</p>
+</div>
 <h2>Unions</h2>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.Step" data-name="step">
 <p><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/union/53746570"></a></p>
@@ -4718,8 +4744,8 @@ positive statement that no step exists, not "unknown".</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 51 outcomes · 51 by rows · CC 40</p>
-<p><strong>Mutation:</strong> 70 variants · 66 by rows · 4 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 51 outcomes · 51 by rows · CC 41</p>
+<p><strong>Mutation:</strong> 78 variants · 74 by rows · 4 equivalent (Sampled)</p>
 <h2>Trust</h2>
 <table>
 <thead>

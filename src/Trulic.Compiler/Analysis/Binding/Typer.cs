@@ -5306,7 +5306,7 @@ internal sealed partial class Typer
         {
             if (!_payloadSlots.TryGetValue(node, out var source)
                 || ConversionLattice.Between(type, slot, _analysis) is not null
-                || ConversionLattice.StoredLands(type, slot, _analysis))
+                || ConversionLattice.StoredLandsThroughAliases(type, slot, _analysis, resultArms: false))
                 return null;
             var lead = $"A value of type `{type.Type.Format()}` cannot fill the `{slot.Type.Format()}` slot required here by {source}: ";
             if (ConversionLattice.KindClash(type, slot, _analysis) is { } clash)

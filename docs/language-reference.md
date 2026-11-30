@@ -4422,7 +4422,11 @@ where something pins them ([§3.15.3](#3153-let-bindings-typed-by-their-uses)).
 
 A stored container can land at a generic case's resolved payload field under
 the [coercion rules](#331-coercion-lattice-nominal-isolation). A payload
-incompatibility can report `TRULIC2146`. Checks on the target alias still
+incompatibility can report `TRULIC2146`. This added stored-container admission follows aliases and declared traits;
+it adds no width, case or Result-arm conversion. An unchanged Result element can remain inside
+a List, Option or Map conversion; existing direct conversions still apply.
+`GenericPayloadLandingTests.ResultDependentPayloadAdmission_StaysWithinItsBoundary`
+checks this boundary. Checks on the target alias still
 require proof or a clause that carries their rejection. Declared generic
 instances remain invariant. `GenericStoredPayloadTests` and
 `GenericPayloadProofTests` check these landings.

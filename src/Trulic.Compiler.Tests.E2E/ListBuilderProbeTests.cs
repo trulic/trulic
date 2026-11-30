@@ -19,6 +19,9 @@ public class ListBuilderProbeTests
     }
 
     [Theory]
+    [InlineData("1517-r6-result-success")]
+    [InlineData("1517-r6-result-error")]
+    [InlineData("1517-r6-result-nested")]
     [InlineData("1517-r1-list-builder-box")]
     [InlineData("1517-r1-list-builder-holder")]
     [InlineData("1517-r1-list-literal-box")]

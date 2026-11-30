@@ -55,6 +55,25 @@ public class ConversionLatticeTests
             Assert.False(Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ComparisonCarrier(name)));
     }
 
+    [Fact]
+    public void StoredCarrierPolicy_MapsTheWholeGenericVocabularyInBothModes()
+    {
+        var names = SymbolTable.BuiltInGenericArities.Keys.Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(new[] { "List", "Map", "Option", "Result" }, names);
+        var policy = Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StoredCarrier;
+        var bounded = names.Select(name => policy(name, false)).ToArray();
+        var unrestricted = names.Select(name => policy(name, true)).ToArray();
+        Assert.Equal(new[] { true, true, true, false }, bounded);
+        Assert.Equal(new[] { true, true, true, true }, unrestricted);
+        Assert.Equal(3, bounded.Count(value => value));
+        Assert.Equal(4, unrestricted.Count(value => value));
+        Assert.All(SymbolTable.BuiltInTypeNames, name =>
+        {
+            Assert.False(policy(name, false));
+            Assert.False(policy(name, true));
+        });
+    }
+
     private static readonly ModuleAnalysis Analysis = Build();
 
     private static ModuleAnalysis Build()
