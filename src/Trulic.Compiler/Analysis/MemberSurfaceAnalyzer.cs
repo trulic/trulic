@@ -38,6 +38,14 @@ internal static class MemberSurfaceAnalyzer
                     builtInNamesOwnedInCSharp, importedTypesByQualifier);
                 if (refusal is null) continue;
                 var receiver = ReceiverRoot(site.Node);
+                // A `let` its open type argument leaves without a type (§3.15.3)
+                // keeps a partial one: a member that type declares follows from
+                // the hole, and so does a read past it; a member it does not
+                // declare (`q.Zz`) is a mistake of its own.
+                if (analysis.Typed.SymbolOf(receiver) is Symbol.Let { Statement: var let }
+                    && analysis.Typed.TypeOf(receiver) is null && analysis.Typed.FollowsARefusedPattern(let)
+                    && !UndeclaredOffTheName(site, receiver, let, refusal.Value.Member, refusal.Value.Location, analysis))
+                    continue;
                 // A value whose type names a declaration of a module this one
                 // does not import has no members here; the undefined type is
                 // the one mistake (#1365).
@@ -93,6 +101,27 @@ internal static class MemberSurfaceAnalyzer
             }
         }
         return diagnostics;
+    }
+
+    /// <summary>Whether the refused <paramref name="member"/> is read directly off
+    /// <paramref name="name"/>, the read of <paramref name="let"/>, and the partial
+    /// type the name keeps declares no such field: the shape or entity its value
+    /// builds (<c>W</c> for <c>W { X: [Opt2.Nil] }</c>), or the type its scope
+    /// holds.</summary>
+    private static bool UndeclaredOffTheName(
+        BoundSite site, AstNode name, LetStatement let, string member, SourceLocation location, ModuleAnalysis analysis)
+    {
+        var target = site.Node is CallExpr call ? call.Target : site.Node;
+        var direct = target switch
+        {
+            MemberAccessExpr access => access.MemberName == member && ReferenceEquals(access.Object, name),
+            QualifiedIdentifierExpr path => SegmentOf(path, member, location) == 1,
+            _ => false,
+        };
+        var partial = let.Value is ConstructExpr construct ? construct.Type
+            : site.Types.TryGetValue(let.Name, out var scoped) ? scoped
+            : null;
+        return direct && !(partial is not null && analysis.ConstructFields(partial)?.Any(field => field.Name == member) == true);
     }
 
     /// <summary>Whether a refusal in <paramref name="reported"/> stands at

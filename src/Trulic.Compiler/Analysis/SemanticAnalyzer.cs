@@ -746,8 +746,7 @@ public sealed class SemanticAnalyzer
                 .Where(d => d.ModuleName == module.Name
                     && d.Diagnostic.Code == DiagnosticCodes.ForallParameterNotBound)
                 .Select(d => d.Diagnostic.Location));
-            // A name a refused pattern leaves unread (§3.5.3), or one whose
-            // open type argument leaves it no type (§3.15.3), has no type to
+            // A name a refused pattern leaves unread (§3.5.3) has no type to
             // read a member of: the typed table answers, and the refusal is
             // the one mistake.
             var typed = analyses.For(module).Typed;
@@ -758,9 +757,7 @@ public sealed class SemanticAnalyzer
                 module, tables[module.Name], rewrittenModules, analyses.For(module), refusedHeads,
                 receiver => typed.SymbolOf(receiver) is Symbol.ArmBinder binder && typed.FollowsARefusedPattern(binder.Binder)
                     || typed.SymbolOf(receiver) is Symbol.LambdaParam parameter && typed.TypeOf(receiver) is null
-                    && typed.FollowsARefusedPattern(parameter.Lambda)
-                    || typed.SymbolOf(receiver) is Symbol.Let { Statement: var let } && typed.TypeOf(receiver) is null
-                    && typed.FollowsARefusedPattern(let),
+                    && typed.FollowsARefusedPattern(parameter.Lambda),
                 reportedMembers));
         }
 

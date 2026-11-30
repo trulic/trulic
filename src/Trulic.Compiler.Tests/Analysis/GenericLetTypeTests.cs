@@ -240,6 +240,24 @@ public class GenericLetTypeTests
         Assert.Equal(Place(body, hole), (diagnostic.Location.Line, diagnostic.Location.Column));
     }
 
+    /// <summary>A name with no type keeps the partial type its value gives (§3.15.3): a member
+    /// that type does not declare is a mistake of its own, beside the value's TRULIC2157.</summary>
+    [Theory]
+    [InlineData("let q = Opt2.Nil; return q.Zz;", "Zz", "Opt2.Nil")]
+    [InlineData("let q = W { X: Opt2.Nil }; return q.Zz;", "Zz", "W { X: Opt2.Nil }")]
+    [InlineData("let q = [Opt2.Nil]; return q.Lenght;", "Lenght", "Opt2.Nil")]
+    [InlineData("let q = [Opt2.Nil]; let p = q; return p.Zz;", "Zz", "Opt2.Nil")]
+    [InlineData("let q = W { X: [Opt2.Nil] }; let k = q.X; return k.Zz;", "Zz", "W { X: [Opt2.Nil] }")]
+    public void AMemberThePartialTypeDoesNotDeclare_IsReported(string body, string member, string hole)
+    {
+        var diagnostics = Analyze(Program(body));
+        Assert.Equal(2, diagnostics.Count);
+        var undeclared = Assert.Single(diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.UndeclaredMember);
+        Assert.Contains($"'{member}'", undeclared.Message);
+        var unpinned = Assert.Single(diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.TypeNotInferred);
+        Assert.Equal(Place(body, hole), (unpinned.Location.Line, unpinned.Location.Column));
+    }
+
     /// <summary>A <c>let</c> whose value holds a construction refused for a sibling pair has no
     /// type, as a <c>let</c> over the bare construction has (§3.3.1): each TRULIC2093, at the later
     /// sibling, is the only diagnostic, and no join or <c>add</c> names the declaration without its
