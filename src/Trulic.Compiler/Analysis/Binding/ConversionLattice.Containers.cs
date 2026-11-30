@@ -10,9 +10,9 @@ internal static partial class ConversionLattice
     /// <summary>
     /// Whether a stored value of <paramref name="type"/> lands at
     /// <paramref name="join"/>: the same type; one the host maps to the same
-    /// type (<c>TypeMappingPolicy</c>); a <c>List</c>, an <c>Option</c> or a
-    /// <c>Map</c> on both sides, through aliases, whose element, or key and
-    /// value, lands; and at the innermost
+    /// type (<c>TypeMappingPolicy</c>); a <c>List</c>, an <c>Option</c>, a
+    /// <c>Map</c> or a <c>Result</c> on both sides, through aliases, whose
+    /// element, key and value, or arms land; and at the innermost
     /// layer a value that converts (<see cref="Between"/>): as a whole value,
     /// by widening or through aliases or a trait; inside a stored container,
     /// only through aliases over one type or to a trait the element declares,
@@ -21,13 +21,18 @@ internal static partial class ConversionLattice
     /// the other side.
     /// </summary>
     internal static bool StoredLands(BoundType type, BoundType join, ModuleAnalysis analysis) =>
-        StoredLands(type, join, analysis, 0);
+        StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal));
 
-    private static bool StoredLands(BoundType type, BoundType join, ModuleAnalysis analysis, int depth)
+    private static bool StoredLands(BoundType type, BoundType join, ModuleAnalysis analysis, int depth, HashSet<string> visiting)
     {
         if (Siblings(type, join, analysis) is not null)
             return false;
         if (ModuleAnalysis.SameType(type, join) || HostIdentical(type, join))
+            return true;
+        // A pair met again below itself is two recursive aliases over one
+        // container (`type A: List<A>` at `type B: List<B>`): it lands if
+        // the rest does, and the emitter's conversion calls itself there.
+        if (!visiting.Add(Key(type) + " at " + Key(join)))
             return true;
         if (depth > 16
             || analysis.ResolveBaseType(type)?.Base is not { } typeBase
@@ -44,7 +49,7 @@ internal static partial class ConversionLattice
             return IsStoredContainer(typeBase) && IsStoredContainer(joinBase)
                 && string.Equals(ContainerName(typeBase), ContainerName(joinBase), StringComparison.Ordinal)
                 && typeBase.TypeArguments.Zip(joinBase.TypeArguments, (argument, joined) =>
-                        StoredLands(argument, joined, analysis, payloadAsWhole ? 0 : depth + 1))
+                        StoredLands(argument, joined, analysis, payloadAsWhole ? 0 : depth + 1, visiting))
                     .All(lands => lands);
         }
         if (type.Identity is BoundTypeIdentity.TypeParameter || join.Identity is BoundTypeIdentity.TypeParameter)
@@ -99,5 +104,5 @@ internal static partial class ConversionLattice
 
     internal static bool IsStoredContainer(BoundType type) =>
         type is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" }, TypeArguments.Count: 1 }
-            or { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments.Count: 2 };
+            or { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" or "Result" }, TypeArguments.Count: 2 };
 }

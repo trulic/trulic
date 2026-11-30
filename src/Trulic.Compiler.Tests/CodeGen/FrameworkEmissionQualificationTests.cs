@@ -43,7 +43,7 @@ public class FrameworkEmissionQualificationTests
         new("DocumentationMarkdownEmitter.cs", "WriteFieldsTable", "Type", 1),
         new("EmittedTypeNames.cs", "DayOfWeek", "DayOfWeek", 1),
         new("EmittedTypeNames.cs", "ForTag", "Attribute", 1),
-        new("ExpressionEmitter.cs", "ConvertContainerValue", "List", 1),
+        new("ExpressionEmitter.cs", "ConvertContainerLayer", "List", 1),
         new("ExpressionEmitter.cs", "EmitCoercedCore", "Decimal", 3),
         new("ExpressionEmitter.cs", "EmitCoercedCore", "List", 1),
         new("ExpressionEmitter.cs", "EmitIndexedSegmentsAt", "List", 1),

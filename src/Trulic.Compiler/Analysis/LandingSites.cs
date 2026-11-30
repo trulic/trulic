@@ -113,12 +113,19 @@ internal static class LandingSites
         var found = new List<(TypeAliasDecl, ModuleDecl)>();
         if (StoredContainerAt(node, analysis) is not ({ } source, { } slot))
             return found;
+        // A pair met again at the same depth kind is a recursive alias: its
+        // landings are found. The root and an element are kept apart, since
+        // only an element collects the target's check (q10).
+        var visited = new HashSet<string>(StringComparer.Ordinal);
         Visit(source, slot, false);
         return found.Distinct().ToList();
 
         void Visit(BoundType value, BoundType target, bool element)
         {
-            if (ModuleAnalysis.SameType(value, target)) return;
+            if (ModuleAnalysis.SameType(value, target)
+                || !visited.Add((element ? "element " : "root ") + Binding.ConversionLattice.Key(value)
+                    + " at " + Binding.ConversionLattice.Key(target)))
+                return;
             if (element)
                 found.AddRange(Checked(
                     Binding.ConversionLattice.Spelled(value, target, analysis)?.TargetLandings
@@ -126,7 +133,7 @@ internal static class LandingSites
                     analysis));
             if (analysis.ResolveBaseType(value)?.Base is not { } from
                 || analysis.ResolveBaseType(target)?.Base is not { } to
-                || from.Identity is not BoundTypeIdentity.BuiltIn { Name: "List" or "Option" or "Map" }
+                || !Binding.ConversionLattice.IsStoredContainer(from)
                 || from.Identity != to.Identity || from.TypeArguments.Count != to.TypeArguments.Count)
                 return;
             for (var i = 0; i < from.TypeArguments.Count; i++)

@@ -517,15 +517,21 @@ internal sealed class TypedModule
     internal void RecordPin(LetStatement let, BoundType type)
     {
         _pins[let] = type;
+        _pinsAt[SiteKey.Of(let)] = type;
         _pinnedValues.Add(let.Value);
     }
+
+    private readonly Dictionary<SiteKey, BoundType> _pinsAt = [];
 
     private readonly HashSet<AstNode> _pinnedValues = new(ByReference.Instance);
 
     /// <summary>Whether a value is that of a <c>let</c> a use typed.</summary>
     internal bool IsPinnedValue(AstNode value) => _pinnedValues.Contains(value);
 
-    internal BoundType? PinOf(LetStatement let) => _pins.TryGetValue(let, out var type) ? type : null;
+    /// <summary>The pin of a <c>let</c>, also of the emitter's copy of the
+    /// same statement, which it finds by site.</summary>
+    internal BoundType? PinOf(LetStatement let) =>
+        _pins.TryGetValue(let, out var type) || _pinsAt.TryGetValue(SiteKey.Of(let), out type) ? type : null;
 
     internal void ForgetTransient(AstNode node) => _types.Remove(node);
 

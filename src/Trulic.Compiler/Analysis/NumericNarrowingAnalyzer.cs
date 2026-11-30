@@ -323,7 +323,7 @@ public static class NumericNarrowingAnalyzer
                 CheckExpectedResults(some.Value, payload, held: true, ctx);
                 return;
             case var result when held
-                && ListSlotOf(slot, ctx)?.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" }:
+                && ListSlotOf(slot, ctx)?.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Option" or "Result" }:
                 ReportIfStoredElementMismatch(result, slot, ctx, null);
                 return;
         }
@@ -1455,6 +1455,20 @@ public static class NumericNarrowingAnalyzer
         {
             CheckValue(pinnedLet.Value, pin.Type, ctx, "the use that types it");
         }
+        // A fold's step gives the next accumulator, so a stored container it
+        // gives is judged there as at a slot (#1467). The step of a `None`
+        // seed is judged at the option the fold fills (CheckValue).
+        if (node is CallExpr steppedFold && FoldSeedOf(steppedFold) is { } stepSeed
+            && !ResultFlow.Leaves(stepSeed).All(IsNone)
+            && steppedFold.Arguments[^1] is LambdaExpr { Body: LambdaExpr { Body: var step } }
+            && ctx.Analysis is { } foldAnalysis
+            && (EffectiveAccumulator(steppedFold, ctx) ?? foldAnalysis.Typed.TypeOf(steppedFold)) is { } accumulator)
+        {
+            foreach (var result in ResultFlow.Leaves(step))
+                if (foldAnalysis.Typed.TypeOf(result) is { } stepType
+                    && Binding.ExpressionTypes.IsStoredContainer(stepType, foldAnalysis))
+                    CheckValue(result, accumulator.Type, ctx);
+        }
         if (node is CallExpr untargetedMap && !ctx.TargetedElementCallbacks.Contains(untargetedMap)
             && ConstantCallbackOf(untargetedMap) is { } untargetedBody)
         {
@@ -2470,6 +2484,12 @@ public static class NumericNarrowingAnalyzer
             ReportIfStoredElementMismatch(value, requiredType, ctx, source);
             return;
         }
+        // A result converts each arm, but never across kinds.
+        if (ListSlotOf(requiredType, ctx) is { Identity: BoundTypeIdentity.BuiltIn { Name: "Result" }, TypeArguments.Count: 2 }
+            && ReportIfStoredElementMismatch(value, requiredType, ctx, source))
+        {
+            return;
+        }
         if (Capabilities.IsCapabilityOnlyType(slotName) && !ctx.VisibleAliases.Shadows(slotName))
         {
             ReportIfNotALiteralText(value, slotName, ctx, source);
@@ -2770,7 +2790,7 @@ public static class NumericNarrowingAnalyzer
     /// built-in scalar; a shape and a type parameter decline, and the slot
     /// resolves through its own alias as the <c>Option</c> rule's does.
     /// </summary>
-    private static void ReportIfStoredElementMismatch(
+    private static bool ReportIfStoredElementMismatch(
         AstNode value, TypeRef requiredType, Context ctx, string? source)
     {
         var scopes = Scopes.At(value, ctx);
@@ -2779,7 +2799,7 @@ public static class NumericNarrowingAnalyzer
                 Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)
             is not { } valueType)
         {
-            return;
+            return false;
         }
         var where = source is null ? "here" : $"here by {source}";
         // A scalar fills no list and no map: `true` or `1` at the
@@ -2802,10 +2822,10 @@ public static class NumericNarrowingAnalyzer
                 + $"{TypeProse.Describe(valueType.Type.Format())}.",
                 DiagnosticSeverity.Error,
                 value.Location));
-            return;
+            return true;
         }
         if (StoredScalars(valueType, slotType, ctx) is not { } mismatch)
-            return;
+            return false;
         var slotContainer = ctx.Analysis!.ResolveBaseType(slotType)?.Base.Type.Format() ?? slotType.Type.Format();
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ScalarSlotTypeMismatch,
@@ -2815,32 +2835,88 @@ public static class NumericNarrowingAnalyzer
             + $"or declare the slot as a `{valueType.Type.Format()}`.",
             DiagnosticSeverity.Error,
             value.Location));
+        return true;
     }
 
-    /// <summary>The first scalar mismatch inside a stored list or map, as
-    /// diagnostic prose. Pairs the emitter converts through
-    /// <see cref="ConversionLattice.StoredLands"/> are not mismatches.</summary>
+    /// <summary>The first scalar mismatch inside a stored list or map, or
+    /// the first clash of a container with a scalar inside a stored list,
+    /// map, option or result, as diagnostic prose. Pairs the emitter converts
+    /// through <see cref="ConversionLattice.StoredLands"/> are not
+    /// mismatches. An option's payload and a result's arms convert, so a
+    /// scalar mismatch there is the payload rule's
+    /// (<see cref="ReportIfOptionPayloadMismatch"/>); a clash of kinds is no
+    /// conversion anywhere.</summary>
     private static string? StoredScalars(BoundType value, BoundType slot, Context ctx)
     {
         if (ctx.Analysis!.ResolveBaseType(value)?.Base is not
-                { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" } container } valueBase
+                { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Option" or "Result" } container } valueBase
             || ctx.Analysis.ResolveBaseType(slot)?.Base is not
                 { Identity: BoundTypeIdentity.BuiltIn { Name: var slotContainer } } slotBase
             || container.Name != slotContainer
+            || valueBase.TypeArguments.Count == 0
             || valueBase.TypeArguments.Count != slotBase.TypeArguments.Count
             || ConversionLattice.StoredLands(value, slot, ctx.Analysis))
         {
             return null;
         }
+        if (container.Name is "Option" or "Result")
+        {
+            for (var i = 0; i < valueBase.TypeArguments.Count; i++)
+            {
+                if (DifferingKinds(valueBase.TypeArguments[i], slotBase.TypeArguments[i], ctx) is var (valueKind, slotKind))
+                {
+                    var part = container.Name == "Option" ? "payload" : i == 0 ? "success value" : "error";
+                    return $"an {(container.Name == "Option" ? "option" : "result")} converts its {part} only "
+                        + $"within one kind, and `{valueKind}` does not fill `{slotKind}` there: one is a container "
+                        + "and the other is not.";
+                }
+            }
+            return null;
+        }
         for (var i = 0; i < valueBase.TypeArguments.Count; i++)
         {
+            var part = container.Name == "List" ? "element" : i == 0 ? "key" : "value";
             if (DifferingScalars(valueBase.TypeArguments[i], slotBase.TypeArguments[i], ctx) is var (valueScalar, slotScalar))
             {
-                var part = container.Name == "List" ? "element" : i == 0 ? "key" : "value";
                 return $"a {container.Name.ToLowerInvariant()} converts none of its {part}s, and "
                     + $"{TypeProse.Describe(valueScalar)} {part} is not {TypeProse.Describe(slotScalar)} one.";
             }
+            if (DifferingKinds(valueBase.TypeArguments[i], slotBase.TypeArguments[i], ctx) is var (valueKind, slotKind))
+            {
+                return $"a {container.Name.ToLowerInvariant()} converts none of its {part}s, and `{valueKind}` "
+                    + $"{part}s do not fill `{slotKind}` {part}s: one is a container and the other is not.";
+            }
         }
+        return null;
+    }
+
+    /// <summary>The first pair inside two types of one container shape where
+    /// one side is a built-in container and the other a governed built-in
+    /// scalar, layer by layer: a <c>List&lt;Integer&gt;</c> element where a
+    /// <c>UserId</c> is required, or the reverse. The emitter converts no
+    /// element across kinds, so the host refused it (CS1503). Null where no
+    /// layer clashes so, or a layer is no built-in type.</summary>
+    private static (string Value, string Slot)? DifferingKinds(BoundType value, BoundType slot, Context ctx, int depth = 0)
+    {
+        if (ModuleAnalysis.SameType(value, slot) || depth > 16)
+            return null;
+        if (ctx.Analysis!.ResolveBaseType(value)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var valueName } } valueBase
+            || ctx.Analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotName } } slotBase)
+        {
+            return null;
+        }
+        var valueContainer = valueName is "List" or "Option" or "Map" or "Result" && valueBase.TypeArguments.Count > 0;
+        var slotContainer = slotName is "List" or "Option" or "Map" or "Result" && slotBase.TypeArguments.Count > 0;
+        if (valueContainer != slotContainer)
+        {
+            var scalar = valueContainer ? slotName : valueName;
+            return ConversionLattice.Governs(scalar, scalar) ? (value.Type.Format(), slot.Type.Format()) : null;
+        }
+        if (!valueContainer || valueName != slotName || valueBase.TypeArguments.Count != slotBase.TypeArguments.Count)
+            return null;
+        for (var i = 0; i < valueBase.TypeArguments.Count; i++)
+            if (DifferingKinds(valueBase.TypeArguments[i], slotBase.TypeArguments[i], ctx, depth + 1) is { } pair)
+                return pair;
         return null;
     }
 
@@ -2911,6 +2987,20 @@ public static class NumericNarrowingAnalyzer
                 Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)
             is not { } valueType)
             return;
+        // A payload of another kind than the slot's, at any depth, converts
+        // nowhere: an `Option<List<Integer>>` at an `Option<UserId>`.
+        if (StoredScalars(valueType, slotType, ctx) is { } kinds)
+        {
+            ctx.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ScalarSlotTypeMismatch,
+                $"{TypeProse.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
+                + $"`{slotType.Type.Format()}` slot required {where}: {kinds} Declare the value as "
+                + $"`{slotType.Type.Format()}` (a `let` takes an annotation), "
+                + $"or declare the slot as `{valueType.Type.Format()}`.",
+                DiagnosticSeverity.Error,
+                value.Location));
+            return;
+        }
         var valuePayload = valueType;
         var slotPayload = slotType;
         var peeled = new List<(BoundType Value, BoundType Slot)>();
