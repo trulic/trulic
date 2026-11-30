@@ -2691,15 +2691,16 @@ A generic construction whose evidence at a type parameter is an unannotated
 holds, is judged as if the type a read gives that `let` were written on it,
 where that type makes the construction a sibling refusal: when the read comes
 before the construction, and when the other evidence is also a `let` that a
-read types. A `let` read elsewhere in the construction, such as in a call
-argument, is not typed this way. So with
+read types. A `let` that gives the construction no evidence at a type
+parameter with a sibling pair, such as one read only in a call argument, is
+not typed this way. So with
 `Gu(e: List<UserId>)`,
 `let e = []; let x = Gu(e); let q = Quad { A: [o], B: e, C: 1, D: "s" };`
 reports what it reports with `let e: List<UserId> = [];`: the TRULIC2093 at
 `e`, naming `OrderId` and `UserId` in that order, beside the TRULIC2115 at
 `"s"`, and a later read of `q` is judged as above. The `let`'s own value is the
-exception: it stays at the read's slot, so `let e = [o, u];` there reports
-TRULIC2093 at `u`, where `let e: List<UserId> = [o, u];` reports TRULIC2147 at
+exception: it keeps the diagnostics it has with no type written, so
+`let e = [o, u];` there reports TRULIC2093 at `u`, where `let e: List<UserId> = [o, u];` reports TRULIC2147 at
 `o`. A read whose type forms no sibling pair with a slot the construction's
 peers give types nothing this way. A construction that infers its instance
 only once a read has pinned an unannotated `let` it holds is judged in the

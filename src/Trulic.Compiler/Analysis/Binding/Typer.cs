@@ -1150,8 +1150,9 @@ internal sealed partial class Typer
         // then `tags.add(name)`) is typed again with that use's type as its
         // slot, so the whole body is one unit (#1241, D1). The rounds run
         // until no use pins a new `let`, so a chain of such lets of any
-        // length is reached; each round that goes on pins one more, so there
-        // are at most as many rounds as the root has lets.
+        // length is reached; each round that goes on pins one more, so a
+        // cycle has at most as many rounds as the root has lets; a restart
+        // (below) begins a new cycle.
         var pins = new Dictionary<LetStatement, BoundType>(ByReference.Instance);
         // A `let` a read types is typed as if that type were written on it
         // where it makes a construction a sibling refusal: before the
