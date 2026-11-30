@@ -12224,7 +12224,7 @@
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.Step": {
       "Logic": "2646b65f4505423d",
-      "Rows": "dd4d3859e252e845",
+      "Rows": "b5f24b9c036113a1",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -12399,6 +12399,129 @@
           "OracleRows": 8,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument": {
+      "Logic": "751a309609dbfe06",
+      "Rows": "e11c9ba9fb3dfcdc",
+      "Verdicts": {
+        "Variants": 5,
+        "ByRow": 5,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 4,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "false -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
           "SiteReached": true,
           "InDenominator": true
         }

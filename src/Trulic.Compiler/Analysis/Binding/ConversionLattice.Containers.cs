@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Trulic.Compiler.Ast;
 using Policy = Trulic.Compiler.Analysis.ConversionLatticePolicy;
 
 namespace Trulic.Compiler.Analysis.Binding;
@@ -18,10 +19,35 @@ internal static partial class ConversionLattice
     /// by any step; inside a stored container, element by element, through
     /// aliases over one type, to a trait the element declares, by a widening
     /// of the scalar lattice, or into the case of a union the element enters
-    /// (<see cref="ElementCase"/>). The emitter's <c>ConvertContainerValue</c>
-    /// is the other side.
+    /// (<see cref="ElementCase"/>). An instance of a generic shape, entity or
+    /// union lands at another instance of its declaration when each type
+    /// argument does, by the stricter steps of <see cref="ArgumentLands"/>.
+    /// The emitter's <c>ConvertContainerValue</c> is the other side.
     /// </summary>
     internal static bool StoredLands(BoundType type, BoundType join, ModuleAnalysis analysis) =>
+        StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false, converts: true,
+            instances: true);
+
+    /// <summary>
+    /// Whether a type argument of a stored generic instance lands at the slot
+    /// instance's argument (§3.9): the same type, or one it reaches down its
+    /// alias chain, by a widening of a number or into the case of a union it
+    /// is the type of, as the policy's <c>WidensAsATypeArgument</c> decides,
+    /// layer by layer through the containers and instances it holds. Nothing
+    /// narrows: an argument enters no alias, not even one over its own type,
+    /// and no trait.
+    /// </summary>
+    internal static bool ArgumentLands(BoundType argument, BoundType slotArgument, ModuleAnalysis analysis) =>
+        StoredLands(argument, slotArgument, analysis, 1, new HashSet<string>(StringComparer.Ordinal), element: true,
+            converts: true, instances: true, argument: true);
+
+    /// <summary>Whether an operand an equality builds at the other
+    /// operand's type lands there (<see cref="StoredLands"/>), with no
+    /// instance at another instance of its declaration: two instances of
+    /// one declaration compare only at the same type arguments, so the
+    /// equality judges such a pair (<see cref="Judge"/>) and converts
+    /// neither.</summary>
+    internal static bool BuiltLands(BoundType type, BoundType join, ModuleAnalysis analysis) =>
         StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false, converts: true);
 
     /// <summary>Whether two stored containers compare element by element
@@ -43,7 +69,7 @@ internal static partial class ConversionLattice
 
     private static bool StoredLands(
         BoundType type, BoundType join, ModuleAnalysis analysis, int depth, HashSet<string> visiting, bool element, bool converts,
-        bool wholePayload = true)
+        bool wholePayload = true, bool instances = false, bool argument = false)
     {
         if (Siblings(type, join, analysis) is not null)
             return false;
@@ -52,13 +78,26 @@ internal static partial class ConversionLattice
         // A pair met again below itself is two recursive aliases over one
         // container (`type A: List<A>` at `type B: List<B>`): it lands if
         // the rest does, and the emitter's conversion calls itself there.
-        if (!visiting.Add(Key(type) + " at " + Key(join)))
+        if (!visiting.Add((argument ? "argument " : "") + Key(type) + " at " + Key(join)))
             return true;
         if (depth > 16
-            || analysis.ResolveBaseType(type)?.Base is not { } typeBase
-            || analysis.ResolveBaseType(join)?.Base is not { } joinBase)
+            || analysis.ResolveBaseType(type) is not { Base: var typeBase }
+            || analysis.ResolveBaseType(join) is not { Base: var joinBase } joinResolution)
         {
             return false;
+        }
+        // A type argument enters no alias, though the alias's base would
+        // take it (`Box<Integer>` at `Box<UserId>`).
+        if (argument && joinResolution.AliasHops > 0 && !analysis.AliasChainContains(type, join))
+            return false;
+        // An instance at another instance of its declaration: each type
+        // argument lands as an argument does, whatever holds the instance.
+        if (instances && IsGenericInstancePair(typeBase, joinBase, analysis))
+        {
+            return typeBase.TypeArguments.Zip(joinBase.TypeArguments, (argumentType, joined) =>
+                    StoredLands(argumentType, joined, analysis, depth + 1, visiting, element: true, converts, wholePayload,
+                        instances, argument: true))
+                .All(lands => lands);
         }
         // An element at a union enters the case it fills as a whole, a
         // container case included (`List<Card>` at `Hand(List<Card>, …)`).
@@ -81,12 +120,19 @@ internal static partial class ConversionLattice
                 && PayloadConvertsWhole(typeBase.TypeArguments[0], analysis);
             return IsStoredContainer(typeBase) && IsStoredContainer(joinBase)
                 && string.Equals(ContainerName(typeBase), ContainerName(joinBase), StringComparison.Ordinal)
-                && typeBase.TypeArguments.Zip(joinBase.TypeArguments, (argument, joined) =>
-                        StoredLands(argument, joined, analysis, payloadAsWhole ? 0 : depth + 1, visiting, element: true, converts, wholePayload))
+                && typeBase.TypeArguments.Zip(joinBase.TypeArguments, (held, joined) =>
+                        StoredLands(held, joined, analysis, payloadAsWhole ? 0 : depth + 1, visiting, element: true, converts, wholePayload,
+                            instances, argument))
                     .All(lands => lands);
         }
         if (type.Identity is BoundTypeIdentity.TypeParameter || join.Identity is BoundTypeIdentity.TypeParameter)
             return true;
+        if (argument)
+        {
+            return analysis.AliasChainContains(type, join)
+                || WidensAsATypeArgument(Between(type, join, analysis))
+                || WidensAsATypeArgument(Between(typeBase, join, analysis));
+        }
         // An alias and a type on its path, an instantiation among them
         // (`type IB: Box<Integer>`), meet: the value reads through its hops.
         if (AliasPathsMeet(type, join, analysis))
@@ -104,6 +150,27 @@ internal static partial class ConversionLattice
                && ExpressionTypes.UnaliasedType(join, analysis) is { } plainJoin
                && ModuleAnalysis.SameType(plain, plainJoin);
     }
+
+    /// <summary>Whether a value's type and a slot's are two instances of one
+    /// generic shape, entity or union, each read through its aliases. A
+    /// union that lists types as its cases is one too: the case it holds
+    /// converts as a field does.</summary>
+    internal static bool IsGenericInstancePair(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
+        value.TypeArguments.Count > 0
+        && value.Identity is BoundTypeIdentity.Declared
+        && Equals(value.Identity, slot.Identity)
+        && value.TypeArguments.Count == slot.TypeArguments.Count
+        && analysis.DeclarationOf(value)?.Declaration is ShapeDecl or EntityDecl or UnionDecl;
+
+    /// <summary>Whether a conversion takes only steps a type argument may
+    /// take (the policy's <c>WidensAsATypeArgument</c>), each step of a
+    /// path among them.</summary>
+    private static bool WidensAsATypeArgument(Conversion? conversion) => conversion switch
+    {
+        null => false,
+        Conversion.Path(var first, var second) => WidensAsATypeArgument(first) && WidensAsATypeArgument(second),
+        _ => Policy.ConversionLatticePolicyFunctions.WidensAsATypeArgument(StepOf(conversion)),
+    };
 
     /// <summary>A step of the scalar lattice that widens a number, alone or
     /// beside an alias's read or link (<see cref="Between"/>).</summary>

@@ -3370,12 +3370,12 @@ internal sealed partial class Typer
             if (node is not IdentifierExpr
                 || _typed.SymbolOf(node) is not { } local || local is not (Symbol.Let or Symbol.ArmBinder)
                 || typer.BindingType(local) is not { } recorded
-                || Unfinished(recorded))
+                || UnfinishedWithin(recorded))
                 return null;
             var scoped = _current is { } site
                 ? ExpressionTypes.Synthesize(node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
                 : null;
-            return scoped is not null && Unfinished(scoped) && !ModuleAnalysis.SameType(scoped, recorded)
+            return scoped is not null && UnfinishedWithin(scoped) && !ModuleAnalysis.SameType(scoped, recorded)
                 ? _analysis.Relocate(recorded, node.Location)
                 : null;
         }
@@ -5262,7 +5262,7 @@ internal sealed partial class Typer
                 && _analysis.ResolveBaseType(slot)?.Base is { TypeArguments.Count: > 0 } slotContainer
                 && valueContainer.Identity == slotContainer.Identity)
                 return (DiagnosticCodes.GenericTypeArgumentMismatch,
-                    lead + "its type arguments differ, and a generic type converts to no other instantiation of itself. "
+                    lead + "its type arguments differ, and a payload field takes no container of other type arguments. "
                     + $"Pass a value of type `{slot.Type.Format()}`.");
             return null;
         }
@@ -5288,10 +5288,16 @@ internal sealed partial class Typer
                 || ConversionLattice.Between(type, slot, _analysis) is not null
                 || ConversionLattice.Judge(type, slot, _analysis) is not { } mismatch)
                 return null;
+            // A stored instance whose type arguments land is rebuilt at the
+            // slot's instance (§3.9).
+            var arguments = mismatch.Kind == ConversionLattice.Misfit.TypeArguments;
+            if (arguments && ConversionLattice.StoredLands(type, slot, _analysis))
+                return null;
             var (valueName, slotName) = TypeProse.Spellings(type, slot);
             var where = typer.SourceOf(node) is { } source ? $"here by {source}" : "here";
             var lead = $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: "
-                + TypeProse.Reason(mismatch, "its") + ". ";
+                + (arguments ? TypeProse.ArgumentReason(mismatch, type, slot, _analysis) : TypeProse.Reason(mismatch, "its"))
+                + ". ";
             return mismatch.Kind == ConversionLattice.Misfit.TypeArguments
                 ? (DiagnosticCodes.GenericTypeArgumentMismatch,
                     lead + $"Build the value as a `{slotName}`, or declare the slot as `{valueName}`.")

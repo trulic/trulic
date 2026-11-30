@@ -1490,9 +1490,219 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "WidensAsATypeArgument_type_argument_steps_Case1",
+            SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
+            Line: 257,
+            Column: 5,
+            Block: "type argument steps",
+            LogicHash: 8438110272800685574UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"), global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.WidensAsATypeArgument(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Identity));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "WidensAsATypeArgument_type_argument_steps_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
+            Line: 258,
+            Column: 5,
+            Block: "type argument steps",
+            LogicHash: 8438110272800685574UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"), global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.WidensAsATypeArgument(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToBase));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "WidensAsATypeArgument_type_argument_steps_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
+            Line: 259,
+            Column: 5,
+            Block: "type argument steps",
+            LogicHash: 8438110272800685574UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"), global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.WidensAsATypeArgument(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "WidensAsATypeArgument_type_argument_steps_Case4",
+            SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
+            Line: 260,
+            Column: 5,
+            Block: "type argument steps",
+            LogicHash: 8438110272800685574UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"), global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.WidensAsATypeArgument(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToCase));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "WidensAsATypeArgument_type_argument_steps_Case5",
+            SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
+            Line: 261,
+            Column: 5,
+            Block: "type argument steps",
+            LogicHash: 8438110272800685574UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"), global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.WidensAsATypeArgument(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToAlias));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "WidensAsATypeArgument_type_argument_steps_Case6",
+            SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
+            Line: 262,
+            Column: 5,
+            Block: "type argument steps",
+            LogicHash: 8438110272800685574UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"), global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.WidensAsATypeArgument(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToTrait));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "WidensAsATypeArgument_type_argument_steps_Case7",
+            SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
+            Line: 263,
+            Column: 5,
+            Block: "type argument steps",
+            LogicHash: 8438110272800685574UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"), global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.WidensAsATypeArgument(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ComparisonCarrier_comparison_carriers_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 255,
+            Line: 279,
             Column: 5,
             Block: "comparison carriers",
             LogicHash: 14446718521934800006UL,
@@ -1522,7 +1732,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ComparisonCarrier_comparison_carriers_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 256,
+            Line: 280,
             Column: 5,
             Block: "comparison carriers",
             LogicHash: 14446718521934800006UL,
@@ -1552,7 +1762,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ComparisonCarrier_comparison_carriers_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 257,
+            Line: 281,
             Column: 5,
             Block: "comparison carriers",
             LogicHash: 14446718521934800006UL,
@@ -1582,7 +1792,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ComparisonCarrier_comparison_carriers_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 258,
+            Line: 282,
             Column: 5,
             Block: "comparison carriers",
             LogicHash: 14446718521934800006UL,
@@ -1612,7 +1822,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ComparisonCarrier_comparison_carriers_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 259,
+            Line: 283,
             Column: 5,
             Block: "comparison carriers",
             LogicHash: 14446718521934800006UL,
@@ -1642,7 +1852,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ComparisonCarrier_comparison_carriers_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 260,
+            Line: 284,
             Column: 5,
             Block: "comparison carriers",
             LogicHash: 14446718521934800006UL,
@@ -1672,7 +1882,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ComparisonCarrier_comparison_carriers_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 261,
+            Line: 285,
             Column: 5,
             Block: "comparison carriers",
             LogicHash: 14446718521934800006UL,
@@ -1702,7 +1912,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ComparisonCarrier_comparison_carriers_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 262,
+            Line: 286,
             Column: 5,
             Block: "comparison carriers",
             LogicHash: 14446718521934800006UL,
@@ -1732,7 +1942,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ComparisonCarrier_comparison_carriers_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 263,
+            Line: 287,
             Column: 5,
             Block: "comparison carriers",
             LogicHash: 14446718521934800006UL,
@@ -1762,7 +1972,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "EqualityAccepts_equality_domains_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 272,
+            Line: 296,
             Column: 5,
             Block: "equality domains",
             LogicHash: 16552844149536941712UL,
@@ -1792,7 +2002,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "EqualityAccepts_equality_domains_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 273,
+            Line: 297,
             Column: 5,
             Block: "equality domains",
             LogicHash: 16552844149536941712UL,
@@ -1822,7 +2032,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "EqualityAccepts_equality_domains_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 274,
+            Line: 298,
             Column: 5,
             Block: "equality domains",
             LogicHash: 16552844149536941712UL,
@@ -1852,7 +2062,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "EqualityAccepts_equality_domains_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 275,
+            Line: 299,
             Column: 5,
             Block: "equality domains",
             LogicHash: 16552844149536941712UL,
@@ -1882,7 +2092,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "EqualityAccepts_equality_domains_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 276,
+            Line: 300,
             Column: 5,
             Block: "equality domains",
             LogicHash: 16552844149536941712UL,
@@ -1912,7 +2122,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "EqualityAccepts_equality_domains_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 277,
+            Line: 301,
             Column: 5,
             Block: "equality domains",
             LogicHash: 16552844149536941712UL,
@@ -1942,7 +2152,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "EqualityAccepts_equality_domains_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 278,
+            Line: 302,
             Column: 5,
             Block: "equality domains",
             LogicHash: 16552844149536941712UL,
@@ -1972,7 +2182,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "EqualityAccepts_equality_domains_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 279,
+            Line: 303,
             Column: 5,
             Block: "equality domains",
             LogicHash: 16552844149536941712UL,
@@ -2002,7 +2212,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "EqualityAccepts_equality_domains_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 280,
+            Line: 304,
             Column: 5,
             Block: "equality domains",
             LogicHash: 16552844149536941712UL,
@@ -2032,7 +2242,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "EqualityAccepts_equality_domains_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 281,
+            Line: 305,
             Column: 5,
             Block: "equality domains",
             LogicHash: 16552844149536941712UL,
@@ -2062,7 +2272,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "EqualityAccepts_equality_domains_Case11",
             SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
-            Line: 282,
+            Line: 306,
             Column: 5,
             Block: "equality domains",
             LogicHash: 16552844149536941712UL,

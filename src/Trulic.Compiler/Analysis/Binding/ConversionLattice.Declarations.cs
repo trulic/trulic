@@ -7,9 +7,10 @@ namespace Trulic.Compiler.Analysis.Binding;
 
 // Declarations. Whether a value of a declared type positively cannot stand
 // where another declared type is required (#1198, #1205): a declared type
-// converts to no other declaration, and a generic shape or entity to no other
-// instantiation of itself. The slot check of the typing pass and the equality
-// rule ask here, so a slot and an operand of `==` are judged alike.
+// converts to no other declaration, and a generic shape, entity or union to
+// another instance of itself only where each type argument lands as a type
+// argument (§3.9, `StoredLands`). The slot check of the typing pass and the
+// equality rule ask here, so a slot and an operand of `==` are judged alike.
 internal static partial class ConversionLattice
 {
     internal enum Misfit
@@ -111,6 +112,51 @@ internal static partial class ConversionLattice
         return GenericTypeArgumentSpellingAnalyzer.InstantiationsDisagree(valueBase, slotBase, analysis)
             ? new Mismatch(Misfit.TypeArguments, valueDeclaration, slotDeclaration)
             : null;
+    }
+
+    /// <summary>
+    /// The innermost instance of a generic declaration inside
+    /// <paramref name="value"/> whose type argument does not land at the
+    /// argument <paramref name="slot"/> holds at that place
+    /// (<see cref="ArgumentLands"/>), with the two arguments: through the
+    /// stored containers around the instance, and into an argument that is
+    /// itself an instance. Null where every argument lands, or no instance
+    /// of one declaration meets another.
+    /// </summary>
+    internal static (BoundType Instance, BoundType Argument, BoundType SlotArgument)? ArgumentMisfit(
+        BoundType value, BoundType slot, ModuleAnalysis analysis) =>
+        ArgumentMisfit(value, slot, analysis, 0, instancesOnly: false);
+
+    private static (BoundType Instance, BoundType Argument, BoundType SlotArgument)? ArgumentMisfit(
+        BoundType value, BoundType slot, ModuleAnalysis analysis, int depth, bool instancesOnly)
+    {
+        if (depth > 16
+            || analysis.ResolveBaseType(value)?.Base is not { } valueBase
+            || analysis.ResolveBaseType(slot)?.Base is not { } slotBase)
+        {
+            return null;
+        }
+        if (IsGenericInstancePair(valueBase, slotBase, analysis))
+        {
+            for (var i = 0; i < valueBase.TypeArguments.Count; i++)
+            {
+                var (argument, slotArgument) = (valueBase.TypeArguments[i], slotBase.TypeArguments[i]);
+                if (!ArgumentLands(argument, slotArgument, analysis))
+                    return ArgumentMisfit(argument, slotArgument, analysis, depth + 1, instancesOnly: true)
+                        ?? (valueBase, argument, slotArgument);
+            }
+            return null;
+        }
+        if (instancesOnly || !IsStoredContainer(valueBase) || !IsStoredContainer(slotBase)
+            || valueBase.Identity != slotBase.Identity || valueBase.TypeArguments.Count != slotBase.TypeArguments.Count)
+        {
+            return null;
+        }
+        for (var i = 0; i < valueBase.TypeArguments.Count; i++)
+            if (ArgumentMisfit(valueBase.TypeArguments[i], slotBase.TypeArguments[i], analysis, depth + 1, instancesOnly: false)
+                is { } found)
+                return found;
+        return null;
     }
 
     /// <summary>How a value and a slot of different kinds disagree

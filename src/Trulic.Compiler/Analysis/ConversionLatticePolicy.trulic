@@ -248,6 +248,30 @@ pure EntersACaseAsAnElement(step: Step): Boolean
   };
 }
 
+/// Whether a type argument of a stored generic instance takes the step to
+/// the slot instance's argument (§3.9): it stays, reads down its alias chain,
+/// widens as a number, or enters the case of a union. A type argument never
+/// narrows, so it enters no alias and no trait.
+pure WidensAsATypeArgument(step: Step): Boolean
+  verify "type argument steps" {
+    (Step.Identity) == true
+    (Step.ToBase) == true
+    (Step.Widen) == true
+    (Step.ToCase) == true
+    (Step.ToAlias) == false
+    (Step.ToTrait) == false
+    (Step.Refused) == false
+  }
+{
+  return match step {
+    Identity => true
+    ToBase => true
+    Widen => true
+    ToCase => true
+    _ => false
+  };
+}
+
 /// Numeric comparison joins recurse through every container a stored value
 /// converts in: a list, an option, a map and either arm of a result.
 pure ComparisonCarrier(name: String): Boolean

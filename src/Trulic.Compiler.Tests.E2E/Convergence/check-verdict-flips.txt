@@ -366,6 +366,7 @@
 + probe:1367-a-variant-pattern-that-leaves-a-field-out	Error TRULIC2070 15:5 # a new probe: a by-name variant pattern that leaves a field out names the pattern and the `H: _` spelling (#1367)
 + probe:1364-a-lowercase-arm-over-a-union	Warning TRULIC2190 14:5 # a new probe: a lowercase arm that spells a case of its subject warns (TRULIC2190) (#1364)
 + probe:1477-a-list-of-no-case-at-the-unions-list	Error TRULIC2147 8:10 # #1477: new probe refuses a stored list whose element enters no case of the union at the value
++ probe:1480-a-variant-whose-argument-narrows	Error TRULIC2146 8:65 # #1480: new probe refuses a stored instance whose type argument does not widen at the value
 + probe:1517-error-producing-head	Info TRULIC6001 11:3 # a legal error-producing call can become a check (#1517)
 + probe:1517-existing-rejection-message	Error TRULIC2172 9:24 # a function check cannot supply an alias message (#1517)
 + probe:1517-refused-guard-fix	Error TRULIC2172 13:24 # a braced alias rejection remains refused (#1517)
