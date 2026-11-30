@@ -3093,12 +3093,15 @@ internal sealed partial class Typer
             // parameter itself (`None` at `Option<T>`), which pins nothing; nor
             // does a value that holds a generic its own hole leaves without its
             // arguments (`[Opt2.Nil]`, `List<Opt2>`), which no host type spells.
-            foreach (var parameter in bindings.Where(binding => UnfinishedWithin(binding.Value[0])).Select(binding => binding.Key).ToList())
+            // A construction refused for a sibling pair keeps its partial
+            // instance (`List<Quad>`): that refusal is the one diagnostic.
+            var siblingRefusal = construct.Assignments.Any(assignment => _typed.HasSiblingRefusalBelow(assignment.Value, _analysis));
+            foreach (var parameter in bindings.Where(binding => siblingRefusal ? MentionsAParameter(binding.Value[0]) : UnfinishedWithin(binding.Value[0]))
+                         .Select(binding => binding.Key).ToList())
                 bindings.Remove(parameter);
             // A sibling refusal in a field is that pair's one diagnostic: with no
             // instance pinned, the construction adds no TRULIC2157 of its own.
-            if (!generic.Parameters.All(bindings.ContainsKey)
-                && construct.Assignments.Any(assignment => _typed.HasSiblingRefusalBelow(assignment.Value, _analysis)))
+            if (!generic.Parameters.All(bindings.ContainsKey) && siblingRefusal)
             {
                 UnpinnedNotesFollow(start);
                 return null;

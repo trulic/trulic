@@ -261,6 +261,7 @@ public class GenericLetTypeTests
     [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; return match q.get(0) { Some(x) => 1, None => 0 };")]
     // A member read through a callback or a binder over the name reports nothing, as `q.A` over a bare one.
     [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; let k = q.map(x => x.A); return 1;")]
+    [InlineData("let q = W { X: [Quad { A: o, B: u, C: r, D: r }] }; let k = q.X.map(x => x.A); return 1;")]
     [InlineData("let q = Some(Quad { A: o, B: u, C: r, D: r }); let k = match q { Some(x) => x.A, None => o }; return 1;")]
     [InlineData("let q = Quad { A: o, B: u, C: r, D: r }; let k = q.A; return 1;")]
     // A slot that reads the name gives it no type the pass does not give its value.
