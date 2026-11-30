@@ -2499,6 +2499,7 @@ internal sealed partial class Typer
             {
                 _typeless.Add(let);
                 _typed.RecordType(let, null);
+                _typed.RecordRefusedPatternBinder(let);
                 type = syntactic;
             }
             var current = sites.Lets.TryGetValue((let.Location, let.Name), out var scoped) ? scoped : syntactic;
