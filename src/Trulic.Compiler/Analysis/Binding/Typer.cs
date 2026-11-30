@@ -1604,8 +1604,7 @@ internal sealed partial class Typer
                 {
                     var want = expected.Types.TryGetValue(name, out var w0) ? w0 : null;
                     var have = live.Types.TryGetValue(name, out var h0) ? h0 : null;
-                    if (!(ReferenceEquals(want, have) || want is not null && have is not null
-                        && _analysis.BindType(want) is { } w && _analysis.BindType(have) is { } h && ModuleAnalysis.SameType(w, h)))
+                    if (!SameScopeType(want, have))
                         audit.Differences.Add($"`{name}` at {expected.Node.Location}: {have?.Format() ?? "none"}, a full collection {want?.Format() ?? "none"}");
                     var wantBound = expected.BoundTypes.TryGetValue(name, out var wb) ? wb : null;
                     var haveBound = live.BoundTypes.TryGetValue(name, out var hb) ? hb : null;
@@ -1618,6 +1617,12 @@ internal sealed partial class Typer
                 }
             }
         }
+
+        public bool SameScopeType(TypeRef? left, TypeRef? right) =>
+            ReferenceEquals(left, right)
+            || left is not null && right is not null
+            && _analysis.BindType(left) is { } leftType && _analysis.BindType(right) is { } rightType
+            && ModuleAnalysis.SameType(leftType, rightType);
 
         /// <summary>Whether <paramref name="holder"/> holds <paramref name="node"/>.</summary>
         private bool Within(AstNode node, AstNode holder)
@@ -2470,7 +2475,7 @@ internal sealed partial class Typer
                       || !refused && (recorded is not { TypeArguments.Count: > 0 } || UnfinishedWithin(recorded))
                     : _analysis.BindType(syntactic) is not { } bound || !UnfinishedWithin(bound))
             {
-                if (reread && !(sites.Lets.TryGetValue((let.Location, let.Name), out var earlier) && SameScopeType(earlier, syntactic)))
+                if (reread && !(sites.Lets.TryGetValue((let.Location, let.Name), out var earlier) && sites.SameScopeType(earlier, syntactic)))
                     sites.Retype(let, syntactic);
                 return;
             }
@@ -2497,7 +2502,7 @@ internal sealed partial class Typer
                 type = syntactic;
             }
             var current = sites.Lets.TryGetValue((let.Location, let.Name), out var scoped) ? scoped : syntactic;
-            if (!SameScopeType(current, type))
+            if (!sites.SameScopeType(current, type))
                 sites.Retype(let, type);
         }
 
@@ -2546,12 +2551,6 @@ internal sealed partial class Typer
             node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
                 && sites.Lets.ContainsKey((let.Location, let.Name))
             || AstWalk.Children(node).Any(ReadsARetypedLet);
-
-        private bool SameScopeType(TypeRef? left, TypeRef? right) =>
-            ReferenceEquals(left, right)
-            || left is not null && right is not null
-            && _analysis.BindType(left) is { } leftType && _analysis.BindType(right) is { } rightType
-            && ModuleAnalysis.SameType(leftType, rightType);
 
         private void Statement(AstNode node, ref ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
