@@ -85,3 +85,45 @@ internal static class ListLandingFixture
             """;
     }
 }
+
+internal static class TypedContainerFixture
+{
+    internal static string Source(string route, string form, string checks, string state = "open", string flow = "direct")
+    {
+        var source = ListLandingFixture.Source(route, "literal", checks, state);
+        var expression = form switch
+        {
+            "map" => "Map<String, B> { \"a\": b, \"b\": c }",
+            "empty-map" => "Map<String, B> { }",
+            "empty-list" => "List<B> { }",
+            _ => throw new ArgumentOutOfRangeException(nameof(form)),
+        };
+        if (form != "empty-list")
+        {
+            source = source.Replace("type Prices: List<BA>", "type Prices: Map<String, BA>", StringComparison.Ordinal)
+                .Replace("value[0].N", "value.Values[0].N", StringComparison.Ordinal)
+                .Replace("[BA(B { N: 0 }), BA(B { N: 7 })]", "Map { \"a\": BA(B { N: 0 }), \"b\": BA(B { N: 7 }) }", StringComparison.Ordinal)
+                .Replace("[BA(B { N: 3 })]", "Map { \"a\": BA(B { N: 3 }) }", StringComparison.Ordinal)
+                .Replace("v.map(x => x.N)", "v.Values.map(x => x.N)", StringComparison.Ordinal)
+                .Replace("h.V.map(x => x.N)", "h.V.Values.map(x => x.N)", StringComparison.Ordinal)
+                .Replace("values.map(x => x.N)", "values.Values.map(x => x.N)", StringComparison.Ordinal);
+        }
+        if (flow == "branch")
+        {
+            var other = expression.Replace("\"a\": b, \"b\": c", "\"a\": c, \"b\": b", StringComparison.Ordinal);
+            expression = $"if (flag) {{ {expression} }} else {{ {other} }}";
+            source = source.Replace("false) == [3, 7]", "false) == [7, 3]", StringComparison.Ordinal);
+        }
+        if (flow == "nested")
+        {
+            expression = "[" + expression + "]";
+            source = source.Replace("Box<Prices>", "Box<List<Prices>>", StringComparison.Ordinal)
+                .Replace("Holder<Prices>", "Holder<List<Prices>>", StringComparison.Ordinal)
+                .Replace("values: Prices", "values: List<Prices>", StringComparison.Ordinal)
+                .Replace("v.Values", "v[0].Values", StringComparison.Ordinal)
+                .Replace("h.V.Values", "h.V[0].Values", StringComparison.Ordinal)
+                .Replace("values.Values", "values[0].Values", StringComparison.Ordinal);
+        }
+        return source.Replace("[b, c]", expression, StringComparison.Ordinal);
+    }
+}

@@ -174,13 +174,15 @@ internal static class LandingSites
 
     /// <summary>A stored value at its slot, with its type and the slot's:
     /// null for a builder, a <c>Some</c>, a <c>None</c> or a branch, which land
-    /// their parts at the slot themselves, for an operand, for a fold seed
+    /// their parts at the slot themselves. Written Map/List type arguments
+    /// keep their own entry slots and require the stored conversion instead.
+    /// Also null for an operand, for a fold seed
     /// that accumulates at its own type, and for a <c>map</c> callback's result
     /// the emitter leaves as it is, converting the list the call returns.</summary>
     private static (BoundType Source, BoundType Slot)? StoredContainerAt(AstNode node, ModuleAnalysis analysis)
     {
         if (node is SomeExpr or NoneExpr || Binding.ListBuilders.Builds(node)
-            || node is ConstructExpr { Type.Name: "Map" or "Set" or "List" }
+            || node is ConstructExpr { Type: { Name: "Set" } or { Name: "Map" or "List", TypeArgs.Count: 0 } }
             || analysis.Typed.IsOperand(node) || analysis.Typed.IsOwnTypeSeed(node)
             || analysis.Typed.IsMappedResult(node)
             || (analysis.Typed.SlotAt(node) ?? analysis.Typed.MisfitSlotAt(node)) is not { } slot

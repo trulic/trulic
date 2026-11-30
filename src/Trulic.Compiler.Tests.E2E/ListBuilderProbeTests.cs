@@ -33,4 +33,24 @@ public class ListBuilderProbeTests
         Assert.Equal(formatted.Output, Formatter.Format(formatted.Output).Output);
         GoldenFile.AssertMatches(PathOf(probe), formatted.Output, "The captured program is not formatted.");
     }
-}
+    [Theory]
+    [InlineData("1517-r2-written-map", "map", "both", "direct")]
+    [InlineData("1517-r2-written-map-branch", "map", "outer", "branch")]
+    [InlineData("1517-r2-written-map-nested", "map", "outer", "nested")]
+    [InlineData("1517-r2-written-empty-map", "empty-map", "both", "direct")]
+    [InlineData("1517-r2-written-empty-list", "empty-list", "both", "direct")]
+    public void WrittenConstructorPrograms_AreCaptured(string probe, string form, string checks, string flow)
+    {
+        var formatted = Formatter.Format(TypedContainerFixture.Source("context", form, checks, flow: flow));
+        Assert.NotNull(formatted.Output);
+        Assert.Equal(formatted.Output, Formatter.Format(formatted.Output).Output);
+        GoldenFile.AssertMatches(PathOf(probe), formatted.Output, "The written-constructor capture differs from its fixture.");
+    }
+    [Fact]
+    public void ExactElementBuilderProgram_IsCaptured()
+    {
+        var source = ListLandingFixture.Source("holder", "chain", "outer", "carried").Replace("b: B, c: B", "b: BA, c: BA", StringComparison.Ordinal);
+        var formatted = Formatter.Format(source);
+        Assert.NotNull(formatted.Output);
+        GoldenFile.AssertMatches(PathOf("1517-r2-exact-builder"), formatted.Output, "The exact-element builder capture differs from its fixture.");
+    }}

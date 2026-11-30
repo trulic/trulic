@@ -2247,7 +2247,7 @@ and an `add` onto a list builder. The completed list enters the outer alias;
 an intermediate receiver takes its base List slot. Elements keep their own
 landing positions, and branch results land separately. `ListBuilderLandingTests`
 and `ListBuilderProofTests` check these positions and their proof obligations.
-An element that enters an alias with checks lands on its own (§3.10).
+A Map or List construction with written type arguments keeps its entry types. Its later stored conversion owes the outer and element checks. Open contextual literals keep their entry landings. `TypedContainerLandingTests` checks this distinction. An element that enters an alias with checks lands on its own (§3.10).
 The seed of a `fold` that is no list literal, `List.Repeat` or intrinsic call
 (`ms.fold(m, …)`, `ms.fold(Some(m), …)`) is no landing, nor is a branch
 result or a payload of it: the fold accumulates at the seed's own type,

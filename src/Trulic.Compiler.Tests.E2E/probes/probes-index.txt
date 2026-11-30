@@ -250,6 +250,7 @@
 1517-r1-r5-fix-reject-stmt-alias-msg
 1517-r1-r5-stored-same
 1517-r1-self-qualified-if
+1517-r2-exact-builder
 1517-r2-n1-extern-rejecting-same
 1517-r2-n1-extern-rejecting-ufcs
 1517-r2-n3-param-reject-fix
@@ -261,6 +262,11 @@
 1517-r2-r7-fix
 1517-r2-r9-ctrl-value-only
 1517-r2-r9-private-symbolic
+1517-r2-written-empty-list
+1517-r2-written-empty-map
+1517-r2-written-map
+1517-r2-written-map-branch
+1517-r2-written-map-nested
 1517-r3-clause-free-param-guard
 1517-r3-r3-n1-call-field-member-clause-fix
 1517-r3-r3-n1-field-direct-member-clause

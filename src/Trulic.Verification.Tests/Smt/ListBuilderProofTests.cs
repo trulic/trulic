@@ -99,4 +99,57 @@ public class ListBuilderProofTests
         Assert.Equal(new[] { "TRULIC3020" }, refused.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
         Assert.Equal(VerificationState.Refused, Assert.Single(refused.Results, r => r.TargetFunction == "Test.ListLanding.F" && r.Claim == ModuleVcClaim.AliasLanding).State);
     }
-}
+    public static IEnumerable<object[]> WrittenCells =>
+        from route in new[] { "context", "holder", "let" }
+        from checks in ListLandingFixture.Checks
+        from flow in new[] { "direct", "branch", "nested" }
+        select new object[] { route, checks, flow };
+    [Theory]
+    [MemberData(nameof(WrittenCells))]
+    public void WrittenMap_ExposesEveryStoredObligation(string route, string checks, string flow)
+    {
+        var run = Run(TypedContainerFixture.Source(route, "map", checks, flow: flow));
+        var count = (flow == "branch" ? 2 : 1) * (checks == "both" ? 2 : 1);
+        var claims = run.Results.Where(r => r.TargetFunction == "Test.ListLanding.F" && r.Claim == ModuleVcClaim.AliasLanding).ToArray();
+        Assert.Equal(count, claims.Length);
+        Assert.All(claims, r => Assert.Equal(VerificationState.Refused, r.State));
+        var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.Equal(Enumerable.Repeat("TRULIC3020", count), errors.Select(d => d.Code));
+        Assert.Equal(claims.Select(r => (r.Line, r.Column)).Order(), errors.Select(d => (d.Location.Line, d.Location.Column)).Order());
+    }
+    [Theory]
+    [InlineData("explicit")]
+    [InlineData("context")]
+    [InlineData("qualified")]
+    [InlineData("named")]
+    [InlineData("holder")]
+    [InlineData("let")]
+    public void WrittenMap_CarriedOuterCheckNeedsItsRow(string route)
+    {
+        var run = Run(TypedContainerFixture.Source(route, "map", "outer", "carried"));
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3003");
+        var rows = run.Results.Where(r => r.TargetFunction == "Test.ListLanding.F" && r.Claim == ModuleVcClaim.None).ToArray();
+        Assert.Equal(3, rows.Length);
+        Assert.All(rows, r => Assert.Equal(VerificationState.Verified, r.State));
+        var missing = Run(TypedContainerFixture.Source(route, "map", "outer", "missing"), "TRULIC3002");
+        Assert.Equal(new[] { "TRULIC3002" }, missing.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+        Assert.DoesNotContain(missing.Diagnostics, d => d.Code == "TRULIC3003");
+    }    [Theory]
+    [InlineData("empty-map", "outer")]
+    [InlineData("empty-map", "element")]
+    [InlineData("empty-map", "both")]
+    [InlineData("empty-list", "outer")]
+    [InlineData("empty-list", "element")]
+    [InlineData("empty-list", "both")]
+    public void WrittenEmptyContainers_KeepTheirProofObligations(string form, string checks)
+    {
+        var run = Run(TypedContainerFixture.Source("context", form, checks));
+        var count = checks == "both" ? 2 : 1;
+        var claims = run.Results.Where(r => r.TargetFunction == "Test.ListLanding.F" && r.Claim == ModuleVcClaim.AliasLanding).ToArray();
+        Assert.Equal(count, claims.Length);
+        Assert.All(claims, r => Assert.Equal(VerificationState.Refused, r.State));
+        var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.Equal(Enumerable.Repeat("TRULIC3005", checks == "both" ? 3 : 2).Concat(Enumerable.Repeat("TRULIC3020", count)).Order(), errors.Select(d => d.Code).Order());
+        Assert.Equal(claims.Select(r => (r.Line, r.Column)).Order(), errors.Where(d => d.Code == "TRULIC3020").Select(d => (d.Location.Line, d.Location.Column)).Order());
+    }}
