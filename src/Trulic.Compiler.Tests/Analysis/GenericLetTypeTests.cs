@@ -21,7 +21,8 @@ public class GenericLetTypeTests
         + "private pure Gll(q: List<List<Quad<OrderId, RoomId>>>): Integer { return 1; }\n"
         + "private pure Gbl(q: List<Box<List<Integer>>>): Integer { return 1; }\n"
         + "private pure Gil(q: List<List<Integer>>): Integer { return 1; }\n"
-        + "private pure Mk(n: Integer): List<Box<Integer>> { return [Box { V: n }]; }\n";
+        + "private pure Mk(n: Integer): List<Box<Integer>> { return [Box { V: n }]; }\n"
+        + "shape Tri<T> { A: T, B: T, C: T }\nprivate pure Gt(q: Tri<Quad<OrderId, RoomId>>): Integer { return 1; }\n";
 
     private const string Boxes = ": List<Box<Integer>>";
 
@@ -123,7 +124,7 @@ public class GenericLetTypeTests
             .OfType<string>()
             .Concat(["List", "Option", "Map"])
             .ToHashSet(StringComparer.Ordinal);
-        Assert.Equal(9, generic.Count);
+        Assert.Equal(10, generic.Count);
         var bare = new List<string>();
         foreach (var diagnostic in Analyze(Program(Plain(body))))
             foreach (System.Text.RegularExpressions.Match span in System.Text.RegularExpressions.Regex.Matches(diagnostic.Message, "`([^`]*)`"))
@@ -175,6 +176,17 @@ public class GenericLetTypeTests
         var diagnostics = OrderedByPlace(Analyze(Program(body))).ToList();
         Assert.All(diagnostics, diagnostic => Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code));
         Assert.Equal(siblings, diagnostics.Select(diagnostic => (diagnostic.Location.Line, diagnostic.Location.Column)));
+    }
+
+    /// <summary>A <c>let</c> over a bare construction that holds a refused one is judged as it was:
+    /// its own fields agree on an instance, so a call reads it (TRULIC2146) beside the refusals of
+    /// the inner construction.</summary>
+    [Fact]
+    public void ALetOverABareConstructionThatHoldsARefusedOne_KeepsItsInstance()
+    {
+        const string body = "let q = Tri { A: Quad { A: o, B: o, C: 1, D: 2 }, B: Quad { A: o, B: o, C: r, D: r }, "
+            + "C: Quad { A: o, B: u, C: \"x\", D: f } }; return Gt(q);";
+        Assert.Equal("2093 2115 2146", string.Join(" ", Analyze(Program(body)).Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
     }
 
     private static List<Diagnostic> AsAnnotated(string body, string annotation)

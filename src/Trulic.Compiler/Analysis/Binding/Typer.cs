@@ -2209,7 +2209,8 @@ internal sealed partial class Typer
                 return;
             // A `let` a use types keeps the scope its syntax reads (§3.3.1).
             var type = pins.ContainsKey(let) ? syntactic
-                : HoldsARefusedConstruction(let.Value) ? RefusedLetScope(let, syntactic)
+                // A bare construction keeps the instance its own fields agree on.
+                : HoldsARefusedConstruction(let.Value) && !Unfinished(read) ? RefusedLetScope(let, syntactic)
                 : _typed.TypeOf(let) is { } recorded && !UnfinishedWithin(recorded) ? recorded.Type
                 // A value with a type argument nothing pins is the one mistake;
                 // its name has no type to judge a use by (§3.15.3).
