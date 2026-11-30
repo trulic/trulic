@@ -2841,8 +2841,7 @@ internal sealed partial class Typer
                     if (!typer._unpinnedRowValues.Contains(node))
                         Hole(node, typer._rejectionTargets.Contains(node) && !typer._unclosedHeads.Contains(node)
                             || typer._unpinnedRowValues.Contains(typer._root!) || _followers.Contains(node)
-                            || node is ConstructExpr { Assignments: var assignments } && assignments.Any(assignment => _untyped.Contains(assignment.Value))
-                            ? null : unpinned);
+                            || _untyped.Contains(node) ? null : unpinned);
                 }
                 // A refused path's value has its slot as context only (BuildSlot).
                 else if (typer._pathValues.Contains(node) && type is not null)
@@ -3133,6 +3132,23 @@ internal sealed partial class Typer
             }
             UninferredConstructions[construct] = [.. ParameterisedFields(construct.Assignments, fields)];
             var missing = generic.Parameters.Where(parameter => !bindings.ContainsKey(parameter)).ToList();
+            // A parameter only a field over a name with no type gives evidence
+            // for follows from that name's hole (§3.15.3); when every one does,
+            // the construction has no type either, and its holders follow too.
+            var declared = _analysis.DeclarationOf(generic.Owner)?.Declaration switch
+            {
+                ShapeDecl shape => shape.Fields,
+                EntityDecl entity => entity.Fields,
+                _ => null,
+            };
+            var followed = missing.Where(parameter => construct.Assignments.Any(assignment => assignment.Path.Count == 1
+                && _untyped.Contains(assignment.Value)
+                && declared?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
+                && Names(field.Type, parameter))).ToList();
+            if (followed.Count == missing.Count)
+                _untyped.Add(construct);
+            else
+                missing = [.. missing.Except(followed)];
             _unpinnedVariants[construct] =
                 $"cannot infer {string.Join(" and ", missing.Select(parameter => $"`{parameter}`"))} of `{generic.Name}` "
                 + $"for `{construct.Type.Name} {{ … }}`: nothing here pins it. "
@@ -3202,6 +3218,9 @@ internal sealed partial class Typer
             Children(map, env, instance, expected);
             return instance;
         }
+
+        private static bool Names(TypeRef type, string parameter) =>
+            type.Name == parameter || type.TypeArgs.Any(argument => Names(argument, parameter));
 
         internal static bool MentionsAParameter(BoundType type) =>
             type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(MentionsAParameter);

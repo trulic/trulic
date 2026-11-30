@@ -230,6 +230,12 @@ public class GenericLetTypeTests
     [InlineData("let e = Opt2.Nil; let q = W { X: e }; return 1;", "Opt2.Nil")]
     [InlineData("let e = [Opt2.Nil]; let q = W { X: e }; return 1;", "Opt2.Nil")]
     [InlineData("let e = [Opt2.Nil]; return [W { X: e }].Length;", "Opt2.Nil")]
+    [InlineData("let e = Opt2.Nil; let q = W { X: [W { X: e }] }; return 1;", "Opt2.Nil")]
+    [InlineData("let e = Opt2.Nil; let q = W { X: Some(W { X: e }) }; return 1;", "Opt2.Nil")]
+    [InlineData("let e = Opt2.Nil; let q = W { X: W { X: e } }; return 1;", "Opt2.Nil")]
+    [InlineData("let e = [Opt2.Nil]; let q = W { X: W { X: e } }; return 1;", "Opt2.Nil")]
+    [InlineData("let e = Opt2.Nil; let q = P { X: W { X: e }, Y: 1 }; return 1;", "Opt2.Nil")]
+    [InlineData("let e = Opt2.Nil; let q = Tri { A: W { X: e }, B: W { X: e }, C: W { X: e } }; return 1;", "Opt2.Nil")]
     public void AValueWithAHole_KeepsItsOneDiagnostic(string body, string? hole)
     {
         var diagnostics = Analyze(Program(body));
@@ -241,6 +247,23 @@ public class GenericLetTypeTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticCodes.TypeNotInferred, diagnostic.Code);
         Assert.Equal(Place(body, hole), (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    /// <summary>A construction's parameter that only a field over a name with no type gives
+    /// evidence for follows from that name's hole; one the name does not reach keeps its own
+    /// TRULIC2157 (§3.15.3).</summary>
+    [Theory]
+    [InlineData("let e = Opt2.Nil; let q = P { X: e, Y: [] }; return 1;", "Opt2.Nil", "P { X: e, Y: [] }")]
+    [InlineData("let e = [Opt2.Nil]; let q = P { X: e, Y: None }; return 1;", "Opt2.Nil", "P { X: e, Y: None }")]
+    [InlineData("let e = [Opt2.Nil]; let q = P { X: e, Y: Some([]) }; return 1;", "Opt2.Nil", "P { X: e, Y: Some([]) }")]
+    public void AParameterTheNameDoesNotReach_KeepsItsHole(string body, string hole, string construction)
+    {
+        var diagnostics = Analyze(Program(body));
+        Assert.Equal(2, diagnostics.Count);
+        Assert.All(diagnostics, diagnostic => Assert.Equal(DiagnosticCodes.TypeNotInferred, diagnostic.Code));
+        Assert.Contains(diagnostics, diagnostic => (diagnostic.Location.Line, diagnostic.Location.Column) == Place(body, hole));
+        var unpinned = Assert.Single(diagnostics, diagnostic => (diagnostic.Location.Line, diagnostic.Location.Column) == Place(body, construction));
+        Assert.StartsWith("cannot infer `B` of `P`", unpinned.Message);
     }
 
     /// <summary>A name with no type keeps the partial type its value gives (§3.15.3): a member
