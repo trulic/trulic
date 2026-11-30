@@ -4427,9 +4427,9 @@ it adds no width, case or Result-arm conversion. An unchanged Result element can
 a List, Option or Map conversion; existing direct conversions still apply.
 `GenericPayloadLandingTests.ResultDependentPayloadAdmission_StaysWithinItsBoundary`
 checks this boundary. Checks on the target alias still
-require proof or a clause that carries their rejection. Declared generic
-instances remain invariant. `GenericStoredPayloadTests` and
-`GenericPayloadProofTests` check these landings.
+require proof or a clause that carries their rejection. Stored declared
+instances follow [their type-argument rules](#398-constructing-generic-values).
+`GenericStoredPayloadTests` and `GenericPayloadProofTests` check these landings.
 
 **Option<T> (Null Safety):** consumed by `match` — there is no `null`.
 
