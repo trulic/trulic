@@ -26,7 +26,8 @@ public class GenericLetTypeTests
         + "shape Tri<T> { A: T, B: T, C: T }\nprivate pure Gt(q: Tri<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
         + "shape LQ<K, V> { A: List<K>, B: List<K>, C: V, D: V }\nprivate pure Glq1(q: LQ<OrderId, RoomId>): Integer { return 1; }\n"
         + "private pure Gu(e: List<UserId>): Integer { return 1; }\nprivate pure Go2(e: List<OrderId>): Integer { return 1; }\n"
-        + "private pure Gli(q: List<OrderId>): Integer { return 1; }\nprivate pure Go(q: Option<Quad<OrderId, RoomId>>): Integer { return 1; }\n";
+        + "private pure Gli(q: List<OrderId>): Integer { return 1; }\nprivate pure Go(q: Option<Quad<OrderId, RoomId>>): Integer { return 1; }\n\n"
+        + "private pure Gbs(q: List<Box<String>>): Integer { return 1; }\n";
 
     private const string Boxes = ": List<Box<Integer>>";
 
@@ -264,6 +265,7 @@ public class GenericLetTypeTests
     [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; if (b) { let z = [q, [Quad { A: o, B: o, C: f, D: f }]]; return 1; } return Gl(q);")]
     [InlineData("let e = []; let q = [Quad { A: o, B: u, C: r, D: r }]; let x = Gli(e); let z = [q, [Quad { A: o, B: o, C: f, D: f }]]; return Gl(q) + x;")]
     [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; return q.map(x => x.A).Length + Gl(q);")]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; let k = q.get(0); let c = match k { Some(x) => x.A, None => o }; return 1;")]
     [InlineData("let q = Some(if (b) { Quad { A: o, B: u, C: r, D: r } } else { Quad { A: o, B: u, C: f, D: f } }); return Gl(q);")]
     public void ALetOverARefusedConstruction_HasNoType(string body)
     {
@@ -285,6 +287,25 @@ public class GenericLetTypeTests
     [InlineData("let q = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [Quad { A: o, B: u, C: f, D: f }] }; let z = q; return Gl(z);", "2093 2093 2146")]
     [InlineData("let a1 = []; let z = Go2(a1); let e = []; let x = Gu(e); let c = e; let q = LQ { A: a1, B: c, C: 1, D: \"s\" }; return Glq1(q) + x + z;", "2093 2115 2147")]
     public void ALetOverARefusedConstructionThatASlotReads_KeepsAType(string body, string codes) =>
+        Assert.Equal(codes, string.Join(" ", Analyze(Program(body)).Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
+
+    /// <summary>A <c>let</c> with no type keeps what does not depend on its open type argument:
+    /// <c>q.Length</c> is an <c>Integer</c>, a value built from it has its own type, and a branch
+    /// over the name whose results do not read it has theirs. Their own errors stay, as on the
+    /// base or in the program with the type written; a use the open argument reaches reports
+    /// nothing more (§3.15.3, §3.3.1).</summary>
+    [Theory]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; let s: String = q.Length; return 1;", "2093 2115")]
+    [InlineData("let q = [Opt2.Nil]; let s: String = q.Length; return 1;", "2115 2157")]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; return q.Length + \"s\";", "2093 2106")]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; return [q.Length].map(x => x + \"s\").Length;", "2093 2106")]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; return [q.Length].map(x => x.V).Length;", "2093 2123")]
+    [InlineData("let q = Some(Quad { A: o, B: u, C: r, D: r }); let k = match q { Some(x) => Box { V: 1 }, None => Box { V: 0 } }; return Gbs([k]);", "2093 2146")]
+    [InlineData("let q = [Opt2.Nil]; let k = [Box { V: q.Length }]; return k.Length;", "2157")]
+    [InlineData("let q = [Opt2.Nil]; let k = [Box { V: q.Length }]; return Gbs(k);", "2146 2157")]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; let k = [Box { V: q.Length }]; return Gbs(k);", "2093 2146")]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; let k = [Box { V: q.Length }]; let z = k.add(Box { V: \"s\" }); return 1;", "2093 2115")]
+    public void AReadTheOpenArgumentDoesNotReach_KeepsItsType(string body, string codes) =>
         Assert.Equal(codes, string.Join(" ", Analyze(Program(body)).Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
 
     /// <summary>Bodies whose later <c>let</c>s, callbacks, binders, branches and blocks read a
