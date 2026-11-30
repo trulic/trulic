@@ -146,6 +146,7 @@
 1436-mapped-base-equality
 1436-sibling-alias-in-concrete-row
 1437-sibling-container-diagnostic
+1440-container-kind-equality
 1441-a-module-path-read-of-a-private-example
 1441-a-qualified-read-of-a-private-example
 1452-alias-constructor
