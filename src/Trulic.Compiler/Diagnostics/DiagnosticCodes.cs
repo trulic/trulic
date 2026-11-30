@@ -1628,9 +1628,8 @@ public static class DiagnosticCodes
     /// <c>Instant</c> as whole values; otherwise the results join only at a
     /// type every result lands at, layer by layer, as the emitter lands it
     /// (the typing pass's join, <c>TypedModule.JoinAt</c>, which both read): a builder lands
-    /// its parts, a stored option of a number widens its payload, and a
-    /// stored list converts only through aliases, so two stored containers of
-    /// different numbers do not join. An alias over a built-in joins its
+    /// its parts, and a stored container converts element by element, so two
+    /// stored containers of different numbers join at the wider. An alias over a built-in joins its
     /// base. The declared pairs are TRULIC2147 and TRULIC2146.
     /// </para>
     /// <para>

@@ -1,0 +1,9 @@
+module F2
+type UserId: Integer
+type Coupon: String
+union Choice(UserId, Integer)
+pure Pick(xs: List<Coupon>): List<Choice>
+  verify "empty" { ([]) == [] }
+{
+  return xs;
+}

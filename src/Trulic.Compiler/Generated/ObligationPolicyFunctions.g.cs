@@ -40,7 +40,7 @@ public static class ObligationPolicyFunctions
             #line default
             __line = 35;
             #line 35 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (isPublic ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(30, 1) ? 1 : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(30, 0) ? 0 : default!)));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (isPublic ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 1) ? 1 : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 0) ? 0 : default!)));
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -72,7 +72,7 @@ public static class ObligationPolicyFunctions
             if ((ownHappyPaths < OwnRowsOwed(isPublic)))
             {
                 #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(31, 1);
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(32, 1);
                 #line default
                 __line = 50;
                 #line 50 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
@@ -81,7 +81,7 @@ public static class ObligationPolicyFunctions
             else
             {
                 #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(31, 0);
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(32, 0);
             }
             #line default
             __line = 52;
@@ -116,7 +116,7 @@ public static class ObligationPolicyFunctions
             if ((untakenOutcomes > 0))
             {
                 #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(32, 1);
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(33, 1);
                 #line default
                 __line = 65;
                 #line 65 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
@@ -125,7 +125,7 @@ public static class ObligationPolicyFunctions
             else
             {
                 #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(32, 0);
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(33, 0);
             }
             #line default
             __line = 67;

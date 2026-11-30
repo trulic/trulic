@@ -171,7 +171,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 834 outcomes · 831 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 839; mutation: 996 variants · 905 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 837 outcomes · 834 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 842; mutation: 999 variants · 908 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -4541,6 +4541,42 @@ case is the value's own type.</p>
 <p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 4</p>
 <p><strong>Mutation:</strong> 11 variants · 11 by rows</p>
 </div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement" data-name="entersacaseasanelement">
+<p><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/456e7465727341436173654173416e456c656d656e74"></a></p>
+<h3><code>pure EntersACaseAsAnElement</code>(step: <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/union/53746570">Step</a>): <code>Boolean</code></h3>
+<p>Whether a stored container's element enters a case of the slot's union by
+the step it takes to the case's type (§3.5.3): as the case's own type, or
+down its alias chain to it. A stored element enters a case by no other
+step, so a case reached by widening, by entering an alias or through a
+trait is no landing inside a container.</p>
+<p><strong>Rule:</strong> cases of <code>step</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Identity</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/1">"case entries of an element", row 1</a></td></tr>
+<tr><td><code>ToBase</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/2">"case entries of an element", row 2</a></td></tr>
+<tr><td><code>_</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/3">"case entries of an element", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/4">"case entries of an element", row 4</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/5">"case entries of an element", row 5</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/6">"case entries of an element", row 6</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/7">"case entries of an element", row 7</a></td></tr>
+</tbody>
+</table>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>case entries of an element</strong> <em>[verified]</em>
+<ul>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/1"></a><code>Step.Identity</code> == true</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/2"></a><code>Step.ToBase</code> == true</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/3"></a><code>Step.Widen</code> == false</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/4"></a><code>Step.ToAlias</code> == false</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/5"></a><code>Step.ToTrait</code> == false</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/6"></a><code>Step.ToCase</code> == false</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/7"></a><code>Step.Refused</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 3 outcomes · 3 by rows · CC 3</p>
+<p><strong>Mutation:</strong> 3 variants · 3 by rows</p>
+</div>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier" data-name="comparisoncarrier">
 <p><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/436f6d70617269736f6e43617272696572"></a></p>
 <h3><code>pure ComparisonCarrier</code>(name: <code>String</code>): <code>Boolean</code></h3>
@@ -4645,8 +4681,8 @@ positive statement that no step exists, not "unknown".</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 43 outcomes · 43 by rows · CC 32</p>
-<p><strong>Mutation:</strong> 62 variants · 58 by rows · 4 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 46 outcomes · 46 by rows · CC 35</p>
+<p><strong>Mutation:</strong> 65 variants · 61 by rows · 4 equivalent (Sampled)</p>
 <h2>Trust</h2>
 <table>
 <thead>

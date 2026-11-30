@@ -3068,9 +3068,9 @@ internal sealed partial class Typer
 
         /// <summary>Two numbers join at the higher rank, through options
         /// layer by layer (<c>Option&lt;Integer&gt;</c> and
-        /// <c>Option&lt;Decimal&gt;</c> at <c>Option&lt;Decimal&gt;</c>). A
-        /// list converts none of its elements, so two lists join only when
-        /// their elements are one type.</summary>
+        /// <c>Option&lt;Decimal&gt;</c> at <c>Option&lt;Decimal&gt;</c>). Two
+        /// lists of different elements join elsewhere, where a stored list
+        /// lands element by element (<see cref="ConversionLattice.StoredLands"/>).</summary>
         private BoundType? NumericJoin(BoundType left, BoundType right, SourceLocation at)
         {
             if (_analysis.ResolveBaseType(left)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var leftName } } leftBase

@@ -19,6 +19,16 @@ internal static partial class ConversionLattice
                 && resolved.TypeArguments.Any(argument => HasNumericComparisonValue(argument, analysis, seen)));
     }
 
+    /// <summary>The union two stored elements compare at where one enters a
+    /// case of the other's union (<see cref="ElementCase"/>): a <c>UserId</c>
+    /// beside a <c>Choice(UserId, Integer)</c> compares as the <c>UserId</c>
+    /// case. Null for any other pair. Read inside a container only, as
+    /// <see cref="StoredLands"/> reads it.</summary>
+    private static BoundType? CaseJoin(BoundType left, BoundType right, ModuleAnalysis analysis) =>
+        ElementCase(left, right, analysis) is not null ? right
+        : ElementCase(right, left, analysis) is not null ? left
+        : null;
+
     public static BoundType? ComparisonJoin(
         BoundType left,
         BoundType right,
@@ -54,7 +64,8 @@ internal static partial class ConversionLattice
                 var arguments = new List<BoundType>(l.TypeArguments.Count);
                 for (var i = 0; i < l.TypeArguments.Count; i++)
                 {
-                    if (ComparisonJoin(l.TypeArguments[i], r.TypeArguments[i], analysis, path) is not { } joined)
+                    if ((ComparisonJoin(l.TypeArguments[i], r.TypeArguments[i], analysis, path)
+                         ?? CaseJoin(l.TypeArguments[i], r.TypeArguments[i], analysis)) is not { } joined)
                         return null;
                     arguments.Add(joined);
                 }

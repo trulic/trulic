@@ -1221,22 +1221,23 @@ a literal or constant arithmetic such as `255 + 0`, so `[n]` over a parameter
 or a `let` is `TRULIC2142` too; build such a value with `Bytes.FromHex` or
 `Bytes.FromString`.
 
-A list the binder types fills only a `List` slot of the same element, and a
-map only a `Map` slot of the same key and value: a `List<Integer>` at a
-`List<Decimal>` slot, a `Map<String, Integer>` at a `Map<String, Decimal>`, a
-`Map<Integer, String>` at a `Map<Decimal, String>`, or the reverse of each, is
-`TRULIC2115`, because a stored list or map converts none of its parts, also
-through the `Option`, `List`, `Map` and `Result` layers inside it (a
-`List<Option<Integer>>` at a `List<Option<Decimal>>`, a
-`List<Map<String, Integer>>` at a `List<Map<String, Decimal>>`, a
-`List<Result<Integer, String>>` at a `List<Result<String, String>>`). A part of an
-alias type converts to the alias's own base and to nothing else: with
-`type Count: Integer`, a `Map<String, Count>` fills a `Map<String, Integer>`
-and is `TRULIC2115` at a `Map<String, Decimal>`. A list literal, a
+A list the binder types converts its elements one by one, and a map its keys
+and values: each part fills the slot's part as a stored element does
+([§3.6](#36-shapes-domain-records)), through aliases over one type, by a
+widening, or into the case of a union it enters. A `List<Integer>` fills a
+`List<Decimal>` slot, a `Map<String, Count>` a `Map<String, Decimal>`, and a
+`Map<Integer, String>` a `Map<Decimal, String>`, also through the `Option`,
+`List`, `Map` and `Result` layers inside it. Nothing narrows: the reverse of
+each, and a part of another kind, is `TRULIC2115` (a `List<Option<Decimal>>`
+at a `List<Option<Integer>>`, a `List<Result<Integer, String>>` at a
+`List<Result<String, String>>`). An element converts as a whole value
+does, so one alias does not fill another: a `List<Count>` at a
+`List<Money>`, with `type Money: Decimal`, is **`TRULIC2147`**, as `Count`
+at `Money` is, though an `Integer` element widens into `Money`. A list literal, a
 `List.Repeat`, a constant `map` callback and a `fold` seed take the slot's
 element instead, and an untyped map literal gives each key the slot's key
-and each value its value, so `Map { "a": m }` with `m: Map<String, Integer>` is
-`TRULIC2115` at a `Map<String, Map<String, Decimal>>`. A field of a generic
+and each value its value, so `Map { "a": m }` with `m: Map<String, Decimal>` is
+`TRULIC2115` at a `Map<String, Map<String, Integer>>`. A field of a generic
 record takes the slot its instance gives it: `Box { V: m }` at a
 `Box<Map<String, Decimal>>` is judged at `Map<String, Decimal>`. A scalar fills
 no `List` or `Map` slot and a list literal fills no scalar slot, so
@@ -2572,7 +2573,8 @@ expression root. A forall row reports TRULIC2094 for a nonliteral alias/base
 pair (§6.9.1, §6.10). An operand the compiler cannot type stays silent.
 
 A stored or contextual value lands at its target type element by element.
-Equal types, raw or base values, and aliases on one chain can land. A narrowing
+Equal types, raw or base values, aliases on one chain, a wider number (§4.8)
+and the case of a union the element enters (§3.5.3) can land. A narrowing
 runs the target alias's checks. Two sibling aliases cannot land at each other,
 including inside List, Option, Map keys and values, either Result arm, and
 nested containers. This applies to concrete expected values, fields, case
@@ -2969,11 +2971,60 @@ pure F(): Integer
 
 A value converts one step only. A `Card` fills a `Payment` slot, and does
 not fill the slot of a union `All(Payment, Coupon)` unless `All` also lists
-`Card`. A `List<Card>` does not fill a `List<Payment>`: no container
-converts to one of another element (§3.6). A slot whose type is an alias
+`Card`. A stored `List`, `Option`, `Map` or `Result` of a case fills the
+same container of the union element by element (§3.6): each element enters
+the case of its own type, or the case it reaches down its alias chain, so a
+`List<Card>` fills a `List<Payment>`. An element enters a case by no other
+step, so a stored `List<Integer>` does not fill a `List<Tally>` above, and an
+element that enters no case, such as a `String` at a `Tally`, is
+**`TRULIC2147`** at the value. The message names why: the element converts to
+two cases, reaches its case by another step, or meets an alias over the union.
+The scalar payload of a stored `Option` converts as a whole value does
+(§3.15.1), so with `union Amount(Decimal, String)` an `Option<Integer>` fills an
+`Option<Amount>` as the `Decimal` case. A value that enters a case through an
+alias with a check, as an `Integer` enters `Qty` in `union Pick(Qty, String)`,
+is a landing of that alias (§3.3): it rejects on a clause that carries the
+check's rejection, and otherwise owes the proof (**`TRULIC3020`**), as a whole
+value and as an option's payload. A stored container of a case and one of its
+union compare the same way, in either order: `cards == payments` compares each `Card` as the `Card` case.
+An equality converts neither operand, so an option's payload compares only
+as an element does: `Option<Integer> == Option<Amount>` is **`TRULIC2147`**,
+as `Integer == Amount` is. Outside a container a union written before a value of one of its cases (`payment == card`) is
+**`TRULIC2147`**, as two declarations are, and so is a value written before a
+union it fills only through a trait case, or that converts to two of its
+cases. A slot whose type is an alias
 over such a union, `type Pick: Payment`, is a slot of the alias: it takes
 a `Payment`, which the alias then checks, so `Payment.Card(card)` fills it
 and `card` alone is **`TRULIC2147`**.
+
+```trulic emit
+module Docs.CaseList
+
+type UserId: Integer
+
+union Choice(UserId, Integer)
+
+pure Kind(c: Choice): Integer
+  verify "each case" {
+    (UserId(2)) == 1
+    (2) == 2
+  }
+{
+  return match c {
+    UserId u => 1
+    Integer n => 2
+  };
+}
+
+pure Kinds(ids: List<UserId>): Integer
+  verify "each element enters the UserId case" {
+    ([2, 3]) == 2
+  }
+{
+  let choices: List<Choice> = ids;
+  return choices.fold(0, acc => c => acc + Kind(c));
+}
+```
 
 **A `match` names a type case as it names every case** (§4.7.6): `Card c`
 binds the value, `Card` matches it, and `Card { Number: n }` destructures
@@ -3183,7 +3234,7 @@ The typing pass ([§3.15](#315-type-inference)) types every shape value; a shape
 - **The run-time guard**: The record a shape or an entity with checks emits as runs them, fail-fast. Its positional constructor throws `Trulic.Runtime.RecordValidationException` naming the first check that fails, with that check's typed rejection (`Rejection`) and identity (`RejectionKind`), so a Trulic record literal, an example, a host `new` and System.Text.Json each build only a valid value. `Create` takes the same fields and returns the record or the first failing check's rejection, as an alias's `Create` does. A Trulic `with`, in a body or in a `transitions` arrow, re-runs every check. `Parse` still reports every failure, and `ParseDraft` still builds a draft whose cross-field checks have not run. A host C# `with` copies the record without running a check, so every generated entry re-checks the records it receives: each public function and each transition entry (`Name`, `Can<Name>`, `Apply`, `Replay`, `IsTerminal`) runs the checks of every record argument, the state included, before it runs, fail-fast and deep (a field's record, an `Option`, a `Result`, each item of a `List`, a `Set` or a `Map`, a union case's payload, a generic record's type argument). A generic owner's entries (`BoxTransitions.Clear<Account>`) walk what its type argument holds as the host's instantiation has it: each generated value whose type holds a record with checks implements `Trulic.Runtime.IRechecked`, and the entry walks the state and each argument of the type parameter through it at run time. A function whose `rejects` clause carries the failing check's rejection returns it; any other entry throws `RecordValidationException`. An extern's result is a host entry too: the host body may build it with a C# `with`, so the extern's wrapper re-checks every record the result holds, as deep, before Trulic reads it, and a failed check is the extern's `ExternFault.Unexpected` (§4.1). A call from Trulic skips the re-check, since every record Trulic builds passed the guard. The record has no `Validate()`.
 - **Valid by Construction**: Shapes represent canonical domain states. When multiple lifecycle states are needed, model them explicitly (distinct shapes or a state union field with `transitions`).
 - **Nominal**: A value of a declared type fills only a slot of that declaration. A shape, entity, union, enum, error or trait value at a slot of a different shape, entity, union, enum or error is `TRULIC2147`, even when the fields match: an argument, a verify-row input, a return, a field, a `fold` step against its seed (each result of an `if`, `match` or `table` step, read in its own scope; a literal seed is taken at the slot the fold fills), and inside an `Option` or a `List` on both sides at any depth (`Some(a)` at an `Option<B>`, a `List<A>` at a `List<B>`, a `List<Option<A>>` at a `List<Option<B>>`, and each result of an `if`, `match` or `table` inside a `Some` or a list literal in one, or in a `map` callback). A fold nested in a fold's step accumulates at the slot the outer fold fills. An `==` between two such values is the same refusal, and an operand that branches is each of its results, also when both operands branch. An alias over the slot's type fills it in both directions, and a variant fills its own union; a variant of another union written by its qualified name at a union, enum or error slot is `TRULIC2099`, and any other qualified value, such as an enum member at a shape slot or an imported call named like a variant, takes this rule. An alias that names itself through a list, directly or through another alias, fills its own slot. A slot declared in another module is judged against the declaration it names there (§3.15.5): an imported function's `Item` parameter, where the caller declares its own `Item`, takes only the imported `Item`, and the message names both by module (`Lib.Items.Item` and `App.Cross.Item`). The same holds for the value an imported function returns.
-- **Branches no slot types**: Where a slot types an `if`, `match` or `table`, each result is judged at that slot, so two shapes that declare one trait join at a slot of the trait. A function row's expected value after `==` or `!=` is written at the function's result type, so a stored `List` or `Map` it holds as a branch result, a list literal element, a map literal value, a `Some` payload, a `List.Repeat` item or a `map` callback result is judged there as a `return` of it is: `() == if (p) { texts } else { ints }` for a `List<Integer>` function is `TRULIC2115` at `texts` (#1465). An expected value that types as a whole, such as `texts` alone, is judged by the comparison instead, as two operands are (§3.3.1). Where nothing does (the value of a `let` that states no type, an operand of `==` or `!=` beside one that types as nothing, the receiver of an intrinsic member such as `.Length`, and a branch inside a `Some`, a list literal, a `List.Repeat` item or a `map` callback there), the results must share a type (#1216). Two results of different declarations are `TRULIC2147` at the first result that disagrees, naming both types; two instantiations of one generic shape or entity are `TRULIC2146`; and two shapes of one trait are `TRULIC2147` too, until a slot of the trait is stated (`let v: Totalled = if (p) { bill } else { card };`) or a result is a value of the trait: the results are judged as one set, so `bill`, `card` and a `t: Totalled` join at `Totalled` in any order and at any depth of nested `if`. A list, an option or a map of a shape beside one of its trait (`[bill]` beside `[t]`) has no common type, since no container converts to one of another element. An alias over a shape, entity, union, enum or error and the declaration it names agree at any depth of `Option`, `List` and `Map` (as a key or a value) and join at that declaration, so `let v = if (p) { ba } else { b }` is a `B` and `v.Total` reads; sibling aliases follow [§3.3.1](#331-coercion-lattice-nominal-isolation), and a stored `List<BA>`, `Option<BA>` or `Map<String, BA>` lands at `List<B>`, `Option<B>` or `Map<String, B>` element by element or entry by entry, there and at any slot of the base's container, in either direction. The direction into an alias with checks lands only where each element's checks are proved; the encoder refuses that landing with `TRULIC3020` (§3.10), for a map as for a list. A slot of an alias over the container is a landing of the whole value too (§3.3). Built-in results that the host joins to no one type are `TRULIC2115` at the first result that disagrees: two scalar kinds (`if (p) { 1 } else { "s" }`), or a `List`, `Option` or `Map` of two such kinds (`ints` beside `texts`, `Some(1)` beside `Some("s")`; two maps part at the key where the keys differ, else at the value), at any of those positions. Numeric scalars meet at their exact numeric join (§4.8). LocalDateTime and Instant remain distinct; no host conversion invents a zone. Otherwise the results join at one type that every result lands at, layer by layer, and the compiler lands each one there: a list literal, `Some`, `List.Repeat` or added item lands each part at the element, so `[n]` beside `decs` is a `List<Decimal>`, and a map literal lands each key and value, so `Map { "a": 1 }` beside `Map { "a": 1.5 }` is a `Map<String, Rational>`; a stored `Option` of a number widens its payload; a stored list converts element by element only through aliases, so two stored lists of different numbers (a `List<Integer>` beside a `List<Decimal>`), and a builder of one (`Some(ints)` beside `Some(decs)`), have no common type. A constant takes part by its own type, so `Some(1.5)` beside `Some(n)` is an `Option<Rational>` that keeps `1.5`, and `1.5` beside a stored `List<Option<Integer>>` is refused rather than cut. An alias and its base join at the base at any depth: over a built-in (a `Count` beside an `Integer`, which also widens to a `Decimal`; a `List<Money>` beside a `List<Decimal>`), over an instantiation (`type IB: Box<Integer>` beside a `Box<Integer>`), and over a list or an option itself (`type Bs: List<BA>` beside a `List<B>`). The variants of one union, `None` beside `Some(x)`, an empty list beside a list that types (also as a `let` value), and a shape beside a trait it declares agree as before. An item added to a list that types is that list's element, so each result of a branching item that does not fit it is `TRULIC2132`; a constant result fits only an element it spells, as an integer literal does a `Decimal`. A receiver that a slot types, such as `[if (p) { bill } else { card }].add(t)` returned as a `List<Totalled>`, takes that slot.
+- **Branches no slot types**: Where a slot types an `if`, `match` or `table`, each result is judged at that slot, so two shapes that declare one trait join at a slot of the trait. A function row's expected value after `==` or `!=` is written at the function's result type, so a stored `List` or `Map` it holds as a branch result, a list literal element, a map literal value, a `Some` payload, a `List.Repeat` item or a `map` callback result is judged there as a `return` of it is: `() == if (p) { texts } else { ints }` for a `List<Integer>` function is `TRULIC2115` at `texts` (#1465). An expected value that types as a whole, such as `texts` alone, is judged by the comparison instead, as two operands are (§3.3.1). Where nothing does (the value of a `let` that states no type, an operand of `==` or `!=` beside one that types as nothing, the receiver of an intrinsic member such as `.Length`, and a branch inside a `Some`, a list literal, a `List.Repeat` item or a `map` callback there), the results must share a type (#1216). Two results of different declarations are `TRULIC2147` at the first result that disagrees, naming both types; two instantiations of one generic shape or entity are `TRULIC2146`; and two shapes of one trait are `TRULIC2147` too, until a slot of the trait is stated (`let v: Totalled = if (p) { bill } else { card };`) or a result is a value of the trait: the results are judged as one set, so `bill`, `card` and a `t: Totalled` join at `Totalled` in any order and at any depth of nested `if`. A list, an option or a map of a shape beside one of its trait (`[bill]` beside `[t]`) has no common type, since a join converts no container of a shape to one of its trait. An alias over a shape, entity, union, enum or error and the declaration it names agree at any depth of `Option`, `List` and `Map` (as a key or a value) and join at that declaration, so `let v = if (p) { ba } else { b }` is a `B` and `v.Total` reads; sibling aliases follow [§3.3.1](#331-coercion-lattice-nominal-isolation), and a stored `List<BA>`, `Option<BA>` or `Map<String, BA>` lands at `List<B>`, `Option<B>` or `Map<String, B>` element by element or entry by entry, there and at any slot of the base's container, in either direction. The direction into an alias with checks lands only where each element's checks are proved; the encoder refuses that landing with `TRULIC3020` (§3.10), for a map as for a list. A slot of an alias over the container is a landing of the whole value too (§3.3). Built-in results that the host joins to no one type are `TRULIC2115` at the first result that disagrees: two scalar kinds (`if (p) { 1 } else { "s" }`), or a `List`, `Option` or `Map` of two such kinds (`ints` beside `texts`, `Some(1)` beside `Some("s")`; two maps part at the key where the keys have no join, else at the value), at any of those positions. Numeric scalars meet at their exact numeric join (§4.8). LocalDateTime and Instant remain distinct; no host conversion invents a zone. Otherwise the results join at one type that every result lands at, layer by layer, and the compiler lands each one there: a list literal, `Some`, `List.Repeat` or added item lands each part at the element, so `[n]` beside `decs` is a `List<Decimal>`, and a map literal lands each key and value, so `Map { "a": 1 }` beside `Map { "a": 1.5 }` is a `Map<String, Rational>`; a stored `List`, `Option`, `Map` or `Result` converts element by element, entry by entry or arm by arm, and lands at the same container of a wider number when each element widens (a `List<Integer>` beside a `List<Decimal>` joins at `List<Decimal>`, and so does `Some(ints)` beside `Some(decs)`; where the numbers widen in different directions the join takes the wider number at each layer, so a `Map<Integer, Decimal>` beside a `Map<Decimal, Integer>` joins at `Map<Decimal, Decimal>`), and at the same container of a union when each element enters a case of it as the case's own type or down its alias chain (a `List<UserId>` beside a `List<Choice>` over `union Choice(UserId, Integer)` joins at `List<Choice>`). Nothing narrows, and an element enters a case by no other step. A constant takes part by its own type, so `Some(1.5)` beside `Some(n)` is an `Option<Rational>` that keeps `1.5`, and `[Some(1.5)]` beside a stored `List<Option<Integer>>` joins at `List<Option<Rational>>` and keeps `1.5`, since the stored list widens; nothing is cut. An alias and its base join at the base at any depth: over a built-in (a `Count` beside an `Integer`, which also widens to a `Decimal`; a `List<Money>` beside a `List<Decimal>`), over an instantiation (`type IB: Box<Integer>` beside a `Box<Integer>`), and over a list or an option itself (`type Bs: List<BA>` beside a `List<B>`). The variants of one union, `None` beside `Some(x)`, an empty list beside a list that types (also as a `let` value), and a shape beside a trait it declares agree as before. An item added to a list that types is that list's element, so each result of a branching item that does not fit it is `TRULIC2132`; a constant result fits only an element it spells, as an integer literal does a `Decimal`. A receiver that a slot types, such as `[if (p) { bill } else { card }].add(t)` returned as a `List<Totalled>`, takes that slot.
 
 ```trulic ignore
 // A canonical shape with strict invariants
@@ -5199,8 +5250,8 @@ pure Pick(c: Boolean, n: Integer): Option<Integer>
   the branch builds: `if (p) { [1] } else { [1.5] }` is a `List<Rational>` and
   `if (p) { Map { "a": 1 } } else { Map { "a": 1.5 } }` a
   `Map<String, Rational>`, since each item or value lands at the wider
-  element. A stored list or map converts none of its elements, so two stored
-  ones of different numbers have no join (§3.6).
+  element. A stored list or map converts its elements one by one, so two
+  stored ones of different numbers join at the wider (§3.6).
 - **Callbacks and payloads.** A lambda passed to a collection operation, a
   variant payload and an intrinsic's argument are checked against the slot
   the callee declares.
@@ -5247,7 +5298,7 @@ verified Trulic policy:
 | ToBase | The slot is a type along the value's alias chain. |
 | ToAlias | The slot is an alias over the value's type: the alias checks the value. |
 | ToTrait | The slot is a trait the value's shape or entity declares. |
-| ToCase | The slot is a union with a case of the value's own type, or with one case the value reaches in one of the steps above (§3.5.3). |
+| ToCase | The slot is a union with a case of the value's own type, or with one case the value reaches in one of the steps above (§3.5.3). An element of a stored container enters only the case of its own type or one it reaches by ToBase; the scalar payload of a stored `Option` is a whole value, and enters as one. |
 | Refused | Nothing above. |
 
 Nothing implicitly narrows. Explicit exact representation methods check that the destination can hold the value (§4.8).

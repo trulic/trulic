@@ -64,8 +64,8 @@ public class SiblingJoinCorrectionTests
             + $"pure Same(): List<List<UserId>> verify \"cell\" {{ () {op} {expected} }} {{ return [[1], [1]]; }}";
         var at = source.LastIndexOf("Other()", StringComparison.Ordinal);
         Assert.Equal([new Diagnostic(DiagnosticCodes.ScalarSlotTypeMismatch,
-            "A value of type `List<OtherId>` cannot fill the `List<UserId>` slot required here: a list converts none of its "
-            + "elements, and a `String` element is not an `Integer` one. Declare the value as a `List<UserId>` "
+            "A value of type `List<OtherId>` cannot fill the `List<UserId>` slot required here: a list converts its "
+            + "elements one by one, and a `String` element does not convert to an `Integer` one. Declare the value as a `List<UserId>` "
             + "(a `let` takes an annotation), or declare the slot as a `List<OtherId>`.",
             DiagnosticSeverity.Error, new(6, at - source.LastIndexOf('\n', at)))],
             SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
