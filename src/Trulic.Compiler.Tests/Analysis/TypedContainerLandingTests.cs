@@ -9,6 +9,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TypedContainerLandingTests
 {
+    // Argument-inferred cases are outside this grid, which isolates slots known before the payload walk.
     public static IEnumerable<object[]> Cells =>
         from route in ListLandingFixture.Routes.Where(r => r != "inferred")
         from form in new[] { "map", "empty-map", "empty-list" }

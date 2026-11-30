@@ -2,6 +2,7 @@ using Trulic.Testing;
 namespace Trulic.Compiler.Tests.E2E;
 public class TypedContainerExecutionTests
 {
+    // Argument-inferred cases are outside this grid, which isolates slots known before the payload walk.
     public static IEnumerable<object[]> Cells =>
         from route in ListLandingFixture.Routes.Where(r => r != "inferred")
         from checks in ListLandingFixture.Checks
