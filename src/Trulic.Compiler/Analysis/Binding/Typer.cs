@@ -3089,8 +3089,10 @@ internal sealed partial class Typer
                 return null;
             }
             // A field walked against its declared type types a hole as the
-            // parameter itself (`None` at `Option<T>`), which pins nothing.
-            foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value[0])).Select(binding => binding.Key).ToList())
+            // parameter itself (`None` at `Option<T>`), which pins nothing; nor
+            // does a value that holds a generic its own hole leaves without its
+            // arguments (`[Opt2.Nil]`, `List<Opt2>`), which no host type spells.
+            foreach (var parameter in bindings.Where(binding => UnfinishedWithin(binding.Value[0])).Select(binding => binding.Key).ToList())
                 bindings.Remove(parameter);
             // A sibling refusal in a field is that pair's one diagnostic: with no
             // instance pinned, the construction adds no TRULIC2157 of its own.
