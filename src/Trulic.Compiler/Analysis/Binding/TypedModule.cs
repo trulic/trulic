@@ -471,7 +471,8 @@ internal sealed class TypedModule
     /// <summary>Whether <paramref name="binder"/> is a name a pattern's
     /// refusal leaves unread: one written in a positional pattern on a type
     /// case beyond the one name the refusal reads (§3.5.3). A read of it
-    /// follows from that refusal, so no rule refuses what it reads.</summary>
+    /// follows from that refusal, so no rule refuses what it reads. A callback
+    /// or a binder over a name that has no type is one too (§3.15.3).</summary>
     internal bool FollowsARefusedPattern(AstNode binder) => _refusedPatternBinders.Contains(binder);
 
     internal void RecordRefusedPatternBinder(AstNode binder) => _refusedPatternBinders.Add(binder);

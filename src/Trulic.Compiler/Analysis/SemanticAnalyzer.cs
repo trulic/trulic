@@ -755,8 +755,9 @@ public sealed class SemanticAnalyzer
                 .Select(d => d.Diagnostic.Location));
             AddModuleDiagnostics(module.Name, MemberSurfaceAnalyzer.Analyze(
                 module, tables[module.Name], rewrittenModules, analyses.For(module), refusedHeads,
-                receiver => typed.SymbolOf(receiver) is Symbol.ArmBinder binder
-                    && typed.FollowsARefusedPattern(binder.Binder),
+                receiver => typed.SymbolOf(receiver) is Symbol.ArmBinder binder && typed.FollowsARefusedPattern(binder.Binder)
+                    || typed.SymbolOf(receiver) is Symbol.LambdaParam parameter && typed.TypeOf(receiver) is null
+                    && typed.FollowsARefusedPattern(parameter.Lambda),
                 reportedMembers));
         }
 

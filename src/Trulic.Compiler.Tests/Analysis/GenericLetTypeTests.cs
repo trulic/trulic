@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -24,7 +25,8 @@ public class GenericLetTypeTests
         + "private pure Mk(n: Integer): List<Box<Integer>> { return [Box { V: n }]; }\n"
         + "shape Tri<T> { A: T, B: T, C: T }\nprivate pure Gt(q: Tri<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
         + "shape LQ<K, V> { A: List<K>, B: List<K>, C: V, D: V }\nprivate pure Glq1(q: LQ<OrderId, RoomId>): Integer { return 1; }\n"
-        + "private pure Gu(e: List<UserId>): Integer { return 1; }\nprivate pure Go2(e: List<OrderId>): Integer { return 1; }\n";
+        + "private pure Gu(e: List<UserId>): Integer { return 1; }\nprivate pure Go2(e: List<OrderId>): Integer { return 1; }\n"
+        + "private pure Gli(q: List<OrderId>): Integer { return 1; }\nprivate pure Go(q: Option<Quad<OrderId, RoomId>>): Integer { return 1; }\n";
 
     private const string Boxes = ": List<Box<Integer>>";
 
@@ -46,6 +48,9 @@ public class GenericLetTypeTests
         { "let q@T = [Box { V: n }]; let q2 = q; return q2.map(x => x.V).Length;", Boxes, "" },
         { "let q@T = [Box { V: n }].add(Box { V: 2 }); return q.map(x => x.V).Length;", Boxes, "" },
         { "let q@T = if (n > 0) { [Box { V: n }] } else { [Box { V: 0 }] }; return q.map(x => x.V).Length;", Boxes, "" },
+        // A later `let` the syntax gives no type reads the name's instance through a callback.
+        { "let q@T = [W { X: Box { V: n } }]; let k = q.map(w => w.X); return k.fold(1, acc => x => acc + x.V);", ": List<W<Box<Integer>>>", "" },
+        { "let q@T = [W { X: [Box { V: n }] }]; let k = q.map(w => w.X); return k.fold(1, acc => l => acc + l.fold(0, a => x => a + x.V));", ": List<W<List<Box<Integer>>>>", "" },
         // An item of the instance is added; a wrong one is refused at its field.
         { "let q@T = [Box { V: 1 }]; let z = q.add(Box { V: n }); return z.map(x => x.V).Length;", Boxes, "" },
         { "let q@T = [Opt2.Has(n)]; let z = q.add(Opt2.Has(2)); return 1;", ": List<Opt2<Integer>>", "" },
@@ -245,11 +250,26 @@ public class GenericLetTypeTests
     [InlineData("let q = Some(Quad { A: o, B: u, C: r, D: r }); return match q { Some(x) => 1, None => 0 };")]
     [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; return q.map(x => 1).Length;")]
     [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; return match q.get(0) { Some(x) => 1, None => 0 };")]
+    // A member read through a callback or a binder over the name reports nothing, as `q.A` over a bare one.
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; let k = q.map(x => x.A); return 1;")]
+    [InlineData("let q = Some(Quad { A: o, B: u, C: r, D: r }); let k = match q { Some(x) => x.A, None => o }; return 1;")]
+    [InlineData("let q = Quad { A: o, B: u, C: r, D: r }; let k = q.A; return 1;")]
+    // A slot that reads the name gives it no type the pass does not give its value.
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; let z = [q, [Quad { A: o, B: o, C: f, D: f }]]; return Gl(q);")]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; let y = Gl(q); let z = [q, [Quad { A: o, B: o, C: f, D: f }]]; return y;")]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; let c = q; let z = [q, [Quad { A: o, B: o, C: f, D: f }]]; return Gl(c);")]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; let c = q; let z = [c, [Quad { A: o, B: o, C: f, D: f }]]; return Gl(c);")]
+    [InlineData("let q = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [] }; let c = q; let z = [c, [Quad { A: o, B: o, C: f, D: f }]]; return Gl(c);")]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; let z = [q, [Quad { A: o, B: o, C: f, D: f }]]; return [1].map(k => Gl(q)).Length;")]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; if (b) { let z = [q, [Quad { A: o, B: o, C: f, D: f }]]; return 1; } return Gl(q);")]
+    [InlineData("let e = []; let q = [Quad { A: o, B: u, C: r, D: r }]; let x = Gli(e); let z = [q, [Quad { A: o, B: o, C: f, D: f }]]; return Gl(q) + x;")]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; return q.map(x => x.A).Length + Gl(q);")]
+    [InlineData("let q = Some(if (b) { Quad { A: o, B: u, C: r, D: r } } else { Quad { A: o, B: u, C: f, D: f } }); return Gl(q);")]
     public void ALetOverARefusedConstruction_HasNoType(string body)
     {
         var siblings = new List<(int Line, int Column)>();
-        for (var at = body.IndexOf("u, C: r", StringComparison.Ordinal); at >= 0; at = body.IndexOf("u, C: r", at + 1, StringComparison.Ordinal))
-            siblings.Add(Place(body, body[at..]));
+        for (var at = body.IndexOf("B: u, C:", StringComparison.Ordinal); at >= 0; at = body.IndexOf("B: u, C:", at + 1, StringComparison.Ordinal))
+            siblings.Add(Place(body, body[(at + 3)..]));
         var diagnostics = OrderedByPlace(Analyze(Program(body))).ToList();
         Assert.All(diagnostics, diagnostic => Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code));
         Assert.Equal(siblings, diagnostics.Select(diagnostic => (diagnostic.Location.Line, diagnostic.Location.Column)));
@@ -266,6 +286,97 @@ public class GenericLetTypeTests
     [InlineData("let a1 = []; let z = Go2(a1); let e = []; let x = Gu(e); let c = e; let q = LQ { A: a1, B: c, C: 1, D: \"s\" }; return Glq1(q) + x + z;", "2093 2115 2147")]
     public void ALetOverARefusedConstructionThatASlotReads_KeepsAType(string body, string codes) =>
         Assert.Equal(codes, string.Join(" ", Analyze(Program(body)).Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
+
+    /// <summary>Bodies whose later <c>let</c>s, callbacks, binders, branches and blocks read a
+    /// retyped <c>let</c>: each builds, as its annotated program does.</summary>
+    public static TheoryData<string> LaterReads => new()
+    {
+        "let q = [Box { V: n }]; let a = q; let c = a; let d = [c, a]; return d.fold(0, acc => l => acc + l.fold(0, acc => x => acc + x.V));",
+        "let q = [Box { V: n }]; let f = [n].map(y => q.map(x => x.V)); return f.fold(0, acc => l => acc + l.fold(0, a => z => a + z));",
+        "let q = [Box { V: n }]; return if (q.any(x => x.V > 100)) { 0 } else { 1 };",
+        "let q = [Box { V: n }]; if (q.fold(0, acc => x => acc + x.V) > 100) { return 0; } return 1;",
+        "let q = [Box { V: n }]; if (b) { let r = [Box { V: n }]; return r.fold(0, acc => x => acc + x.V) + q.fold(0, acc => x => acc + x.V); } return q.fold(0, acc => x => acc + x.V);",
+        "let q = [Box { V: n }]; let k = 1; return [1].map(y => q.fold(0, acc => x => acc + x.V)).fold(0, acc => x => acc + x);",
+        "let q = [Box { V: n }]; let k = q.map(x => x); return k.fold(0, acc => x => acc + x.V);",
+        "let q = [Box { V: n }]; let w = q.filter(x => x.V > 0); return w.fold(0, acc => x => acc + x.V);",
+        "let q = [Box { V: n }]; let w = q.get(0); return match w { Some(x) => x.V, None => 0 };",
+        "let q = [Box { V: n }]; let w = if (b) { q } else { q }; return w.fold(0, acc => x => acc + x.V);",
+        "let q = [Box { V: n }]; let k = [q]; return k.fold(0, acc => l => acc + l.fold(0, acc => x => acc + x.V));",
+        "let q = [Box { V: n }]; let w = Some(q); return match w { Some(l) => l.fold(0, acc => x => acc + x.V), None => 0 };",
+        "let q = [Box { V: n }]; let w = W { X: q }; return w.X.fold(0, acc => x => acc + x.V);",
+        "let q = [Box { V: n }]; return match b { true => q.fold(0, acc => x => acc + x.V), false => 0 };",
+        "let q = Some(Box { V: n }); let k = 0; return match q { Some(x) => x.V + k, None => k };",
+        "let q = [Box { V: n }]; if (b) { if (n > 0) { let k = q; return k.fold(0, acc => x => acc + x.V); } } return 0;",
+        "let q = [Box { V: n }]; let r = [Box { V: \"s\" }]; if (b) { let q = r; return q.map(x => x.V.Length).Length + 2; } return q.fold(0, acc => x => acc + x.V);",
+        "let q = [Box { V: n }]; return table (b) { (true) => q.fold(0, acc => x => acc + x.V), (false) => 0 };",
+        "let q = [Box { V: n }]; let k = q.fold(Box { V: 1 }, acc => x => Box { V: acc.V + x.V }); return k.V;",
+        "let q = [Box { V: n }]; let k = q[0]; let c = [k]; return c.fold(1, acc => x => acc + x.V);",
+        "let q = [Box { V: n }]; let k = q.map(x => W { X: x }); let m = [k, [W { X: Box { V: 0 } }]]; return m.fold(1, acc => l => acc + l.fold(0, a => w => a + w.X.V));",
+        "let q = Some(Box { V: n }); let k = match q { Some(x) => x, None => Box { V: 0 } }; return if (b) { k.V + 1 } else { 0 };",
+        "let q = [W { X: Box { V: n } }]; let k = q[0].X; let c = [k, Box { V: 0 }]; return c.fold(1, acc => x => acc + x.V);",
+        "let q = [W { X: Box { V: n } }]; let k = q.map(w => w.X); return k.fold(1, acc => x => acc + x.V);",
+        "let q = [W { X: [Box { V: n }] }]; let k = q.map(w => w.X); return k.fold(1, acc => l => acc + l.fold(0, a => x => a + x.V));",
+        "let q = Some(W { X: Box { V: n } }); let k = match q { Some(w) => w.X, None => Box { V: 0 } }; return k.V + 1;",
+        "let q = [Box { V: n }]; let k = q.map(x => x.V); let m = [k, [1]]; return m.fold(1, acc => l => acc + l.Length) + 1;",
+        "let q = [Box { V: n }]; let k = q[0].V; return k + 1;",
+        "let q = [Box { V: n }]; let k = q[0].V; let c = [Box { V: k }]; return c.fold(1, acc => x => acc + x.V);",
+        "let q = [Box { V: n }]; if (b) { let k = q[0]; return k.V + 1; } return 0;",
+        "let q = [Box { V: n }]; let k = q.map(x => W { X: x }); return k.fold(1, acc => w => acc + w.X.V);",
+        "let q = [W { X: [Box { V: n }] }]; let k = q[0].X; return k.fold(1, acc => x => acc + x.V);",
+        "let q = [W { X: Box { V: n } }]; let k = q[0].X; return k.V + 1;",
+        "let q = W { X: Box { V: n } }; let k = q.X; return k.V + 1;",
+        "let q = [W { X: Box { V: n } }]; return q[0].X.V + 1;",
+        "let q = [W { X: Box { V: n } }]; let k = q.map(w => w.X.V); return k.fold(1, acc => x => acc + x);",
+        "let q = [Box { V: n }]; return q[0].V;",
+        "let q = [Box { V: n }]; let w: List<Box<Integer>> = q; return w.fold(0, acc => x => acc + x.V) + 0 * q.fold(0, acc => x => acc + x.V);",
+        "let q = [Box { V: n }]; let w = q.fold(0, acc => x => acc + x.V); return w;",
+        "let e = []; let q = [Box { V: n }]; let z = e.add(1); return q.fold(0, acc => x => acc + x.V) + z.Length - 1;",
+        "let q = [Box { V: n }]; if (b) { let q = [Box { V: \"abc\" }]; return q.fold(0, acc => x => acc + x.V.Length); } return q.fold(0, acc => x => acc + x.V);",
+        "let q = [Box { V: n }]; let r = [Box { V: n }]; return q.fold(0, acc => x => acc + x.V) + r.fold(0, acc => x => acc + x.V);",
+    };
+
+    [Theory]
+    [MemberData(nameof(LaterReads))]
+    public void ALaterReadOfARetypedLet_Builds(string body) => Assert.Empty(Analyze(Program(body)));
+
+    public static TheoryData<string> AuditedBodies()
+    {
+        var data = new TheoryData<string>();
+        foreach (var row in Instances.Concat(Unchanged)) data.Add(Plain((string)row[0]));
+        foreach (var row in HolderUses()) data.Add(Plain((string)row[0]));
+        foreach (var body in LaterReads) data.Add(body);
+        return data;
+    }
+
+    /// <summary>The typing pass collects again only the sites a retyped <c>let</c> changes: every
+    /// scope type a site gives a name its node reads (and a callback's parameter or an arm's
+    /// binders at its body) is the one a full collection with the final <c>let</c> types gives.</summary>
+    [Theory]
+    [MemberData(nameof(AuditedBodies))]
+    public void TheSitesOfRetypedLets_AreTheSitesOfAFullCollection(string body)
+    {
+        var audit = new Typer.SiteAudit();
+        Typer.Audit = audit;
+        try { Analyze(Program(body)); }
+        finally { Typer.Audit = null; }
+        Assert.Empty(audit.Differences);
+    }
+
+    /// <summary>Two hundred <c>let</c>s, each with a use after it, collect about as many sites
+    /// again as one collection of the body holds, where collecting the body again for each
+    /// <c>let</c> collects two hundred times as many.</summary>
+    [Fact]
+    public void ManyRetypedLets_CollectEachSiteAboutOnce()
+    {
+        var body = string.Concat(Enumerable.Range(1, 200).Select(i =>
+            $"let q{i} = [Box {{ V: n }}]; let a{i} = q{i}.map(x => x.V).fold(0, acc => y => acc + y); "))
+            + "return " + string.Join(" + ", Enumerable.Range(1, 200).Select(i => $"a{i}")) + ";";
+        var audit = new Typer.SiteAudit();
+        Typer.Audit = audit;
+        try { Assert.Empty(Analyze(Program(body))); }
+        finally { Typer.Audit = null; }
+        Assert.InRange(audit.Collected, 1, 4 * audit.Sites);
+    }
 
     private static List<Diagnostic> AsAnnotated(string body, string annotation)
     {

@@ -2650,9 +2650,10 @@ whose value holds such a construction at any depth, in a list, a `Some`, a
 branch or another construction, and that no slot reads, has no type, as a
 `let` over the bare construction has:
 `let q = [Quad { A: o, B: u, C: r, D: r }]; let z = [q, [Quad { A: o, B: o, C: f, D: f }]];`
-reports the TRULIC2093 alone. A `let` that a slot reads keeps the type its
-value gives, and a refused construction that `add` adds to the value does not
-take that type away: with `Gl(q: List<Quad<OrderId, RoomId>>)`,
+reports the TRULIC2093 alone, and so does a `let` over its name. A `let` that
+a slot reads holds the instance its value gives, where there is one, and a
+refused construction that `add` adds to the value does not take that type
+away: with `Gl(q: List<Quad<OrderId, RoomId>>)`,
 `let q = [Quad { A: o, B: o, C: 1, D: 1 }].add(Quad { A: o, B: u, C: "a", D: "b" }); return Gl(q);`
 reports TRULIC2146 for the `List<Quad<OrderId, Integer>>` at `q` beside the
 diagnostics of the added construction.

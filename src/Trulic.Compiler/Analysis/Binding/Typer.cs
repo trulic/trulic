@@ -1080,6 +1080,19 @@ internal sealed partial class Typer
 
     private LetStatement? _unannotated;
 
+    /// <summary>A test's view of the incremental sites of retyped <c>let</c>s:
+    /// the sites one collection of each root holds, the sites collected again,
+    /// and each scope type that differs from a full collection with the final
+    /// <c>let</c> types (<see cref="SiteIndex"/>).</summary>
+    internal sealed class SiteAudit
+    {
+        public int Sites { get; set; }
+        public int Collected { get; set; }
+        public List<string> Differences { get; } = [];
+    }
+
+    [ThreadStatic] internal static SiteAudit? Audit;
+
     /// <summary>The <c>let</c>s over a refused construction that a slot reads
     /// in this root: they keep a type (§3.3.1).</summary>
     private readonly HashSet<LetStatement> _readRefused = new(ByReference.Instance);
@@ -1205,6 +1218,7 @@ internal sealed partial class Typer
             _unpinnedTypes.Clear();
             round = -1;
         }
+        if (Audit is { } audit) sites.Verify(audit);
         foreach (var scoped in sites.Lets)
             _typed.RecordLetScope(scoped.Key.Item1, scoped.Key.Item2, scoped.Value);
         var parents = ParentsWithin(root.Node);
@@ -1381,6 +1395,7 @@ internal sealed partial class Typer
             _root = root;
             _analysis = analysis;
             var sites = root is null ? [] : BoundSites.Collect(root.Value, analysis, static _ => true);
+            if (Audit is { } audit) audit.Sites += sites.Count;
             _syntactic = new Places(sites);
             _live = new Places(sites);
             if (root is null) return;
@@ -1500,7 +1515,7 @@ internal sealed partial class Typer
                 if (_all)
                 {
                     _stale.Clear();
-                    _live.Replace(BoundSites.Collect(_root!.Value, _analysis, static _ => true));
+                    Take(BoundSites.Collect(_root!.Value, _analysis, static _ => true));
                     return;
                 }
                 AstNode? outer = null;
@@ -1540,7 +1555,58 @@ internal sealed partial class Typer
                         if (pair.Value is { } typed) types[pair.Key] = typed;
                         else types.Remove(pair.Key);
                     }
-                    _live.Replace(BoundSites.CollectFrom(seed, node, scope, types, _analysis, at => stale.Contains(Place(at))));
+                    Take(BoundSites.CollectFrom(seed, node, scope, types, _analysis, at => stale.Contains(Place(at))));
+                }
+            }
+        }
+
+        /// <summary>The type the value of <paramref name="let"/> gives at its own
+        /// site, where the names it reads hold their current types.</summary>
+        public TypeRef? Reinferred(LetStatement let)
+        {
+            if (Find(let.Value) is not { } own) return null;
+            using (ExpressionTypes.KnownTypes(static _ => null))
+            using (BoundSites.TypedLets(_lets))
+                return ExpressionTypes.InferLetTypeRef(let, own.Scope, own.Types, _analysis);
+        }
+
+        private void Take(IReadOnlyList<BoundSite> sites)
+        {
+            if (Audit is { } audit) audit.Collected += sites.Count;
+            _live.Replace(sites);
+        }
+
+        /// <summary>Reports each scope type a site gives a name its node reads,
+        /// or a callback's parameter or an arm's binders at its body, that a
+        /// full collection with the final <c>let</c> types does not give.</summary>
+        public void Verify(SiteAudit audit)
+        {
+            if (_root is not { } root || _all) return;
+            while (_pending.Count > 0) Refresh(_pending.Keys.First());
+            IReadOnlyList<BoundSite> full;
+            using (ExpressionTypes.KnownTypes(static _ => null))
+            using (BoundSites.TypedLets(_lets))
+                full = BoundSites.Collect(root, _analysis, static _ => true);
+            var seen = new HashSet<(Type, SourceLocation, SourceLocation?)>();
+            foreach (var expected in full)
+            {
+                if (!seen.Add(Place(expected.Node)) || _live.Find(expected.Node) is not { } live) continue;
+                var names = new HashSet<string>(StringComparer.Ordinal);
+                FreeIdentifiers.CollectHeads(expected.Node, names);
+                if (_parents.TryGetValue(expected.Node, out var parent))
+                {
+                    if (parent is LambdaExpr lambda && ReferenceEquals(lambda.Body, expected.Node)) names.Add(lambda.Parameter);
+                    if (parent is MatchArm arm && _parents.TryGetValue(arm, out var owner) && owner is MatchExpr match)
+                        names.UnionWith(ExpressionTypes.ArmBoundNames(match, arm));
+                }
+                foreach (var name in names)
+                {
+                    var want = expected.Types.TryGetValue(name, out var w0) ? w0 : null;
+                    var have = live.Types.TryGetValue(name, out var h0) ? h0 : null;
+                    if (ReferenceEquals(want, have) || want is not null && have is not null
+                        && _analysis.BindType(want) is { } w && _analysis.BindType(have) is { } h && ModuleAnalysis.SameType(w, h))
+                        continue;
+                    audit.Differences.Add($"`{name}` at {expected.Node.Location}: {have?.Format() ?? "none"}, a full collection {want?.Format() ?? "none"}");
                 }
             }
         }
@@ -2386,6 +2452,9 @@ internal sealed partial class Typer
                 || sites.FindSyntactic(next) is not { } before)
                 return;
             var syntactic = before.Types.TryGetValue(let.Name, out var read) ? read : null;
+            // A value that reads a retyped `let` reads it at its type.
+            var reread = ReadsARetypedLet(let.Value);
+            if (reread && sites.Reinferred(let) is { } again) syntactic = again;
             var recorded = _typed.TypeOf(let);
             var refused = HoldsARefusedConstruction(let.Value);
             // A branch the syntax gives no type, such as one with an empty list, takes the pass's.
@@ -2393,9 +2462,15 @@ internal sealed partial class Typer
                     ? pins.ContainsKey(let) || !ResultFlow.Branches(let.Value)
                       || !refused && (recorded is not { TypeArguments.Count: > 0 } || UnfinishedWithin(recorded))
                     : _analysis.BindType(syntactic) is not { } bound || !UnfinishedWithin(bound))
+            {
+                if (reread && !(sites.Lets.TryGetValue((let.Location, let.Name), out var earlier) && SameScopeType(earlier, syntactic)))
+                    sites.Retype(let, syntactic);
                 return;
+            }
             // A `let` a use types keeps the scope its syntax reads (§3.3.1).
-            var type = pins.ContainsKey(let) ? syntactic
+            // A value over a name that has no type has none either.
+            var type = ReadsAnUntypedLet(let.Value) ? null
+                : pins.ContainsKey(let) ? syntactic
                 : refused ? RefusedLetScope(let, syntactic)
                 : recorded is not null && !UnfinishedWithin(recorded) ? recorded.Type
                 // A value with a type argument nothing pins is the one mistake;
@@ -2411,12 +2486,13 @@ internal sealed partial class Typer
         /// <summary>The scope type of a <c>let</c> whose value holds a
         /// construction refused for a sibling pair, at any depth: none, as for a
         /// <c>let</c> over the bare construction (§3.3.1), unless a slot reads
-        /// it or the pass gives the value no type (6A, option 1).</summary>
+        /// it and the pass gives the value an instance, or the pass gives the
+        /// value no type (6A, option 1).</summary>
         private TypeRef? RefusedLetScope(LetStatement let, TypeRef? syntactic)
         {
             if (_typed.TypeOf(let) is not { } recorded) return syntactic;
             // A slot reads it: it holds the instance the pass gives the value, where there is one.
-            if (typer._readRefused.Contains(let)) return UnfinishedWithin(recorded) ? syntactic : recorded.Type;
+            if (typer._readRefused.Contains(let) && !UnfinishedWithin(recorded)) return recorded.Type;
             _refusedLets.Add(let);
             return null;
         }
@@ -2447,6 +2523,18 @@ internal sealed partial class Typer
             node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
                 && sites.Lets.TryGetValue((let.Location, let.Name), out var scoped) && scoped is null
             || AstWalk.Children(node).Any(ReadsAnUntypedLet);
+
+        /// <summary>Whether <paramref name="node"/> reads a <c>let</c> that
+        /// <see cref="RefusedLetScope"/> gave no type.</summary>
+        private bool ReadsARefusedLet(AstNode node) =>
+            node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let } && _refusedLets.Contains(let)
+            || AstWalk.Children(node).Any(ReadsARefusedLet);
+
+        /// <summary>Whether <paramref name="node"/> reads a <c>let</c> the pass retyped.</summary>
+        private bool ReadsARetypedLet(AstNode node) =>
+            node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
+                && sites.Lets.ContainsKey((let.Location, let.Name))
+            || AstWalk.Children(node).Any(ReadsARetypedLet);
 
         private bool SameScopeType(TypeRef? left, TypeRef? right) =>
             ReferenceEquals(left, right)
@@ -2489,8 +2577,10 @@ internal sealed partial class Typer
                     try { value = Value(let.Value, env, annotation ?? pin); }
                     finally { if (pin is not null) _pinnedValues--; }
                     _typed.RecordType(let, annotation ?? value ?? pin);
+                    // A value over a refused `let` that has no type has none
+                    // either, and no use gives it one (§3.3.1).
                     if (annotation is null && pin is null && (value is null || Unfinished(value))
-                        && let.Value is not ConstructExpr { Bare: true })
+                        && let.Value is not ConstructExpr { Bare: true } && !ReadsARefusedLet(let.Value))
                         _unfinishedLets.Add(let);
                     // A list of refused constructions that the syntax alone
                     // types (`List<Quad>`), or a branch whose results hold
@@ -4436,10 +4526,11 @@ internal sealed partial class Typer
                     // A callback over a name that has no type has none either.
                     if (call.Target is MemberAccessExpr { Object: var untyped } && ReadsAnUntypedLet(untyped))
                         foreach (var lambda in call.Arguments.OfType<LambdaExpr>())
-                        {
-                            _followers.Add(lambda);
-                            if (lambda.Body is LambdaExpr curried) _followers.Add(curried);
-                        }
+                            for (AstNode at = lambda; at is LambdaExpr follower; at = follower.Body)
+                            {
+                                _followers.Add(follower);
+                                _typed.RecordRefusedPatternBinder(follower);
+                            }
                     if (intrinsic is { Receiver: { } receiver })
                         _typed.RecordReceiver(call, receiver);
                     var seedIndex = intrinsic is { Name: "fold" } && call.Arguments.Count == 2 ? 0 : -1;
@@ -5531,8 +5622,11 @@ internal sealed partial class Typer
                     var binderType = BinderType(binder.Name, bodySite) ?? subject;
                     _typed.RecordType(binder, binderType);
                     if (binderType is null)
-                        Hole(binder, _binderSubjects.TryGetValue(binder, out var source) && ReadsAnUntypedLet(source)
-                            ? null : $"the type of `{binder.Name}` cannot be inferred here");
+                    {
+                        var follows = _binderSubjects.TryGetValue(binder, out var source) && ReadsAnUntypedLet(source);
+                        if (follows) _typed.RecordRefusedPatternBinder(binder);
+                        Hole(binder, follows ? null : $"the type of `{binder.Name}` cannot be inferred here");
+                    }
                     return;
                 case IdentifierExpr or QualifiedIdentifierExpr:
                     if ((typer.ResolvePattern(pattern, subject) ?? RerootedKind(pattern)) is { } symbol)
