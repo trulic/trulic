@@ -2673,23 +2673,48 @@ diagnostics of the added construction.
 
 An unread merge reports its control's output beside the TRULIC2093 also for
 an `if`, `match` or `table` with an empty result beside results that are all
-refused, disagree, and are held in lists or `Some`s, and for a merge that
-is a map value, the field of a generic construction, or an element or `Some`
-payload beside an empty result. With `R` for
-`Quad { A: o, B: u, C: r, D: r }` and `RF` for `Quad { A: o, B: u, C: f, D: f }`,
-`Map { "a": if (b) { R } else { RF } }` reports TRULIC2157 at the `if`,
-`W { X: if (b) { R } else { RF } }` reports TRULIC2157 at `W`, and
-`match n { 1 => [if (b) { R } else { RF }], _ => [] }` reports TRULIC2157 at
-the `if` beside the TRULIC2121 at `[]`, as their controls do.
+refused, disagree, and are held in lists or `Some`s, and for a merge, with or
+without such an empty result, held in one of these: a map value, alone or
+beside another entry; a field of a generic construction, alone, before a
+field that holds a refused construction, or after a field that pins the
+instance, refused or not; a field of a brace variant; an element of a list,
+a `Some` payload, or an element of a list of `Some`s, beside an empty
+result; and two holders deep, a field of a construction in a list, a map or
+a `Some`, and a list, a `Some`, a map or another construction in a field.
+With `R` for `Quad { A: o, B: u, C: r, D: r }` and `RF` for
+`Quad { A: o, B: u, C: f, D: f }`, `Map { "a": if (b) { R } else { RF } }`
+reports TRULIC2157 at the `if`, `W { X: if (b) { R } else { RF } }` and
+`W { X: [match n { 1 => [R], 2 => [RF], _ => [] }] }` report TRULIC2157 at
+`W`, `W2 { X: R, Y: if (b) { R } else { RF } }` reports TRULIC2147 at each
+`f`, `Opt2.Has { V: if (b) { R } else { RF } }` reports TRULIC2157 at
+`Opt2.Has`, and `match n { 1 => [if (b) { R } else { RF }], _ => [] }` reports
+TRULIC2157 at the `if` beside the TRULIC2121 at `[]`, as their controls do.
+A slot that reads such a map in a list, a `Some` or a `match` result, or reads
+it twice at one type, reports what its control reports:
+`let m = [Map { "a": [R], "b": [RF] }]; return Gl(m);` reports TRULIC2157 at
+the map.
 
-**Known limit (#1473).** A list, map or branch whose parts have no common
-type as each stands alone has no type for a later use. A refused construction
-has no type alone, so with `OK` for `Quad { A: o, B: o, C: r, D: r }`,
-`m.Nope` after `let m = [R, OK];` reports nothing, where its control reports
-TRULIC2123; the same holds for `Map { "a": R }`, `[Some(R), Some(OK)]` and
-`if (b) { R } else { OK }`. A list of one is `List<Quad>` beside
-`List<Quad<OrderId, RoomId>>`, so `[[R], [OK]]` and
-`Map { "a": [R], "b": [OK] }` have no type either.
+**Known limits (#1473).** A value whose parts have no common type records no
+partial type, so the member check of a later use is skipped. With `OK` for
+`Quad { A: o, B: o, C: r, D: r }`, `m.Nope` after `let m = [R, OK];` reports
+nothing, where its control reports TRULIC2123; the same holds for
+`Map { "a": R }`, `[Some(R), Some(OK)]`, `if (b) { R } else { OK }`,
+`[[R], [OK]]` and `Map { "a": [R], "b": [OK] }`, and for a refused
+construction alone, `let m = R; return m.Nope;`. A `let` over a list of one
+refused construction, such as `[R]`, records `List<Quad>` and its member
+check runs. A map whose values the control refuses is read as its control
+only by one slot that reads its own `let`: through another `let`,
+`let m = Map { "a": [R], "b": [RF] }; let c = m; return G(c);` also reports a
+TRULIC2147 for a `Map<String, List<Quad>>` at `c`, and at two slots of
+different types, `G(m) + Gml(m)` also reports one at the first. A `Some` of
+a merge whose results include an empty one, beside `None`, as in
+`match n { 1 => Some(match n { 1 => [R], 2 => [RF], _ => [] }), _ => None }`,
+does not report the control's TRULIC2157 at that `None`. Where an earlier
+field pins the instance, the TRULIC2147 at a list or `Some` result names the
+construction's partial instance: in
+`W2 { X: R, Y: match n { 1 => [R], 2 => [RF], _ => [] } }` it names
+`List<Quad>` at both results, where the control names
+`List<Quad<OrderId, RoomId>>` and `List<Quad<OrderId, FloorId>>`.
 
 A construction is under a reader's pin when it is refused for a sibling pair,
 a later read types its unannotated `let`, and the construction is the `let`'s
