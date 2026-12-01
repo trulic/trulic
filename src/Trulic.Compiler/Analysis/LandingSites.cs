@@ -62,14 +62,16 @@ internal static class LandingSites
             return [];
         if (LiteralTypedAsAlias(node, analysis) is { } literal)
             return Checked(literal.TargetLandings, analysis);
-        // A builder's receiver may branch; only its completed list enters the outer alias.
-        if (Binding.ListBuilders.Builds(node)
+        // A builder's receiver may branch, and `Some(...)` lands its own payload; only the completed container enters the outer alias.
+        if (ConstructedContainerName(node) is { } container
             && typed.SlotAt(node) is null
             && typed.MisfitSlotAt(node) is { } builderSlot
             && typed.TypeOf(node) is { } builderType
             && !ModuleAnalysis.SameType(builderType, builderSlot)
-            && analysis.ResolveBaseType(builderType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" }
-            && analysis.ResolveBaseType(builderSlot)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" }
+            && analysis.ResolveBaseType(builderType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var fromName }
+            && analysis.ResolveBaseType(builderSlot)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var toName }
+            && string.Equals(fromName, container, StringComparison.Ordinal)
+            && string.Equals(toName, container, StringComparison.Ordinal)
             && Binding.ConversionLattice.StoredLands(builderType, builderSlot, analysis))
             return Checked(ContainerAliasLandings(builderType, builderSlot, analysis), analysis);
         if (typed.SlotAt(node) is null
@@ -89,6 +91,11 @@ internal static class LandingSites
             return [];
         return Checked(conversion.TargetLandings, analysis);
     }
+
+    private static string? ConstructedContainerName(AstNode node) =>
+        Binding.ListBuilders.Builds(node) ? "List"
+        : node is SomeExpr ? "Option"
+        : null;
 
     /// <summary>
     /// The aliases a value enters on its way into the case of a union it
