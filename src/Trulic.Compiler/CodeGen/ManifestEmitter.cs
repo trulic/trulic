@@ -432,7 +432,8 @@ public static class ManifestEmitter
 
         foreach (var func in functions)
         {
-            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, inferredEmits, siblingCalls);
+            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, inferredEmits,
+                siblingCalls, sourceAnalysis);
         }
 
         foreach (var alias in aliases)
@@ -608,11 +609,17 @@ public static class ManifestEmitter
         IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
         IReadOnlyDictionary<string, string> inferredEmits,
-        SiblingCallQualifier.Context siblingCalls)
+        SiblingCallQualifier.Context siblingCalls, ModuleAnalysis sourceAnalysis)
     {
         var targetFunction = $"{module.Name}.{func.Name}";
         var logicHash = HashFor(targetHashes, targetFunction);
         var emits = inferredEmits.ContainsKey(func.Name);
+        // Emitted host qualifications on a rewritten call do not name a Trulic declaration.
+        var throwingChecks = func.Checks.Count > 0 && ExternContracts.GetEffectiveRejects(func) is null
+            && func.VerifyBlocks.Any(block => block.Assertions.Any(assertion => assertion.Expected.RejectsValue is not null))
+            && sourceAnalysis.FunctionsByName.TryGetValue(func.Name, out var authored)
+                ? RejectionHeads.ThrowingCheckKinds(authored, sourceAnalysis)
+                : null;
 
         foreach (var block in func.VerifyBlocks)
         {
@@ -636,7 +643,7 @@ public static class ManifestEmitter
                     // same in different modules don't collide.
                     targetFunction,
                     logicHash,
-                    () => EmitFunctionRunBody(sb, func, assertion, module, importedModules, functionsClass, emits));
+                    () => EmitFunctionRunBody(sb, func, assertion, module, importedModules, functionsClass, emits, throwingChecks));
             }
         }
     }
@@ -916,16 +923,23 @@ public static class ManifestEmitter
     private static void EmitFunctionRunBody(
         StringBuilder sb, FunctionDecl func, VerifyAssertion assertion,
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
-        bool emits)
+        bool emits, ChannelSet? throwingChecks)
     {
+        var expected = assertion.Expected;
+        var channels = expected.RejectsValue is null ? null : FunctionEmitter.ChannelsOf(func, Domains());
+        if (expected.RejectsValue is { } thrown && throwingChecks is not null)
+        {
+            var subject = BuildFunctionCall(sb, assertion, func, functionsClass, prepareInputs: true);
+            EmitThrowingCheckRow(sb, subject, func, thrown, module, throwingChecks);
+            return;
+        }
+
         var call = SubjectCall(new RowCall(
             BuildFunctionCall(sb, assertion, func, functionsClass),
             FunctionEmitter.ReturnTypeOf(func, emits, context: null, Domains(), module.Name)),
             $"{module.Name}.{func.Name}");
         var (returnsResult, successType) = ResolveResultShape(func);
-        var expected = assertion.Expected;
 
-        var channels = expected.RejectsValue is null ? null : FunctionEmitter.ChannelsOf(func, Domains());
         if (expected.RejectsValue is not null && channels is not null && NeedsChannelRow(channels))
         {
             EmitChannelRejectsCheck(sb, call, expected.RejectsValue, channels, module, importedModules);
@@ -1501,24 +1515,36 @@ public static class ManifestEmitter
         }).FirstOrDefault(fields => fields is not null) ?? [];
 
     private static string BuildFunctionCall(
-        StringBuilder sb, VerifyAssertion assertion, FunctionDecl func, string functionsClass)
+        StringBuilder sb, VerifyAssertion assertion, FunctionDecl func, string functionsClass, bool prepareInputs = false)
     {
         var args = new List<string>();
         var capabilityArgs = new List<(string Name, string Value)>();
         var providedCapabilities = new HashSet<string>(StringComparer.Ordinal);
         var ownedCapabilityIndex = 0;
+        var argumentLocals = prepareInputs ? new List<string>() : null;
+        var capabilityLocals = prepareInputs ? new List<string>() : null;
+        var nextArgument = 0;
+        string Prepare(string expression, TypeRef? type, List<string>? locals)
+        {
+            if (locals is null) return expression;
+            var name = $"__argument{nextArgument++}";
+            var declared = type is null ? "var" : CommonEmitter.ResolveType(type);
+            locals.Add($"                    {declared} {name} = {expression};");
+            return name;
+        }
+
         var slots = _aliases?.Typed.WrittenRowSlotsOf(assertion) ?? [];
         foreach (var slot in slots)
         {
             switch (slot.Kind)
             {
                 case RowSlotKind.Capability:
-                    capabilityArgs.Add((slot.Name, CoerceOwnedCapabilityValue(
-                        sb, slot.Input, slot.Declared, ref ownedCapabilityIndex)));
+                    capabilityArgs.Add((slot.Name, Prepare(CoerceOwnedCapabilityValue(
+                        sb, slot.Input, slot.Declared, ref ownedCapabilityIndex), slot.Declared, capabilityLocals)));
                     providedCapabilities.Add(slot.Name);
                     break;
                 case RowSlotKind.Parameter:
-                    args.Add(CoerceValue(slot.Input, slot.Declared));
+                    args.Add(Prepare(CoerceValue(slot.Input, slot.Declared), slot.Declared, argumentLocals));
                     break;
             }
         }
@@ -1544,6 +1570,9 @@ public static class ManifestEmitter
         foreach (var (name, value) in capabilityArgs)
             allArgs.Add($"{CapabilityArgumentName(name)}: {value}");
 
+        if (argumentLocals is not null && capabilityLocals is not null)
+            foreach (var local in argumentLocals.Concat(capabilityLocals))
+                sb.AppendLine(local);
         var emittedFunctions = CommonEmitter.ResolveDeclaredTypeName(_aliases!.Module.Name, functionsClass);
         return $"{emittedFunctions}.{func.Name}({string.Join(", ", allArgs)})";
     }
@@ -1871,6 +1900,31 @@ public static class ManifestEmitter
             return;
         }
 
+        EmitResolvedRejectionCheck(sb, form, kind, module, errorAccess);
+    }
+
+    private static void EmitThrowingCheckRow(
+        StringBuilder sb, string invocation, FunctionDecl func, AstNode expected, ModuleDecl module, ChannelSet channels)
+    {
+        var target = RejectionForms.ResolveTarget(expected, channels, Names());
+        var function = Escape($"{module.Name}.{func.Name}");
+        sb.AppendLine($"                    var __thrown = {EmittedTypeNames.VerificationContext}.CaptureThrowingCheck(\"{function}\", () => {invocation});");
+        sb.AppendLine("                    if (__thrown is null)");
+        sb.AppendLine("                    {");
+        sb.AppendLine("                        ctx.Fail(\"<ok>\", \"<rejection>\");");
+        sb.AppendLine("                        return;");
+        sb.AppendLine("                    }");
+        if (target is not { IsResolved: true, Domain: { } domain, Member: { } member })
+        {
+            sb.AppendLine($"                    ctx.Fail(__thrown.GetType().Name, \"{Escape(target.Form.Spelling)}\");");
+            return;
+        }
+        EmitResolvedRejectionCheck(sb, target.Form, new RejectionKind(domain, member), module, "__thrown");
+    }
+
+    private static void EmitResolvedRejectionCheck(
+        StringBuilder sb, RejectionForm form, RejectionKind kind, ModuleDecl module, string errorAccess)
+    {
         var payload = PayloadItems(form, kind.Group);
         var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
         sb.AppendLine($"                    if ({errorAccess} is not {ExpressionEmitter.KindPatternType(kind)}{binding})");

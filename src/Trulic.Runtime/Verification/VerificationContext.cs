@@ -20,6 +20,7 @@ namespace Trulic.Runtime.Verification;
 public static class VerificationContext
 {
     private static readonly AsyncLocal<IVerificationRunContext?> _current = new(OnCurrentChanged);
+    private static readonly object CheckRejectionKey = new();
 
     // How many threads are running with a context (#1281, review N8). The
     // runtime reports each change of the slot's value on a thread, a set or
@@ -230,6 +231,36 @@ public static class VerificationContext
         if (begun)
             (Active as IVerificationSubjectRecorder)?.EndSubject();
         return value;
+    }
+
+    /// <summary>Creates the exception for a clause-free check and preserves its typed error during verification.</summary>
+    public static InvalidOperationException ThrowingCheck(string function, object rejection)
+    {
+        var exception = new InvalidOperationException("Unexpected rejection: " + rejection);
+        if (Active is not null)
+            exception.Data[CheckRejectionKey] = (function, rejection);
+        return exception;
+    }
+
+    /// <summary>Runs a row subject and retrieves only a throwing check's rejection from the named function.</summary>
+    public static object? CaptureThrowingCheck<T>(string function, Func<T> subject)
+    {
+        var recorder = Active as IVerificationSubjectRecorder;
+        recorder?.BeginSubject(function);
+        try
+        {
+            subject();
+            return null;
+        }
+        catch (InvalidOperationException exception) when (
+            exception.Data[CheckRejectionKey] is ValueTuple<string, object> check && check.Item1 == function)
+        {
+            return check.Item2;
+        }
+        finally
+        {
+            recorder?.EndSubject();
+        }
     }
 
     /// <summary>

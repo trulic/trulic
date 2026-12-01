@@ -20,6 +20,23 @@ namespace Trulic.Compiler.Tests.E2E;
 public class TypeCaseRowExpectationE2ETests
 {
     [Fact]
+    public void WholeResultInequalityRetainsItsTypeRule()
+    {
+        var source = TrulicParser.Parse("""
+            module Tc.Inequality
+            shape Wrap { V: String }
+            union Box(Wrap) { Nothing }
+            pure Make(s: String): Box
+              verify "different" { ("a") != Wrap { V: "b" } }
+            { return Wrap { V: s }; }
+            """);
+
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([source]).Diagnostics,
+            item => item.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(("TRULIC2147", 5), (diagnostic.Code, diagnostic.Location.Line));
+    }
+
+    [Fact]
     public void WholeResultRows_CompareTheConvertedCaseValue()
     {
         var rows = ListSlotElementGridTests.RunRows(["""

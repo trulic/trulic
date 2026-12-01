@@ -2207,9 +2207,8 @@ public sealed partial class TypeChecker
                 });
         }
 
-        foreach (var check in function.Checks)
+        foreach (var head in function.Checks.SelectMany(check => Binding.ResultFlow.Leaves(check.RejectsExpr)))
         {
-            var head = check.RejectsExpr;
             var (_, judged) = analysis.ClauseFreeReject(head);
             string? refusedType = judged switch
             {

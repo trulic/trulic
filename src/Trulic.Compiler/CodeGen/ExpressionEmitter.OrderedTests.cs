@@ -212,10 +212,11 @@ public static partial class ExpressionEmitter
         return values.SetEquals(["true", "false"]);
     }
 
-    private static string EmitTable(TableExpr table)
+    private static string EmitTable(TableExpr table, Func<AstNode, string>? emitResult = null)
     {
-        var slot = TakeBranchSlot() ?? UntargetedJoinOf(table);
-        Func<AstNode, string>? emitResult = slot is null ? null : body => EmitBranchValue(body, slot);
+        var slot = TakeBranchSlot() ?? (emitResult is null ? UntargetedJoinOf(table) : null);
+        if (emitResult is null && slot is not null)
+            emitResult = body => EmitBranchValue(body, slot);
         // #42: one branch id per table, one outcome per live row.
         var branchId = _emitBranchTracking ? NextBranchId() : 0;
         var liveRows = LiveRows(table);

@@ -41,25 +41,153 @@ public sealed class RejectionRound3Tests : IDisposable
     }
 
     [Fact]
-    public void ClauseFreeCheckAcceptsAQualifiedErrorProducer()
+    public void ClauseFreeCheckReadsADeclaredExampleField()
     {
         var library = TrulicParser.Parse("""
             module Test.CheckLibrary
             error E { Bad }
-            pure Copy(e: E): E
-              verify "copy" { (E.Bad) == E.Bad }
-            { return e; }
+            shape P {
+              Err: E
+              example Sample { Err: E.Bad }
+            }
             """);
         var source = TrulicParser.Parse("""
             module Test.QualifiedCheck
             import Test.CheckLibrary as L
             pure F(n: Integer): Integer
-              check n != 7 rejects L.Copy(L.E.Bad)
+              check n != 7 rejects L.P.Sample.Err
               verify "ok" { (1) == 1 }
             { return n; }
             """);
 
         Assert.Empty(SemanticAnalyzer.Analyze([library, source]).Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("type Code: String check value != \"\" rejects Blank")]
+    [InlineData("shape Code {\n  Value: String\n  check Value != \"\" rejects Blank\n}")]
+    public void ClauseFreeCheckRecognizesOwnedRejectionLeaves(string owner)
+    {
+        var source = TrulicParser.Parse($$"""
+            module Test.QualifiedCheck
+            {{owner}}
+            pure F(n: Integer): Integer
+              check n >= 0 rejects if (n == -1) { Code.Blank } else { Code.Blank }
+              verify "ok" { (1) == 1 }
+            { return n; }
+            """);
+
+        Assert.Empty(SemanticAnalyzer.Analyze([source]).Diagnostics);
+    }
+
+    [Fact]
+    public void ClauseFreeCheckAcceptsAQualifiedErrorProducer()
+    {
+        const string library = """
+            module Test.CheckLibrary
+            error E { Bad }
+            pure Copy(e: E): E
+              verify "copy" { (E.Bad) == E.Bad }
+            { return e; }
+            """;
+        const string source = """
+            module Test.QualifiedCheck
+            import Test.CheckLibrary as L
+            pure F(n: Integer): Integer
+              check n != 7 rejects L.Copy(L.E.Bad)
+              verify "ok" {
+                (1) == 1
+                (7) rejects L.E.Bad
+              }
+            { return n; }
+            """;
+
+        File.WriteAllText(Path.Combine(_root, "Library.trulic"), library);
+        File.WriteAllText(Path.Combine(_root, "Qualified.trulic"), source);
+        var run = VerifyRunner.Run(_root);
+        Assert.DoesNotContain(run.Diagnostics, item => item.Severity == DiagnosticSeverity.Error);
+        var rows = run.Results.Where(result => result.SourceFile.EndsWith("Qualified.trulic", StringComparison.Ordinal))
+            .OrderBy(result => result.Line).ToList();
+        Assert.Equal([VerificationState.Verified, VerificationState.Verified], rows.Select(row => row.State));
+    }
+
+    [Theory]
+    [InlineData("E.Bad(7)", VerificationState.Verified)]
+    [InlineData("E.Bad { N: 8 }", VerificationState.Failed)]
+    [InlineData("E.Other", VerificationState.Failed)]
+    public void ThrowingCheckRowsCompareTheKindAndPayload(string expectation, VerificationState expected)
+    {
+        var source = $$"""
+            module Test.ThrowingCheck
+
+            error E { Bad(N: Integer), Other }
+            private pure Error(n: Integer): E { return E.Bad(n); }
+            pure F(n: Integer): Integer
+              check n != 7 rejects Error(n)
+              verify "rows" {
+                (1) == 1
+                (7) rejects {{expectation}}
+              }
+            { return n; }
+            """;
+
+        File.WriteAllText(Path.Combine(_root, "Throwing.trulic"), source);
+        var run = VerifyRunner.Run(_root);
+        Assert.Equal([VerificationState.Verified, expected],
+            run.Results.Where(result => result.Claim == ModuleVcClaim.None)
+                .OrderBy(result => result.Line).Select(result => result.State));
+        string[] diagnostics = expected == VerificationState.Verified ? [] : [DiagnosticCodes.UntakenOutcome];
+        Assert.Equal(diagnostics,
+            run.Diagnostics.Where(item => item.Severity == DiagnosticSeverity.Error).Select(item => item.Code));
+    }
+
+    [Fact]
+    public void ThrowingCheckRowAcceptsADeclaredAliasRejection()
+    {
+        const string source = """
+            module Test.ThrowingOwned
+            type Code: Integer
+              check value != 0 rejects Blank
+              verify "code" { (1) == 1
+                (0) rejects Blank }
+            pure F(n: Integer): Integer
+              check n != 7 rejects Code.Blank
+              verify "paths" { (1) == 1
+                (7) rejects Code.Blank }
+            { return n; }
+            """;
+
+        File.WriteAllText(Path.Combine(_root, "Owned.trulic"), source);
+        var run = VerifyRunner.Run(_root);
+        Assert.DoesNotContain(run.Diagnostics, item => item.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(4, run.Results.Count(result => result.Claim == ModuleVcClaim.None));
+        Assert.All(run.Results, result => Assert.Equal(VerificationState.Verified, result.State));
+    }
+
+    [Fact]
+    public void ThrowingCheckRowRequiresTheSubjectsThrow()
+    {
+        const string source = """
+            module Test.ThrowingOwner
+            error E { Bad }
+            private pure G(n: Integer): Integer
+              check n != 8 rejects E.Bad
+            { return n; }
+            pure F(n: Integer): Integer
+              check n != 7 rejects E.Bad
+              verify "paths" { (1) == 1
+                (7) rejects E.Bad
+                (8) rejects E.Bad
+                (F(7)) rejects E.Bad }
+            { return G(n); }
+            """;
+
+        File.WriteAllText(Path.Combine(_root, "Owner.trulic"), source);
+        var run = VerifyRunner.Run(_root);
+        Assert.Equal([VerificationState.Verified, VerificationState.Verified,
+                VerificationState.Unverified, VerificationState.Unverified],
+            run.Results.Where(result => result.Claim == ModuleVcClaim.None)
+                .OrderBy(result => result.Line).Select(result => result.State));
     }
 
     [Theory]
@@ -91,6 +219,7 @@ public sealed class RejectionRound3Tests : IDisposable
 
     [Theory]
     [InlineData("e", null)]
+    [InlineData("if (n == 7) { e } else { E.Bad }", null)]
     [InlineData("n", "Integer")]
     [InlineData("Other.Low", "Other")]
     public void ClauseFreeCheckRequiresAnErrorValue(string head, string? refusedType)

@@ -393,6 +393,8 @@ Trulic.Runtime.Verification.IVerificationSubjectRecorder.BeginSubject(string? fu
 Trulic.Runtime.Verification.IVerificationSubjectRecorder.EndSubject() -> void
 Trulic.Runtime.Verification.IVerificationSubjectRecorder.TransitionBegins(bool pins) -> void
 static Trulic.Runtime.Verification.VerificationContext.BeginSubject(string? function) -> bool
+static Trulic.Runtime.Verification.VerificationContext.CaptureThrowingCheck<T>(string! function, System.Func<T>! subject) -> object?
+static Trulic.Runtime.Verification.VerificationContext.ThrowingCheck(string! function, object! rejection) -> System.InvalidOperationException!
 static Trulic.Runtime.Verification.VerificationContext.EndSubject<T>(bool begun, T value) -> T
 static Trulic.Runtime.Verification.VerificationContext.ReplayBegins() -> void
 static Trulic.Runtime.Verification.VerificationContext.TransitionBegins() -> void

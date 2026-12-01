@@ -592,8 +592,9 @@ internal static class RejectionHeads
         if (ExternContracts.GetEffectiveRejects(function) is not null)
             yield break;
         foreach (var check in function.Checks)
-            if (analysis.ClauseFreeReject(check.RejectsExpr).Form is { } form)
-                yield return (check.RejectsExpr, form);
+            foreach (var leaf in Binding.ResultFlow.Leaves(check.RejectsExpr))
+                if (analysis.ClauseFreeReject(leaf).Form is { } form)
+                    yield return (leaf, form);
     }
 
     /// <summary>
@@ -616,12 +617,30 @@ internal static class RejectionHeads
         return new ClauseFreeRejectReading(form, JudgeUnclosed(form, analysis.RejectionScope));
     }
 
+    /// <summary>The kinds a verify row may observe from the function's own throwing checks.</summary>
+    internal static ChannelSet ThrowingCheckKinds(FunctionDecl function, ModuleAnalysis analysis)
+    {
+        if (ExternContracts.GetEffectiveRejects(function) is not null)
+            return ChannelSet.Empty;
+        var entries = new List<ChannelEntry>();
+        foreach (var head in function.Checks.SelectMany(check => Binding.ResultFlow.Leaves(check.RejectsExpr)))
+        {
+            if (analysis.ClauseFreeReject(head).Judged is
+                { Verdict: HeadVerdict.Resolved, Kind: { Group: { IsError: true } or { IsAliasRejection: true } } kind })
+                entries.Add(new ChannelEntry(TypeRef.Simple(kind.Spelling), kind.Group, kind.Variant, ChannelProblem.None, []));
+            else if (analysis.Typed.TypeOf(head) is { } type && TransitionRejections.ValueError(type, analysis) is { } error)
+                entries.Add(new ChannelEntry(TypeRef.Simple(error.Name), error, null, ChannelProblem.None, []));
+        }
+        return new ChannelSet(entries);
+    }
+
     internal static bool RefusesForeignOwnedRow(RejectionTarget target, bool isFunction) =>
         ObligationPolicy.ObligationPolicyFunctions.RefuseForeignOwnedRow(
             isFunction, target.Kind == RejectionTargetKind.ForeignOwner, target.Domain?.IsAliasRejection == true);
 
     internal static bool ReadsValue(AstNode head, ModuleAnalysis analysis) =>
         TransitionRejections.ReadsAValue(head, analysis.Typed)
+        || analysis.Typed.SymbolOf(head) is Binding.Symbol.Example or Binding.Symbol.Member { ExampleOwner: not null }
         || head is CallExpr call && analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration;
 
     internal static bool HasBoundValueSource(AstNode head, ModuleAnalysis analysis) =>

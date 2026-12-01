@@ -132,7 +132,8 @@ public static class ScalarEqualityAnalyzer
                 continue;
             if (expected.EqualityValue is null)
                 continue;
-            if (functionResult && analysis.Typed.ConversionAt(expected.EqualityValue) is
+            if (functionResult && expected.ComparisonOp == "=="
+                && analysis.Typed.ConversionAt(expected.EqualityValue) is
                     Conversion.ToCase or Conversion.Path(_, Conversion.ToCase))
                 continue;
             CheckBinary(

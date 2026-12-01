@@ -89,6 +89,63 @@ public class IfRejectPreconditionE2ETests
         """;
 
     [Fact]
+    public void CompileFixKeepsAnEagerEmission()
+    {
+        const string source = """
+            module Test.Guard
+            error E { Bad }
+            union Ev { Done }
+            pure Make(n: Integer): E
+              verify "make" { (1) == E.Bad emits [Ev.Done] }
+            { emit Ev.Done; return E.Bad; }
+            pure F(n: Integer): Integer rejects E
+              verify "paths" {
+                (1) == 1 emits [Ev.Done]
+                (7) rejects E.Bad
+              }
+            {
+              let err = Make(n);
+              if (n == 7) { reject err; }
+              return n;
+            }
+            """;
+
+        var rewrite = IfRejectRewriter.Rewrite(source);
+        Assert.Equal(0, rewrite.Applied);
+        Assert.Equal(source, rewrite.Output);
+
+        var directHead = source.Replace("let err = Make(n);", "", StringComparison.Ordinal)
+            .Replace("reject err;", "reject Make(n);", StringComparison.Ordinal)
+            .Replace("(1) == 1 emits [Ev.Done]", "(1) == 1", StringComparison.Ordinal);
+        Assert.Equal(1, IfRejectRewriter.Rewrite(directHead).Applied);
+    }
+
+    [Theory]
+    [InlineData("IsBad(n)", "")]
+    [InlineData("n.IsBad()", "")]
+    [InlineData("IsBad(n)", "rejects E")]
+    [InlineData("n.IsBad()", "rejects E")]
+    public void CompileFixKeepsAConditionThatEmitsOrRejects(string condition, string rejects)
+    {
+        var effect = rejects.Length == 0 ? "emit Ev.Done;" : "if (n == 8) { reject E.Invalid; }";
+        var source = $$"""
+            module Test.Guard
+            error E { Bad, Invalid }
+            union Ev { Done }
+            private pure IsBad(n: Integer): Boolean {{rejects}}
+            { {{effect}} return n == 7; }
+            pure F(n: Integer): Integer rejects E
+            {
+              if ({{condition}}) { reject E.Bad; }
+              return n;
+            }
+            """;
+
+        var findings = IfRejectPreconditionAnalyzer.Collect(TrulicParser.Parse(source));
+        Assert.DoesNotContain(findings, finding => finding.Rewrite?.Function.Name == "F");
+    }
+
+    [Fact]
     public void Rewrite_OnRealisticModule_RoundTripsCleanly()
     {
         var result = IfRejectRewriter.Rewrite(GuardedModule);

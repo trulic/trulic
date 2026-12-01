@@ -3366,8 +3366,25 @@ public static partial class ExpressionEmitter
     /// <summary>The throw the check of a function with no <c>rejects</c>
     /// clause runs when it fails: the head names an alias's or a record's
     /// rejection under its owner (<see cref="UnclosedAliasRejectionValue"/>).</summary>
-    internal static string EmitUnclosedCheckRejection(AstNode head) =>
-        Unexpected(UnclosedAliasRejectionValue(head) ?? Emit(head));
+    internal static string EmitUnclosedCheckRejection(AstNode head, string function)
+    {
+        var value = Analysis.Binding.ResultFlow.Branches(head)
+            && Analysis.Binding.ResultFlow.Leaves(head).Any(leaf => UnclosedAliasRejectionValue(leaf) is not null)
+                ? EmitUnclosedRejectionResults(head)
+                : UnclosedAliasRejectionValue(head) ?? Emit(head);
+        var target = CommonEmitter.EscapeStringLiteral($"{_emittingModuleName}.{function}");
+        return $"throw {EmittedTypeNames.VerificationContext}.ThrowingCheck(\"{target}\", {value})";
+    }
+
+    private static string EmitUnclosedRejectionResults(AstNode result) => result switch
+    {
+        IfExpr conditional => EmitIfExpr(conditional, EmitUnclosedRejectionResults),
+        MatchExpr match => EmitMatch(match, EmitUnclosedRejectionResults),
+        TableExpr table => EmitTable(table, EmitUnclosedRejectionResults),
+        ExprStatement statement => EmitUnclosedRejectionResults(statement.Expression),
+        Block { Statements.Count: 0, TrailingExpr: { } trailing } => EmitUnclosedRejectionResults(trailing),
+        _ => UnclosedAliasRejectionValue(result) ?? Emit(result),
+    };
 
     private static string Unexpected(string error) =>
         $"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Unexpected rejection: \" + {error})";

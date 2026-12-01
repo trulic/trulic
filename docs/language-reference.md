@@ -6068,7 +6068,7 @@ of a member it inherits from `object`, such as `GetType`, compiles.
 | An extern's `check` | the member of the type its `Result<T, E>` names | that type does not carry it, written bare or under another type: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
 | A command's `check` or `otherwise rejects`, and a fact's `check` | nothing, whatever the name: a transitions block declares no channel, because its channel is the one its checks name. In each of them, a name a value in scope binds, such as a field or a parameter, is that value ("Qualified names") | **`TRULIC2095`** |
 | A constrained alias's or a record's `check` | a rejection of its own (§3.3) | the name of a declared member: **`TRULIC2003`** |
-| A `rejects` row | the member of the one channel of the subject that carries it (§6.1.3) | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`** |
+| A `rejects` row | the member of the subject's rejection channel or throwing check (§6.1.3) | two owners carry it: **`TRULIC2170`**; none: **`TRULIC3004`** |
 
 The channels of a clause are each type it names, the owner of each member it
 names (`rejects E.Zero`), and each alias rejection it names. A visible type
@@ -6092,6 +6092,8 @@ can supply the value, including through a qualified call such as
 `L.Copy(L.E.Bad)`. An ordinary union value or scalar gives **`TRULIC3004`**.
 An unhandled rejection in the head follows the call rule below. An emitting
 call anywhere in the head gives **`TRULIC2141`** (§4.3).
+A function's `rejects` row can assert the error its own check throws
+([§6.1.3](#613-rejection-expectations)). The function keeps its return type.
 
 A qualified head (`E.Zero`, `L.Fault.Zero`) names the owner its qualifier and
 type resolve to together, in the module that writes it, as a row does
@@ -7934,8 +7936,10 @@ resolves to the subject for LSP hover, references, and signature help.
 
 ### 6.1.3 Rejection Expectations
 
-A function, transition, or row-of-facts `rejects` row asserts two things: the call rejects, and it rejects with the
-member the row names. Four spellings name a member, and each one is compared.
+A function, transition, or row-of-facts `rejects` row asserts that the call
+rejects with the member the row names. On a function without a `rejects`
+clause, the row can assert a rejection thrown by one of that function's own
+checks. Four spellings name a member, and each is compared.
 Alias construction rejections follow [§6.1.4](#614-alias-construction-verification).
 
 | Spelling | Example | What the row asserts |
@@ -7945,15 +7949,30 @@ Alias construction rejections follow [§6.1.4](#614-alias-construction-verificat
 | Positional payload | `(11) rejects TooBig(10)` | `TooBig`, and its payload field equals `10` |
 | Braced payload | `(11) rejects TooBig { Max: 10 }` | `TooBig`, and its `Max` field equals `10` |
 
-A bare member is a member of the error channel its subject RETURNS, and of
-nothing else: a second visible error type that declares the same member name
-changes no answer. Where a function's clause names several channels, the bare
-member is the member of the one that carries it, and the table in
-[§4.2](#42-signature--return-types) says what happens when two carry it or
-none does. Each subject has exactly one clause — a function's `rejects` clause,
-a group of facts' error union, the one its checks name, for a row of its facts, and for a `transitions` block its own channel: the
-block's `NotAllowed` and the members of the union its arrows reject (§3.6.1
-item 8). A positional
+```trulic emit
+module Docs.Verify.ThrowingCheck
+
+error LimitError {
+  TooBig(Max: Integer)
+}
+
+pure Accept(n: Integer): Integer
+  check n <= 10 rejects LimitError.TooBig(10)
+  verify "limit" {
+    (10) == 10
+    (11) rejects LimitError.TooBig { Max: 10 }
+  }
+{
+  return n;
+}
+```
+
+A bare member resolves in the subject's error channel or the kinds its checks
+can throw. When one member matches the bare name, it names that member.
+When several owners carry the name, qualify it to name the owner (§4.2).
+A transitions block's channel carries the block's `NotAllowed` and the
+members of the union its arrows reject (§3.6.1 item 8). A group of facts
+carries the error union its checks declare. A positional
 payload names one field, because a variant of two or more fields takes the
 braced form only (ADR-0013).
 
@@ -7982,8 +8001,8 @@ example below shows it.
 the member it produced against the member the row named. A payload mismatch
 reports the two values, with `<Member>.<Field>` as the site.
 
-**What analysis refuses.** The member is resolved against the channel the
-subject returns, so these rows are refused before the run:
+**What analysis refuses.** The member resolves against the subject's
+rejection channel or throwing checks. Analysis refuses these rows:
 
 | Refused row | Code |
 | --- | --- |
@@ -7995,7 +8014,7 @@ subject returns, so these rows are refused before the run:
 | A positional payload over a member of two or more fields | **TRULIC2067** |
 | A positional payload of the wrong length | **TRULIC2096** |
 | A payload value at a governed scalar slot the same rule refuses for a construction | **TRULIC2115** |
-| A row whose subject declares no channel, so it can only succeed | **TRULIC2007** |
+| A row whose subject declares neither a rejection channel nor a throwing check | **TRULIC2007** |
 
 Four spellings name a member (the table at the top of this section). A FIFTH
 shape parses and names none of them: a member applied twice. It states two

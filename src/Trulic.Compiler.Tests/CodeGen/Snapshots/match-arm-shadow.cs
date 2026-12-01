@@ -22,7 +22,7 @@ public readonly record struct Rating : global::System.IComparable<Rating>
         long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Test.MatchArmShadow.Rating", 0) : -1;
         try
         {
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 218, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(0, 0, 1, ((global::System.Func<bool>)(() =>
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 214, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(0, 0, 1, ((global::System.Func<bool>)(() =>
         {
             global::Test.MatchArmShadow.Shape @__trulic_match_subject0 = value;
             {
@@ -40,7 +40,7 @@ public readonly record struct Rating : global::System.IComparable<Rating>
             throw new global::System.InvalidOperationException("Non-exhaustive match");
         }))()));
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 215, __thrown))
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 211, __thrown))
         { throw; }
     }
     private readonly Shape __value;
@@ -1352,13 +1352,13 @@ public static class MatchArmShadowFunctions
             throw new global::System.InvalidOperationException("Non-exhaustive match");
         }))())))
             {
-                throw new global::System.InvalidOperationException("Unexpected rejection: " + GateFault.NonPositiveCircle);
+                throw global::Trulic.Runtime.Verification.VerificationContext.ThrowingCheck("Test.MatchArmShadow.Gate", GateFault.NonPositiveCircle);
             }
             __stage = 1;
-            __line = 187;
+            __line = 183;
             long r = 5;
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "r", r);
-            __line = 188;
+            __line = 184;
             global::Test.MatchArmShadow.Shape @__trulic_match_subject16 = s;
             {
                 if (@__trulic_match_subject16 is Shape.Variants.Circle { Radius: long q })
@@ -1390,7 +1390,7 @@ public static class MatchArmShadowFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<global::Trulic.Runtime.TrulicList<long>>(1, "xs", xs);
-            __line = 204;
+            __line = 200;
             global::Test.MatchArmShadow.Shape @__trulic_match_subject17 = s;
             {
                 if (@__trulic_match_subject17 is Shape.Variants.Circle { Radius: long r } && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, global::Trulic.Runtime.TrulicSequence.Elements<long>(xs).Any<long>((long r) => (r > 5)))))
@@ -1423,7 +1423,7 @@ public static class MatchArmShadowFunctions
         try
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Pairing>(0, "p", p);
-            __line = 231;
+            __line = 227;
             global::Test.MatchArmShadow.Pairing @__trulic_match_subject18 = p;
             {
                 if (@__trulic_match_subject18 is Pairing.Variants.Both { Left: long __arm0_r, Right: long __arm1_r })
@@ -1456,7 +1456,7 @@ public static class MatchArmShadowFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Pairing>(0, "a", a);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Pairing>(1, "b", b);
-            __line = 255;
+            __line = 251;
             Pairing @__trulic_match_column19 = a;
             Pairing @__trulic_match_column20 = b;
             {
@@ -1488,7 +1488,7 @@ public static class MatchArmShadowFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Wrapper>(0, "w", w);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "r", r);
-            __line = 269;
+            __line = 265;
             global::Test.MatchArmShadow.Wrapper @__trulic_match_subject21 = w;
             {
                 if (@__trulic_match_subject21 is Wrapper.Variants.Holds { Slot: Cell.Variants.One { Value: long __arm0_r } })
@@ -1522,7 +1522,7 @@ public static class MatchArmShadowFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "fallback", fallback);
-            __line = 301;
+            __line = 297;
             global::Test.MatchArmShadow.Shape @__trulic_match_subject22 = s;
             {
                 if (@__trulic_match_subject22 is Shape.Variants.Circle { Radius: long __arm0_moment })
