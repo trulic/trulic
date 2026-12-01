@@ -2247,6 +2247,14 @@ and an `add` onto a list builder. The completed list enters the outer alias;
 an intermediate receiver takes its base List slot. Elements keep their own
 landing positions, and branch results land separately. `ListBuilderLandingTests`
 and `ListBuilderProofTests` check these positions and their proof obligations.
+Suppose `b` has type `B`, `BA` is an alias over `B`, and `OptBA` is a checked
+alias over `Option<BA>`. When `Some(b)` fills an `OptBA` slot, the payload
+converts to `BA` and the completed option lands at `OptBA`. This applies in a
+generic case payload, a record field, a typed `let`, a return, a function
+argument, an element of a list literal, or a value in a map literal. The outer
+check `value != None` accepts this `Some(b)`. The outer check `value == None`
+reports `TRULIC2173` at `Some(b)`. See `LiteralLandingTests` and
+`GenericPayloadProofTests`.
 A Map or List construction with written type arguments keeps its entry types. Its later stored conversion owes the outer and element checks. Open contextual literals keep their entry landings. `TypedContainerLandingTests` checks this distinction. An element that enters an alias with checks lands on its own (§3.10).
 The seed of a `fold` that is no list literal, `List.Repeat` or intrinsic call
 (`ms.fold(m, …)`, `ms.fold(Some(m), …)`) is no landing, nor is a branch
