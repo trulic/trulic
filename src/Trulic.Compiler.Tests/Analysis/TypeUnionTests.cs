@@ -816,13 +816,11 @@ public class TypeUnionTests
 
     /// <summary>
     /// A generic shape over the union's parameter that declares a trait,
-    /// beside that trait, is refused by both rules: the boundary parser has
-    /// no element parser for <c>T</c> (TRULIC2052 at the case, §3.5.3), and a
-    /// value of any instantiation would fill both cases (TRULIC2166 at the
-    /// trait).
+    /// beside that trait, still overlaps because a value of any instantiation
+    /// would fill both cases.
     /// </summary>
     [Fact]
-    public void AGenericShapeOverTheParameterBesideItsTrait_IsRefusedByBothRules()
+    public void AGenericShapeOverTheParameterBesideItsTrait_Overlaps()
     {
         const string union = "union Pay<T>(Box<T>, Totalled)";
         var source = Traits + Both + union + "\n";
@@ -830,11 +828,8 @@ public class TypeUnionTests
         var errors = Errors(source);
 
         Assert.Equal(
-            [
-                $"{DiagnosticCodes.BoundaryParserUnsupportedType}@{line}:{union.IndexOf("Box<T>", StringComparison.Ordinal) + 1}",
-                $"{DiagnosticCodes.UnionCaseOverlap}@{line}:{union.LastIndexOf("Totalled", StringComparison.Ordinal) + 1}",
-            ],
-            errors.Select(e => $"{e.Code}@{e.Location.Line}:{e.Location.Column}").Order(StringComparer.Ordinal));
+            [$"{DiagnosticCodes.UnionCaseOverlap}@{line}:{union.LastIndexOf("Totalled", StringComparison.Ordinal) + 1}"],
+            errors.Select(e => $"{e.Code}@{e.Location.Line}:{e.Location.Column}"));
         Assert.Contains(errors, e => e.Message.Contains("`Box<T>` declares the trait `Totalled`", StringComparison.Ordinal));
     }
 
