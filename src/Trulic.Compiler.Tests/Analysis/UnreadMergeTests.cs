@@ -322,6 +322,10 @@ public class UnreadMergeTests
     [InlineData("let q = [Some(Quad { A: u, B: u, C: r, D: r }), Some(Quad { A: u, B: o, C: r, D: r })]; return 1;")]
     [InlineData("let q = if (b) { [Quad { A: u, B: u, C: r, D: r }] } else { [Quad { A: o, B: u, C: r, D: r }] }; return 1;")]
     [InlineData("let q = if (b) { [Quad { A: u, B: u, C: r, D: r }] } else { [Quad { A: u, B: o, C: r, D: r }] }; return 1;")]
+    // An empty result of an inner branch beside the refused one lands at the outer join.
+    [InlineData("let q = if (b) { Some([Quad { A: u, B: u, C: r, D: r }]) } else { if (o == o) { Some([Quad { A: o, B: u, C: r, D: r }]) } else { None } }; return 1;")]
+    [InlineData("let q = if (b) { Some([Quad { A: u, B: u, C: r, D: r }]) } else { if (o == o) { Some([Quad { A: u, B: o, C: r, D: r }]) } else { None } }; return 1;")]
+    [InlineData("let q = if (b) { [[Quad { A: u, B: u, C: r, D: r }]] } else { if (o == o) { [[Quad { A: o, B: u, C: r, D: r }]] } else { [[]] } }; return 1;")]
     public void TheSiblingParameter_MatchesAnyTypeInTheJoin(string body) =>
         Assert.Equal([DiagnosticCodes.DistinctAliasMixing], Analyze(Program(body)).Select(diagnostic => diagnostic.Code));
 

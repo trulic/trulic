@@ -3795,8 +3795,9 @@ internal sealed partial class Typer
         /// <summary>The type of each node, where <paramref name="results"/>
         /// hold a construction refused for a sibling pair: as it takes part in
         /// their join (<see cref="JoinTypes"/>). Null where none does.
-        /// An empty result of a branch nested in <paramref name="nested"/> is
-        /// read where that branch's own join lands it, as in the control.</summary>
+        /// An empty result of a branch nested in <paramref name="nested"/> that
+        /// the join of all results gives no type is read where that branch's
+        /// own join lands it, as in the control.</summary>
         private Func<AstNode, BoundType?>? JoinTypeOf(IEnumerable<AstNode> results, AstNode? nested = null)
         {
             if (JoinTypes(results, _typed.TypeOf, _typed, _analysis) is not { } joined) return null;
@@ -3805,7 +3806,8 @@ internal sealed partial class Typer
                 foreach (var inner in BranchResults(branch).Where(ResultFlow.Branches))
                 {
                     foreach (var part in JoinTypes(BranchResults(inner), _typed.TypeOf, _typed, _analysis) ?? [])
-                        if (part.Value is not null && Empty(part.Key)) joined[part.Key] = part.Value;
+                        if (part.Value is not null && Empty(part.Key) && joined.TryGetValue(part.Key, out var flat) && flat is null)
+                            joined[part.Key] = part.Value;
                     Land(inner);
                 }
             }
