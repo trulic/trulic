@@ -2166,8 +2166,9 @@ An alias over a `trait` is `TRULIC2154`: a trait has no values of its own to
 wrap.
 
 **Alias rejections** (ADR-0041). A check can name the rejection it raises. A
-message expression can read `value`. An unnamed message such as
-`rejects "empty"` raises the text itself. A row can expect that text with
+message expression can read `value`. An unnamed check such as
+`rejects "empty"` uses its `String` message directly as the rejection value.
+A row can expect that text with
 `("") rejects "empty"` ([§6.1.4](#614-alias-construction-verification)).
 A non-text scalar in the message slot
 gets **`TRULIC2115`**. An inline name, such as

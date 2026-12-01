@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Trulic.Cli.Commands;
 using Xunit;
 
@@ -47,20 +48,25 @@ public sealed class CompileFixCommandTests : IDisposable
 
     [Theory]
     [InlineData(true, false, "let hit = n == 2; if (hit) { reject E.A; } if (n > 1) { reject E.B; }",
-        "n != 2", "n <= 1", 2, 3)]
+        "n != 2", "n <= 1", 2, 3, false)]
     [InlineData(false, false, "if (n > 10) { reject E.A; } let m = n + 1; if (m > 5) { reject E.B; }",
-        "n <= 10", "n + 1 <= 5", 11, 7)]
+        "n <= 10", "n + 1 <= 5", 11, 7, false)]
     [InlineData(false, false, "if (n == 2) { reject E.A; } let m = n + 1; if (m == 4) { reject E.B; }",
-        "n != 2", "n + 1 != 4", 2, 3)]
+        "n != 2", "n + 1 != 4", 2, 3, false)]
     [InlineData(false, true, "if (n == 2) { reject E.A; } let m = n + 1; if (m == 4) { reject E.B; }",
-        "n != 2", "n + 1 != 4", 2, 3)]
+        "n != 2", "n + 1 != 4", 2, 3, false)]
+    [InlineData(false, false, "if (n == 2) { reject E.A; } let m = n + 1; if (m > 2) { reject E.B; }",
+        "n != 2", "n + 1 <= 2", 2, 3, true)]
+    [InlineData(true, false, "let k = n; if (k == 2) { reject E.A; } if (n > 1) { reject E.B; }",
+        "n != 2", "n <= 1", 2, 3, true)]
     public void SilencedAdviceKeepsGuardConversionOrder(bool silenceLet, bool silenceBoth,
-        string guards, string firstCondition, string secondCondition, int firstRejection, int secondRejection)
+        string guards, string firstCondition, string secondCondition, int firstRejection, int secondRejection, bool includeZero)
     {
         Write("trulic.json", silenceBoth ? """{"diagnostics":{"TRULIC6001":"none","TRULIC6002":"none"}}"""
             : silenceLet ? """{"diagnostics":{"TRULIC6002":"none"}}""" : """{"diagnostics":{"TRULIC6001":"none"}}""");
         var header = "module Test.AdviceOrder\nerror E { A, B }\npure F(n: Integer): Integer rejects E\n";
-        var rows = $"verify \"f\" {{ (1) == 1\n({firstRejection}) rejects E.A\n({secondRejection}) rejects E.B }}\n";
+        var zero = includeZero ? "(0) == 0\n" : "";
+        var rows = $"verify \"f\" {{ {zero}(1) == 1\n({firstRejection}) rejects E.A\n({secondRejection}) rejects E.B }}\n";
         var path = Write("p.trulic", header + rows + $"{{ {guards} return n; }}");
         var expected = header + $"check {firstCondition} rejects E.A\ncheck {secondCondition} rejects E.B\n"
             + rows + "{ return n; }";
@@ -69,11 +75,9 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(0, RunFix("--check").ExitCode);
         var run = Trulic.Verification.VerifyRunner.RunFiles([path]);
         Assert.Empty(run.Diagnostics);
-        var executed = System.Linq.Enumerable.Where(run.Results, Trulic.Verification.Coverage.RowOutcomes.Ran);
-        Assert.Collection(executed,
-            row => Assert.Equal(Trulic.Verification.VerificationState.Verified, row.State),
-            row => Assert.Equal(Trulic.Verification.VerificationState.Verified, row.State),
-            row => Assert.Equal(Trulic.Verification.VerificationState.Verified, row.State));
+        var executed = run.Results.Where(Trulic.Verification.Coverage.RowOutcomes.Ran).ToArray();
+        Assert.Equal(includeZero ? 4 : 3, executed.Length);
+        Assert.All(executed, row => Assert.Equal(Trulic.Verification.VerificationState.Verified, row.State));
     }
 
     [Fact]

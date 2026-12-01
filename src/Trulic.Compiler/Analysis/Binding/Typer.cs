@@ -1755,8 +1755,7 @@ internal sealed partial class Typer
 
         /// <summary>Color Color calls with two readings (TRULIC2130).</summary>
         private readonly HashSet<AstNode> _twoReadings = new(ByReference.Instance);
-        private readonly record struct ReportedHole(
-            AstNode Node, string? Message, string Code, bool BranchJoin = false, AstNode? SiblingMerge = null);
+        private readonly record struct ReportedHole(AstNode Node, string? Message, string Code, bool BranchJoin = false);
         private readonly List<ReportedHole> _holes = [];
         private readonly HashSet<AstNode> _holeNodes = new(ByReference.Instance);
 
@@ -1818,10 +1817,9 @@ internal sealed partial class Typer
                 });
         }
 
-        private void Hole(AstNode node, string? message, string code = DiagnosticCodes.TypeNotInferred,
-            bool branchJoin = false, AstNode? siblingMerge = null)
+        private void Hole(AstNode node, string? message, string code = DiagnosticCodes.TypeNotInferred, bool branchJoin = false)
         {
-            if (_holeNodes.Add(node)) _holes.Add(new(node, message, code, branchJoin, siblingMerge));
+            if (_holeNodes.Add(node)) _holes.Add(new(node, message, code, branchJoin));
         }
 
         /// <summary>The sibling refusals at a node after its hole's own: one
@@ -1988,7 +1986,7 @@ internal sealed partial class Typer
         /// inside it follows from that one.</summary>
         public IEnumerable<(AstNode Node, string Message, string Code, bool BranchJoin)> Causes()
         {
-            foreach (var (node, message, code, branchJoin, _) in _holes)
+            foreach (var (node, message, code, branchJoin) in _holes)
             {
                 if (message is null || AstWalk.Children(node).Any(HoleBeneath)) continue;
                 yield return (node, message, code, branchJoin);
@@ -2169,11 +2167,8 @@ internal sealed partial class Typer
 
             if (expected is null && typer._rootSlots.TryGetValue(node, out var rootSlot))
                 expected = rootSlot;
-            var conditionSlot = ResultFlow.Branches(node)
-                && typer._conditions.TryGetValue(node, out var condition) && condition == "an `if` condition"
-                ? expected : null;
-            if (conditionSlot is not null)
-                expected = null;
+            var branching = ResultFlow.Branches(node);
+            var conditionSlot = ConditionResultSlot(node, branching, expected);
             if (_writtenMapReceivers?.Contains(node) == true)
             {
                 expected = null;
@@ -2255,22 +2250,25 @@ internal sealed partial class Typer
                 else
                 {
                     type = node is ConstructExpr ? Synthesize(node, expected) : null;
-                    var firstHole = _holes.Count;
                     Children(node, env, type, expected);
-                    if (conditionSlot is not null && LandConditionResults(node, conditionSlot))
+                    if (conditionSlot is not null && branching && !ResultsFitCondition(node, conditionSlot))
                     {
-                        expected = conditionSlot;
-                        for (var i = _holes.Count - 1; i >= firstHole; i--)
-                        {
-                            var hole = _holes[i];
-                            var joined = hole.SiblingMerge ?? (hole.BranchJoin ? hole.Node : null);
-                            if (joined is not null && ResultFlow.Reaches(node, joined))
-                                Retract(i, i + 1);
-                        }
+                        expected = null;
+                        _expectedAt.Remove(node);
                     }
                     type ??= Synthesize(node, expected);
                     if (node is CallExpr call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
                         RecheckPayload(call, inferred, type, env);
+                }
+                if (conditionSlot is not null && !branching)
+                {
+                    var source = OptionSource(node, type);
+                    var result = Narrowed(node, source, conditionSlot) ?? source;
+                    if (result is null || ConversionLattice.Between(result, conditionSlot, _analysis) is null)
+                    {
+                        expected = null;
+                        _expectedAt.Remove(node);
+                    }
                 }
                 if ((expected is null || _inherited.Contains(node)
                         || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
@@ -2299,9 +2297,7 @@ internal sealed partial class Typer
                 // payload (#1360).
                 // A later round reads the read's recorded type, which is
                 // already the payload, so it decides from the `Option` again.
-                if (type is not null && OwnOptionPayload(type) is null
-                    && typer._narrowedFrom.TryGetValue(node, out var unnarrowed))
-                    type = unnarrowed;
+                type = OptionSource(node, type);
                 var payload = Narrowed(node, type, expected);
                 _typed.RecordUnwrap(node, payload is not null);
                 if (payload is not null)
@@ -2411,36 +2407,37 @@ internal sealed partial class Typer
             }
         }
 
-        private bool LandConditionResults(AstNode branch, BoundType slot)
-        {
-            var conversions = new List<(AstNode Leaf, Conversion Conversion)>();
-            foreach (var leaf in ResultFlow.Leaves(branch))
-            {
-                if (_typed.TypeOf(leaf) is not { } type || ConversionLattice.Between(type, slot, _analysis) is not { } conversion)
-                    return false;
-                conversions.Add((leaf, conversion));
-            }
-            foreach (var (leaf, conversion) in conversions)
-            {
-                _expectedAt[leaf] = slot;
-                _typed.RecordConversion(leaf, conversion, slot);
-            }
-            RecordBranches(branch);
-            return true;
+        private HashSet<AstNode>? _conditionResults;
 
-            void RecordBranches(AstNode node)
+        private BoundType? ConditionResultSlot(AstNode node, bool branching, BoundType? expected)
+        {
+            if (expected?.Identity is not BoundTypeIdentity.BuiltIn { Name: "Boolean" })
+                return null;
+            if (_conditionResults?.Contains(node) == true)
+                return expected;
+            if (branching && typer._conditions.TryGetValue(node, out var condition) && condition == "an `if` condition")
             {
-                if (ResultFlow.ResultChildren(node) is not { } results)
-                    return;
-                if (node is IfExpr or MatchExpr or TableExpr && !Statements(node))
-                {
-                    _expectedAt[node] = slot;
-                    _typed.ForgetJoin(node);
-                    _typed.RecordType(node, _analysis.Relocate(slot, node.Location));
-                }
-                foreach (var result in results)
-                    RecordBranches(result);
+                MarkConditionResults(node);
+                return expected;
             }
+            return null;
+        }
+
+        private void MarkConditionResults(AstNode node)
+        {
+            if (!(_conditionResults ??= new(ByReference.Instance)).Add(node)
+                || ResultFlow.ResultChildren(node) is not { } results)
+                return;
+            foreach (var result in results)
+                MarkConditionResults(result);
+        }
+
+        private bool ResultsFitCondition(AstNode branch, BoundType slot)
+        {
+            foreach (var leaf in ResultFlow.Leaves(branch))
+                if (_typed.TypeOf(leaf) is not { } type || ConversionLattice.Between(type, slot, _analysis) is null)
+                    return false;
+            return true;
         }
 
         /// <summary>Marks <paramref name="left"/> or <paramref name="right"/>
@@ -2491,6 +2488,10 @@ internal sealed partial class Typer
                 : _analysis.ResolveBaseType(expected)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" } };
             return wanted ? _analysis.Relocate(payload, node.Location) : null;
         }
+
+        private BoundType? OptionSource(AstNode node, BoundType? type) =>
+            type is not null && OwnOptionPayload(type) is null
+                && typer._narrowedFrom.TryGetValue(node, out var source) ? source : type;
 
         /// <summary>The payload of an <c>Option</c> itself; null for any
         /// other type, an alias over an <c>Option</c> included.</summary>
@@ -3858,14 +3859,14 @@ internal sealed partial class Typer
                     if (SamePair(pair, refusal.Pair))
                         Retract(index, index + 1);
                 }
-                Hole(refusal.Other, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing, siblingMerge: node);
+                Hole(refusal.Other, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing);
                 if (!refused)
                     _typed.RecordJoin(node, new BranchJoin(false, null, false, results) { RefusedSiblings = true },
                         new BranchDisagreement(node, refusal.Other, refusal.Pair.Value, refusal.Pair.Slot,
                             ConversionLattice.Judge(refusal.Pair.Value, refusal.Pair.Slot, _analysis)));
                 refused = true;
             }
-            if (refused) Hole(node, null, siblingMerge: node);
+            if (refused) Hole(node, null);
             return refused;
         }
 

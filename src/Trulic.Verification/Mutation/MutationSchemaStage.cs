@@ -46,7 +46,7 @@ internal static class MutationSchemaStage
         // The same test as MutationScope.RunIndicesOf, so a batch never sees a run set wider than its scope.
         if (scope.Modules.Any(module => module.ImplPaths.Count > 0))
             return SchemaBatch.Empty;
-        var analyzed = SemanticAnalyzer.Analyze(
+        var analyzed = SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(
             scope.Modules, config, scope.AbsolutePaths, scope.ConfigDirectory).Modules.ToList();
         var emitState = CodeGenPipeline.CreateBaselineEmitState(analyzed, scope.ModulePaths, config, computeLogicHashes: false);
         var baseSources = emitState.BaselineSources;

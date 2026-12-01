@@ -122,7 +122,7 @@ public static class MissingImportRewriter
             modules.Add(module);
         }
 
-        var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
+        var analysis = SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(modules, config, paths, configDirectory);
         // Module identity → source index. A name two sources share cannot be
         // attributed, so neither is edited.
         var indexOf = new Dictionary<string, int>(StringComparer.Ordinal);

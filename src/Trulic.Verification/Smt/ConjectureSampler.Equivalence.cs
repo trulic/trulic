@@ -511,9 +511,9 @@ public sealed partial class ConjectureSampler
         };
         var baseScope = analysis.BuiltOver.Select(visible => visible.Name == module.Name ? baseModule : visible).ToArray();
         var checkedScope = baseScope.Select(visible => visible.Name == module.Name ? checkedModule : visible).ToArray();
-        var existingErrors = SemanticAnalyzer.Analyze(baseScope).Diagnostics
+        var existingErrors = SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(baseScope).Diagnostics
             .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
-        var result = SemanticAnalyzer.Analyze(checkedScope);
+        var result = SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(checkedScope);
         var candidateErrors = result.Diagnostics
             .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
         if (IntroducesDiagnostic(existingErrors, candidateErrors)) return null;

@@ -72,7 +72,7 @@ public static class ForeignSpellingRewriter
         }
 
         var declared = DeclaredFixableNames(modules);
-        var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
+        var analysis = SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(modules, config, paths, configDirectory);
 
         // Module identity → source index. A name two sources share cannot be
         // attributed, so neither is edited.

@@ -295,6 +295,56 @@ public sealed partial class RejectionValueEvidenceTests
           return 2;
         }
         """)]
+    [InlineData("r2-2a-guarded-opt-bool-if-cond", 4,
+        """
+        module P.OptB
+        pure F(opt: Option<Boolean>, fallback: Boolean): Integer
+          verify "f" {
+            (Some(true), false) == 1
+            (Some(false), true) == 0
+            (None, true) == 1
+            (None, false) == 0
+          }
+        {
+          if (if (opt != None) { opt } else { fallback }) { return 1; }
+          return 0;
+        }
+        """)]
+    [InlineData("r2-2b-two-guarded-opt-bool-if-cond", 6,
+        """
+        module P.TwoOpt
+        pure F(a: Option<Boolean>, b: Option<Boolean>, pick: Boolean): Integer
+          verify "f" {
+            (a: Some(true), b: Some(false), pick: true) == 1
+            (a: Some(false), b: Some(true), pick: true) == 0
+            (a: Some(true), b: Some(false), pick: false) == 0
+            (a: Some(false), b: Some(true), pick: false) == 1
+            (a: None, b: Some(true), pick: true) == 2
+            (a: Some(true), b: None, pick: true) == 2
+          }
+        {
+          if (a == None || b == None) { return 2; }
+          if (if (pick) { a } else { b }) { return 1; }
+          return 0;
+        }
+        """)]
+    [InlineData("r2-2c-guarded-opt-bool-match-cond", 5,
+        """
+        module P.OptMatch
+        pure F(opt: Option<Boolean>, n: Integer, fallback: Boolean): Integer
+          verify "f" {
+            (Some(true), 1, false) == 1
+            (Some(false), 1, true) == 0
+            (Some(true), 2, false) == 0
+            (Some(false), 2, true) == 1
+            (None, 1, true) == 2
+          }
+        {
+          if (opt == None) { return 2; }
+          if (match n { 1 => opt, _ => fallback }) { return 1; }
+          return 0;
+        }
+        """)]
     public void BranchingConditionPreservesItsBindings(string probe, int rows, string source)
     {
         _ = probe;

@@ -57,6 +57,22 @@ public sealed class SemanticAnalyzer
         IReadOnlyList<string>? modulePaths = null, string? configDirectory = null) =>
         AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: false);
 
+    private static readonly string[] PreconditionAdviceCodes =
+    [
+        DiagnosticCodes.IfRejectShouldBePrecondition,
+        DiagnosticCodes.LetBoundIfRejectShouldBePrecondition,
+        DiagnosticCodes.CompoundIfRejectShouldBePrecondition,
+        DiagnosticCodes.IfRejectChainShouldBePreconditions,
+    ];
+
+    // Effective build errors can include advice promoted by the project.
+    internal static AnalysisResult AnalyzeForBuildErrors(
+        IReadOnlyList<ModuleDecl> modules, Config.TrulicProjectConfig? config,
+        IReadOnlyList<string>? modulePaths = null, string? configDirectory = null) =>
+        AnalyzeCore(modules, config, modulePaths, configDirectory,
+            preconditionAdvice: config is not null && PreconditionAdviceCodes.Any(code =>
+                config.Diagnostics.TryGetValue(code, out var severity) && severity == Config.ConfigSeverityOverride.Error));
+
     private static AnalysisResult AnalyzeCore(
         IReadOnlyList<ModuleDecl> modules, Config.TrulicProjectConfig? config,
         IReadOnlyList<string>? modulePaths, string? configDirectory, bool preconditionAdvice)
