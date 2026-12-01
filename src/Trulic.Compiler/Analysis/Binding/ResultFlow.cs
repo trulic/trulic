@@ -34,24 +34,57 @@ internal static class ResultFlow
     /// that does not branch is its own leaf; a block with no trailing
     /// expression has none.
     /// </summary>
-    public static IEnumerable<AstNode> Leaves(AstNode value) =>
-        ResultChildren(value)?.SelectMany(Leaves) ?? [value];
+    public static IEnumerable<AstNode> Leaves(AstNode value)
+    {
+        var children = ResultChildren(value);
+        if (children is null)
+        {
+            yield return value;
+            yield break;
+        }
+
+        foreach (var child in children)
+            foreach (var leaf in Leaves(child))
+                yield return leaf;
+    }
 
     /// <summary>Whether <paramref name="node"/> lies on the walk from
     /// <paramref name="value"/> to its result leaves.</summary>
-    public static bool Reaches(AstNode value, AstNode node) =>
-        ReferenceEquals(value, node) || ResultChildren(value)?.Any(child => Reaches(child, node)) == true;
+    public static bool Reaches(AstNode value, AstNode node)
+    {
+        if (ReferenceEquals(value, node))
+            return true;
+        if (ResultChildren(value) is not { } children)
+            return false;
+
+        foreach (var child in children)
+            if (Reaches(child, node))
+                return true;
+        return false;
+    }
 
     private static IEnumerable<AstNode>? ResultChildren(AstNode value) => value switch
     {
         ExprStatement statement => [statement.Expression],
         IfExpr conditional => [conditional.ThenBranch, conditional.ElseBranch],
-        MatchExpr match => match.Arms.Select(arm => arm.Body),
-        TableExpr table => table.Rows.Select(row => row.Result),
+        MatchExpr match => ArmBodies(match),
+        TableExpr table => RowResults(table),
         Block { TrailingExpr: { } trailing } => [trailing],
         Block => [],
         _ => null,
     };
+
+    private static IEnumerable<AstNode> ArmBodies(MatchExpr match)
+    {
+        foreach (var arm in match.Arms)
+            yield return arm.Body;
+    }
+
+    private static IEnumerable<AstNode> RowResults(TableExpr table)
+    {
+        foreach (var row in table.Rows)
+            yield return row.Result;
+    }
 
     /// <summary>A result of a value read through its branches and the
     /// builders that hold them: the node, the containers it sits in from the
