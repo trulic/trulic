@@ -420,8 +420,15 @@ public static partial class ExpressionEmitter
         _temporalMembers = shapesBySite;
 
     internal static void AddTemporalMemberShapes(
-        IReadOnlyDictionary<Analysis.TemporalMembers.Site, Analysis.TemporalMembers.Member> members) =>
-        _temporalMembers = Merged(_temporalMembers, members.Select(pair => (pair.Key, pair.Value.Shape)));
+        Analysis.Binding.ExpressionRoot root, Analysis.ModuleAnalysis analysis)
+    {
+        _temporalMembers = Merged(_temporalMembers,
+            Analysis.TemporalMembers.Collect(root, analysis).Select(pair => (pair.Key, pair.Value.Shape)));
+        _temporalMembers = Merged(_temporalMembers,
+            Analysis.TemporalRejectionSites.InRoot(root, analysis)
+                .Where(site => site.Decision.NarrowedBy is not null)
+                .Select(site => (Analysis.TemporalRejectionSites.LocationOf(site.Call), site.Decision.Shape)));
+    }
 
     /// <summary>A copy of <paramref name="current"/> with <paramref name="added"/>
     /// written over it, for a root the emitter builds after the module's maps

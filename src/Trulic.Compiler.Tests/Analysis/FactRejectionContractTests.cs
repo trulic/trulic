@@ -235,7 +235,7 @@ public class FactRejectionContractTests
             """);
 
         var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.DeadContractMember);
-        Assert.Equal(DiagnosticSeverity.Warning, d.Severity);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Equal(
             "Rejection variant 'Overflow' is declared in 'LedgerError' but never rejected by the facts of `LedgerEvent` in 'Ledger'",
             d.Message);

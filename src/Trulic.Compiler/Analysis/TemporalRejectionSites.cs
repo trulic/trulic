@@ -5,37 +5,16 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Where a module converts a civil label UP to the timeline, and what that
-/// conversion can reject with (#797, ADR-0029).
-/// <para>
-/// The single owner of "does this call site reject". Three consumers ask it and
-/// none of them repeats the answer: <see cref="TypeChecker"/> turns an
-/// unhandled one into
-/// <see cref="Diagnostics.DiagnosticCodes.UnhandledRejection"/>,
-/// <see cref="ContractValidator"/> turns it into the rejection kinds a contract
-/// owes a <c>verify</c> row for, and <see cref="ScalarLiteralOperands.EmitMaps"/>
-/// hands it to the emitter, which wraps the call in the caller's <c>Result</c>
-/// channel. A consumer that decided for itself would disagree with the emitter
-/// about one program.
-/// </para>
-/// <para>
-/// The two tiers need different KEYS for the same decision, so one walk answers
-/// in both. Analysis holds the AST it walked, so it keys on node identity. The
-/// emitter runs over a rewritten tree, so it keys on the span the node
-/// occupied. <c>TemporalConversionOwnerTests</c> holds that the two views name
-/// the same sites and that the shape map agrees with them.
-/// </para>
-/// <para>
-/// A site is recorded only when its RECEIVER types to one the table has a
-/// rejecting row for, so this is a positive determination. A member call the
-/// binder cannot type is not a conversion here — over-approximating would put a
-/// false obligation on a legal program, reported on every build, and it would
-/// also make <see cref="TypeChecker"/> demand a <c>rejects</c> clause the
-/// program has no reason to carry, which IS an error.
-/// </para>
+/// Decides which temporal calls can reject at their site (ADR-0045).
+/// <c>TemporalConversionOwnerTests</c> checks analysis and emission against that decision.
 /// </summary>
 internal static class TemporalRejectionSites
 {
+    internal readonly record struct SiteDecision(TemporalMembers.Member Member, string? NarrowedBy)
+    {
+        public string Shape => NarrowedBy is null ? Member.Shape : $"({Member.Shape}).Value";
+    }
+
     /// <summary>
     /// One decision in two views. <paramref name="ByNode"/> keys on the call
     /// node's IDENTITY, so two textually identical conversions in one body are
@@ -46,27 +25,42 @@ internal static class TemporalRejectionSites
     /// </summary>
     public readonly record struct Sites(
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> ByNode,
-        IReadOnlyDictionary<TemporalMembers.Site, string> ByLocation);
+        IReadOnlyDictionary<TemporalMembers.Site, string> ByLocation,
+        IReadOnlyDictionary<CallExpr, SiteDecision> Decisions);
 
-    /// <summary>Every rejecting conversion in <paramref name="module"/>.</summary>
+    /// <summary>Every site of a temporal member that declares a channel.</summary>
     public static Sites Collect(ModuleDecl module, ModuleAnalysis analysis)
     {
         var byNode = new Dictionary<CallExpr, TemporalMembers.Member>(
             RejectionSites.ReferenceComparer<CallExpr>.Instance);
         var byLocation = new Dictionary<TemporalMembers.Site, string>();
-        if (module is null) return new Sites(byNode, byLocation);
+        var decisions = new Dictionary<CallExpr, SiteDecision>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
+        if (module is null) return new Sites(byNode, byLocation, decisions);
 
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
-            foreach (var site in BoundSites.Collect(root, analysis, IsMemberCall))
+            foreach (var (call, decision) in InRoot(root, analysis))
             {
-                var call = (CallExpr)site.Node;
-                if (RejectingMember(call, site.Scope, analysis) is not { } member) continue;
-                byNode[call] = member;
-                byLocation[new TemporalMembers.Site(call.Location, call.End, 0)] = member.Rejects!;
+                decisions[call] = decision;
+                if (decision.NarrowedBy is not null) continue;
+                byNode[call] = decision.Member;
+                byLocation[LocationOf(call)] = decision.Member.Rejects!;
             }
         }
-        return new Sites(byNode, byLocation);
+        return new Sites(byNode, byLocation, decisions);
+    }
+
+    internal static TemporalMembers.Site LocationOf(CallExpr call) => new(call.Location, call.End, 0);
+
+    internal static IEnumerable<(CallExpr Call, SiteDecision Decision)> InRoot(
+        ExpressionRoot root, ModuleAnalysis analysis)
+    {
+        foreach (var site in BoundSites.Collect(root, analysis, IsMemberCall))
+        {
+            var call = (CallExpr)site.Node;
+            if (Decide(call, site.Scope, analysis) is { } decision)
+                yield return (call, decision);
+        }
     }
 
     /// <summary>
@@ -77,6 +71,10 @@ internal static class TemporalRejectionSites
     /// obligation read one answer.
     /// </summary>
     public static TemporalMembers.Member? RejectingMember(
+        CallExpr call, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        Decide(call, scope, analysis) is { NarrowedBy: null } decision ? decision.Member : null;
+
+    private static SiteDecision? Decide(
         CallExpr call, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         if (!IsMemberCall(call)) return null;
@@ -85,7 +83,60 @@ internal static class TemporalRejectionSites
         if (TemporalMembers.Of(receiver, target.MemberName) is not { Rejects: not null } member)
             return null;
         if (member.Arity != call.Arguments.Count) return null;
-        return analysis.MemberDeclaredTypeName(receiver!, target.MemberName) is null ? member : null;
+        return analysis.MemberDeclaredTypeName(receiver!, target.MemberName) is null
+            ? new SiteDecision(member, NarrowingConstructor(member, call.Arguments[0], analysis.Typed))
+            : null;
+    }
+
+    internal static AstNode InitializerOf(AstNode argument, TypedModule typed)
+    {
+        while (argument is IdentifierExpr && typed.LetReadBy(argument) is { } binding)
+            argument = binding.Value;
+        return argument;
+    }
+
+    internal static string Explain(CallExpr call, TemporalMembers.Member member, ModuleAnalysis analysis)
+    {
+        var typed = analysis.Typed;
+        var argument = InitializerOf(call.Arguments[0], typed);
+        if (NarrowingConstructor(member, argument, typed) is { } constructor)
+            return $"`{constructor}` rules out every kind of `{member.Rejects}` at this call.";
+
+        var head = argument is CallExpr invoked ? invoked.Target : argument;
+        var reason = (argument, typed.SymbolOf(head)) switch
+        {
+            (_, Symbol.BuiltIn { Name: "Zone.Of" }) => "`Zone.Of` reads the bundled time-zone data, whose transitions can change.",
+            (_, Symbol.BuiltIn { Name: "CalendarDuration.Of" }) => "`CalendarDuration.Of` requires a literal `0` in both the year and month positions to rule out rejection.",
+            (_, Symbol.BuiltIn { Name: var name }) => $"`{name}` does not rule out a month shift.",
+            (CallExpr, _) => "A function result can carry any value of its type.",
+            (MemberAccessExpr or QualifiedIdentifierExpr, _) => "A field can carry any value of its type.",
+            (IdentifierExpr, _) => "A parameter or other input can carry any value of its type.",
+            _ => "This argument does not name a constructor that rules out rejection.",
+        };
+        var forms = member.Argument == "Zone"
+            ? "`Zone.Utc` and `Zone.FixedOffset(hours, minutes)` rule out both kinds."
+            : "`CalendarDuration.Days(days)` and `CalendarDuration.Of(0, 0, days)` rule out `NoSuchDayInMonth`.";
+        return $"This call can reject with `{member.Rejects}`. {reason} {forms}";
+    }
+
+    private static string? NarrowingConstructor(TemporalMembers.Member member, AstNode argument, TypedModule typed)
+    {
+        argument = InitializerOf(argument, typed);
+        var constructor = argument is CallExpr call ? call.Target : argument;
+        if (typed.SymbolOf(constructor) is not Symbol.BuiltIn { Name: var name }
+            || constructor is not QualifiedIdentifierExpr { Parts: [var type, var memberName] }
+            || BuiltInConstructors.Named(type, memberName) is not { } entry
+            || (argument is CallExpr invocation ? entry.IsValue || entry.Arity != invocation.Arguments.Count : !entry.IsValue))
+            return null;
+
+        var zeroMonthCounts = argument is CallExpr
+        {
+            Arguments: [var years, var months, _],
+        } && WholeNumberConstants.TryLiteral(years, out var yearCount) && yearCount.IsZero
+          && WholeNumberConstants.TryLiteral(months, out var monthCount) && monthCount.IsZero;
+        if (!TemporalRejectionPolicy.TemporalRejectionPolicyFunctions.RulesOutRejection(member.Rejects!, name, zeroMonthCounts))
+            return null;
+        return zeroMonthCounts ? name + "(0, 0, …)" : name;
     }
 
     /// <summary>

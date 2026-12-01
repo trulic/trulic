@@ -135,7 +135,7 @@ public static class ForeignVariantPatternAnalyzer
         var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
         var injectionScope = VariantDomains.InjectionScope.Build(allModules);
         var functions = RejectionSites.IndexModuleFunctions(module);
-        var conversions = TemporalRejectionSites.Collect(module, analysis).ByNode;
+        var conversions = TemporalRejectionSites.Collect(module, analysis);
         foreach (var root in roots)
             foreach (var site in BoundSites.Collect(root, analysis, IsPatternSite))
                 CheckSite(site, analysis, symbols, moduleLookup, module.Name,
@@ -262,10 +262,42 @@ public static class ForeignVariantPatternAnalyzer
         string consumingModule,
         VariantDomains.InjectionScope injectionScope,
         IReadOnlyDictionary<string, FunctionDecl> functions,
-        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
+        TemporalRejectionSites.Sites temporal,
         List<Diagnostic> diagnostics)
     {
-        switch (site.Node)
+        var conversions = temporal.ByNode;
+        var node = site.Node;
+        if (node is MatchExpr matchSite
+            && TemporalRejectionSites.InitializerOf(matchSite.Subject, analysis.Typed) is CallExpr call
+            && temporal.Decisions.TryGetValue(call, out var decision)
+            && decision.NarrowedBy is { } constructor)
+        {
+            var remaining = new List<MatchArm>();
+            var member = decision.Member;
+            var kinds = TemporalMembers.RejectionKindsOf(member.Receiver, member.Name);
+            foreach (var arm in matchSite.Arms)
+            {
+                if (MatchArmSubsumption.VariantName(arm.Pattern) is not { } kind
+                    || !kinds.Contains(kind)
+                    || ExpressionTypes.PatternUnionOwner(arm.Pattern, analysis) is { } owner && owner != member.Rejects)
+                {
+                    remaining.Add(arm);
+                    continue;
+                }
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UnknownVariantPattern,
+                    $"This arm cannot match '{kind}'. `{constructor}` rules out '{member.Rejects}' at this call.",
+                    DiagnosticSeverity.Error, arm.Pattern.Location)
+                {
+                    Fix = arm.End is { } end
+                        ? new SourceFix($"Remove the '{kind}' arm", arm.Location, end, "", RemoveTrailingComma: true)
+                        : null,
+                });
+            }
+            if (remaining.Count == 0) return;
+            node = matchSite with { Arms = remaining };
+        }
+        switch (node)
         {
             case MatchExpr match when RejectionSites.HandlingOf(match) is { } handling:
             {

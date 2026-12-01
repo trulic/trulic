@@ -1691,6 +1691,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(LandingActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(ForallBindingActions(uri, request.Context?.Diagnostics));
         actions.AddRange(MissingImportActions(uri, request.Context?.Diagnostics));
+        actions.AddRange(RejectionActions(uri, request.Context?.Diagnostics));
         actions.AddRange(ValueNameActions(uri, request.Context?.Diagnostics));
         actions.AddRange(RowLabelActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(DeadOutcomeActions(uri, module, request.Context?.Diagnostics));
@@ -2079,6 +2080,55 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                     },
                 });
             }
+        }
+    }
+
+    internal IEnumerable<CommandOrCodeAction> RejectionActions(string uri, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null || _workspace.GetDocumentVersion(uri) is not { } version) yield break;
+        var candidates = diagnostics.Where(d => d.Code?.String is DiagnosticCodes.DeadContractMember
+            or DiagnosticCodes.UnknownVariantPattern).ToList();
+        if (candidates.Count == 0 || _workspace.GetDocumentContent(uri) is not { } source) yield break;
+        var lexed = Lexer.Tokenize(source);
+        var offered = new HashSet<SourceFix>();
+        foreach (var diagnostic in _workspace.GetDiagnostics(uri))
+        {
+            if (diagnostic.Fix is not { } fix || offered.Contains(fix)) continue;
+            var current = candidates.FirstOrDefault(d => d.Code?.String == diagnostic.Code
+                && d.Message == diagnostic.Message && d.Range.Start.Line == diagnostic.Location.Line - 1
+                && d.Range.Start.Character == diagnostic.Location.Column - 1);
+            if (current is null) continue;
+
+            var end = fix.End;
+            if (fix.RemoveTrailingComma && lexed.Tokens.FirstOrDefault(t => t.Line == end.Line && t.Column >= end.Column)
+                is { Kind: TokenKind.Comma } comma)
+                end = new SourceLocation(comma.EndLine, comma.EndColumn);
+            if (!fix.RemoveTrailingComma && lexed.Trivia.Any(trivia => trivia.Kind != TriviaKind.BlankLine
+                && (trivia.Line, trivia.Column).CompareTo((fix.Start.Line, fix.Start.Column)) >= 0
+                && (trivia.Line, trivia.Column).CompareTo((end.Line, end.Column)) < 0))
+                continue;
+
+            if (_workspace.GetDocumentVersion(uri) != version) yield break;
+            offered.Add(fix);
+            yield return new CommandOrCodeAction(new CodeAction
+            {
+                Title = fix.Title,
+                Kind = CodeActionKind.QuickFix,
+                Diagnostics = new Container<LspDiagnostic>(current),
+                Edit = new WorkspaceEdit
+                {
+                    DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
+                    {
+                        TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(uri), Version = version },
+                        Edits = new TextEditContainer(new TextEdit
+                        {
+                            Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                                fix.Start.Line - 1, fix.Start.Column - 1, end.Line - 1, end.Column - 1),
+                            NewText = fix.Replacement,
+                        }),
+                    })),
+                },
+            });
         }
     }
 
