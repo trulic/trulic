@@ -99,6 +99,35 @@ public class RejectionQuickFixTests
     }
 
     [Fact]
+    public void InlineClause_PreservesACommentTheFormatterCanKeep()
+    {
+        const string source = """
+            module Test.Temporal
+
+            error Fault { Dead, Live }
+
+            pure Check(n: Integer): Integer rejects Fault.Dead | // live kind
+              Fault.Live check n != 0 rejects Fault.Live
+              verify "value or rejection" {
+                (1) == 1
+                (0) rejects Fault.Live
+              }
+            { return n; }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source, version: 7);
+        var findings = workspace.GetDiagnostics(Uri);
+        Assert.Single(findings, finding => finding.Code == DiagnosticCodes.DeadContractMember);
+        var changed = ApplyFix(workspace, source, findings);
+        var formatted = Trulic.Compiler.Formatting.Formatter.Format(changed);
+        Assert.Empty(formatted.Diagnostics);
+        Assert.NotNull(formatted.Output);
+        Assert.Contains("// live kind", formatted.Output, StringComparison.Ordinal);
+        workspace.OpenDocument(Uri, formatted.Output, version: 8);
+        Assert.Empty(workspace.GetDiagnostics(Uri));
+    }
+
+    [Fact]
     public void NextLineComma_RemovesTheArmAndPreservesTheFollowingComment()
     {
         const string source = """
@@ -164,6 +193,24 @@ public class RejectionQuickFixTests
         }, findings.Where(finding => finding.Code == DiagnosticCodes.MissingRejectionVerification)
             .Select(finding => finding.Message).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(findings, finding => finding.Code == DiagnosticCodes.DeadContractMember);
+        Assert.Empty(Actions(workspace, findings));
+    }
+
+    [Fact]
+    public void CheckPredicateWithARejectingCall_OffersNoChannelRemoval()
+    {
+        const string source = """
+            module Test.Temporal
+            error Fault { Invalid }
+            private pure Inspect(day: Date, span: CalendarDuration, limit: Date): Date
+              rejects Fault | CalendarShiftFault
+              check day.plus(span) <= limit rejects Fault.Invalid
+            { return day; }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source, version: 7);
+        var findings = workspace.GetDiagnostics(Uri);
+        Assert.Single(findings, finding => finding.Code == DiagnosticCodes.DeadContractMember);
         Assert.Empty(Actions(workspace, findings));
     }
 

@@ -2111,16 +2111,16 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                     DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
                     {
                         TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(uri), Version = version },
-                        Edits = new TextEditContainer(RejectionEdits(fix, lexed)),
+                        Edits = new TextEditContainer(RejectionEdits(fix, lexed, Formatter.DetectNewline(source))),
                     })),
                 },
             });
         }
     }
 
-    private static IEnumerable<TextEdit> RejectionEdits(SourceFix fix, LexResult lexed)
+    private static IEnumerable<TextEdit> RejectionEdits(SourceFix fix, LexResult lexed, string newline)
     {
-        foreach (var change in fix.RemoveTrailingComma ? fix.Changes : KeepRejectsWithItsFirstKind(fix.Changes, lexed))
+        foreach (var change in fix.RemoveTrailingComma ? fix.Changes : KeepRejectsWithItsFirstKind(fix.Changes, lexed, newline))
         {
             if (!fix.RemoveTrailingComma)
             {
@@ -2138,7 +2138,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         }
     }
 
-    private static IReadOnlyList<SourceChange> KeepRejectsWithItsFirstKind(IReadOnlyList<SourceChange> changes, LexResult lexed)
+    private static IReadOnlyList<SourceChange> KeepRejectsWithItsFirstKind(
+        IReadOnlyList<SourceChange> changes, LexResult lexed, string newline)
     {
         if (changes is not [var leading, ..] || leading.Replacement.Length != 0 || leading.Start.Line == leading.End.Line)
             return changes;
@@ -2152,7 +2153,12 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
         // A line break after `rejects` cannot precede its first kind.
         var updated = changes.ToList();
-        updated[0] = leading with { Start = new SourceLocation(keyword.Line, keyword.Column) };
+        var inlineWithSignature = lexed.Tokens.Any(token => token.Line == keyword.Line && token.Column < keyword.Column);
+        updated[0] = leading with
+        {
+            Start = new SourceLocation(keyword.Line, keyword.Column),
+            Replacement = inlineWithSignature ? newline + new string(' ', leading.End.Column - 1) : "",
+        };
         if (updated.Count > 1 && updated[1].Start == leading.End)
             updated[1] = updated[1] with { Replacement = "rejects " + updated[1].Replacement };
         else
@@ -2189,7 +2195,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             else if (run.Key == comments.Count && change.End.Line == cut.EndLine)
                 cut = end;
             yield return new SourceChange(new SourceLocation(first.Line, first.Column),
-                new SourceLocation(cut.Item1, cut.Item2), beforeComment && replacement.Length > 0 ? replacement + " " : replacement);
+                new SourceLocation(cut.Item1, cut.Item2),
+                beforeComment && replacement.Length > 0 && !char.IsWhiteSpace(replacement[^1]) ? replacement + " " : replacement);
             replacement = "";
         }
     }

@@ -709,11 +709,19 @@ public sealed class ContractValidator
         }
     }
 
-    private static SourceFix? RemoveDeadMembers(FunctionDecl function, ChannelSet channels, Func<RejectionKind, bool> isDead)
+    private SourceFix? RemoveDeadMembers(FunctionDecl function, ChannelSet channels, Func<RejectionKind, bool> isDead)
     {
         if (function.RejectsClauseLocation is not { } start || channels.Entries.Count == 0
             || channels.Entries.Any(entry => entry.Problem != ChannelProblem.None)
             || channels.Entries[^1].Written.End is not { } end)
+            return null;
+
+        // A precondition cannot propagate a temporal rejection. Removing its channel does not repair it.
+        var predicateChannels = new HashSet<string>(function.Checks
+            .SelectMany(check => RejectionSites.Unhandled(check.Condition, _conversions).Conversions)
+            .Select(site => site.Member.Rejects!), StringComparer.Ordinal);
+        if (channels.Kinds.Any(kind => kind.Group.DeclaringModule == VariantDomains.BuiltInModule
+            && predicateChannels.Contains(kind.Group.Name) && isDead(kind)))
             return null;
 
         var changes = new List<SourceChange>();
