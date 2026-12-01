@@ -887,27 +887,16 @@ public static partial class ExpressionEmitter
             ? bound.TypeArguments.Select(CommonEmitter.ResolveType).ToList()
             : [];
 
-    /// <summary>
-    /// A generic union row's slot read at the instantiation the row's values
-    /// pin (#744, C5): <c>List&lt;T&gt;</c> at <c>Bag&lt;Integer&gt;</c> is
-    /// <c>List&lt;Integer&gt;</c>. A bare parameter, a slot over none, or a
-    /// row with no pinned instance keeps the slot as declared.
-    /// </summary>
-    internal static TypeRef? AtRowInstance(AstNode call, TypeRef? slot, IReadOnlyList<string> typeParameters)
+    /// <summary>The declared slot at the instance the binder pinned for the
+    /// row, or the declared slot when the row has no pinned instance.</summary>
+    internal static TypeRef? AtRowInstance(AstNode call, TypeRef? slot)
     {
-        if (slot is not { TypeArgs.Count: > 0 } || typeParameters.Count == 0
-            || _typeAnalysis?.Typed.TypeOf(call) is not { } bound
-            || bound.TypeArguments.Count != typeParameters.Count
-            || bound.TypeArguments.Any(a => a.Identity is Analysis.BoundTypeIdentity.TypeParameter))
+        if (slot is null || _typeAnalysis is not { } analysis
+            || analysis.Typed.TypeOf(call) is not { TypeArguments.Count: > 0 } instance
+            || instance.TypeArguments.Any(a => a.Identity is Analysis.BoundTypeIdentity.TypeParameter)
+            || analysis.BindType(slot) is not { } declared)
             return slot;
-        TypeRef Substitute(TypeRef type)
-        {
-            var index = type.TypeArgs.Count == 0 ? typeParameters.ToList().IndexOf(type.Name) : -1;
-            return index >= 0 ? bound.TypeArguments[index].Type
-                : type.TypeArgs.Count == 0 ? type
-                : type with { TypeArgs = [.. type.TypeArgs.Select(Substitute)] };
-        }
-        return Substitute(slot);
+        return analysis.Instantiated(declared, instance).Type;
     }
 
     /// <summary>Whether <paramref name="value"/>, from the table, is lowered

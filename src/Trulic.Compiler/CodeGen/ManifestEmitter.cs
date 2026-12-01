@@ -440,9 +440,9 @@ public static class ManifestEmitter
             EmitAliasEntries(sb, alias, module, sourceFile, targetHashes, siblingCalls);
         }
 
-        foreach (var (declName, transitions, unionParameters) in transitionsWithVerify)
+        foreach (var (declName, transitions) in transitionsWithVerify)
         {
-            EmitTransitionEntries(sb, declName, transitions, unionParameters, module, importedModules, sourceFile, targetHashes, siblingCalls);
+            EmitTransitionEntries(sb, declName, transitions, module, importedModules, sourceFile, targetHashes, siblingCalls);
         }
 
         foreach (var judged in judgedValues)
@@ -559,23 +559,20 @@ public static class ManifestEmitter
             });
     }
 
-    /// <summary>The declarations whose transitions block holds verify rows,
-    /// with a union's own type parameters (#744, C5): a generic union's row
-    /// lowers a slot built over them at the instantiation its values pin.</summary>
-    private static IEnumerable<(string Name, TransitionsBlock Transitions, IReadOnlyList<string> UnionParameters)> TransitionDeclsWithVerify(
+    private static IEnumerable<(string Name, TransitionsBlock Transitions)> TransitionDeclsWithVerify(
         ModuleDecl module)
     {
         foreach (var decl in module.Declarations)
         {
-            var (name, transitions, unionParameters) = decl switch
+            var (name, transitions) = decl switch
             {
-                ShapeDecl s => (s.Name, s.Transitions, (IReadOnlyList<string>)[]),
-                EntityDecl e => (e.Name, e.Transitions, []),
-                UnionDecl u => (u.Name, u.Transitions, u.TypeParams),
-                _ => (null, null, []),
+                ShapeDecl s => (s.Name, s.Transitions),
+                EntityDecl e => (e.Name, e.Transitions),
+                UnionDecl u => (u.Name, u.Transitions),
+                _ => (null, null),
             };
             if (name is not null && transitions is { VerifyBlocks.Count: > 0 })
-                yield return (name, transitions, unionParameters);
+                yield return (name, transitions);
         }
     }
 
@@ -645,7 +642,7 @@ public static class ManifestEmitter
     }
 
     private static void EmitTransitionEntries(
-        StringBuilder sb, string declName, TransitionsBlock transitions, IReadOnlyList<string> unionParameters, ModuleDecl module,
+        StringBuilder sb, string declName, TransitionsBlock transitions, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
         SiblingCallQualifier.Context siblingCalls)
@@ -677,7 +674,7 @@ public static class ManifestEmitter
                         if (sequence)
                             EmitFactSequenceRunBody(sb, declName, transitions, assertion, module, importedModules);
                         else
-                            EmitTransitionRunBody(sb, declName, transitions, unionParameters, assertion, module, importedModules);
+                            EmitTransitionRunBody(sb, declName, transitions, assertion, module, importedModules);
                     });
             }
         }
@@ -1348,7 +1345,7 @@ public static class ManifestEmitter
         && module.Declarations.OfType<UnionDecl>().Any(u => u.Name == declName && u.TypeCases.Count > 0);
 
     private static void EmitTransitionRunBody(
-        StringBuilder sb, string declName, TransitionsBlock transitions, IReadOnlyList<string> unionParameters,
+        StringBuilder sb, string declName, TransitionsBlock transitions,
         VerifyAssertion assertion, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         // A transition verify case is a call to {Decl}Transitions.{Name}(args)
@@ -1361,9 +1358,6 @@ public static class ManifestEmitter
         var entry = transitions.EntryCalledBy(call)
             ?? transitions.Entries.FirstOrDefault(e => e.Name == transitionName);
         var emittedArgs = new List<string>();
-        // A generic union's row lowers a slot built over the union's
-        // parameters (`xs: List<T>`) at the instantiation its values pin
-        // (#744, C5): the declared `List<T>` names no C# type at the call.
         var providedCapabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var positionalIndex = 0;
         var ownedCapabilityIndex = 0;
@@ -1387,7 +1381,7 @@ public static class ManifestEmitter
                 positionalIndex++;
                 emittedArgs.Add(slot is { Kind: RowSlotKind.Capability }
                     ? CoerceOwnedCapabilityValue(sb, arg, slot.Value.Type, ref ownedCapabilityIndex)
-                    : CoerceValue(arg, ExpressionEmitter.AtRowInstance(call, slot?.Type, unionParameters)));
+                    : CoerceValue(arg, ExpressionEmitter.AtRowInstance(call, slot?.Type)));
                 // A positional past the entity and the declared params consumes
                 // a capability — track it so it is not double-forwarded from
                 // ctx below.

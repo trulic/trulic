@@ -1234,7 +1234,8 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "named cells for #1241 D2: a generic union's variant at a return, on a verify "
                 + "row's expected side, as a row input, with its arguments written and with only "
-                + "a payload, asserted running, and an unpinned variant and a wrong arity refused"),
+                + "a payload, asserted running, and an unpinned variant and a wrong arity refused. "
+                + "Transition rows exercise the pinned instance with direct, alias and table arguments"),
             ["GenericConstructionInferenceE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1241 D2: a generic shape's construction typed by the return, by "
