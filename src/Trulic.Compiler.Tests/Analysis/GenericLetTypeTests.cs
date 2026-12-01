@@ -400,7 +400,7 @@ public class GenericLetTypeTests
     [InlineData("let q = Tri { A: Quad { A: o, B: o, C: 1, D: 2 }, B: Quad { A: o, B: o, C: r, D: r }, C: Quad { A: o, B: u, C: \"x\", D: f } }; let c = q; let d = c; return Gt(d);", "2093 2115 2146")]
     [InlineData("let q = [Quad { A: o, B: o, C: 1, D: 1 }].add(Quad { A: o, B: u, C: \"a\", D: \"b\" }); let c = q; let d = c; return Gl(d);", "2093 2115 2115 2146")]
     [InlineData("let q = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [Quad { A: o, B: u, C: f, D: f }] }; let z = q; return Gl(z);", "2093 2093 2146")]
-    [InlineData("let a1 = []; let z = Go2(a1); let e = []; let x = Gu(e); let c = e; let q = LQ { A: a1, B: c, C: 1, D: \"s\" }; return Glq1(q) + x + z;", "2093 2115 2147")]
+    [InlineData("let a1 = []; let z = Go2(a1); let e = []; let x = Gu(e); let c = e; let q = LQ { A: a1, B: c, C: 1, D: \"s\" }; return Glq1(q) + x + z;", "2093 2115")]
     public void ALetOverARefusedConstructionThatASlotReads_KeepsAType(string body, string codes) =>
         Assert.Equal(codes, string.Join(" ", Analyze(Program(body)).Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
 

@@ -1172,16 +1172,15 @@ internal sealed partial class Typer
         // cycle has at most as many rounds as the root has lets; a restart
         // (below) begins a new cycle.
         var pins = new Dictionary<LetStatement, BoundType>(ByReference.Instance);
-        // A `let` a read types is typed as if that type were written on it
-        // where it makes a construction a sibling refusal: before the
-        // construction's peers give the `let` another type, or where it gives
-        // a construction that is refused only once the `let` is pinned its
+        // A `let` is typed as if the type its uses give were written on it
+        // where they give it sibling types (§3.15.3), or, once settled, where
+        // it gives a construction that is refused only once the `let` is pinned its
         // conflicting evidence, or the instance of a construction that only
         // a later round infers. Once a cycle of rounds ends, the rounds start
         // again from the state with no other pin (§3.3.1, #1473). Each restart
         // adds a `let`, so there are at most as many restarts as lets.
         var written = new HashSet<LetStatement>(ByReference.Instance);
-        var readTyped = new HashSet<LetStatement>(ByReference.Instance);
+        var settled = new HashSet<LetStatement>(ByReference.Instance);
         _unpinnedTypes.Clear();
         _readRefused.Clear();
         _readsKnown = false;
@@ -1206,8 +1205,8 @@ internal sealed partial class Typer
             else
                 foreach (var late in walker.RefusedConstructions.Where(refused => !refusedUnpinned.ContainsKey(refused.Key))
                              .Concat(uninferredUnpinned.Where(uninferred => _typed.RecordedTypeOf(uninferred.Key) is not null)))
-                    written.UnionWith(late.Value.SelectMany(walker.EvidenceLets).Where(readTyped.Contains));
-            var pinned = walker.PinUnfinishedLets(root.Node, pins, written, readTyped);
+                    written.UnionWith(late.Value.SelectMany(walker.EvidenceLets).Where(settled.Contains));
+            var pinned = walker.PinUnfinishedLets(root.Node, pins, written, settled);
             // A merge that no read gives its type is judged as unread only
             // once the reads of the root are known (§3.3.1).
             pinned |= !_readsKnown && walker.DeferredUnread;
@@ -1221,7 +1220,7 @@ internal sealed partial class Typer
             foreach (var let in pins.Keys.Where(let => !written.Contains(let)).ToList()) pins.Remove(let);
             // The root is typed again from nothing, as in the annotated program.
             ForgetRoundsWithin(root.Node);
-            readTyped.Clear();
+            settled.Clear();
             _unpinnedTypes.Clear();
             _readsKnown = false;
             round = -1;
@@ -1949,30 +1948,42 @@ internal sealed partial class Typer
         /// Pins each unfinished <c>let</c> at the one type its uses give: a
         /// slot a use fills, an item a use adds (<c>tags.add(name)</c>), or
         /// the other operand of an equality. Uses that give two types are one
-        /// hole at the value that names both sites, except where a read gives
-        /// the type first and a construction's peers give another
-        /// (<see cref="WrittenByARead"/>): that type is pinned as written.
-        /// Answers whether a new pin was found, so the root is typed again.
+        /// hole at the value that names both sites, except where they are
+        /// siblings (<see cref="WrittenType"/>): that type is pinned as written.
+        /// The uses of every <c>let</c> of a chain (<c>let a = []; let e = a;</c>)
+        /// are the uses of its first value. A <c>let</c> pinned at a slot's type,
+        /// or with no use left that a later round may type, is
+        /// <paramref name="settled"/>. Answers whether a new pin was found, so
+        /// the root is typed again.
         /// </summary>
         public bool PinUnfinishedLets(AstNode root, Dictionary<LetStatement, BoundType> pins, HashSet<LetStatement> written,
-            HashSet<LetStatement> readTyped)
+            HashSet<LetStatement> settled)
         {
             if (_unfinishedLets.Count == 0 && _readMerges.Count == 0) return false;
             var uses = new Dictionary<LetStatement, List<(AstNode Site, BoundType Type)>>(ByReference.Instance);
-            var peerSlots = new HashSet<AstNode>(ByReference.Instance);
+            var peers = new HashSet<AstNode>(ByReference.Instance);
+            var open = new HashSet<LetStatement>(ByReference.Instance);
             void Visit(AstNode node, AstNode? parent, AstNode? grandparent, bool givenByPeers)
             {
                 givenByPeers |= _givenByPeers.Contains(node);
                 if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
                     && (_unfinishedLets.Any(candidate => ReferenceEquals(candidate, let))
-                        || _readMerges.Any(candidate => ReferenceEquals(candidate, let)))
-                    && UseType(node, parent, grandparent) is { } type)
+                        || _readMerges.Any(candidate => ReferenceEquals(candidate, let))))
                 {
-                    if (!uses.TryGetValue(let, out var list)) uses[let] = list = [];
-                    list.Add((node, type));
-                    if (givenByPeers && _inherited.Contains(node) && _expectedAt.TryGetValue(node, out var slot)
-                        && ModuleAnalysis.SameType(slot, type))
-                        peerSlots.Add(node);
+                    if (UseType(node, parent, grandparent) is { } type)
+                    {
+                        if (!uses.TryGetValue(let, out var list)) uses[let] = list = [];
+                        list.Add((node, type));
+                        // A peer gives the type beside the use: a construction's
+                        // other fields, an added item, or the other operand.
+                        if (!(_expectedAt.TryGetValue(node, out var slot) && !Unfinished(slot))
+                            || givenByPeers && _inherited.Contains(node))
+                            peers.Add(node);
+                    }
+                    // A use outside a construction's field whose type a later
+                    // round may give (`let b = if (c) { a } else { a }`).
+                    else if (!givenByPeers)
+                        open.Add(let);
                 }
                 foreach (var child in AstWalk.Children(node)) Visit(child, node, parent, givenByPeers);
             }
@@ -1980,15 +1991,41 @@ internal sealed partial class Typer
             foreach (var let in _readMerges.Where(uses.ContainsKey))
                 foreach (var merge in ReadMerges(let.Value))
                     _typed.RecordReadMerge(merge);
+            // A chain whose uses give two types is judged at its first value,
+            // with the uses of all its lets in source order.
+            var unfinished = new HashSet<LetStatement>(_unfinishedLets, ByReference.Instance);
+            var origins = new Dictionary<LetStatement, LetStatement>(ByReference.Instance);
+            LetStatement Origin(LetStatement let)
+            {
+                var path = new List<LetStatement>();
+                var at = let;
+                while (!origins.ContainsKey(at) && ChainedLet(at, unfinished) is { } source) { path.Add(at); at = source; }
+                var origin = origins.TryGetValue(at, out var known) ? known : at;
+                origins[at] = origin;
+                foreach (var link in path) origins[link] = origin;
+                return origin;
+            }
+            var chainOf = new Dictionary<LetStatement, LetStatement>(ByReference.Instance);
+            var chains = new Dictionary<LetStatement, (List<LetStatement> Members, List<(AstNode Site, BoundType Type)> Uses)>(ByReference.Instance);
+            foreach (var chain in _unfinishedLets.GroupBy<LetStatement, LetStatement>(Origin, ByReference.Instance).Where(chain => chain.Skip(1).Any()))
+            {
+                var links = new HashSet<AstNode>(chain.Select(member => member.Value), ByReference.Instance);
+                var shared = chain.SelectMany(member => uses.TryGetValue(member, out var list) ? list : [])
+                    .Where(use => !links.Contains(use.Site))
+                    .OrderBy(use => use.Site.Location.Line).ThenBy(use => use.Site.Location.Column).ToList();
+                if (DistinctTypes(shared).Count < 2) continue;
+                chains[chain.Key] = (chain.ToList(), shared);
+                foreach (var member in chain) chainOf[member] = chain.Key;
+            }
             var found = false;
             foreach (var let in _unfinishedLets)
             {
-                if (!uses.TryGetValue(let, out var list)) continue;
-                var distinct = new List<(AstNode Site, BoundType Type)>();
-                foreach (var use in list)
-                    if (!distinct.Any(seen => ModuleAnalysis.SameType(seen.Type, use.Type)))
-                        distinct.Add(use);
-                if ((distinct.Count == 1 ? distinct[0].Type : WrittenByARead(list, peerSlots)) is { } pin)
+                var inChain = chainOf.TryGetValue(let, out var first);
+                if (inChain && !ReferenceEquals(first, let)) continue;
+                var list = inChain ? chains[let].Uses : uses.TryGetValue(let, out var own) ? own : null;
+                if (list is null) continue;
+                var distinct = DistinctTypes(list);
+                if ((distinct.Count == 1 ? distinct[0].Type : WrittenType(list, peers)) is { } pin)
                 {
                     // Only a new pin is progress, so the rounds reach a fixed
                     // point.
@@ -1996,19 +2033,17 @@ internal sealed partial class Typer
                         found = true;
                     pins[let] = pin;
                     if (distinct.Count > 1) written.Add(let);
-                    else if (list.Any(use => !peerSlots.Contains(use.Site))) readTyped.Add(let);
+                    else if (list.Any(use => !peers.Contains(use.Site)) || !open.Contains(let)) settled.Add(let);
                     continue;
                 }
                 // The value of each `let` the chain reads back to is used at
-                // the two types too (`let a = []; let b = a;` then two uses
-                // of `b`): the one hole is at the chain's first value, which
-                // is where a type is missing, and no rule reports the others.
-                var origin = let;
-                for (var link = let; link is not null; link = ChainedLet(link))
-                {
-                    _typed.RecordUsedAtTwoTypes(link.Value);
-                    origin = link;
-                }
+                // the two types too: the one hole is at the chain's first
+                // value, which is where a type is missing, and no rule reports
+                // the others.
+                var origin = Origin(let);
+                foreach (var member in inChain ? chains[let].Members : [let])
+                    for (var link = member; link is not null; link = inChain ? null : ChainedLet(link, unfinished))
+                        _typed.RecordUsedAtTwoTypes(link.Value);
                 var at = _holes.FindIndex(hole => ReferenceEquals(hole.Node, origin.Value));
                 if (at >= 0) Retract(at, at + 1);
                 if (SiblingJoin(list.Select(use => (use.Site, use.Type)).ToList(), _analysis) is { } refusal)
@@ -2027,20 +2062,27 @@ internal sealed partial class Typer
             return found;
         }
 
-        /// <summary>The type a read gives a <c>let</c> before the slot that a
-        /// generic construction's peers give it (<paramref name="peerSlots"/>)
-        /// refuses it for a sibling pair: the first use is a read, and every
-        /// other use has that type or is a peer slot that forms a sibling pair
-        /// with it (§3.3.1, #1473).</summary>
-        private BoundType? WrittenByARead(List<(AstNode Site, BoundType Type)> uses, HashSet<AstNode> peerSlots)
+        private static List<(AstNode Site, BoundType Type)> DistinctTypes(List<(AstNode Site, BoundType Type)> uses)
         {
-            var read = uses[0];
-            if (peerSlots.Contains(read.Site)) return null;
+            var distinct = new List<(AstNode Site, BoundType Type)>();
             foreach (var use in uses)
-                if (!ModuleAnalysis.SameType(use.Type, read.Type)
-                    && (!peerSlots.Contains(use.Site) || SiblingJoin([read, use], _analysis) is null))
+                if (!distinct.Any(seen => ModuleAnalysis.SameType(seen.Type, use.Type)))
+                    distinct.Add(use);
+            return distinct;
+        }
+
+        /// <summary>The type that uses at sibling types give a <c>let</c>, as
+        /// if written on it: the first slot's, else the first peer's
+        /// (<paramref name="peers"/>); null where a use's type is neither that
+        /// type nor its sibling (§3.15.3, #1473).</summary>
+        private BoundType? WrittenType(List<(AstNode Site, BoundType Type)> uses, HashSet<AstNode> peers)
+        {
+            var typing = uses.FirstOrDefault(use => !peers.Contains(use.Site));
+            if (typing.Site is null) typing = uses[0];
+            foreach (var use in uses)
+                if (!ModuleAnalysis.SameType(use.Type, typing.Type) && SiblingJoin([typing, use], _analysis) is null)
                     return null;
-            return read.Type;
+            return typing.Type;
         }
 
         /// <summary>The <c>let</c>s whose type <paramref name="value"/>, a field
@@ -2057,10 +2099,9 @@ internal sealed partial class Typer
 
         /// <summary>The unfinished <c>let</c> whose name is the whole value of
         /// <paramref name="let"/>, or null.</summary>
-        private LetStatement? ChainedLet(LetStatement let) =>
+        private LetStatement? ChainedLet(LetStatement let, HashSet<LetStatement> unfinished) =>
             let.Value is IdentifierExpr && _typed.SymbolOf(let.Value) is Symbol.Let { Statement: var source }
-            && !ReferenceEquals(source, let)
-            && _unfinishedLets.Any(candidate => ReferenceEquals(candidate, source))
+            && !ReferenceEquals(source, let) && unfinished.Contains(source)
                 ? source
                 : null;
 
