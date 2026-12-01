@@ -585,10 +585,11 @@ public class GenericEvidenceSetTests
         || diagnostic.Message.StartsWith("the keys of this map are ", StringComparison.Ordinal)
         || diagnostic.Message.StartsWith("the values of this map are ", StringComparison.Ordinal);
 
-    /// <summary>The unread program's refusal of an empty list result that the merge's join leaves
-    /// with no type: the read gives the merge, and so that result, its type.</summary>
+    /// <summary>The unread program's refusal of an empty result (<c>[]</c> or <c>None</c>) that the
+    /// merge's join leaves with no type: the read gives the merge, and so that result, its type.</summary>
     private static bool RefusesAnEmptyLetResult(Diagnostic diagnostic) =>
-        diagnostic.Message.StartsWith("An empty list literal here is the value of a `let`", StringComparison.Ordinal);
+        diagnostic.Message.StartsWith("An empty list literal here is the value of a `let`", StringComparison.Ordinal)
+        || diagnostic.Message is "the type of `[]` cannot be inferred here" or "the type of `None` cannot be inferred here";
 
     /// <summary>The program with <c>B: u</c> gives the diagnostics of its control, the program
     /// with <c>B: o</c>, and the pair's TRULIC2093 at <c>u</c>.</summary>

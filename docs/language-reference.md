@@ -2670,43 +2670,25 @@ away: with `Gl(q: List<Quad<OrderId, RoomId>>)`,
 reports TRULIC2146 for the `List<Quad<OrderId, Integer>>` at `q` beside the
 diagnostics of the added construction.
 
-**Known limits (#1473).** In these unread forms, with `R` for
+An unread merge reports its control's output beside the TRULIC2093 also for
+an `if`, `match` or `table` with an empty result beside results that are all
+refused, disagree, and are held in lists or `Some`s, and for a merge that
+is a map value, the field of a generic construction, or an element or `Some`
+payload beside an empty result. With `R` for
 `Quad { A: o, B: u, C: r, D: r }` and `RF` for `Quad { A: o, B: u, C: f, D: f }`,
-the merge does not yet report what its control reports:
+`Map { "a": if (b) { R } else { RF } }` reports TRULIC2157 at the `if`,
+`W { X: if (b) { R } else { RF } }` reports TRULIC2157 at `W`, and
+`match n { 1 => [if (b) { R } else { RF }], _ => [] }` reports TRULIC2157 at
+the `if` beside the TRULIC2121 at `[]`, as their controls do.
 
-- An `if`, `match` or `table` has an empty result (`[]`, `None`, `[[]]`) beside
-  results that are all refused, disagree, and are held in lists or `Some`s.
-  `UnreadMergeTests` pins each of these 34 cases.
-  - The results are lists of lists: the control's join refusal is not
-    reported.
-  - An `if` whose empty result comes before the last refused result: the join
-    refusal is reported at another result.
-  - A `match` over `Some`s or lists of lists, or a `match` over lists that is
-    itself in a list or `Some`: the control's refusal of the empty result is
-    not reported.
-- An `if`, `match` or `table` as a map value whose results are all refused,
-  such as `Map { "a": if (b) { R } else { RF } }`, reports only the sibling
-  refusals, as it did before #1473; its control also refuses the branch.
-- `W { X: if (b) { R } else { RF } }` reports only the sibling refusals, as it
-  did before #1473; its control also refuses `W`.
-- A list or map whose parts have no common type as each stands alone has no
-  type, as before #1473, so a later use of its `let` (`m.Nope`) reports
-  nothing; its control reports TRULIC2123 there. A refused construction has no
-  type alone (`Map { "a": R }`, `[R, OK]`, `[Some(R), Some(OK)]`, where `OK`
-  is `R` with `B: o`), and a list of one is `List<Quad>` beside
-  `List<Quad<OrderId, RoomId>>` (`[[R], [OK]]`, `Map { "a": [R], "b": [OK] }`).
-- `match n { 1 => [if (b) { R } else { RF }], _ => [] }`, and the same with
-  `Some(if …)` beside `None`, do not refuse the inner `if`, which their
-  controls refuse. With `[Some(if …)]` beside `[]`, the branches of the
-  `match` are refused at `RF` instead.
-
-One read form keeps the output it had before #1473 and differs from its
-control. With `G(q: Quad<OrderId, RoomId>)`,
-`let m = Map { "a": [R], "b": [RF] }; return G(m);` and the same with
-`Some(R)` and `Some(RF)` report TRULIC2147 for a `Map<String, List<Quad>>` (or
-`Map<String, Option<Quad>>`) at the `Quad<OrderId, RoomId>` slot. The control
-reports TRULIC2157 at the map, as `Map { "a": R, "b": RF }` read the same way
-does.
+**Known limit (#1473).** A list, map or branch whose parts have no common
+type as each stands alone has no type for a later use. A refused construction
+has no type alone, so with `OK` for `Quad { A: o, B: o, C: r, D: r }`,
+`m.Nope` after `let m = [R, OK];` reports nothing, where its control reports
+TRULIC2123; the same holds for `Map { "a": R }`, `[Some(R), Some(OK)]` and
+`if (b) { R } else { OK }`. A list of one is `List<Quad>` beside
+`List<Quad<OrderId, RoomId>>`, so `[[R], [OK]]` and
+`Map { "a": [R], "b": [OK] }` have no type either.
 
 A construction is under a reader's pin when it is refused for a sibling pair,
 a later read types its unannotated `let`, and the construction is the `let`'s

@@ -1183,6 +1183,7 @@ internal sealed partial class Typer
         var readTyped = new HashSet<LetStatement>(ByReference.Instance);
         _unpinnedTypes.Clear();
         _readRefused.Clear();
+        _readsKnown = false;
         var lets = LetsWithin(root.Node);
         Walker walker;
         Dictionary<AstNode, List<AstNode>> refusedUnpinned = new(ByReference.Instance);
@@ -1206,6 +1207,10 @@ internal sealed partial class Typer
                              .Concat(uninferredUnpinned.Where(uninferred => _typed.RecordedTypeOf(uninferred.Key) is not null)))
                     written.UnionWith(late.Value.SelectMany(walker.EvidenceLets).Where(readTyped.Contains));
             var pinned = walker.PinUnfinishedLets(root.Node, pins, written, readTyped);
+            // A merge that no read gives its type is judged as unread only
+            // once the reads of the root are known (§3.3.1).
+            pinned |= !_readsKnown && walker.DeferredUnread;
+            _readsKnown = true;
             // A slot reads a `let` over a refused construction: it keeps its type
             // from the first round on. Each restart adds a `let`.
             var reread = walker.ReadRefusedLets(root.Node);
@@ -1217,6 +1222,7 @@ internal sealed partial class Typer
             ForgetRoundsWithin(root.Node);
             readTyped.Clear();
             _unpinnedTypes.Clear();
+            _readsKnown = false;
             round = -1;
         }
         if (Audit is { } audit) sites.Verify(audit);
@@ -1247,6 +1253,10 @@ internal sealed partial class Typer
             }
         }
     }
+
+    /// <summary>Whether the typing pass knows which merges of the root a
+    /// read gives their type (<see cref="TypedModule.IsReadMerge"/>).</summary>
+    private bool _readsKnown;
 
     private void ForgetRoundsWithin(AstNode node)
     {
@@ -2253,12 +2263,14 @@ internal sealed partial class Typer
 
         /// <summary>As <see cref="UnpinnedNotesFollow"/>, for the elements
         /// (or map values) <paramref name="elements"/> of one join. A map's
-        /// own join refusal is no unpinned note and stays.</summary>
+        /// own join refusal is no unpinned note and stays, and so does the
+        /// note of an empty construction such as <c>Map { }</c>, which no
+        /// peer types.</summary>
         private void UnpinnedNotesWithin(IReadOnlyList<AstNode> elements)
         {
             for (var i = 0; i < _holes.Count; i++)
                 if (_holes[i].Message is { } message && _unpinnedVariants.TryGetValue(_holes[i].Node, out var note) && message == note
-                    && !_mapJoins.Contains(_holes[i].Node)
+                    && !_mapJoins.Contains(_holes[i].Node) && _holes[i].Node is not ConstructExpr { Assignments.Count: 0 }
                     && elements.Any(element => ReferenceEquals(element, _holes[i].Node) || Holds(element, _holes[i].Node, 0, int.MaxValue)))
                 {
                     _holes[i] = (_holes[i].Node, null, _holes[i].Code);
@@ -2320,6 +2332,41 @@ internal sealed partial class Typer
                 && fieldSite.Types.TryGetValue(field, out var fieldType) && _analysis.BindType(fieldType) is null,
             _ => false,
         });
+
+        /// <summary>Whether the results of the unread branch <paramref name="node"/>
+        /// hold a construction refused for a sibling pair and disagree where it
+        /// joins at its agreeing instance: the control refuses the branch, so
+        /// that refusal follows from no sibling refusal (§3.3.1, #1473).</summary>
+        private bool JoinRefusedAtItsInstance(AstNode node)
+        {
+            if (!ResultFlow.Branches(node)
+                || JoinTypes(BranchResults(node), _typed.TypeOf, _typed, _analysis) is not { } joined
+                || !joined.Values.All(type => type is not null) || Agreed(joined) is not null || !Unread(node))
+                return false;
+            _ownJoinRefusals.Add(node);
+            return true;
+        }
+
+        private bool AroundAnOwnJoinRefusal(AstNode node) => node switch
+        {
+            SomeExpr some => _ownJoinRefusals.Contains(Unwrap(some.Value)) || AroundAnOwnJoinRefusal(Unwrap(some.Value)),
+            ListExpr list => list.Elements.Any(element => _ownJoinRefusals.Contains(Unwrap(element)) || AroundAnOwnJoinRefusal(Unwrap(element))),
+            _ => false,
+        };
+
+        /// <summary>Whether no read gives the merge <paramref name="merge"/> its
+        /// type. Until the reads of the root are known every merge counts as
+        /// read, and the root is typed again once they are.</summary>
+        private bool Unread(AstNode merge)
+        {
+            if (typer._readsKnown) return !_typed.IsReadMerge(merge);
+            DeferredUnread = true;
+            return false;
+        }
+
+        /// <summary>Whether the walk took a merge as read only because the
+        /// reads of the root were not known yet.</summary>
+        public bool DeferredUnread { get; private set; }
 
         /// <summary>Whether a bare name stands for a type where a value goes.</summary>
         private bool NamesAType(AstNode node) =>
@@ -2410,7 +2457,14 @@ internal sealed partial class Typer
         /// own: for a map whose parts have no common type, only a refusal that
         /// is neither a slot refusal nor a sibling refusal does.</summary>
         private bool CausedBeneath(AstNode node) =>
-            AstWalk.Children(node).Any(_mapJoins.Contains(node) ? JoinCauseBeneath : HoleBeneath);
+            AstWalk.Children(node).Any(_mapJoins.Contains(node) || _ownJoinRefusals.Contains(node) ? JoinCauseBeneath : HoleBeneath);
+
+        /// <summary>The values of the `let` statements walked so far.</summary>
+        private readonly HashSet<AstNode> _letValues = new(ByReference.Instance);
+
+        /// <summary>The branches and constructions whose refusal is their
+        /// control's, beside a sibling refusal beneath them (§3.3.1).</summary>
+        private readonly HashSet<AstNode> _ownJoinRefusals = new(ByReference.Instance);
 
         /// <summary>Whether a merge at or below <paramref name="node"/> has
         /// results that each type and no common type.</summary>
@@ -2592,13 +2646,19 @@ internal sealed partial class Typer
                     if (pin is not null) _typed.RecordPin(let, pin);
                     if (pin is not null) { Inherit(let.Value); _pinnedValues++; }
                     if (pin is not null && HoldsARefusedConstruction(let.Value)) _peerSlot[let.Value] = null;
+                    _letValues.Add(Unwrap(let.Value));
                     BoundType? value;
                     try { value = Value(let.Value, env, annotation ?? pin); }
                     finally { if (pin is not null) _pinnedValues--; }
                     _typed.RecordType(let, annotation ?? value ?? pin);
                     // A value over a `let` that has no type has none either, and
                     // no use gives it one (§3.15.3).
-                    if (annotation is null && pin is null && (value is null || Unfinished(value))
+                    // So does a map whose join is refused where its refused
+                    // constructions join, which keeps only the type its parts
+                    // have alone, read from their syntax, for a later use.
+                    if (annotation is null && pin is null
+                        && (value is null || Unfinished(value)
+                            || let.Value is ConstructExpr refusedMap && _ownJoinRefusals.Contains(refusedMap) && UnfinishedWithin(value))
                         && let.Value is not ConstructExpr { Bare: true } && !_untyped.Contains(let.Value))
                         _unfinishedLets.Add(let);
                     // A list of refused constructions that the syntax alone
@@ -2779,6 +2839,10 @@ internal sealed partial class Typer
                          && (_inherited.Contains(node) || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
                          && RefuseInheritedEvidence(node))
                     type = null;
+                // A `Some` or list around a branch whose join its control
+                // refuses has no type, as in the control (§3.3.1).
+                if (type is not null && expected is null && AroundAnOwnJoinRefusal(node))
+                    type = null;
                 // A list or map whose element holds a refused pair: a fieldless
                 // case beside it that nothing else pins follows from that pair.
                 if (node switch
@@ -2788,6 +2852,10 @@ internal sealed partial class Typer
                         _ => null,
                     } is { } elements && elements.Any(element => _typed.HasSiblingRefusalBelow(element, _analysis)))
                     UnpinnedNotesWithin(elements);
+                // A slot reads a `let` over a map whose join is refused at the
+                // type that slot pins (§3.3.1).
+                if (expected is not null && _typed.LetReadBy(node) is { } pinnedMap && _ownJoinRefusals.Contains(pinnedMap.Value))
+                    type = _typed.TypeOf(pinnedMap);
                 if (_typed.LetReadBy(node) is { } binding && _typed.TypeOf(binding) is null
                     && _typed.HasSiblingRefusalBelow(binding.Value, _analysis))
                     type = null;
@@ -2875,7 +2943,7 @@ internal sealed partial class Typer
                 else if (type is not null && expected is not null && PayloadSlotMisfit(type, expected, node) is { } payloadMisfit)
                     SlotHole(node, payloadMisfit);
                 else if (type is null)
-                    Hole(node, foreign || _twoReadings.Contains(node) || _untyped.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
+                    Hole(node, foreign || _twoReadings.Contains(node) || _untyped.Contains(node) || Follows(node) && !JoinRefusedAtItsInstance(node) || typer._rejectionTargets.Contains(node)
                         || typer._undefinedSlots.Contains(node) || ReadsAnUnimportedField(node)
                         || typer.UntypedBindingUse(node) || ReadsAnOldSpelling(node) ? null
                         : NamesAType(node) ? $"`{TrulicExpressionFormatter.Format(node)}` names a type, not a value"
@@ -3082,7 +3150,7 @@ internal sealed partial class Typer
                 if (assignment.Path.Count == 1
                     && fields?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
                     && _analysis.BindType(field.Type) is { } fieldType
-                    && _typed.TypeOf(assignment.Value) is { } value
+                    && _typed.TypeOf(assignment.Value) is { } value && !JoinRefusedAtItsInstance(assignment.Value)
                     && !BindEvidence(fieldType, value, generic.Module, generic.Name, bindings, assignment.Value))
                     refused = true;
             }
@@ -3113,9 +3181,33 @@ internal sealed partial class Typer
                 bindings.Remove(parameter);
             // A sibling refusal in a field is that pair's one diagnostic: with no
             // instance pinned, the construction adds no TRULIC2157 of its own.
+            var declaredFields = _analysis.DeclarationOf(generic.Owner)?.Declaration switch
+            {
+                ShapeDecl shape => shape.Fields,
+                EntityDecl entity => entity.Fields,
+                _ => null,
+            };
+            string Unpinned() =>
+                $"cannot infer {string.Join(" and ", Unfollowed(construct, declaredFields, [.. generic.Parameters.Where(parameter => !bindings.ContainsKey(parameter))]).Select(parameter => $"`{parameter}`"))} of `{generic.Name}` "
+                + $"for `{construct.Type.Name} {{ … }}`: nothing here pins it. "
+                + $"Write `{construct.Type.Name}<{string.Join(", ", generic.Parameters.Select(_ => "…"))}> {{ … }}`, "
+                + "or use the value where a slot states its type";
             if (!generic.Parameters.All(bindings.ContainsKey) && siblingRefusal)
             {
                 UnpinnedNotesFollow(start);
+                // A field whose join its control refuses leaves the instance
+                // unpinned there too (§3.3.1).
+                if (construct.Assignments.Any(assignment => JoinRefusedAtItsInstance(assignment.Value)))
+                {
+                    _unpinnedVariants[construct] = Unpinned();
+                    _ownJoinRefusals.Add(construct);
+                    for (var i = start; i < _holes.Count; i++)
+                        if (_holes[i].Code != DiagnosticCodes.DistinctAliasMixing && !_slotRefusals.Contains(_holes[i].Node))
+                        {
+                            _holes[i] = (_holes[i].Node, null, _holes[i].Code);
+                            _followers.Add(_holes[i].Node);
+                        }
+                }
                 return null;
             }
             // A slot refusal beside a merge whose results have no common type
@@ -3141,17 +3233,7 @@ internal sealed partial class Typer
                 return instance;
             }
             UninferredConstructions[construct] = [.. ParameterisedFields(construct.Assignments, fields)];
-            var missing = Unfollowed(construct, _analysis.DeclarationOf(generic.Owner)?.Declaration switch
-            {
-                ShapeDecl shape => shape.Fields,
-                EntityDecl entity => entity.Fields,
-                _ => null,
-            }, [.. generic.Parameters.Where(parameter => !bindings.ContainsKey(parameter))]);
-            _unpinnedVariants[construct] =
-                $"cannot infer {string.Join(" and ", missing.Select(parameter => $"`{parameter}`"))} of `{generic.Name}` "
-                + $"for `{construct.Type.Name} {{ … }}`: nothing here pins it. "
-                + $"Write `{construct.Type.Name}<{string.Join(", ", generic.Parameters.Select(_ => "…"))}> {{ … }}`, "
-                + "or use the value where a slot states its type";
+            _unpinnedVariants[construct] = Unpinned();
             return null;
         }
 
@@ -3216,7 +3298,9 @@ internal sealed partial class Typer
                     $"the {what} of this map are {string.Join(" and ", distinct.Take(2).Select(type => $"`{type.Type.Format()}`"))}, "
                     + "which have no common type. Write `Map<…, …> { … }`, " + Remedy;
                 _mapJoins.Add(map);
-                return typeOf is null ? null : OwnType();
+                if (typeOf is null) return null;
+                _ownJoinRefusals.Add(map);
+                return expected is null ? OwnType() : null;
             }
             if (typeOf is not null) return OwnType();
             var instance = _analysis.BuiltInType("Map", [key, value], map.Location);
@@ -3685,10 +3769,14 @@ internal sealed partial class Typer
             var join = Join(branch, _typed.TypeOf, _analysis);
             // A construction refused for a sibling pair joins at its agreeing
             // instance, so the refusal hides no join refusal (§3.3.1, #1473).
-            var judgedOf = JoinTypeOf(ResultFlow.Leaves(branch).Concat(ResultFlow.Results(branch).Select(result => result.Node)));
+            var judgedOf = JoinTypeOf(ResultFlow.Leaves(branch).Concat(ResultFlow.Results(branch).Select(result => result.Node)), branch);
             var unjudged = Disagreement(branch, join, _typed.TypeOf, _analysis);
             _typed.RecordJoin(branch, join,
                 judgedOf is null ? unjudged : Disagreement(branch, Join(branch, judgedOf, _analysis), judgedOf, _analysis), unjudged);
+            // Held in another value, it has no type where its join is refused,
+            // as in its control; a `let` over it keeps the type a later use
+            // reads (§3.3.1, §3.15.3).
+            if (judgedOf is not null && !_letValues.Contains(branch) && JoinRefusedAtItsInstance(branch)) return null;
             return join is { Agrees: true, Unknown: false, Type: { } landing }
                 ? _analysis.Relocate(landing, branch.Location)
                 : HostJoin(branch);
@@ -3706,11 +3794,24 @@ internal sealed partial class Typer
 
         /// <summary>The type of each node, where <paramref name="results"/>
         /// hold a construction refused for a sibling pair: as it takes part in
-        /// their join (<see cref="JoinTypes"/>). Null where none does.</summary>
-        private Func<AstNode, BoundType?>? JoinTypeOf(IEnumerable<AstNode> results) =>
-            JoinTypes(results, _typed.TypeOf, _typed, _analysis) is { } joined
-                ? node => joined.TryGetValue(Unwrap(node), out var type) ? type : _typed.TypeOf(node)
-                : null;
+        /// their join (<see cref="JoinTypes"/>). Null where none does.
+        /// An empty result of a branch nested in <paramref name="nested"/> is
+        /// read where that branch's own join lands it, as in the control.</summary>
+        private Func<AstNode, BoundType?>? JoinTypeOf(IEnumerable<AstNode> results, AstNode? nested = null)
+        {
+            if (JoinTypes(results, _typed.TypeOf, _typed, _analysis) is not { } joined) return null;
+            void Land(AstNode branch)
+            {
+                foreach (var inner in BranchResults(branch).Where(ResultFlow.Branches))
+                {
+                    foreach (var part in JoinTypes(BranchResults(inner), _typed.TypeOf, _typed, _analysis) ?? [])
+                        if (part.Value is not null && Empty(part.Key)) joined[part.Key] = part.Value;
+                    Land(inner);
+                }
+            }
+            if (nested is not null) Land(nested);
+            return node => joined.TryGetValue(Unwrap(node), out var type) ? type : _typed.TypeOf(node);
+        }
 
         private BoundType? Results(IEnumerable<AstNode> results, AstNode branch, Func<AstNode, BoundType?>? typeOf = null)
         {
@@ -5467,7 +5568,18 @@ internal sealed partial class Typer
         /// cascade with no message instead.</summary>
         private BoundType? EmptyResult(AstNode result, AstNode branch, ImmutableDictionary<string, Symbol> env, BoundType? known)
         {
-            if (known is null && LandsAtJoin(JoinTypeOf(ResultFlow.Leaves(branch)), result))
+            // Unread, the peers give it no type that refused syntax gives
+            // them, nor one their join refuses (§3.3.1).
+            var judged = JoinTypeOf(ResultFlow.Leaves(branch));
+            if (judged is not null && known is not null
+                && (OpenWithin(known, _analysis) || Results(BranchResults(branch).Where(peer => !HoleShaped(peer)), branch, judged) is null)
+                && Unread(branch))
+            {
+                // An earlier round may have typed it at that type.
+                typer.ForgetRoundsWithin(result);
+                known = null;
+            }
+            if (known is null && LandsAtJoin(judged, result))
             {
                 Hole(result, null);
                 return null;
