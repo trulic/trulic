@@ -212,7 +212,8 @@ public static partial class ExpressionEmitter
         return values.SetEquals(["true", "false"]);
     }
 
-    private static string EmitTable(TableExpr table, Func<AstNode, string>? emitResult = null)
+    private static string EmitTable(TableExpr table, Func<AstNode, string>? emitResult = null,
+        string? orderedResultType = null)
     {
         var slot = TakeBranchSlot() ?? (emitResult is null ? UntargetedJoinOf(table) : null);
         if (emitResult is null && slot is not null)
@@ -231,9 +232,9 @@ public static partial class ExpressionEmitter
         }
 
         var subjects = TableSubjects(table);
-        var resultType = slot is { } target
+        var resultType = orderedResultType ?? (slot is { } target
             ? CommonEmitter.SpellBoundType(MatchLocalResultType(target), BoundTypeNamespace)
-            : BranchResultType(table, [.. liveRows.Select(live => live.Row.Result)]);
+            : BranchResultType(table, [.. liveRows.Select(live => live.Row.Result)]));
         return EmitOrderedValue(subjects, TableRows(table, liveRows, subjects), resultType, branchId, emitResult);
     }
 

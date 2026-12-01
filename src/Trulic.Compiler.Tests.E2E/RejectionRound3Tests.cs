@@ -164,6 +164,38 @@ public sealed class RejectionRound3Tests : IDisposable
         Assert.All(run.Results, result => Assert.Equal(VerificationState.Verified, result.State));
     }
 
+    [Theory]
+    [InlineData("match n { -1 => Code.Blank, _ => Code.Reserved }")]
+    [InlineData("table (n) {\n    (-1) => Code.Blank\n    (_) => Code.Reserved\n  }")]
+    public void ThrowingCheckRowAcceptsTheAliasRejectionSelectedByAnOrderedExpression(string head)
+    {
+        var source = $$"""
+            module Test.ThrowingOwned
+            type Code: Integer
+              check value != 0 rejects Blank
+              check value != 1 rejects Reserved
+              verify "code" {
+                (2) == 2
+                (0) rejects Blank
+                (1) rejects Reserved
+              }
+            pure F(n: Integer): Integer
+              check n >= 0 rejects {{head}}
+              verify "paths" {
+                (2) == 2
+                (-1) rejects Code.Blank
+                (-2) rejects Code.Reserved
+              }
+            { return n; }
+            """;
+
+        File.WriteAllText(Path.Combine(_root, "Ordered.trulic"), source);
+        var run = VerifyRunner.Run(_root);
+        Assert.DoesNotContain(run.Diagnostics, item => item.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(6, run.Results.Count(result => result.Claim == ModuleVcClaim.None));
+        Assert.All(run.Results, result => Assert.Equal(VerificationState.Verified, result.State));
+    }
+
     [Fact]
     public void ThrowingCheckRowRequiresTheSubjectsThrow()
     {

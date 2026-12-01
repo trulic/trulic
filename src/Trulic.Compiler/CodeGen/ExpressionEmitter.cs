@@ -3376,11 +3376,13 @@ public static partial class ExpressionEmitter
         return $"throw {EmittedTypeNames.VerificationContext}.ThrowingCheck(\"{target}\", {value})";
     }
 
+    // Opaque rejection identities type as ValidationError in the binder. The throw
+    // receives the emitted rejection object, which keeps its declared kind and payload.
     private static string EmitUnclosedRejectionResults(AstNode result) => result switch
     {
         IfExpr conditional => EmitIfExpr(conditional, EmitUnclosedRejectionResults),
-        MatchExpr match => EmitMatch(match, EmitUnclosedRejectionResults),
-        TableExpr table => EmitTable(table, EmitUnclosedRejectionResults),
+        MatchExpr match => EmitMatch(match, EmitUnclosedRejectionResults, orderedResultType: "object"),
+        TableExpr table => EmitTable(table, EmitUnclosedRejectionResults, orderedResultType: "object"),
         ExprStatement statement => EmitUnclosedRejectionResults(statement.Expression),
         Block { Statements.Count: 0, TrailingExpr: { } trailing } => EmitUnclosedRejectionResults(trailing),
         _ => UnclosedAliasRejectionValue(result) ?? Emit(result),
@@ -6986,7 +6988,8 @@ public static partial class ExpressionEmitter
         return $"({condition} ? {thenValue} : {elseValue})";
     }
 
-    private static string EmitMatch(MatchExpr match, Func<AstNode, string>? emitArm = null)
+    private static string EmitMatch(MatchExpr match, Func<AstNode, string>? emitArm = null,
+        string? orderedResultType = null)
     {
         var slot = TakeBranchSlot() ?? (emitArm is null ? UntargetedJoinOf(match) : null);
         if (emitArm is null && slot is not null)
@@ -7003,9 +7006,9 @@ public static partial class ExpressionEmitter
                 match, liveArms, subject, matchBranchId, emitArm);
 
         var subjectName = NextMatchTemp("subject");
-        var resultType = slot is { } target
+        var resultType = orderedResultType ?? (slot is { } target
             ? CommonEmitter.SpellBoundType(MatchLocalResultType(target), BoundTypeNamespace)
-            : BranchResultType(match, [.. liveArms.Select(live => live.Arm.Body)]);
+            : BranchResultType(match, [.. liveArms.Select(live => live.Arm.Body)]));
         return EmitOrderedValue(
             [new OrderedSubject(MatchSubjectType(match), subjectName, subject)],
             MatchArms(match, liveArms, subjectName), resultType, matchBranchId, emitArm);
