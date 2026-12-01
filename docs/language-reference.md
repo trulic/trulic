@@ -2653,7 +2653,11 @@ whose value holds such a construction at any depth outside a map, in a list, a
 `Some`, a branch or another construction, and that no slot reads, has no type,
 as a `let` over the bare construction has:
 `let q = [Quad { A: o, B: u, C: r, D: r }]; let z = [q, [Quad { A: o, B: o, C: f, D: f }]];`
-reports the TRULIC2093 alone, and so does a `let` over its name. A map keeps
+reports the TRULIC2093 alone, and so does a `let` over its name. Its holder
+is still known, so a member that the list, `Some` or branch of lists does
+not declare, such as `m.Nope` after
+`let m = [[Quad { A: o, B: u, C: r, D: r }]]`, is refused as on any value,
+while one it declares, such as `m.Length`, reports nothing more. A map keeps
 the type its parts have alone for a later use, so a `let` over a map that
 holds one, or over a list, branch or map of such maps, keeps that type, and
 `m.Nope` after `let m = Map { "a": [Quad { A: o, B: u, C: r, D: r }] }` is

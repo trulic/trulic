@@ -41,17 +41,21 @@ internal static class MemberSurfaceAnalyzer
                 // A `let` its open type argument leaves without a type (§3.15.3)
                 // keeps a partial one: a member that type declares follows from
                 // the hole, and so does a read past it; a member it does not
-                // declare (`q.Zz`) is a mistake of its own.
-                if (analysis.Typed.SymbolOf(receiver) is Symbol.Let { Statement: var let }
+                // declare (`q.Zz`) is a mistake of its own. So is one that the
+                // holder of a list, option or branch of lists over a sibling
+                // refusal does not declare (`m.Nope`), as on a map.
+                var typelessLet = analysis.Typed.SymbolOf(receiver) is Symbol.Let { Statement: var let }
                     && analysis.Typed.TypeOf(receiver) is null && analysis.Typed.FollowsARefusedPattern(let)
-                    && !UndeclaredOffTheName(site, receiver, let, refusal.Value.Member, refusal.Value.Location, analysis))
-                    continue;
+                    ? let : null;
+                var undeclared = typelessLet is not null && UndeclaredOffTheName(
+                    site, receiver, typelessLet, refusal.Value.Member, refusal.Value.Location, analysis);
+                if (typelessLet is not null && !undeclared) continue;
                 // A value whose type names a declaration of a module this one
                 // does not import has no members here; the undefined type is
                 // the one mistake (#1365).
                 if (ReadsAnUnimportedType(receiver, refusal.Value, site, module, symbols, allModules, analysis)) continue;
                 var binding = analysis.Typed.LetReadBy(receiver);
-                if (analysis.Typed.TypeOf(binding ?? receiver) is null
+                if (analysis.Typed.TypeOf(binding ?? receiver) is null && !undeclared
                     && analysis.Typed.HasSiblingRefusalBelow(receiver, analysis))
                     continue;
                 // A member read off a value member written as a call, or off

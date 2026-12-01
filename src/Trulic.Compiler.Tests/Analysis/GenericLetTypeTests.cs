@@ -269,6 +269,35 @@ public class GenericLetTypeTests
         Assert.Contains(diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.DistinctAliasMixing);
     }
 
+    /// <summary>A <c>let</c> over a list, an option or a branch of lists that holds a construction
+    /// refused for a sibling pair has no type, but its holder is known (§3.15.3): a member the
+    /// holder does not declare is refused beside the TRULIC2093, as on a map.</summary>
+    [Theory]
+    [InlineData("let m = [[Quad { A: o, B: u, C: r, D: r }]]; let z = m.Nope; return 1;")]
+    [InlineData("let m = [[Quad { A: o, B: u, C: r, D: r }], [Quad { A: o, B: u, C: f, D: f }]]; let z = m.Nope; return 1;")]
+    [InlineData("let m = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [Quad { A: o, B: o, C: r, D: r }] }; let z = m.Nope; return 1;")]
+    [InlineData("let m = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [Quad { A: o, B: u, C: f, D: f }] }; let z = m.Nope; return 1;")]
+    [InlineData("let m = match n { 1 => [Quad { A: o, B: u, C: r, D: r }], _ => [] }; let z = m.Nope; return 1;")]
+    [InlineData("let m = Some(Quad { A: o, B: u, C: r, D: r }); let z = m.Nope; return 1;")]
+    public void ALetOverAListOfRefusedParts_RefusesAMemberItsHolderDoesNotDeclare(string body)
+    {
+        var diagnostics = Analyze(Program(body));
+        Assert.Single(diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.UndeclaredMember && diagnostic.Message.Contains("'Nope'"));
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.DistinctAliasMixing);
+    }
+
+    /// <summary>A member that the holder of such a <c>let</c> declares reports nothing more.</summary>
+    [Theory]
+    [InlineData("let m = [[Quad { A: o, B: u, C: r, D: r }]]; let z = m.Length; return 1;")]
+    [InlineData("let m = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [Quad { A: o, B: o, C: r, D: r }] }; let z = m.Length; return 1;")]
+    [InlineData("let m = [[Quad { A: o, B: u, C: r, D: r }]]; let z = m.map(x => 1); return 1;")]
+    [InlineData("let m = [[Quad { A: o, B: u, C: r, D: r }]]; let z = m.get(0); return 1;")]
+    public void ALetOverAListOfRefusedParts_ReadsAMemberItsHolderDeclares(string body)
+    {
+        var diagnostics = Analyze(Program(body));
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, Assert.Single(diagnostics).Code);
+    }
+
     /// <summary>A construction's parameter that only a field over a name with no type gives
     /// evidence for follows from that name's hole; one the name does not reach keeps its own
     /// TRULIC2157 (§3.15.3).</summary>
