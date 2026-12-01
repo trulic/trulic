@@ -272,30 +272,33 @@ public static class ForeignVariantPatternAnalyzer
             && temporal.Decisions.TryGetValue(call, out var decision)
             && decision.NarrowedBy is { } constructor)
         {
-            var remaining = new List<MatchArm>();
             var member = decision.Member;
             var kinds = TemporalMembers.RejectionKindsOf(member.Receiver, member.Name);
-            foreach (var arm in matchSite.Arms)
+            var impossible = matchSite.Arms
+                .Select(arm => (Arm: arm, Kind: MatchArmSubsumption.VariantName(arm.Pattern)))
+                .Where(pair => pair.Kind is { } kind && kinds.Contains(kind)
+                    && (ExpressionTypes.PatternUnionOwner(pair.Arm.Pattern, analysis) is null
+                        || analysis.PatternQualifierNames(pair.Arm.Pattern, member.Rejects!, VariantDomains.BuiltInModule)))
+                .ToList();
+            var remaining = matchSite.Arms.Except(impossible.Select(pair => pair.Arm)).ToList();
+            foreach (var (arm, kind) in impossible)
             {
-                if (MatchArmSubsumption.VariantName(arm.Pattern) is not { } kind
-                    || !kinds.Contains(kind)
-                    || ExpressionTypes.PatternUnionOwner(arm.Pattern, analysis) is { } owner && owner != member.Rejects)
-                {
-                    remaining.Add(arm);
-                    continue;
-                }
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UnknownVariantPattern,
-                    $"This arm cannot match '{kind}'. `{constructor}` rules out '{member.Rejects}' at this call.",
+                    $"This arm cannot match '{kind}'. `{constructor}` rules out '{member.Rejects}' at this call."
+                    + (remaining.Count == 0 ? " Add an arm for the successful value." : ""),
                     DiagnosticSeverity.Error, arm.Pattern.Location)
                 {
-                    Fix = arm.End is { } end
-                        ? new SourceFix($"Remove the '{kind}' arm", arm.Location, end, "", RemoveTrailingComma: true)
+                    Fix = remaining.Count > 0 && arm.End is { } end
+                        ? new SourceFix($"Remove the '{kind}' arm", [new SourceChange(arm.Location, end, "")], RemoveTrailingComma: true)
                         : null,
                 });
             }
-            if (remaining.Count == 0) return;
-            node = matchSite with { Arms = remaining };
+            var checkable = remaining.Where(arm =>
+                ExpressionTypes.PatternOwnerPrefix(arm.Pattern, analysis) is null
+                || analysis.BindPatternQualifier(arm.Pattern) is not null).ToList();
+            if (checkable.Count == 0) return;
+            node = matchSite with { Arms = checkable };
         }
         switch (node)
         {

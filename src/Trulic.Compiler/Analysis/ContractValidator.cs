@@ -183,7 +183,7 @@ public sealed class ContractValidator
         var subject = $"the facts of `{group.Union.Name}` in '{declName}'";
         var uses = new List<RejectionUse>();
         var readsAValue = false;
-        foreach (var payload in TransitionRejections.FactPayloads(group))
+        foreach (var payload in TransitionRejections.FactPayloads(group).SelectMany(ResultFlow.Leaves))
         {
             if (!TransitionRejections.ReadsAValue(payload, analysis.Typed))
             {
@@ -329,7 +329,9 @@ public sealed class ContractValidator
             if (checkUse is not null)
                 uses.Add(checkUse.Value);
         }
-        uses.AddRange(ConversionRejectionUses(func.Body, conversions));
+        foreach (var (call, member) in RejectionSites.UnhandledInFunction(func, conversions).Conversions)
+            foreach (var kind in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
+                uses.Add(new RejectionUse(kind, member.Rejects, call.Location));
         return uses;
     }
 
@@ -714,47 +716,41 @@ public sealed class ContractValidator
             || channels.Entries[^1].Written.End is not { } end)
             return null;
 
-        var written = new List<string>();
+        var changes = new List<SourceChange>();
+        SourceLocation? deadStart = null;
+        SourceLocation? lastLiveEnd = null;
         foreach (var entry in channels.Entries)
         {
+            if (entry.Written.End is not { } entryEnd) return null;
+            var entryStart = entry.Written.Location;
             var kinds = entry.Kinds.ToList();
             var live = kinds.Where(kind => !isDead(kind)).ToList();
-            if (live.Count == kinds.Count)
-                written.Add(entry.Written.Format());
-            else
-                written.AddRange(live.Select(kind => $"{entry.Written.Name}.{kind.Variant.Name}"));
+            if (live.Count == 0)
+            {
+                deadStart ??= entryStart;
+                continue;
+            }
+            if (deadStart is { } first)
+                changes.Add(new SourceChange(first, entryStart, ""));
+            deadStart = null;
+            if (live.Count < kinds.Count)
+                changes.Add(new SourceChange(entryStart, entryEnd,
+                    string.Join(" | ", live.Select(kind => $"{entry.Written.Name}.{kind.Variant.Name}"))));
+            lastLiveEnd = entryEnd;
         }
-        return written.Count == 0
-            ? new SourceFix("Remove the unused rejects clause", start, end, "")
-            : new SourceFix("Remove dead rejection kinds", start, end, "rejects " + string.Join(" | ", written));
+        if (deadStart is not null)
+            changes.Add(new SourceChange(lastLiveEnd ?? start, end, ""));
+        return new SourceFix(lastLiveEnd is null ? "Remove the unused rejects clause" : "Remove dead rejection kinds", changes);
     }
 
     internal static string? MissingRejectionHelp(FunctionDecl function, string kind, ModuleAnalysis analysis,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
     {
-        foreach (var (call, member) in RejectionSites.Unhandled(function.Body, conversions).Conversions)
+        foreach (var (call, member) in RejectionSites.UnhandledInFunction(function, conversions).Conversions)
             foreach (var name in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
                 if (kind == name || kind == $"{member.Rejects}.{name}")
-                    return TemporalRejectionSites.Explain(call, member, analysis);
+                    return $"Line {call.Location.Line}, column {call.Location.Column}. {TemporalRejectionSites.Explain(call, member, analysis)}";
         return null;
-    }
-
-    /// <summary>
-    /// The rejections a civil conversion under <paramref name="root"/> can
-    /// produce — one per KIND per site no <c>match</c> handles
-    /// (<see cref="RejectionSites.Unhandled"/>), written against the union the
-    /// conversion declares, so the closed-set check and the obligation counter
-    /// read them exactly as they read a written <c>reject</c>.
-    /// </summary>
-    private IEnumerable<RejectionUse> ConversionRejectionUses(AstNode? root) =>
-        ConversionRejectionUses(root, _conversions);
-
-    private static IEnumerable<RejectionUse> ConversionRejectionUses(
-        AstNode? root, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
-    {
-        foreach (var (call, member) in RejectionSites.Unhandled(root, conversions).Conversions)
-            foreach (var kind in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
-                yield return new RejectionUse(kind, member.Rejects, call.Location);
     }
 
     /// <summary>Get the set of variant names from an error declaration, or null if not found.</summary>

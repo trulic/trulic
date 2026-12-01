@@ -43,6 +43,8 @@ public class RejectionQuickFixTests
     [Theory]
     [InlineData("Fault", "rejects Fault.Live")]
     [InlineData("Fault.Dead | Fault.Live", "rejects Fault.Live")]
+    [InlineData("Fault.Dead | /* invalid input */ Fault.Live", "rejects /* invalid input */ Fault.Live")]
+    [InlineData("Fault.Dead | // invalid input\n    Fault.Live", "// invalid input\n    rejects Fault.Live")]
     public void DeadContractMembers_KeepOnlyLiveKinds(string clause, string replacement)
     {
         var source = $$"""
@@ -96,16 +98,90 @@ public class RejectionQuickFixTests
         Assert.Empty(current.GetDiagnostics(Uri));
     }
 
+    [Fact]
+    public void NextLineComma_RemovesTheArmAndPreservesTheFollowingComment()
+    {
+        const string source = """
+            module Test.Temporal
+            private pure NextDay(day: Date): Date {
+              return match day.plus(CalendarDuration.Days(1)) {
+                NoSuchDayInMonth => day
+                // The successful shift
+                ,value => value
+              };
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source, version: 7);
+        var finding = Assert.Single(workspace.GetDiagnostics(Uri), d => d.Code == DiagnosticCodes.UnknownVariantPattern);
+        var changed = ApplyFix(workspace, source, [finding]);
+        Assert.Equal(source.Replace("NoSuchDayInMonth => day", "", StringComparison.Ordinal)
+            .Replace(",value", "value", StringComparison.Ordinal), changed);
+        workspace.OpenDocument(Uri, changed, version: 8);
+        Assert.Empty(workspace.GetDiagnostics(Uri));
+    }
+
+    [Theory]
+    [InlineData("NoSuchDayInMonth", DiagnosticCodes.UnknownVariantPattern)]
+    [InlineData("Missing.Daylight.CalendarShiftFault.NoSuchDayInMonth", DiagnosticCodes.TypeNotInferred)]
+    public void MatchWithoutASafeRemoval_OffersNoAction(string pattern, string code)
+    {
+        var source = $$"""
+            module Test.Temporal
+            private pure NextDay(day: Date): Date {
+              return match day.plus(CalendarDuration.Days(1)) { {{pattern}} => day };
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source, version: 7);
+        var findings = workspace.GetDiagnostics(Uri);
+        Assert.Single(findings, d => d.Code == code);
+        Assert.Empty(Actions(workspace, findings));
+    }
+
+    [Fact]
+    public void RejectionsFromACheckPayload_KeepTheirChannelAndOweRows()
+    {
+        const string source = """
+            module Test.Temporal
+            error Fault { Bad(When: Instant) }
+            pure Convert(local: LocalDateTime, zone: Zone, allow: Boolean): Boolean
+              rejects Fault | DaylightSavingFault
+              check allow rejects Fault.Bad(local.at(zone))
+              verify "allow" {
+                (LocalDateTime("2026-03-29T02:30:00"), Zone.Utc, true) == true
+                (LocalDateTime("2026-03-29T02:30:00"), Zone.Utc, false) rejects Fault.Bad(Instant("2026-03-29T02:30:00Z"))
+              }
+            { return allow; }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source, version: 7);
+        var findings = workspace.GetDiagnostics(Uri);
+        Assert.Equal(new[]
+        {
+            "Rejection 'DaylightSavingFault.AmbiguousByDaylightSaving' is used in function 'Convert' but has no verification",
+            "Rejection 'DaylightSavingFault.SkippedByDaylightSaving' is used in function 'Convert' but has no verification",
+        }, findings.Where(finding => finding.Code == DiagnosticCodes.MissingRejectionVerification)
+            .Select(finding => finding.Message).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(findings, finding => finding.Code == DiagnosticCodes.DeadContractMember);
+        Assert.Empty(Actions(workspace, findings));
+    }
+
     private static string ApplyFix(TrulicWorkspace workspace, string source, IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> findings)
     {
-        var diagnostics = new Container<LspDiagnostic>(DiagnosticsPublisher.ConvertDiagnostics(findings));
-        var action = Assert.Single(new TrulicCodeActionHandler(workspace).RejectionActions(Uri, diagnostics)).CodeAction!;
+        var action = Assert.Single(Actions(workspace, findings)).CodeAction!;
         Assert.Equal(CodeActionKind.QuickFix, action.Kind);
         var document = Assert.Single(action.Edit!.DocumentChanges!).TextDocumentEdit!;
         Assert.Equal(7, document.TextDocument.Version);
-        var edit = Assert.Single(document.Edits);
         var lines = source.Split('\n');
         int Offset(Position position) => lines.Take(position.Line).Sum(line => line.Length + 1) + position.Character;
-        return source[..Offset(edit.Range.Start)] + edit.NewText + source[Offset(edit.Range.End)..];
+        foreach (var edit in document.Edits.OrderByDescending(edit => Offset(edit.Range.Start)))
+            source = source[..Offset(edit.Range.Start)] + edit.NewText + source[Offset(edit.Range.End)..];
+        return source;
     }
+
+    private static IEnumerable<CommandOrCodeAction> Actions(TrulicWorkspace workspace,
+        IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> findings) =>
+        new TrulicCodeActionHandler(workspace).RejectionActions(Uri,
+            new Container<LspDiagnostic>(DiagnosticsPublisher.ConvertDiagnostics(findings)));
 }

@@ -5221,7 +5221,7 @@ shape PaymentLedger {
 
 **Short-circuit replay**: replay stops at the first rejection. The events after it are **never applied** and the read model is not advanced — the replay yields the error, not a partially-folded state. A partial view is not a view.
 
-**Closed set.** A fact group's first check determines its error union. A check that rejects from another union reports `TRULIC3004`, an error. A variant that no fact rejects reports `TRULIC3003`, an error by default. A check that reads an error value can reject with any member of that error.
+**Closed set.** A fact group's first check determines its error union. A check that rejects from another union reports `TRULIC3004`, an error. A variant that no fact rejects reports `TRULIC3003`, an error by default. A check that reads an error value can reject with any member of that error. Give groups with different sets of rejection kinds separate errors.
 
 **Verification obligations**: a fact that changes the record owes a row of facts that takes it, and each rejection a `check` names owes a `rejects` row (§3.6.1, Facts, rule 7):
 

@@ -123,7 +123,7 @@ public class CivilConversionObligationTests
         Assert.Single(owed, d => d.Message.Contains(
             "AmbiguousByDaylightSaving", System.StringComparison.Ordinal));
         Assert.All(owed, d => Assert.Equal(
-            "This call can reject with `DaylightSavingFault`. A parameter or other input can carry any value of its type. `Zone.Utc` and `Zone.FixedOffset(hours, minutes)` rule out both kinds.",
+            "Line 8, column 10. This call can reject with `DaylightSavingFault`. A parameter or other input can carry any value of its type. `Zone.Utc` and `Zone.FixedOffset(hours, minutes)` rule out both kinds.",
             d.Help));
     }
 
