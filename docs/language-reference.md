@@ -2708,10 +2708,9 @@ them can still be refused at the reader's slot.
 
 A generic construction whose evidence at a type parameter is an unannotated
 `let`, as a field or as an element, `Some` payload or result that a field
-holds, is judged as if the type a read gives that `let` were written on it,
-where that type makes the construction a sibling refusal: when the read comes
-before the construction, and when the other evidence is also a `let` that a
-read types. A `let` that gives the construction no evidence at a type
+holds, is judged as if the type the uses of that `let` give it
+([§3.15.3](#3153-let-bindings-typed-by-their-uses)) were written on it, where
+that type makes the construction a sibling refusal. A `let` that gives the construction no evidence at a type
 parameter with a sibling pair, such as one read only in a call argument, is
 not typed this way. So with
 `Gu(e: List<UserId>)`,
@@ -2721,16 +2720,14 @@ reports what it reports with `let e: List<UserId> = [];`: the TRULIC2093 at
 `"s"`, and a later read of `q` is judged as above. The `let`'s own value is the
 exception: it keeps the diagnostics it has with no type written, so
 `let e = [o, u];` there reports TRULIC2093 at `u`, where `let e: List<UserId> = [o, u];` reports TRULIC2147 at
-`o`. A read whose type forms no sibling pair with a slot the construction's
-peers give types nothing this way. A construction that infers its instance
-only once a read has pinned an unannotated `let` it holds is judged in the
+`o`. A use whose type forms no sibling pair with the type the `let` takes
+types nothing this way. A construction that infers its instance only once
+the uses of an unannotated `let` it holds have pinned it is judged in the
 same way, also where it has no sibling pair, so a read of its own `let` does
 not give it the reader's instance first: with `Gu(e: List<UserId>)`,
 `let e = []; let x = Gu(e); let q = W { X: e };` read as a
 `W<List<OrderId>>` reports the TRULIC2146 at that read that
-`let e: List<UserId> = [];` reports, not a TRULIC2147 at `e`. Where the
-construction holds the `let` before the read, the construction types it and
-the read is refused.
+`let e: List<UserId> = [];` reports, not a TRULIC2147 at `e`.
 
 A join of an alias with its base or a raw value widens to the base. A later
 landing of that base value into any alias validates it and runs the target's
@@ -5457,10 +5454,26 @@ pure Tags(name: String): List<String>
 ```
 
 A `let` whose value is another such `let` (`let a = []; let b = a;`)
-takes the type the uses of the last one give, through a chain of any
-length. Uses that give two types are one `TRULIC2157` at the value, naming
-both sites; at the end of a chain the error is at the chain's first value,
-where the type is missing. A `let` that no use pins gets what its value
+is one `let` with it, through a chain of any length: the uses of each `let`
+of the chain are uses of its first value. Uses that give two types are one
+`TRULIC2157` at the value, naming both sites; at the end of a chain the
+error is at the chain's first value, where the type is missing.
+
+Uses that give two sibling aliases of one base (§3.3.1), such as
+`List<UserId>` and `List<OrderId>`, give the `let` one of them, as if it
+were written on the `let`, and each other use is judged as in that program.
+A use is a slot or a peer. A slot is a type written for the use: a
+parameter, a field declared at a fixed type, or a `return`. A peer is a
+value beside the use: another field of a generic construction at the same
+type parameter, the item of `add`, or the other operand of `==`. The first
+slot in source order gives the type, and with no slot the first peer
+gives it. So with `Gu(e: List<UserId>)` and
+`shape LQ<K, V> { A: List<K>, B: List<K>, C: V, D: V }`,
+`let e = []; let q = LQ { A: [o], B: e, C: 1, D: 2 }; return Gu(e);`
+reports what `let e: List<UserId> = [];` reports, the `TRULIC2093` at `e`
+in `B: e`, in every order of the statements and the fields; and with
+`Go2(e: List<OrderId>)`, `let x = Gu(e); let y = Go2(e);` reports the
+`TRULIC2093` at the later read, `Go2(e)`. A `let` that no use pins gets what its value
 gets on its own, such as `TRULIC2121` for `[]`. Where that is a type
 argument nothing pins, such as the `TRULIC2157` of `[Opt2.Nil]` over
 `union Opt2<T> { Has(V: T), Nil }`, the name has no type, and a use of it
