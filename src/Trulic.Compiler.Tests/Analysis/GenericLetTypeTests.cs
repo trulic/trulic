@@ -286,12 +286,15 @@ public class GenericLetTypeTests
         Assert.Contains(diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.DistinctAliasMixing);
     }
 
-    /// <summary>A member that the holder of such a <c>let</c> declares reports nothing more.</summary>
+    /// <summary>A member that the holder of such a <c>let</c> declares reports nothing more, nor
+    /// does one read off an item of it, whose holder the value does not name.</summary>
     [Theory]
     [InlineData("let m = [[Quad { A: o, B: u, C: r, D: r }]]; let z = m.Length; return 1;")]
     [InlineData("let m = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [Quad { A: o, B: o, C: r, D: r }] }; let z = m.Length; return 1;")]
     [InlineData("let m = [[Quad { A: o, B: u, C: r, D: r }]]; let z = m.map(x => 1); return 1;")]
     [InlineData("let m = [[Quad { A: o, B: u, C: r, D: r }]]; let z = m.get(0); return 1;")]
+    [InlineData("let q = [Quad { A: o, B: u, C: r, D: r }]; let x = q[0]; let y = x.A; return 1;")]
+    [InlineData("let m = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [Quad { A: o, B: o, C: r, D: r }] }; let x = m[0]; let y = x.A; return 1;")]
     public void ALetOverAListOfRefusedParts_ReadsAMemberItsHolderDeclares(string body)
     {
         var diagnostics = Analyze(Program(body));

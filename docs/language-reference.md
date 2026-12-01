@@ -2654,10 +2654,11 @@ whose value holds such a construction at any depth outside a map, in a list, a
 as a `let` over the bare construction has:
 `let q = [Quad { A: o, B: u, C: r, D: r }]; let z = [q, [Quad { A: o, B: o, C: f, D: f }]];`
 reports the TRULIC2093 alone, and so does a `let` over its name. Its holder
-is still known, so a member that the list, `Some` or branch of lists does
-not declare, such as `m.Nope` after
+is still known, so a member that the list, `Some`, construction or branch
+of them does not declare, such as `m.Nope` after
 `let m = [[Quad { A: o, B: u, C: r, D: r }]]`, is refused as on any value,
-while one it declares, such as `m.Length`, reports nothing more. A map keeps
+while one it declares, such as `m.Length`, or one read off an item of it,
+such as `x.A` after `let x = m[0]`, reports nothing more. A map keeps
 the type its parts have alone for a later use, so a `let` over a map that
 holds one, or over a list, branch or map of such maps, keeps that type, and
 `m.Nope` after `let m = Map { "a": [Quad { A: o, B: u, C: r, D: r }] }` is

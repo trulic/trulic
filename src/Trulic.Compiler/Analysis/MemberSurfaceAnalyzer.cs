@@ -55,7 +55,8 @@ internal static class MemberSurfaceAnalyzer
                 // the one mistake (#1365).
                 if (ReadsAnUnimportedType(receiver, refusal.Value, site, module, symbols, allModules, analysis)) continue;
                 var binding = analysis.Typed.LetReadBy(receiver);
-                if (analysis.Typed.TypeOf(binding ?? receiver) is null && !undeclared
+                if (analysis.Typed.TypeOf(binding ?? receiver) is null
+                    && !(undeclared && NamesItsHolder(typelessLet!.Value))
                     && analysis.Typed.HasSiblingRefusalBelow(receiver, analysis))
                     continue;
                 // A member read off a value member written as a call, or off
@@ -127,6 +128,11 @@ internal static class MemberSurfaceAnalyzer
             : null;
         return direct && !(partial is not null && analysis.ConstructFields(partial)?.Any(field => field.Name == member) == true);
     }
+
+    // A list, a `Some`, a construction, or a branch of them, names its holder;
+    // an item read off another name (`q[0]`) does not.
+    private static bool NamesItsHolder(AstNode value) => value is ListExpr or SomeExpr or ConstructExpr
+        || ResultFlow.Branches(value) && Typer.BranchResults(value).All(NamesItsHolder);
 
     /// <summary>Whether a refusal in <paramref name="reported"/> stands at
     /// <paramref name="at"/> or on another segment of the dotted path the
