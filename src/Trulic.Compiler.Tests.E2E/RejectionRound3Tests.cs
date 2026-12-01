@@ -196,6 +196,33 @@ public sealed class RejectionRound3Tests : IDisposable
         Assert.All(run.Results, result => Assert.Equal(VerificationState.Verified, result.State));
     }
 
+    [Theory]
+    [InlineData("Twice(Copy(E.Bad(n)))")]
+    [InlineData("match n { 0 => Twice(Copy(E.Bad(0))), _ => Twice(Copy(E.Bad(n))) }")]
+    [InlineData("table (n) {\n    (0) => Twice(Copy(E.Bad(0)))\n    (_) => Twice(Copy(E.Bad(n)))\n  }")]
+    public void ThrowingCheckRowsReadThroughErrorAliases(string head)
+    {
+        var source = $$"""
+            module Test.ThrowingErrorAlias
+            error E { Bad(N: Integer) }
+            type Copy: E
+            type Twice: Copy
+            pure F(n: Integer): Integer
+              check n > 0 rejects {{head}}
+              verify "paths" { (1) == 1
+                (0) rejects E.Bad(0)
+                (-1) rejects E.Bad(-1) }
+            { return n; }
+            """;
+
+        File.WriteAllText(Path.Combine(_root, "ErrorAlias.trulic"), source);
+        var run = VerifyRunner.Run(_root);
+        Assert.DoesNotContain(run.Diagnostics, item => item.Severity == DiagnosticSeverity.Error);
+        Assert.Equal([VerificationState.Verified, VerificationState.Verified, VerificationState.Verified],
+            run.Results.Where(result => result.Claim == ModuleVcClaim.None)
+                .OrderBy(result => result.Line).Select(result => result.State));
+    }
+
     [Fact]
     public void ThrowingCheckRowRequiresTheSubjectsThrow()
     {

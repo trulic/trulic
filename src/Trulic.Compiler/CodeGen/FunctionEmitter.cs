@@ -443,6 +443,11 @@ public static class FunctionEmitter
 
         try
         {
+            if (decl.Rejects is null && decl.Checks.Count > 0)
+            {
+                var target = CommonEmitter.EscapeStringLiteral(targetFqn);
+                sb.AppendLine($"{indent}object? __checkSubject = {EmittedTypeNames.VerificationContext}.EnterThrowingCheck(\"{target}\");");
+            }
             if (trackBranches)
             {
                 var exitOpen = EmitCallRecordFrameOpen(sb, decl, indent, context, returnType, targetFqn, emitsType is not null);
@@ -670,7 +675,7 @@ public static class FunctionEmitter
             if (resultReturnType is null)
             {
                 // No rejects clause: the check throws the rejection it names.
-                guards.AppendLine($"{indent}    {ExpressionEmitter.EmitUnclosedCheckRejection(check.RejectsExpr, decl.Name)};");
+                guards.AppendLine($"{indent}    {ExpressionEmitter.EmitUnclosedCheckRejection(check.RejectsExpr)};");
             }
             else
             {

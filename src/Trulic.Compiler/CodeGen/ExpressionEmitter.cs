@@ -3363,30 +3363,44 @@ public static partial class ExpressionEmitter
         return Unexpected(error);
     }
 
-    /// <summary>The throw the check of a function with no <c>rejects</c>
-    /// clause runs when it fails: the head names an alias's or a record's
-    /// rejection under its owner (<see cref="UnclosedAliasRejectionValue"/>).</summary>
-    internal static string EmitUnclosedCheckRejection(AstNode head, string function)
+    /// <summary>The throw of a failed check in a function with no <c>rejects</c> clause.</summary>
+    internal static string EmitUnclosedCheckRejection(AstNode head)
     {
-        var value = Analysis.Binding.ResultFlow.Branches(head)
-            && Analysis.Binding.ResultFlow.Leaves(head).Any(leaf => UnclosedAliasRejectionValue(leaf) is not null)
+        var exception = Analysis.Binding.ResultFlow.Branches(head)
+            && Analysis.Binding.ResultFlow.Leaves(head).Any(leaf =>
+                UnclosedAliasRejectionValue(leaf) is not null || ErrorAliasOf(leaf) is not null)
                 ? EmitUnclosedRejectionResults(head)
-                : UnclosedAliasRejectionValue(head) ?? Emit(head);
-        var target = CommonEmitter.EscapeStringLiteral($"{_emittingModuleName}.{function}");
-        return $"throw {EmittedTypeNames.VerificationContext}.ThrowingCheck(\"{target}\", {value})";
+                : EmitThrowingCheckException(head);
+        return $"throw {exception}";
     }
 
-    // Opaque rejection identities type as ValidationError in the binder. The throw
-    // receives the emitted rejection object, which keeps its declared kind and payload.
+    // Branches that mix opaque rejections or alias values join at the exception type.
     private static string EmitUnclosedRejectionResults(AstNode result) => result switch
     {
         IfExpr conditional => EmitIfExpr(conditional, EmitUnclosedRejectionResults),
-        MatchExpr match => EmitMatch(match, EmitUnclosedRejectionResults, orderedResultType: "object"),
-        TableExpr table => EmitTable(table, EmitUnclosedRejectionResults, orderedResultType: "object"),
+        MatchExpr match => EmitMatch(match, EmitUnclosedRejectionResults, orderedResultType: EmittedFrameworkTypeNames.InvalidOperationException),
+        TableExpr table => EmitTable(table, EmitUnclosedRejectionResults, orderedResultType: EmittedFrameworkTypeNames.InvalidOperationException),
         ExprStatement statement => EmitUnclosedRejectionResults(statement.Expression),
         Block { Statements.Count: 0, TrailingExpr: { } trailing } => EmitUnclosedRejectionResults(trailing),
-        _ => UnclosedAliasRejectionValue(result) ?? Emit(result),
+        _ => EmitThrowingCheckException(result),
     };
+
+    private static (Analysis.BoundType Source, int Hops)? ErrorAliasOf(AstNode node) =>
+        SourceTypeOf(node) is { } source && _typeAnalysis?.ResolveBaseType(source) is { AliasHops: > 0 } resolved
+            ? (source, resolved.AliasHops)
+            : null;
+
+    private static string EmitThrowingCheckException(AstNode result)
+    {
+        const string throwingCheck = EmittedTypeNames.VerificationContext + ".ThrowingCheck";
+        if (UnclosedAliasRejectionValue(result) is { } owned)
+            return $"{throwingCheck}(__checkSubject, {owned})";
+        var value = Emit(result);
+        if (ErrorAliasOf(result) is not { } alias)
+            return $"{throwingCheck}(__checkSubject, {value})";
+        var type = CommonEmitter.ResolveType(alias.Source);
+        return $"{throwingCheck}<{type}>(__checkSubject, {value}, ({type} __errorAlias) => {UnwrapAlias("__errorAlias", alias.Hops)})";
+    }
 
     private static string Unexpected(string error) =>
         $"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Unexpected rejection: \" + {error})";

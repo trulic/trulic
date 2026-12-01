@@ -121,6 +121,36 @@ public class IfRejectPreconditionE2ETests
     }
 
     [Theory]
+    [InlineData("Holder { Value: n }.Value")]
+    [InlineData("Copy(n)")]
+    [InlineData("Build(n)")]
+    public void CompileFixKeepsAnEagerCheckedConversion(string initialValue)
+    {
+        var source = $$"""
+            module Test.Guard
+            error E { Bad(N: Integer) }
+            type Code: Integer
+              check value != 0 rejects Blank
+            shape Holder { Value: Code }
+            private pure Copy(code: Code): Code { return code; }
+            private pure Build(n: Integer): Code { return n; }
+            pure F(n: Integer): Integer rejects E | Code.Blank
+            {
+              let code = {{initialValue}};
+              if (n == 7) { reject E.Bad(code); }
+              return n;
+            }
+            """;
+
+        var rewrite = IfRejectRewriter.Rewrite(source);
+        Assert.Equal(0, rewrite.Applied);
+        Assert.Equal(source, rewrite.Output);
+        var uncheckedSource = source.Replace("  check value != 0 rejects Blank", "", StringComparison.Ordinal)
+            .Replace("E | Code.Blank", "E", StringComparison.Ordinal);
+        Assert.Equal(1, IfRejectRewriter.Rewrite(uncheckedSource).Applied);
+    }
+
+    [Theory]
     [InlineData("IsBad(n)", "")]
     [InlineData("n.IsBad()", "")]
     [InlineData("IsBad(n)", "rejects E")]

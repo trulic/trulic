@@ -117,7 +117,7 @@ public static class IfRejectPreconditionAnalyzer
         // it a chain.
         if (!TrySingleReject(ifs.ThenBlock, out var reject))
             return null;
-        if (lets.Any(let => let.TypeAnnotation is not null || !CanInlineInitializer(let.Value, analysis.Value)))
+        if (lets.Any(let => let.TypeAnnotation is not null || !CanMoveInitializer(let.Value, analysis.Value)))
             return null;
 
         bool CanUseCondition(AstNode condition) =>
@@ -268,6 +268,9 @@ public static class IfRejectPreconditionAnalyzer
     }
 
     // Inlining can delay or duplicate evaluation of a let.
+    private static bool CanMoveInitializer(AstNode value, ModuleAnalysis analysis, bool allowCalls = true) =>
+        LandingSites.In(value, analysis).Count == 0 && CanInlineInitializer(value, analysis, allowCalls);
+
     private static bool CanInlineInitializer(AstNode value, ModuleAnalysis analysis, bool allowCalls = true) => value switch
     {
         LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr or NoneExpr => true,
@@ -311,7 +314,7 @@ public static class IfRejectPreconditionAnalyzer
         var ownerAnalysis = owner is not null && owner != analysis.Module.Name && analysis.ModuleNamed(owner) is { } module
             ? ModuleAnalysis.Build(module, analysis.BuiltOver)
             : analysis;
-        return CanInlineInitializer(returns.Value, ownerAnalysis, allowCalls: false);
+        return CanMoveInitializer(returns.Value, ownerAnalysis, allowCalls: false);
     }
 
     private static bool CannotMoveCallToCheck(CallExpr call, ModuleAnalysis analysis,

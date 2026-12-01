@@ -1561,7 +1561,7 @@ public static class ManifestEmitter
                     continue;
                 var ctxAccess = CapabilityContextAccess(cap);
                 if (ctxAccess is null) continue;
-                capabilityArgs.Add((cap, ctxAccess));
+                capabilityArgs.Add((cap, Prepare(ctxAccess, Analysis.Capabilities.DeclaredType(cap), capabilityLocals)));
             }
         }
 

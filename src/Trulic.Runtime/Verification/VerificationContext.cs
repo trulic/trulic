@@ -21,6 +21,13 @@ public static class VerificationContext
 {
     private static readonly AsyncLocal<IVerificationRunContext?> _current = new(OnCurrentChanged);
     private static readonly object CheckRejectionKey = new();
+    // Both the row subject and the generated function run synchronously, including in mutation runs.
+    [ThreadStatic] private static ThrowingCheckSubject? _throwingCheckSubject;
+
+    private sealed class ThrowingCheckSubject(string function)
+    {
+        public string Function { get; } = function;
+    }
 
     // How many threads are running with a context (#1281, review N8). The
     // runtime reports each change of the slot's value on a thread, a set or
@@ -233,32 +240,53 @@ public static class VerificationContext
         return value;
     }
 
-    /// <summary>Creates the exception for a clause-free check and preserves its typed error during verification.</summary>
-    public static InvalidOperationException ThrowingCheck(string function, object rejection)
+    /// <summary>Claims the waiting verify subject once, before the function evaluates its checks.</summary>
+    public static object? EnterThrowingCheck(string function)
+    {
+        if (_throwingCheckSubject is not { } subject || subject.Function != function)
+            return null;
+        _throwingCheckSubject = null;
+        return subject;
+    }
+
+    /// <summary>Creates the exception for a clause-free check and preserves its typed error for the row.</summary>
+    public static InvalidOperationException ThrowingCheck(object? subject, object rejection) =>
+        ThrowingCheck(subject, rejection, rejection);
+
+    /// <summary>Preserves the alias's exception text and lets the row inspect its underlying error.</summary>
+    public static InvalidOperationException ThrowingCheck<T>(object? subject, T rejection, Func<T, object> unwrap)
+        where T : notnull =>
+        ThrowingCheck(subject, rejection, subject is null ? null : unwrap(rejection));
+
+    private static InvalidOperationException ThrowingCheck(object? subject, object rejection, object? kind)
     {
         var exception = new InvalidOperationException("Unexpected rejection: " + rejection);
-        if (Active is not null)
-            exception.Data[CheckRejectionKey] = (function, rejection);
+        if (subject is not null)
+            exception.Data[CheckRejectionKey] = (subject, kind);
         return exception;
     }
 
-    /// <summary>Runs a row subject and retrieves only a throwing check's rejection from the named function.</summary>
+    /// <summary>Runs a row subject and retrieves only a rejection that this invocation throws from a check.</summary>
     public static object? CaptureThrowingCheck<T>(string function, Func<T> subject)
     {
         var recorder = Active as IVerificationSubjectRecorder;
         recorder?.BeginSubject(function);
+        var previous = _throwingCheckSubject;
+        var invocation = new ThrowingCheckSubject(function);
+        _throwingCheckSubject = invocation;
         try
         {
             subject();
             return null;
         }
         catch (InvalidOperationException exception) when (
-            exception.Data[CheckRejectionKey] is ValueTuple<string, object> check && check.Item1 == function)
+            exception.Data[CheckRejectionKey] is ValueTuple<object, object?> check && ReferenceEquals(check.Item1, invocation))
         {
             return check.Item2;
         }
         finally
         {
+            _throwingCheckSubject = previous;
             recorder?.EndSubject();
         }
     }

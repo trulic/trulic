@@ -761,7 +761,8 @@ public class FunctionEmitterTests
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.DoesNotContain("return throw", code);
-        Assert.Contains("throw global::Trulic.Runtime.Verification.VerificationContext.ThrowingCheck(\"Test.F.Check\", E.Bad);", code);
+        Assert.Contains("object? __checkSubject = global::Trulic.Runtime.Verification.VerificationContext.EnterThrowingCheck(\"Test.F.Check\");", code);
+        Assert.Contains("throw global::Trulic.Runtime.Verification.VerificationContext.ThrowingCheck(__checkSubject, E.Bad);", code);
     }
 
     // =========================================================================
