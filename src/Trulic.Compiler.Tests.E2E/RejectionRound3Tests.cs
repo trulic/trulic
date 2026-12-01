@@ -552,5 +552,8 @@ public sealed class RejectionRound3Tests : IDisposable
         var rewrite = IfRejectRewriter.Rewrite(source);
         Assert.Equal(0, rewrite.Applied);
         Assert.Equal(source, rewrite.Output);
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal(("TRULIC3001", DiagnosticSeverity.Error, new SourceLocation(3, 1), "Function 'F' has no happy-path verification"),
+            (diagnostic.Code, diagnostic.Severity, diagnostic.Location, diagnostic.Message));
     }
 }

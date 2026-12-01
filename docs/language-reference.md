@@ -6119,8 +6119,8 @@ In a function with a rejection channel, a head that reads a value, such as a
 call or a comparison, must produce an error value whose possible members the
 channel carries. An `if`, `match` or `table` can produce a different carried
 member in each result. A binding narrowed by a handling arm can raise the
-member that arm matches. Analysis reports **`TRULIC3004`** at a computed head
-that gives an error value outside the channel or a value of a non-error type.
+member that arm matches. Analysis reports **`TRULIC3004`** at a head that
+violates this rule.
 In a function check with a resolved rejection channel, this also covers `[]`
 and `None`. Extern checks use the channel declared by `Result<T, E>`.
 
