@@ -6,6 +6,72 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class RejectionContract1517Tests
 {
+    public static IEnumerable<object[]> MixedConditionalHeads()
+    {
+        foreach (var form in new[] { "if", "match", "table" })
+            foreach (var check in new[] { true, false })
+                yield return [form, check];
+    }
+
+    [Fact]
+    public void MixedConditionalHeadPopulation() => Assert.Equal(6, MixedConditionalHeads().Count());
+
+    [Theory]
+    [MemberData(nameof(MixedConditionalHeads))]
+    public void MixedConditionalHeadReportsTheForeignError(string form, bool check)
+    {
+        var head = form switch
+        {
+            "if" => "if (n == 2) { E.A } else { Other.X }",
+            "match" => "match n { 2 => E.A, _ => Other.X }",
+            "table" => "table (n) { (2) => E.A\n(_) => Other.X }",
+            _ => throw new ArgumentOutOfRangeException(nameof(form)),
+        };
+        var source = "module P.MX\nerror E { A, B }\nerror Other { X }\n"
+            + "pure F(n: Integer): Integer rejects E\n"
+            + (check ? $"check n == 1 rejects {head}\n" : "")
+            + "verify \"f\" { (1) == 1 }\n"
+            + (check ? "{ return n; }" : $"{{ if (n != 1) {{ reject {head}; }} return n; }}");
+        const string message = "Rejection value of 'Other' is not carried by 'rejects E' in function 'F'";
+        Assert.Equal(new[] { ("TRULIC3004", check ? 5 : 6, check ? 22 : 24, message) }, Errors(source));
+    }
+
+    [Fact]
+    public void MixedHeadsKeepTheirIndependentErrors()
+    {
+        const string source = """
+            module P.MX
+            error E { A, Bad(Why: String) }
+            error Other { X }
+            pure F(n: Integer): Integer rejects E
+            check n == 1 rejects if (n == 2) { A } else { Other.X }
+            verify "f" { (1) == 1 }
+            {
+              if (n != 1) { reject if (n == 2) { E.Bad("xyz".slice(1)) } else { Other.X }; }
+              return n;
+            }
+            """;
+        Assert.Equal(new[]
+        {
+            ("TRULIC3004", 5, 22, "Rejection value of 'Other' is not carried by 'rejects E' in function 'F'"),
+            ("TRULIC2120", 8, 44, "`slice` on a `String` takes 2 arguments, and this call passes 1."),
+        }, Errors(source));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MemberClauseRejectsAnUncarriedArm(bool check)
+    {
+        const string head = "if (n == 2) { E.A } else { E.C }";
+        var source = "module P.T16\nerror E { A, B, C }\npure F(n: Integer): Integer rejects E.A | E.B\n"
+            + (check ? $"check n == 1 rejects {head}\n" : "")
+            + "verify \"f\" { (1) == 1\n(2) rejects E.A }\n"
+            + (check ? "{ return n; }" : $"{{ if (n != 1) {{ reject {head}; }} return n; }}");
+        const string message = "Rejection value of 'E' is not carried by 'rejects E.A | E.B' in function 'F'";
+        Assert.Equal(new[] { ("TRULIC3004", check ? 4 : 6, check ? 22 : 24, message) }, Errors(source));
+    }
+
     public static IEnumerable<object[]> ForeignConditionalHeads()
     {
         foreach (var form in new[] { "if", "match" })

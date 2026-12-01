@@ -895,30 +895,41 @@ public sealed class SemanticAnalyzer
         // The typing pass builds each module's table once (#1241) and every
         // phase reads it. Its errors stand at the holes, except in a root
         // where another rule has already reported the cause.
+        var sourceErrors = moduleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)
+            .ToLookup(d => d.ModuleName, d => d.Diagnostic);
+        var typingErrors = new List<(string ModuleName, Diagnostic Diagnostic, AstNode? BranchJoin)>();
         foreach (var module in rewrittenModules)
         {
-            var reported = moduleDiagnostics
-                .Where(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error)
-                .Select(d => d.Diagnostic)
-                .ToList();
-            AddModuleDiagnostics(module.Name, analyses.For(module).Typed.DiagnosticsBeside(reported).ToList());
+            var reported = sourceErrors[module.Name].Concat(typingErrors
+                .Where(error => error.ModuleName == module.Name)
+                .Select(error => error.Diagnostic)).ToList();
+            typingErrors.AddRange(analyses.For(module).Typed.DiagnosticsBeside(reported)
+                .Select(hole => (module.Name, hole.Diagnostic, hole.BranchJoin)));
         }
 
         // A rejection head can still resolve when an expression inside it fails.
-        // Let the inner error stand before reporting the head.
+        // Its own branch join failure yields to the channel error. Inner errors still stand.
+        var replacedJoins = new List<AstNode>();
         if (deferredRejectionErrors.Count > 0)
         {
-            var errorsByModule = moduleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)
-                .ToLookup(d => d.ModuleName);
+            var typingByModule = typingErrors.ToLookup(error => (string?)error.ModuleName);
             for (var i = deferredRejectionErrors.Count - 1; i >= 0; i--)
             {
                 var (index, report, head) = deferredRejectionErrors[i];
-                if (errorsByModule[report.ModuleName].Any(error => RejectionHeads.ContainsLocation(head, error.Diagnostic.Location)))
+                var channelError = report.Diagnostic.Code == DiagnosticCodes.ClosedRejectionSetViolation;
+                if (sourceErrors[report.ModuleName].Any(error => RejectionHeads.ContainsLocation(head, error.Location))
+                    || typingByModule[report.ModuleName].Any(error =>
+                        !(channelError && ReferenceEquals(error.BranchJoin, head))
+                        && RejectionHeads.ContainsLocation(head, error.Diagnostic.Location)))
                     continue;
                 diagnostics.Insert(index, report.Diagnostic);
                 moduleDiagnostics.Insert(index, report);
+                if (channelError) replacedJoins.Add(head);
             }
         }
+        foreach (var (moduleName, diagnostic, branchJoin) in typingErrors)
+            if (branchJoin is null || !replacedJoins.Any(head => ReferenceEquals(head, branchJoin)))
+                AddModuleDiagnostics(moduleName, [diagnostic]);
 
         // A decorating block's clause stands on every arrow and overload of
         // its transition (#744, Q5), each a copy at the clause's position, so

@@ -907,8 +907,9 @@ internal sealed partial class Typer
                         names[binder.Name] = _typed.TypeOf(binder);
                 }
         }
-        foreach (var (node, message, code) in walker.Causes())
-            _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, node.Location), node, [node]);
+        foreach (var (node, message, code, branchJoin) in walker.Causes())
+            _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, node.Location), node, [node],
+                branchJoin ? node : null);
         foreach (var (node, cascade) in walker.Holes())
             _typed.RecordHole(node, new TypedModule.Hole(cascade, [node]));
         foreach (var list in _sourceLists)
@@ -1212,9 +1213,9 @@ internal sealed partial class Typer
             walker.IsItsOwnCause(node) ? [node]
             : walker.RefusesAsAnotherDeclaration(node) ? [OutermostHolder(node, parents)]
             : CausesOf(node, root.Node, parents);
-        foreach (var (node, message, code) in walker.Causes())
+        foreach (var (node, message, code, branchJoin) in walker.Causes())
             _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, node.Location), root.Node,
-                Causes(node));
+                Causes(node), branchJoin ? node : null);
         foreach (var (node, cascade) in walker.Holes())
             _typed.RecordHole(node, new TypedModule.Hole(cascade, Causes(node)));
         if (!_bindingsPinned && _forallRoots.TryGetValue(root.Node, out var forall))
@@ -1739,7 +1740,8 @@ internal sealed partial class Typer
 
         /// <summary>Color Color calls with two readings (TRULIC2130).</summary>
         private readonly HashSet<AstNode> _twoReadings = new(ByReference.Instance);
-        private readonly List<(AstNode Node, string? Message, string Code)> _holes = [];
+        private readonly record struct ReportedHole(AstNode Node, string? Message, string Code, bool BranchJoin = false);
+        private readonly List<ReportedHole> _holes = [];
         private readonly HashSet<AstNode> _holeNodes = new(ByReference.Instance);
 
         /// <summary>Marks a node the walk could not type or resolve. A null
@@ -1800,9 +1802,9 @@ internal sealed partial class Typer
                 });
         }
 
-        private void Hole(AstNode node, string? message, string code = DiagnosticCodes.TypeNotInferred)
+        private void Hole(AstNode node, string? message, string code = DiagnosticCodes.TypeNotInferred, bool branchJoin = false)
         {
-            if (_holeNodes.Add(node)) _holes.Add((node, message, code));
+            if (_holeNodes.Add(node)) _holes.Add(new(node, message, code, branchJoin));
         }
 
         /// <summary>The sibling refusals at a node after its hole's own: one
@@ -1816,7 +1818,7 @@ internal sealed partial class Typer
         {
             if (_holeNodes.Add(node))
             {
-                _holes.Add((node, message, DiagnosticCodes.DistinctAliasMixing));
+                _holes.Add(new(node, message, DiagnosticCodes.DistinctAliasMixing));
                 return;
             }
             var held = _holes.FindIndex(hole => ReferenceEquals(hole.Node, node));
@@ -1861,7 +1863,7 @@ internal sealed partial class Typer
             var misfit = _holes.FindIndex(hole => ReferenceEquals(hole.Node, node)
                 && hole.Code == DiagnosticCodes.ScalarSlotTypeMismatch);
             if (misfit >= 0)
-                _holes[misfit] = (node, message, DiagnosticCodes.TypeMismatch);
+                _holes[misfit] = new(node, message, DiagnosticCodes.TypeMismatch);
             else
                 Hole(node, message, DiagnosticCodes.TypeMismatch);
         }
@@ -1874,7 +1876,7 @@ internal sealed partial class Typer
                 if (_holes[i].Message is { } message && _unpinnedVariants.TryGetValue(_holes[i].Node, out var note) && message == note
                     && elements.Any(element => ReferenceEquals(element, _holes[i].Node) || Holds(element, _holes[i].Node, 0, int.MaxValue)))
                 {
-                    _holes[i] = (_holes[i].Node, null, _holes[i].Code);
+                    _holes[i] = _holes[i] with { Message = null };
                     _followers.Add(_holes[i].Node);
                 }
         }
@@ -1888,7 +1890,7 @@ internal sealed partial class Typer
             for (var i = start; i < _holes.Count; i++)
                 if (_holes[i].Message is { } message && _unpinnedVariants.TryGetValue(_holes[i].Node, out var note) && message == note)
                 {
-                    _holes[i] = (_holes[i].Node, null, _holes[i].Code);
+                    _holes[i] = _holes[i] with { Message = null };
                     _followers.Add(_holes[i].Node);
                 }
         }
@@ -1965,15 +1967,15 @@ internal sealed partial class Typer
 
         /// <summary>One diagnostic for each cause: a hole with another hole
         /// inside it follows from that one.</summary>
-        public IEnumerable<(AstNode Node, string Message, string Code)> Causes()
+        public IEnumerable<(AstNode Node, string Message, string Code, bool BranchJoin)> Causes()
         {
-            foreach (var (node, message, code) in _holes)
+            foreach (var (node, message, code, branchJoin) in _holes)
             {
                 if (message is null || AstWalk.Children(node).Any(HoleBeneath)) continue;
-                yield return (node, message, code);
+                yield return (node, message, code, branchJoin);
                 if (code == DiagnosticCodes.DistinctAliasMixing && _moreSiblingRefusals.TryGetValue(node, out var more))
                     foreach (var other in more)
-                        yield return (node, other, code);
+                        yield return (node, other, code, false);
             }
         }
 
@@ -2324,14 +2326,22 @@ internal sealed partial class Typer
                 else if (type is not null && expected is not null && PayloadSlotMisfit(type, expected, node) is { } payloadMisfit)
                     Hole(node, payloadMisfit.Message, payloadMisfit.Code);
                 else if (type is null)
-                    Hole(node, foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
+                {
+                    if (foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
                         || typer._undefinedSlots.Contains(node) || ReadsAnUnimportedField(node)
-                        || typer.UntypedBindingUse(node) || ReadsAnOldSpelling(node) ? null
-                        : NamesAType(node) ? $"`{TrulicExpressionFormatter.Format(node)}` names a type, not a value"
-                        : node is IfExpr ? "the branches of this `if` share no type"
-                        : node is MatchExpr ? "the arms of this `match` share no type"
-                        : node is TableExpr ? "the rows of this `table` share no type"
-                        : $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here");
+                        || typer.UntypedBindingUse(node) || ReadsAnOldSpelling(node))
+                        Hole(node, null);
+                    else if (NamesAType(node))
+                        Hole(node, $"`{TrulicExpressionFormatter.Format(node)}` names a type, not a value");
+                    else if (node is IfExpr)
+                        Hole(node, "the branches of this `if` share no type", branchJoin: true);
+                    else if (node is MatchExpr)
+                        Hole(node, "the arms of this `match` share no type", branchJoin: true);
+                    else if (node is TableExpr)
+                        Hole(node, "the rows of this `table` share no type", branchJoin: true);
+                    else
+                        Hole(node, $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here");
+                }
                 if (expected is not null && type is not null
                     && ConversionLattice.Between(type, expected, _analysis) is { } conversion)
                     _typed.RecordConversion(node, conversion, expected);
@@ -3701,7 +3711,7 @@ internal sealed partial class Typer
             // the field's parameters hold no sibling pair (#1473). Under a
             // reader's pin the field's slot is the reader's, which a refused
             // construction does not take, so a refusal there keeps it aside.
-            var withdrawn = new List<((AstNode Node, string? Message, string Code) Hole, bool Declaration)>();
+            var withdrawn = new List<(ReportedHole Hole, bool Declaration)>();
             for (var index = _holes.Count - 1; index >= 0; index--)
             {
                 var hole = _holes[index];
@@ -5072,7 +5082,7 @@ internal sealed partial class Typer
                             if (_holes[i].Node is IdentifierExpr refused && binders.Contains(refused))
                                 _typed.RecordRefusedPatternBinder(refused);
                             _followers.Add(_holes[i].Node);
-                            _holes[i] = (_holes[i].Node, null, _holes[i].Code);
+                            _holes[i] = _holes[i] with { Message = null };
                         }
                     _typed.RecordType(call, subject);
                     return;
