@@ -2620,9 +2620,10 @@ base-annotated `let` before the merge; scalar aliases can also use `.Value`.
 
 Where no slot types a list, `if`, `match`, `table` or open map literal, a
 construction refused for a sibling pair that is one of its results, or sits in
-a list or `Some` that is one, still takes part in the join at the instance its
-own fields agree on. Its parameter with the sibling pair matches any type
-there, at any depth of list or `Some`, and no result gives another a slot. A
+a list, `Some` or open map literal that is one, still takes part in the join at
+the instance its own fields agree on. Its parameter with the sibling pair
+matches any type there, at any depth of list, `Some` or map, and no result
+gives another a slot. A
 `[]` or `None` result, or one whose type is still open (`[[]]`), takes no type
 from refused syntax: it lands at the other results' type only where they all
 agree on one, and reports nothing of its own there, read or unread, and has
@@ -2642,7 +2643,9 @@ such a merge (TRULIC2121, TRULIC2157, or a branch refusal "The branches of this
 value whose type and slot are both known, and is not caused by one, anywhere in
 the same statement, so both report. Each result of a refused merge is judged
 as it stands alone: an error of any kind in another result does not hide a
-refusal in this one. For example, with `shape Quad<K, V> { A: K, B: K, C: V, D: V }`,
+refusal in this one. A result that is an `if`, `match` or `table` whose own
+results disagree is that many results; a construction among them that is
+refused for a sibling pair is judged at its agreeing instance. For example, with `shape Quad<K, V> { A: K, B: K, C: V, D: V }`,
 `o: OrderId` and `f: FloorId`,
 `let q = [Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: o, C: "x", D: f }];`
 reports TRULIC2121 at the list and TRULIC2115 at `f`. An unannotated `let`
@@ -2672,15 +2675,29 @@ the merge does not yet report what its control reports:
   - A `match` over `Some`s or lists of lists, or a `match` over lists that is
     itself in a list or `Some`: the control's refusal of the empty result is
     not reported.
-- An `if` as a map value, such as `Map { "a": if (b) { R } else { RF } }`,
-  reports only the sibling refusals, as it did before #1473; its control also
-  refuses the `if`.
+- An `if`, `match` or `table` as a map value whose results are all refused,
+  such as `Map { "a": if (b) { R } else { RF } }`, reports only the sibling
+  refusals, as it did before #1473; its control also refuses the branch.
 - `W { X: if (b) { R } else { RF } }` reports only the sibling refusals, as it
   did before #1473; its control also refuses `W`.
+- A list or map whose parts have no common type as each stands alone has no
+  type, as before #1473, so a later use of its `let` (`m.Nope`) reports
+  nothing; its control reports TRULIC2123 there. A refused construction has no
+  type alone (`Map { "a": R }`, `[R, OK]`, `[Some(R), Some(OK)]`, where `OK`
+  is `R` with `B: o`), and a list of one is `List<Quad>` beside
+  `List<Quad<OrderId, RoomId>>` (`[[R], [OK]]`, `Map { "a": [R], "b": [OK] }`).
 - `match n { 1 => [if (b) { R } else { RF }], _ => [] }`, and the same with
   `Some(if …)` beside `None`, do not refuse the inner `if`, which their
   controls refuse. With `[Some(if …)]` beside `[]`, the branches of the
   `match` are refused at `RF` instead.
+
+One read form keeps the output it had before #1473 and differs from its
+control. With `G(q: Quad<OrderId, RoomId>)`,
+`let m = Map { "a": [R], "b": [RF] }; return G(m);` and the same with
+`Some(R)` and `Some(RF)` report TRULIC2147 for a `Map<String, List<Quad>>` (or
+`Map<String, Option<Quad>>`) at the `Quad<OrderId, RoomId>` slot. The control
+reports TRULIC2157 at the map, as `Map { "a": R, "b": RF }` read the same way
+does.
 
 A construction is under a reader's pin when it is refused for a sibling pair,
 a later read types its unannotated `let`, and the construction is the `let`'s
@@ -2702,15 +2719,16 @@ A generic construction whose evidence at a type parameter is an unannotated
 holds, is judged as if the type a read gives that `let` were written on it,
 where that type makes the construction a sibling refusal: when the read comes
 before the construction, and when the other evidence is also a `let` that a
-read types. A `let` read elsewhere in the construction, such as in a call
-argument, is not typed this way. So with
+read types. A `let` that gives the construction no evidence at a type
+parameter with a sibling pair, such as one read only in a call argument, is
+not typed this way. So with
 `Gu(e: List<UserId>)`,
 `let e = []; let x = Gu(e); let q = Quad { A: [o], B: e, C: 1, D: "s" };`
 reports what it reports with `let e: List<UserId> = [];`: the TRULIC2093 at
 `e`, naming `OrderId` and `UserId` in that order, beside the TRULIC2115 at
 `"s"`, and a later read of `q` is judged as above. The `let`'s own value is the
-exception: it stays at the read's slot, so `let e = [o, u];` there reports
-TRULIC2093 at `u`, where `let e: List<UserId> = [o, u];` reports TRULIC2147 at
+exception: it keeps the diagnostics it has with no type written, so
+`let e = [o, u];` there reports TRULIC2093 at `u`, where `let e: List<UserId> = [o, u];` reports TRULIC2147 at
 `o`. A read whose type forms no sibling pair with a slot the construction's
 peers give types nothing this way. A construction that infers its instance
 only once a read has pinned an unannotated `let` it holds is judged in the

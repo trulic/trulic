@@ -90,6 +90,22 @@ public class UnreadMergeTests
     [InlineData("let q = if (b) {{ " + Ok + " }} else {{ if (o == o) {{ " + Int + " }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }} }}; return 1;")]
     [InlineData("let q = if (b) {{ " + Ok + " }} else {{ if (o == o) {{ " + Ok + " }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }} }}; return 1;")]
     [InlineData("let q = match n {{ 1 => " + Ok + ", 2 => " + Int + ", _ => Quad {{ A: o, B: {0}, C: \"x\", D: f }} }}; return 1;")]
+    // 8: an inner branch whose results disagree is two results, a refused one among them too.
+    [InlineData("let q = if (b) {{ " + Ok + " }} else {{ if (o == o) {{ Quad {{ A: o, B: o, C: 1, D: \"s\" }} }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }} }}; return 1;")]
+    [InlineData("let q = if (b) {{ " + Ok + " }} else {{ table (n) {{ (1) => Quad {{ A: o, B: o, C: 1, D: \"s\" }}, (_) => Quad {{ A: o, B: {0}, C: \"x\", D: f }} }} }}; return 1;")]
+    [InlineData("let q = if (b) {{ " + Ok + " }} else {{ if (o == o) {{ Quad {{ A: o, B: {0}, C: 1, D: \"s\" }} }} else {{ Quad {{ A: o, B: o, C: \"x\", D: f }} }} }}; return 1;")]
+    [InlineData("let q = match n {{ 1 => " + Ok + ", _ => if (o == o) {{ Quad {{ A: o, B: o, C: 1, D: \"s\" }} }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }} }}; return 1;")]
+    // 1: an open map literal inside a list, a `Some` in a list, an `if` in a list or another map.
+    [InlineData("let q = [Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }}]; return 1;")]
+    [InlineData("let q = [Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }}, Map {{ \"a\": " + Ok + " }}]; return 1;")]
+    [InlineData("let q = [Some(Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }})]; return 1;")]
+    [InlineData("let q = [if (b) {{ Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }} }} else {{ Map {{ \"a\": " + Ok + " }} }}]; return 1;")]
+    [InlineData("let q = Map {{ \"x\": Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }} }}; return 1;")]
+    // 8: a map whose values join keeps the type its values have on their own, so a later use reports.
+    [InlineData("let q = Map {{ \"a\": [Quad {{ A: o, B: {0}, C: r, D: r }}] }}; let z = q.Nope; return z;")]
+    // 8: a map whose values are refused and disagree keeps its type for a later use.
+    [InlineData("let q = Map {{ \"a\": [Quad {{ A: o, B: {0}, C: r, D: r }}], \"b\": [Quad {{ A: o, B: {0}, C: f, D: f }}] }}; let z = q.Nope; return z;")]
+    [InlineData("let q = Map {{ \"a\": Some(Quad {{ A: o, B: {0}, C: r, D: r }}), \"b\": Some(Quad {{ A: o, B: {0}, C: f, D: f }}) }}; let z = q.Nope; return z;")]
     // 9: a read form and a generic holder keep item 2's output.
     [InlineData("let q = [" + Ok + ", Quad {{ A: o, B: {0}, C: f, D: f }}]; return Gl(q);")]
     [InlineData("let q = P2 {{ A: " + Ok + ", B: Quad {{ A: o, B: {0}, C: f, D: f }}, C: [1] }}; return 1;")]
@@ -106,12 +122,13 @@ public class UnreadMergeTests
 
     /// <summary>
     /// Every holder of a refused result (a list, a <c>Some</c>, a list of lists) in every merge with
-    /// no slot (a list, <c>if</c>, <c>match</c>, <c>table</c>), beside a peer that agrees or a
-    /// peer that is refused too, with and without an empty result (<c>[]</c>, <c>None</c>,
-    /// <c>[[]]</c>), with the refused result first or last, the merge being the <c>let</c>'s value
-    /// or inside a list or a <c>Some</c> that is. Unread, the program gives its control's
-    /// diagnostics and a TRULIC2093 at each sibling (criterion 1), except the cells of
-    /// <see cref="Unjoined"/>, which are pinned to their output. Read by a function of the value's
+    /// no slot (a list, <c>if</c>, <c>match</c>, <c>table</c>, open map literal), beside a peer that
+    /// agrees or a peer that is refused too, with and without an empty result (<c>[]</c>,
+    /// <c>None</c>, <c>[[]]</c>), with the refused result first or last, the merge being the
+    /// <c>let</c>'s value or inside a list, a <c>Some</c> or an open map literal that is. Unread, the
+    /// program gives its control's diagnostics and a TRULIC2093 at each sibling (criterion 1), except
+    /// the cells of <see cref="Unjoined"/> and <see cref="AsBefore"/>, which are pinned to their
+    /// output. Read by a function of the value's
     /// type, it gives the unread program's diagnostics less that program's join refusals and its
     /// refusal of the empty result, since the read gives the merge its type and it has no join
     /// (criterion 9, as item 2's rule judges the read form).
@@ -136,6 +153,7 @@ public class UnreadMergeTests
         var merged = (merge, results.Count) switch
         {
             ("list", _) => $"[{string.Join(", ", results)}]",
+            ("map", _) => $"Map {{ {string.Join(", ", results.Select((result, index) => $"\"{index}\": {result}"))} }}",
             ("if", 2) => $"if (b) {{ {results[0]} }} else {{ {results[1]} }}",
             ("if", _) => $"if (b) {{ {results[0]} }} else {{ if (o == o) {{ {results[1]} }} else {{ {results[2]} }} }}",
             ("match", 2) => $"match n {{ 1 => {results[0]}, _ => {results[1]} }}",
@@ -149,11 +167,12 @@ public class UnreadMergeTests
             "some" => "Option<Quad<OrderId, RoomId>>",
             _ => "List<List<Quad<OrderId, RoomId>>>",
         };
-        var mergeType = merge == "list" ? $"List<{held}>" : held;
+        var mergeType = merge switch { "list" => $"List<{held}>", "map" => $"Map<String, {held}>", _ => held };
         var (value, type) = within switch
         {
             "list" => ($"[{merged}]", $"List<{mergeType}>"),
             "some" => ($"Some({merged})", $"Option<{mergeType}>"),
+            "map" => ($"Map {{ \"x\": {merged} }}", $"Map<String, {mergeType}>"),
             _ => (merged, mergeType),
         };
         string Module(string body) => Header + $"private pure Rd(q: {type}): Integer {{ return 1; }}\n"
@@ -174,23 +193,109 @@ public class UnreadMergeTests
                 Assert.Equal(baseline.Output, string.Join(" ", Sorted(actual.Select(Brief))));
                 return;
             }
-            Assert.Equal(clean, Sorted(actual.Select(Key)));
+            AssertCell(clean, actual, merge, holder, peerRefused, empty, refusedLast, within, read);
             return;
         }
-        Assert.Equal(
+        AssertCell(
             Sorted(Analyze(unread).Where(diagnostic => !IsJoinRefusal(diagnostic) && !RefusesAnEmptyLetResult(diagnostic)).Select(Key)),
-            Sorted(Analyze(Module($"let q = {value}; return Rd(q);")).Select(Key)));
+            Analyze(Module($"let q = {value}; return Rd(q);")), merge, holder, peerRefused, empty, refusedLast, within, read);
+    }
+
+    /// <summary>A clean cell gives its oracle; a cell of <see cref="AsBefore"/> does not, and gives its
+    /// pinned output.</summary>
+    private static void AssertCell(List<string> oracle, IReadOnlyList<Diagnostic> actual,
+        string merge, string holder, bool peerRefused, bool empty, bool refusedLast, string within, bool read)
+    {
+        if (AsBefore.TryGetValue($"{Cell(merge, holder, peerRefused, empty, refusedLast, within)} {(read ? "read" : "unread")}", out var baseline))
+        {
+            Assert.Equal(1473, baseline.Issue);
+            Assert.NotEqual(oracle, Sorted(actual.Select(Key)));
+            Assert.Equal(baseline.Output, string.Join(" ", Sorted(actual.Select(Brief))));
+            return;
+        }
+        Assert.Equal(oracle, Sorted(actual.Select(Key)));
     }
 
     public static IEnumerable<object[]> Holders() =>
-        from merge in new[] { "list", "if", "match", "table" }
+        from merge in new[] { "list", "if", "match", "table", "map" }
         from holder in new[] { "list", "some", "nested" }
         from peerRefused in new[] { false, true }
         from empty in new[] { false, true }
         from refusedLast in new[] { false, true }
-        from within in new[] { "let", "list", "some" }
+        from within in new[] { "let", "list", "some", "map" }
         from read in new[] { false, true }
         select new object[] { merge, holder, peerRefused, empty, refusedLast, within, read };
+
+    /// <summary>
+    /// The cells that give the output they gave before #1473, each pinned to its issue and its output
+    /// (code and column, on the line of <c>F</c>). Unread, an <c>if</c>, <c>match</c> or <c>table</c>
+    /// as a map value whose results are all refused misses its control's refusal of the branch (a
+    /// known limit in §3.3.1). Read, a map with an empty value inside a list or a <c>Some</c> keeps
+    /// its refusal of the empty value, which the read oracle leaves out.
+    /// </summary>
+    private static readonly Dictionary<string, (int Issue, string Output)> AsBefore = new()
+    {
+        ["if list refused empty first map unread"] = (1473, "TRULIC2093@142 TRULIC2093@199"),
+        ["if list refused empty last map unread"] = (1473, "TRULIC2093@142 TRULIC2093@211"),
+        ["if list refused full first map unread"] = (1473, "TRULIC2093@142 TRULIC2093@185"),
+        ["if list refused full last map unread"] = (1473, "TRULIC2093@142 TRULIC2093@185"),
+        ["if nested refused empty first map unread"] = (1473, "TRULIC2093@143 TRULIC2093@202"),
+        ["if nested refused empty last map unread"] = (1473, "TRULIC2093@143 TRULIC2093@216"),
+        ["if nested refused full first map unread"] = (1473, "TRULIC2093@143 TRULIC2093@188"),
+        ["if nested refused full last map unread"] = (1473, "TRULIC2093@143 TRULIC2093@188"),
+        ["if some refused empty first map unread"] = (1473, "TRULIC2093@146 TRULIC2093@207"),
+        ["if some refused empty last map unread"] = (1473, "TRULIC2093@146 TRULIC2093@221"),
+        ["if some refused full first map unread"] = (1473, "TRULIC2093@146 TRULIC2093@193"),
+        ["if some refused full last map unread"] = (1473, "TRULIC2093@146 TRULIC2093@193"),
+        ["map list agrees empty first list read"] = (1473, "TRULIC2093@134 TRULIC2157@197"),
+        ["map list agrees empty first some read"] = (1473, "TRULIC2093@138 TRULIC2157@201"),
+        ["map list agrees empty last list read"] = (1473, "TRULIC2093@183 TRULIC2157@157"),
+        ["map list agrees empty last some read"] = (1473, "TRULIC2093@187 TRULIC2157@161"),
+        ["map list refused empty first list read"] = (1473, "TRULIC2093@134 TRULIC2093@174 TRULIC2157@197"),
+        ["map list refused empty first some read"] = (1473, "TRULIC2093@138 TRULIC2093@178 TRULIC2157@201"),
+        ["map list refused empty last list read"] = (1473, "TRULIC2093@134 TRULIC2093@183 TRULIC2157@157"),
+        ["map list refused empty last some read"] = (1473, "TRULIC2093@138 TRULIC2093@187 TRULIC2157@161"),
+        ["map nested agrees empty first list read"] = (1473, "TRULIC2093@135 TRULIC2157@202"),
+        ["map nested agrees empty first some read"] = (1473, "TRULIC2093@139 TRULIC2157@206"),
+        ["map nested agrees empty last list read"] = (1473, "TRULIC2093@188 TRULIC2157@160"),
+        ["map nested agrees empty last some read"] = (1473, "TRULIC2093@192 TRULIC2157@164"),
+        ["map nested refused empty first list read"] = (1473, "TRULIC2093@135 TRULIC2093@177 TRULIC2157@202"),
+        ["map nested refused empty first some read"] = (1473, "TRULIC2093@139 TRULIC2093@181 TRULIC2157@206"),
+        ["map nested refused empty last list read"] = (1473, "TRULIC2093@135 TRULIC2093@188 TRULIC2157@160"),
+        ["map nested refused empty last some read"] = (1473, "TRULIC2093@139 TRULIC2093@192 TRULIC2157@164"),
+        ["map some agrees empty first list read"] = (1473, "TRULIC2093@138 TRULIC2157@205"),
+        ["map some agrees empty first some read"] = (1473, "TRULIC2093@142 TRULIC2157@209"),
+        ["map some agrees empty last list read"] = (1473, "TRULIC2093@193 TRULIC2157@161"),
+        ["map some agrees empty last some read"] = (1473, "TRULIC2093@197 TRULIC2157@165"),
+        ["map some refused empty first list read"] = (1473, "TRULIC2093@138 TRULIC2093@182 TRULIC2157@205"),
+        ["map some refused empty first some read"] = (1473, "TRULIC2093@142 TRULIC2093@186 TRULIC2157@209"),
+        ["map some refused empty last list read"] = (1473, "TRULIC2093@138 TRULIC2093@193 TRULIC2157@161"),
+        ["map some refused empty last some read"] = (1473, "TRULIC2093@142 TRULIC2093@197 TRULIC2157@165"),
+        ["match list refused empty first map unread"] = (1473, "TRULIC2093@148 TRULIC2093@188"),
+        ["match list refused empty last map unread"] = (1473, "TRULIC2093@148 TRULIC2093@197"),
+        ["match list refused full first map unread"] = (1473, "TRULIC2093@148 TRULIC2093@188"),
+        ["match list refused full last map unread"] = (1473, "TRULIC2093@148 TRULIC2093@188"),
+        ["match nested refused empty first map unread"] = (1473, "TRULIC2093@149 TRULIC2093@191"),
+        ["match nested refused empty last map unread"] = (1473, "TRULIC2093@149 TRULIC2093@202"),
+        ["match nested refused full first map unread"] = (1473, "TRULIC2093@149 TRULIC2093@191"),
+        ["match nested refused full last map unread"] = (1473, "TRULIC2093@149 TRULIC2093@191"),
+        ["match some refused empty first map unread"] = (1473, "TRULIC2093@152 TRULIC2093@196"),
+        ["match some refused empty last map unread"] = (1473, "TRULIC2093@152 TRULIC2093@207"),
+        ["match some refused full first map unread"] = (1473, "TRULIC2093@152 TRULIC2093@196"),
+        ["match some refused full last map unread"] = (1473, "TRULIC2093@152 TRULIC2093@196"),
+        ["table list refused empty first map unread"] = (1473, "TRULIC2093@152 TRULIC2093@194"),
+        ["table list refused empty last map unread"] = (1473, "TRULIC2093@152 TRULIC2093@205"),
+        ["table list refused full first map unread"] = (1473, "TRULIC2093@152 TRULIC2093@194"),
+        ["table list refused full last map unread"] = (1473, "TRULIC2093@152 TRULIC2093@194"),
+        ["table nested refused empty first map unread"] = (1473, "TRULIC2093@153 TRULIC2093@197"),
+        ["table nested refused empty last map unread"] = (1473, "TRULIC2093@153 TRULIC2093@210"),
+        ["table nested refused full first map unread"] = (1473, "TRULIC2093@153 TRULIC2093@197"),
+        ["table nested refused full last map unread"] = (1473, "TRULIC2093@153 TRULIC2093@197"),
+        ["table some refused empty first map unread"] = (1473, "TRULIC2093@156 TRULIC2093@202"),
+        ["table some refused empty last map unread"] = (1473, "TRULIC2093@156 TRULIC2093@215"),
+        ["table some refused full first map unread"] = (1473, "TRULIC2093@156 TRULIC2093@202"),
+        ["table some refused full last map unread"] = (1473, "TRULIC2093@156 TRULIC2093@202"),
+    };
 
     private static string Cell(string merge, string holder, bool peerRefused, bool empty, bool refusedLast, string within) =>
         $"{merge} {holder} {(peerRefused ? "refused" : "agrees")} {(empty ? "empty" : "full")} {(refusedLast ? "last" : "first")} {within}";
@@ -202,8 +307,7 @@ public class UnreadMergeTests
     /// beside an empty result, misses its control's join refusal (lists of lists), gives it at
     /// another result (<c>if</c> with the empty result before the last refused one), or misses the
     /// control's refusal of the empty result (<c>match</c> over <c>Some</c> or lists of lists, and
-    /// over lists where the merge is inside a list or a <c>Some</c>). Before #1473 they gave the
-    /// TRULIC2093s alone. Open under #1473 (ship plan 1473, item 4).
+    /// over lists where the merge is inside a list or a <c>Some</c>). Open under #1473.
     /// </summary>
     private static readonly Dictionary<string, (int Issue, string Output)> Unjoined = new()
     {
@@ -252,9 +356,15 @@ public class UnreadMergeTests
         Assert.All(Unjoined.Keys, key => Assert.Contains(key, cells));
         Assert.All(Unjoined.Values, baseline => Assert.Equal(1473, baseline.Issue));
         Assert.Equal(UnjoinedCount, Unjoined.Count);
+        var reads = Holders().Select(row => $"{Cell((string)row[0], (string)row[1], (bool)row[2], (bool)row[3], (bool)row[4], (string)row[5])} "
+            + ((bool)row[6] ? "read" : "unread")).ToHashSet();
+        Assert.All(AsBefore.Keys, key => Assert.Contains(key, reads));
+        Assert.DoesNotContain(AsBefore.Keys, key => Unjoined.ContainsKey(key[..key.LastIndexOf(' ')]) && key.EndsWith(" unread", StringComparison.Ordinal));
+        Assert.Equal(AsBeforeCount, AsBefore.Count);
     }
 
     private const int UnjoinedCount = 34;
+    private const int AsBeforeCount = 60;
 
     private static string Brief(Diagnostic diagnostic) => $"{diagnostic.Code}@{diagnostic.Location.Column}";
 
@@ -274,6 +384,48 @@ public class UnreadMergeTests
         || diagnostic.Message is "the type of `[]` cannot be inferred here" or "the type of `None` cannot be inferred here"
             or "the type of `[[]]` cannot be inferred here";
 
+    /// <summary>
+    /// Two open map literals side by side in an outer merge (a list, an open map literal, an
+    /// <c>if</c>, a <c>match</c>, a <c>table</c>): one holds the refused construction directly, in a
+    /// list or in a <c>Some</c>, beside a map whose value agrees or is refused too. Unread, the
+    /// program gives its control's diagnostics and a TRULIC2093 at each sibling: the outer join reads
+    /// each map at its joined instance, not at the type its parts have alone, and gives no map a
+    /// slot.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(MapsSideBySide))]
+    public void MapsSideBySide_JoinAsTheirControl(string outer, string holder, bool peerRefused)
+    {
+        var peer = peerRefused ? "Quad { A: o, B: u, C: f, D: f }" : "Quad { A: o, B: o, C: r, D: r }";
+        string Map(string value) => holder switch
+        {
+            "list" => $"Map {{ \"a\": [{value}] }}",
+            "some" => $"Map {{ \"a\": Some({value}) }}",
+            _ => $"Map {{ \"a\": {value} }}",
+        };
+        var (first, second) = (Map("Quad { A: o, B: u, C: r, D: r }"), Map(peer));
+        var merged = outer switch
+        {
+            "list" => $"[{first}, {second}]",
+            "map" => $"Map {{ \"x\": {first}, \"y\": {second} }}",
+            "if" => $"if (b) {{ {first} }} else {{ {second} }}",
+            "match" => $"match n {{ 1 => {first}, _ => {second} }}",
+            _ => $"table (n) {{ (1) => {first}, (_) => {second} }}",
+        };
+        var source = Program($"let q = {merged}; return 1;");
+        var pairs = new List<string>();
+        for (var at = source.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = source.IndexOf("B: u", at + 1, StringComparison.Ordinal))
+            pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(source, at + 3), Sibling("OrderId", "UserId")));
+        var control = Analyze(source.Replace("B: u", "B: o", StringComparison.Ordinal));
+        Assert.Equal(Sorted([.. control.Select(Key), .. pairs]), Sorted(Analyze(source).Select(Key)));
+    }
+
+    public static IEnumerable<object[]> MapsSideBySide() =>
+        from outer in new[] { "list", "map", "if", "match", "table" }
+        from holder in new[] { "list", "some", "direct" }
+        from peerRefused in new[] { false, true }
+        select new object[] { outer, holder, peerRefused };
+
     /// <summary>The parameter with the sibling pair matches any type in the join: the pair is one
     /// TRULIC2093 and no join refusal, in either field order (criterion 4).</summary>
     [Theory]
@@ -290,6 +442,27 @@ public class UnreadMergeTests
     public void TheSiblingParameter_MatchesAnyTypeInTheJoin(string body) =>
         Assert.Equal([DiagnosticCodes.DistinctAliasMixing], Analyze(Program(body)).Select(diagnostic => diagnostic.Code));
 
+    /// <summary>A map whose values are refused lists or <c>Some</c>s that disagree, read at a slot of
+    /// another type, keeps its refusal of the read, which names the type its values have alone; its
+    /// control and the map of the bare constructions refuse the map (a known limit, §3.3.1).</summary>
+    [Theory]
+    [InlineData("[Quad { A: o, B: {0}, C: r, D: r }]", "[Quad { A: o, B: {0}, C: f, D: f }]", "Map<String, List<Quad>>")]
+    [InlineData("Some(Quad { A: o, B: {0}, C: r, D: r })", "Some(Quad { A: o, B: {0}, C: f, D: f })", "Map<String, Option<Quad>>")]
+    [InlineData("Quad { A: o, B: {0}, C: r, D: r }", "Quad { A: o, B: {0}, C: f, D: f }", null)]
+    public void AMapOfRefusedValues_ReadAtAnotherSlot(string first, string second, string? named)
+    {
+        const string G = "private pure G(q: Quad<OrderId, RoomId>): Integer { return 1; }\n";
+        IReadOnlyList<Diagnostic> Read(string b) =>
+            Analyze(Program($"let m = Map {{ \"a\": {first.Replace("{0}", b)}, \"b\": {second.Replace("{0}", b)} }}; return G(m);") + G);
+        Assert.Equal([DiagnosticCodes.TypeNotInferred], Read("o").Select(diagnostic => diagnostic.Code));
+        var read = Read("u");
+        Assert.Equal(2, read.Count(diagnostic => diagnostic.Code == DiagnosticCodes.DistinctAliasMixing));
+        Assert.Equal(named is null ? [DiagnosticCodes.TypeNotInferred] : [DiagnosticCodes.DeclaredTypeMismatch],
+            read.Where(diagnostic => diagnostic.Code != DiagnosticCodes.DistinctAliasMixing).Select(diagnostic => diagnostic.Code));
+        if (named is not null)
+            Assert.Contains($"`{named}`", read.Single(diagnostic => diagnostic.Code == DiagnosticCodes.DeclaredTypeMismatch).Message);
+    }
+
     /// <summary>An empty list lands at the type its peer joins at, not at one read from a refused
     /// construction's syntax, so beside a list of that construction it gives no join refusal, read
     /// or unread: the pair is one TRULIC2093, as on item 2's head.</summary>
@@ -303,7 +476,8 @@ public class UnreadMergeTests
     /// <summary>With no sibling pair, a merge gives the join refusal it gives with each refused field
     /// fixed (<paramref name="fixes"/>, <c>old=&gt;new</c> separated by <c>|</c>) and the refusals
     /// each of <paramref name="results"/> gives as the value of its own <c>let</c>, at their places
-    /// in the merge (criteria 5–7, and 10's guards).</summary>
+    /// in the merge (criteria 5–7, and 10's guards). A result that is a branch joining through the
+    /// merge (<paramref name="nestedJoin"/>) adds no join refusal of its own.</summary>
     [Theory]
     // 5: a join refusal hides no slot refusal inside a result.
     [InlineData("let q = if (b) { Quad { A: o, B: o, C: 1, D: 2 } } else { " + Xc + " }; return 1;", Fix, Xc)]
@@ -314,6 +488,16 @@ public class UnreadMergeTests
     [InlineData("let q = match n { 1 => " + Xc + ", 2 => Quad { A: o, B: o, C: 1, D: 2 }, _ => Quad { A: o, B: o, C: r, D: r } }; return 1;", Fix, Xc)]
     [InlineData("let q = if (b) { Quad { A: o, B: o, C: r, D: r } } else { if (o == o) { Quad { A: o, B: o, C: 1, D: 2 } } else { " + Xc + " } }; return 1;", Fix, Xc)]
     [InlineData("let q = match n { 1 => Quad { A: o, B: o, C: r, D: r }, 2 => Quad { A: o, B: o, C: 1, D: 2 }, _ => " + Xc + " }; return 1;", Fix, Xc)]
+    // 5: a result is one level down, so an `if` that joins inside an `if` is one result, as the list form's inner list.
+    [InlineData("let q = if (b) { Quad { A: o, B: o, C: r, D: r } } else { " + NestedIf + " }; return 1;", Fix, NestedIf)]
+    [InlineData("let q = match n { 1 => Quad { A: o, B: o, C: r, D: r }, _ => " + NestedIf + " }; return 1;", Fix, NestedIf)]
+    [InlineData("let q = [[Quad { A: o, B: o, C: r, D: r }], [" + OneInt + ", " + Xc + "]]; return 1;", Fix, "[" + OneInt + ", " + Xc + "]")]
+    // 5: an inner `if` or `table` whose own results disagree is two results too; it joins through
+    // the outer `if`, which gives the one join refusal for both.
+    [InlineData("let q = if (b) { Quad { A: o, B: o, C: r, D: r } } else { if (o == o) { " + OneS + " } else { " + Xc + " } }; return 1;",
+        Fix, "if (o == o) { " + OneS + " } else { " + Xc + " }", true)]
+    [InlineData("let q = if (b) { Quad { A: o, B: o, C: r, D: r } } else { table (n) { (1) => " + OneS + ", (_) => " + Xc + " } }; return 1;",
+        Fix, "table (n) { (1) => " + OneS + ", (_) => " + Xc + " }", true)]
     [InlineData("let q = [P2 { A: Quad { A: o, B: o, C: 1, D: 2 }, B: Quad { A: o, B: o, C: 1, D: 2 }, C: [1] }, " + Pf + "]; return 1;",
         "C: f, D: f=>C: r, D: r", Pf)]
     [InlineData("let q = [" + OneS + ", " + Xc + "]; return 1;", Fix + "|D: \"s\"=>D: 2", OneS + "|" + Xc)]
@@ -330,7 +514,7 @@ public class UnreadMergeTests
     // 10: results that join, and two statements, are unchanged.
     [InlineData("let q = if (b) { Quad { A: o, B: o, C: \"y\", D: \"z\" } } else { " + Xc + " }; return 1;", Fix, Xc)]
     [InlineData("let w = [Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: o, C: \"x\", D: \"y\" }]; let q = " + Xc + "; return 1;", Fix, Xc)]
-    public void AJoinRefusalAndASlotRefusal_HideNeitherOther(string body, string fixes, string results)
+    public void AJoinRefusalAndASlotRefusal_HideNeitherOther(string body, string fixes, string results, bool nestedJoin = false)
     {
         var source = Program(body);
         var expected = new List<string>();
@@ -357,7 +541,7 @@ public class UnreadMergeTests
             Assert.True(at >= 0 && source.IndexOf(result, at + 1, StringComparison.Ordinal) < 0, result);
             var alone = Program($"let q = {result}; return 1;");
             var from = alone.IndexOf(result, StringComparison.Ordinal);
-            expected.AddRange(Analyze(alone).Select(diagnostic =>
+            expected.AddRange(Analyze(alone).Where(diagnostic => !(nestedJoin && IsJoinRefusal(diagnostic))).Select(diagnostic =>
                 Key(diagnostic.Code, Place(source, Index(alone, diagnostic) - from + at), diagnostic.Message)));
         }
         Assert.Equal(Sorted(expected.Distinct()), Sorted(Analyze(source).Select(Key)));
@@ -366,6 +550,8 @@ public class UnreadMergeTests
     private const string Fix = "C: \"x\", D: f=>C: \"x\", D: \"y\"";
     private const string Pf = "P2 { A: Quad { A: o, B: o, C: r, D: r }, B: Quad { A: o, B: o, C: f, D: f }, C: [1] }";
     private const string OneS = "Quad { A: o, B: o, C: 1, D: \"s\" }";
+    private const string OneInt = "Quad { A: o, B: o, C: \"x\", D: 1 }";
+    private const string NestedIf = "if (o == o) { " + OneInt + " } else { " + Xc + " }";
 
     private static IReadOnlyList<Diagnostic> Analyze(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;

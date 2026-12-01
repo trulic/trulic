@@ -894,7 +894,8 @@ public sealed class SemanticAnalyzer
                 .Where(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error)
                 .Select(d => d.Diagnostic)
                 .ToList();
-            AddModuleDiagnostics(module.Name, analyses.For(module).Typed.DiagnosticsBeside(reported).ToList());
+            var analysis = analyses.For(module);
+            AddModuleDiagnostics(module.Name, analysis.Typed.DiagnosticsBeside(reported, analysis).ToList());
         }
 
         // A decorating block's clause stands on every arrow and overload of
