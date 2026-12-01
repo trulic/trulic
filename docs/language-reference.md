@@ -2663,7 +2663,8 @@ the type its parts have alone for a later use, so a `let` over a map that
 holds one, or over a list, branch or map of such maps, keeps that type, and
 `m.Nope` after `let m = Map { "a": [Quad { A: o, B: u, C: r, D: r }] }` is
 refused as on any value. A `let` that
-a slot reads holds the instance its value gives, where there is one, and a
+a slot reads, directly or through a `let` over its name, holds the instance
+its value gives, where there is one, and a
 refused construction that `add` adds to the value does not take that type
 away: with `Gl(q: List<Quad<OrderId, RoomId>>)`,
 `let q = [Quad { A: o, B: o, C: 1, D: 1 }].add(Quad { A: o, B: u, C: "a", D: "b" }); return Gl(q);`

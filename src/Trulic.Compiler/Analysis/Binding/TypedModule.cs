@@ -617,7 +617,8 @@ internal sealed class TypedModule
 
     /// <summary>Forgets what a round of the binding rounds recorded for
     /// <paramref name="node"/>: its type, at the node and at its place, its
-    /// list slot and join, a pin, a read merge and a use at two types, so the
+    /// list slot and join, a pin, a read merge, a use at two types and a
+    /// binder's refused-pattern mark, so the
     /// rounds can start again. Conversions, misfits, value slots and refused
     /// instances are not cleared here: a refused instance stays until the last
     /// cycle refuses that construction again.</summary>
@@ -629,6 +630,7 @@ internal sealed class TypedModule
         ForgetJoin(node);
         _readMerges.Remove(SiteKey.Of(node));
         _usedAtTwoTypes.Remove(node);
+        _refusedPatternBinders.Remove(node);
         if (node is not LetStatement let) return;
         _pins.Remove(let);
         _pinnedValues.Remove(let.Value);

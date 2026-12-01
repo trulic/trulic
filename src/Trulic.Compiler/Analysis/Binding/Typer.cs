@@ -1088,6 +1088,7 @@ internal sealed partial class Typer
     {
         public int Sites { get; set; }
         public int Collected { get; set; }
+        public long Visits { get; set; }
         public List<string> Differences { get; } = [];
     }
 
@@ -1449,14 +1450,58 @@ internal sealed partial class Typer
                 _stale.Add(Place(_root.Value.Node));
                 return;
             }
+            // Only a later statement that mentions a name can read it, so the
+            // block's mentions, indexed once, give the statements to mark.
+            var (mentions, positions) = Mentions(block);
             var names = new HashSet<string>(StringComparer.Ordinal) { let.Name };
-            var after = false;
-            foreach (var statement in block.Statements)
+            var pending = new SortedSet<int>();
+            void Readers(int after)
             {
-                if (after) Mark(statement, names);
-                after |= ReferenceEquals(statement, let);
+                foreach (var name in names)
+                    if (mentions.TryGetValue(name, out var at)) pending.UnionWith(at.Where(i => i > after));
             }
-            if (block.TrailingExpr is { } trailing) Mark(trailing, names);
+            Readers(positions[let]);
+            while (pending.Count > 0)
+            {
+                var i = pending.Min;
+                pending.Remove(i);
+                var known = names.Count;
+                Mark(i < block.Statements.Count ? block.Statements[i] : block.TrailingExpr!, names);
+                if (names.Count > known) Readers(i);
+            }
+        }
+
+        private readonly Dictionary<Block, (Dictionary<string, List<int>>, Dictionary<AstNode, int>)> _mentions = new(ByReference.Instance);
+
+        /// <summary>The statements of <paramref name="block"/>, by position
+        /// (the trailing value last), that mention each name, and the position
+        /// of each statement.</summary>
+        private (Dictionary<string, List<int>> Mentions, Dictionary<AstNode, int> Positions) Mentions(Block block)
+        {
+            if (_mentions.TryGetValue(block, out var known)) return known;
+            var mentions = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+            var positions = new Dictionary<AstNode, int>(ByReference.Instance);
+            void Mention(AstNode node, int at)
+            {
+                var name = node switch
+                {
+                    IdentifierExpr identifier => identifier.Name,
+                    QualifiedIdentifierExpr { Parts.Count: > 0 } path => path.Parts[0],
+                    _ => null,
+                };
+                if (name is null) { }
+                else if (!mentions.TryGetValue(name, out var list)) mentions[name] = [at];
+                else if (list[^1] != at) list.Add(at);
+                foreach (var child in AstWalk.Children(node)) Mention(child, at);
+            }
+            var statements = block.Statements.ToList();
+            if (block.TrailingExpr is { } trailing) statements.Add(trailing);
+            for (var at = 0; at < statements.Count; at++)
+            {
+                positions[statements[at]] = at;
+                Mention(statements[at], at);
+            }
+            return _mentions[block] = (mentions, positions);
         }
 
         private void Mark(AstNode statement, HashSet<string> names)
@@ -1474,6 +1519,7 @@ internal sealed partial class Typer
         /// adds the name of a <c>let</c> whose value reads one.</summary>
         private bool Stale(AstNode node, HashSet<string> names)
         {
+            if (Audit is { } visits) visits.Visits++;
             var reads = node switch
             {
                 IdentifierExpr identifier => names.Contains(identifier.Name),
@@ -2597,10 +2643,14 @@ internal sealed partial class Typer
         {
             if (_typeless.Count == 0) return false;
             var found = false;
+            // A `let` over the name (`let c = q`) reads the holder too.
+            LetStatement? Holder(AstNode name) => _typed.SymbolOf(name) is Symbol.Let { Statement: var let }
+                ? _typeless.Contains(let) && HoldsARefusedConstruction(let.Value) ? let
+                : let.Value is IdentifierExpr inner ? Holder(inner) : null
+                : null;
             void Visit(AstNode node)
             {
-                if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
-                    && _typeless.Contains(let) && HoldsARefusedConstruction(let.Value)
+                if (node is IdentifierExpr && Holder(node) is { } let
                     && _expectedAt.TryGetValue(node, out var slot) && !Unfinished(slot))
                     found |= typer._readRefused.Add(let);
                 foreach (var child in AstWalk.Children(node)) Visit(child);
