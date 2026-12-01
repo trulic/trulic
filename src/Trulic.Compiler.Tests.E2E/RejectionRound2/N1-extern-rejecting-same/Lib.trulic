@@ -1,7 +1,7 @@
 module P.Lib
 error E { Bad, Worse }
 pure Mk(n: Integer): E
-  rejects E
+  rejects E.Bad
   check n != 9 rejects E.Bad
   verify "mk" { (7) == E.Worse
   (9) rejects E.Bad }

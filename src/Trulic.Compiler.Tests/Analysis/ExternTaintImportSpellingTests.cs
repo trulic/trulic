@@ -278,6 +278,21 @@ public class ExternTaintImportSpellingTests
         var cell = $"alpha-{alphaAxis}/beta-{betaAxis}/deco-{decoAxis}/"
             + $"{(betaAliased ? "beta-aliased" : "no-alias")}/{spelling}/order-{order}";
 
+        var alphaLists = Admissions(Alpha).Single(a => a.Axis == alphaAxis).Lists;
+        var betaLists = Admissions(Beta).Single(a => a.Axis == betaAxis).Lists;
+        // Admission is what the BARE namespace sees, so two admitting imports
+        // collide whatever prefix the call is written with.
+        var admitting = new List<Claimant>();
+        if (AdmitsRun(alphaLists)) admitting.Add(Alpha);
+        if (AdmitsRun(betaLists)) admitting.Add(Beta);
+
+        // Which of them the CALL names is the spelling's question: the shared
+        // last segment is claimed by every import, Beta's alias by Beta alone.
+        var sharedPrefix = spelling == "Lib";
+        var answerable = admitting.Where(m => sharedPrefix || m == Beta).ToList();
+
+        var rejects = answerable is [var claimant] && claimant == Alpha ? "rejects ExternFault" : "";
+
         var modules = new List<ModuleDecl>
         {
             TrulicParser.Parse(ExternAlpha),
@@ -290,7 +305,7 @@ public class ExternTaintImportSpellingTests
 
                 /// Calls through a prefix the imports may share.
                 pure Use(n: Integer): Integer
-                  rejects ExternFault
+                  {{rejects}}
                   verify "uses" {
                     (2) == 2
                   }
@@ -299,14 +314,6 @@ public class ExternTaintImportSpellingTests
                 }
                 """),
         };
-
-        var alphaLists = Admissions(Alpha).Single(a => a.Axis == alphaAxis).Lists;
-        var betaLists = Admissions(Beta).Single(a => a.Axis == betaAxis).Lists;
-        // Admission is what the BARE namespace sees, so two admitting imports
-        // collide whatever prefix the call is written with.
-        var admitting = new List<Claimant>();
-        if (AdmitsRun(alphaLists)) admitting.Add(Alpha);
-        if (AdmitsRun(betaLists)) admitting.Add(Beta);
 
         var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
@@ -319,11 +326,6 @@ public class ExternTaintImportSpellingTests
                 + "analysis must refuse it");
             return;
         }
-
-        // Which of them the CALL names is the spelling's question: the shared
-        // last segment is claimed by every import, Beta's alias by Beta alone.
-        var sharedPrefix = spelling == "Lib";
-        var answerable = admitting.Where(m => sharedPrefix || m == Beta).ToList();
 
         var taint = ExternTaintAnalyzer.Analyze(modules);
         var reaches = taint.ReachesExtern("Sp.App.Use");

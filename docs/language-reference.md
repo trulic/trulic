@@ -2408,9 +2408,8 @@ entity that has checks builds the record, and its guard runs the checks
 there, wherever it stands, a comparison included (§3.6). So it lands as an
 alias value does: in a function whose `rejects` clause carries the rejection a
 failed check names, the function returns it; the obligations count it, so the
-clause owes a row for it (`TRULIC3002`) and a carried rejection no landing
-raises is dead (`TRULIC3003`); elsewhere a failed check throws
-`RecordValidationException`. A record built in a lambda keeps its throw, and
+clause owes a row for it (`TRULIC3002`). In other contexts, a failed check
+throws `RecordValidationException`. A record built in a lambda keeps its throw, and
 so does a record a nested or an indexed path rebuilds: `p with { Home.City: c }`
 builds `p.Home with { City: c }`, `l with { Items[0].Balance: n }` builds
 `l.Items[0] with { Balance: n }`, and a map entry's path (`m with { Named["a"].Count: n }`)
@@ -8521,8 +8520,8 @@ The build fails if any of the following conditions are not met:
 rejection that a landing raises (§3.3) as they count a `reject` statement and a
 `check`. Each rejection the function raises needs a `rejects` row
 (**`TRULIC3002`**). A raised rejection that the clause does not carry is
-**`TRULIC3004`**. A rejection that the clause names, that the function never
-raises and that no callee hands on is **`TRULIC3003`**, an error by default.
+**`TRULIC3004`**. A declared rejection kind with no producer in the body,
+the callees, or the host entry checks is **`TRULIC3003`**, an error by default.
 `diagnostics` in `trulic.json` can change its severity. Rejection
 completeness (`vc.reject.*`, ADR-0010) runs for each channel that names a whole
 declared error.

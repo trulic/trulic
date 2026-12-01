@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Analysis;
 ///   (OutcomeObligationRule, TRULIC3005)
 /// - Each rejection kind used in a reject statement must have a verification demonstrating it
 /// - Closed rejection set: reject statements can only use variants from the declared rejects type
-/// - Dead contract members: warn if a rejection variant is declared but never used
+/// - Dead contract members: a declared rejection variant must be live
 /// - Transition and fact outcomes are judged after execution by OutcomeObligationRule.
 /// </summary>
 public sealed class ContractValidator
@@ -406,10 +406,12 @@ public sealed class ContractValidator
 
         var handedOn = _analysis is null ? null
             : ChannelObligationsOf(func, _analysis, _conversions, includeSingleOwner: true)?.HandedOn;
-        if (declaredVariants is not null)
+        if (declaredVariants is not null && !channels.HasProblem)
         {
+            var entry = CodeGen.ExpressionEmitter.EntryRejections(func, channels, _analysis!);
             var dead = declaredVariants.Where(declared => !usedVariants.Contains(declared)
-                && !(handedOn?.Any(kind => kind.Variant.Name == declared) ?? false)).ToList();
+                && !(handedOn?.Any(kind => kind.Variant.Name == declared) ?? false)
+                && !entry.Any(kind => kind.Variant.Name == declared)).ToList();
             var fix = dead.Count == 0 || dead.Any(verifiedRejections.Contains) ? null
                 : RemoveDeadMembers(func, channels, kind => dead.Contains(kind.Variant.Name));
             foreach (var declared in dead)
@@ -558,7 +560,10 @@ public sealed class ContractValidator
             .SelectMany(landing => RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, analysis))
             .ToList();
         var heads = RejectionSites.HeadsOf(func).ToList();
-        var branchResults = heads.Where(ResultFlow.Branches).SelectMany(ResultFlow.Leaves).ToList();
+        var branchResults = heads.Where(head => ResultFlow.Branches(head)
+                && analysis.Typed.TypeOf(head) is not null
+                && RejectionHeads.UncarriedValueType(head, func, channels, analysis) is null)
+            .SelectMany(ResultFlow.Leaves).ToList();
         var valueKinds = heads.Where(head => !ResultFlow.Branches(head)).Concat(branchResults)
             .SelectMany(head => RejectionHeads.ValueKinds(head, analysis))
             .Where(kind => channels.Kinds.Any(k => k.SameAs(kind))).ToList();
@@ -690,8 +695,9 @@ public sealed class ContractValidator
                 DiagnosticSeverity.Error,
                 at));
         }
-        bool IsDead(RejectionKind kind) =>
-            !judged.Raised.Any(k => k.SameAs(kind)) && !judged.HandedOn.Any(k => k.SameAs(kind));
+        var entry = CodeGen.ExpressionEmitter.EntryRejections(func, judged.Channels, _analysis!);
+        bool IsDead(RejectionKind kind) => !judged.Raised.Any(k => k.SameAs(kind))
+            && !judged.HandedOn.Any(k => k.SameAs(kind)) && !entry.Any(k => k.SameAs(kind));
 
         var dead = judged.Channels.Kinds.Where(IsDead).ToList();
         var fix = dead.Count == 0 || judged.Demonstrated.Any(IsDead) ? null

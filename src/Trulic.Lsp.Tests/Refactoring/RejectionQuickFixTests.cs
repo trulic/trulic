@@ -40,12 +40,23 @@ public class RejectionQuickFixTests
         Assert.DoesNotContain(current.GetDiagnostics(Uri), diagnostic => diagnostic.Severity == CompilerSeverity.Error);
     }
 
+    public static IEnumerable<object[]> ClauseEdits()
+    {
+        (string Clause, string Replacement)[] layouts =
+        [
+            ("Fault", "rejects Fault.Live"),
+            ("Fault.Dead | Fault.Live", "rejects Fault.Live"),
+            ("Fault.Dead | /* invalid input */ Fault.Live", "rejects /* invalid input */ Fault.Live"),
+            ("Fault.Dead | // invalid input\n    Fault.Live", "// invalid input\n    rejects Fault.Live"),
+        ];
+        foreach (var (clause, replacement) in layouts)
+            foreach (var newline in new[] { "\n", "\r\n" })
+                yield return [clause, replacement, newline];
+    }
+
     [Theory]
-    [InlineData("Fault", "rejects Fault.Live")]
-    [InlineData("Fault.Dead | Fault.Live", "rejects Fault.Live")]
-    [InlineData("Fault.Dead | /* invalid input */ Fault.Live", "rejects /* invalid input */ Fault.Live")]
-    [InlineData("Fault.Dead | // invalid input\n    Fault.Live", "// invalid input\n    rejects Fault.Live")]
-    public void DeadContractMembers_KeepOnlyLiveKinds(string clause, string replacement)
+    [MemberData(nameof(ClauseEdits))]
+    public void DeadContractMembers_KeepOnlyLiveKinds(string clause, string replacement, string newline)
     {
         var source = $$"""
             module Test.Temporal
@@ -60,13 +71,15 @@ public class RejectionQuickFixTests
             {
               return n;
             }
-            """;
+            """.ReplaceLineEndings(newline);
         var current = new TrulicWorkspace();
         current.OpenDocument(Uri, source, version: 7);
         var finding = Assert.Single(current.GetDiagnostics(Uri), d => d.Code == "TRULIC3003");
         Assert.Equal(CompilerSeverity.Error, finding.Severity);
         var changed = ApplyFix(current, source, [finding]);
-        Assert.Equal(source.Replace($"\n  rejects {clause}\n", $"\n  {replacement}\n", StringComparison.Ordinal), changed);
+        var oldClause = $"\n  rejects {clause}\n".ReplaceLineEndings(newline);
+        var newClause = $"\n  {replacement}\n".ReplaceLineEndings(newline);
+        Assert.Equal(source.Replace(oldClause, newClause, StringComparison.Ordinal), changed);
         current.OpenDocument(Uri, changed, version: 8);
         Assert.DoesNotContain(current.GetDiagnostics(Uri), diagnostic => diagnostic.Severity == CompilerSeverity.Error);
     }
