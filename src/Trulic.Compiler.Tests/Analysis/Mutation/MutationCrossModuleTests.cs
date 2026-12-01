@@ -30,7 +30,7 @@ public class MutationCrossModuleTests
         import Probe.MutationLib
 
         pure Take(amount: Decimal): Decimal
-          rejects TransferError
+          rejects TransferError.Empty
           verify "take" {
             (5.0) == 5.0
             (0.0) rejects TransferError.Empty

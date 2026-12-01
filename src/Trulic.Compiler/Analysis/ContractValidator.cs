@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -11,7 +12,7 @@ namespace Trulic.Compiler.Analysis;
 ///   (OutcomeObligationRule, TRULIC3005)
 /// - Each rejection kind used in a reject statement must have a verification demonstrating it
 /// - Closed rejection set: reject statements can only use variants from the declared rejects type
-/// - Dead contract members: warn if a rejection variant is declared but never used
+/// - Dead contract members: a declared rejection variant must be live
 /// - Transition and fact outcomes are judged after execution by OutcomeObligationRule.
 /// </summary>
 public sealed class ContractValidator
@@ -182,7 +183,7 @@ public sealed class ContractValidator
         var subject = $"the facts of `{group.Union.Name}` in '{declName}'";
         var uses = new List<RejectionUse>();
         var readsAValue = false;
-        foreach (var payload in TransitionRejections.FactPayloads(group))
+        foreach (var payload in TransitionRejections.FactPayloads(group).SelectMany(ResultFlow.Leaves))
         {
             if (!TransitionRejections.ReadsAValue(payload, analysis.Typed))
             {
@@ -214,7 +215,7 @@ public sealed class ContractValidator
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DeadContractMember,
                 $"Rejection variant '{declared}' is declared in '{spelled}' but never rejected by {subject}",
-                DiagnosticSeverity.Warning,
+                DiagnosticSeverity.Error,
                 at));
     }
 
@@ -328,7 +329,9 @@ public sealed class ContractValidator
             if (checkUse is not null)
                 uses.Add(checkUse.Value);
         }
-        uses.AddRange(ConversionRejectionUses(func.Body, conversions));
+        foreach (var (call, member) in RejectionSites.UnhandledInFunction(func, conversions).Conversions)
+            foreach (var kind in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
+                uses.Add(new RejectionUse(kind, member.Rejects, call.Location));
         return uses;
     }
 
@@ -389,7 +392,10 @@ public sealed class ContractValidator
                     DiagnosticCodes.MissingRejectionVerification,
                     $"Rejection '{used}' is used in function '{func.Name}' but has no verification",
                     DiagnosticSeverity.Error,
-                    func.Location));
+                    func.Location)
+                {
+                    Help = MissingRejectionHelp(func, used, _analysis!, _conversions),
+                });
             }
         }
 
@@ -400,20 +406,24 @@ public sealed class ContractValidator
 
         var handedOn = _analysis is null ? null
             : ChannelObligationsOf(func, _analysis, _conversions, includeSingleOwner: true)?.HandedOn;
-        if (declaredVariants is not null)
+        if (declaredVariants is not null && !channels.HasProblem)
         {
-            // Obligation 4: dead contract members
-            foreach (var declared in declaredVariants)
+            var entry = CodeGen.ExpressionEmitter.EntryRejections(func, channels, _analysis!);
+            var dead = declaredVariants.Where(declared => !usedVariants.Contains(declared)
+                && !(handedOn?.Any(kind => kind.Variant.Name == declared) ?? false)
+                && !entry.Any(kind => kind.Variant.Name == declared)).ToList();
+            var fix = dead.Count == 0 || dead.Any(verifiedRejections.Contains) ? null
+                : RemoveDeadMembers(func, channels, kind => dead.Contains(kind.Variant.Name));
+            foreach (var declared in dead)
             {
-                if (!usedVariants.Contains(declared)
-                    && !(handedOn?.Any(kind => kind.Variant.Name == declared) ?? false))
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DeadContractMember,
+                    $"Rejection variant '{declared}' is declared in '{rejectsTypeName}' but never used in function '{func.Name}'",
+                    DiagnosticSeverity.Error,
+                    func.Location)
                 {
-                    _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.DeadContractMember,
-                        $"Rejection variant '{declared}' is declared in '{rejectsTypeName}' but never used in function '{func.Name}'",
-                        DiagnosticSeverity.Warning,
-                        func.Location));
-                }
+                    Fix = fix,
+                });
             }
         }
     }
@@ -549,8 +559,18 @@ public sealed class ContractValidator
         var landed = LandingSites.InFunction(func, analysis)
             .SelectMany(landing => RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, analysis))
             .ToList();
-        var valueKinds = RejectionSites.HeadsOf(func).SelectMany(head => RejectionHeads.ValueKinds(head, analysis))
+        var heads = RejectionSites.HeadsOf(func).ToList();
+        var branchResults = heads.Where(head => ResultFlow.Branches(head)
+                && analysis.Typed.TypeOf(head) is not null
+                && RejectionHeads.UncarriedValueType(head, func, channels, analysis) is null)
+            .SelectMany(ResultFlow.Leaves).ToList();
+        var valueKinds = heads.Where(head => !ResultFlow.Branches(head)).Concat(branchResults)
+            .SelectMany(head => RejectionHeads.ValueKinds(head, analysis))
             .Where(kind => channels.Kinds.Any(k => k.SameAs(kind))).ToList();
+        foreach (var result in branchResults)
+            if (!RejectionHeads.ReadsValue(result, analysis) && RejectionForms.Resolve(result) is { } form
+                && RejectionHeads.Judge(form, channels, analysis.RejectionScope) is { Verdict: HeadVerdict.Resolved, Kind: { } kind })
+                valueKinds.Add(kind);
         // A whole-error clause names bare members; a clause listing channels or
         // landings names their owners.
         if (!includeSingleOwner && !channels.ListsChannels && landed.Count == 0 && valueKinds.Count == 0)
@@ -646,7 +666,10 @@ public sealed class ContractValidator
                     DiagnosticCodes.MissingRejectionVerification,
                     $"Rejection '{kind.Spelling}' is used in function '{func.Name}' but has no verification",
                     DiagnosticSeverity.Error,
-                    func.Location));
+                    func.Location)
+                {
+                    Help = MissingRejectionHelp(func, kind.Spelling, _analysis!, _conversions),
+                });
         }
         // A bare name two carried owners declare names neither (TRULIC2170).
         foreach (var (spelled, candidates, at) in judged.Ambiguous)
@@ -672,33 +695,76 @@ public sealed class ContractValidator
                 DiagnosticSeverity.Error,
                 at));
         }
-        foreach (var kind in judged.Channels.Kinds)
+        var entry = CodeGen.ExpressionEmitter.EntryRejections(func, judged.Channels, _analysis!);
+        bool IsDead(RejectionKind kind) => !judged.Raised.Any(k => k.SameAs(kind))
+            && !judged.HandedOn.Any(k => k.SameAs(kind)) && !entry.Any(k => k.SameAs(kind));
+
+        var dead = judged.Channels.Kinds.Where(IsDead).ToList();
+        var fix = dead.Count == 0 || judged.Demonstrated.Any(IsDead) ? null
+            : RemoveDeadMembers(func, judged.Channels, IsDead);
+        foreach (var kind in dead)
         {
-            if (!judged.Raised.Any(k => k.SameAs(kind)) && !judged.HandedOn.Any(k => k.SameAs(kind)))
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.DeadContractMember,
-                    $"Rejection '{kind.Spelling}' is declared in `rejects {clause}` but never used in function '{func.Name}'",
-                    DiagnosticSeverity.Warning,
-                    func.Location));
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DeadContractMember,
+                $"Rejection '{kind.Spelling}' is declared in `rejects {clause}` but never used in function '{func.Name}'",
+                DiagnosticSeverity.Error,
+                func.Location)
+            {
+                Fix = fix,
+            });
         }
     }
 
-    /// <summary>
-    /// The rejections a civil conversion under <paramref name="root"/> can
-    /// produce — one per KIND per site no <c>match</c> handles
-    /// (<see cref="RejectionSites.Unhandled"/>), written against the union the
-    /// conversion declares, so the closed-set check and the obligation counter
-    /// read them exactly as they read a written <c>reject</c>.
-    /// </summary>
-    private IEnumerable<RejectionUse> ConversionRejectionUses(AstNode? root) =>
-        ConversionRejectionUses(root, _conversions);
-
-    private static IEnumerable<RejectionUse> ConversionRejectionUses(
-        AstNode? root, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+    private SourceFix? RemoveDeadMembers(FunctionDecl function, ChannelSet channels, Func<RejectionKind, bool> isDead)
     {
-        foreach (var (call, member) in RejectionSites.Unhandled(root, conversions).Conversions)
-            foreach (var kind in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
-                yield return new RejectionUse(kind, member.Rejects, call.Location);
+        if (function.RejectsClauseLocation is not { } start || channels.Entries.Count == 0
+            || channels.Entries.Any(entry => entry.Problem != ChannelProblem.None)
+            || channels.Entries[^1].Written.End is not { } end)
+            return null;
+
+        // A precondition cannot propagate a temporal rejection. Removing its channel does not repair it.
+        var predicateChannels = new HashSet<string>(function.Checks
+            .SelectMany(check => RejectionSites.Unhandled(check.Condition, _conversions).Conversions)
+            .Select(site => site.Member.Rejects!), StringComparer.Ordinal);
+        if (channels.Kinds.Any(kind => kind.Group.DeclaringModule == VariantDomains.BuiltInModule
+            && predicateChannels.Contains(kind.Group.Name) && isDead(kind)))
+            return null;
+
+        var changes = new List<SourceChange>();
+        SourceLocation? deadStart = null;
+        SourceLocation? lastLiveEnd = null;
+        foreach (var entry in channels.Entries)
+        {
+            if (entry.Written.End is not { } entryEnd) return null;
+            var entryStart = entry.Written.Location;
+            var kinds = entry.Kinds.ToList();
+            var live = kinds.Where(kind => !isDead(kind)).ToList();
+            if (live.Count == 0)
+            {
+                deadStart ??= entryStart;
+                continue;
+            }
+            if (deadStart is { } first)
+                changes.Add(new SourceChange(first, entryStart, ""));
+            deadStart = null;
+            if (live.Count < kinds.Count)
+                changes.Add(new SourceChange(entryStart, entryEnd,
+                    string.Join(" | ", live.Select(kind => $"{entry.Written.Name}.{kind.Variant.Name}"))));
+            lastLiveEnd = entryEnd;
+        }
+        if (deadStart is not null)
+            changes.Add(new SourceChange(lastLiveEnd ?? start, end, ""));
+        return new SourceFix(lastLiveEnd is null ? "Remove the unused rejects clause" : "Remove dead rejection kinds", changes);
+    }
+
+    internal static string? MissingRejectionHelp(FunctionDecl function, string kind, ModuleAnalysis analysis,
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+    {
+        foreach (var (call, member) in RejectionSites.UnhandledInFunction(function, conversions).Conversions)
+            foreach (var name in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
+                if (kind == name || kind == $"{member.Rejects}.{name}")
+                    return $"Line {call.Location.Line}, column {call.Location.Column}. {TemporalRejectionSites.Explain(call, member, analysis)}";
+        return null;
     }
 
     /// <summary>Get the set of variant names from an error declaration, or null if not found.</summary>

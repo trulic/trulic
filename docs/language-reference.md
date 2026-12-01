@@ -1044,9 +1044,9 @@ the timeline already, and a bare day or a bare clock reading names no label to
 convert. A wrong number of arguments is `TRULIC2112`, and an argument of the
 wrong type is `TRULIC2113`.
 
-**The other conversion REJECTS.** `local.at(zone)` takes a `LocalDateTime` and gives
-the `Instant` it names in that zone. A civil label plus a zone does not always
-name one instant, so unlike the projection down it is not total:
+**Convert a civil label to an instant.** `local.at(zone)` takes a `LocalDateTime`
+and gives the `Instant` it names in that zone. A zone with transitions can give
+the label a gap or an overlap:
 
 | The label | In that zone | `.at(zone)` gives |
 | :--- | :--- | :--- |
@@ -1060,8 +1060,10 @@ third way to fail: the offset in force at a label either exists once, not at
 all, or twice. Neither kind carries a payload — the kind is the answer, and the
 label and the zone are the caller's own arguments.
 
-A rule that converts upward therefore declares the channel, and owes a `verify`
-row demonstrating BOTH kinds (§6.6.1):
+A call with `Zone.Utc` or `Zone.FixedOffset(hours, minutes)` has no daylight-saving
+rejections. A call with `Zone.Of`, including `Zone.Of("UTC")`, keeps both kinds
+because a named zone uses the bundled zone data. A rule that propagates the
+kinds declares the channel and owes a `verify` row for each (§6.6.1):
 
 ```trulic emit
 module Billing.Windows
@@ -1559,10 +1561,9 @@ one.
 | `a.plus(span)` | `NoSuchDayInMonth` | no — it declares the channel |
 | `a.plusClamping(span)` | 28 February 2026 | yes |
 
-`plus` REJECTS `CalendarShiftFault`, a built-in error union closed at one kind,
-available everywhere without an import as `DaylightSavingFault` is. A rule that
-uses it declares the channel and owes a `verify` row producing the kind
-(§6.6.1). `plusClamping` is the separately named total member, and it answers
+`plus` can reject with `CalendarShiftFault`, a built-in error union available
+without an import. A rule that propagates its kind declares the channel and
+owes a `verify` row (§6.6.1). `plusClamping` is the separately named total member, and it answers
 with the last day the shifted month does have — 29 February in a leap year and
 28 in a common one.
 
@@ -1588,10 +1589,11 @@ member and the same policy — the sign is the span's, not the operation's. So
 `a.calendarDurationUntil(b)` is negative in both counts when `b` is earlier than
 `a`, the same convention `a.daysUntil(b)` follows.
 
-**A span whose months are zero is still a span.** `CalendarDuration.Days(1)`
-takes the same members as any other, and there is no day-only shortcut. Counting
-days between two dates is a different question, and `a.daysUntil(b)` answers it
-on the provable side.
+**A span whose months are zero is still a span.** A call to `plus` with
+`CalendarDuration.Days(days)` or `CalendarDuration.Of(0, 0, days)` cannot produce
+`NoSuchDayInMonth`. Both zeros in `Of` must be literals. The call uses the same
+calendar shift and needs no `rejects` clause or rejection row for that kind.
+`a.daysUntil(b)` gives the exact number of days between two dates.
 
 `a.calendarDurationUntil(b)` measures a span: whole months first, then the days
 left over, both counts carrying one sign. It is the inverse of `plusClamping`
@@ -2406,9 +2408,8 @@ entity that has checks builds the record, and its guard runs the checks
 there, wherever it stands, a comparison included (§3.6). So it lands as an
 alias value does: in a function whose `rejects` clause carries the rejection a
 failed check names, the function returns it; the obligations count it, so the
-clause owes a row for it (`TRULIC3002`) and a carried rejection no landing
-raises is dead (`TRULIC3003`); elsewhere a failed check throws
-`RecordValidationException`. A record built in a lambda keeps its throw, and
+clause owes a row for it (`TRULIC3002`). In other contexts, a failed check
+throws `RecordValidationException`. A record built in a lambda keeps its throw, and
 so does a record a nested or an indexed path rebuilds: `p with { Home.City: c }`
 builds `p.Home with { City: c }`, `l with { Items[0].Balance: n }` builds
 `l.Items[0] with { Balance: n }`, and a map entry's path (`m with { Named["a"].Count: n }`)
@@ -5219,7 +5220,7 @@ shape PaymentLedger {
 
 **Short-circuit replay**: replay stops at the first rejection. The events after it are **never applied** and the read model is not advanced — the replay yields the error, not a partially-folded state. A partial view is not a view.
 
-**Closed set**: the checks of a group reject into one union, the one its first check rejects with: a `check` that rejects a variant of another, or a value of another, is `TRULIC3004`, an error, and a variant of that union no fact rejects is a dead member (`TRULIC3003`, a warning), as for a function's contract. A check that reads a value may reject with any member of its error, so a group with one leaves no member dead.
+**Closed set.** A fact group's first check determines its error union. A check that rejects from another union reports `TRULIC3004`, an error. A variant that no fact rejects reports `TRULIC3003`, an error by default. A check that reads an error value can reject with any member of that error. Give groups with different sets of rejection kinds separate errors.
 
 **Verification obligations**: a fact that changes the record owes a row of facts that takes it, and each rejection a `check` names owes a `rejects` row (§3.6.1, Facts, rule 7):
 
@@ -5981,7 +5982,7 @@ The `Result<T,E>` return form is **extern-only**: the host implementation is wha
 
 **A record an extern returns is re-checked (#751).** The host body may build a shape or an entity with a C# `with`, which copies it without running a check, so the generated wrapper walks the result inside its `try` as a generated entry walks its arguments, at any depth (a bare result, an `Option`'s value, a `Result`'s success, a field's record, each item of a collection). A record whose check fails is the extern's `Unexpected`, with `ExceptionType` `Trulic.Runtime.RecordValidationException`, so a Trulic caller, and the Z3 tier that reads a record as passing its checks (§6.9.2), never sees it. A result that holds no checked record is not walked.
 
-**Preconditions on externs.** An extern may carry `check <condition> rejects <Error.Variant(...)>` clauses, written exactly as on `pure` functions. The guards run in the generated wrapper *before* the try/catch, so a rejected input never reaches the host implementation — this is how the stdlib enforces parameter floors (e.g. PBKDF2 salt length and iteration minimums) as domain rejections rather than doc-comment advice. Because a failed check returns an error on the extern's channel, checks require the `Result<T, E>` return form, `Result<T, ExternFault>` included; a checked extern with a bare return is rejected with **`TRULIC2064`**. An extern's check owes no verify row and draws no dead-member warning, because the host may raise any member of its error; it is held only to the closed set (§4.2).
+**Preconditions on externs.** An extern may carry `check <condition> rejects <Error.Variant(...)>` clauses, written exactly as on `pure` functions. The guards run in the generated wrapper *before* the try/catch, so a rejected input never reaches the host implementation — this is how the stdlib enforces parameter floors (e.g. PBKDF2 salt length and iteration minimums) as domain rejections rather than doc-comment advice. Because a failed check returns an error on the extern's channel, checks require the `Result<T, E>` return form, `Result<T, ExternFault>` included; a checked extern with a bare return is rejected with **`TRULIC2064`**. An extern's check owes no verify row and has no dead contract member, because the host may raise any member of its error; it is held only to the closed set (§4.2).
 
 A failed extern check may call an error producer that rejects or emits. The
 wrapper propagates compatible rejections and discards the call's intents;
@@ -8519,10 +8520,17 @@ The build fails if any of the following conditions are not met:
 rejection that a landing raises (§3.3) as they count a `reject` statement and a
 `check`. Each rejection the function raises needs a `rejects` row
 (**`TRULIC3002`**). A raised rejection that the clause does not carry is
-**`TRULIC3004`**. A rejection that the clause names, that the function never
-raises and that no callee hands on is **`TRULIC3003`** (warning). Rejection
+**`TRULIC3004`**. A declared rejection kind with no producer in the body,
+the callees, or the host entry checks is **`TRULIC3003`**, an error by default.
+`diagnostics` in `trulic.json` can change its severity. Rejection
 completeness (`vc.reject.*`, ADR-0010) runs for each channel that names a whole
 declared error.
+
+A temporal call contributes the rejection kinds its argument can produce. The
+constructor rules for `plus` and `at` are in §3.1. The compiler follows immutable
+`let` bindings to those constructors. Parameters, fields, function results and
+other expressions keep the declared channel. A `match` arm for a kind the call
+cannot produce is an error. Hover describes the decision for the call.
 
 A rejected error value contributes every member its bound type can hold to
 these obligations, including through an alias or a call. A check head also

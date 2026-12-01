@@ -28,7 +28,9 @@ public class RejectionEvidenceOrderTests
             + "{ " + (position == "body" ? "if (" + (sat ? "n == 1" : "n < 0 && n > 0") + ") { reject E.Bad; } " : "")
             + (value ? "if (n == 3) { reject " + (field ? "b.Err" : "e") + "; } " : "") + "return n; }";
         var module = TrulicParser.Parse(source);
-        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code);
+        Assert.Equal(multi && !value ? [DiagnosticCodes.DeadContractMember] : [], errors);
         var results = ModuleVcGenerator.Run([module], ["evidence.trulic"]).Results.Where(r => r.Claim == ModuleVcClaim.RejectionCompleteness).ToList();
         Assert.Equal(multi ? 2 : 1, results.Count);
         Assert.Equal(sat ? VerificationState.Verified : value ? VerificationState.Refused : VerificationState.Failed, results[0].State);

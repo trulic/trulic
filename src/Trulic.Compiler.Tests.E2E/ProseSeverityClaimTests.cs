@@ -406,7 +406,7 @@ public class ProseSeverityClaimTests
                 .OrderBy(c => c, StringComparer.Ordinal));
         Assert.Equal(196, harvest.Claims.Count());
 
-        Assert.Equal(26, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        Assert.Equal(24, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>

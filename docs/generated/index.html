@@ -72,6 +72,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.Compiler.Analysis.VisibilityPolicy">Trulic.Compiler.Analysis.VisibilityPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy">Trulic.Compiler.CodeGen.TypeMappingPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy">Trulic.Compiler.Config.ConfigSeverityPolicy</a></li>
+<li><a href="#m-Trulic.Compiler.TemporalRejectionPolicy">Trulic.Compiler.TemporalRejectionPolicy</a></li>
 <li><a href="#m-Trulic.Lsp.LspPolicy">Trulic.Lsp.LspPolicy</a></li>
 <li><a href="#m-Trulic.Lsp.ProgressPolicy">Trulic.Lsp.ProgressPolicy</a></li>
 <li><a href="#m-Trulic.Verification.VerificationPolicy">Trulic.Verification.VerificationPolicy</a></li>
@@ -137,6 +138,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <ul>
 <li><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy"><code>CodeGen.TypeMappingPolicy</code></a> <em>[verified]</em> — The ABI contract for scalar types: which C# type each Trulic scalar emits as.</li>
 <li><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy"><code>Config.ConfigSeverityPolicy</code></a> <em>[verified]</em> — Single source of truth for the trulic.json diagnostic-severity rules: which severity tokens are recognized, how an override renders as a diagnostic severity, which diagnostic codes may be overridden at all (band 1 syntax and band 2 semantic codes are locked, with documented exceptions), and what applying an override does to a diagnostic.</li>
+<li><a href="#m-Trulic.Compiler.TemporalRejectionPolicy"><code>TemporalRejectionPolicy</code></a> <em>[verified]</em></li>
 </ul>
 <h4><code>Trulic.Compiler.Analysis</code></h4>
 <ul>
@@ -171,7 +173,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 843 outcomes · 840 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 849; mutation: 1013 variants · 922 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 848 outcomes · 845 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 854; mutation: 1019 variants · 928 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -7372,6 +7374,57 @@ anything else adjusts its severity.</p>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 25 outcomes · 25 by rows · CC 25</p>
 <p><strong>Mutation:</strong> 22 variants · 22 by rows</p>
+<h2>Trust</h2>
+<p>No trust entries.</p>
+</section>
+<section id="m-Trulic.Compiler.TemporalRejectionPolicy" class="page module">
+<h1>Module: Trulic.Compiler.TemporalRejectionPolicy</h1>
+<p><strong>Claims:</strong> verified</p>
+<h2>Functions</h2>
+<div class="decl" id="d-Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection" data-name="rulesoutrejection">
+<p><a id="m-Trulic.Compiler.TemporalRejectionPolicy/declarations/function/52756c65734f757452656a656374696f6e"></a></p>
+<h3><code>pure RulesOutRejection</code>(channel: <code>String</code>, constructor: <code>String</code>, zeroMonthCounts: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>Whether a built-in constructor rules out all kinds of a temporal rejection.</p>
+<p><strong>Rule:</strong> decision table</p>
+<table>
+<thead>
+<tr><th><code>channel</code></th><th><code>constructor</code></th><th><code>zeroMonthCounts</code></th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>"CalendarShiftFault"</code></td><td><code>"CalendarDuration.Days"</code></td><td><code>_</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/1">"Constructors that rule out rejection", row 1</a></td></tr>
+<tr><td><code>"CalendarShiftFault"</code></td><td><code>"CalendarDuration.Of"</code></td><td><code>true</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/2">"Constructors that rule out rejection", row 2</a></td></tr>
+<tr><td><code>"DaylightSavingFault"</code></td><td><code>"Zone.Utc"</code></td><td><code>_</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/3">"Constructors that rule out rejection", row 3</a></td></tr>
+<tr><td><code>"DaylightSavingFault"</code></td><td><code>"Zone.FixedOffset"</code></td><td><code>_</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/4">"Constructors that rule out rejection", row 4</a></td></tr>
+<tr><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/1">"Arguments that keep the declared channel", row 1</a>, <a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/2">"Arguments that keep the declared channel", row 2</a>, <a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/3">"Arguments that keep the declared channel", row 3</a>, <a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/4">"Arguments that keep the declared channel", row 4</a>, <a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/5">"Arguments that keep the declared channel", row 5</a>, <a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/6">"Arguments that keep the declared channel", row 6</a></td></tr>
+</tbody>
+</table>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Constructors that rule out rejection</strong> <em>[verified]</em>
+<ul>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/1"></a><code>(channel: "CalendarShiftFault", constructor: "CalendarDuration.Days", zeroMonthCounts: false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/2"></a><code>(channel: "CalendarShiftFault", constructor: "CalendarDuration.Of", zeroMonthCounts: true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/3"></a><code>(channel: "DaylightSavingFault", constructor: "Zone.Utc", zeroMonthCounts: false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/4"></a><code>(channel: "DaylightSavingFault", constructor: "Zone.FixedOffset", zeroMonthCounts: false)</code> == true</li>
+</ul>
+</li>
+<li><strong>Arguments that keep the declared channel</strong> <em>[verified]</em>
+<ul>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/1"></a><code>(channel: "CalendarShiftFault", constructor: "CalendarDuration.Of", zeroMonthCounts: false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/2"></a><code>(channel: "CalendarShiftFault", constructor: "CalendarDuration.Months", zeroMonthCounts: true)</code> == false</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/3"></a><code>(channel: "CalendarShiftFault", constructor: "CalendarDuration.Years", zeroMonthCounts: true)</code> == false</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/4"></a><code>(channel: "DaylightSavingFault", constructor: "Zone.Of", zeroMonthCounts: false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/5"></a><code>(channel: "CalendarShiftFault", constructor: "Zone.Utc", zeroMonthCounts: false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/6"></a><code>(channel: "DaylightSavingFault", constructor: "CalendarDuration.Days", zeroMonthCounts: false)</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 5 outcomes · 5 by rows · CC 5</p>
+<p><strong>Mutation:</strong> 6 variants · 6 by rows</p>
+</div>
+<h2>Module evidence</h2>
+<p><strong>Evidence:</strong> 5 outcomes · 5 by rows · CC 5</p>
+<p><strong>Mutation:</strong> 6 variants · 6 by rows</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

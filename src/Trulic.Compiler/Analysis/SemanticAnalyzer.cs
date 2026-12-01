@@ -870,15 +870,18 @@ public sealed class SemanticAnalyzer
             var analysis = analyses.For(module);
             AddModuleDiagnostics(module.Name, VisibilityAnalyzer.InconsistentVisibility(module, analysis));
             var refusedAt = new HashSet<SourceLocation>(moduleDiagnostics
-                .Where(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error)
+                .Where(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error
+                    && d.Diagnostic.Code != DiagnosticCodes.DeadContractMember)
                 .Select(d => d.Diagnostic.Location));
             AddModuleDiagnostics(module.Name, VisibilityAnalyzer.PrivateReferences(module, analysis, refusedAt));
         }
 
         // The typing pass builds each module's table once (#1241) and every
         // phase reads it. Its errors stand at the holes, except in a root
-        // where another rule has already reported the cause.
-        var sourceErrors = moduleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)
+        // where another rule has already reported the cause. A dead member
+        // does not explain why a rejection payload has no type.
+        var sourceErrors = moduleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error
+            && d.Diagnostic.Code != DiagnosticCodes.DeadContractMember)
             .ToLookup(d => d.ModuleName, d => d.Diagnostic);
         var typingErrors = new List<(string ModuleName, Diagnostic Diagnostic, AstNode? BranchJoin)>();
         foreach (var module in rewrittenModules)

@@ -144,6 +144,8 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
         return subject.Name switch
         {
             Later => ("  check a != 5 rejects E.Keep\n", "    (5) rejects E.Keep\n"),
+            BuiltIn => ("  check a != 5 rejects DaylightSavingFault.AmbiguousByDaylightSaving\n",
+                "    (5) rejects DaylightSavingFault.AmbiguousByDaylightSaving\n"),
             Both or BothReversed => ($"  check a != 5 rejects Late.{(member == "Neg" ? "Neg(a)" : member)}\n", $"    (5) rejects Late.{member}\n"),
             None => ("  check a != 5 rejects E.Keep\n  check a != 6 rejects Late.Spare\n",
                 "    (5) rejects E.Keep\n    (6) rejects Late.Spare\n"),
@@ -276,8 +278,10 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
                     refusals.Add(At(DiagnosticCodes.TypeNotInferred, atHead));
                 return Refused([.. refusals]);
             case Both or BothReversed when bare:
-                return Refused(At(DiagnosticCodes.AmbiguousRejection,
-                    position switch { "check" => atHead, "reject" => atStatement, _ => atRow }));
+                var ambiguous = At(DiagnosticCodes.AmbiguousRejection,
+                    position switch { "check" => atHead, "reject" => atStatement, _ => atRow });
+                return position == "row" ? Refused(ambiguous)
+                    : Refused(ambiguous, (DiagnosticCodes.DeadContractMember, "pure F(", 0));
             case None:
                 return position switch
                 {
@@ -466,7 +470,13 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
                 _ => LocationOf(source, $"check a >= 0 rejects {head}", "check a >= 0 rejects ".Length),
             };
             var code = reach == "unbound" ? DiagnosticCodes.UndefinedType : DiagnosticCodes.ClosedRejectionSetViolation;
-            Assert.Equal([(code, at.Line, at.Column)], errors);
+            var expected = new List<(string, int, int)> { (code, at.Line, at.Column) };
+            if (position == "several channels")
+            {
+                var function = LocationOf(source, "pure F(", 0);
+                expected.Add((DiagnosticCodes.DeadContractMember, function.Line, function.Column));
+            }
+            Assert.Equal(expected, errors);
             return;
         }
 
@@ -684,6 +694,11 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
             {
                 var at = LocationOf(source, raised, raised.Length - head.Length);
                 expected.Add((DiagnosticCodes.UndefinedType, at.Line, at.Column));
+            }
+            if (position == "record check")
+            {
+                var function = LocationOf(source, "pure Make(", 0);
+                expected.Add((DiagnosticCodes.DeadContractMember, function.Line, function.Column));
             }
             expected.Add((DiagnosticCodes.UndefinedType, rowAt.Line, rowAt.Column));
             Assert.Equal(expected, errors);

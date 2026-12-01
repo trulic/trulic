@@ -80,7 +80,7 @@ public sealed class CompileFixCommandTests : IDisposable
         {
             "  ERR TRULIC3004 p.trulic(5,25): " + message,
             "  ERR TRULIC3004 p.trulic(10,26): " + message,
-            "  WRN TRULIC3003 p.trulic(3,1): Rejection variant 'Bad' is declared in 'E' but never used in function 'F'",
+            "  ERR TRULIC3003 p.trulic(3,1): Rejection variant 'Bad' is declared in 'E' but never used in function 'F'",
             "Build aborted due to compilation errors.",
         }, CliCommandHarness.DiagnosticsAndVerdict(output));
     }

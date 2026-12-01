@@ -101,7 +101,6 @@ public class ReachabilityDomainParityTests
         }
 
         pure Keep(n: Integer): Integer
-          rejects E
           verify "kept" {
             (1) == 1
           }

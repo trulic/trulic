@@ -75,6 +75,8 @@ and run the affected steps that apply to the current operating system:
 - Set `TRULIC_GRIDS=sampled`, as CI does on a pull request.
 - Always run the `dotnet-tests.yml` `suites` and `e2e` jobs' test projects, and the
   `workflow-gates` filter.
+- Run `benchmark-smoke` when a benchmark input or the default severity of a
+  compiler diagnostic changes.
 - Run the analyzer, extension, `trulic` (docs and baseline drift), and platform jobs
   (`windows-collation`, `timezone`) when the change touches their inputs.
 

@@ -408,7 +408,8 @@ public class RejectionContract1517Tests
     {
         var module = TrulicParser.Parse(source);
         return SemanticAnalyzer.Analyze(library is null ? [module] : [TrulicParser.Parse(library), module])
-            .Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error
+                && d.Code != DiagnosticCodes.DeadContractMember)
             .OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column)
             .Select(d => (d.Code, d.Location.Line, d.Location.Column, d.Message));
     }
@@ -495,7 +496,8 @@ public class RejectionContract1517Tests
             + $"pure F(n: Integer): Integer rejects E check n != 7 rejects {head}\n"
             + "verify \"f\" { (1) == 1 } { return n; }";
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
-        Assert.Equal(new[] { DiagnosticCodes.ClosedRejectionSetViolation }, errors.Select(d => d.Code));
+        Assert.Equal(new[] { DiagnosticCodes.ClosedRejectionSetViolation, DiagnosticCodes.DeadContractMember },
+            errors.Select(d => d.Code));
     }
 
     [Theory]
@@ -511,7 +513,8 @@ public class RejectionContract1517Tests
             + "verify \"f\" { (1) == 1 } { "
             + (head == "n" ? "if (n == 7) { reject n; } " : "") + "return n; }";
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
-        Assert.Equal(new[] { DiagnosticCodes.ClosedRejectionSetViolation }, errors.Select(d => d.Code));
+        Assert.Equal(new[] { DiagnosticCodes.ClosedRejectionSetViolation, DiagnosticCodes.DeadContractMember },
+            errors.Select(d => d.Code));
     }
 
     [Fact]

@@ -14,7 +14,8 @@ public class MapReceiverExecutionTests
     [MemberData(nameof(Cells))]
     public void CompletedSet_PreservesValuesAndRejectionChannels(string route, string form, string checks)
     {
-        var rows = ListSlotElementGridTests.RunRows([MapReceiverFixture.Source(route, form, checks, "carried")], withActual: true);
+        var rows = ListSlotElementGridTests.RunRows([MapReceiverFixture.Source(route, form, checks, "carried")], withActual: true,
+            config: checks == "outer" ? null : ListSlotElementGridTests.DeadMembersAsWarnings);
         var expected = Enumerable.Repeat("Pass", checks == "both" ? 7 : checks == "outer" ? 5 : 4).ToArray();
         if (checks != "outer") expected[checks == "both" ? 3 : 2] = "Unverified";
         if (form == "mixed" && checks != "element")

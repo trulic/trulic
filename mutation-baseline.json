@@ -21361,6 +21361,150 @@
       },
       "Variants": []
     },
+    "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection": {
+      "Logic": "d0f68a9733283f5e",
+      "Rows": "7e800ca1951eae9b",
+      "Verdicts": {
+        "Variants": 6,
+        "ByRow": 6,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+          "Owners": [
+            "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(channel: String, constructor: String) -> (constructor: String, channel: String)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 10,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+          "Owners": [
+            "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "true -> false",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+          "Owners": [
+            "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "true -> false",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+          "Owners": [
+            "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "true -> false",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+          "Owners": [
+            "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "true -> false",
+          "Occurrence": 4,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+          "Owners": [
+            "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "false -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
     "Trulic.Lsp.LspPolicy.CompletionKind": {
       "Logic": "44748bc074f4bf8a",
       "Rows": "783adbe0b99b8656",

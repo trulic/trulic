@@ -93,7 +93,8 @@ public sealed class PrivateNamesakeOwnerGridTests
         var cells = Cells().Select(row => new Cell((string)row[0], (string)row[1], (string)row[2], (string)row[3])).ToList();
         Assert.Equal(2016, cells.Count);
         Assert.Equal(2016, cells.Distinct().Count());
-        Assert.Equal(2016, cells.Select(cell => SourceOf(cell, "P").Rows.Count).Count(rows => rows == 4));
+        Assert.All(cells, cell =>
+            Assert.Equal(cell.Site is "function" or "record" or "bare reject" ? 5 : 4, SourceOf(cell, "P").Rows.Count));
     }
 
     /// <summary>
@@ -403,8 +404,8 @@ public sealed class PrivateNamesakeOwnerGridTests
     /// TRULIC2176, through an import list and through its module's
     /// qualifier.</summary>
     [Theory]
-    [InlineData("import P.D { Fault }", "Fault", "TRULIC2176 3:1 'Fault' is private to module 'P.D': another module cannot import it | TRULIC2176 6:11 'Fault' is private to module 'P.D': another module cannot use it | TRULIC2176 9:17 'Fault' is private to module 'P.D': another module cannot use it | TRULIC2176 13:12 'Fault' is private to module 'P.D': another module cannot use it")]
-    [InlineData("import P.D as X\nimport P.L { Fault }", "X.Fault", "TRULIC2176 7:11 'Fault' is private to module 'P.D': another module cannot use it | TRULIC2176 14:12 'Fault' is private to module 'P.D': another module cannot use it")]
+    [InlineData("import P.D { Fault }", "Fault", "TRULIC2176 3:1 'Fault' is private to module 'P.D': another module cannot import it | TRULIC2176 6:11 'Fault' is private to module 'P.D': another module cannot use it | TRULIC3003 5:1 Rejection variant 'Lost' is declared in 'Fault' but never used in function 'Pick' | TRULIC2176 9:17 'Fault' is private to module 'P.D': another module cannot use it | TRULIC2176 13:12 'Fault' is private to module 'P.D': another module cannot use it")]
+    [InlineData("import P.D as X\nimport P.L { Fault }", "X.Fault", "TRULIC3003 6:1 Rejection variant 'Lost' is declared in 'X.Fault' but never used in function 'Pick' | TRULIC2176 7:11 'Fault' is private to module 'P.D': another module cannot use it | TRULIC2176 14:12 'Fault' is private to module 'P.D': another module cannot use it")]
     public void APrivateFaultTheModuleNames_StaysRefused(string imports, string owner, string expected)
     {
         var host = $$"""
@@ -580,17 +581,20 @@ public sealed class PrivateNamesakeOwnerGridTests
                 lines.AddRange(["    }", "  }", "}"]);
                 break;
             case "function":
-                lines.AddRange(["pure Pick(n: Integer): Integer", $"  rejects {f}", "  verify \"pick\" {"]);
+                lines.AddRange(["pure Pick(n: Integer): Integer", $"  rejects {f}", $"  check n != 8 rejects {f}.Bad", "  verify \"pick\" {"]);
                 Row("    (1) == 1", Verified);
+                Row($"    (8) rejects {f}.Bad", Verified);
                 Row($"    (7) rejects {f}.Worse", Verified);
                 Row("    (7) rejects Worse", Verified);
                 Row($"    (7) rejects {f}.Bad", Failed);
                 lines.AddRange(["  }", "{", "  if (n == 7) {", $"    reject {f}.Worse;", "  }", "  return n;", "}"]);
                 break;
             case "record":
-                lines.AddRange(["shape Rec {", "  N: Integer", $"  check N != 7 rejects {f}.Worse", "}", "",
+                lines.AddRange(["shape Rec {", "  N: Integer", $"  check N != 7 rejects {f}.Worse",
+                    $"  check N != 8 rejects {f}.Bad", "}", "",
                     "pure Build(n: Integer): Rec", $"  rejects {f}", "  verify \"build\" {"]);
                 Row("    (1) is { N: 1 }", Verified);
+                Row($"    (8) rejects {f}.Bad", Verified);
                 Row($"    (7) rejects {f}.Worse", Verified);
                 Row("    (7) rejects Worse", Verified);
                 Row($"    (7) rejects {f}.Bad", Failed);
@@ -630,8 +634,9 @@ public sealed class PrivateNamesakeOwnerGridTests
                 lines.AddRange(["  }", "{", "  return n;", "}"]);
                 break;
             case "bare reject":
-                lines.AddRange(["pure Pick(n: Integer): Integer", $"  rejects {f}", "  verify \"pick\" {"]);
+                lines.AddRange(["pure Pick(n: Integer): Integer", $"  rejects {f}", $"  check n != 8 rejects {f}.Bad", "  verify \"pick\" {"]);
                 Row("    (1) == 1", Verified);
+                Row($"    (8) rejects {f}.Bad", Verified);
                 Row($"    (7) rejects {f}.Worse", Verified);
                 Row("    (7) rejects Worse", Verified);
                 Row($"    (7) rejects {f}.Bad", Failed);

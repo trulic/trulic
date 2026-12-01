@@ -13,7 +13,8 @@ public class TypedContainerExecutionTests
     [MemberData(nameof(Cells))]
     public void WrittenMap_PreservesValuesAndOuterRejection(string route, string checks, string flow)
     {
-        var rows = ListSlotElementGridTests.RunRows([TypedContainerFixture.Source(route, "map", checks, "carried", flow)], withActual: true);
+        var rows = ListSlotElementGridTests.RunRows([TypedContainerFixture.Source(route, "map", checks, "carried", flow)], withActual: true,
+            config: checks == "outer" ? null : ListSlotElementGridTests.DeadMembersAsWarnings);
         var expected = Enumerable.Repeat("Pass", checks == "both" ? 7 : checks == "outer" ? 5 : 4).ToArray();
         if (checks != "outer") expected[checks == "both" ? 3 : 2] = "Unverified";
         Assert.Equal(expected, rows.Select(line => line[(line.IndexOf(": ", StringComparison.Ordinal) + 2)..].Split(' ')[0]));
