@@ -198,8 +198,12 @@ public sealed class RejectionRound3Tests : IDisposable
 
     [Theory]
     [InlineData("Twice(Copy(E.Bad(n)))")]
+    [InlineData("if (n == 0) { Twice(Copy(E.Bad(0))) } else { Twice(Copy(E.Bad(n))) }")]
     [InlineData("match n { 0 => Twice(Copy(E.Bad(0))), _ => Twice(Copy(E.Bad(n))) }")]
     [InlineData("table (n) {\n    (0) => Twice(Copy(E.Bad(0)))\n    (_) => Twice(Copy(E.Bad(n)))\n  }")]
+    [InlineData("if (n == 0) { Twice(Copy(E.Bad(0))) } else { E.Bad(n) }")]
+    [InlineData("match n { 0 => Twice(Copy(E.Bad(0))), _ => E.Bad(n) }")]
+    [InlineData("table (n) {\n    (0) => Twice(Copy(E.Bad(0)))\n    (_) => E.Bad(n)\n  }")]
     public void ThrowingCheckRowsReadThroughErrorAliases(string head)
     {
         var source = $$"""

@@ -151,6 +151,35 @@ public class IfRejectPreconditionE2ETests
     }
 
     [Theory]
+    [InlineData("Box { Values: codes }.Values.Length")]
+    [InlineData("Count(codes)")]
+    [InlineData("Build(codes).Length")]
+    public void CompileFixKeepsEagerCheckedConversionsOfStoredElements(string initialValue)
+    {
+        var source = $$"""
+            module Test.Guard
+            error E { Bad(N: Integer) }
+            type Code: Integer
+              check value != 0 rejects Blank
+            shape Box { Values: List<Code> }
+            private pure Count(values: List<Code>): Integer { return values.Length; }
+            private pure Build(values: List<Integer>): List<Code> { return values; }
+            pure F(n: Integer, codes: List<Integer>): Integer rejects E
+            {
+              let count = {{initialValue}};
+              if (n == 7) { reject E.Bad(count); }
+              return n;
+            }
+            """;
+
+        var rewrite = IfRejectRewriter.Rewrite(source);
+        Assert.Equal(0, rewrite.Applied);
+        Assert.Equal(source, rewrite.Output);
+        var uncheckedSource = source.Replace("  check value != 0 rejects Blank", "", StringComparison.Ordinal);
+        Assert.Equal(1, IfRejectRewriter.Rewrite(uncheckedSource).Applied);
+    }
+
+    [Theory]
     [InlineData("IsBad(n)", "")]
     [InlineData("n.IsBad()", "")]
     [InlineData("IsBad(n)", "rejects E")]

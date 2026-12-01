@@ -3367,14 +3367,13 @@ public static partial class ExpressionEmitter
     internal static string EmitUnclosedCheckRejection(AstNode head)
     {
         var exception = Analysis.Binding.ResultFlow.Branches(head)
-            && Analysis.Binding.ResultFlow.Leaves(head).Any(leaf =>
-                UnclosedAliasRejectionValue(leaf) is not null || ErrorAliasOf(leaf) is not null)
+            && Analysis.Binding.ResultFlow.Leaves(head).Any(leaf => UnclosedAliasRejectionValue(leaf) is not null)
                 ? EmitUnclosedRejectionResults(head)
                 : EmitThrowingCheckException(head);
         return $"throw {exception}";
     }
 
-    // Branches that mix opaque rejections or alias values join at the exception type.
+    // Opaque rejections have no common value type in the binder.
     private static string EmitUnclosedRejectionResults(AstNode result) => result switch
     {
         IfExpr conditional => EmitIfExpr(conditional, EmitUnclosedRejectionResults),

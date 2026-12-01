@@ -269,7 +269,8 @@ public static class IfRejectPreconditionAnalyzer
 
     // Inlining can delay or duplicate evaluation of a let.
     private static bool CanMoveInitializer(AstNode value, ModuleAnalysis analysis, bool allowCalls = true) =>
-        LandingSites.In(value, analysis).Count == 0 && CanInlineInitializer(value, analysis, allowCalls);
+        LandingSites.In(value, analysis, includeStoredElements: true).Count == 0
+        && CanInlineInitializer(value, analysis, allowCalls);
 
     private static bool CanInlineInitializer(AstNode value, ModuleAnalysis analysis, bool allowCalls = true) => value switch
     {

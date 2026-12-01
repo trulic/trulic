@@ -476,8 +476,9 @@ internal static class LandingSites
     }
 
     /// <summary>The landings under <paramref name="root"/> at a type with a
-    /// check, in source order.</summary>
-    public static IReadOnlyList<Landing> In(AstNode? root, ModuleAnalysis analysis)
+    /// check, in source order. Include stored element checks when judging
+    /// whether evaluation can move, even if a check throws outside the channel.</summary>
+    public static IReadOnlyList<Landing> In(AstNode? root, ModuleAnalysis analysis, bool includeStoredElements = false)
     {
         var landings = new List<Landing>();
         if (root is null)
@@ -492,6 +493,9 @@ internal static class LandingSites
             if (!IsHandledMatch(node, analysis))
                 foreach (var (type, declaring) in TypesAt(node, analysis))
                     Add(node, type, declaring);
+            if (includeStoredElements)
+                foreach (var (alias, declaring) in StoredContainerLandingsAt(node, analysis))
+                    Add(node, CheckedType.Of(alias), declaring);
             foreach (var child in Children(node, analysis))
                 Walk(child);
         }

@@ -694,6 +694,25 @@ public class CodeGenExecutionTests
         finally { VerificationContext.SetCurrent(null); }
     }
 
+    [Theory]
+    [InlineData("if (n == 0) { Copy(E.Bad(0)) } else { E.Bad(n) }")]
+    [InlineData("match n { 0 => Copy(E.Bad(0)), _ => E.Bad(n) }")]
+    [InlineData("table (n) {\n    (0) => Copy(E.Bad(0))\n    (_) => E.Bad(n)\n  }")]
+    public void ThrowingChecksPreserveTheJoinedExceptionText(string head)
+    {
+        var asm = CompileToAssembly($$"""
+            module Test.ThrowingJoinedError
+            error E { Bad(N: Integer) }
+            type Copy: E
+            pure F(n: Integer): Integer
+              check n > 0 rejects {{head}}
+            { return n; }
+            """);
+        var subject = GetFunction(asm, "Test.ThrowingJoinedError", "F").CreateDelegate<Func<long, long>>();
+        Assert.Equal("Unexpected rejection: Bad { N = 0 }", Assert.Throws<InvalidOperationException>(() => subject(0)).Message);
+        Assert.Equal("Unexpected rejection: Bad { N = -1 }", Assert.Throws<InvalidOperationException>(() => subject(-1)).Message);
+    }
+
     private static Assembly CompileToAssembly(string trulicSource, params string[] csharpSources)
         => CompileToAssembly(trulicSource, withManifest: false, csharpSources);
 
