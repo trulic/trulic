@@ -1,15 +1,11 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
-using Trulic.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;
 
-public sealed class RejectionReviewExecutionTests : IDisposable
+public sealed partial class RejectionValueEvidenceTests
 {
-    private readonly string _root = Directory.CreateTempSubdirectory("trulic-rejection-results-").FullName;
-    public void Dispose() => Directory.Delete(_root, recursive: true);
-
     public static IEnumerable<object[]> MixedHeads()
     {
         foreach (var form in new[] { "match", "table" })
@@ -77,7 +73,7 @@ public sealed class RejectionReviewExecutionTests : IDisposable
             (code, line + 1, column + 1, message),
         }, SemanticAnalyzer.Analyze([module]).Diagnostics.Where(d => d.Severity != DiagnosticSeverity.Info)
             .OrderBy(d => d.Location.Line).Select(d => (d.Code, d.Location.Line, d.Location.Column, d.Message)));
-        AssertRows(source, nested ? 3 : 2);
+        AssertRows(source, nested ? 3 : 2, allowUnusedRejection: true);
     }
 
     [Theory]
@@ -127,7 +123,7 @@ public sealed class RejectionReviewExecutionTests : IDisposable
         var warning = Assert.Single(diagnostics, d => d.Severity != DiagnosticSeverity.Info);
         Assert.Equal(("TRULIC3003", 3, 1, "Rejection variant 'A' is declared in 'E' but never used in function 'F'"),
             (warning.Code, warning.Location.Line, warning.Location.Column, warning.Message));
-        AssertRows(source, 3);
+        AssertRows(source, 3, allowUnusedRejection: true);
     }
 
     private static string Ordered(string form, string pattern, string first, string last) =>
@@ -139,14 +135,4 @@ public sealed class RejectionReviewExecutionTests : IDisposable
         + (check ? $"check n == 1 rejects {head}\n" : "")
         + $"verify \"f\" {{ {rows} }}\n"
         + (check ? "{ return n; }" : $"{{ {setup} if (n != 1) {{ reject {head}; }} return n; }}");
-
-    private void AssertRows(string source, int count)
-    {
-        File.WriteAllText(Path.Combine(_root, "Module.trulic"), source);
-        var run = VerifyRunner.Run(_root);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var rows = run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToArray();
-        Assert.Equal(count, rows.Length);
-        Assert.All(rows, row => Assert.Equal(VerificationState.Verified, row.State));
-    }
 }

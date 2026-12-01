@@ -10,7 +10,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>The fixture populations are hand-kept, not derived.
 /// A new language form or route is not crossed until a case names it; exact counts
 /// describe these fixtures rather than completeness of the language.</summary>
-public sealed class RejectionValueEvidenceTests : IDisposable
+public sealed partial class RejectionValueEvidenceTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("trulic-value-evidence-").FullName;
     public void Dispose() => Directory.Delete(_root, true);
@@ -361,17 +361,18 @@ public sealed class RejectionValueEvidenceTests : IDisposable
         }
         """;
 
-    private void AssertRows(string source, int count)
+    private void AssertRows(string source, int count, bool allowUnusedRejection = false)
     {
-        var rows = RunRows(source);
+        var rows = RunRows(source, allowUnusedRejection: allowUnusedRejection);
         Assert.Equal(count, rows.Length);
         Assert.All(rows, row => Assert.Equal(VerificationState.Verified, row.State));
     }
 
-    private VerificationResult[] RunRows(string source, bool allowDeadCheck = false)
+    private VerificationResult[] RunRows(string source, bool allowDeadCheck = false, bool allowUnusedRejection = false)
     {
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
-        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error || d.Code == "TRULIC3003");
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error
+            || (!allowUnusedRejection && d.Code == "TRULIC3003"));
         File.WriteAllText(Path.Combine(_root, "Module.trulic"), source);
         var run = VerifyRunner.Run(_root);
         var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error);
