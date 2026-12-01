@@ -927,16 +927,15 @@ public static class ManifestEmitter
     {
         var expected = assertion.Expected;
         var channels = expected.RejectsValue is null ? null : FunctionEmitter.ChannelsOf(func, Domains());
+        var returnType = FunctionEmitter.ReturnTypeOf(func, emits, context: null, Domains(), module.Name);
         if (expected.RejectsValue is { } thrown && throwingChecks is not null)
         {
-            var subject = BuildFunctionCall(sb, assertion, func, functionsClass, prepareInputs: true);
+            var subject = new RowCall(BuildFunctionCall(sb, assertion, func, functionsClass, prepareInputs: true), returnType);
             EmitThrowingCheckRow(sb, subject, func, thrown, module, throwingChecks);
             return;
         }
 
-        var call = SubjectCall(new RowCall(
-            BuildFunctionCall(sb, assertion, func, functionsClass),
-            FunctionEmitter.ReturnTypeOf(func, emits, context: null, Domains(), module.Name)),
+        var call = SubjectCall(new RowCall(BuildFunctionCall(sb, assertion, func, functionsClass), returnType),
             $"{module.Name}.{func.Name}");
         var (returnsResult, successType) = ResolveResultShape(func);
 
@@ -1904,11 +1903,11 @@ public static class ManifestEmitter
     }
 
     private static void EmitThrowingCheckRow(
-        StringBuilder sb, string invocation, FunctionDecl func, AstNode expected, ModuleDecl module, ChannelSet channels)
+        StringBuilder sb, RowCall call, FunctionDecl func, AstNode expected, ModuleDecl module, ChannelSet channels)
     {
         var target = RejectionForms.ResolveTarget(expected, channels, Names());
         var function = Escape($"{module.Name}.{func.Name}");
-        sb.AppendLine($"                    var __thrown = {EmittedTypeNames.VerificationContext}.CaptureThrowingCheck(\"{function}\", () => {invocation});");
+        sb.AppendLine($"                    object? __thrown = {EmittedTypeNames.VerificationContext}.CaptureThrowingCheck<{call.Type}>(\"{function}\", () => {call.Expression});");
         sb.AppendLine("                    if (__thrown is null)");
         sb.AppendLine("                    {");
         sb.AppendLine("                        ctx.Fail(\"<ok>\", \"<rejection>\");");
