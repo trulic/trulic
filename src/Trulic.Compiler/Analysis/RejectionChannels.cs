@@ -624,6 +624,10 @@ internal static class RejectionHeads
         TransitionRejections.ReadsAValue(head, analysis.Typed)
         || head is CallExpr call && analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration;
 
+    internal static bool HasBoundValueSource(AstNode head, ModuleAnalysis analysis) =>
+        ReadsValue(head, analysis)
+        && (head is not CallExpr call || analysis.Typed.SymbolOf(call.Target) is not null);
+
     internal static bool RefusesParameterCheckHead(AstNode head, FunctionDecl function) =>
         head is IdentifierExpr identifier && function.Params.Any(parameter => parameter.Name == identifier.Name);
 
@@ -637,15 +641,58 @@ internal static class RejectionHeads
         return judged.Kind ?? (judged.Candidates.Count > 0 ? judged.Candidates[0] : null);
     }
 
-    internal static BoundType? ValueType(AstNode head, ModuleAnalysis analysis) =>
-        ReadsValue(head, analysis)
-        && (head is not CallExpr call || analysis.Typed.SymbolOf(call.Target) is not null)
-            ? analysis.Typed.TypeOf(head) : null;
+    /// <summary>The type of the first result that the function's channel cannot carry.</summary>
+    internal static string? UncarriedValueType(
+        AstNode head, FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis)
+    {
+        if (channels.IsEmpty || channels.HasProblem)
+            return null;
+        if (!Binding.ResultFlow.Branches(head))
+            return UncarriedType(head);
+
+        foreach (var leaf in Binding.ResultFlow.Leaves(head))
+        {
+            if (!ReadsValue(leaf, analysis) && RejectionForms.Resolve(leaf) is { } member)
+            {
+                if (Judge(member, channels, analysis.RejectionScope) is { Verdict: HeadVerdict.Outside, Kind: { } kind })
+                    return kind.Group.Name;
+            }
+            else if (UncarriedType(leaf) is { } type)
+                return type;
+        }
+        return null;
+
+        string? UncarriedType(AstNode value)
+        {
+            if (BareCallClash(value, function, analysis) is not null
+                || !ReadsValue(value, analysis)
+                    && (RejectionForms.Resolve(value) is not null || RejectionForms.IsMalformedApplication(value))
+                || analysis.Typed.TypeOf(value) is not { } type)
+                return null;
+            var error = analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is { IsError: true } domain
+                ? domain : null;
+            var carriesEveryMember = error?.EffectiveVariants.All(member =>
+                channels.Kinds.Any(k => k.SameAs(new RejectionKind(error, member)))) ?? false;
+            return ObligationPolicy.ObligationPolicyFunctions.CarriesRejectionValue(error is not null, carriesEveryMember)
+                ? null : error?.Name ?? type.Type.Format();
+        }
+    }
+
+    internal static bool ContainsLocation(AstNode head, SourceLocation location)
+    {
+        var at = (location.Line, location.Column);
+        return location == head.Location
+            || head.End is { } end && at.CompareTo((head.Location.Line, head.Location.Column)) >= 0
+                && at.CompareTo((end.Line, end.Column)) < 0;
+    }
 
     /// <summary>The kinds a rejected value can hold, from its bound error
-    /// type. This is potential production, not a witness for any member.</summary>
+    /// type. The obligation rules enumerate these for bound names and calls
+    /// with a bound target.</summary>
     internal static IReadOnlyList<RejectionKind> ValueKinds(AstNode head, ModuleAnalysis analysis) =>
-        ValueType(head, analysis) is { } type && TransitionRejections.ValueError(type, analysis) is { } error
+        HasBoundValueSource(head, analysis)
+        && analysis.Typed.TypeOf(head) is { } type
+        && TransitionRejections.ValueError(type, analysis) is { } error
             ? error.EffectiveVariants.Select(member => new RejectionKind(error, member)).ToList() : [];
 
     /// <summary>The form of one head that no clause closes, or null when it is

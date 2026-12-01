@@ -17,6 +17,28 @@ public class ConvertToPreconditionCodeActionTests
 {
     private const string Uri = "file:///guards.trulic";
 
+    [Fact]
+    public async Task InvalidComputedGuardOffersNoConversion()
+    {
+        const string source = """
+            module P.IntrinsicValid
+            error E { Bad }
+            pure F(s: String): String
+              rejects E
+              check s != "" rejects s.contains("a")
+              verify "f" {
+                ("b") == "b"
+              }
+            {
+              if (s == "x") { reject s.startsWith("x"); }
+              return s;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+        Assert.DoesNotContain("Convert to precondition check", await ActionTitlesAtAsync(workspace, 9));
+    }
+
     [Theory]
     [InlineData("b.Err", false)]
     [InlineData("b.Err", true)]

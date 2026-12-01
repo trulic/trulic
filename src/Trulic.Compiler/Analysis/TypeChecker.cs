@@ -29,6 +29,7 @@ public sealed partial class TypeChecker
         new Dictionary<CallExpr, TemporalMembers.Member>();
     private readonly IReadOnlyDictionary<string, SymbolTable>? _symbolTables;
     private readonly List<Diagnostic> _diagnostics = new();
+    internal Dictionary<Diagnostic, AstNode> DeferredRejectionDiagnostics { get; } = new();
     private readonly HashSet<string> _typeParamsInScope = new();
     private readonly Dictionary<string, VariantDomainIndex> _domainsByModule = new(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
@@ -1589,7 +1590,7 @@ public sealed partial class TypeChecker
     /// <summary>
     /// TRULIC2172 (#751): an alias's own rejection is named, never built. The
     /// text a check writes after the name is the check's message, so a verify
-    /// row, a function check or a match arm that writes <c>WireId.OutOfRange("…")</c> states a
+    /// row, a function check, a body reject or a match arm that writes <c>WireId.OutOfRange("…")</c> states a
     /// payload the rejection does not carry.
     /// </summary>
     private void CheckRejectionMessages(ModuleDecl module)
@@ -1619,8 +1620,27 @@ public sealed partial class TypeChecker
                 foreach (var assertion in block.Assertions)
                     if (assertion.Expected.RejectsValue is { } value)
                         ReportMessageAsPayload(value, index, channels);
-            if (decl is FunctionDecl { Body: { } body })
+            if (decl is FunctionDecl { Body: { } body } bodyFunction)
+            {
+                if (_activeAnalysis is { } active && channels is { HasProblem: false })
+                {
+                    var site = new RejectionHeadSite(Channels: channels, BareFunctions: active.BareFunctionNames);
+                    foreach (var reject in RejectionSites.FindRejectStatements(body))
+                    {
+                        if (reject.Error is not CallExpr { Arguments.Count: > 0 } head
+                            || RejectionForms.Resolve(head) is not { } form
+                            || channels.IsEmpty && form.Owner is null
+                            || RejectionHeads.ReadsValue(head, active)
+                            || RejectionHeads.BareCallClash(head, bodyFunction, active) is not null
+                            || RejectionHeads.OwnedRejectionAt(head, site, active.RejectionScope) is not { } owned
+                            || active.RejectionDomains.IsForeignPrivate(owned.Group)
+                            || _diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error && d.Location == head.Location))
+                            continue;
+                        ReportMessageAsPayload(head, owned.Group.Name, owned.Variant.Name, form.Spelling);
+                    }
+                }
                 WalkArms(body);
+            }
         }
 
         void WalkArms(AstNode node)
@@ -1696,17 +1716,8 @@ public sealed partial class TypeChecker
                 variant = id.Name;
                 break;
         }
-        if (owner is null || variant is null)
-            return;
-        _diagnostics.Add(new Diagnostic(
-            DiagnosticCodes.RejectionMessageAsPayload,
-            $"'{owner.Name}.{variant}' is named, not built: the text after it in the type's check is the "
-            + "check's message, not a payload.",
-            DiagnosticSeverity.Error,
-            call.Location)
-        {
-            Help = $"Write `{owner.Name}.{variant}` without the parentheses.",
-        });
+        if (owner is not null && variant is not null)
+            ReportMessageAsPayload(call, owner.Name, variant);
 
         // A match arm reaches this check after the rewriter has re-rooted it
         // at the owner's `Variants` holder (`WireId.Variants.OutOfRange`), and
@@ -1720,6 +1731,25 @@ public sealed partial class TypeChecker
             var emitted = path.Parts[^3];
             return emitted[(emitted.LastIndexOf('.') + 1)..];
         }
+    }
+
+    private void ReportMessageAsPayload(CallExpr call, string owner, string variant, string? bodySpelling = null)
+    {
+        var member = $"{owner}.{variant}";
+        var message = bodySpelling is null
+            ? $"'{member}' is named, not built: the text after it in the type's check is the check's message, not a payload."
+            : $"'{member}' gets its message from the check that declares it. Write the member alone, without arguments.";
+        var diagnostic = new Diagnostic(
+            DiagnosticCodes.RejectionMessageAsPayload,
+            message,
+            DiagnosticSeverity.Error,
+            call.Location)
+        {
+            Help = $"Write `{bodySpelling ?? member}` without the parentheses.",
+        };
+        _diagnostics.Add(diagnostic);
+        if (bodySpelling is not null)
+            DeferredRejectionDiagnostics[diagnostic] = call;
     }
 
     /// <summary>

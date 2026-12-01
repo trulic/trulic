@@ -18,6 +18,7 @@ public sealed class ContractValidator
 {
     private readonly SymbolTable _symbols;
     private readonly List<Diagnostic> _diagnostics = new();
+    internal Dictionary<Diagnostic, AstNode> DeferredRejectionDiagnostics { get; } = new();
 
     /// <summary>
     /// The civil conversions the module carries, from the owner of that
@@ -421,23 +422,17 @@ public sealed class ContractValidator
     {
         var analysis = _analysis!;
         var channels = RejectionChannels.Of(function, analysis.RejectionDomains);
-        if (channels.HasProblem)
-            return;
         foreach (var head in RejectionSites.HeadsOf(function))
         {
-            if (RejectionHeads.BareCallClash(head, function, analysis) is not null)
+            if (RejectionHeads.UncarriedValueType(head, function, channels, analysis) is not { } type)
                 continue;
-            if (RejectionHeads.ValueType(head, analysis) is not { } type)
-                continue;
-            var error = TransitionRejections.ValueError(type, analysis);
-            var carriesEveryMember = error?.EffectiveVariants.All(member =>
-                channels.Kinds.Any(k => k.SameAs(new RejectionKind(error, member)))) ?? false;
-            if (ObligationPolicy.ObligationPolicyFunctions.CarriesRejectionValue(error is not null, carriesEveryMember))
-                continue;
-            _diagnostics.Add(new Diagnostic(
+            var diagnostic = new Diagnostic(
                 DiagnosticCodes.ClosedRejectionSetViolation,
-                $"Rejection value of '{error?.Name ?? type.Type.Format()}' is not carried by 'rejects {channels.Spelling}' in function '{function.Name}'",
-                DiagnosticSeverity.Error, head.Location));
+                $"Rejection value of '{type}' is not carried by 'rejects {channels.Spelling}' in function '{function.Name}'",
+                DiagnosticSeverity.Error, head.Location);
+            _diagnostics.Add(diagnostic);
+            if (!RejectionHeads.HasBoundValueSource(head, analysis))
+                DeferredRejectionDiagnostics[diagnostic] = head;
         }
     }
 

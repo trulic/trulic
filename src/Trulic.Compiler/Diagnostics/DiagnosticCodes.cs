@@ -2279,10 +2279,9 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A type's own rejection (an alias's, a shape's or an entity's) written
-    /// with a value where it is named (#751): <c>(-1) rejects WireId.OutOfRange("negative")</c> in a
-    /// verify row, or a match arm <c>WireId.OutOfRange("negative") =&gt; …</c>.
-    /// The text after a name in a check is the check's message, not a payload,
-    /// so a use names the rejection alone.
+    /// with arguments where a function check, a body reject, a verify row
+    /// or a match arm uses the member (#751, #1535). The declaring check
+    /// supplies the message. Write the member alone at a use.
     /// </summary>
     public const string RejectionMessageAsPayload = "TRULIC2172";
 

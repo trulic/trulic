@@ -20,6 +20,131 @@ public sealed class ErrorValueRejectionExecutionTests : IDisposable
     public void Dispose() => Directory.Delete(_root, true);
 
     [Fact]
+    public void TableHeadWithCarriedMembersExecutes()
+    {
+        const string source = """
+            module Test.Table
+            error E { A, B, C }
+            pure F(n: Integer): Integer rejects E.A | E.B
+            verify "f" { (1) == 1
+            (2) rejects E.A
+            (3) rejects E.B }
+            { if (n != 1) { reject table (n) { (2) => E.A
+            (_) => E.B }; } return n; }
+            """;
+        AssertVerifiedRows(source, 3);
+    }
+
+    [Theory]
+    [InlineData("if", false)]
+    [InlineData("if", true)]
+    [InlineData("match", false)]
+    [InlineData("match", true)]
+    public void ExternFaultHeadWithCarriedMembersExecutes(string form, bool check)
+    {
+        const string first = "ExternFault.Unexpected { Extern: \"f\", ExceptionType: \"first\", Detail: \"x\" }";
+        const string second = "ExternFault.Unexpected { Extern: \"f\", ExceptionType: \"second\", Detail: \"x\" }";
+        var head = form == "if" ? $"if (n == 2) {{ {first} }} else {{ {second} }}"
+            : $"match n {{ 2 => {first}, _ => {second} }}";
+        var source = "module Test.Builtin\npure F(n: Integer): Integer rejects ExternFault\n"
+            + (check ? $"check n == 1 rejects {head}\n" : "")
+            + $"verify \"f\" {{ (1) == 1\n(2) rejects {first}\n(3) rejects {second} }}\n"
+            + (check ? "{ return n; }" : $"{{ if (n != 1) {{ reject {head}; }} return n; }}");
+        AssertVerifiedRows(source, 3);
+    }
+
+    public static IEnumerable<object[]> ConditionalHeads()
+    {
+        foreach (var form in new[] { "if", "match" })
+            foreach (var check in new[] { false, true })
+                foreach (var clause in new[] { "E", "E.A | E.B", "E.A" })
+                    yield return [form, check, clause];
+    }
+
+    [Fact]
+    public void ConditionalHeadPopulation() => Assert.Equal(12, ConditionalHeads().Count());
+
+    [Theory]
+    [MemberData(nameof(ConditionalHeads))]
+    public void ConditionalHeadWithCarriedArmsExecutes(string form, bool check, string clause)
+    {
+        var second = clause == "E.A" ? "E.A" : "E.B";
+        var head = form == "if" ? $"if (n == 2) {{ E.A }} else {{ {second} }}"
+            : $"match n {{ 2 => E.A, _ => {second} }}";
+        var source = "module Test.Conditional\nerror E { A, B }\n"
+            + $"pure F(n: Integer): Integer rejects {clause}\n"
+            + (check ? $"check n == 1 rejects {head}\n" : "")
+            + $"verify \"f\" {{ (1) == 1\n(2) rejects E.A\n(3) rejects {second} }}\n"
+            + (check ? "{ return n; }" : $"{{ if (n != 1) {{ reject {head}; }} return n; }}");
+        AssertVerifiedRows(source, 3);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void CheckWithAnOwnedRejectionInAnArmExecutes(bool record, bool mixed)
+    {
+        var owner = record ? "Box" : "Code";
+        var declarations = record
+            ? "shape Box { N: Integer\ncheck N > 0 rejects Low(\"too low\")\ncheck N < 100 rejects High(\"too high\") }\n"
+                + "pure Land(n: Integer): Integer rejects Box.Low | Box.High\nverify \"land\" { (1) == 1\n(0) rejects Box.Low\n(100) rejects Box.High }\n"
+                + "{ return Box { N: n }.N; }\n"
+            : "type Code: Integer check value > 0 rejects Low(\"too low\")\ncheck value < 100 rejects High(\"too high\")\n"
+                + "verify \"code\" { (1) == 1\n(0) rejects Low\n(100) rejects High }\n";
+        var secondChannel = mixed ? "E" : $"{owner}.High";
+        var secondMember = mixed ? "E.Bad" : secondChannel;
+        var source = "module Test.Owned\nerror E { Bad }\n" + declarations
+            + $"pure F(n: Integer): Integer rejects {owner}.Low | {secondChannel}\n"
+            + $"check n == 1 rejects if (n == 2) {{ {owner}.Low }} else {{ {secondMember} }}\n"
+            + $"verify \"f\" {{ (1) == 1\n(2) rejects {owner}.Low\n(3) rejects {secondMember} }}\n{{ return n; }}";
+        AssertVerifiedRows(source, 6);
+    }
+
+    private void AssertVerifiedRows(string source, int count)
+    {
+        File.WriteAllText(Path.Combine(_root, "Module.trulic"), source);
+        var run = VerifyRunner.Run(_root);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var rows = run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToArray();
+        Assert.Equal(count, rows.Length);
+        Assert.All(rows, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Theory]
+    [InlineData("Worse")]
+    [InlineData("Code.Worse")]
+    public void NamedRejectionsPreserveTheDeclaredMessageAndPayload(string member)
+    {
+        var source = $$"""
+            module Test.Payloads
+            type Code: Integer check value > 0 rejects Worse("declared here")
+              verify "code" { (1) == 1
+                (0) rejects Worse }
+            error E { Bad(Why: String) }
+            pure Shared(n: Integer): Integer rejects Code.Worse
+              verify "shared" { (1) == 1
+                (7) rejects Code.Worse }
+            { if (n == 7) { reject {{member}}; } return n; }
+            pure Payload(s: String): String rejects E
+              verify "payload" { ("b") == "b"
+                ("x") rejects E.Bad("kept") }
+            { if (s == "x") { reject E.Bad("kept"); } return s; }
+            pure Identity(n: Integer): Integer verify "id" { (1) == 1 } { return n; }
+            """;
+        File.WriteAllText(Path.Combine(_root, "Module.trulic"), source);
+        var run = VerifyRunner.Run(_root);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var rows = run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToArray();
+        Assert.Equal(7, rows.Length);
+        Assert.All(rows, r => Assert.Equal(VerificationState.Verified, r.State));
+        var assembly = AliasLandingE2ETests.CompileAndLoad(source);
+        var rejection = AliasLandingE2ETests.Outcome(AliasLandingE2ETests.CallIn(assembly, "Shared", 7L));
+        Assert.False(rejection.IsOk);
+        Assert.Equal("declared here", rejection.Payload!.GetType().GetProperty("Message")!.GetValue(rejection.Payload));
+    }
+
+    [Fact]
     public void LegalGuard_PreservesEveryChannel()
     {
         const string source = "module Test.GuardChannels\nerror E { Bad }\nerror Other { Spare }\n"
@@ -80,7 +205,7 @@ public sealed class ErrorValueRejectionExecutionTests : IDisposable
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(listed ? 4 : 3, run.Results.Count(r => r.Claim == ModuleVcClaim.None));
         Assert.All(run.Results.Where(r => r.Claim == ModuleVcClaim.None), r => Assert.Equal(VerificationState.Verified, r.State));
-        if (form == "direct")
+        if (form is "direct" or "ufcs")
         {
             var rewrite = IfRejectRewriter.Rewrite(source);
             Assert.Equal(1, rewrite.Applied);
