@@ -38,6 +38,7 @@ internal sealed partial class Typer
     private readonly Dictionary<AstNode, FunctionDecl> _rowOwners = new(ByReference.Instance);
     private readonly Dictionary<AstNode, TransitionHead> _transitionHeads = new(ByReference.Instance);
     private readonly HashSet<AstNode> _opaqueRejections = new(ByReference.Instance);
+    private readonly HashSet<AstNode> _opaqueRejectionBranches = new(ByReference.Instance);
     private readonly HashSet<AstNode> _functionCheckHeads = new(ByReference.Instance);
     /// <summary>The heads of checks no clause closes that the typing pass
     /// slots at a case (<see cref="UnclosedCase"/>): the emitter builds them,
@@ -372,6 +373,11 @@ internal sealed partial class Typer
                 Rejection(check.RejectsExpr, null);
                 continue;
             }
+            if (function is not null && channel is not null && ResultFlow.Branches(check.RejectsExpr))
+            {
+                BranchingRejection(check.RejectsExpr, function, channelHasNoTypeSlot);
+                continue;
+            }
             if (function is not null && check.RejectsExpr is CallExpr called
                 && (_analysis.CallCallee(called.Target) is not null
                     || called.Target is QualifiedIdentifierExpr { Parts.Count: >= 2 } receiverCall
@@ -391,10 +397,32 @@ internal sealed partial class Typer
             }
             else if (function is not null && BareMember(check.RejectsExpr) is { } member)
                 Rejection(check.RejectsExpr, ChannelOf(function, check.RejectsExpr, member));
-            else if (!channelHasNoTypeSlot || check.RejectsExpr is IfExpr && function is not null
-                && RejectionChannels.Of(function, _analysis.RejectionDomains).Groups.Any(group => group.IsAliasRejection)
-                || RejectionForms.ResolveNamed(check.RejectsExpr) is not null)
+            else if (!channelHasNoTypeSlot || RejectionForms.ResolveNamed(check.RejectsExpr) is not null)
                 Rejection(check.RejectsExpr, rejects);
+        }
+    }
+
+    private void BranchingRejection(AstNode head, FunctionDecl function, bool channelHasNoTypeSlot)
+    {
+        // A whole-error slot would turn a foreign arm into a conversion error
+        // before the channel can name it.
+        var site = new RejectionHeadSite(Channels: RejectionChannels.Of(function, _analysis.RejectionDomains));
+        var hasOpaqueArm = false;
+        foreach (var leaf in ResultFlow.Leaves(head))
+        {
+            if (head is IfExpr && channelHasNoTypeSlot
+                && RejectionHeads.OwnedRejectionAt(leaf, site, _analysis.RejectionScope) is not null)
+            {
+                Rejection(leaf, null);
+                hasOpaqueArm = true;
+            }
+            else if (BareMember(leaf) is { } member && ChannelOf(function, leaf, member) is { } slot)
+                Rejection(leaf, slot);
+        }
+        if (hasOpaqueArm)
+        {
+            _opaqueRejectionBranches.Add(head);
+            Rejection(head, null);
         }
     }
 
@@ -3221,6 +3249,9 @@ internal sealed partial class Typer
         {
             switch (form)
             {
+                case IfExpr when typer._opaqueRejectionBranches.Contains(form):
+                    Branch(form);
+                    return;
                 case CallExpr call:
                     foreach (var argument in call.Arguments) Value(argument, env, null);
                     break;
@@ -3229,6 +3260,19 @@ internal sealed partial class Typer
                     break;
             }
             OpaqueRejectionHead(form);
+
+            void Branch(AstNode branch)
+            {
+                if (branch is IfExpr conditional)
+                {
+                    Value(conditional.Condition, env, Condition(conditional.Condition, "an `if` condition"));
+                    Branch(conditional.ThenBranch);
+                    Branch(conditional.ElseBranch);
+                    OpaqueRejectionHead(branch);
+                }
+                else
+                    Value(branch, env, null);
+            }
         }
 
         /// <summary>The entries of an opaque rejection's head: a

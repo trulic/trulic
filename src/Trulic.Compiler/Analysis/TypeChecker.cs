@@ -29,6 +29,7 @@ public sealed partial class TypeChecker
         new Dictionary<CallExpr, TemporalMembers.Member>();
     private readonly IReadOnlyDictionary<string, SymbolTable>? _symbolTables;
     private readonly List<Diagnostic> _diagnostics = new();
+    internal Dictionary<Diagnostic, AstNode> DeferredRejectionDiagnostics { get; } = new();
     private readonly HashSet<string> _typeParamsInScope = new();
     private readonly Dictionary<string, VariantDomainIndex> _domainsByModule = new(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
@@ -1738,14 +1739,17 @@ public sealed partial class TypeChecker
         var message = bodySpelling is null
             ? $"'{member}' is named, not built: the text after it in the type's check is the check's message, not a payload."
             : $"'{member}' gets its message from the check that declares it. Write the member alone, without arguments.";
-        _diagnostics.Add(new Diagnostic(
+        var diagnostic = new Diagnostic(
             DiagnosticCodes.RejectionMessageAsPayload,
             message,
             DiagnosticSeverity.Error,
             call.Location)
         {
             Help = $"Write `{bodySpelling ?? member}` without the parentheses.",
-        });
+        };
+        _diagnostics.Add(diagnostic);
+        if (bodySpelling is not null)
+            DeferredRejectionDiagnostics[diagnostic] = call;
     }
 
     /// <summary>

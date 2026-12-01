@@ -6103,7 +6103,9 @@ in a transition the value's type is the error it raises.
 In a function with a rejection channel, a head that reads a value, such as a
 call or a comparison, must produce a value of an error type. When a head
 reads a stored or returned value of an error type, the channel must carry
-every member of that type. A head that fails this rule gets
+every member of that type. An `if`, `match` or `table` can name a different
+carried member in each result. The channel must carry the rejection each
+result can produce. A head that fails this rule gets
 **`TRULIC3004`** at the expression. This rule covers function checks,
 body `reject` statements and checks of an extern that declares `Result<T, E>`.
 

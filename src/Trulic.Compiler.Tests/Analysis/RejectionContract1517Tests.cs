@@ -6,6 +6,68 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class RejectionContract1517Tests
 {
+    public static IEnumerable<object[]> ForeignConditionalHeads()
+    {
+        foreach (var form in new[] { "if", "match" })
+            foreach (var check in new[] { false, true })
+                foreach (var clause in new[] { "E", "E | Third" })
+                    yield return [form, check, clause];
+    }
+
+    [Fact]
+    public void ForeignConditionalHeadPopulation() => Assert.Equal(8, ForeignConditionalHeads().Count());
+
+    [Theory]
+    [MemberData(nameof(ForeignConditionalHeads))]
+    public void ForeignConditionalHeadReportsOneChannelError(string form, bool check, string clause)
+    {
+        var head = form == "if" ? "if (n == 2) { Other.X } else { Other.Y }"
+            : "match n { 2 => Other.X, _ => Other.Y }";
+        var source = "module Test.ForeignHeads\nerror E { Bad }\nerror Other { X, Y }\nerror Third { Spare }\n"
+            + $"pure F(n: Integer): Integer rejects {clause}\n"
+            + (check ? $"  check n == 1 rejects {head}\n" : "")
+            + "  verify \"f\" { (1) == 1 }\n"
+            + (check ? "{ return n; }" : $"{{ if (n != 1) {{ reject {head}; }} return n; }}");
+        var message = $"Rejection value of 'Other' is not carried by 'rejects {clause}' in function 'F'";
+        Assert.Equal(new[] { ("TRULIC3004", check ? 6 : 7, 24, message) }, Errors(source));
+        Assert.Empty(IfRejectPreconditionAnalyzer.Collect(TrulicParser.Parse(source)));
+    }
+
+    [Theory]
+    [InlineData(true, "Code.Low | Code.High")]
+    [InlineData(false, "Code.Low | Code.High")]
+    [InlineData(true, "E")]
+    [InlineData(false, "E")]
+    public void BooleanArmsMustFitTheChannel(bool check, string clause)
+    {
+        const string head = "if (n == 2) { true } else { false }";
+        var source = "module Test.BooleanArms\nerror E { Bad }\n"
+            + "type Code: Integer check value > 0 rejects Low check value < 100 rejects High\n"
+            + "verify \"code\" { (1) == 1\n(0) rejects Low\n(100) rejects High }\n"
+            + $"pure F(n: Integer): Integer rejects {clause}\n"
+            + (check ? $"  check n == 1 rejects {head}\n" : "")
+            + "  verify \"f\" { (1) == 1 }\n"
+            + (check ? "{ return n; }" : $"{{ if (n != 1) {{ reject {head}; }} return n; }}");
+        var message = $"Rejection value of 'Boolean' is not carried by 'rejects {clause}' in function 'F'";
+        Assert.Equal(new[] { ("TRULIC3004", check ? 8 : 9, 24, message) }, Errors(source));
+    }
+
+    [Theory]
+    [InlineData("slice(1)", "TRULIC2120", "`slice` on a `String` takes 2 arguments, and this call passes 1.")]
+    [InlineData("missing()", "TRULIC2002", "Member call 'missing' is not a Trulic intrinsic or a known function")]
+    public void InvalidOwnedRejectionArgumentKeepsItsOwnDiagnostic(string call, string code, string message)
+    {
+        var source = "module Test.Argument\n" + Alias
+            + "pure F(n: Integer): Integer rejects Code.Worse\n"
+            + "verify \"f\" { (1) == 1\n(7) rejects Code.Worse }\n"
+            + $$"""
+                {
+                  if (n == 7) { reject Worse("xyz".{{call}}); }
+                  return n;
+                }
+                """;
+        Assert.Equal(new[] { (code, 8, 30, message) }, Errors(source));
+    }
 
     [Theory]
     [InlineData("text", "Pred", "Boolean", "true")]

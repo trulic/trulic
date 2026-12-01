@@ -18,7 +18,7 @@ public sealed class ContractValidator
 {
     private readonly SymbolTable _symbols;
     private readonly List<Diagnostic> _diagnostics = new();
-    internal Dictionary<Diagnostic, AstNode> DeferredValueDiagnostics { get; } = new();
+    internal Dictionary<Diagnostic, AstNode> DeferredRejectionDiagnostics { get; } = new();
 
     /// <summary>
     /// The civil conversions the module carries, from the owner of that
@@ -432,7 +432,7 @@ public sealed class ContractValidator
                 DiagnosticSeverity.Error, head.Location);
             _diagnostics.Add(diagnostic);
             if (!RejectionHeads.HasBoundValueSource(head, analysis))
-                DeferredValueDiagnostics[diagnostic] = head;
+                DeferredRejectionDiagnostics[diagnostic] = head;
         }
     }
 

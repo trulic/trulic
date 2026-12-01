@@ -110,16 +110,16 @@ public static class IfRejectPreconditionAnalyzer
         // The guard body must be exactly one `reject` and nothing else. A mixed
         // body (`{ log; reject E; }`) is not a pure guard. An else branch makes
         // it a chain.
-        if (!TrySingleReject(ifs.ThenBlock, out var reject) || !CanUseHead(reject.Error))
+        if (!TrySingleReject(ifs.ThenBlock, out var reject))
             return null;
 
-        bool CanUseHead(AstNode head)
+        bool CanUseHead(AstNode head, AstNode value)
         {
             var active = analysis.Value;
             var channels = RejectionChannels.Of(func, active.RejectionDomains);
-            var typeFits = RejectionHeads.UncarriedValueType(head, func, channels, active) is null
-                || !RejectionHeads.HasBoundValueSource(head, active)
-                    && spellingErrors.Value.Any(d => RejectionHeads.ContainsLocation(head, d.Location));
+            var typeFits = RejectionHeads.UncarriedValueType(value, func, channels, active) is null
+                || !RejectionHeads.HasBoundValueSource(value, active)
+                    && spellingErrors.Value.Any(d => RejectionHeads.ContainsLocation(value, d.Location));
             return typeFits
                 && (head is not (ConstructExpr or CallExpr { Arguments.Count: > 0 })
                     || RejectionHeads.OwnedRejectionAt(head,
@@ -169,7 +169,7 @@ public static class IfRejectPreconditionAnalyzer
         // sub-conditions make the sequence-of-checks rewrite a judgement call.
         if (hasElse)
         {
-            if (!AllBranchesReject(ifs, CanUseHead))
+            if (!AllBranchesReject(ifs, head => CanUseHead(head, head)))
                 return null;
             return Advisory(
                 DiagnosticCodes.IfRejectChainShouldBePreconditions,
@@ -189,6 +189,8 @@ public static class IfRejectPreconditionAnalyzer
         }
         var inlinedCondition = Substitute(ifs.Condition, substitution);
         var inlinedError = Substitute(reject.Error, substitution);
+        if (!CanUseHead(reject.Error, reject.Error is IdentifierExpr ? inlinedError : reject.Error))
+            return null;
         if (ExternContracts.GetEffectiveRejects(func) is not null
             && RejectionHeads.RefusesParameterCheckHead(inlinedError, func))
             return null;

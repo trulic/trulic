@@ -641,29 +641,41 @@ internal static class RejectionHeads
         return judged.Kind ?? (judged.Candidates.Count > 0 ? judged.Candidates[0] : null);
     }
 
-    /// <summary>The name of a bound value type that the channel cannot carry.</summary>
+    /// <summary>The type of the first result that the function's channel cannot carry.</summary>
     internal static string? UncarriedValueType(
         AstNode head, FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis)
     {
-        if (channels.IsEmpty || channels.HasProblem || BareCallClash(head, function, analysis) is not null)
+        if (channels.IsEmpty || channels.HasProblem)
             return null;
-        if (!ReadsValue(head, analysis)
-            && (RejectionForms.Resolve(head) is not null || RejectionForms.IsMalformedApplication(head)))
-            return null;
-        if (analysis.Typed.TypeOf(head) is not { } type)
-            return null;
+        if (!Binding.ResultFlow.Branches(head))
+            return UncarriedType(head);
 
-        var error = TransitionRejections.ValueError(type, analysis);
-        // A conditional can produce only the members its arms name, even
-        // when its bound type is the whole error or an opaque rejection.
-        if (head is IfExpr or MatchExpr
-            && (error is not null || type.Identity is BoundTypeIdentity.BuiltIn { Name: "ValidationError" }))
-            return null;
+        foreach (var leaf in Binding.ResultFlow.Leaves(head))
+        {
+            if (!ReadsValue(leaf, analysis) && RejectionForms.Resolve(leaf) is { } member)
+            {
+                if (Judge(member, channels, analysis.RejectionScope) is { Verdict: HeadVerdict.Outside, Kind: { } kind })
+                    return kind.Group.Name;
+            }
+            else if (UncarriedType(leaf) is { } type)
+                return type;
+        }
+        return null;
 
-        var carriesEveryMember = error?.EffectiveVariants.All(member =>
-            channels.Kinds.Any(k => k.SameAs(new RejectionKind(error, member)))) ?? false;
-        return ObligationPolicy.ObligationPolicyFunctions.CarriesRejectionValue(error is not null, carriesEveryMember)
-            ? null : error?.Name ?? type.Type.Format();
+        string? UncarriedType(AstNode value)
+        {
+            if (BareCallClash(value, function, analysis) is not null
+                || !ReadsValue(value, analysis)
+                    && (RejectionForms.Resolve(value) is not null || RejectionForms.IsMalformedApplication(value))
+                || analysis.Typed.TypeOf(value) is not { } type)
+                return null;
+            var error = analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is { IsError: true } domain
+                ? domain : null;
+            var carriesEveryMember = error?.EffectiveVariants.All(member =>
+                channels.Kinds.Any(k => k.SameAs(new RejectionKind(error, member)))) ?? false;
+            return ObligationPolicy.ObligationPolicyFunctions.CarriesRejectionValue(error is not null, carriesEveryMember)
+                ? null : error?.Name ?? type.Type.Format();
+        }
     }
 
     internal static bool ContainsLocation(AstNode head, SourceLocation location)

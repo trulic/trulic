@@ -19,6 +19,40 @@ public sealed class ErrorValueRejectionExecutionTests : IDisposable
     public ErrorValueRejectionExecutionTests() => Directory.CreateDirectory(_root);
     public void Dispose() => Directory.Delete(_root, true);
 
+    [Fact]
+    public void TableHeadWithCarriedMembersExecutes()
+    {
+        const string source = """
+            module Test.Table
+            error E { A, B, C }
+            pure F(n: Integer): Integer rejects E.A | E.B
+            verify "f" { (1) == 1
+            (2) rejects E.A
+            (3) rejects E.B }
+            { if (n != 1) { reject table (n) { (2) => E.A
+            (_) => E.B }; } return n; }
+            """;
+        AssertVerifiedRows(source, 3);
+    }
+
+    [Theory]
+    [InlineData("if", false)]
+    [InlineData("if", true)]
+    [InlineData("match", false)]
+    [InlineData("match", true)]
+    public void ExternFaultHeadWithCarriedMembersExecutes(string form, bool check)
+    {
+        const string first = "ExternFault.Unexpected { Extern: \"f\", ExceptionType: \"first\", Detail: \"x\" }";
+        const string second = "ExternFault.Unexpected { Extern: \"f\", ExceptionType: \"second\", Detail: \"x\" }";
+        var head = form == "if" ? $"if (n == 2) {{ {first} }} else {{ {second} }}"
+            : $"match n {{ 2 => {first}, _ => {second} }}";
+        var source = "module Test.Builtin\npure F(n: Integer): Integer rejects ExternFault\n"
+            + (check ? $"check n == 1 rejects {head}\n" : "")
+            + $"verify \"f\" {{ (1) == 1\n(2) rejects {first}\n(3) rejects {second} }}\n"
+            + (check ? "{ return n; }" : $"{{ if (n != 1) {{ reject {head}; }} return n; }}");
+        AssertVerifiedRows(source, 3);
+    }
+
     public static IEnumerable<object[]> ConditionalHeads()
     {
         foreach (var form in new[] { "if", "match" })

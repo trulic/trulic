@@ -51,13 +51,21 @@ public sealed class SemanticAnalyzer
     {
         var diagnostics = new List<Diagnostic>();
         var moduleDiagnostics = new List<ModuleDiagnostic>();
+        var deferredRejectionErrors = new List<(int Index, ModuleDiagnostic Report, AstNode Head)>();
 
-        void AddModuleDiagnostics(string moduleName, IEnumerable<Diagnostic> newDiagnostics)
+        void AddModuleDiagnostics(string moduleName, IEnumerable<Diagnostic> newDiagnostics,
+            IReadOnlyDictionary<Diagnostic, AstNode>? deferred = null)
         {
             foreach (var diagnostic in newDiagnostics)
             {
+                var report = new ModuleDiagnostic(moduleName, diagnostic);
+                if (deferred is not null && deferred.TryGetValue(diagnostic, out var head))
+                {
+                    deferredRejectionErrors.Add((diagnostics.Count, report, head));
+                    continue;
+                }
                 diagnostics.Add(diagnostic);
-                moduleDiagnostics.Add(new ModuleDiagnostic(moduleName, diagnostic));
+                moduleDiagnostics.Add(report);
             }
         }
 
@@ -372,16 +380,16 @@ public sealed class SemanticAnalyzer
         // Phase 3: type checking
         if (rewrittenModules.Count >= 4)
         {
-            var typeCheckResults = new IReadOnlyList<Diagnostic>[rewrittenModules.Count];
+            var typeCheckResults = new (IReadOnlyList<Diagnostic> Diagnostics, Dictionary<Diagnostic, AstNode> Deferred)[rewrittenModules.Count];
             System.Threading.Tasks.Parallel.For(0, rewrittenModules.Count, i =>
             {
                 var module = rewrittenModules[i];
                 var checker = new TypeChecker(
                     tables[module.Name], rewrittenModules, tables, analyses.For(module));
-                typeCheckResults[i] = checker.Check(module);
+                typeCheckResults[i] = (checker.Check(module), checker.DeferredRejectionDiagnostics);
             });
             for (var i = 0; i < rewrittenModules.Count; i++)
-                AddModuleDiagnostics(rewrittenModules[i].Name, typeCheckResults[i]);
+                AddModuleDiagnostics(rewrittenModules[i].Name, typeCheckResults[i].Diagnostics, typeCheckResults[i].Deferred);
         }
         else
         {
@@ -389,7 +397,7 @@ public sealed class SemanticAnalyzer
             {
                 var checker = new TypeChecker(
                     tables[module.Name], rewrittenModules, tables, analyses.For(module));
-                AddModuleDiagnostics(module.Name, checker.Check(module));
+                AddModuleDiagnostics(module.Name, checker.Check(module), checker.DeferredRejectionDiagnostics);
             }
         }
 
@@ -420,17 +428,10 @@ public sealed class SemanticAnalyzer
         }
 
         // Phase 4: contract validation
-        var deferredValueErrors = new List<(int Index, ModuleDiagnostic Report, AstNode Head)>();
         foreach (var module in rewrittenModules)
         {
             var validator = new ContractValidator(tables[module.Name]);
-            foreach (var diagnostic in validator.Validate(module, analyses.For(module)))
-            {
-                if (validator.DeferredValueDiagnostics.TryGetValue(diagnostic, out var head))
-                    deferredValueErrors.Add((diagnostics.Count, new ModuleDiagnostic(module.Name, diagnostic), head));
-                else
-                    AddModuleDiagnostics(module.Name, [diagnostic]);
-            }
+            AddModuleDiagnostics(module.Name, validator.Validate(module, analyses.For(module)), validator.DeferredRejectionDiagnostics);
         }
 
         // Phase 4.1: a numeric constant that fails its alias's check fails on
@@ -903,15 +904,15 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, analyses.For(module).Typed.DiagnosticsBeside(reported).ToList());
         }
 
-        // A typed enclosing expression can survive an error inside it.
-        // Let that error stand before reporting the expression's rejection type.
-        if (deferredValueErrors.Count > 0)
+        // A rejection head can still resolve when an expression inside it fails.
+        // Let the inner error stand before reporting the head.
+        if (deferredRejectionErrors.Count > 0)
         {
             var errorsByModule = moduleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)
                 .ToLookup(d => d.ModuleName);
-            for (var i = deferredValueErrors.Count - 1; i >= 0; i--)
+            for (var i = deferredRejectionErrors.Count - 1; i >= 0; i--)
             {
-                var (index, report, head) = deferredValueErrors[i];
+                var (index, report, head) = deferredRejectionErrors[i];
                 if (errorsByModule[report.ModuleName].Any(error => RejectionHeads.ContainsLocation(head, error.Diagnostic.Location)))
                     continue;
                 diagnostics.Insert(index, report.Diagnostic);
