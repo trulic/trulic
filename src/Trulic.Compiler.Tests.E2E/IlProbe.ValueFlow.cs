@@ -366,21 +366,16 @@ internal static partial class IlProbe
                 return;
             }
 
-            var all = new List<(Type Type, HashSet<string> Value)>();
-            if (hasThis) all.Add((callee.DeclaringType!, args[0]));
-            for (var i = 0; i < parameters.Length; i++)
-                all.Add((parameters[i].ParameterType, args[i + (hasThis ? 1 : 0)]));
-
-            // Invoke supplies arguments in order. Other callbacks read the data inputs,
-            // which can also carry a marker from a selector that produced them.
+            // A delegate's Invoke hands its arguments to the function in order.
+            // A callback handed to any other method outside the owners receives
+            // the other arguments' values: `Select(xs, x => …)` reads `x` from `xs`.
             var invoke = hasThis && callee.Name == "Invoke"
                 && typeof(Delegate).IsAssignableFrom(callee.DeclaringType);
-            var markers = all.Where(a => typeof(Delegate).IsAssignableFrom(a.Type))
-                .SelectMany(a => a.Value).Where(o => o.StartsWith(FnMarker, StringComparison.Ordinal)).ToList();
+            var markers = args.SelectMany(a => a).Where(o => o.StartsWith(FnMarker, StringComparison.Ordinal)).ToList();
             if (markers.Count > 0)
             {
-                var others = all.Where(a => !typeof(Delegate).IsAssignableFrom(a.Type))
-                    .SelectMany(a => a.Value).ToList();
+                var others = args.Where(a => !a.Any(o => o.StartsWith(FnMarker, StringComparison.Ordinal)))
+                    .SelectMany(a => a).ToList();
                 foreach (var marker in markers)
                 {
                     var target = _owned.Values.FirstOrDefault(m => FnMarker + Id(m) == marker);
@@ -413,6 +408,11 @@ internal static partial class IlProbe
                 stack.Add(Fresh());
                 return;
             }
+
+            var all = new List<(Type Type, HashSet<string> Value)>();
+            if (hasThis) all.Add((callee.DeclaringType!, args[0]));
+            for (var i = 0; i < parameters.Length; i++)
+                all.Add((parameters[i].ParameterType, args[i + (hasThis ? 1 : 0)]));
 
             var selectors = all.Where(a => IsSelector(a.Type)).ToList();
             var sources = selectors.Count > 0 ? selectors : all.Where(a => CanCarry(a.Type)).ToList();

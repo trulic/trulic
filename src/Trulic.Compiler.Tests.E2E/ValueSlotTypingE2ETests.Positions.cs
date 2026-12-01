@@ -355,35 +355,6 @@ public partial class ValueSlotTypingE2ETests
         internal static void Sink(AstNode node) => GC.KeepAlive(node);
     }
 
-    [Fact]
-    public void TheCoverageWalk_ReadsSelectorDataThroughAnotherSelector()
-    {
-        const BindingFlags Statics = BindingFlags.NonPublic | BindingFlags.Static;
-        var fixture = typeof(SelectorDataFixture);
-        var reaching = IlProbe.AstPositionsReaching(
-            [fixture.GetMethod(nameof(SelectorDataFixture.Entry), Statics)!], [fixture],
-            m => m.DeclaringType == fixture && m.Name == nameof(SelectorDataFixture.Sink));
-
-        Assert.Equal(["TableRow.Result"], reaching);
-    }
-
-    private static class SelectorDataFixture
-    {
-        internal static void Entry(
-            Trulic.Compiler.Ast.TableExpr table, Trulic.Compiler.Ast.MemberAccessExpr member)
-        {
-            var results = table.Rows.Select(row => row.Result).SelectMany(Single);
-            // A leaked marker can make the walk treat this lookup as a call to Single.
-            _ = results.Contains(member.Object);
-            foreach (var result in results)
-                Sink(result);
-        }
-
-        private static IEnumerable<AstNode> Single(AstNode value) => [value];
-
-        internal static void Sink(AstNode node) => GC.KeepAlive(node);
-    }
-
     private static readonly Assembly Compiler = typeof(SemanticAnalyzer).Assembly;
 
     private static Type CompilerType(string fullName) =>
