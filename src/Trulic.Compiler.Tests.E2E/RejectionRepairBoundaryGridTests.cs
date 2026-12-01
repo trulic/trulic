@@ -137,6 +137,14 @@ public sealed class RejectionRepairBoundaryGridTests : IDisposable
         Assert.Equal(refused ? 0 : 1, rewritten.Applied);
         if (refused) Assert.Equal(source, rewritten.Output);
         Assert.Equal(0, IfRejectRewriter.Rewrite(rewritten.Output!, scopeModules: modules).Applied);
+        if (application == "message")
+        {
+            var diagnostic = Assert.Single(SemanticAnalyzer.Analyze(modules).Diagnostics);
+            Assert.Equal(("TRULIC2172", At(source, head),
+                    "'Code.Worse' gets its message from the check that declares it. Write the member alone, without arguments."),
+                (diagnostic.Code, $"{diagnostic.Location.Line}:{diagnostic.Location.Column}", diagnostic.Message));
+            return;
+        }
         if (application == "braced") return;
         Write(rewritten.Output!, record, imported);
         var run = VerifyRunner.Run(_root);

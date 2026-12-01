@@ -287,6 +287,10 @@
 1517-r6-result-success
 1517-refused-guard-fix
 1517-stored-map-generic-payload
+1535-computed-rejection
+1535-owned-rejection-message
+1535-r1-member-conditional
+1535-r1-qualified-return
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

@@ -11,6 +11,56 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class IfRejectPreconditionAnalyzerTests
 {
+    [Fact]
+    public void LetInitializerCanProduceOnlyMembersTheClauseCarries()
+    {
+        const string source = """
+            module Test.Guard
+            error E { A, B, C }
+            pure F(n: Integer): Integer rejects E.A | E.B
+              verify "f" { (1) == 1
+                (2) rejects E.A
+                (3) rejects E.B }
+            {
+              let e = if (n == 2) { E.A } else { E.B };
+              if (n != 1) { reject e; }
+              return n;
+            }
+            """;
+        var finding = Assert.Single(Collect(source));
+        Assert.NotNull(finding.Rewrite);
+        Assert.Equal(("TRULIC6002", 9, 3,
+                "this `if`-reject can be expressed as a precondition: `check n == 1 rejects if (n == 2) { E.A } else { E.B }`"),
+            (finding.Diagnostic.Code, finding.Diagnostic.Location.Line, finding.Diagnostic.Location.Column, finding.Diagnostic.Message));
+    }
+
+    [Fact]
+    public void LetInitializerThatProducesBooleanHasNoFinding()
+    {
+        const string source = """
+            module Test.Guard
+            error E { Bad }
+            pure F(s: String): String rejects E
+              verify "f" { ("b") == "b" }
+            {
+              let b = s == "x";
+              if (s == "x") { reject b; }
+              return s;
+            }
+            """;
+        Assert.Empty(Collect(source));
+    }
+    [Theory]
+    [InlineData("")]
+    [InlineData(" else { reject s.startsWith(\"x\"); }")]
+    public void InvalidComputedGuardHasNoFinding(string otherwise)
+    {
+        var source = "module Test.Guard\nerror E { Bad }\npure F(s: String): String rejects E\n"
+            + (otherwise.Length == 0
+                ? "{ if (s == \"x\") { reject s.startsWith(\"x\"); } return s; }"
+                : "{ if (s == \"x\") { reject E.Bad; }" + otherwise + " }");
+        Assert.Empty(Collect(source));
+    }
     private static IReadOnlyList<IfRejectPreconditionAnalyzer.Finding> Collect(string source) =>
         IfRejectPreconditionAnalyzer.Collect(TrulicParser.Parse(source));
 

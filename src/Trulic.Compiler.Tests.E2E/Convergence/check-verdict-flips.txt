@@ -349,7 +349,6 @@
 + probe:1496-option-inequality-payload-type	Error TRULIC2116 3:18 # inequality owns the refusal for an incompatible option payload (#1496)
 + probe:1496-option-boolean-payload-type	Error TRULIC2115 4:29 # the slot refuses an incompatible Boolean payload in an option comparison (#1496)
 + probe:1374-reject-in-a-function-with-no-rejects-clause	Error TRULIC3004 13:12 # a bare `reject` in a function with no `rejects` clause names a member no channel carries (§4.2) (#1374)
-// Removed addition for probe:1374-a-qualified-message-reject-in-a-function-with-no-rejects-clause: Info TRULIC6001 15:3. A4/A5 (#1517): the target reports TRULIC2172; the body verdict stays clean.
 + probe:1374-a-pattern-whose-middle-segment-names-nothing	Error TRULIC2157 16:5 # a pattern whose middle segment names nothing (`Color.Nope.Red`) is refused as the value is (plan item CE, CaseOwnerPathGridTests); the probe flips from invariant-violation CS0426
 + probe:1455-result-success-equality	Error TRULIC2116 2:102 # two `Result` operands whose success payloads have no equality are refused by the equality rule; the check passed and the host stopped at CS1503 (#1455)
 + probe:1455-result-error-equality	Error TRULIC2116 2:102 # two `Result` operands whose error payloads have no equality are refused by the equality rule; the check passed and the host stopped at CS1503 (#1455)
@@ -447,3 +446,15 @@
 + probe:1517-r6-result-success	Error TRULIC2146 17:52 # the new capture retains the generic payload refusal when a stored List conversion needs a Result success-arm conversion (#1517)
 + probe:1517-r6-result-error	Error TRULIC2146 17:52 # the new capture retains the generic payload refusal when a stored List conversion needs a Result error-arm conversion (#1517)
 + probe:1517-r6-result-nested	Error TRULIC2146 19:68 # the new capture retains the generic payload refusal when a stored List conversion needs nested Result-arm conversion (#1517)
++ probe:1374-a-qualified-message-reject-in-a-function-with-no-rejects-clause	Error TRULIC2172 16:12 # a clause-free reject names the member alone (#1535)
++ probe:1517-r1-r5-fix-reject-stmt-alias-msg	Error TRULIC2172 18:16 # a body reject names the member alone (#1535)
++ probe:1535-owned-rejection-message	Error TRULIC2172 19:12 # the body cannot supply the declaring check's message (#1535)
++ probe:1535-computed-rejection	Error TRULIC3004 5:25 # the check reads a Boolean (#1535)
++ probe:1535-computed-rejection	Error TRULIC3004 10:26 # the body reject reads a Boolean (#1535)
++ probe:1535-computed-rejection	Warning TRULIC3003 3:1 # no valid head produces E.Bad (#1535)
++ probe:1535-r1-qualified-return	Error TRULIC3004 6:25 # the check calls a function that returns Boolean (#1535)
++ probe:1535-r1-qualified-return	Error TRULIC3004 11:26 # the body reject calls a function that returns Boolean (#1535)
++ probe:1535-r1-qualified-return	Warning TRULIC3003 4:1 # no valid head produces E.Bad (#1535)
++ probe:1535-r1-member-conditional	Info TRULIC6001 8:2 # the conditional body guard can move to a check (#1535)
++ probe:1535-r1-member-conditional	Warning TRULIC3003 3:1 # the obligation tally does not count the conditional's E.A arm (#1535)
++ probe:1535-r1-member-conditional	Warning TRULIC3003 3:1 # the obligation tally does not count the conditional's E.B arm (#1535)

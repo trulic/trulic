@@ -127,7 +127,7 @@ internal sealed class TypedModule
     private readonly Dictionary<SourceLocation, (int Parts, BoundTypeIdentity.Declared Owner)> _pathPrefixRejections = new();
     private readonly Dictionary<AstNode, BoundType> _receivers = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, BoundType> _receiversAt = new();
-    private readonly List<(Diagnostic Diagnostic, AstNode Root, IReadOnlyList<AstNode> Causes)> _holes = [];
+    private readonly List<(Diagnostic Diagnostic, AstNode Root, IReadOnlyList<AstNode> Causes, AstNode? BranchJoin)> _holes = [];
     private readonly Dictionary<AstNode, Hole> _holeNodes = new(ByReference.Instance);
     private readonly Dictionary<FieldAssignment, BoundType?> _fieldOwners = new(ByReference.Instance);
 
@@ -144,9 +144,9 @@ internal sealed class TypedModule
     /// when that rule's error lies in what the hole reads: the statement that
     /// holds it, or a binding its names read (<see cref="Hole.Causes"/>). An
     /// independent hole in the same body still reports (Codex P3).</summary>
-    internal IEnumerable<Diagnostic> DiagnosticsBeside(IReadOnlyList<Diagnostic> errors) =>
+    internal IEnumerable<(Diagnostic Diagnostic, AstNode? BranchJoin)> DiagnosticsBeside(IReadOnlyList<Diagnostic> errors) =>
         _holes.Where(hole => !errors.Any(error => hole.Causes.Any(cause => Within(error.Location, cause))))
-            .Select(hole => hole.Diagnostic);
+            .Select(hole => (hole.Diagnostic, hole.BranchJoin));
 
     /// <summary>A node the typing pass could not type: whether its cause is
     /// another hole it follows (a cascade, which reports nothing of its own),
@@ -781,8 +781,8 @@ internal sealed class TypedModule
     /// <summary>Reports a hole of <paramref name="root"/>; an error another
     /// rule reports within one of <paramref name="causes"/> is its cause
     /// (<see cref="DiagnosticsBeside"/>).</summary>
-    internal void ReportHole(Diagnostic diagnostic, AstNode root, IReadOnlyList<AstNode> causes) =>
-        _holes.Add((diagnostic, root, causes));
+    internal void ReportHole(Diagnostic diagnostic, AstNode root, IReadOnlyList<AstNode> causes, AstNode? branchJoin = null) =>
+        _holes.Add((diagnostic, root, causes, branchJoin));
 
     /// <summary>Drops the holes of one root before it is typed again.</summary>
     internal void RetractHoles(AstNode root) => _holes.RemoveAll(hole => ReferenceEquals(hole.Root, root));
