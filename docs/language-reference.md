@@ -2649,11 +2649,15 @@ refused for a sibling pair is judged at its agreeing instance. For example, with
 `o: OrderId` and `f: FloorId`,
 `let q = [Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: o, C: "x", D: f }];`
 reports TRULIC2121 at the list and TRULIC2115 at `f`. An unannotated `let`
-whose value holds such a construction at any depth, in a list, a `Some`, a
-branch or another construction, and that no slot reads, has no type, as a
-`let` over the bare construction has:
+whose value holds such a construction at any depth outside a map, in a list, a
+`Some`, a branch or another construction, and that no slot reads, has no type,
+as a `let` over the bare construction has:
 `let q = [Quad { A: o, B: u, C: r, D: r }]; let z = [q, [Quad { A: o, B: o, C: f, D: f }]];`
-reports the TRULIC2093 alone, and so does a `let` over its name. A `let` that
+reports the TRULIC2093 alone, and so does a `let` over its name. A map keeps
+the type its parts have alone for a later use, so a `let` over a map that
+holds one, or over a list, branch or map of such maps, keeps that type, and
+`m.Nope` after `let m = Map { "a": [Quad { A: o, B: u, C: r, D: r }] }` is
+refused as on any value. A `let` that
 a slot reads holds the instance its value gives, where there is one, and a
 refused construction that `add` adds to the value does not take that type
 away: with `Gl(q: List<Quad<OrderId, RoomId>>)`,
