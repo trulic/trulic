@@ -113,10 +113,11 @@ public static class IfRejectPreconditionAnalyzer
         if (!TrySingleReject(ifs.ThenBlock, out var reject))
             return null;
 
-        bool CanUseHead(AstNode head, AstNode value)
+        bool CanUseHead(AstNode head, AstNode? inlinedValue = null)
         {
             var active = analysis.Value;
             var channels = RejectionChannels.Of(func, active.RejectionDomains);
+            var value = inlinedValue ?? head;
             var typeFits = RejectionHeads.UncarriedValueType(value, func, channels, active) is null
                 || !RejectionHeads.HasBoundValueSource(value, active)
                     && spellingErrors.Value.Any(d => RejectionHeads.ContainsLocation(value, d.Location));
@@ -127,7 +128,16 @@ public static class IfRejectPreconditionAnalyzer
                         active.RejectionScope) is null);
         }
 
-        var hasElse = ifs.ElseBlock is not null;
+        bool AllBranchesReject(IfStatement branch)
+        {
+            if (!TrySingleReject(branch.ThenBlock, out var rejection) || !CanUseHead(rejection.Error))
+                return false;
+            if (branch.ElseBlock is null)
+                return true;
+            if (branch.ElseBlock is { TrailingExpr: null, Statements: [IfStatement nested] })
+                return AllBranchesReject(nested);
+            return TrySingleReject(branch.ElseBlock, out var otherwise) && CanUseHead(otherwise.Error);
+        }
 
         var conditionRoots = new HashSet<string>(CollectIdentifiers(ifs.Condition), System.StringComparer.Ordinal);
         var letNames = new HashSet<string>(lets.Select(l => l.Name), System.StringComparer.Ordinal);
@@ -167,9 +177,9 @@ public static class IfRejectPreconditionAnalyzer
 
         // An `if`/`else` (chain) is advisory only: ordering and shared
         // sub-conditions make the sequence-of-checks rewrite a judgement call.
-        if (hasElse)
+        if (ifs.ElseBlock is not null)
         {
-            if (!AllBranchesReject(ifs, head => CanUseHead(head, head)))
+            if (!AllBranchesReject(ifs))
                 return null;
             return Advisory(
                 DiagnosticCodes.IfRejectChainShouldBePreconditions,
@@ -189,7 +199,7 @@ public static class IfRejectPreconditionAnalyzer
         }
         var inlinedCondition = Substitute(ifs.Condition, substitution);
         var inlinedError = Substitute(reject.Error, substitution);
-        if (!CanUseHead(reject.Error, reject.Error is IdentifierExpr ? inlinedError : reject.Error))
+        if (!CanUseHead(reject.Error, reject.Error is IdentifierExpr ? inlinedError : null))
             return null;
         if (ExternContracts.GetEffectiveRejects(func) is not null
             && RejectionHeads.RefusesParameterCheckHead(inlinedError, func))
@@ -270,23 +280,6 @@ public static class IfRejectPreconditionAnalyzer
         }
         reject = null!;
         return false;
-    }
-
-    /// <summary>True when every branch of an <c>if</c>/<c>else</c> (chain) is a single reject.</summary>
-    private static bool AllBranchesReject(IfStatement ifs, System.Func<AstNode, bool> canUseHead)
-    {
-        if (!TrySingleReject(ifs.ThenBlock, out var reject) || !canUseHead(reject.Error))
-            return false;
-        if (ifs.ElseBlock is null)
-            return true;
-
-        // `else if` parses as an else block wrapping a single nested if.
-        if (ifs.ElseBlock.TrailingExpr is null &&
-            ifs.ElseBlock.Statements.Count == 1 &&
-            ifs.ElseBlock.Statements[0] is IfStatement nested)
-            return AllBranchesReject(nested, canUseHead);
-
-        return TrySingleReject(ifs.ElseBlock, out var otherwise) && canUseHead(otherwise.Error);
     }
 
     // -------------------------------------------------------------------------

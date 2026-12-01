@@ -49,7 +49,6 @@ public sealed class SemanticAnalyzer
         IReadOnlyList<string>? modulePaths = null,
         string? configDirectory = null)
     {
-        var diagnostics = new List<Diagnostic>();
         var moduleDiagnostics = new List<ModuleDiagnostic>();
         var deferredRejectionErrors = new List<(int Index, ModuleDiagnostic Report, AstNode Head)>();
 
@@ -61,10 +60,9 @@ public sealed class SemanticAnalyzer
                 var report = new ModuleDiagnostic(moduleName, diagnostic);
                 if (deferred is not null && deferred.TryGetValue(diagnostic, out var head))
                 {
-                    deferredRejectionErrors.Add((diagnostics.Count, report, head));
+                    deferredRejectionErrors.Add((moduleDiagnostics.Count, report, head));
                     continue;
                 }
-                diagnostics.Add(diagnostic);
                 moduleDiagnostics.Add(report);
             }
         }
@@ -78,22 +76,7 @@ public sealed class SemanticAnalyzer
         var (resolvedModules, identityDiagnostics) =
             ModuleIdentityResolver.Resolve(modules, modulePaths ?? System.Array.Empty<string>(), config, configDirectory);
         modules = resolvedModules;
-        foreach (var md in identityDiagnostics)
-        {
-            diagnostics.Add(md.Diagnostic);
-            moduleDiagnostics.Add(md);
-        }
-
-        // Cross-module analyzers already attribute each diagnostic to the module
-        // that produced it, so their results carry module identity directly.
-        void AddAttributedDiagnostics(IEnumerable<ModuleDiagnostic> attributed)
-        {
-            foreach (var moduleDiagnostic in attributed)
-            {
-                diagnostics.Add(moduleDiagnostic.Diagnostic);
-                moduleDiagnostics.Add(moduleDiagnostic);
-            }
-        }
+        moduleDiagnostics.AddRange(identityDiagnostics);
 
         // Phase -0.6: `projection` is retired (#744, D4 A): a read model is a
         // shape's `transitions` block that `handles` its union. Each
@@ -125,7 +108,7 @@ public sealed class SemanticAnalyzer
         // clauses only; what it may not hold is reported on the blocks as
         // written, and every later pass reads the field machine the union's
         // graph and those clauses make.
-        AddAttributedDiagnostics(TransitionDecoration.Check(modules));
+        moduleDiagnostics.AddRange(TransitionDecoration.Check(modules));
         modules = TransitionDecoration.Expand(modules);
 
         // Phase 0: ADR-0001 — extern declarations are only legal inside an
@@ -258,27 +241,27 @@ public sealed class SemanticAnalyzer
         // TRULIC2081). Runs after import resolution so the graph reflects the
         // resolved module identities; an import of an unknown module is left to
         // TRULIC2009 and contributes no edge.
-        AddAttributedDiagnostics(ImportGraphAnalyzer.Analyze(modules));
+        moduleDiagnostics.AddRange(ImportGraphAnalyzer.Analyze(modules));
 
         // Phase 2.1: examples-tier boundary (#277, TRULIC2051). A module
         // outside the Examples.* namespace may not import from it — examples
         // are teaching artifacts, not a dependency surface.
-        AddAttributedDiagnostics(ExamplesImportAnalyzer.Analyze(modules));
+        moduleDiagnostics.AddRange(ExamplesImportAnalyzer.Analyze(modules));
 
         // Phase 2.5: recursion detection on the original AST so the call
         // targets are still bare IdentifierExpr / QualifiedIdentifierExpr
         // before UFCS rewrites them into static method calls.
-        AddAttributedDiagnostics(RecursionAnalyzer.Analyze(modules));
+        moduleDiagnostics.AddRange(RecursionAnalyzer.Analyze(modules));
 
         // Phase 2.6: cross-module type-name collisions within a shared
         // resolved emit namespace (#306, TRULIC2045). Runs on the original
         // AST — collision identity is declaration-level, not body-level.
-        AddAttributedDiagnostics(EmitNamespaceCollisionAnalyzer.Analyze(modules, config));
+        moduleDiagnostics.AddRange(EmitNamespaceCollisionAnalyzer.Analyze(modules, config));
 
         // Phase 2.7: field types whose boundary parser can't be generated
         // (non-composable generic instantiation, TRULIC2052) — fail in Trulic
         // rather than as a downstream C# #error from the emitter.
-        AddAttributedDiagnostics(BoundaryParserTypeAnalyzer.Analyze(modules));
+        moduleDiagnostics.AddRange(BoundaryParserTypeAnalyzer.Analyze(modules));
 
         // The module set goes in alongside the symbol table. The rewrite
         // records each match subject's resolved type, and
@@ -921,7 +904,6 @@ public sealed class SemanticAnalyzer
                         RejectionHeads.ContainsLocation(head, error.Diagnostic.Location)
                         && (error.BranchJoin is not { } join || !ResultFlow.Reaches(head, join))))
                     continue;
-                diagnostics.Insert(index, report.Diagnostic);
                 moduleDiagnostics.Insert(index, report);
                 replacedJoins.Add(head);
             }
@@ -938,12 +920,10 @@ public sealed class SemanticAnalyzer
         if (copied.Count > 0)
         {
             var seen = new HashSet<ModuleDiagnostic>();
-            var once = moduleDiagnostics
+            moduleDiagnostics = moduleDiagnostics
                 .Where(d => d.ModuleName is null || !copied.TryGetValue(d.ModuleName, out var spans)
                     || !TransitionDecoration.Within(d.Diagnostic.Location, spans) || seen.Add(d))
                 .ToList();
-            moduleDiagnostics = once;
-            diagnostics = [.. once.Select(d => d.Diagnostic)];
         }
 
         // An inline rejection named like a function the module calls bare
@@ -953,13 +933,11 @@ public sealed class SemanticAnalyzer
         var clashes = InlineRejectionClash.Spans(modules);
         if (clashes.Count > 0)
         {
-            var kept = moduleDiagnostics
+            moduleDiagnostics = moduleDiagnostics
                 .Where(d => d.ModuleName is null || !clashes.TryGetValue(d.ModuleName, out var spans)
                     || d.Diagnostic.Code == DiagnosticCodes.DuplicateDeclaration
                     || !TransitionDecoration.Within(d.Diagnostic.Location, spans))
                 .ToList();
-            moduleDiagnostics = kept;
-            diagnostics = [.. kept.Select(d => d.Diagnostic)];
         }
 
         // Return the symbol table for the first module in input order, or
@@ -983,7 +961,8 @@ public sealed class SemanticAnalyzer
                     AddModuleDiagnostics(module.Name, ComplexityCeilingAnalyzer.Analyze(
                         rewrittenModules[i], maximum, analyses.For(rewrittenModules[i])));
             }
-        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, annotated) { Analyses = analyses };
+        return new AnalysisResult(primaryTable, moduleDiagnostics.Select(d => d.Diagnostic).ToList(),
+            moduleDiagnostics, annotated) { Analyses = analyses };
     }
 
     /// <summary>

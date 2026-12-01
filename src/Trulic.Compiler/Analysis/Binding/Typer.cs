@@ -407,22 +407,17 @@ internal sealed partial class Typer
         // A whole-error slot would turn a foreign arm into a conversion error
         // before the channel can name it.
         var site = new RejectionHeadSite(Channels: RejectionChannels.Of(function, _analysis.RejectionDomains));
-        var hasOpaqueArm = false;
         foreach (var leaf in ResultFlow.Leaves(head))
         {
             if (head is IfExpr && channelHasNoTypeSlot
                 && RejectionHeads.OwnedRejectionAt(leaf, site, _analysis.RejectionScope) is not null)
             {
                 Rejection(leaf, null);
-                hasOpaqueArm = true;
+                if (_opaqueRejectionBranches.Add(head))
+                    Rejection(head, null);
             }
             else if (BareMember(leaf) is { } member && ChannelOf(function, leaf, member) is { } slot)
                 Rejection(leaf, slot);
-        }
-        if (hasOpaqueArm)
-        {
-            _opaqueRejectionBranches.Add(head);
-            Rejection(head, null);
         }
     }
 
