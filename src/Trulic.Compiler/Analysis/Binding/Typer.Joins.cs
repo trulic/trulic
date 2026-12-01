@@ -347,7 +347,8 @@ internal sealed partial class Typer
             types[part] = JoinTypeOf(part,
                 [.. parts.Where(peer => types.ContainsKey(peer) && !openParts.Contains(peer)).Select(peer => types[peer]).OfType<BoundType>(), .. outer ?? []],
                 typeOf, typed, analysis);
-        var refusedWithin = parts.Where(part => types[part] is null && (part is ListExpr or SomeExpr || ResultFlow.Branches(part))
+        var refusedWithin = parts.Where(part => types[part] is null
+            && (part is ListExpr or SomeExpr || part is ConstructExpr map && Walker.OpenMap(map) || ResultFlow.Branches(part))
             && HoldsARefusal(part, typeOf, typed)).ToList();
         // An open result lands at the others' type, not at one read from a
         // refused construction's syntax, where the others agree on one.
@@ -373,13 +374,16 @@ internal sealed partial class Typer
     private static bool Empty(AstNode part) => part is ListExpr list ? list.Elements.All(element => Empty(Unwrap(element))) : IsNone(part);
 
     /// <summary>Whether <paramref name="node"/> is a refused construction
-    /// with no type, or a list or a <c>Some</c> of one, whose type the
-    /// syntax alone gives at most (<c>List&lt;Quad&gt;</c>).</summary>
+    /// with no type, or a list, a <c>Some</c>, a branch or an open map
+    /// literal that holds one, whose type the syntax or its parts alone give
+    /// at most (<c>List&lt;Quad&gt;</c>).</summary>
     private static bool HoldsARefusal(AstNode node, Func<AstNode, BoundType?> typeOf, TypedModule typed) =>
         node switch
         {
             ListExpr list => list.Elements.Any(element => HoldsARefusal(Unwrap(element), typeOf, typed)),
             SomeExpr some => HoldsARefusal(Unwrap(some.Value), typeOf, typed),
+            ConstructExpr map when Walker.OpenMap(map) => map.Assignments.Any(entry =>
+                HoldsARefusal(Unwrap(entry.Key!), typeOf, typed) || HoldsARefusal(Unwrap(entry.Value), typeOf, typed)),
             _ when ResultFlow.Branches(node) => BranchResults(node).Any(result => HoldsARefusal(result, typeOf, typed)),
             _ => typeOf(node) is null && typed.RefusedInstance(node) is not null,
         };
@@ -401,6 +405,21 @@ internal sealed partial class Typer
             return JoinTypeOf(Unwrap(some.Value), Inner(peers, "Option"), typeOf, typed, analysis) is { } payload
                 ? analysis.BuiltInType("Option", [payload], payload.Type.Location)
                 : null;
+        if (node is ConstructExpr map && Walker.OpenMap(map))
+        {
+            var mapPeers = peers.Where(peer => peer.Identity is BoundTypeIdentity.BuiltIn { Name: "Map" } && peer.TypeArguments.Count == 2).ToList();
+            BoundType? Side(IReadOnlyList<AstNode> parts, int argument)
+            {
+                if (JoinTypes(parts, typeOf, typed, analysis, [.. mapPeers.Select(peer => peer.TypeArguments[argument])], out _) is { } joined)
+                    return Agreed(joined);
+                var own = parts.Select(part => typeOf(Unwrap(part))).ToList();
+                return own is [{ } first, ..] && own.All(type => type is not null && ModuleAnalysis.SameType(type, first)) ? first : null;
+            }
+            return Side([.. map.Assignments.Select(entry => (AstNode)entry.Key!)], 0) is { } key
+                && Side([.. map.Assignments.Select(entry => entry.Value)], 1) is { } value
+                ? analysis.BuiltInType("Map", [key, value], map.Location)
+                : null;
+        }
         return node is ListExpr list
             && Agreed(JoinTypes(list.Elements, typeOf, typed, analysis, Inner(peers, "List"), out _)) is { } item
             ? analysis.BuiltInType("List", [item], item.Type.Location)
@@ -409,7 +428,7 @@ internal sealed partial class Typer
 
     /// <summary>The results of a branch, one level down: a nested branch is
     /// one result, and joins through its own results.</summary>
-    private static IEnumerable<AstNode> BranchResults(AstNode branch) => Unwrap(branch) switch
+    internal static IEnumerable<AstNode> BranchResults(AstNode branch) => Unwrap(branch) switch
     {
         IfExpr conditional => [Unwrap(conditional.ThenBranch), Unwrap(conditional.ElseBranch)],
         MatchExpr match => match.Arms.Select(arm => Unwrap(arm.Body)),

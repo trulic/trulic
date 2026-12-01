@@ -145,11 +145,12 @@ internal sealed class TypedModule
     /// holds it, or a binding its names read (<see cref="Hole.Causes"/>). An
     /// independent hole in the same body still reports (Codex P3).
     /// A join refusal is never the cause of a slot refusal whose value type
-    /// and slot type are both known (§3.3.1, #1473).</summary>
-    internal IEnumerable<Diagnostic> DiagnosticsBeside(IReadOnlyList<Diagnostic> errors) =>
+    /// and slot type are both known, and neither is any error in another
+    /// result of a merge whose join is refused (§3.3.1, #1473).</summary>
+    internal IEnumerable<Diagnostic> DiagnosticsBeside(IReadOnlyList<Diagnostic> errors, ModuleAnalysis analysis) =>
         _holes.Where(hole => !errors.Any(error => hole.Causes.Any(cause => Within(error.Location, cause)
                 && !(hole.BesideJoins && (IsJoinRefusal(error, cause)
-                    || InAnotherResult(error.Location, hole.Diagnostic.Location, cause, errors))))))
+                    || InAnotherResult(error.Location, hole.Diagnostic.Location, cause, errors, analysis))))))
             .Select(hole => hole.Diagnostic);
 
     /// <summary>Whether <paramref name="error"/> refuses the join of a merge
@@ -174,24 +175,42 @@ internal sealed class TypedModule
     /// <summary>Whether <paramref name="error"/> and <paramref name="hole"/>
     /// lie in two different results of a merge within
     /// <paramref name="within"/> whose join is refused: each result is
-    /// judged as it stands alone.</summary>
-    private bool InAnotherResult(SourceLocation error, SourceLocation hole, AstNode within, IReadOnlyList<Diagnostic> errors)
+    /// judged as it stands alone. The results are the ones the join reads,
+    /// one level down (<see cref="Typer.BranchResults"/>).</summary>
+    private bool InAnotherResult(SourceLocation error, SourceLocation hole, AstNode within, IReadOnlyList<Diagnostic> errors,
+        ModuleAnalysis analysis)
     {
         IReadOnlyList<AstNode>? ResultsOf(AstNode node) => node switch
         {
             ListExpr { Elements.Count: > 1 } list when SlotAt(list) is null && errors.Any(other =>
                 other.Code == DiagnosticCodes.ListLiteralNeedsElementType && other.Location == list.Location) => list.Elements,
             _ when JoinEntry(node) is { } entry && DisagreementAt(node, entry.Disagreement) is { } disagreement
-                && errors.Any(other => other.Location == disagreement.Result.Location) => [.. ResultFlow.Leaves(node)],
+                && errors.Any(other => other.Location == disagreement.Result.Location) => [.. Typer.BranchResults(node)],
             _ => null,
         };
-        if (ResultsOf(within) is { } results
-            && results.FirstOrDefault(result => Within(error, result)) is { } errorIn
-            && results.FirstOrDefault(result => Within(hole, result)) is { } holeIn
-            && !ReferenceEquals(errorIn, holeIn))
-            return true;
+        // A nested branch joins through the merge that holds it; where its
+        // own results disagree as its join judges them (a refused
+        // construction at its agreeing instance), each of them is a result
+        // too.
+        IReadOnlyList<AstNode>? Disagreeing(AstNode branch)
+        {
+            if (!ResultFlow.Branches(branch)) return null;
+            var inner = Typer.BranchResults(branch).ToList();
+            var joined = Typer.JoinTypes(inner, TypeOf, this, analysis);
+            var types = inner.Select(result => joined is not null && joined.TryGetValue(result, out var type) ? type : TypeOf(result)).ToList();
+            return types is [{ } first, _, ..] && types.All(type => type is not null)
+                && types.Any(type => !ModuleAnalysis.SameType(type!, first)) ? inner : null;
+        }
+        for (var results = ResultsOf(within); results is not null
+             && results.FirstOrDefault(result => Within(error, result)) is { } errorIn
+             && results.FirstOrDefault(result => Within(hole, result)) is { } holeIn;)
+        {
+            if (!ReferenceEquals(errorIn, holeIn))
+                return true;
+            results = Disagreeing(holeIn);
+        }
         return (within.End is null || Within(error, within) && Within(hole, within))
-            && AstWalk.Children(within).Any(child => InAnotherResult(error, hole, child, errors));
+            && AstWalk.Children(within).Any(child => InAnotherResult(error, hole, child, errors, analysis));
     }
 
     private bool MixedListAt(AstNode node, SourceLocation at) =>
