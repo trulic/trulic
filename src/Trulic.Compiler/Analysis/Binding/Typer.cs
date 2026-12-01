@@ -317,8 +317,8 @@ internal sealed partial class Typer
             RowSlot(expected.EqualityValue, result);
             Source(expected.EqualityValue, expectedSource);
             _rowComparisons.Add(expected.EqualityValue);
-            // A function's or an alias's row compares by `==` or `!=`, which
-            // the equality rule judges (ScalarEqualityAnalyzer), not a slot.
+            // ScalarEqualityAnalyzer judges the comparison after any type-case
+            // conversion that a function's executable row takes.
             if (comparedByEquality && expected.ComparisonOp is "==" or "!=")
             {
                 _equalityComparisons.Add(expected.EqualityValue);
@@ -370,7 +370,8 @@ internal sealed partial class Typer
             if (function is not null) _functionCheckHeads.Add(check.RejectsExpr);
             if (function is not null && RejectionHeads.RefusesParameterCheckHead(check.RejectsExpr, function))
             {
-                Rejection(check.RejectsExpr, null);
+                if (channel is not null)
+                    Rejection(check.RejectsExpr, null);
                 continue;
             }
             if (function is not null && channel is not null && ResultFlow.Branches(check.RejectsExpr))
@@ -380,6 +381,7 @@ internal sealed partial class Typer
             }
             if (function is not null && check.RejectsExpr is CallExpr called
                 && (_analysis.CallCallee(called.Target) is not null
+                    || channel is null && _analysis.AliasCall(called.Target) is not null
                     || called.Target is QualifiedIdentifierExpr { Parts.Count: >= 2 } receiverCall
                     && function.Params.Any(parameter => parameter.Name == receiverCall.Parts[0])
                     && (channelHasNoTypeSlot || _analysis.TakesAReceiver(receiverCall.Parts[^1]))
@@ -391,6 +393,8 @@ internal sealed partial class Typer
             }
             if (function is not null && channel is null)
             {
+                if (RejectionForms.Resolve(check.RejectsExpr) is null)
+                    continue;
                 var unclosed = UnclosedCase(check.RejectsExpr);
                 if (unclosed is not null) _unclosedHeads.Add(check.RejectsExpr);
                 Rejection(check.RejectsExpr, unclosed);

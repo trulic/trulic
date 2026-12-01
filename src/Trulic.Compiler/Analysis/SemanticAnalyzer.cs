@@ -51,6 +51,7 @@ public sealed class SemanticAnalyzer
     {
         var moduleDiagnostics = new List<ModuleDiagnostic>();
         var deferredRejectionErrors = new List<(int Index, ModuleDiagnostic Report, AstNode Head)>();
+        var deferredRejectionHeads = new HashSet<(string Module, SourceLocation Location)>();
 
         void AddModuleDiagnostics(string moduleName, IEnumerable<Diagnostic> newDiagnostics,
             IReadOnlyDictionary<Diagnostic, AstNode>? deferred = null)
@@ -60,7 +61,9 @@ public sealed class SemanticAnalyzer
                 var report = new ModuleDiagnostic(moduleName, diagnostic);
                 if (deferred is not null && deferred.TryGetValue(diagnostic, out var head))
                 {
-                    deferredRejectionErrors.Add((moduleDiagnostics.Count, report, head));
+                    // Report the earlier head-specific error before a contract error at the same head.
+                    if (deferredRejectionHeads.Add((moduleName, head.Location)))
+                        deferredRejectionErrors.Add((moduleDiagnostics.Count, report, head));
                     continue;
                 }
                 moduleDiagnostics.Add(report);

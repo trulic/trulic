@@ -77,7 +77,7 @@ public static class ScalarEqualityAnalyzer
             foreach (var block in fn.VerifyBlocks)
                 CheckAssertions(
                     block.Assertions, ClaimRowComparison.Scope(success, [], fn, forall: false), forall: false,
-                    analysis, diagnostics, subject);
+                    analysis, diagnostics, subject, functionResult: true);
             foreach (var block in fn.ForallBlocks)
                 CheckAssertions(
                     block.Assertions,
@@ -122,7 +122,8 @@ public static class ScalarEqualityAnalyzer
         bool forall,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
-        ExpressionTypes.SiteTypes subject)
+        ExpressionTypes.SiteTypes subject,
+        bool functionResult = false)
     {
         foreach (var assertion in assertions)
         {
@@ -130,6 +131,9 @@ public static class ScalarEqualityAnalyzer
             if (!Operators.Contains(expected.ComparisonOp))
                 continue;
             if (expected.EqualityValue is null)
+                continue;
+            if (functionResult && analysis.Typed.ConversionAt(expected.EqualityValue) is
+                    Conversion.ToCase or Conversion.Path(_, Conversion.ToCase))
                 continue;
             CheckBinary(
                 ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics, subject,

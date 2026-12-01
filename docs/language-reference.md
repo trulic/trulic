@@ -3012,6 +3012,11 @@ over such a union, `type Pick: Payment`, is a slot of the alias: it takes
 a `Payment`, which the alias then checks, so `Payment.Card(card)` fills it
 and `card` alone is **`TRULIC2147`**.
 
+An executable function verify row gives its whole expected value the
+function's result slot. If `Make` returns `Payment`, both `() == Card { … }`
+and `() is Card { … }` use the same case conversion as `return card;`.
+The row compares the resulting union values, including their case and payload.
+
 ```trulic emit
 module Docs.CaseList
 
@@ -3223,20 +3228,14 @@ type argument. A case whose type is a trait has no JSON form of its own:
 its parser takes only a host value of the trait, and its writer writes the
 value as the host does.
 
-A case's type follows the rule a field's type follows (§4.6), except at a
-type parameter: a generic declaration whose type argument is a type
-parameter or a container has no parser for that argument at a case, so
-`union Loaded<T>(Pair<T>, Card)` over `shape Pair<T>`, and a case
-`Pair<List<Integer>>`, fail the build with `TRULIC2052` at the case. A
-field `P: Pair<T>` builds, since its declaration's parser passes its own
-parser for `T` on (§3.9.5); a field `P: Pair<List<Integer>>` does not. A container over
-the parameter, `List<T>`, is a case, and so is a generic declaration at a
-scalar the parser reads, or at a declared shape, entity, union, enum or
-alias whose own arguments follow the same rule: `Pair<Integer>`, an alias
-over it, and `Pair<Pair<Card>>` (`GenericTypeCaseBoundaryGridTests`). The
-message names the innermost argument that has no parser and says why: a
-type parameter, a container, a trait, an error, or a built-in type the
-parser does not read.
+A case's boundary parser follows the field rule (§3.9.5). In
+`union Loaded<T>(Pair<T>, Card)`, the parser for `Pair<T>` receives the
+union's own parser for `T`. It can receive that parser through another
+parseable named type, or inside a structurally parsed collection such as
+`List<Pair<T>>`. A generic argument that itself needs a parser but has none,
+such as `List<Integer>` in `Pair<List<Integer>>`, reports `TRULIC2052` at the
+case. The message names the innermost unsupported argument.
+See `GenericTypeCaseBoundaryGridTests`.
 
 ## 3.6 Shapes (Domain Records)
 
@@ -6061,8 +6060,8 @@ of a member it inherits from `object`, such as `GetType`, compiles.
 
 | Position | The bare head names | Refused |
 | --- | --- | --- |
-| A function's `check`, and a `reject` in its body | the member of the one channel of the `rejects` clause that carries it | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`**, also in a `reject` of a function with no clause, except a braced head, which builds the case it names; a call whose name is also a function's: **`TRULIC2003`** |
-| The `check` of a function with no `rejects` clause | the case of the one visible union or error that declares it, which the emitter builds from that case, written bare, as a call or with braces; where no union or error declares it, the rejection of the one visible alias or record that does (§3.3) | two unions or errors declare it: **`TRULIC2133`**; two aliases or records: **`TRULIC2170`**; an owner private to another module: **`TRULIC2176`**; only a declaration an import list leaves out: **`TRULIC2001`**; none declares it: **`TRULIC2001`** |
+| A function's `check` under a `rejects` clause, and a `reject` in its body | the member of the one channel of the `rejects` clause that carries it | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
+| The `check` of a function with no `rejects` clause | a case of a visible declared error, or a rejection of a visible alias or record (§3.3) | two unions or errors declare it: **`TRULIC2133`**; two aliases or records: **`TRULIC2170`**; an owner private to another module: **`TRULIC2176`**; only a declaration an import list leaves out: **`TRULIC2001`**; none declares it: **`TRULIC2001`**; the resolved case belongs to an ordinary union: **`TRULIC3004`** |
 | An extern's `check` | the member of the type its `Result<T, E>` names | that type does not carry it, written bare or under another type: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
 | A command's `check` or `otherwise rejects`, and a fact's `check` | nothing, whatever the name: a transitions block declares no channel, because its channel is the one its checks name. In each of them, a name a value in scope binds, such as a field or a parameter, is that value ("Qualified names") | **`TRULIC2095`** |
 | A constrained alias's or a record's `check` | a rejection of its own (§3.3) | the name of a declared member: **`TRULIC2003`** |
@@ -6075,15 +6074,21 @@ written as a call whose name is also a function the module calls bare
 (`rejects Neg(a)` beside `pure Neg`) reads as that call; a bare name with no
 argument list is the member. A head written as a call on a value
 (`rejects n.Worse()`) that no function answers is `TRULIC2002`, as the same
-call in a body is; in a function with no `rejects` clause, one a function
-answers is that call. A function with no `rejects` clause has no channel, so a
-`reject` in its body that writes a bare name or a call to a member is
-`TRULIC3004` at the head. A braced head there builds the case it names, a call
-to a function or to an alias's constructor is that call, and a call that names
-only another module's private function is `TRULIC2176`
-(`ClauseFreeRejectionHeadGridTests`). A member with fields still owes its payload
+call in a body is. Every explicit `reject` in a function body requires a
+`rejects` clause. A missing clause gives **`TRULIC3004`** at the head.
+A call that names only another module's private function gives
+`TRULIC2176`. A member with fields still owes its payload
 (`TRULIC2157`, §3.15.2). The bare name of an alias's rejection names that
 rejection (§3.3).
+
+A function signature can declare a throwing precondition with
+`check … rejects …` without a `rejects` clause. Its head can name a declared
+error member or a declared alias or record rejection, or produce a value of
+a declared error type. A visible function that neither rejects nor emits
+can supply the value, including through a qualified call such as
+`L.Copy(L.E.Bad)`. An ordinary union value or scalar gives **`TRULIC3004`**.
+An unhandled rejection in the head follows the call rule below. An emitting
+call anywhere in the head gives **`TRULIC2141`** (§4.3).
 
 A qualified head (`E.Zero`, `L.Fault.Zero`) names the owner its qualifier and
 type resolve to together, in the module that writes it, as a row does
@@ -6198,9 +6203,12 @@ pure PredecessorOr(n: Integer): Integer
 }
 ```
 
-The match is exhaustive when every kind has an arm and the success value has an
-unguarded binding or `_`. Over a `Boolean` success value, unguarded `true` and
-`false` arms close the success value too, and the kinds still need arms. A missing kind, or a missing success arm, is
+The match is exhaustive when its arms cover every rejection kind and every
+success value. An unguarded binding covers the success side. A union success
+value uses the same coverage rule as a plain match on the union, with only
+the success arms contributing. Over a `Boolean`, unguarded `true` and `false`
+arms also cover the success side. An unguarded `_` covers both sides.
+A missing kind or success case is
 **`TRULIC2077`** (error, non-overridable). A guarded arm does not close the match, so a
 guarded arm in a match that its unguarded arms do not close is **`TRULIC2097`**. The first
 unguarded binding closes only the success value: an arm after it that can only
@@ -9217,8 +9225,8 @@ and a read model folds them as facts (§3.6.1).
 A call to a function that emits makes its caller emit too, and the caller's
 caller, up the call graph and across modules (`ImportedEmitterPropagationTests`).
 This includes calls on a function's failed-check rejection branch when its
-declared or effective rejection channel enables effect lowering. Clause-free
-checks retain their throwing guard and do not propagate intents from the head.
+declared or effective rejection channel enables effect lowering. A clause-free
+check throws and requires its head to emit no intents (§4.2).
 Calls in a clause-free function's body still propagate intents. An extern
 rejection branch is the exception: it evaluates and unwraps the callee locally,
 discards its intents and returns the error. The extern keeps its `Result`
@@ -9260,7 +9268,8 @@ pure AddTwo(count: Integer, first: String, second: String): Integer
 
 A position that lowers as a value with no output stream cannot carry the
 call's events, so a call there to a function that emits is **TRULIC2141**
-(§4.3): a `check` condition, a transition's `with` update or target payload, a fact,
+(§4.3): a `check` condition, the rejection head of a clause-free function
+check, a transition's `with` update or target payload, a fact,
 a block's `init`, a `verify` row and an `example` value. A call that runs
 only on some paths (an `if` or `match` expression branch, a guard, the right
 operand of `&&` or `||`, a lambda body or a decision-table row) is

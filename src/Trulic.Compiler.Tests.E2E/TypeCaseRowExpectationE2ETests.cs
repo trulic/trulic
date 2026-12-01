@@ -1,3 +1,7 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
@@ -15,6 +19,54 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class TypeCaseRowExpectationE2ETests
 {
+    [Fact]
+    public void WholeResultRows_CompareTheConvertedCaseValue()
+    {
+        var rows = ListSlotElementGridTests.RunRows(["""
+            module Tc.WholeRows
+
+            shape Wrap { V: String }
+            union Box(Wrap) { Nothing }
+
+            pure Make(s: String): Box
+              verify "equal" { ("a") == Wrap { V: "a" } }
+              verify "value" { ("a") is Wrap { V: "a" } }
+              verify "explicit" { ("a") == Box.Wrap(Wrap { V: "a" }) }
+              verify "payload" { ("a") == Wrap { V: "b" } }
+              verify "case" { ("") is Wrap { V: "a" } }
+            {
+              return if (s == "") { Box.Nothing } else { Wrap { V: s } };
+            }
+            """], withActual: false);
+
+        Assert.Equal(
+            ["equal: Pass", "value: Pass", "explicit: Pass", "payload: Fail", "case: Fail"],
+            rows);
+    }
+
+    [Theory]
+    [InlineData("Choice(String)", DiagnosticCodes.DeclaredTypeMismatch)]
+    [InlineData("Choice(First, Second)", DiagnosticCodes.AmbiguousUnionCase)]
+    public void WholeResultRows_RejectAnExpectationWithoutOneCase(string declaration, string code)
+    {
+        var source = TrulicParser.Parse($$"""
+            module Tc.RefusedRows
+            shape Item { N: Integer }
+            type First: Item
+            type Second: Item
+            union {{declaration}} { Empty }
+            pure Make(): Choice
+              verify "value" { () == Item { N: 1 } }
+            { return Choice.Empty; }
+            """);
+
+        var errors = SemanticAnalyzer.Analyze([source]).Diagnostics
+            .Where(item => item.Severity == DiagnosticSeverity.Error).ToList();
+        var diagnostic = Assert.Single(errors, item => item.Code == code);
+        Assert.Equal(7, diagnostic.Location.Line);
+        Assert.Contains("Choice", diagnostic.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>Each case kind: its type, a value and another value.</summary>
     public static TheoryData<string, string, string> Kinds() => new()
     {

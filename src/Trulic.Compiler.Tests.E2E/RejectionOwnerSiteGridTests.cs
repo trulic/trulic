@@ -310,6 +310,7 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
             {
                 // Two aliases declare the bare name, and no clause picks one.
                 NoClause when Ambiguous(owner, form, site, shape) => [AtHead(DiagnosticCodes.AmbiguousRejection)],
+                NoClause when owner.Name == UnionCase => [AtHead(DiagnosticCodes.ClosedRejectionSetViolation)],
                 // No row can take the false side of a check no clause closes:
                 // the input throws (§6.6.1).
                 NoClause => [new(DiagnosticCodes.UntakenOutcome, "check n != 7", "check ".Length)],
@@ -374,7 +375,7 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
             Assert.Equal("Write Code.Worse or Rank.Worse.", refused.Help);
         }
         else if (site == FunctionCheck && shape == NoClause && !IsPrivate(owner)
-            && errors.All(e => e.Code != DiagnosticCodes.RejectionMessageAsPayload))
+            && errors is [{ Code: DiagnosticCodes.UntakenOutcome }])
         {
             // The module builds: the row the check passes is Verified, and the
             // row it fails throws the rejection the head names.
@@ -414,7 +415,8 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
                 [DiagnosticCodes.RejectionMessageAsPayload] = 19,
                 // A check no clause closes over a reachable owner, but two
                 // aliases' bare name; and a record check raising a union case.
-                [DiagnosticCodes.UntakenOutcome] = 19,
+                [DiagnosticCodes.UntakenOutcome] = 15,
+                [DiagnosticCodes.ClosedRejectionSetViolation] = 4,
                 [DiagnosticCodes.AmbiguousRejection] = 2,
                 [DiagnosticCodes.UnknownRejectionChannel] = 4,
                 // Another clause, but a private owner written with its owner.
@@ -484,9 +486,9 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
 
     /// <summary>A bare call whose name is also a function the module calls is
     /// that call, also where an alias's rejection has the name (§4.2): the
-    /// check throws what the function returns.</summary>
+    /// check judges the function's result type.</summary>
     [Fact]
-    public void ABareCall_ToAFunctionNamedLikeAnAliasRejection_ThrowsWhatTheFunctionReturns()
+    public void ABareCall_ToAFunctionNamedLikeAnAliasRejection_JudgesItsResultType()
     {
         var consumer = NamesakeConsumer("import Test.Lib", """
             pure Worse(x: Integer): String
@@ -500,8 +502,9 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
             """, "Worse(n)");
         var (errors, thrown) = RunNamesake(NamesakeLib("Worse"), consumer);
 
-        Assert.Equal([$"TRULIC3005 {Line(consumer, "check n != 7")}:9"], errors.Select(e => string.Join(' ', e.Split(' ')[..2])));
-        Assert.Equal("Unexpected rejection: custom", thrown);
+        Assert.Equal([$"TRULIC3004 {Position(consumer, "rejects Worse(n)", "rejects ".Length)}"],
+            errors.Select(e => string.Join(' ', e.Split(' ')[..2])));
+        Assert.Empty(thrown);
     }
 
     /// <summary>A type case or a built-in case of the name is no case a bare
@@ -658,10 +661,9 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
                 Assert.Equal([$"TRULIC2115 {Position(consumer, "Worse(\"x\")", "Worse(".Length)}"], codes);
                 break;
             default:
-                Assert.Equal([untaken], codes);
-                // A function a module calls bare is called; else the alias's rejection is thrown.
                 var called = aliased && cell != "aliased import listing another function";
-                Assert.Equal($"Unexpected rejection: {(called ? "custom" : "Worse")}", thrown);
+                Assert.Equal([called ? $"TRULIC3004 {Position(consumer, "rejects Worse(n)", "rejects ".Length)}" : untaken], codes);
+                Assert.Equal(called ? "" : "Unexpected rejection: Worse", thrown);
                 break;
         }
     }

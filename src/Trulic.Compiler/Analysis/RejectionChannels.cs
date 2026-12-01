@@ -587,12 +587,12 @@ internal static class RejectionHeads
     /// declares one. A bare call whose name is also a function the module
     /// calls bare is that call.</summary>
     public static IEnumerable<(AstNode Head, RejectionForm Form)> UnclosedHeads(
-        FunctionDecl function, ISet<string> bareFunctionNames)
+        FunctionDecl function, ModuleAnalysis analysis)
     {
         if (ExternContracts.GetEffectiveRejects(function) is not null)
             yield break;
         foreach (var check in function.Checks)
-            if (UnclosedHead(check.RejectsExpr, bareFunctionNames) is { } form)
+            if (analysis.ClauseFreeReject(check.RejectsExpr).Form is { } form)
                 yield return (check.RejectsExpr, form);
     }
 

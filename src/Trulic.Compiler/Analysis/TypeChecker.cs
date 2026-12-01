@@ -2141,9 +2141,10 @@ public sealed partial class TypeChecker
     /// </summary>
     private void CheckUnclosedHeads(FunctionDecl function)
     {
-        if (_checkedModule is null)
+        if (_checkedModule is null || _activeAnalysis is not { } analysis
+            || ExternContracts.GetEffectiveRejects(function) is not null)
             return;
-        var heads = RejectionHeads.UnclosedHeads(function, BareFunctionNames()).ToList();
+        var heads = RejectionHeads.UnclosedHeads(function, analysis).ToList();
         CheckWrittenOwners($"function '{function.Name}'", heads.Where(h => h.Form.Owner is not null).Select(h => h.Head));
         foreach (var (head, form) in heads.Where(h => h.Form.Owner is null))
         {
@@ -2204,6 +2205,27 @@ public sealed partial class TypeChecker
                 {
                     Help = $"declare '{form.Variant}' in an error, or declare a `rejects` clause",
                 });
+        }
+
+        foreach (var check in function.Checks)
+        {
+            var head = check.RejectsExpr;
+            var (_, judged) = analysis.ClauseFreeReject(head);
+            string? refusedType = judged switch
+            {
+                { Verdict: HeadVerdict.Resolved, Kind.Group: { IsError: false, IsAliasRejection: false } group } => group.Name,
+                null when analysis.Typed.TypeOf(head) is { } type
+                    && TransitionRejections.ValueError(type, analysis) is null => type.Type.Format(),
+                _ => null,
+            };
+            if (refusedType is null)
+                continue;
+            var diagnostic = new Diagnostic(
+                DiagnosticCodes.ClosedRejectionSetViolation,
+                $"Rejection in function '{function.Name}' has type '{refusedType}': a clause-free check requires a declared error or a declared alias or record rejection.",
+                DiagnosticSeverity.Error, head.Location);
+            _diagnostics.Add(diagnostic);
+            DeferredRejectionDiagnostics[diagnostic] = head;
         }
     }
 

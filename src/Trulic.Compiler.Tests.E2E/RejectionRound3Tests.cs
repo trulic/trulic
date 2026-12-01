@@ -11,6 +11,112 @@ namespace Trulic.Compiler.Tests.E2E;
 /// describe these fixtures rather than completeness of the language.</summary>
 public sealed class RejectionRound3Tests : IDisposable
 {
+    [Theory]
+    [InlineData("E.Bad")]
+    [InlineData("Hit { N: n }")]
+    [InlineData("n")]
+    [InlineData("Copy(E.Bad)")]
+    [InlineData("Bad")]
+    public void ExplicitRejectWithoutAClauseIsRefused(string head)
+    {
+        var source = $$"""
+            module Test.ExplicitReject
+            error E { Bad, Hit(N: Integer) }
+            pure Copy(e: E): E
+              verify "copy" { (E.Bad) == E.Bad }
+            { return e; }
+            pure F(n: Integer): Integer
+              verify "ok" { (1) == 1 }
+            {
+              if (n == 7) { reject {{head}}; }
+              return n;
+            }
+            """;
+
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal((DiagnosticCodes.ClosedRejectionSetViolation, DiagnosticSeverity.Error, 9),
+            (diagnostic.Code, diagnostic.Severity, diagnostic.Location.Line));
+        Assert.Contains("declares no `rejects` clause", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(0, IfRejectRewriter.Rewrite(source).Applied);
+    }
+
+    [Fact]
+    public void ClauseFreeCheckAcceptsAQualifiedErrorProducer()
+    {
+        var library = TrulicParser.Parse("""
+            module Test.CheckLibrary
+            error E { Bad }
+            pure Copy(e: E): E
+              verify "copy" { (E.Bad) == E.Bad }
+            { return e; }
+            """);
+        var source = TrulicParser.Parse("""
+            module Test.QualifiedCheck
+            import Test.CheckLibrary as L
+            pure F(n: Integer): Integer
+              check n != 7 rejects L.Copy(L.E.Bad)
+              verify "ok" { (1) == 1 }
+            { return n; }
+            """);
+
+        Assert.Empty(SemanticAnalyzer.Analyze([library, source]).Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("GetBox(n).Err")]
+    [InlineData("Copy(GetBox(n).Err)")]
+    public void ClauseFreeCheckRefusesAnEmittingCallDuringAnalysis(string head)
+    {
+        var source = TrulicParser.Parse($$"""
+            module Test.EmittingCheckReceiver
+            error E { Bad }
+            union Ev { Done }
+            shape Box { Err: E }
+            pure GetBox(n: Integer): Box
+              verify "box" { (7) == Box { Err: E.Bad } emits [Ev.Done] }
+            { emit Ev.Done; return Box { Err: E.Bad }; }
+            pure F(n: Integer): Integer
+              check n != 7 rejects {{head}}
+              verify "ok" { (1) == 1 }
+            { return n; }
+            private pure Copy(e: E): E { return e; }
+            """);
+
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([source]).Diagnostics,
+            item => item.Severity == DiagnosticSeverity.Error);
+        Assert.Equal((DiagnosticCodes.EffectfulCallInCheckClause, 9), (diagnostic.Code, diagnostic.Location.Line));
+        Assert.Contains("GetBox", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("which emits", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("e", null)]
+    [InlineData("n", "Integer")]
+    [InlineData("Other.Low", "Other")]
+    public void ClauseFreeCheckRequiresAnErrorValue(string head, string? refusedType)
+    {
+        var source = TrulicParser.Parse($$"""
+            module Test.TypedCheck
+            error E { Bad }
+            union Other { Low }
+            pure F(n: Integer, e: E): Integer
+              check n != 7 rejects {{head}}
+              verify "ok" { (1, E.Bad) == 1 }
+            { return n; }
+            """);
+
+        var diagnostics = SemanticAnalyzer.Analyze([source]).Diagnostics;
+        if (refusedType is null)
+            Assert.Empty(diagnostics);
+        else
+        {
+            var diagnostic = Assert.Single(diagnostics);
+            Assert.Equal((DiagnosticCodes.ClosedRejectionSetViolation, DiagnosticSeverity.Error, 5),
+                (diagnostic.Code, diagnostic.Severity, diagnostic.Location.Line));
+            Assert.Contains($"has type '{refusedType}'", diagnostic.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void ClauseFreeMessageAdviceDeclinesTheRefusedTargetAndKeepsLegalHeads()
     {
@@ -27,7 +133,9 @@ public sealed class RejectionRound3Tests : IDisposable
             .Replace("reject Code.Worse(\"x\");", "return n;", StringComparison.Ordinal);
         AssertRefused(target, new SourceLocation(10, 53),
             "'Code.Worse' is named, not built: the text after it in the type's check is the check's message, not a payload.");
-        var legal = source.Replace("Code.Worse(\"x\")", "Code.Worse", StringComparison.Ordinal);
+        var legal = source.Replace("Code.Worse(\"x\")", "Code.Worse", StringComparison.Ordinal)
+            .Replace("pure Pick(n: Integer): Integer", "pure Pick(n: Integer): Integer rejects Code.Worse", StringComparison.Ordinal)
+            .Replace("  verify \"rows\" {", "  verify \"rows\" {\n    (7) rejects Code.Worse", StringComparison.Ordinal);
         var rewrite = IfRejectRewriter.Rewrite(legal);
         Assert.Equal(1, rewrite.Applied);
         Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(rewrite.Output!)]).Diagnostics);
@@ -106,19 +214,26 @@ public sealed class RejectionRound3Tests : IDisposable
         if (position is "fix" or "substituted")
         {
             var rewrite = IfRejectRewriter.Rewrite(source, scopeModules: library is null ? null : [library]);
-            Assert.Equal(1, rewrite.Applied);
+            Assert.Equal(clause.Length == 0 ? 0 : 1, rewrite.Applied);
             source = rewrite.Output!;
             Assert.Equal(0, IfRejectRewriter.Rewrite(source, scopeModules: library is null ? null : [library]).Applied);
         }
         var module = TrulicParser.Parse(source);
         var function = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "F");
         ModuleDecl[] modules = library is null ? [module] : [library, module];
+        var diagnostics = SemanticAnalyzer.Analyze(modules).Diagnostics;
+        if (clause.Length == 0 && position != "check")
+        {
+            var diagnostic = Assert.Single(diagnostics);
+            Assert.Equal(DiagnosticCodes.ClosedRejectionSetViolation, diagnostic.Code);
+            Assert.Contains("declares no `rejects` clause", diagnostic.Message, StringComparison.Ordinal);
+            return;
+        }
         var analysis = ModuleAnalysis.Build(module, modules);
         var head = position == "body" ? ((RejectStatement)((IfStatement)function.Body!.Statements[0]).ThenBlock.Statements[0]).Error
             : function.Checks[^1].RejectsExpr;
         Assert.Equal("E", analysis.Typed.TypeOf(head)?.Type.Name);
         Assert.Equal(new BoundTypeIdentity.Declared(imported ? "Test.Library" : "Test.Heads", "E"), analysis.Typed.TypeOf(head)!.Identity);
-        var diagnostics = SemanticAnalyzer.Analyze(modules).Diagnostics;
         var expected = new List<string>();
         if (position == "body") expected.Add("TRULIC6001:this `if`-reject can be expressed as a precondition: `check n == 1 rejects " + value + "`");
         Assert.Equal(expected, diagnostics.Select(d => d.Code + ":" + d.Message));
@@ -136,14 +251,15 @@ public sealed class RejectionRound3Tests : IDisposable
     [InlineData("E.Bad | E.Worse")]
     [InlineData("Other | E")]
     [InlineData("")]
-    public void AParameterHeadKeepsItsOpaqueCheckReading(string clause)
+    public void AClauseFreeCheckReadsAnErrorParameterAsAValue(string clause)
     {
         var module = TrulicParser.Parse("module Test.Parameter\nerror E { Bad, Worse }\nerror Other { Spare }\n"
             + "pure F(n: Integer, e: E): Integer " + (clause.Length == 0 ? "" : "rejects " + clause)
             + " check n != 7 rejects e { return n; }");
         var function = module.Declarations.OfType<FunctionDecl>().Single();
         var analysis = ModuleAnalysis.Build(module, [module]);
-        Assert.Equal("ValidationError", analysis.Typed.TypeOf(function.Checks.Single().RejectsExpr)?.Type.Name);
+        Assert.Equal(clause.Length == 0 ? "E" : "ValidationError",
+            analysis.Typed.TypeOf(function.Checks.Single().RejectsExpr)?.Type.Name);
     }
 
     public static IEnumerable<object[]> EffectCells() =>
@@ -203,6 +319,12 @@ public sealed class RejectionRound3Tests : IDisposable
             if (imported) File.WriteAllText(Path.Combine(_root, "Lib.trulic"), Rows(library));
             File.WriteAllText(Path.Combine(_root, "Use.trulic"), Rows(use));
             var run = VerifyRunner.Run(_root);
+            if (emits && site != "body")
+            {
+                Assert.Equal([DiagnosticCodes.EffectfulCallInCheckClause], run.Diagnostics.Select(d => d.Code));
+                Assert.Empty(run.Results);
+                return;
+            }
             Assert.Equal(site == "body" ? Array.Empty<string>() : ["TRULIC3005"], run.Diagnostics.Select(d => d.Code));
             Assert.Equal(3, run.Results.Count);
             Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
@@ -215,34 +337,28 @@ public sealed class RejectionRound3Tests : IDisposable
     }
 
     [Theory]
-    [InlineData("1517-r3-r3-n2-clause-free-check-emitting", 4, 3, 8)]
-    [InlineData("1517-r3-r3-n2-clause-free-imported", 5, 4, 8)]
-    public void ClauseFreeHeaderRetainsAnalysisAndExecutedRows(string name, int total, int rows, int line)
+    [InlineData("1517-r3-r3-n2-clause-free-check-emitting")]
+    [InlineData("1517-r3-r3-n2-clause-free-imported")]
+    public void ClauseFreeHeaderRefusesAnEmittingProducer(string name)
     {
         var directory = Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes", name);
         foreach (var path in Directory.GetFiles(directory, "*.trulic")) File.Copy(path, Path.Combine(_root, Path.GetFileName(path)));
-        var modules = Directory.GetFiles(_root, "*.trulic").Select(p => TrulicParser.Parse(File.ReadAllText(p))).ToList();
-        Assert.Empty(SemanticAnalyzer.Analyze(modules).Diagnostics);
         var run = VerifyRunner.Run(_root);
-        Assert.Equal(new[] { "TRULIC3005:F: the false side of check `n != 7` (line " + line
-            + ") is reached by no verify row. The inputs (n = 7) reach it: `trulic compile fix` adds the row `(7) == ___`, and the expected value is yours to state" },
-            run.Diagnostics.Select(d => d.Code + ":" + d.Message));
-        Assert.Equal(total, run.Results.Count);
-        Assert.Equal(rows, run.Results.Count(r => r.Claim == ModuleVcClaim.None));
-        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal((DiagnosticCodes.EffectfulCallInCheckClause, 8), (diagnostic.Code, diagnostic.Location.Line));
+        Assert.Contains("'Mk' (which emits)", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Empty(run.Results);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ClauseFreeParameterAdviceRetainsItsExistingBoundary(bool substituted)
+    public void ClauseFreeParameterGuardHasNoRewrite(bool substituted)
     {
         var source = "module Test.Advice\nerror E { Bad }\npure F(n: Integer, e: E): Integer { "
             + (substituted ? "let local = e; " : "") + "if (n == 7) { reject " + (substituted ? "local" : "e") + "; } return n; }";
         var rewrite = IfRejectRewriter.Rewrite(source);
-        Assert.Equal(1, rewrite.Applied);
-        Assert.Equal(0, IfRejectRewriter.Rewrite(rewrite.Output!).Applied);
-        Assert.Equal(new[] { "TRULIC2001:Rejection 'e' in function 'F' names no union or error: no declaration the module can reach declares it.", "TRULIC3001:Function 'F' has no happy-path verification" },
-            SemanticAnalyzer.Analyze([TrulicParser.Parse(rewrite.Output!)]).Diagnostics.Select(d => d.Code + ":" + d.Message));
+        Assert.Equal(0, rewrite.Applied);
+        Assert.Equal(source, rewrite.Output);
     }
 }

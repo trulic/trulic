@@ -55,7 +55,7 @@ public static class IfRejectPreconditionAnalyzer
                 .Where(d => d.Code == DiagnosticCodes.MemberSpelling).ToList());
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
-            if (func.Body is { } body)
+            if (func.Body is { } body && ExternContracts.GetEffectiveRejects(func) is not null)
                 AnalyzeBody(func, body, analysis, spellingErrors, findings);
         }
         return findings;

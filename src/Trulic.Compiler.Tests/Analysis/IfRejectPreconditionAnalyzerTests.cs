@@ -170,7 +170,7 @@ public class IfRejectPreconditionAnalyzerTests
         var diags = Analyze("""
             module Test.Guards
 
-            pure Validate(value: String): String
+            pure Validate(value: String): String rejects EmailError
             {
               if (!value.contains("@")) {
                 reject InvalidEmail("bad");
@@ -190,7 +190,7 @@ public class IfRejectPreconditionAnalyzerTests
         var diags = Analyze("""
             module Test.Guards
 
-            pure Clamp(value: Integer, min: Integer, max: Integer): Integer
+            pure Clamp(value: Integer, min: Integer, max: Integer): Integer rejects RangeError
             {
               if (value < min) {
                 reject RangeError.TooLow(value);
@@ -216,7 +216,7 @@ public class IfRejectPreconditionAnalyzerTests
         var diags = Analyze("""
             module Test.Guards
 
-            pure AddItem(order: Order): Order
+            pure AddItem(order: Order): Order rejects OrderError
             {
               let n = order.Items.Length;
               if (n >= 10) {
@@ -239,7 +239,7 @@ public class IfRejectPreconditionAnalyzerTests
         var diags = Analyze("""
             module Test.Guards
 
-            pure AddItem(order: Order): Order
+            pure AddItem(order: Order): Order rejects OrderError
             {
               let n = order.Items.Length;
               if (n >= 10) {
@@ -262,7 +262,7 @@ public class IfRejectPreconditionAnalyzerTests
         var diags = Analyze("""
             module Test.Guards
 
-            pure AddItem(order: Order): Order
+            pure AddItem(order: Order): Order rejects OrderError
             {
               let n = order.Items.Length;
               let n = order.Total;
@@ -284,7 +284,7 @@ public class IfRejectPreconditionAnalyzerTests
         var findings = Collect("""
             module Test.Guards
 
-            pure Rate(value: Decimal): Decimal
+            pure Rate(value: Decimal): Decimal rejects RateError
             {
               if (value < 0.0 && value > 1.0) {
                 reject InvalidRate("out of range");
@@ -307,7 +307,7 @@ public class IfRejectPreconditionAnalyzerTests
         var findings = Collect("""
             module Test.Guards
 
-            pure Pick(value: Integer): Integer
+            pure Pick(value: Integer): Integer rejects E
             {
               if (value < 0) {
                 reject E.Negative(value);
@@ -330,7 +330,7 @@ public class IfRejectPreconditionAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Guards
 
-            pure AddItem(order: Order): Order
+            pure AddItem(order: Order): Order rejects OrderError
             {
               let n = order.Items.Length;
               if (n >= 10) {
@@ -347,7 +347,7 @@ public class IfRejectPreconditionAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Guards
 
-            pure Do(order: Order): Order
+            pure Do(order: Order): Order rejects OrderError
             {
               if (order.Items.Length >= 10) {
                 emit OrderEvent.Rejected(order.Id);
@@ -364,7 +364,7 @@ public class IfRejectPreconditionAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Guards
 
-            pure Submit(order: Order): Order
+            pure Submit(order: Order): Order rejects OrderError
             {
               match order.Status {
                 Draft => order
@@ -382,7 +382,7 @@ public class IfRejectPreconditionAnalyzerTests
         var diags = Analyze("""
             module Test.Guards
 
-            pure Do(order: Order): Order
+            pure Do(order: Order): Order rejects OrderError
             {
               if (order.Items.Length >= 10) {
                 reject OrderError.TooManyItems(order.Items.Length, 10);
@@ -405,7 +405,7 @@ public class IfRejectPreconditionAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Guards
 
-            pure Clamp(value: Integer, min: Integer): Integer
+            pure Clamp(value: Integer, min: Integer): Integer rejects RangeError
             {
               if (value < min) {
                 return min;
