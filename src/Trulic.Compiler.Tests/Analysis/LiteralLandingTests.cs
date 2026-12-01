@@ -131,17 +131,23 @@ public class LiteralLandingTests
     }
 
     [Theory]
-    [InlineData("let none: Present = None;", "`None` is not a valid Present: it fails `value != None` (Present.Absent).")]
-    [InlineData("let zero: NotZero = Some(0);", "`Some(0)` is not a valid NotZero: it fails `value != Some(0)` (NotZero.Zeroed).")]
-    [InlineData("let empty: Items = [];", "`[]` is not a valid Items: it fails `value.Length > 0` (Items.NoItems).")]
-    [InlineData("let boxed = ItemsBox { V: [] };", "`[]` is not a valid Items: it fails `value.Length > 0` (Items.NoItems).")]
-    [InlineData("let constant: Positives = [1, 0];", "`[1, 0]` is not a valid Positives: it fails `value.all(x => x > 0)` (Positives.NotPositive).")]
-    [InlineData("let known: Positives = [n, 0];", "`[n, 0]` is not a valid Positives: it fails `value.all(x => x > 0)` (Positives.NotPositive).")]
-    public void ALiteralTheJudgeReads_ThatFailsACheck_IsASureFailure(string line, string message)
+    [InlineData("let none: Present = None;", "None", "`None` is not a valid Present: it fails `value != None` (Present.Absent).")]
+    [InlineData("let zero: NotZero = Some(0);", "Some(0)", "`Some(0)` is not a valid NotZero: it fails `value != Some(0)` (NotZero.Zeroed).")]
+    [InlineData("let empty: Items = [];", "[]", "`[]` is not a valid Items: it fails `value.Length > 0` (Items.NoItems).")]
+    [InlineData("let boxed = ItemsBox { V: [] };", "[]", "`[]` is not a valid Items: it fails `value.Length > 0` (Items.NoItems).")]
+    [InlineData("let constant: Positives = [1, 0];", "[1, 0]", "`[1, 0]` is not a valid Positives: it fails `value.all(x => x > 0)` (Positives.NotPositive).")]
+    [InlineData("let known: Positives = [n, 0];", "[n, 0]", "`[n, 0]` is not a valid Positives: it fails `value.all(x => x > 0)` (Positives.NotPositive).")]
+    [InlineData("let h: OptBA = Some(b);", "Some(b)", "`Some(b)` is not a valid OptBA: it fails `value == None` (E.Bad).")]
+    public void ALiteralTheJudgeReads_ThatFailsACheck_IsASureFailure(string line, string literal, string message)
     {
         var body = $$"""
-            pure Build(n: Integer): Integer
-              verify "rows" { (1) == 1 }
+            error E { Bad }
+            shape B { N: Integer }
+            type BA: B
+            type OptBA: Option<BA>
+              check value == None rejects E.Bad
+            pure Build(n: Integer, b: B): Integer
+              verify "rows" { (1, B { N: 1 }) == 1 }
             {
               {{line}}
               return n;
@@ -150,6 +156,7 @@ public class LiteralLandingTests
 
         var error = Assert.Single(Errors(body, SureFailure));
         Assert.StartsWith(message, error.Message, StringComparison.Ordinal);
+        Assert.Equal(At(body, line, literal), (error.Location.Line, error.Location.Column));
     }
 
     [Theory]
