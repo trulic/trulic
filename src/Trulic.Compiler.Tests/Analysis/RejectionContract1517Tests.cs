@@ -57,6 +57,43 @@ public class RejectionContract1517Tests
     }
 
     [Fact]
+    public void MixedConditionalHeadKeepsTheJoinErrorInAMatchSubject()
+    {
+        const string source = """
+            module P.MX
+            error E { A, B }
+            error Other { X, Mk(V: Integer) }
+            error Third { Y }
+            pure F(n: Integer): Integer rejects E
+            check n == 1 rejects if (n == 2) { E.A } else { match (if (n == 4) { 1 } else { "s" }) { 3 => E.B, _ => Other.X } }
+            verify "f" { (1) == 1 }
+            { return n; }
+            """;
+        Assert.Equal(new[] { ("TRULIC2157", 6, 56, "the branches of this `if` share no type") }, Errors(source));
+    }
+
+    [Fact]
+    public void MixedConditionalHeadKeepsTheJoinErrorInAnotherHead()
+    {
+        const string source = """
+            module P.MX
+            error E { A, B }
+            error Other { X, Mk(V: Integer) }
+            error Third { Y }
+            pure F(n: Integer): Integer rejects E | Third
+            check n == 1 rejects if (n == 2) { E.A } else if (n == 3) { E.B } else { Other.X }
+            check n != 9 rejects if (n == 5) { E.A } else if (n == 6) { E.B } else { Third.Y }
+            verify "f" { (1) == 1 }
+            { return n; }
+            """;
+        Assert.Equal(new[]
+        {
+            ("TRULIC3004", 6, 22, "Rejection value of 'Other' is not carried by 'rejects E | Third' in function 'F'"),
+            ("TRULIC2157", 7, 47, "the branches of this `if` share no type"),
+        }, Errors(source));
+    }
+
+    [Fact]
     public void MixedHeadsKeepTheirIndependentErrors()
     {
         const string source = """
