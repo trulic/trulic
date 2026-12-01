@@ -19,6 +19,64 @@ public sealed class ErrorValueRejectionExecutionTests : IDisposable
     public ErrorValueRejectionExecutionTests() => Directory.CreateDirectory(_root);
     public void Dispose() => Directory.Delete(_root, true);
 
+    public static IEnumerable<object[]> ConditionalHeads()
+    {
+        foreach (var form in new[] { "if", "match" })
+            foreach (var check in new[] { false, true })
+                foreach (var clause in new[] { "E", "E.A | E.B", "E.A" })
+                    yield return [form, check, clause];
+    }
+
+    [Fact]
+    public void ConditionalHeadPopulation() => Assert.Equal(12, ConditionalHeads().Count());
+
+    [Theory]
+    [MemberData(nameof(ConditionalHeads))]
+    public void ConditionalHeadWithCarriedArmsExecutes(string form, bool check, string clause)
+    {
+        var second = clause == "E.A" ? "E.A" : "E.B";
+        var head = form == "if" ? $"if (n == 2) {{ E.A }} else {{ {second} }}"
+            : $"match n {{ 2 => E.A, _ => {second} }}";
+        var source = "module Test.Conditional\nerror E { A, B }\n"
+            + $"pure F(n: Integer): Integer rejects {clause}\n"
+            + (check ? $"check n == 1 rejects {head}\n" : "")
+            + $"verify \"f\" {{ (1) == 1\n(2) rejects E.A\n(3) rejects {second} }}\n"
+            + (check ? "{ return n; }" : $"{{ if (n != 1) {{ reject {head}; }} return n; }}");
+        AssertVerifiedRows(source, 3);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void CheckWithAnOwnedRejectionInAnArmExecutes(bool record, bool mixed)
+    {
+        var owner = record ? "Box" : "Code";
+        var declarations = record
+            ? "shape Box { N: Integer\ncheck N > 0 rejects Low(\"too low\")\ncheck N < 100 rejects High(\"too high\") }\n"
+                + "pure Land(n: Integer): Integer rejects Box.Low | Box.High\nverify \"land\" { (1) == 1\n(0) rejects Box.Low\n(100) rejects Box.High }\n"
+                + "{ return Box { N: n }.N; }\n"
+            : "type Code: Integer check value > 0 rejects Low(\"too low\")\ncheck value < 100 rejects High(\"too high\")\n"
+                + "verify \"code\" { (1) == 1\n(0) rejects Low\n(100) rejects High }\n";
+        var secondChannel = mixed ? "E" : $"{owner}.High";
+        var secondMember = mixed ? "E.Bad" : secondChannel;
+        var source = "module Test.Owned\nerror E { Bad }\n" + declarations
+            + $"pure F(n: Integer): Integer rejects {owner}.Low | {secondChannel}\n"
+            + $"check n == 1 rejects if (n == 2) {{ {owner}.Low }} else {{ {secondMember} }}\n"
+            + $"verify \"f\" {{ (1) == 1\n(2) rejects {owner}.Low\n(3) rejects {secondMember} }}\n{{ return n; }}";
+        AssertVerifiedRows(source, 6);
+    }
+
+    private void AssertVerifiedRows(string source, int count)
+    {
+        File.WriteAllText(Path.Combine(_root, "Module.trulic"), source);
+        var run = VerifyRunner.Run(_root);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var rows = run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToArray();
+        Assert.Equal(count, rows.Length);
+        Assert.All(rows, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
     [Theory]
     [InlineData("Worse")]
     [InlineData("Code.Worse")]

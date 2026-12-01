@@ -119,7 +119,7 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(new[]
         {
-            "  ERR TRULIC2172 p.trulic(19,12): 'Code.Worse' is named, not built: the text after it in the type's check is the check's message, not a payload.",
+            "  ERR TRULIC2172 p.trulic(19,12): 'Code.Worse' gets its message from the check that declares it. Write the member alone, without arguments.",
             "Build aborted due to compilation errors.",
         }, CliCommandHarness.DiagnosticsAndVerdict(output));
     }

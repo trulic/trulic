@@ -141,7 +141,7 @@ public sealed class RejectionRepairBoundaryGridTests : IDisposable
         {
             var diagnostic = Assert.Single(SemanticAnalyzer.Analyze(modules).Diagnostics);
             Assert.Equal(("TRULIC2172", At(source, head),
-                    "'Code.Worse' is named, not built: the text after it in the type's check is the check's message, not a payload."),
+                    "'Code.Worse' gets its message from the check that declares it. Write the member alone, without arguments."),
                 (diagnostic.Code, $"{diagnostic.Location.Line}:{diagnostic.Location.Column}", diagnostic.Message));
             return;
         }

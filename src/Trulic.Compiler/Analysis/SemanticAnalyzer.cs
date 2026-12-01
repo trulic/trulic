@@ -420,10 +420,17 @@ public sealed class SemanticAnalyzer
         }
 
         // Phase 4: contract validation
+        var deferredValueErrors = new List<(int Index, ModuleDiagnostic Report, AstNode Head)>();
         foreach (var module in rewrittenModules)
         {
             var validator = new ContractValidator(tables[module.Name]);
-            AddModuleDiagnostics(module.Name, validator.Validate(module, analyses.For(module)));
+            foreach (var diagnostic in validator.Validate(module, analyses.For(module)))
+            {
+                if (validator.DeferredValueDiagnostics.TryGetValue(diagnostic, out var head))
+                    deferredValueErrors.Add((diagnostics.Count, new ModuleDiagnostic(module.Name, diagnostic), head));
+                else
+                    AddModuleDiagnostics(module.Name, [diagnostic]);
+            }
         }
 
         // Phase 4.1: a numeric constant that fails its alias's check fails on
@@ -894,6 +901,22 @@ public sealed class SemanticAnalyzer
                 .Select(d => d.Diagnostic)
                 .ToList();
             AddModuleDiagnostics(module.Name, analyses.For(module).Typed.DiagnosticsBeside(reported).ToList());
+        }
+
+        // A typed enclosing expression can survive an error inside it.
+        // Let that error stand before reporting the expression's rejection type.
+        if (deferredValueErrors.Count > 0)
+        {
+            var errorsByModule = moduleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)
+                .ToLookup(d => d.ModuleName);
+            for (var i = deferredValueErrors.Count - 1; i >= 0; i--)
+            {
+                var (index, report, head) = deferredValueErrors[i];
+                if (errorsByModule[report.ModuleName].Any(error => RejectionHeads.ContainsLocation(head, error.Diagnostic.Location)))
+                    continue;
+                diagnostics.Insert(index, report.Diagnostic);
+                moduleDiagnostics.Insert(index, report);
+            }
         }
 
         // A decorating block's clause stands on every arrow and overload of

@@ -440,7 +440,7 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
             var at = Position(source, $"reject {head}", "reject ".Length);
             Assert.Equal(new[]
             {
-                $"TRULIC2172@{at}: '{owner}.Worse' is named, not built: the text after it in the type's check is the check's message, not a payload.",
+                $"TRULIC2172@{at}: '{owner}.Worse' gets its message from the check that declares it. Write the member alone, without arguments.",
             }, run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
                 .Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}: {d.Message}"));
             Assert.Empty(run.Results);

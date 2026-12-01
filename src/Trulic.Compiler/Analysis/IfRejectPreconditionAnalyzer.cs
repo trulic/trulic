@@ -50,16 +50,20 @@ public static class IfRejectPreconditionAnalyzer
         var findings = new List<Finding>();
         var analysis = new System.Lazy<ModuleAnalysis>(
             () => ModuleAnalysis.Build(module, scopeModules ?? [module]));
+        var spellingErrors = new System.Lazy<List<Diagnostic>>(() =>
+            IntrinsicCallAnalyzer.Analyze(module, analysis.Value)
+                .Where(d => d.Code == DiagnosticCodes.MemberSpelling).ToList());
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
             if (func.Body is { } body)
-                AnalyzeBody(func, body, analysis, findings);
+                AnalyzeBody(func, body, analysis, spellingErrors, findings);
         }
         return findings;
     }
 
     private static void AnalyzeBody(
-        FunctionDecl func, Block body, System.Lazy<ModuleAnalysis> analysis, List<Finding> findings)
+        FunctionDecl func, Block body, System.Lazy<ModuleAnalysis> analysis,
+        System.Lazy<List<Diagnostic>> spellingErrors, List<Finding> findings)
     {
         var paramNames = new HashSet<string>(func.Params.Select(p => p.Name), System.StringComparer.Ordinal);
         var statements = body.Statements;
@@ -86,7 +90,7 @@ public static class IfRejectPreconditionAnalyzer
             if (body.TrailingExpr is not null)
                 below.Add(body.TrailingExpr);
 
-            var classified = Classify(func, paramNames, lets, ifs, below, analysis);
+            var classified = Classify(func, paramNames, lets, ifs, below, analysis, spellingErrors);
             if (classified is null)
                 return; // not a clean guard: stop — the rest is body logic.
 
@@ -101,7 +105,7 @@ public static class IfRejectPreconditionAnalyzer
         IReadOnlyList<LetStatement> lets,
         IfStatement ifs,
         IReadOnlyList<AstNode> below,
-        System.Lazy<ModuleAnalysis> analysis)
+        System.Lazy<ModuleAnalysis> analysis, System.Lazy<List<Diagnostic>> spellingErrors)
     {
         // The guard body must be exactly one `reject` and nothing else. A mixed
         // body (`{ log; reject E; }`) is not a pure guard. An else branch makes
@@ -113,7 +117,10 @@ public static class IfRejectPreconditionAnalyzer
         {
             var active = analysis.Value;
             var channels = RejectionChannels.Of(func, active.RejectionDomains);
-            return RejectionHeads.UncarriedValueType(head, func, channels, active) is null
+            var typeFits = RejectionHeads.UncarriedValueType(head, func, channels, active) is null
+                || !RejectionHeads.HasBoundValueSource(head, active)
+                    && spellingErrors.Value.Any(d => RejectionHeads.ContainsLocation(head, d.Location));
+            return typeFits
                 && (head is not (ConstructExpr or CallExpr { Arguments.Count: > 0 })
                     || RejectionHeads.OwnedRejectionAt(head,
                         new RejectionHeadSite(Channels: channels, BareFunctions: active.BareFunctionNames),

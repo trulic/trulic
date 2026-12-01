@@ -18,6 +18,7 @@ public sealed class ContractValidator
 {
     private readonly SymbolTable _symbols;
     private readonly List<Diagnostic> _diagnostics = new();
+    internal Dictionary<Diagnostic, AstNode> DeferredValueDiagnostics { get; } = new();
 
     /// <summary>
     /// The civil conversions the module carries, from the owner of that
@@ -425,10 +426,13 @@ public sealed class ContractValidator
         {
             if (RejectionHeads.UncarriedValueType(head, function, channels, analysis) is not { } type)
                 continue;
-            _diagnostics.Add(new Diagnostic(
+            var diagnostic = new Diagnostic(
                 DiagnosticCodes.ClosedRejectionSetViolation,
                 $"Rejection value of '{type}' is not carried by 'rejects {channels.Spelling}' in function '{function.Name}'",
-                DiagnosticSeverity.Error, head.Location));
+                DiagnosticSeverity.Error, head.Location);
+            _diagnostics.Add(diagnostic);
+            if (!RejectionHeads.HasBoundValueSource(head, analysis))
+                DeferredValueDiagnostics[diagnostic] = head;
         }
     }
 

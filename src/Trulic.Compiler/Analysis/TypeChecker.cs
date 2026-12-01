@@ -1732,16 +1732,19 @@ public sealed partial class TypeChecker
         }
     }
 
-    private void ReportMessageAsPayload(CallExpr call, string owner, string variant, string? spelling = null)
+    private void ReportMessageAsPayload(CallExpr call, string owner, string variant, string? bodySpelling = null)
     {
+        var member = $"{owner}.{variant}";
+        var message = bodySpelling is null
+            ? $"'{member}' is named, not built: the text after it in the type's check is the check's message, not a payload."
+            : $"'{member}' gets its message from the check that declares it. Write the member alone, without arguments.";
         _diagnostics.Add(new Diagnostic(
             DiagnosticCodes.RejectionMessageAsPayload,
-            $"'{owner}.{variant}' is named, not built: the text after it in the type's check is the "
-            + "check's message, not a payload.",
+            message,
             DiagnosticSeverity.Error,
             call.Location)
         {
-            Help = $"Write `{spelling ?? $"{owner}.{variant}"}` without the parentheses.",
+            Help = $"Write `{bodySpelling ?? member}` without the parentheses.",
         });
     }
 

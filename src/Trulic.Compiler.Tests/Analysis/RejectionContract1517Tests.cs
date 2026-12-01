@@ -8,6 +8,68 @@ public class RejectionContract1517Tests
 {
 
     [Theory]
+    [InlineData("text", "Pred", "Boolean", "true")]
+    [InlineData("head", "Pred", "Boolean", "true")]
+    [InlineData("text", "Mk", "Other", "Other.Spare")]
+    [InlineData("Audit", "Pred", "Boolean", "true")]
+    public void QualifiedCallsKeepTheirReturnType(string module, string callee, string type, string value)
+    {
+        var call = $"P.{module}.{callee}(s)";
+        var source = $$"""
+            module P.{{module}}
+            error E { Bad }
+            error Other { Spare }
+            pure {{callee}}(s: String): {{type}} verify "call" { ("b") == {{value}} } { return {{value}}; }
+            pure F(s: String): String rejects E
+              check s != "" rejects {{call}}
+              verify "f" { ("b") == "b" }
+            { if (s == "x") { reject {{call}}; } return s; }
+            """;
+        var message = $"Rejection value of '{type}' is not carried by 'rejects E' in function 'F'";
+        Assert.Equal(new[] { ("TRULIC3004", 6, 25, message), ("TRULIC3004", 8, 26, message) }, Errors(source));
+        Assert.Empty(IfRejectPreconditionAnalyzer.Collect(TrulicParser.Parse(source)));
+    }
+
+    [Theory]
+    [InlineData("s.contains(s.slice(1))", 12, "TRULIC2120", "`slice` on a `String` takes 2 arguments, and this call passes 1.")]
+    [InlineData("s.contains(s.missing())", 12, "TRULIC2002", "Member call 'missing' is not a Trulic intrinsic or a known function")]
+    [InlineData("P() == true", 1, "TRULIC2128", "'P' takes 1 argument, and this call passes 0.")]
+    [InlineData("s.slice(1) == \"a\"", 1, "TRULIC2120", "`slice` on a `String` takes 2 arguments, and this call passes 1.")]
+    [InlineData("s.missing() == \"x\"", 1, "TRULIC2002", "Member call 'missing' is not a Trulic intrinsic or a known function")]
+    [InlineData("s.contains()", 1, "TRULIC2120", "`contains` on a `String` takes 1 argument, and this call passes 0.")]
+    public void InvalidCallKeepsItsOwnDiagnostic(string head, int start, string code, string message)
+    {
+        var source = $$"""
+            module Test.Computed
+            error E { Bad }
+            pure P(s: String): Boolean verify "p" { ("b") == true } { return true; }
+            pure F(s: String): String rejects E.Bad
+              check s != "" rejects {{head}}
+              verify "f" { ("b") == "b" }
+            { if (s == "x") { reject {{head}}; } return s; }
+            """;
+        Assert.Equal(new[] { (code, 5, 24 + start, message), (code, 7, 25 + start, message) }, Errors(source));
+    }
+
+    [Fact]
+    public void DeclaredCallArityAtTheHeadKeepsBothDiagnostics()
+    {
+        const string source = """
+            module Test.Computed
+            error E { Bad }
+            pure P(s: String): Boolean verify "p" { ("b") == true } { return true; }
+            pure F(s: String): String rejects E
+              check s != "" rejects P()
+              verify "f" { ("b") == "b" }
+            { if (s == "x") { reject P(); } return s; }
+            """;
+        const string type = "Rejection value of 'Boolean' is not carried by 'rejects E' in function 'F'";
+        const string arity = "'P' takes 1 argument, and this call passes 0.";
+        Assert.Equal(new[] { ("TRULIC3004", 5, 25, type), ("TRULIC2128", 5, 25, arity),
+            ("TRULIC3004", 7, 26, type), ("TRULIC2128", 7, 26, arity) }, Errors(source));
+    }
+
+    [Theory]
     [InlineData("nested", 8, 41)]
     [InlineData("match", 9, 21)]
     [InlineData("extern", 5, 24)]
@@ -74,7 +136,7 @@ public class RejectionContract1517Tests
             }
             """;
         Assert.Equal(new[] { ("TRULIC2172", 12, 24,
-            "'Code.Worse' is named, not built: the text after it in the type's check is the check's message, not a payload.") }, Errors(source));
+            "'Code.Worse' gets its message from the check that declares it. Write the member alone, without arguments.") }, Errors(source));
     }
     private const string Alias = "type Code: Integer check value > 0 rejects Worse verify \"code\" { (1) == 1\n(0) rejects Worse }\n";
 
@@ -153,7 +215,8 @@ public class RejectionContract1517Tests
         var errors = Errors(source, imported ? "module Test.Lib\n" + declarations : null);
         const string message = "'Code.Worse' is named, not built: the text after it in the type's check is the check's message, not a payload.";
         Assert.Equal(argument.Length == 0 ? []
-            : new[] { ("TRULIC2172", checkLine, 24, message), ("TRULIC2172", checkLine + 4, 24, message) }, errors);
+            : new[] { ("TRULIC2172", checkLine, 24, message), ("TRULIC2172", checkLine + 4, 24,
+                "'Code.Worse' gets its message from the check that declares it. Write the member alone, without arguments.") }, errors);
     }
 
     private static IEnumerable<(string Code, int Line, int Column, string Message)> Errors(string source, string? library = null)

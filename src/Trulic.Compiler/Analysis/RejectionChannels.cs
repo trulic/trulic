@@ -624,6 +624,10 @@ internal static class RejectionHeads
         TransitionRejections.ReadsAValue(head, analysis.Typed)
         || head is CallExpr call && analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration;
 
+    internal static bool HasBoundValueSource(AstNode head, ModuleAnalysis analysis) =>
+        ReadsValue(head, analysis)
+        && (head is not CallExpr call || analysis.Typed.SymbolOf(call.Target) is not null);
+
     internal static bool RefusesParameterCheckHead(AstNode head, FunctionDecl function) =>
         head is IdentifierExpr identifier && function.Params.Any(parameter => parameter.Name == identifier.Name);
 
@@ -646,23 +650,35 @@ internal static class RejectionHeads
         if (!ReadsValue(head, analysis)
             && (RejectionForms.Resolve(head) is not null || RejectionForms.IsMalformedApplication(head)))
             return null;
-        if (analysis.Typed.TypeOf(head) is not { } type
-            || MemberSpellings.ReadsAfterASpellingReport(head, path => ReadsValue(path, analysis)))
+        if (analysis.Typed.TypeOf(head) is not { } type)
             return null;
 
         var error = TransitionRejections.ValueError(type, analysis);
+        // A conditional can produce only the members its arms name, even
+        // when its bound type is the whole error or an opaque rejection.
+        if (head is IfExpr or MatchExpr
+            && (error is not null || type.Identity is BoundTypeIdentity.BuiltIn { Name: "ValidationError" }))
+            return null;
+
         var carriesEveryMember = error?.EffectiveVariants.All(member =>
             channels.Kinds.Any(k => k.SameAs(new RejectionKind(error, member)))) ?? false;
         return ObligationPolicy.ObligationPolicyFunctions.CarriesRejectionValue(error is not null, carriesEveryMember)
             ? null : error?.Name ?? type.Type.Format();
     }
 
+    internal static bool ContainsLocation(AstNode head, SourceLocation location)
+    {
+        var at = (location.Line, location.Column);
+        return location == head.Location
+            || head.End is { } end && at.CompareTo((head.Location.Line, head.Location.Column)) >= 0
+                && at.CompareTo((end.Line, end.Column)) < 0;
+    }
+
     /// <summary>The kinds a rejected value can hold, from its bound error
     /// type. The obligation rules enumerate these for bound names and calls
     /// with a bound target.</summary>
     internal static IReadOnlyList<RejectionKind> ValueKinds(AstNode head, ModuleAnalysis analysis) =>
-        ReadsValue(head, analysis)
-        && (head is not CallExpr call || analysis.Typed.SymbolOf(call.Target) is not null)
+        HasBoundValueSource(head, analysis)
         && analysis.Typed.TypeOf(head) is { } type
         && TransitionRejections.ValueError(type, analysis) is { } error
             ? error.EffectiveVariants.Select(member => new RejectionKind(error, member)).ToList() : [];

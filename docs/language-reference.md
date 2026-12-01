@@ -2166,9 +2166,11 @@ wrap.
 **Alias rejections** (ADR-0041). Each check names the rejection it raises. An
 inline name, such as `OutOfRange("a wire id is not negative")`, declares a
 member of the alias's own closed rejection set, and its scoped name is
-`WireId.OutOfRange`. The text in parentheses is the rejection's message. It is
-not a payload, so a row, an arm or a `rejects` clause that writes it is an error
-(§6.1.4). A check that names a declared error member, such as
+`WireId.OutOfRange`. Its declaring check supplies the message in parentheses.
+A function check, a body `reject`, a verify row or a match arm that writes
+positional arguments on the member gets **`TRULIC2172`**. Write the member
+alone. A `rejects` clause takes the member name without parentheses.
+A check that names a declared error member, such as
 `rejects OrderError.InvalidMoney`, raises that member, and so does a check
 that names another alias's or record's rejection, such as
 `rejects WireId.OutOfRange`. Such a rejection carries no fields. A check, a
@@ -2178,10 +2180,7 @@ braces on it, bare or under its owner (`rejects WireId.OutOfRange { … }`,
 payload at all, so braces there are **`TRULIC2004`**, and a function's row
 that names an alias or record rejection outside its clause gets **`TRULIC3004`**
 before payload checks. A row that names a member of another declared error remains
-an executable false claim. A function check or body `reject` that supplies
-positional arguments to an existing alias or record rejection gets
-**`TRULIC2172`**. Use the member name alone. The alias or record defines the
-message in its own check.
+an executable false claim.
 
 A function names an alias rejection in its `rejects` clause as it names a member
 of a declared error: `rejects WireId.OutOfRange`. The bare name `OutOfRange` is
@@ -6101,11 +6100,12 @@ member the owner does not declare is `TRULIC3004` at the head. A head that
 reads a value, such as a field's member, names no owner ("Qualified names"):
 in a transition the value's type is the error it raises.
 
-In a function with a rejection channel, a computed head in a `check` or
-body `reject` must produce a value of an error type. The channel must carry
-every member of that type. A head that fails this rule gets **`TRULIC3004`**
-at the expression. The rule also applies to the checks of an extern that
-declares `Result<T, E>`.
+In a function with a rejection channel, a head that reads a value, such as a
+call or a comparison, must produce a value of an error type. When a head
+reads a stored or returned value of an error type, the channel must carry
+every member of that type. A head that fails this rule gets
+**`TRULIC3004`** at the expression. This rule covers function checks,
+body `reject` statements and checks of an extern that declares `Result<T, E>`.
 
 **The rejection channel is a declaration, not a name.** A caller may propagate a
 callee's rejection only when each rejection the callee's clause carries is also
@@ -8076,11 +8076,9 @@ applications. An alias block carries `fulfills` as a function's does (§6.8),
 but not `forall`.
 An alias rejection is a function's `rejects` channel only where the function's
 clause names it (§3.3). A function with no rejection channel still cannot carry
-a rejection row merely because a parameter has an alias type. A row or a match
-arm names an alias rejection without its message: `(-1) rejects
-WireId.OutOfRange`. Writing the message, `WireId.OutOfRange("…")`, is
-**`TRULIC2172`** in a row or an arm, and a `rejects` clause that writes it does
-not parse.
+a rejection row merely because a parameter has an alias type. A rejection
+row names the member of the alias, as in `(-1) rejects WireId.OutOfRange`
+([§3.3](#33-constrained-aliases-validated-types)).
 
 Correct equality and rejection rows are `Verified`. An unexpected construction
 success, a wrong value, or a different rejection identity is `Failed`. An

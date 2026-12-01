@@ -391,7 +391,9 @@ internal sealed partial class Typer
             }
             else if (function is not null && BareMember(check.RejectsExpr) is { } member)
                 Rejection(check.RejectsExpr, ChannelOf(function, check.RejectsExpr, member));
-            else if (!channelHasNoTypeSlot || RejectionForms.ResolveNamed(check.RejectsExpr) is not null)
+            else if (!channelHasNoTypeSlot || check.RejectsExpr is IfExpr && function is not null
+                && RejectionChannels.Of(function, _analysis.RejectionDomains).Groups.Any(group => group.IsAliasRejection)
+                || RejectionForms.ResolveNamed(check.RejectsExpr) is not null)
                 Rejection(check.RejectsExpr, rejects);
         }
     }
