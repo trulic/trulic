@@ -6,7 +6,164 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class RejectionContract1517Tests
 {
+
+    [Theory]
+    [InlineData("nested", 8, 41)]
+    [InlineData("match", 9, 21)]
+    [InlineData("extern", 5, 24)]
+    public void ComputedRejectionUsesTheChannelAcrossSites(string site, int line, int column)
+    {
+        var source = site switch
+        {
+            "nested" => """
+                module P.Audit
+                error E { Bad }
+                pure F(s: String): String
+                  rejects E
+
+                  verify "f" { ("b") == "b" }
+                {
+                  if (s == "x") { if (s != "") { reject s.startsWith("x"); } }
+                  return s;
+                }
+                """,
+            "match" => """
+                module P.Audit
+                error E { Bad }
+                pure F(s: String): String
+                  rejects E
+
+                  verify "f" { ("b") == "b" }
+                {
+                  match s {
+                    "x" => { reject s.contains("a"); }
+                    _ => { return s; }
+                  };
+                }
+                """,
+            _ => """
+                extern module P.Ex impl "Ext.impl.cs"
+                error E { Bad }
+                public extern F(s: String): Result<String, E>
+                 because "host"
+                 check s != "" rejects s.contains("a")
+                 verify "f" { ("ok") == "ok" }
+                """,
+        };
+        Assert.Equal(new[] { ("TRULIC3004", line, column,
+            "Rejection value of 'Boolean' is not carried by 'rejects E' in function 'F'") }, Errors(source));
+    }
+
+    [Fact]
+    public void QualifiedClauseFreeBodyCannotSupplyAnAliasMessage()
+    {
+        const string source = """
+            module P.Audit
+            type Code: Integer
+              check value > 0 rejects Worse("declared here")
+              verify "c" { (1) == 1
+                (0) rejects Worse }
+            pure F(n: Integer): Integer
+
+
+              verify "f" { (1) == 1
+                 }
+            {
+              if (n == 7) { reject Code.Worse("x"); }
+              return n;
+            }
+            """;
+        Assert.Equal(new[] { ("TRULIC2172", 12, 24,
+            "'Code.Worse' is named, not built: the text after it in the type's check is the check's message, not a payload.") }, Errors(source));
+    }
     private const string Alias = "type Code: Integer check value > 0 rejects Worse verify \"code\" { (1) == 1\n(0) rejects Worse }\n";
+
+    public static IEnumerable<object[]> ComputedHeads()
+    {
+        foreach (var clause in new[] { "E", "E.Bad", "E | Other" })
+            foreach (var (head, type) in new[] { ("true", "Boolean"), ("s == \"x\"", "Boolean"),
+                ("s.contains(\"a\")", "Boolean"), ("s.slice(0, 1)", "String") })
+                yield return [clause, head, type];
+    }
+
+    [Fact]
+    public void ComputedHeadPopulation_IsTwentyFour() => Assert.Equal(24, 2 * ComputedHeads().Count());
+
+    [Theory]
+    [MemberData(nameof(ComputedHeads))]
+    public void ComputedHeadsMustFitTheChannel(string clause, string head, string type)
+    {
+        var source = $$"""
+            module Test.Computed
+            error E { Bad }
+            error Other { Spare }
+            pure F(s: String): String rejects {{clause}}
+              check s != "" rejects {{head}}
+              verify "f" { ("b") == "b" }
+            {
+              if (s == "x") { reject {{head}}; }
+              return s;
+            }
+            """;
+        var message = $"Rejection value of '{type}' is not carried by 'rejects {clause}' in function 'F'";
+        Assert.Equal(new[] { ("TRULIC3004", 5, 25, message), ("TRULIC3004", 8, 26, message) }, Errors(source));
+    }
+
+    [Fact]
+    public void CallingAValueMemberKeepsTheSpellingDiagnostic()
+    {
+        const string source = """
+            module Test.Computed
+            error E { Bad }
+            pure F(s: String): String rejects E
+              check s != "" rejects s.Length()
+              verify "f" { ("b") == "b" }
+            { if (s == "x") { reject s.Length(); } return s; }
+            """;
+        const string message = "`Length` is a value, not a call: write `.Length` without parentheses. `trulic compile fix` drops them.";
+        Assert.Equal(new[] { ("TRULIC2175", 4, 27, message), ("TRULIC2175", 6, 28, message) }, Errors(source));
+    }
+
+    public static IEnumerable<object[]> OwnedMessageHeads()
+    {
+        foreach (var record in new[] { false, true })
+            foreach (var imported in new[] { false, true })
+                foreach (var qualified in new[] { false, true })
+                    foreach (var argument in new[] { "", "(\"x\")", "(n)" })
+                        yield return [record, imported, qualified, argument];
+    }
+
+    [Fact]
+    public void OwnedMessagePopulation_IsFortyEight() => Assert.Equal(48, 2 * OwnedMessageHeads().Count());
+
+    [Theory]
+    [MemberData(nameof(OwnedMessageHeads))]
+    public void OwnedRejectionUsesTheDeclarationMessage(bool record, bool imported, bool qualified, string argument)
+    {
+        var declarations = record ? "shape Code { N: Integer\n check N > 0 rejects Worse(\"declared\") }\n"
+            : Alias.Replace("rejects Worse verify", "rejects Worse(\"declared\") verify", StringComparison.Ordinal);
+        var owner = imported ? "L.Code" : "Code";
+        var head = (qualified ? owner + ".Worse" : "Worse") + argument;
+        var source = "module Test.Messages\n" + (imported ? "import Test.Lib as L\n" : declarations)
+            + $"pure F(n: Integer): Integer rejects {owner}.Worse\n"
+            + $"  check n != 8 rejects {head}\n"
+            + $"  verify \"f\" {{ (1) == 1\n(7) rejects {owner}.Worse\n(8) rejects {owner}.Worse }}\n"
+            + $"{{ if (n == 7) {{ reject {head}; }} return n; }}";
+        var checkLine = imported ? 4 : 5;
+        var errors = Errors(source, imported ? "module Test.Lib\n" + declarations : null);
+        const string message = "'Code.Worse' is named, not built: the text after it in the type's check is the check's message, not a payload.";
+        Assert.Equal(argument.Length == 0 ? []
+            : new[] { ("TRULIC2172", checkLine, 24, message), ("TRULIC2172", checkLine + 4, 24, message) }, errors);
+    }
+
+    private static IEnumerable<(string Code, int Line, int Column, string Message)> Errors(string source, string? library = null)
+    {
+        var module = TrulicParser.Parse(source);
+        return SemanticAnalyzer.Analyze(library is null ? [module] : [TrulicParser.Parse(library), module])
+            .Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            .OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column)
+            .Select(d => (d.Code, d.Location.Line, d.Location.Column, d.Message));
+    }
 
     [Theory]
     [InlineData("reject Mk(n);", "E")]

@@ -218,7 +218,8 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
             return [AtHead(DiagnosticCodes.UndefinedSymbol)];
         var readsAsCall = head is Ufcs or Call && owner.Name == Function;
 
-        if (IsOwnRejection(owner) && head is Message or Call && shape is NoClauseCheck or ClauseCheck)
+        // #1535: a body reject with a channel uses the same member as a check.
+        if (IsOwnRejection(owner) && head is Message or Call && shape is NoClauseCheck or ClauseCheck or ClauseReject)
             return [AtHead(DiagnosticCodes.RejectionMessageAsPayload)];
         if (owner.Name == Function && shape is ClauseCheck or ClauseReject)
         {
@@ -333,8 +334,8 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
             new Dictionary<string, int>(StringComparer.Ordinal)
             {
                 // Bare owned rejections and the existing legal call/value controls.
-                [""] = 23,
-                [Family(DiagnosticCodes.RejectionMessageAsPayload)] = 12,
+                [""] = 17,
+                [Family(DiagnosticCodes.RejectionMessageAsPayload)] = 18,
                 // A call on a value no function answers, in every declaration.
                 [Family(DiagnosticCodes.UndefinedSymbol)] = 6 * 6,
                 // A reject with no clause: a bare case, an own rejection in
@@ -397,11 +398,8 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
         """;
 
     /// <summary>
-    /// The heads the grid does not cross build in a function with no clause:
-    /// a head written with its owner, local or imported, also with a message
-    /// on an alias's or a record's rejection, which is not kept (as in a
-    /// check, #1497); a braced case; and, in a <c>reject</c>, a value and a
-    /// call to an alias's constructor. Each throws the rejection it names.
+    /// Qualified and braced heads, values and constructor calls in a function
+    /// with no clause. A positional argument to an owned rejection is #1535.
     /// </summary>
     [Theory]
     [InlineData("reject", "E.Bad", "Bad { }")]
@@ -409,9 +407,9 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
     [InlineData("reject", "Mood.Hit(1)", "Hit { Level = 1 }")]
     [InlineData("reject", "Code.Worse", "Worse")]
     [InlineData("reject", "L.Code.Worse", "Worse")]
-    [InlineData("reject", "Code.Worse(\"x\")", "Worse")]
-    [InlineData("reject", "L.Code.Worse(\"x\")", "Worse")]
-    [InlineData("reject", "Account.Worse(\"x\")", "Worse")]
+    [InlineData("reject", "Code.Worse(\"x\")", null)]
+    [InlineData("reject", "L.Code.Worse(\"x\")", null)]
+    [InlineData("reject", "Account.Worse(\"x\")", null)]
     [InlineData("reject", "Hit { Level: 1 }", "Hit { Level = 1 }")]
     [InlineData("reject", "Why { Reason: \"x\" }", "Why { Reason = x }")]
     [InlineData("reject", "e", "Why { Reason = v }")]
@@ -420,7 +418,7 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
     [InlineData("check", "Mood.Hit(1)", "Hit { Level = 1 }")]
     [InlineData("check", "Code.Worse", "Worse")]
     [InlineData("check", "L.Code.Worse", "Worse")]
-    public void AHeadTheGridDoesNotCross_BuildsInAFunctionWithNoClause(string site, string head, string thrown)
+    public void QualifiedOrComputedHead_InAFunctionWithNoClause(string site, string head, string? thrown)
     {
         var imported = head.StartsWith("L.", StringComparison.Ordinal);
         File.WriteAllText(Path.Combine(_root, "Lib.trulic"), "module Test.Lib\n\n" + AliasCode + "\n");
@@ -435,6 +433,19 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "Grid.trulic"), source);
 
         var run = VerifyRunner.Run(_root);
+
+        if (thrown is null)
+        {
+            var owner = head.Split('.')[^2];
+            var at = Position(source, $"reject {head}", "reject ".Length);
+            Assert.Equal(new[]
+            {
+                $"TRULIC2172@{at}: '{owner}.Worse' is named, not built: the text after it in the type's check is the check's message, not a payload.",
+            }, run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}: {d.Message}"));
+            Assert.Empty(run.Results);
+            return;
+        }
 
         var untaken = site == "check" ? Position(source, "check n != 7", "check ".Length) : Position(source, "if (n == 7) {", "if (n == 7) ".Length);
         Assert.Equal([$"{DiagnosticCodes.UntakenOutcome}@{untaken}"],

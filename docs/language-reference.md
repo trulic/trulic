@@ -2178,9 +2178,10 @@ braces on it, bare or under its owner (`rejects WireId.OutOfRange { … }`,
 payload at all, so braces there are **`TRULIC2004`**, and a function's row
 that names an alias or record rejection outside its clause gets **`TRULIC3004`**
 before payload checks. A row that names a member of another declared error remains
-an executable false claim. A function check cannot supply text to an existing
-alias or record rejection (**`TRULIC2172`**). An alias or record defines the message
-in its own check.
+an executable false claim. A function check or body `reject` that supplies
+positional arguments to an existing alias or record rejection gets
+**`TRULIC2172`**. Use the member name alone. The alias or record defines the
+message in its own check.
 
 A function names an alias rejection in its `rejects` clause as it names a member
 of a declared error: `rejects WireId.OutOfRange`. The bare name `OutOfRange` is
@@ -6099,6 +6100,12 @@ qualifier does not bring in is `TRULIC2001` at the head there too, and a
 member the owner does not declare is `TRULIC3004` at the head. A head that
 reads a value, such as a field's member, names no owner ("Qualified names"):
 in a transition the value's type is the error it raises.
+
+In a function with a rejection channel, a computed head in a `check` or
+body `reject` must produce a value of an error type. The channel must carry
+every member of that type. A head that fails this rule gets **`TRULIC3004`**
+at the expression. The rule also applies to the checks of an extern that
+declares `Result<T, E>`.
 
 **The rejection channel is a declaration, not a name.** A caller may propagate a
 callee's rejection only when each rejection the callee's clause carries is also

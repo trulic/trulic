@@ -361,6 +361,8 @@ internal sealed partial class Typer
 
     private void Checks(IReadOnlyList<CheckClause> checks, BoundType? rejects, FunctionDecl? function = null)
     {
+        var channel = function is null ? null : ExternContracts.GetEffectiveRejects(function);
+        var channelHasNoTypeSlot = channel is not null && rejects is null;
         foreach (var check in checks)
         {
             Condition(check.Condition, "a `check` condition");
@@ -374,14 +376,14 @@ internal sealed partial class Typer
                 && (_analysis.CallCallee(called.Target) is not null
                     || called.Target is QualifiedIdentifierExpr { Parts.Count: >= 2 } receiverCall
                     && function.Params.Any(parameter => parameter.Name == receiverCall.Parts[0])
-                    && _analysis.TakesAReceiver(receiverCall.Parts[^1])
+                    && (channelHasNoTypeSlot || _analysis.TakesAReceiver(receiverCall.Parts[^1]))
                     || called.Target is MemberAccessExpr { Object: IdentifierExpr receiver } memberCall
                     && function.Params.Any(parameter => parameter.Name == receiver.Name)
-                    && _analysis.TakesAReceiver(memberCall.MemberName)))
+                    && (channelHasNoTypeSlot || _analysis.TakesAReceiver(memberCall.MemberName))))
             {
                 continue;
             }
-            if (function is not null && ExternContracts.GetEffectiveRejects(function) is null)
+            if (function is not null && channel is null)
             {
                 var unclosed = UnclosedCase(check.RejectsExpr);
                 if (unclosed is not null) _unclosedHeads.Add(check.RejectsExpr);
@@ -389,7 +391,7 @@ internal sealed partial class Typer
             }
             else if (function is not null && BareMember(check.RejectsExpr) is { } member)
                 Rejection(check.RejectsExpr, ChannelOf(function, check.RejectsExpr, member));
-            else
+            else if (!channelHasNoTypeSlot || RejectionForms.ResolveNamed(check.RejectsExpr) is not null)
                 Rejection(check.RejectsExpr, rejects);
         }
     }

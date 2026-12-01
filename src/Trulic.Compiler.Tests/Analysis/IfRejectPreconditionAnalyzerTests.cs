@@ -11,6 +11,17 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class IfRejectPreconditionAnalyzerTests
 {
+    [Theory]
+    [InlineData("")]
+    [InlineData(" else { reject s.startsWith(\"x\"); }")]
+    public void InvalidComputedGuardHasNoFinding(string otherwise)
+    {
+        var source = "module Test.Guard\nerror E { Bad }\npure F(s: String): String rejects E\n"
+            + (otherwise.Length == 0
+                ? "{ if (s == \"x\") { reject s.startsWith(\"x\"); } return s; }"
+                : "{ if (s == \"x\") { reject E.Bad; }" + otherwise + " }");
+        Assert.Empty(Collect(source));
+    }
     private static IReadOnlyList<IfRejectPreconditionAnalyzer.Finding> Collect(string source) =>
         IfRejectPreconditionAnalyzer.Collect(TrulicParser.Parse(source));
 

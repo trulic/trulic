@@ -637,15 +637,34 @@ internal static class RejectionHeads
         return judged.Kind ?? (judged.Candidates.Count > 0 ? judged.Candidates[0] : null);
     }
 
-    internal static BoundType? ValueType(AstNode head, ModuleAnalysis analysis) =>
-        ReadsValue(head, analysis)
-        && (head is not CallExpr call || analysis.Typed.SymbolOf(call.Target) is not null)
-            ? analysis.Typed.TypeOf(head) : null;
+    /// <summary>The name of a bound value type that the channel cannot carry.</summary>
+    internal static string? UncarriedValueType(
+        AstNode head, FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis)
+    {
+        if (channels.IsEmpty || channels.HasProblem || BareCallClash(head, function, analysis) is not null)
+            return null;
+        if (!ReadsValue(head, analysis)
+            && (RejectionForms.Resolve(head) is not null || RejectionForms.IsMalformedApplication(head)))
+            return null;
+        if (analysis.Typed.TypeOf(head) is not { } type
+            || MemberSpellings.ReadsAfterASpellingReport(head, path => ReadsValue(path, analysis)))
+            return null;
+
+        var error = TransitionRejections.ValueError(type, analysis);
+        var carriesEveryMember = error?.EffectiveVariants.All(member =>
+            channels.Kinds.Any(k => k.SameAs(new RejectionKind(error, member)))) ?? false;
+        return ObligationPolicy.ObligationPolicyFunctions.CarriesRejectionValue(error is not null, carriesEveryMember)
+            ? null : error?.Name ?? type.Type.Format();
+    }
 
     /// <summary>The kinds a rejected value can hold, from its bound error
-    /// type. This is potential production, not a witness for any member.</summary>
+    /// type. The obligation rules enumerate these for bound names and calls
+    /// with a bound target.</summary>
     internal static IReadOnlyList<RejectionKind> ValueKinds(AstNode head, ModuleAnalysis analysis) =>
-        ValueType(head, analysis) is { } type && TransitionRejections.ValueError(type, analysis) is { } error
+        ReadsValue(head, analysis)
+        && (head is not CallExpr call || analysis.Typed.SymbolOf(call.Target) is not null)
+        && analysis.Typed.TypeOf(head) is { } type
+        && TransitionRejections.ValueError(type, analysis) is { } error
             ? error.EffectiveVariants.Select(member => new RejectionKind(error, member)).ToList() : [];
 
     /// <summary>The form of one head that no clause closes, or null when it is

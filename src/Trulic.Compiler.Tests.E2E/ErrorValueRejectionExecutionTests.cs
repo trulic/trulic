@@ -19,6 +19,39 @@ public sealed class ErrorValueRejectionExecutionTests : IDisposable
     public ErrorValueRejectionExecutionTests() => Directory.CreateDirectory(_root);
     public void Dispose() => Directory.Delete(_root, true);
 
+    [Theory]
+    [InlineData("Worse")]
+    [InlineData("Code.Worse")]
+    public void NamedRejectionsPreserveTheDeclaredMessageAndPayload(string member)
+    {
+        var source = $$"""
+            module Test.Payloads
+            type Code: Integer check value > 0 rejects Worse("declared here")
+              verify "code" { (1) == 1
+                (0) rejects Worse }
+            error E { Bad(Why: String) }
+            pure Shared(n: Integer): Integer rejects Code.Worse
+              verify "shared" { (1) == 1
+                (7) rejects Code.Worse }
+            { if (n == 7) { reject {{member}}; } return n; }
+            pure Payload(s: String): String rejects E
+              verify "payload" { ("b") == "b"
+                ("x") rejects E.Bad("kept") }
+            { if (s == "x") { reject E.Bad("kept"); } return s; }
+            pure Identity(n: Integer): Integer verify "id" { (1) == 1 } { return n; }
+            """;
+        File.WriteAllText(Path.Combine(_root, "Module.trulic"), source);
+        var run = VerifyRunner.Run(_root);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var rows = run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToArray();
+        Assert.Equal(7, rows.Length);
+        Assert.All(rows, r => Assert.Equal(VerificationState.Verified, r.State));
+        var assembly = AliasLandingE2ETests.CompileAndLoad(source);
+        var rejection = AliasLandingE2ETests.Outcome(AliasLandingE2ETests.CallIn(assembly, "Shared", 7L));
+        Assert.False(rejection.IsOk);
+        Assert.Equal("declared here", rejection.Payload!.GetType().GetProperty("Message")!.GetValue(rejection.Payload));
+    }
+
     [Fact]
     public void LegalGuard_PreservesEveryChannel()
     {
@@ -80,7 +113,7 @@ public sealed class ErrorValueRejectionExecutionTests : IDisposable
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(listed ? 4 : 3, run.Results.Count(r => r.Claim == ModuleVcClaim.None));
         Assert.All(run.Results.Where(r => r.Claim == ModuleVcClaim.None), r => Assert.Equal(VerificationState.Verified, r.State));
-        if (form == "direct")
+        if (form is "direct" or "ufcs")
         {
             var rewrite = IfRejectRewriter.Rewrite(source);
             Assert.Equal(1, rewrite.Applied);

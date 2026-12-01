@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 
@@ -17,22 +18,27 @@ public sealed class RejectionRound3Tests : IDisposable
             "1374-a-qualified-message-reject-in-a-function-with-no-rejects-clause", "Probe.trulic");
         if (!File.Exists(path)) path = Directory.GetFiles(Path.GetDirectoryName(path)!, "*.trulic").Single();
         var source = File.ReadAllText(path);
-        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
-        Assert.Equal(source, IfRejectRewriter.Rewrite(source).Output);
+        AssertRefused(source, new SourceLocation(16, 12));
+        var declined = IfRejectRewriter.Rewrite(source);
+        Assert.Equal(0, declined.Applied);
+        Assert.Equal(source, declined.Output);
         var target = source.Replace("pure Pick(n: Integer): Integer", "pure Pick(n: Integer): Integer check n != 7 rejects Code.Worse(\"x\")", StringComparison.Ordinal)
             .Replace("reject Code.Worse(\"x\");", "return n;", StringComparison.Ordinal);
-        var refused = SemanticAnalyzer.Analyze([TrulicParser.Parse(target)]).Diagnostics;
-        var diagnostic = Assert.Single(refused);
-        Assert.Equal(("TRULIC2172", Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                new SourceLocation(10, 53),
-                "'Code.Worse' is named, not built: the text after it in the type's check is the check's message, not a payload.",
-                "Write `Code.Worse` without the parentheses."),
-            (diagnostic.Code, diagnostic.Severity, diagnostic.Location, diagnostic.Message, diagnostic.Help));
+        AssertRefused(target, new SourceLocation(10, 53));
         var legal = source.Replace("Code.Worse(\"x\")", "Code.Worse", StringComparison.Ordinal);
         var rewrite = IfRejectRewriter.Rewrite(legal);
         Assert.Equal(1, rewrite.Applied);
         Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(rewrite.Output!)]).Diagnostics);
         Assert.Equal(0, IfRejectRewriter.Rewrite(rewrite.Output!).Applied);
+
+        static void AssertRefused(string input, SourceLocation location)
+        {
+            var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(input)]).Diagnostics);
+            Assert.Equal(("TRULIC2172", DiagnosticSeverity.Error, location,
+                    "'Code.Worse' is named, not built: the text after it in the type's check is the check's message, not a payload.",
+                    "Write `Code.Worse` without the parentheses."),
+                (diagnostic.Code, diagnostic.Severity, diagnostic.Location, diagnostic.Message, diagnostic.Help));
+        }
     }
     private readonly string _root = Directory.CreateTempSubdirectory("trulic-round3-").FullName;
     public void Dispose() => Directory.Delete(_root, true);

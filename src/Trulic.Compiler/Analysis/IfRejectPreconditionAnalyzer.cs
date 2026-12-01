@@ -49,7 +49,7 @@ public static class IfRejectPreconditionAnalyzer
 
         var findings = new List<Finding>();
         var analysis = new System.Lazy<ModuleAnalysis>(
-            () => ModuleAnalysis.BuildWithoutCallReturnTypes(module, scopeModules ?? [module]));
+            () => ModuleAnalysis.Build(module, scopeModules ?? [module]));
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
             if (func.Body is { } body)
@@ -106,14 +106,19 @@ public static class IfRejectPreconditionAnalyzer
         // The guard body must be exactly one `reject` and nothing else. A mixed
         // body (`{ log; reject E; }`) is not a pure guard. An else branch makes
         // it a chain.
-        if (!TrySingleReject(ifs.ThenBlock, out var reject))
+        if (!TrySingleReject(ifs.ThenBlock, out var reject) || !CanUseHead(reject.Error))
             return null;
 
-        if (reject.Error is ConstructExpr or CallExpr { Arguments.Count: > 0 }
-            && RejectionHeads.OwnedRejectionAt(reject.Error,
-                new RejectionHeadSite(Channels: RejectionChannels.Of(func, analysis.Value.RejectionDomains),
-                    BareFunctions: analysis.Value.BareFunctionNames), analysis.Value.RejectionScope) is not null)
-            return null;
+        bool CanUseHead(AstNode head)
+        {
+            var active = analysis.Value;
+            var channels = RejectionChannels.Of(func, active.RejectionDomains);
+            return RejectionHeads.UncarriedValueType(head, func, channels, active) is null
+                && (head is not (ConstructExpr or CallExpr { Arguments.Count: > 0 })
+                    || RejectionHeads.OwnedRejectionAt(head,
+                        new RejectionHeadSite(Channels: channels, BareFunctions: active.BareFunctionNames),
+                        active.RejectionScope) is null);
+        }
 
         var hasElse = ifs.ElseBlock is not null;
 
@@ -157,7 +162,7 @@ public static class IfRejectPreconditionAnalyzer
         // sub-conditions make the sequence-of-checks rewrite a judgement call.
         if (hasElse)
         {
-            if (!AllBranchesReject(ifs))
+            if (!AllBranchesReject(ifs, CanUseHead))
                 return null;
             return Advisory(
                 DiagnosticCodes.IfRejectChainShouldBePreconditions,
@@ -259,9 +264,9 @@ public static class IfRejectPreconditionAnalyzer
     }
 
     /// <summary>True when every branch of an <c>if</c>/<c>else</c> (chain) is a single reject.</summary>
-    private static bool AllBranchesReject(IfStatement ifs)
+    private static bool AllBranchesReject(IfStatement ifs, System.Func<AstNode, bool> canUseHead)
     {
-        if (!TrySingleReject(ifs.ThenBlock, out _))
+        if (!TrySingleReject(ifs.ThenBlock, out var reject) || !canUseHead(reject.Error))
             return false;
         if (ifs.ElseBlock is null)
             return true;
@@ -270,9 +275,9 @@ public static class IfRejectPreconditionAnalyzer
         if (ifs.ElseBlock.TrailingExpr is null &&
             ifs.ElseBlock.Statements.Count == 1 &&
             ifs.ElseBlock.Statements[0] is IfStatement nested)
-            return AllBranchesReject(nested);
+            return AllBranchesReject(nested, canUseHead);
 
-        return TrySingleReject(ifs.ElseBlock, out _);
+        return TrySingleReject(ifs.ElseBlock, out var otherwise) && canUseHead(otherwise.Error);
     }
 
     // -------------------------------------------------------------------------

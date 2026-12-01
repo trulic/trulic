@@ -45,6 +45,85 @@ public sealed class CompileFixCommandTests : IDisposable
     private (int ExitCode, string Output) RunFix(params string[] args) =>
         CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix", args);
 
+    private const string InvalidComputedRejection = """
+        module P.IntrinsicValid
+        error E { Bad }
+        pure F(s: String): String
+          rejects E
+          check s != "" rejects s.contains("a")
+          verify "f" {
+            ("b") == "b"
+          }
+        {
+          if (s == "x") { reject s.startsWith("x"); }
+          return s;
+        }
+        """;
+
+    [Fact]
+    public void InvalidComputedGuardStaysInTheBody()
+    {
+        var formatted = Trulic.Compiler.Formatting.Formatter.Format(InvalidComputedRejection).Output!;
+        var path = Write("p.trulic", formatted);
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
+        Assert.Equal(formatted, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void ComputedRejectionTypeErrorsStopCompilationBeforeEmission()
+    {
+        Write("p.trulic", InvalidComputedRejection);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(1, exit);
+        const string message = "Rejection value of 'Boolean' is not carried by 'rejects E' in function 'F'";
+        Assert.Equal(new[]
+        {
+            "  ERR TRULIC3004 p.trulic(5,25): " + message,
+            "  ERR TRULIC3004 p.trulic(10,26): " + message,
+            "  WRN TRULIC3003 p.trulic(3,1): Rejection variant 'Bad' is declared in 'E' but never used in function 'F'",
+            "Build aborted due to compilation errors.",
+        }, CliCommandHarness.DiagnosticsAndVerdict(output));
+    }
+
+    [Theory]
+    [InlineData("Worse")]
+    [InlineData("Code.Worse")]
+    public void BodyMessageErrorsStopCompilationBeforeEmission(string member)
+    {
+        const string source = """
+            module Probe.Msg
+
+            type Code: Integer
+              check value > 0 rejects Worse
+              verify "code" {
+                (1) == 1
+                (0) rejects Worse
+              }
+
+
+            pure F(n: Integer): Integer
+              rejects Code.Worse
+              verify "f" {
+                (1) == 1
+                (7) rejects Code.Worse
+              }
+            {
+              if (n == 7) {
+                reject Worse("x");
+              }
+              return n;
+            }
+            """;
+        Write("p.trulic", source.Replace("reject Worse(", $"reject {member}(", StringComparison.Ordinal));
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(1, exit);
+        Assert.Equal(new[]
+        {
+            "  ERR TRULIC2172 p.trulic(19,12): 'Code.Worse' is named, not built: the text after it in the type's check is the check's message, not a payload.",
+            "Build aborted due to compilation errors.",
+        }, CliCommandHarness.DiagnosticsAndVerdict(output));
+    }
+
     [Theory]
     [InlineData("b.Err", false)]
     [InlineData("b.Err", true)]
