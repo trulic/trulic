@@ -395,7 +395,7 @@ public static class IfRejectRewriter
     // Whole-file fallback (AST rewrite + canonical reprint)
     // -------------------------------------------------------------------------
 
-    private static ModuleDecl ApplyAll(ModuleDecl module, IReadOnlyList<PreconditionRewrite> rewrites)
+    internal static ModuleDecl ApplyAll(ModuleDecl module, IReadOnlyList<PreconditionRewrite> rewrites)
     {
         var byFunction = GroupByFunction(rewrites).ToList();
 

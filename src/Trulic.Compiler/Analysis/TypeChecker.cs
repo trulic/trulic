@@ -1611,11 +1611,13 @@ public sealed partial class TypeChecker
                 : null;
             if (decl is FunctionDecl checkedFunction)
                 foreach (var check in checkedFunction.Checks)
-                    if (_activeAnalysis is { } active && !RejectionHeads.ReadsValue(check.RejectsExpr, active)
-                        && RejectionHeads.OwnedRejectionAt(check.RejectsExpr,
-                            new RejectionHeadSite(Channels: channels, BareFunctions: active.BareFunctionNames),
-                            active.RejectionScope) is { } owned && !active.RejectionDomains.IsForeignPrivate(owned.Group))
-                        ReportMessageAsPayload(check.RejectsExpr, index, channels);
+                    foreach (var head in Binding.ResultFlow.Leaves(check.RejectsExpr))
+                        if (head is CallExpr { Arguments.Count: > 0 }
+                            && _activeAnalysis is { } active && !RejectionHeads.ReadsValue(head, active)
+                            && RejectionHeads.OwnedRejectionAt(head,
+                                new RejectionHeadSite(Channels: channels, BareFunctions: active.BareFunctionNames),
+                                active.RejectionScope) is { } owned && !active.RejectionDomains.IsForeignPrivate(owned.Group))
+                            ReportMessageAsPayload(head, index, channels);
             foreach (var block in blocks)
                 foreach (var assertion in block.Assertions)
                     if (assertion.Expected.RejectsValue is { } value)
@@ -1627,16 +1629,19 @@ public sealed partial class TypeChecker
                     var site = new RejectionHeadSite(Channels: channels, BareFunctions: active.BareFunctionNames);
                     foreach (var reject in RejectionSites.FindRejectStatements(body))
                     {
-                        if (reject.Error is not CallExpr { Arguments.Count: > 0 } head
-                            || RejectionForms.Resolve(head) is not { } form
-                            || channels.IsEmpty && form.Owner is null
-                            || RejectionHeads.ReadsValue(head, active)
-                            || RejectionHeads.BareCallClash(head, bodyFunction, active) is not null
-                            || RejectionHeads.OwnedRejectionAt(head, site, active.RejectionScope) is not { } owned
-                            || active.RejectionDomains.IsForeignPrivate(owned.Group)
-                            || _diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error && d.Location == head.Location))
-                            continue;
-                        ReportMessageAsPayload(head, owned.Group.Name, owned.Variant.Name, form.Spelling);
+                        foreach (var head in Binding.ResultFlow.Leaves(reject.Error))
+                        {
+                            if (head is not CallExpr { Arguments.Count: > 0 } call
+                                || RejectionForms.Resolve(head) is not { } form
+                                || channels.IsEmpty && form.Owner is null
+                                || RejectionHeads.ReadsValue(head, active)
+                                || RejectionHeads.BareCallClash(head, bodyFunction, active) is not null
+                                || RejectionHeads.OwnedRejectionAt(head, site, active.RejectionScope) is not { } owned
+                                || active.RejectionDomains.IsForeignPrivate(owned.Group)
+                                || _diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error && d.Location == head.Location))
+                                continue;
+                            ReportMessageAsPayload(call, owned.Group.Name, owned.Variant.Name, form.Spelling);
+                        }
                     }
                 }
                 WalkArms(body);

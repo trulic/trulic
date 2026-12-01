@@ -190,10 +190,13 @@ public sealed class ErrorValueRejectionExecutionTests : IDisposable
             + "verify \"f\" { (1) == 1\n(7) rejects E.Bad\n" + (listed ? "(8) rejects Other.Spare\n" : "") + "}\n{ "
             + (form.StartsWith("check", StringComparison.Ordinal) ? "" : "if (n == 7) { " + (form == "stored" ? "let e = Mk(n); reject e;" : form == "ufcs" ? "reject n.Mk();" : "reject Mk(n);") + " } ")
             + "return n; }";
+        var scope = new List<Trulic.Compiler.Ast.ModuleDecl>();
         if (imported)
         {
             var split = source.IndexOf("pure F", StringComparison.Ordinal);
-            File.WriteAllText(Path.Combine(_root, "Library.trulic"), source[..split].Replace("Test.ErrorValue", "Test.Library", StringComparison.Ordinal));
+            var library = source[..split].Replace("Test.ErrorValue", "Test.Library", StringComparison.Ordinal);
+            File.WriteAllText(Path.Combine(_root, "Library.trulic"), library);
+            scope.Add(TrulicParser.Parse(library));
             source = "module Test.ErrorValue\nimport Test.Library as L\n" + source[split..]
                 .Replace("Integer rejects E", "Integer rejects L.E", StringComparison.Ordinal)
                 .Replace("E.Bad", "L.E.Bad", StringComparison.Ordinal)
@@ -207,9 +210,9 @@ public sealed class ErrorValueRejectionExecutionTests : IDisposable
         Assert.All(run.Results.Where(r => r.Claim == ModuleVcClaim.None), r => Assert.Equal(VerificationState.Verified, r.State));
         if (form is "direct" or "ufcs")
         {
-            var rewrite = IfRejectRewriter.Rewrite(source);
+            var rewrite = IfRejectRewriter.Rewrite(source, scopeModules: scope);
             Assert.Equal(1, rewrite.Applied);
-            Assert.Equal(0, IfRejectRewriter.Rewrite(rewrite.Output!).Applied);
+            Assert.Equal(0, IfRejectRewriter.Rewrite(rewrite.Output!, scopeModules: scope).Applied);
             File.WriteAllText(Path.Combine(_root, "Module.trulic"), rewrite.Output);
             var converted = VerifyRunner.Run(_root);
             Assert.DoesNotContain(converted.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);

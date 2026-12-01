@@ -44,30 +44,48 @@ public static class IfRejectPreconditionAnalyzer
     /// module. Auto-applicable findings carry a non-null
     /// <see cref="Finding.Rewrite"/>.
     /// </summary>
-    public static IReadOnlyList<Finding> Collect(ModuleDecl module, IReadOnlyList<ModuleDecl>? scopeModules = null)
+    public static IReadOnlyList<Finding> Collect(ModuleDecl module, IReadOnlyList<ModuleDecl>? scopeModules = null) =>
+        Collect(module, scopeModules ?? [module], null);
+
+    internal static IReadOnlyList<Finding> Collect(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules, System.Func<IEnumerable<Diagnostic>>? diagnostics)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
 
         var findings = new List<Finding>();
-        var analysis = new System.Lazy<ModuleAnalysis>(
-            () => ModuleAnalysis.Build(module, scopeModules ?? [module]));
+        var scope = scopeModules.Where(other => other.Name != module.Name).Append(module).ToList();
+        var analysis = new System.Lazy<ModuleAnalysis>(() => ModuleAnalysis.Build(module, scope));
+        var errors = new System.Lazy<Diagnostic[]>(() => (diagnostics?.Invoke()
+            ?? DiagnosticsOf(module, scope)).Where(d => d.Severity == DiagnosticSeverity.Error).ToArray());
         var conversions = new System.Lazy<TemporalRejectionSites.Sites>(
             () => TemporalRejectionSites.Collect(module, analysis.Value));
-        var spellingErrors = new System.Lazy<List<Diagnostic>>(() =>
-            IntrinsicCallAnalyzer.Analyze(module, analysis.Value)
-                .Where(d => d.Code == DiagnosticCodes.MemberSpelling).ToList());
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
             if (func.Body is { } body && ExternContracts.GetEffectiveRejects(func) is not null)
-                AnalyzeBody(func, body, analysis, conversions, spellingErrors, findings);
+                AnalyzeBody(func, body, analysis, conversions, errors, ValidCheck, findings);
         }
         return findings;
+
+        bool ValidCheck(PreconditionRewrite rewrite)
+        {
+            var rewritten = IfRejectRewriter.ApplyAll(module, [rewrite]);
+            var proposedScope = scope.Select(other => ReferenceEquals(other, module) ? rewritten : other).ToArray();
+            return !Refused(DiagnosticsOf(rewritten, proposedScope), rewrite.StatementsToRemove);
+        }
     }
+
+    private static IEnumerable<Diagnostic> DiagnosticsOf(ModuleDecl module, IReadOnlyList<ModuleDecl> scope) =>
+        SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(scope).ModuleDiagnostics
+            .Where(d => d.ModuleName == module.Name).Select(d => d.Diagnostic);
+
+    private static bool Refused(IEnumerable<Diagnostic> diagnostics, IReadOnlyList<AstNode> changed) =>
+        diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error
+            && changed.Any(node => RejectionHeads.ContainsLocation(node, d.Location)));
 
     private static void AnalyzeBody(
         FunctionDecl func, Block body, System.Lazy<ModuleAnalysis> analysis,
         System.Lazy<TemporalRejectionSites.Sites> conversions,
-        System.Lazy<List<Diagnostic>> spellingErrors, List<Finding> findings)
+        System.Lazy<Diagnostic[]> errors, System.Func<PreconditionRewrite, bool> validCheck, List<Finding> findings)
     {
         var paramNames = new HashSet<string>(func.Params.Select(p => p.Name), System.StringComparer.Ordinal);
         var statements = body.Statements;
@@ -94,7 +112,7 @@ public static class IfRejectPreconditionAnalyzer
             if (body.TrailingExpr is not null)
                 below.Add(body.TrailingExpr);
 
-            var classified = Classify(func, paramNames, lets, ifs, below, analysis, conversions, spellingErrors);
+            var classified = Classify(func, paramNames, lets, ifs, below, analysis, conversions, errors, validCheck);
             if (classified is null)
                 return; // not a clean guard: stop — the rest is body logic.
 
@@ -110,7 +128,7 @@ public static class IfRejectPreconditionAnalyzer
         IfStatement ifs,
         IReadOnlyList<AstNode> below,
         System.Lazy<ModuleAnalysis> analysis, System.Lazy<TemporalRejectionSites.Sites> conversions,
-        System.Lazy<List<Diagnostic>> spellingErrors)
+        System.Lazy<Diagnostic[]> errors, System.Func<PreconditionRewrite, bool> validCheck)
     {
         // The guard body must be exactly one `reject` and nothing else. A mixed
         // body (`{ log; reject E; }`) is not a pure guard. An else branch makes
@@ -127,31 +145,15 @@ public static class IfRejectPreconditionAnalyzer
         if (!CanUseCondition(ifs.Condition))
             return null;
 
-        bool CanUseHead(AstNode head, AstNode? inlinedValue = null)
-        {
-            var active = analysis.Value;
-            var channels = RejectionChannels.Of(func, active.RejectionDomains);
-            var value = inlinedValue ?? head;
-            var typeFits = RejectionHeads.UncarriedValueType(value, func, channels, active) is null
-                || !RejectionHeads.HasBoundValueSource(value, active)
-                    && spellingErrors.Value.Any(d => RejectionHeads.ContainsLocation(value, d.Location));
-            return typeFits
-                && (head is not (ConstructExpr or CallExpr { Arguments.Count: > 0 })
-                    || RejectionHeads.OwnedRejectionAt(head,
-                        new RejectionHeadSite(Channels: channels, BareFunctions: active.BareFunctionNames),
-                        active.RejectionScope) is null);
-        }
-
         bool AllBranchesReject(IfStatement branch)
         {
-            if (!TrySingleReject(branch.ThenBlock, out var rejection) || !CanUseHead(rejection.Error)
-                || !CanUseCondition(branch.Condition))
+            if (!TrySingleReject(branch.ThenBlock, out _) || !CanUseCondition(branch.Condition))
                 return false;
             if (branch.ElseBlock is null)
                 return true;
             if (branch.ElseBlock is { TrailingExpr: null, Statements: [IfStatement nested] })
                 return AllBranchesReject(nested);
-            return TrySingleReject(branch.ElseBlock, out var otherwise) && CanUseHead(otherwise.Error);
+            return TrySingleReject(branch.ElseBlock, out _);
         }
 
         var conditionRoots = new HashSet<string>(CollectIdentifiers(ifs.Condition), System.StringComparer.Ordinal);
@@ -189,6 +191,9 @@ public static class IfRejectPreconditionAnalyzer
                 return null; // a let that does real body work — not a precondition.
             inlinedLets.Add(let);
         }
+        var toRemove = inlinedLets.Cast<AstNode>().Append(ifs).ToList();
+        if (Refused(errors.Value, toRemove))
+            return null;
 
         // An `if`/`else` (chain) is advisory only: ordering and shared
         // sub-conditions make the sequence-of-checks rewrite a judgement call.
@@ -214,11 +219,8 @@ public static class IfRejectPreconditionAnalyzer
         }
         var inlinedCondition = Substitute(ifs.Condition, substitution);
         var inlinedError = Substitute(reject.Error, substitution);
-        if (!CanUseHead(reject.Error, reject.Error is IdentifierExpr ? inlinedError : null))
-            return null;
         if (RejectionHeads.RefusesParameterCheckHead(inlinedError, func))
             return null;
-
         // Safety net: if a consumed `let` name survives substitution (its use
         // sat inside an expression form Substitute does not rewrite), inlining
         // would leave a dangling reference. Decline rather than emit a broken
@@ -232,27 +234,27 @@ public static class IfRejectPreconditionAnalyzer
                 return null;
         }
 
+        var negated = Negate(inlinedCondition);
+        var newCheck = new CheckClause(Label: null, negated, inlinedError, Because: null, ifs.Location);
+        var rewrite = new PreconditionRewrite(func, ifs, toRemove, newCheck);
+        if (!validCheck(rewrite))
+            return null;
+
         // A conjunction is advisory only: the author may prefer one check per
         // conjunct over a single `check !(a && b)`.
         if (inlinedCondition is BinaryExpr { Operator: "&&" or "||" })
         {
-            var negatedWhole = Negate(inlinedCondition);
             return Advisory(
                 DiagnosticCodes.CompoundIfRejectShouldBePrecondition,
-                $"this compound `if`-reject can be expressed as a precondition: `check {RenderCheck(negatedWhole, inlinedError)}`",
+                $"this compound `if`-reject can be expressed as a precondition: `check {RenderCheck(negated, inlinedError)}`",
                 ifs.Location);
         }
 
         // Auto-applicable single guard (with or without inlinable lets).
-        var negated = Negate(inlinedCondition);
         var checkText = RenderCheck(negated, inlinedError);
         var code = inlinedLets.Count > 0
             ? DiagnosticCodes.LetBoundIfRejectShouldBePrecondition
             : DiagnosticCodes.IfRejectShouldBePrecondition;
-
-        var newCheck = new CheckClause(Label: null, negated, inlinedError, Because: null, ifs.Location);
-        var toRemove = inlinedLets.Cast<AstNode>().Append(ifs).ToList();
-        var rewrite = new PreconditionRewrite(func, ifs, toRemove, newCheck);
 
         var diagnostic = new Diagnostic(
             code,

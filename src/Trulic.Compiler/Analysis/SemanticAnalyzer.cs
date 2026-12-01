@@ -47,7 +47,15 @@ public sealed class SemanticAnalyzer
         IReadOnlyList<ModuleDecl> modules,
         Config.TrulicProjectConfig? config = null,
         IReadOnlyList<string>? modulePaths = null,
-        string? configDirectory = null)
+        string? configDirectory = null) =>
+        AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: true);
+
+    internal static AnalysisResult AnalyzeWithoutPreconditionAdvice(IReadOnlyList<ModuleDecl> modules) =>
+        AnalyzeCore(modules, null, null, null, preconditionAdvice: false);
+
+    private static AnalysisResult AnalyzeCore(
+        IReadOnlyList<ModuleDecl> modules, Config.TrulicProjectConfig? config,
+        IReadOnlyList<string>? modulePaths, string? configDirectory, bool preconditionAdvice)
     {
         var moduleDiagnostics = new List<ModuleDiagnostic>();
         var deferredRejectionErrors = new List<(int Index, ModuleDiagnostic Report, AstNode Head)>();
@@ -630,13 +638,6 @@ public sealed class SemanticAnalyzer
                 module, rewrittenAnalysis.Typed));
         }
 
-        // Phase 13: advisory `if`-reject → `check` precondition suggestions
-        // (#209). Runs on the original AST — the suggested rewrite mirrors the
-        // author's surface syntax (e.g. `order.Items.Length`), which UFCS
-        // lowering would have rewritten into a static call.
-        foreach (var module in modules)
-            AddModuleDiagnostics(module.Name, IfRejectPreconditionAnalyzer.Analyze(module, modules));
-
         // Phase 14: reject matches used in expression position with a
         // non-expression (block / statement) arm body — code generation cannot
         // lower them, so fail with a located diagnostic rather than a codegen
@@ -967,6 +968,16 @@ public sealed class SemanticAnalyzer
                     AddModuleDiagnostics(module.Name, ComplexityCeilingAnalyzer.Analyze(
                         rewrittenModules[i], maximum, analyses.For(rewrittenModules[i])));
             }
+        // Advice reads final refusals and renders the author's syntax before UFCS rewriting.
+        if (preconditionAdvice)
+        {
+            var diagnostics = moduleDiagnostics.ToLookup(d => d.ModuleName, d => d.Diagnostic);
+            foreach (var module in modules)
+                AddModuleDiagnostics(module.Name, IfRejectPreconditionAnalyzer.Collect(
+                    module, modules, () => diagnostics[module.Name])
+                    .Select(finding => finding.Diagnostic));
+        }
+
         return new AnalysisResult(primaryTable, moduleDiagnostics.Select(d => d.Diagnostic).ToList(),
             moduleDiagnostics, annotated) { Analyses = analyses };
     }

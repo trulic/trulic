@@ -1,5 +1,7 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 
@@ -105,5 +107,277 @@ public sealed class RejectionValueEvidenceTests : IDisposable
         Assert.Equal(Advice(form), run.Diagnostics.Select(d => $"{d.Code}:{d.Message}"));
         Assert.Equal(multi ? 6 : 5, run.Results.Count(r => r.Claim == ModuleVcClaim.None));
         Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Theory]
+    [InlineData("body")]
+    [InlineData("check")]
+    [InlineData("match")]
+    public void OwnedResultLeavesBindAndExecute(string form)
+    {
+        const string conditional = "if (n == 2) { Code.Low } else { Code.High }";
+        const string match = "match n { 2 => Code.Low, _ => Code.High }";
+        var source = OwnedSource(form == "body" ? "" : $"check n == 1 rejects {(form == "match" ? match : conditional)}",
+            form == "body" ? $"if (n != 1) {{ reject {conditional}; }}" : "");
+        var module = TrulicParser.Parse(source);
+        var analysis = ModuleAnalysis.Build(module);
+        var function = module.Declarations.OfType<FunctionDecl>().Single();
+        var head = Assert.Single(RejectionSites.HeadsOf(function));
+        Assert.Equal(["Low", "High"], ResultFlow.Leaves(head)
+            .Select(leaf => Assert.IsType<Symbol.Variant>(analysis.Typed.SymbolOf(leaf)).Name));
+        var (control, type) = head switch
+        {
+            IfExpr conditionalHead => (conditionalHead.Condition, "Boolean"),
+            MatchExpr matchHead => (matchHead.Subject, "Integer"),
+            _ => throw new InvalidOperationException(),
+        };
+        Assert.Equal(type, analysis.Typed.TypeOf(control)?.Type.Name);
+        Assert.Equal(["Code.High", "Code.Low"], ContractValidator.ObligationsOf(module, [module]).Single().Rejections);
+        AssertRows(source, 6);
+    }
+
+    [Fact]
+    public void ValueQualifierShadowsAnOwnedRejectionQualifier()
+    {
+        const string library = """
+            module P.Source
+            type Code: Integer check value > 0 rejects Low("too low")
+              verify "code" { (1) == 1
+                (0) rejects Low }
+            """;
+        const string source = """
+            module P.Shadow
+            import P.Source as Lib
+            error E { Bad }
+            shape Inner { Low: E }
+            shape Box { Code: Inner }
+            pure F(n: Integer, Lib: Box): Integer rejects E | Lib.Code.Low
+              check n != 3 rejects P.Source.Code.Low
+              check n == 1 rejects if (n == 2) { Lib.Code.Low } else { E.Bad }
+              verify "f" { (1, Box { Code: Inner { Low: E.Bad } }) == 1
+                (2, Box { Code: Inner { Low: E.Bad } }) rejects E.Bad
+                (3, Box { Code: Inner { Low: E.Bad } }) rejects P.Source.Code.Low }
+            { return n; }
+            """;
+        var module = TrulicParser.Parse(source);
+        var modules = new[] { TrulicParser.Parse(library), module };
+        var function = module.Declarations.OfType<FunctionDecl>().Single();
+        var value = Assert.IsType<IfExpr>(function.Checks[1].RejectsExpr).ThenBranch;
+        // A Pascal-case parameter exercises the precedence before the name case rule.
+        var typed = ModuleAnalysis.Build(module, modules).Typed;
+        Assert.Equal("E", typed.TypeOf(value)?.Type.Name);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MixedCheckHeadsRespectSourceOrder(bool declaredFirst)
+    {
+        const string owned = "check n == 1 rejects if (n == 2) { Code.Low } else { Code.High }";
+        const string declared = "check n != 9 rejects E.Bad";
+        var checks = declaredFirst ? declared + "\n" + owned : owned + "\n" + declared;
+        var source = OwnedSource(checks, "", mixed: true);
+        var rows = RunRows(source, allowDeadCheck: !declaredFirst);
+        Assert.Equal(7, rows.Length);
+        var failed = rows.Where(r => r.State != VerificationState.Verified).ToArray();
+        if (declaredFirst) Assert.Empty(failed);
+        else
+        {
+            var failure = Assert.Single(failed);
+            Assert.Equal(VerificationState.Failed, failure.State);
+            Assert.Equal(("High", "Bad"), (failure.Actual, failure.Expected));
+            var assembly = AliasLandingE2ETests.CompileAndLoad(source);
+            var outcome = AliasLandingE2ETests.Outcome(AliasLandingE2ETests.CallIn(assembly, "F", 9L));
+            Assert.False(outcome.IsOk);
+            var actual = Assert.IsAssignableFrom<Trulic.Runtime.IRejectionUnion>(outcome.Payload).Kind.GetType();
+            Assert.Equal(("P.C1a", "Code", "High"), (actual.Namespace, actual.DeclaringType?.DeclaringType?.Name, actual.Name));
+        }
+    }
+
+    [Fact]
+    public void HandlingArmCanRaiseItsOwnCase()
+    {
+        AssertRows(Narrowed, 6);
+        var module = TrulicParser.Parse(Narrowed);
+        Assert.Equal(["E.Bad"], ContractValidator.ObligationsOf(module, [module]).Single(o => o.Function == "F").Rejections);
+    }
+
+    [Fact]
+    public void HandlingArmCannotRaiseItsCaseUnderAnotherMember()
+    {
+        var source = Narrowed.ReplaceLineEndings("\n")
+            .Replace("rejects E.Bad\n  verify", "rejects E.Worse\n  verify", StringComparison.Ordinal)
+            .Replace("(2) rejects E.Bad\n    (3) == 0", "(2) rejects E.Worse\n    (3) == 0", StringComparison.Ordinal);
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error);
+        var error = Assert.Single(diagnostics);
+        Assert.Equal(("TRULIC3004", 20, 29, "Rejection value of 'E.Bad' is not carried by 'rejects E.Worse' in function 'F'"),
+            (error.Code, error.Location.Line, error.Location.Column, error.Message));
+    }
+
+    [Fact]
+    public void ComputedIfCountsBothDeclaredKinds()
+    {
+        const string source = """
+            module P.S27
+            error E { A, B }
+            pure F(n: Integer): Integer rejects E
+              verify "f" { (1) == 1
+                (2) rejects E.A
+                (3) rejects E.B }
+            {
+              if (n != 1) { reject if (n == 2) { E.A } else { E.B }; }
+              return n;
+            }
+            """;
+        AssertRows(source, 3);
+        var module = TrulicParser.Parse(source);
+        Assert.Equal(["A", "B"], ContractValidator.ObligationsOf(module, [module]).Single().Rejections);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FoldCountsItsAccumulatorError(bool witnessed)
+    {
+        var source = """
+            module P.S27
+            error E { Bad }
+            pure F(xs: List<Integer>): Integer
+              rejects E
+              verify "f" { ([]) == 0
+                ([1]) rejects E.Bad }
+            {
+              if (xs.Length > 0) { reject xs.fold(E.Bad, acc => x => acc); }
+              return 0;
+            }
+            """;
+        if (witnessed) AssertRows(source, 2);
+        else source = source.Replace("    ([1]) rejects E.Bad }", "  }", StringComparison.Ordinal);
+        var module = TrulicParser.Parse(source);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        var obligations = ContractValidator.ObligationsOf(module, [module]).Single();
+        Assert.Equal(["Bad"], obligations.Rejections);
+        Assert.Equal(witnessed ? [] : ["Bad"], obligations.Missing);
+        var diagnostics = analysis.Diagnostics.Where(d => d.Code is "TRULIC3002" or "TRULIC3003").ToArray();
+        if (witnessed) Assert.Empty(diagnostics);
+        else
+        {
+            var missing = Assert.Single(diagnostics);
+            Assert.Equal(("TRULIC3002", 3, 1, "Rejection 'Bad' is used in function 'F' but has no verification"),
+                (missing.Code, missing.Location.Line, missing.Location.Column, missing.Message));
+        }
+    }
+
+    private const string Narrowed = """
+        module P.S36
+        error E { Bad, Worse }
+        pure G(n: Integer): Integer
+          rejects E
+          verify "g" { (1) == 1
+            (2) rejects E.Bad
+            (3) rejects E.Worse }
+        {
+          if (n == 2) { reject E.Bad; }
+          if (n == 3) { reject E.Worse; }
+          return n;
+        }
+        pure F(n: Integer): Integer
+          rejects E.Bad
+          verify "f" { (1) == 1
+            (2) rejects E.Bad
+            (3) == 0 }
+        {
+          match G(n) {
+            Bad failure => { reject failure; }
+            Worse => { return 0; }
+            v => { return v; }
+          };
+        }
+        """;
+
+    [Theory]
+    [InlineData(false, "TRULIC6001")]
+    [InlineData(true, "TRULIC6002")]
+    public void LegalGuardExecutesBeforeAndAfterConversion(bool hoistLet, string code)
+    {
+        var source = $$"""
+            module P.Main
+            error E { Bad }
+            pure F(n: Integer): Integer rejects E
+              verify "f" { (1) == 1
+                (2) rejects E.Bad }
+            {
+              {{(hoistLet ? "let rejected = n == 2;\n  if (rejected)" : "if (n == 2)")}} { reject E.Bad; }
+              return n;
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        Assert.Equal(code, Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics).Code);
+        var unrelated = TrulicParser.Parse(source + "\npure Broken(): Integer { return missing; }");
+        Assert.Equal(code, Assert.Single(IfRejectPreconditionAnalyzer.Collect(unrelated)).Diagnostic.Code);
+        var rewrite = IfRejectRewriter.Rewrite(source);
+        Assert.Equal(1, rewrite.Applied);
+        AssertRows(source, 2);
+        AssertRows(Assert.IsType<string>(rewrite.Output), 2);
+    }
+
+    [Theory]
+    [InlineData("\"empty\"", "empty")]
+    [InlineData("value + \"!\"", "!")]
+    public void AliasCheckCanSupplyAStringMessage(string head, string expected)
+    {
+        var source = $$"""
+            module P.Messages
+            type Code: String
+              check value != "" rejects {{head}}
+              verify "c" { ("b") == "b" }
+            """;
+        var assembly = AliasLandingE2ETests.CompileAndLoad(source);
+        var create = assembly.GetType("P.Messages.Code", throwOnError: true)!.GetMethod("Create")!;
+        Assert.True(AliasLandingE2ETests.Outcome(create.Invoke(null, ["b"])).IsOk);
+        var rejected = AliasLandingE2ETests.Outcome(create.Invoke(null, [""]));
+        Assert.False(rejected.IsOk);
+        Assert.Equal(expected, rejected.Payload);
+    }
+
+    private static string OwnedSource(string checks, string body, bool mixed = false) => $$"""
+        module P.C1a
+        error E { Bad }
+        type Code: Integer
+          check value > 0 rejects Low("too low")
+          check value < 100 rejects High("too high")
+          verify "c" { (1) == 1
+            (0) rejects Low
+            (100) rejects High }
+        pure F(n: Integer): Integer rejects {{(mixed ? "E | " : "")}}Code.Low | Code.High
+        {{checks}}
+          verify "f" { (1) == 1
+            (2) rejects Code.Low
+            (3) rejects Code.High{{(mixed ? "\n    (9) rejects E.Bad" : "")}} }
+        {
+          {{body}}
+          return n;
+        }
+        """;
+
+    private void AssertRows(string source, int count)
+    {
+        var rows = RunRows(source);
+        Assert.Equal(count, rows.Length);
+        Assert.All(rows, row => Assert.Equal(VerificationState.Verified, row.State));
+    }
+
+    private VerificationResult[] RunRows(string source, bool allowDeadCheck = false)
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error || d.Code == "TRULIC3003");
+        File.WriteAllText(Path.Combine(_root, "Module.trulic"), source);
+        var run = VerifyRunner.Run(_root);
+        var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(allowDeadCheck
+            ? [("TRULIC3022", 11, 7, "F: check leaf (line 11) is never false: the conditions on lines 10 and 11 leave no input that makes it false. Remove it.")]
+            : [], errors.Select(d => (d.Code, d.Location.Line, d.Location.Column, d.Message)));
+        return run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToArray();
     }
 }

@@ -685,15 +685,19 @@ internal static class RejectionHeads
         {
             if (BareCallClash(value, function, analysis) is not null
                 || !ReadsValue(value, analysis)
-                    && (RejectionForms.Resolve(value) is not null || RejectionForms.IsMalformedApplication(value))
-                || analysis.Typed.TypeOf(value) is not { } type)
+                    && (RejectionForms.Resolve(value) is not null || RejectionForms.IsMalformedApplication(value)))
                 return null;
-            var error = analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is { IsError: true } domain
-                ? domain : null;
-            var carriesEveryMember = error?.EffectiveVariants.All(member =>
-                channels.Kinds.Any(k => k.SameAs(new RejectionKind(error, member)))) ?? false;
+            if (analysis.Typed.TypeOf(value) is not { } type)
+                return value switch
+                {
+                    ListExpr { Elements.Count: 0 } => "List",
+                    NoneExpr or LiteralExpr { Kind: LiteralKind.None } => "Option",
+                    _ => null,
+                };
+            var kinds = ErrorKinds(type, analysis, out var error);
+            var carriesEveryMember = kinds.All(channels.Carries);
             return ObligationPolicy.ObligationPolicyFunctions.CarriesRejectionValue(error is not null, carriesEveryMember)
-                ? null : error?.Name ?? type.Type.Format();
+                ? null : type.Identity is BoundTypeIdentity.Case ? type.Type.Format() : error?.Name ?? type.Type.Format();
         }
     }
 
@@ -709,10 +713,26 @@ internal static class RejectionHeads
     /// type. The obligation rules enumerate these for bound names and calls
     /// with a bound target.</summary>
     internal static IReadOnlyList<RejectionKind> ValueKinds(AstNode head, ModuleAnalysis analysis) =>
-        HasBoundValueSource(head, analysis)
-        && analysis.Typed.TypeOf(head) is { } type
-        && TransitionRejections.ValueError(type, analysis) is { } error
-            ? error.EffectiveVariants.Select(member => new RejectionKind(error, member)).ToList() : [];
+        HasBoundValueSource(head, analysis) ? ComputedValueKinds(head, analysis) : [];
+
+    internal static IReadOnlyList<RejectionKind> ComputedValueKinds(AstNode head, ModuleAnalysis analysis)
+    {
+        if (analysis.Typed.TypeOf(head) is not { } type)
+            return [];
+        var kinds = ErrorKinds(type, analysis, out var error);
+        return error?.DeclaringModule is { } module && module != VariantDomains.BuiltInModule ? kinds : [];
+    }
+
+    private static List<RejectionKind> ErrorKinds(BoundType type, ModuleAnalysis analysis, out VariantDomain? domain)
+    {
+        domain = analysis.VariantDomainOf(analysis.UnionOfCase(type) ?? type, analysis.VariantInjectionScope())
+            is { IsError: true } error ? error : null;
+        if (domain is not { } owner)
+            return [];
+        if (type.Identity is BoundTypeIdentity.Case @case)
+            return owner.Variant(@case.CaseName) is { } member ? [new RejectionKind(owner, member)] : [];
+        return owner.EffectiveVariants.Select(member => new RejectionKind(owner, member)).ToList();
+    }
 
     /// <summary>The form of one head that no clause closes, or null when it is
     /// a bare function call or not a rejection form.</summary>

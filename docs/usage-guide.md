@@ -1104,7 +1104,7 @@ pure AddItem(order: Order, item: LineItem): Order
   rejects ItemLimitError
 {
   if (order.Items.Length >= 10) {
-    reject ItemLimitError.TooManyItems(order.Items.Length + 1, 10);
+    reject ItemLimitError.TooManyItems { Count: order.Items.Length + 1, Limit: 10 };
   }
   return order with { Items: order.Items.add(item) };
 }
@@ -1115,13 +1115,14 @@ pure AddItem(order: Order, item: LineItem): Order
 ```trulic ignore
 pure AddItem(order: Order, item: LineItem): Order
   rejects ItemLimitError
-  check order.Items.Length < 10 rejects ItemLimitError.TooManyItems(order.Items.Length + 1, 10)
+  check order.Items.Length < 10 rejects ItemLimitError.TooManyItems { Count: order.Items.Length + 1, Limit: 10 }
 {
   return order with { Items: order.Items.add(item) };
 }
 ```
 
 The fix negates the guard condition (`>= 10` → `< 10`) and converts stacked guards in source order. The function must declare a `rejects` clause. A movable predicate cannot emit or propagate a rejection. The fix inlines a leading `let` only when the guard is its sole consumer and the initializer is safe to delay or repeat. Compound conditions (`a && b`, `TRULIC6003`) and `if`/`else if` reject chains (`TRULIC6004`) receive advice for manual conversion.
+An automatic conversion requires a valid guard and a legal check head.
 
 Apply it from the editor with the **Convert to precondition check** quick-fix, or across a tree with `compile fix` (in place by default, or `--check` to list what would change). Either path reprints the file canonically. The suggestion is opt-in: every `TRULIC6xxx` code is overridable — including to `none` — via the `diagnostics` section of `trulic.json`.
 

@@ -45,6 +45,17 @@ public sealed class CompileFixCommandTests : IDisposable
     private (int ExitCode, string Output) RunFix(params string[] args) =>
         CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix", args);
 
+    [Theory]
+    [MemberData(nameof(PreconditionRefusalCases.Cases), MemberType = typeof(PreconditionRefusalCases))]
+    public void RefusedGuardKeepsTheBody(string source, string expectedErrors, string oldSpelling, string newSpelling)
+    {
+        _ = expectedErrors;
+        var path = Write("p.trulic", source);
+        var expected = oldSpelling.Length == 0 ? source : source.Replace(oldSpelling, newSpelling, StringComparison.Ordinal);
+        Assert.Equal(0, RunFix().ExitCode);
+        Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(expected).Output, File.ReadAllText(path));
+    }
+
     private const string InvalidComputedRejection = """
         module P.IntrinsicValid
         error E { Bad }
@@ -340,10 +351,25 @@ public sealed class CompileFixCommandTests : IDisposable
             rejects MoneyError
         {
             if (a.Currency != b.Currency) {
-                reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+                reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };
             }
             return a;
         }
+        shape MoneyValue { Currency: String }
+        error MoneyError { CurrencyMismatch(Left: String, Right: String) }
+        """;
+
+    private const string ConvertedGuard = """
+        module M
+
+        pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
+            rejects MoneyError
+            check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency }
+        {
+            return a;
+        }
+        shape MoneyValue { Currency: String }
+        error MoneyError { CurrencyMismatch(Left: String, Right: String) }
         """;
 
     [Theory]
@@ -1138,8 +1164,7 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(0, exit);
         Assert.Contains("fixed", output);
         var written = File.ReadAllText(path);
-        Assert.Contains("check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch(a.Currency, b.Currency)", written);
-        Assert.DoesNotContain("if (", written);
+        Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(ConvertedGuard).Output, written);
 
         // Re-running finds nothing to fix and leaves the file byte-identical.
         var (exit2, _) = RunFix();
@@ -1150,19 +1175,9 @@ public sealed class CompileFixCommandTests : IDisposable
     [Fact]
     public void NoGuards_ExitsZero_AndDoesNotWrite()
     {
-        const string clean = """
-            module M
-
-            pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
-                rejects MoneyError
-                check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch(a.Currency, b.Currency)
-            {
-                return a;
-            }
-            """;
         // Formatted first, so the formatter half has nothing to do either.
         var formatted = Trulic.Compiler.Formatting.Formatter.Format(
-            clean, Trulic.Compiler.Formatting.FormattingOptions.Default).Output!;
+            ConvertedGuard, Trulic.Compiler.Formatting.FormattingOptions.Default).Output!;
         var path = Write("a.trulic", formatted);
         var (exit, output) = RunFix();
 
@@ -1412,10 +1427,12 @@ public sealed class CompileFixCommandTests : IDisposable
                 rejects MoneyError
             {
                 if (a.Currency != b.Currency) {
-                    reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+                    reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };
                 }
                 return a;
             }
+            shape MoneyValue { Currency: String }
+            error MoneyError { CurrencyMismatch(Left: String, Right: String) }
             """);
         var (exit, _) = RunFix();
 

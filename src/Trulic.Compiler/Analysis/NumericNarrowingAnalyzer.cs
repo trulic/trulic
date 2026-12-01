@@ -1912,6 +1912,8 @@ public static class NumericNarrowingAnalyzer
         IEnumerable<AstNode> roots = node switch
         {
             LetStatement { TypeAnnotation: null, Value: var value } let when analysis.Typed.PinOf(let) is null => [value],
+            IfExpr conditional => [conditional.Condition],
+            IfStatement conditional => [conditional.Condition],
             BinaryExpr { Operator: "==" or "!=" } equality
                 when TypesAsNothing(equality.Left, ctx) && TypesAsNothing(equality.Right, ctx) =>
                 [equality.Left, equality.Right],

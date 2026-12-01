@@ -17,6 +17,18 @@ public class ConvertToPreconditionCodeActionTests
 {
     private const string Uri = "file:///guards.trulic";
 
+    [Theory]
+    [MemberData(nameof(Trulic.Testing.PreconditionRefusalCases.Cases), MemberType = typeof(Trulic.Testing.PreconditionRefusalCases))]
+    public async Task RefusedGuardOffersNoPreconditionAction(string source, string expectedErrors, string oldSpelling, string newSpelling)
+    {
+        _ = (expectedErrors, oldSpelling, newSpelling);
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+        var line = source[..source.IndexOf("if (", StringComparison.Ordinal)].Count(c => c == '\n');
+        Assert.DoesNotContain("Convert to precondition check", await ActionTitlesAtAsync(workspace, line));
+        Assert.Empty(IfRejectRewriter.PlanEdits(source, onlyGuardLine: line + 1).Edits!);
+    }
+
     [Fact]
     public async Task InvalidComputedGuardOffersNoConversion()
     {
@@ -121,10 +133,12 @@ public class ConvertToPreconditionCodeActionTests
             rejects MoneyError
         {
             if (a.Currency != b.Currency) {
-                reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+                reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };
             }
             return a;
         }
+        shape MoneyValue { Currency: String }
+        error MoneyError { CurrencyMismatch(Left: String, Right: String) }
         """;
 
     private static TrulicWorkspace OpenGuarded()
@@ -203,6 +217,7 @@ public class ConvertToPreconditionCodeActionTests
                 }
                 return value;
             }
+            error RangeError { TooLow(Value: Integer), TooHigh(Value: Integer) }
             """;
 
         // The second guard's `if` is on 1-based line 9.

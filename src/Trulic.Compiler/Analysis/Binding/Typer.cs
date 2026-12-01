@@ -38,7 +38,7 @@ internal sealed partial class Typer
     private readonly Dictionary<AstNode, FunctionDecl> _rowOwners = new(ByReference.Instance);
     private readonly Dictionary<AstNode, TransitionHead> _transitionHeads = new(ByReference.Instance);
     private readonly HashSet<AstNode> _opaqueRejections = new(ByReference.Instance);
-    private readonly HashSet<AstNode> _opaqueRejectionBranches = new(ByReference.Instance);
+    private readonly HashSet<AstNode> _ownedRejectionLeaves = new(ByReference.Instance);
     private readonly HashSet<AstNode> _functionCheckHeads = new(ByReference.Instance);
     private readonly HashSet<AstNode> _clauseFreeCheckLeaves = new(ByReference.Instance);
     /// <summary>The heads of checks no clause closes that the typing pass
@@ -257,7 +257,7 @@ internal sealed partial class Typer
                 {
                     var baseType = _analysis.BindType(alias.BaseType);
                     BoundType? rejects = null;
-                    Checks(alias.Checks, rejects);
+                    Checks(alias.Checks, rejects, aliasMessages: true);
                     foreach (var block in alias.VerifyBlocks)
                         foreach (var assertion in block.Assertions)
                         {
@@ -361,13 +361,19 @@ internal sealed partial class Typer
         }
     }
 
-    private void Checks(IReadOnlyList<CheckClause> checks, BoundType? rejects, FunctionDecl? function = null)
+    private void Checks(IReadOnlyList<CheckClause> checks, BoundType? rejects, FunctionDecl? function = null,
+        bool aliasMessages = false)
     {
         var channel = function is null ? null : ExternContracts.GetEffectiveRejects(function);
         var channelHasNoTypeSlot = channel is not null && rejects is null;
         foreach (var check in checks)
         {
             Condition(check.Condition, "a `check` condition");
+            if (aliasMessages && RejectionForms.Resolve(check.RejectsExpr) is null)
+            {
+                Slot(check.RejectsExpr, _analysis.BuiltInType("String", check.RejectsExpr.Location));
+                continue;
+            }
             if (function is not null) _functionCheckHeads.Add(check.RejectsExpr);
             if (function is not null && RejectionHeads.RefusesParameterCheckHead(check.RejectsExpr, function))
             {
@@ -393,7 +399,7 @@ internal sealed partial class Typer
             }
             if (function is not null && channel is not null && ResultFlow.Branches(check.RejectsExpr))
             {
-                BranchingRejection(check.RejectsExpr, function, channelHasNoTypeSlot);
+                BranchingRejection(check.RejectsExpr, function);
                 continue;
             }
             if (function is not null && check.RejectsExpr is CallExpr called
@@ -417,19 +423,18 @@ internal sealed partial class Typer
             && function.Params.Any(parameter => parameter.Name == receiver.Name)
             && (channelHasNoTypeSlot || _analysis.TakesAReceiver(member.MemberName));
 
-    private void BranchingRejection(AstNode head, FunctionDecl function, bool channelHasNoTypeSlot)
+    private void BranchingRejection(AstNode head, FunctionDecl function)
     {
         // A whole-error slot would turn a foreign arm into a conversion error
         // before the channel can name it.
         var site = new RejectionHeadSite(Channels: RejectionChannels.Of(function, _analysis.RejectionDomains));
         foreach (var leaf in ResultFlow.Leaves(head))
         {
-            if (head is IfExpr && channelHasNoTypeSlot
+            if ((leaf is not CallExpr call || _analysis.CallCallee(call.Target) is null)
                 && RejectionHeads.OwnedRejectionAt(leaf, site, _analysis.RejectionScope) is not null)
             {
                 Rejection(leaf, null);
-                if (_opaqueRejectionBranches.Add(head))
-                    Rejection(head, null);
+                _ownedRejectionLeaves.Add(leaf);
             }
             else if (BareMember(leaf) is { } member && ChannelOf(function, leaf, member) is { } slot)
                 Rejection(leaf, slot);
@@ -2096,6 +2101,10 @@ internal sealed partial class Typer
                     return;
                 case RejectStatement reject:
                 {
+                    if (ResultFlow.Branches(reject.Error) && typer._root is { } root
+                        && typer._bodies.TryGetValue(root, out var function)
+                        && ExternContracts.GetEffectiveRejects(function) is not null)
+                        typer.BranchingRejection(reject.Error, function);
                     // An alias's own rejection is a name with no value
                     // declaration behind it (#751): the clause's channels,
                     // not the scope, say what it is.
@@ -2156,6 +2165,9 @@ internal sealed partial class Typer
 
             if (expected is null && typer._rootSlots.TryGetValue(node, out var rootSlot))
                 expected = rootSlot;
+            if (ResultFlow.Branches(node)
+                && typer._conditions.TryGetValue(node, out var condition) && condition == "an `if` condition")
+                expected = null;
             if (_writtenMapReceivers?.Contains(node) == true)
             {
                 expected = null;
@@ -2177,7 +2189,8 @@ internal sealed partial class Typer
                          })
                     typer._rowSlots.Add(part);
             if (typer._opaqueRejections.Contains(node) && !ReadsAField(node, env)
-                && !ReadsFunctionCheckValue(node, env))
+                && !ReadsFunctionCheckValue(node, env)
+                && !(typer._ownedRejectionLeaves.Contains(node) && ReadsLocalRejectionHead(node, env)))
             {
                 OpaqueRejection(node, env);
                 return _typed.TypeOf(node);
@@ -3014,10 +3027,22 @@ internal sealed partial class Typer
                     && ExpressionTypes.TypeNameOf(node, declaredSite.Scope, _analysis) is { } declared
                     && _analysis.BindType(TypeRef.Simple(declared, node.Location)) is { } named
                     && !ExpressionTypes.OpenContainer(named) => named,
+                MatchExpr or TableExpr or IfExpr when OwnedResultType(node) is { } owned => owned,
                 MatchExpr or TableExpr or IfExpr when expected is not null => expected,
                 MatchExpr or TableExpr or IfExpr => ResultJoin(node),
                 _ => null,
             };
+        }
+
+        private BoundType? OwnedResultType(AstNode branch)
+        {
+            if (typer._ownedRejectionLeaves.Count == 0)
+                return null;
+            foreach (var leaf in ResultFlow.Leaves(branch))
+                if (typer._ownedRejectionLeaves.Contains(leaf)
+                    && _typed.TypeOf(leaf) is { Identity: BoundTypeIdentity.BuiltIn { Name: "ValidationError" } } owned)
+                    return _analysis.Relocate(owned, branch.Location);
+            return null;
         }
 
         /// <summary>A user function called on its first argument
@@ -3268,15 +3293,20 @@ internal sealed partial class Typer
                 || form is IdentifierExpr name && typer._clauseFreeCheckLeaves.Contains(form)
                     && TransitionRejections.IsValue(env.GetValueOrDefault(name.Name), name.Name));
 
+        private static bool ReadsLocalRejectionHead(AstNode node, ImmutableDictionary<string, Symbol> env)
+        {
+            var head = node is CallExpr call ? call.Target : node;
+            return head is IdentifierExpr id && TransitionRejections.IsValue(env.GetValueOrDefault(id.Name), id.Name)
+                || head is QualifiedIdentifierExpr path
+                    && TransitionRejections.IsValue(env.GetValueOrDefault(path.Parts[0]), path.Parts[0]);
+        }
+
         /// <summary>An opaque rejection identity: its kind name resolves to a
         /// kind of <c>ValidationError</c>, and its payload is typed as written.</summary>
         private void OpaqueRejection(AstNode form, ImmutableDictionary<string, Symbol> env)
         {
             switch (form)
             {
-                case IfExpr when typer._opaqueRejectionBranches.Contains(form):
-                    Branch(form);
-                    return;
                 case CallExpr call:
                     foreach (var argument in call.Arguments) Value(argument, env, null);
                     break;
@@ -3285,19 +3315,6 @@ internal sealed partial class Typer
                     break;
             }
             OpaqueRejectionHead(form);
-
-            void Branch(AstNode branch)
-            {
-                if (branch is IfExpr conditional)
-                {
-                    Value(conditional.Condition, env, Condition(conditional.Condition, "an `if` condition"));
-                    Branch(conditional.ThenBranch);
-                    Branch(conditional.ElseBranch);
-                    OpaqueRejectionHead(branch);
-                }
-                else
-                    Value(branch, env, null);
-            }
         }
 
         /// <summary>The entries of an opaque rejection's head: a
