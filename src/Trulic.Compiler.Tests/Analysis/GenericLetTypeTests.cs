@@ -252,6 +252,23 @@ public class GenericLetTypeTests
         Assert.Equal(Place(body, hole), (diagnostic.Location.Line, diagnostic.Location.Column));
     }
 
+    /// <summary>A map keeps the type its parts have alone for a later use (§3.3.1), so a
+    /// <c>let</c> over a map, or over a list, branch or map of maps, that holds a construction
+    /// refused for a sibling pair keeps that type: a member it does not declare is refused.</summary>
+    [Theory]
+    [InlineData("let m = Map { \"a\": [Quad { A: o, B: u, C: r, D: r }] }; let z = m.Nope; return 1;")]
+    [InlineData("let m = Map { \"a\": [Quad { A: o, B: u, C: r, D: r }], \"b\": [Quad { A: o, B: u, C: f, D: f }] }; let z = m.Nope; return 1;")]
+    [InlineData("let m = Map { \"a\": [Quad { A: o, B: u, C: r, D: r }] }; let k = m.Keys; let z = k.Nope; return 1;")]
+    [InlineData("let m = if (b) { Map { \"a\": [Quad { A: o, B: u, C: r, D: r }] } } else { Map { \"a\": [Quad { A: o, B: u, C: f, D: f }] } }; let z = m.Nope; return 1;")]
+    [InlineData("let m = [Map { \"a\": [Quad { A: o, B: u, C: r, D: r }] }, Map { \"a\": [Quad { A: o, B: u, C: f, D: f }] }]; let z = m.Nope; return 1;")]
+    [InlineData("let m = Map { \"x\": Map { \"a\": [Quad { A: o, B: u, C: r, D: r }] }, \"y\": Map { \"a\": [Quad { A: o, B: u, C: f, D: f }] } }; let z = m.Nope; return 1;")]
+    public void ALetOverAMapOfRefusedParts_KeepsItsLaterUseType(string body)
+    {
+        var diagnostics = Analyze(Program(body));
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.UndeclaredMember && diagnostic.Message.Contains("'Nope'"));
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.DistinctAliasMixing);
+    }
+
     /// <summary>A construction's parameter that only a field over a name with no type gives
     /// evidence for follows from that name's hole; one the name does not reach keeps its own
     /// TRULIC2157 (§3.15.3).</summary>

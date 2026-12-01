@@ -2471,7 +2471,10 @@ internal sealed partial class Typer
             var reread = ReadsARetypedLet(let.Value);
             if (reread && sites.Reinferred(let) is { } again) syntactic = again;
             var recorded = _typed.TypeOf(let);
-            var refused = HoldsARefusedConstruction(let.Value);
+            var refused = HoldsARefusedConstruction(let.Value, throughMaps: false);
+            // A map keeps the type its parts have alone for a later use (§3.3.1), so a
+            // name over one that holds a refused construction keeps its syntax's type.
+            var inAMap = !refused && HoldsARefusedConstruction(let.Value);
             // A branch or a list the syntax gives no type, such as one with an empty list or one
             // that joins an annotated name with a bare construction, takes the pass's.
             if (syntactic is null
@@ -2487,11 +2490,12 @@ internal sealed partial class Typer
             var type = _untyped.Contains(let.Value) ? null
                 // A `let` a use types keeps the scope its syntax reads (§3.3.1).
                 : pins.ContainsKey(let) ? syntactic
-                // A value that holds a construction refused for a sibling pair, at any depth, has
-                // none, as a bare one has (§3.3.1), unless the pass gives it no type, or a slot reads
-                // it and the pass gives it an instance (6A, option 1).
+                // A value that holds a construction refused for a sibling pair, at any depth outside
+                // a map, has none, as a bare one has (§3.3.1), unless the pass gives it no type, or a
+                // slot reads it and the pass gives it an instance (6A, option 1).
                 : refused ? (recorded is null ? syntactic
                     : typer._readRefused.Contains(let) && !UnfinishedWithin(recorded) ? recorded.Type : null)
+                : inAMap ? syntactic
                 : recorded is not null && !UnfinishedWithin(recorded) ? recorded.Type
                 // A value with a type argument nothing pins is the one mistake;
                 // its name has no type to judge a use by (§3.15.3).
@@ -4490,10 +4494,11 @@ internal sealed partial class Typer
         /// <summary>Whether a pinned value holds a generic construction that an
         /// earlier round refused for a sibling pair: only then does a peer's
         /// slot need choosing (<see cref="_peerSlot"/>).</summary>
-        private bool HoldsARefusedConstruction(AstNode value) =>
+        private bool HoldsARefusedConstruction(AstNode value, bool throughMaps = true) =>
             typer._contextFreeMerges.Count > 0
             && (typer._contextFreeMerges.Contains(value) && GenericFields(value) is not null
-                || AstWalk.Children(value).Any(HoldsARefusedConstruction));
+                || (throughMaps || value is not ConstructExpr map || !OpenMap(map))
+                && AstWalk.Children(value).Any(child => HoldsARefusedConstruction(child, throughMaps)));
 
         private bool RefuseSiblingMerge(AstNode node)
         {
