@@ -34,6 +34,8 @@ public class ReadTypedLetEvidenceTests
 
     private const string Orders = ": List<OrderId>";
 
+    private const string Rooms = ": List<RoomId>";
+
     private const string P2Body = "let x = Gu(e); let q = P2 { A: LQ { A: [o], B: [o], C: 1, D: 2 }, "
         + "B: LQ { A: [o], B: e, C: 1, D: \"s\" }, C: [] };";
 
@@ -268,6 +270,19 @@ public class ReadTypedLetEvidenceTests
             + "let q2 = LQ { A: g1, B: g2, C: 1, D: 2 }; let z = LQ { A: [o], B: g2, C: 1, D: 2 }; return 1;", Users, "", "2093" },
         { "let g0@T = []; let a0 = LQ { A: [u], B: g0, C: 1, D: 2 }; let c0 = LQ { A: [o], B: g0, C: 1, D: 2 }; let g1@T = []; let a1 = LQ { A: g0, B: g1, C: 1, D: 2 }; "
             + "let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; let g2@T = []; let a2 = LQ { A: g1, B: g2, C: 1, D: 2 }; let c2 = LQ { A: [o], B: g2, C: 1, D: 2 }; return 1;", Users, "", "2093 2093 2093" },
+        // A use waits inside a construction that a generic field holds, and for a peer of any `let` of its chain.
+        { "let g0 = []; let x0 = Gu(g0); let g1@T = []; let w = W { X: LQ { A: g0, B: g1, C: 1, D: 2 } }; let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return x0;", Users, "", "2093" },
+        { "let g0 = []; let a0 = LQ { A: [u], B: g0, C: 1, D: 2 }; let g1@T = []; let w = W { X: LQ { A: g0, B: g1, C: 1, D: 2 } }; "
+            + "let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return 1;", Users, "", "2093" },
+        { "let g0 = []; let y0 = g0.add(u); let g1@T = []; let h = g1; let c = if (h == g0) { 1 } else { 2 }; let y1 = g1.add(o); return c + y0.Length + y1.Length;", Users, "", "2147" },
+        { "let g0 = []; let a0 = LQ { A: [u], B: g0, C: 1, D: 2 }; let g1@T = []; let h = g1; let a1 = LQ { A: g0, B: g1, C: 1, D: 2 }; "
+            + "let c1 = LQ { A: [o], B: h, C: 1, D: 2 }; return 1;", Users, "", "2093" },
+        // A field at another type parameter gives no wait, and `let`s that wait for each other are
+        // pinned one per round, the first peer in source order first.
+        { "let x@R = []; let y@T = []; let z@T = []; let c0 = P2 { A: y, B: y, C: x }; let py = LQ { A: [u], B: y, C: 1, D: 2 }; "
+            + "let c1 = LQ { A: y, B: z, C: 1, D: 2 }; let pz = LQ { A: [o], B: z, C: 1, D: 2 }; let px = LQ { A: [r], B: x, C: 1, D: 2 }; return 1;", Users, "", "2093" },
+        { "let g@T = []; let h@T = []; let k@T = []; let q0 = LQ { A: g, B: h, C: 1, D: 2 }; let pg = LQ { A: [u], B: g, C: 1, D: 2 }; "
+            + "let q1 = LQ { A: g, B: k, C: 1, D: 2 }; let ph = LQ { A: [r], B: h, C: 1, D: 2 }; let pk = LQ { A: [o], B: k, C: 1, D: 2 }; return 1;", Users, "", "2093 2093" },
         // A `let` whose other use a later round types (a branch over it) is not typed by its peer first.
         { "let a1@O = []; let a2 = if (b) { a1 } else { a1 }; let a3 = if (b) { a2 } else { a2 }; let z = Go2(a3); "
             + "let e1 = []; let x1 = Gu(e1); let q1 = LQ { A: a1, B: e1, C: 1, D: 2 }; let e2 = []; let x2 = Gu(e2); let q2 = LQ { A: a2, B: e2, C: 1, D: 2 }; "
@@ -278,7 +293,7 @@ public class ReadTypedLetEvidenceTests
     [MemberData(nameof(Shared))]
     public void ASharedLet_GivesTheProgramWithTheTypeOfItsFirstSlotWritten(string body, string written, string other, string codes)
     {
-        var annotated = AsAnnotated(body, ("@T", written), ("@O", other));
+        var annotated = AsAnnotated(body, ("@T", written), ("@O", other), ("@R", Rooms));
         Assert.Equal(codes, string.Join(" ", annotated.Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
         Assert.Equal(annotated, OrderedByPlace(Analyze(Program(Plain(body)))));
     }
@@ -337,7 +352,7 @@ public class ReadTypedLetEvidenceTests
     }
 
     private static string Plain(string body) =>
-        body.Replace("@T", "", StringComparison.Ordinal).Replace("@O", "", StringComparison.Ordinal);
+        body.Replace("@T", "", StringComparison.Ordinal).Replace("@O", "", StringComparison.Ordinal).Replace("@R", "", StringComparison.Ordinal);
 
     private static IEnumerable<(string Code, string Message)> Unplaced(IEnumerable<Diagnostic> diagnostics) =>
         diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message)).Order();

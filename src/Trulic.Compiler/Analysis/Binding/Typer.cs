@@ -1966,13 +1966,14 @@ internal sealed partial class Typer
             var unfinished = new HashSet<LetStatement>(_unfinishedLets, ByReference.Instance);
             var waiting = new Dictionary<LetStatement, List<AstNode>>(ByReference.Instance);
             // Whether a use with no type yet gets one once another unfinished
-            // `let` beside it is pinned: a field of a construction that holds
-            // one, an operand of `==` or `!=`, or an `add`/`set` receiver.
+            // `let` beside it is pinned: another field of the innermost
+            // construction at the same type parameter, an operand of `==` or
+            // `!=`, or an `add`/`set` receiver.
             bool Waits(LetStatement let, AstNode? beside) =>
                 beside is not null && EvidenceLets(beside).Any(other => !ReferenceEquals(other, let) && unfinished.Contains(other));
-            void Visit(AstNode node, AstNode? parent, AstNode? grandparent, bool givenByPeers, ConstructExpr? construct, ConstructExpr? holder)
+            void Visit(AstNode node, AstNode? parent, AstNode? grandparent, bool givenByPeers, ConstructExpr? construct, ConstructExpr? holder, AstNode? field)
             {
-                if (_givenByPeers.Contains(node) && !givenByPeers) { givenByPeers = true; holder = construct; }
+                if (_givenByPeers.Contains(node)) { givenByPeers = true; holder = construct; field = node; }
                 if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
                     && (_unfinishedLets.Any(candidate => ReferenceEquals(candidate, let))
                         || _readMerges.Any(candidate => ReferenceEquals(candidate, let))))
@@ -1992,7 +1993,10 @@ internal sealed partial class Typer
                         // A use outside a construction's field whose type a later
                         // round may give (`let b = if (c) { a } else { a }`).
                         if (!givenByPeers) open.Add(let);
-                        if (givenByPeers && holder is not null && holder.Assignments.Any(field => Waits(let, field.Value))
+                        if (givenByPeers && holder is not null && field is not null
+                               && FieldParameters(holder, field).ToList() is { Count: > 0 } parameters
+                               && holder.Assignments.Any(other => !ReferenceEquals(other.Value, field)
+                                   && FieldParameters(holder, other.Value).Intersect(parameters).Any() && Waits(let, other.Value))
                             || parent is BinaryExpr { Operator: "==" or "!=" } equality
                                && Waits(let, ReferenceEquals(equality.Left, node) ? equality.Right : equality.Left)
                             || parent is MemberAccessExpr { MemberName: "add" or "set" } && grandparent is CallExpr call
@@ -2001,9 +2005,9 @@ internal sealed partial class Typer
                     }
                 }
                 var inner = node as ConstructExpr ?? construct;
-                foreach (var child in AstWalk.Children(node)) Visit(child, node, parent, givenByPeers, inner, holder);
+                foreach (var child in AstWalk.Children(node)) Visit(child, node, parent, givenByPeers, inner, holder, field);
             }
-            Visit(root, null, null, false, null, null);
+            Visit(root, null, null, false, null, null, null);
             foreach (var let in _readMerges.Where(uses.ContainsKey))
                 foreach (var merge in ReadMerges(let.Value))
                     _typed.RecordReadMerge(merge);
@@ -2020,6 +2024,10 @@ internal sealed partial class Typer
                 foreach (var link in path) origins[link] = origin;
                 return origin;
             }
+            // A use that waits stops a peer of any `let` of its chain.
+            var waitingAt = new Dictionary<LetStatement, List<AstNode>>(ByReference.Instance);
+            foreach (var entry in waiting)
+                (waitingAt.TryGetValue(Origin(entry.Key), out var sites) ? sites : waitingAt[Origin(entry.Key)] = []).AddRange(entry.Value);
             var chainOf = new Dictionary<LetStatement, LetStatement>(ByReference.Instance);
             var chains = new Dictionary<LetStatement, (List<LetStatement> Members, List<(AstNode Site, BoundType Type)> Uses)>(ByReference.Instance);
             foreach (var chain in _unfinishedLets.GroupBy<LetStatement, LetStatement>(Origin, ByReference.Instance).Where(chain => chain.Skip(1).Any()))
@@ -2045,7 +2053,7 @@ internal sealed partial class Typer
                 node.Location.Line < other.Location.Line
                 || node.Location.Line == other.Location.Line && node.Location.Column < other.Location.Column;
             var found = false;
-            var deferred = new List<(LetStatement Let, BoundType Pin, bool AtTwoTypes)>();
+            var deferred = new List<(LetStatement Let, BoundType Pin, bool AtTwoTypes, AstNode Site)>();
             foreach (var let in _unfinishedLets)
             {
                 var inChain = chainOf.TryGetValue(let, out var first);
@@ -2059,10 +2067,9 @@ internal sealed partial class Typer
                     // source order waits for a type (§3.15.3).
                     var typing = Typing(list, peers);
                     if (peers.Contains(typing.Site)
-                        && (inChain ? chains[let].Members : new List<LetStatement> { let }).Any(member =>
-                            waiting.TryGetValue(member, out var sites) && sites.Any(site => Before(site, typing.Site))))
+                        && waitingAt.TryGetValue(Origin(let), out var sites) && sites.Any(site => Before(site, typing.Site)))
                     {
-                        deferred.Add((let, pin, distinct.Count > 1));
+                        deferred.Add((let, pin, distinct.Count > 1, typing.Site));
                         continue;
                     }
                     found |= Pin(let, pin, distinct.Count > 1, list.Any(use => !peers.Contains(use.Site)) || !open.Contains(let));
@@ -2094,10 +2101,12 @@ internal sealed partial class Typer
                         $"`{use.Type.Type.Format()}` at {use.Site.Location.Line}:{use.Site.Location.Column}"))
                     + $", which are not one type. State it: `let {origin.Name}: … = …`");
             }
-            // With nothing else to pin, an earlier use waits in vain: the peer types the `let`.
+            // With nothing else to pin, an earlier use waits in vain: the
+            // first peer in source order types its `let`, and the next round
+            // reads the others with that pin.
             if (!found)
-                foreach (var (let, pin, atTwoTypes) in deferred)
-                    found |= Pin(let, pin, atTwoTypes, settles: false);
+                foreach (var (let, pin, atTwoTypes, _) in deferred.OrderBy(each => each.Site.Location.Line).ThenBy(each => each.Site.Location.Column))
+                    if (Pin(let, pin, atTwoTypes, settles: false)) { found = true; break; }
             return found;
         }
 
@@ -2121,6 +2130,19 @@ internal sealed partial class Typer
                 if (!ModuleAnalysis.SameType(use.Type, typing.Type) && SiblingJoin([typing, use], _analysis) is null)
                     return null;
             return typing.Type;
+        }
+
+        /// <summary>The type parameters the field of <paramref name="construct"/>
+        /// whose value is <paramref name="value"/> is declared at.</summary>
+        private IEnumerable<string> FieldParameters(ConstructExpr construct, AstNode value)
+        {
+            static IEnumerable<string> Parameters(BoundType type) =>
+                type.Identity is BoundTypeIdentity.TypeParameter parameter ? [parameter.Name] : type.TypeArguments.SelectMany(Parameters);
+            var fields = GenericBraceVariant(construct, null) is { } variant ? GenericPayloadOf(variant) : _analysis.ConstructFields(construct.Type);
+            return construct.Assignments.FirstOrDefault(assignment => assignment.Path.Count == 1 && ReferenceEquals(assignment.Value, value)) is { } at
+                && fields?.FirstOrDefault(declared => declared.Name == at.Path[0]) is { } field && _analysis.BindType(field.Type) is { } type
+                ? Parameters(type)
+                : [];
         }
 
         /// <summary>The use that types a <c>let</c>: its first slot, else its first peer.</summary>

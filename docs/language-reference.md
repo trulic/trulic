@@ -5470,7 +5470,9 @@ value beside the use: another field of a generic construction at the same
 type parameter, the item of `add`, or the other operand of `==` or `!=`.
 The first slot in source order gives the type, and with no slot the first
 peer gives it, also where that peer has a type only once another `let` is
-typed. So with `Gu(e: List<UserId>)` and
+typed, in a construction that a field holds, or through another `let` of a
+chain. Where `let`s wait for each other's types, the one whose first peer
+comes first in source order is typed first. So with `Gu(e: List<UserId>)` and
 `shape LQ<K, V> { A: List<K>, B: List<K>, C: V, D: V }`,
 `let e = []; let q = LQ { A: [o], B: e, C: 1, D: 2 }; return Gu(e);`
 reports what `let e: List<UserId> = [];` reports, the `TRULIC2093` at `e`
