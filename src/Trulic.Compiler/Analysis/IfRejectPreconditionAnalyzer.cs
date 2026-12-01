@@ -59,76 +59,51 @@ public static class IfRejectPreconditionAnalyzer
         IReadOnlyList<ModuleDecl> modules, IReadOnlyList<ModuleDiagnostic> diagnostics,
         TrulicProjectConfig? config, ModuleDecl? onlyModule = null)
     {
-        var enabled = new HashSet<string>();
-        foreach (var code in new[] { DiagnosticCodes.IfRejectShouldBePrecondition,
-                     DiagnosticCodes.LetBoundIfRejectShouldBePrecondition, DiagnosticCodes.CompoundIfRejectShouldBePrecondition,
-                     DiagnosticCodes.IfRejectChainShouldBePreconditions })
-            if (config is null || TrulicProjectConfigLoader.TryApplyOverride(
-                    new Diagnostic(code, "", DiagnosticSeverity.Info, new SourceLocation(1, 1)), config, out _))
-                enabled.Add(code);
-
         var groups = new List<(ModuleDecl Module, List<Candidate> Candidates)>();
         var errors = ErrorsByModule(diagnostics);
-        if (enabled.Count > 0)
-            foreach (var module in modules)
-            {
-                if (onlyModule is not null && !ReferenceEquals(module, onlyModule))
-                    continue;
-                var analysis = new System.Lazy<ModuleAnalysis>(() => ModuleAnalysis.Build(module, modules));
-                var conversions = new System.Lazy<TemporalRejectionSites.Sites>(
+        foreach (var module in modules)
+        {
+            if (onlyModule is not null && !ReferenceEquals(module, onlyModule))
+                continue;
+            var analysis = new System.Lazy<ModuleAnalysis>(() => ModuleAnalysis.Build(module, modules));
+            var conversions = new System.Lazy<TemporalRejectionSites.Sites>(
                 () => TemporalRejectionSites.Collect(module, analysis.Value));
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
-                {
-                    if (func.Body is not { } body) continue;
-                    var candidates = new List<Candidate>();
-                    AnalyzeBody(func, body, analysis, errors[module.Name], candidates);
-                    candidates.RemoveAll(candidate => !enabled.Contains(candidate.Finding.Diagnostic.Code));
-                    if (candidates.Count > 0)
-                        groups.Add((module, candidates));
-                }
+            {
+                if (func.Body is not { } body || ExternContracts.GetEffectiveRejects(func) is null) continue;
+                var candidates = new List<Candidate>();
+                AnalyzeBody(func, body, analysis, conversions, errors[module.Name], candidates);
+                if (candidates.Count > 0)
+                    groups.Add((module, candidates));
             }
+        }
 
         var checksByModule = groups.ToLookup(group => group.Module,
             group => group.Candidates, RejectionSites.ReferenceComparer<ModuleDecl>.Instance);
-        var batch = modules.Select(module => Apply(module, checksByModule[module]
-            .SelectMany(candidates => candidates))).ToArray();
-        var batchErrors = AnalyzeChanges(batch);
-        var findings = new List<(string Module, Finding Finding)>();
-        foreach (var (module, candidates) in groups)
+        var proposedConfig = config is null ? null : config with { ModuleNames = null };
+        while (true)
         {
-            // A refused check can affect other checks in the same function.
-            if (candidates.Count > 1 && candidates.Any(candidate => Refused(candidate, batchErrors[module.Name])))
-            {
-                var prefix = new List<Candidate>();
-                foreach (var candidate in candidates)
-                {
-                    prefix.Add(candidate);
-                    if (candidate.ProposedCheck is not null)
-                    {
-                        var proposal = modules.Select(other => ReferenceEquals(other, module) ? Apply(module, prefix) : other).ToArray();
-                        var proposedErrors = AnalyzeChanges(proposal)[module.Name];
-                        if (prefix.Any(held => Refused(held, proposedErrors)))
-                            break;
-                    }
-                    findings.Add((module.Name, candidate.Finding));
-                }
-                continue;
-            }
-            foreach (var candidate in candidates)
-            {
-                if (Refused(candidate, batchErrors[module.Name])) break;
-                findings.Add((module.Name, candidate.Finding));
-            }
-        }
-        return findings.ToLookup(finding => finding.Module, finding => finding.Finding);
+            // Removing a later check can change the verdict of an earlier one.
+            var batch = modules.Select(module => Apply(module, checksByModule[module]
+                .SelectMany(candidates => candidates))).ToArray();
+            if (!batch.Where((module, index) => !ReferenceEquals(module, modules[index])).Any())
+                break;
 
-        ILookup<string?, Diagnostic> AnalyzeChanges(IReadOnlyList<ModuleDecl> proposal)
-        {
-            if (proposal.Where((module, index) => !ReferenceEquals(module, modules[index])).Any())
-                return ErrorsByModule(SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(
-                    proposal, config is null ? null : config with { ModuleNames = null }).ModuleDiagnostics);
-            return ErrorsByModule([]);
+            var batchErrors = ErrorsByModule(
+                SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(batch, proposedConfig).ModuleDiagnostics);
+            var trimmed = false;
+            foreach (var (module, candidates) in groups)
+            {
+                var lastRefused = candidates.FindLastIndex(candidate => Refused(candidate, batchErrors[module.Name]));
+                if (lastRefused < 0) continue;
+                candidates.RemoveRange(lastRefused, candidates.Count - lastRefused);
+                trimmed = true;
+            }
+            if (!trimmed) break;
         }
+
+        return groups.SelectMany(group => group.Candidates.Select(candidate => (group.Module.Name, candidate.Finding)))
+            .ToLookup(item => item.Name, item => item.Finding);
     }
 
     private static ModuleDecl Apply(ModuleDecl module, IEnumerable<Candidate> candidates)

@@ -68,7 +68,7 @@ internal static class ResultFlow
         return false;
     }
 
-    private static IEnumerable<AstNode>? ResultChildren(AstNode value, ModuleAnalysis? analysis = null) => value switch
+    internal static IEnumerable<AstNode>? ResultChildren(AstNode value, ModuleAnalysis? analysis = null) => value switch
     {
         ExprStatement statement => [statement.Expression],
         IfExpr conditional => [conditional.ThenBranch, conditional.ElseBranch],

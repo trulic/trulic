@@ -1755,7 +1755,8 @@ internal sealed partial class Typer
 
         /// <summary>Color Color calls with two readings (TRULIC2130).</summary>
         private readonly HashSet<AstNode> _twoReadings = new(ByReference.Instance);
-        private readonly record struct ReportedHole(AstNode Node, string? Message, string Code, bool BranchJoin = false);
+        private readonly record struct ReportedHole(
+            AstNode Node, string? Message, string Code, bool BranchJoin = false, AstNode? SiblingMerge = null);
         private readonly List<ReportedHole> _holes = [];
         private readonly HashSet<AstNode> _holeNodes = new(ByReference.Instance);
 
@@ -1817,9 +1818,10 @@ internal sealed partial class Typer
                 });
         }
 
-        private void Hole(AstNode node, string? message, string code = DiagnosticCodes.TypeNotInferred, bool branchJoin = false)
+        private void Hole(AstNode node, string? message, string code = DiagnosticCodes.TypeNotInferred,
+            bool branchJoin = false, AstNode? siblingMerge = null)
         {
-            if (_holeNodes.Add(node)) _holes.Add(new(node, message, code, branchJoin));
+            if (_holeNodes.Add(node)) _holes.Add(new(node, message, code, branchJoin, siblingMerge));
         }
 
         /// <summary>The sibling refusals at a node after its hole's own: one
@@ -1986,7 +1988,7 @@ internal sealed partial class Typer
         /// inside it follows from that one.</summary>
         public IEnumerable<(AstNode Node, string Message, string Code, bool BranchJoin)> Causes()
         {
-            foreach (var (node, message, code, branchJoin) in _holes)
+            foreach (var (node, message, code, branchJoin, _) in _holes)
             {
                 if (message is null || AstWalk.Children(node).Any(HoleBeneath)) continue;
                 yield return (node, message, code, branchJoin);
@@ -2253,14 +2255,18 @@ internal sealed partial class Typer
                 else
                 {
                     type = node is ConstructExpr ? Synthesize(node, expected) : null;
-                    var mark = _holes.Count;
+                    var firstHole = _holes.Count;
                     Children(node, env, type, expected);
-                    if (conditionSlot is not null && ResultsFitCondition(node, conditionSlot))
+                    if (conditionSlot is not null && LandConditionResults(node, conditionSlot))
                     {
-                        Retract(mark, _holes.Count);
                         expected = conditionSlot;
-                        _expectedAt[node] = expected;
-                        Children(node, env, type, expected);
+                        for (var i = _holes.Count - 1; i >= firstHole; i--)
+                        {
+                            var hole = _holes[i];
+                            var joined = hole.SiblingMerge ?? (hole.BranchJoin ? hole.Node : null);
+                            if (joined is not null && ResultFlow.Reaches(node, joined))
+                                Retract(i, i + 1);
+                        }
                     }
                     type ??= Synthesize(node, expected);
                     if (node is CallExpr call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
@@ -2405,12 +2411,36 @@ internal sealed partial class Typer
             }
         }
 
-        private bool ResultsFitCondition(AstNode branch, BoundType slot)
+        private bool LandConditionResults(AstNode branch, BoundType slot)
         {
+            var conversions = new List<(AstNode Leaf, Conversion Conversion)>();
             foreach (var leaf in ResultFlow.Leaves(branch))
-                if (_typed.TypeOf(leaf) is not { } type || ConversionLattice.Between(type, slot, _analysis) is null)
+            {
+                if (_typed.TypeOf(leaf) is not { } type || ConversionLattice.Between(type, slot, _analysis) is not { } conversion)
                     return false;
+                conversions.Add((leaf, conversion));
+            }
+            foreach (var (leaf, conversion) in conversions)
+            {
+                _expectedAt[leaf] = slot;
+                _typed.RecordConversion(leaf, conversion, slot);
+            }
+            RecordBranches(branch);
             return true;
+
+            void RecordBranches(AstNode node)
+            {
+                if (ResultFlow.ResultChildren(node) is not { } results)
+                    return;
+                if (node is IfExpr or MatchExpr or TableExpr && !Statements(node))
+                {
+                    _expectedAt[node] = slot;
+                    _typed.ForgetJoin(node);
+                    _typed.RecordType(node, _analysis.Relocate(slot, node.Location));
+                }
+                foreach (var result in results)
+                    RecordBranches(result);
+            }
         }
 
         /// <summary>Marks <paramref name="left"/> or <paramref name="right"/>
@@ -3828,14 +3858,14 @@ internal sealed partial class Typer
                     if (SamePair(pair, refusal.Pair))
                         Retract(index, index + 1);
                 }
-                Hole(refusal.Other, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing);
+                Hole(refusal.Other, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing, siblingMerge: node);
                 if (!refused)
                     _typed.RecordJoin(node, new BranchJoin(false, null, false, results) { RefusedSiblings = true },
                         new BranchDisagreement(node, refusal.Other, refusal.Pair.Value, refusal.Pair.Slot,
                             ConversionLattice.Judge(refusal.Pair.Value, refusal.Pair.Slot, _analysis)));
                 refused = true;
             }
-            if (refused) Hole(node, null);
+            if (refused) Hole(node, null, siblingMerge: node);
             return refused;
         }
 

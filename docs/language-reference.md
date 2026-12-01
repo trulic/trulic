@@ -2166,7 +2166,10 @@ An alias over a `trait` is `TRULIC2154`: a trait has no values of its own to
 wrap.
 
 **Alias rejections** (ADR-0041). A check can name the rejection it raises. A
-message expression can read `value`. A non-text scalar in the message slot
+message expression can read `value`. An unnamed message such as
+`rejects "empty"` raises the text itself. A row can expect that text with
+`("") rejects "empty"` ([§6.1.4](#614-alias-construction-verification)).
+A non-text scalar in the message slot
 gets **`TRULIC2115`**. An inline name, such as
 `OutOfRange("a wire id is not negative")`, declares a
 member of the alias's own closed rejection set, and its scoped name is
@@ -8118,8 +8121,8 @@ applications. An alias block carries `fulfills` as a function's does (§6.8),
 but not `forall`.
 An alias rejection is a function's `rejects` channel only where the function's
 clause names it (§3.3). A function with no rejection channel still cannot carry
-a rejection row merely because a parameter has an alias type. A rejection
-row names the member of the alias, as in `(-1) rejects WireId.OutOfRange`
+a rejection row merely because a parameter has an alias type. For a named
+rejection, the row can name the member as in `(-1) rejects WireId.OutOfRange`
 ([§3.3](#33-constrained-aliases-validated-types)).
 
 Correct equality and rejection rows are `Verified`. An unexpected construction

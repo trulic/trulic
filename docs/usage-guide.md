@@ -1127,7 +1127,7 @@ Analysis withholds a conversion and its advice when the guard or its leading
 For a guard that raises a `let` binding, analysis judges the rejection in the
 proposed check after it inlines the binding.
 
-Apply it from the editor with the **Convert to precondition check** quick-fix, or across a tree with `compile fix` (in place by default, or `--check` to list what would change). Either path reprints the file canonically. The suggestion is opt-in: every `TRULIC6xxx` code is overridable — including to `none` — via the `diagnostics` section of `trulic.json`.
+Apply it from the editor with the **Convert to precondition check** quick-fix, or across a tree with `compile fix` (in place by default, or `--check` to list what would change). Either path reprints the file canonically. Setting `TRULIC6001` or `TRULIC6002` to `none` in the `diagnostics` section of `trulic.json` hides the note. Both conversions remain available.
 
 ---
 

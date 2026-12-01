@@ -102,6 +102,205 @@ public sealed partial class RejectionValueEvidenceTests
         AssertRows(source, 4);
     }
 
+    [Theory]
+    [InlineData("t1-match-binder-condition", 3,
+        """
+        module P.T1
+        pure F(o: Option<Integer>): Integer
+          verify "f" { (Some(3)) == 1
+            (Some(1)) == 2
+            (None) == 2 }
+        {
+          if (match o { Some(v) => v > 1, None => false }) { return 1; }
+          return 2;
+        }
+        """)]
+    [InlineData("t10-handling-call-condition", 4,
+        """
+        module P.T10
+        error E { Bad }
+        pure G(n: Integer): Integer
+          rejects E
+          verify "g" { (1) == 1
+            (2) rejects E.Bad }
+        {
+          if (n == 2) { reject E.Bad; }
+          return n;
+        }
+        pure F(n: Integer): Integer
+          verify "f" { (1) == 1
+            (2) == 2 }
+        {
+          if (match G(n) { Bad => false, v => true }) { return 1; }
+          return 2;
+        }
+        """)]
+    [InlineData("t11-handling-match-ifexpr-condition", 4,
+        """
+        module P.T11
+        type Code: Integer
+          check value > 0 rejects Low("too low")
+          verify "c" { (1) == 1
+            (0) rejects Low }
+        pure F(n: Integer): Integer
+          verify "f" { (1) == 1
+            (0) == 2 }
+        {
+          let x = if (match Code(n) { Low => false, v => true }) { 1 } else { 2 };
+          return x;
+        }
+        """)]
+    [InlineData("t12-handling-in-nested-if-condition", 5,
+        """
+        module P.T12
+        error E { Bad }
+        pure G(n: Integer): Integer
+          rejects E
+          verify "g" { (1) == 1
+            (2) rejects E.Bad }
+        {
+          if (n == 2) { reject E.Bad; }
+          return n;
+        }
+        pure F(n: Integer): Integer
+          verify "f" { (1) == 1
+            (2) == 2
+            (3) == 2 }
+        {
+          if (if (n == 3) { false } else { match G(n) { Bad => false, v => v == 1 } }) { return 1; }
+          return 2;
+        }
+        """)]
+    [InlineData("t13-option-landing-condition", 5,
+        """
+        module P.T13
+        type Code: Integer
+          check value > 0 rejects Low("too low")
+          verify "c" { (1) == 1
+            (0) rejects Low }
+        pure F(n: Integer): Integer
+          verify "f" { (5) == 1
+            (1) == 2
+            (0) == 2 }
+        {
+          if (match Code(n) { Low => false, v => v > 2 }) { return 1; }
+          return 2;
+        }
+        """)]
+    [InlineData("t15-option-match-in-nested-condition", 4,
+        """
+        module P.T15
+        pure F(n: Integer, o: Option<Integer>): Integer
+          verify "f" { (n: 3, o: Some(4)) == 1
+            (n: 3, o: Some(1)) == 2
+            (n: 3, o: None) == 2
+            (n: 1, o: Some(4)) == 2 }
+        {
+          if (if (n == 3) { match o { Some(v) => v > 1, None => false } } else { false }) { return 1; }
+          return 2;
+        }
+        """)]
+    [InlineData("t16-handling-payload-binder-condition", 4,
+        """
+        module P.T16
+        error E { Bad(Why: String) }
+        pure G(n: Integer): Integer
+          rejects E
+          verify "g" { (1) == 1
+            (2) rejects E.Bad }
+        {
+          if (n == 2) { reject E.Bad { Why: "x" }; }
+          return n;
+        }
+        pure F(n: Integer): Integer
+          verify "f" { (1) == 2
+            (2) == 1 }
+        {
+          if (match G(n) { Bad(why) => why == "x", v => false }) { return 1; }
+          return 2;
+        }
+        """)]
+    [InlineData("t17-handling-match-as-check-condition-control", 4,
+        """
+        module P.T17
+        type Code: Integer
+          check value > 0 rejects Low("too low")
+          verify "c" { (1) == 1
+            (0) rejects Low }
+        error E { Bad }
+        pure F(n: Integer): Integer
+          rejects E
+          check match Code(n) { Low => false, v => true } rejects E.Bad
+          verify "f" { (1) == 1
+            (0) rejects E.Bad }
+        {
+          return n;
+        }
+        """)]
+    [InlineData("t5-table-condition", 2,
+        """
+        module P.T5
+        pure F(n: Integer): Integer
+          verify "f" { (1) == 1
+            (2) == 2 }
+        {
+          if (table (n) { (1) => true
+            (_) => false }) { return 1; }
+          return 2;
+        }
+        """)]
+    [InlineData("t6-two-level-condition", 4,
+        """
+        module P.T6
+        type FlagA: Boolean
+        type FlagB: Boolean
+        pure F(n: Integer, a: FlagA, b: FlagB): Integer
+          verify "f" { (n: 1, a: FlagA(true), b: FlagB(false)) == 1
+            (n: 2, a: FlagA(true), b: FlagB(false)) == 2
+            (n: 3, a: FlagA(true), b: FlagB(false)) == 1
+            (n: 3, a: FlagA(false), b: FlagB(false)) == 2 }
+        {
+          if (if (if (n == 1) { a } else { b }) { true } else if (n == 3) { a } else { b }) { return 1; }
+          return 2;
+        }
+        """)]
+    [InlineData("t8-handling-match-condition", 4,
+        """
+        module P.T8
+        type Code: Integer
+          check value > 0 rejects Low("too low")
+          verify "c" { (1) == 1
+            (0) rejects Low }
+        pure F(n: Integer): Integer
+          verify "f" { (1) == 1
+            (0) == 2 }
+        {
+          if (match Code(n) { Low => false, v => true }) { return 1; }
+          return 2;
+        }
+        """)]
+    [InlineData("t9-handling-match-let-control", 4,
+        """
+        module P.T9
+        type Code: Integer
+          check value > 0 rejects Low("too low")
+          verify "c" { (1) == 1
+            (0) rejects Low }
+        pure F(n: Integer): Integer
+          verify "f" { (1) == 1
+            (0) == 2 }
+        {
+          let ok = match Code(n) { Low => false, v => true };
+          if (ok) { return 1; }
+          return 2;
+        }
+        """)]
+    public void BranchingConditionPreservesItsBindings(string probe, int rows, string source)
+    {
+        _ = probe;
+        AssertRows(source, rows);
+    }
+
     [Fact]
     public void AKindNamedOnlyInAPredicateOwesNoRow()
     {

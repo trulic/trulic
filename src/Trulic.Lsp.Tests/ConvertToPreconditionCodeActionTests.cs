@@ -193,7 +193,7 @@ public class ConvertToPreconditionCodeActionTests
     }
 
     [Fact]
-    public async Task SilencedGuardAdviceOffersNoConversion()
+    public async Task SilencedGuardAdviceStillOffersConversion()
     {
         var workspace = OpenGuarded();
         workspace.ProjectConfig = Trulic.Compiler.Config.TrulicProjectConfig.Empty with
@@ -204,7 +204,7 @@ public class ConvertToPreconditionCodeActionTests
                 ["TRULIC6002"] = Trulic.Compiler.Config.ConfigSeverityOverride.None,
             },
         };
-        Assert.DoesNotContain("Convert to precondition check", await ActionTitlesAtAsync(workspace, 5));
+        Assert.Contains("Convert to precondition check", await ActionTitlesAtAsync(workspace, 5));
     }
 
     [Fact]
