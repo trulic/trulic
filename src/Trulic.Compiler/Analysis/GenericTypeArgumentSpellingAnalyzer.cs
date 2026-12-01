@@ -99,8 +99,8 @@ internal static class GenericTypeArgumentSpellingAnalyzer
 
     /// <summary>
     /// Whether a value of <paramref name="value"/> positively cannot fill a
-    /// <paramref name="slot"/> of the same generic shape or entity because a
-    /// type argument differs (TRULIC2146). Built-in arguments that emit one C#
+    /// <paramref name="slot"/> of the same generic shape, entity or union
+    /// because a type argument differs (TRULIC2146). Built-in arguments that emit one C#
     /// type agree, an alias argument agrees only with itself, and a type
     /// parameter declines.
     /// </summary>
@@ -108,7 +108,7 @@ internal static class GenericTypeArgumentSpellingAnalyzer
         value.TypeArguments.Count > 0
         && Equals(value.Identity, slot.Identity)
         && value.TypeArguments.Count == slot.TypeArguments.Count
-        && analysis.DeclarationOf(slot)?.Declaration is ShapeDecl or EntityDecl
+        && analysis.DeclarationOf(slot)?.Declaration is ShapeDecl or EntityDecl or UnionDecl
         && ArgumentsDisagree(value, slot);
 
     private static bool ArgumentsDisagree(BoundType value, BoundType slot)

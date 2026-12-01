@@ -404,6 +404,21 @@ public class GenericLetTypeTests
     public void ALetOverARefusedConstructionThatASlotReads_KeepsAType(string body, string codes) =>
         Assert.Equal(codes, string.Join(" ", Analyze(Program(body)).Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
 
+    /// <summary>A value of one instance of a generic union converts to no other instance of it, as
+    /// one of a generic shape does not: a typed <c>let</c> at a slot or beside <c>==</c> of another
+    /// instance is <c>TRULIC2146</c>, where the host would refuse the program, and so are two
+    /// branches that give two instances (§3.3.1).</summary>
+    [Theory]
+    [InlineData("let e: Opt2<Boolean> = Opt2.Has(true); let k: Opt2<UserId> = e; return 1;", "2146")]
+    [InlineData("let e: Opt2<OrderId> = Opt2.Has(o); let k: Opt2<UserId> = e; return 1;", "2146")]
+    [InlineData("let e: Opt2<OrderId> = Opt2.Has(o); return if (e == Opt2<UserId>.Has(u)) { 1 } else { 2 };", "2146")]
+    [InlineData("let e: Opt2<OrderId> = Opt2.Has(o); let k: Opt2<UserId> = Opt2.Nil; let w = if (b) { e } else { k }; return 1;", "2146")]
+    [InlineData("let e: Duo<OrderId, RoomId> = Duo.Both { A: o, B: o, C: r, D: r }; let k: Duo<UserId, RoomId> = e; return 1;", "2146")]
+    [InlineData("let e: Opt2<UserId> = Opt2.Has(u); let k: Opt2<UserId> = e; return 1;", "")]
+    [InlineData("let e: Opt2<Integer> = Opt2.Has(n); let k: Opt2<Integer> = e; return 1;", "")]
+    public void AValueOfAGenericUnion_FillsNoOtherInstance(string body, string codes) =>
+        Assert.Equal(codes, string.Join(" ", Analyze(Program(body)).Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
+
     /// <summary>A <c>let</c> with no type keeps what does not depend on its open type argument:
     /// <c>q.Length</c> is an <c>Integer</c>, a value built from it has its own type, and a branch
     /// over the name whose results do not read it has theirs. Their own errors stay, as on the
