@@ -5465,9 +5465,10 @@ were written on the `let`, and each other use is judged as in that program.
 A use is a slot or a peer. A slot is a type written for the use: a
 parameter, a field declared at a fixed type, or a `return`. A peer is a
 value beside the use: another field of a generic construction at the same
-type parameter, the item of `add`, or the other operand of `==`. The first
-slot in source order gives the type, and with no slot the first peer
-gives it. So with `Gu(e: List<UserId>)` and
+type parameter, the item of `add`, or the other operand of `==` or `!=`.
+The first slot in source order gives the type, and with no slot the first
+peer gives it, also where that peer has a type only once another `let` is
+typed. So with `Gu(e: List<UserId>)` and
 `shape LQ<K, V> { A: List<K>, B: List<K>, C: V, D: V }`,
 `let e = []; let q = LQ { A: [o], B: e, C: 1, D: 2 }; return Gu(e);`
 reports what `let e: List<UserId> = [];` reports, the `TRULIC2093` at `e`
@@ -5714,8 +5715,10 @@ function `Twice(n: Integer)`, `k` is an `Integer`, because it is the
 input at `n`.
 
 Uses at two types are one `TRULIC2157` at the binding, naming both sites.
-A binding nothing pins is `TRULIC3009`, which names the annotation to
-write: `forall (k: Integer)`.
+Uses at two sibling aliases of one base (§3.3.1) are one `TRULIC2093` at the
+later use, which names both aliases: the slot-before-peer rule of a `let`
+does not apply to a binding. A binding nothing pins is `TRULIC3009`, which
+names the annotation to write: `forall (k: Integer)`.
 
 ### 3.15.9 String literals keep their type
 
