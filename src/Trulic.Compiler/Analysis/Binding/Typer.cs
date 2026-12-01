@@ -2431,12 +2431,15 @@ internal sealed partial class Typer
 
         /// <summary>Where <paramref name="asControl"/>, every refusal from <paramref name="start"/> on,
         /// but a sibling pair's or a slot's, follows, and the unpinned <paramref name="note"/> stands as
-        /// in the control unless a field has no type for a sibling refusal (§3.3.1).</summary>
+        /// in the control unless a field, or a list item or <c>Some</c> payload in it, has no type for
+        /// a sibling refusal (§3.3.1).</summary>
         private void UnpinnedAsItsControl(ConstructExpr construct, int start, bool asControl, Func<string> note)
         {
             if (!asControl) return;
-            if (!construct.Assignments.Any(assignment => !HoldsAnOwnJoinRefusal(assignment.Value) && _typed.TypeOf(assignment.Value) is null
-                    && _typed.RefusedInstance(assignment.Value) is null && _typed.HasSiblingRefusalBelow(assignment.Value, _analysis)))
+            bool Typeless(AstNode value) => !HoldsAnOwnJoinRefusal(value) && (_typed.TypeOf(value) is null
+                    && _typed.RefusedInstance(value) is null && _typed.HasSiblingRefusalBelow(value, _analysis)
+                || Unwrap(value) is ListExpr list && list.Elements.Any(Typeless) || Unwrap(value) is SomeExpr some && Typeless(some.Value));
+            if (!construct.Assignments.Any(assignment => Typeless(assignment.Value)))
             {
                 _unpinnedVariants[construct] = note();
                 _ownJoinRefusals.Add(construct);
@@ -2459,20 +2462,35 @@ internal sealed partial class Typer
         }
 
         /// <summary>The merges a read may type, those of a <c>let</c> the root names
-        /// (<see cref="PinUnfinishedLets"/>), and the nodes a member is read off.</summary>
+        /// (<see cref="PinUnfinishedLets"/>), and the values a member is read straight
+        /// off: the object of a member read that is no method's receiver, the results of
+        /// a merge so read, and what a construction or a map so read holds in a field or
+        /// an entry, bare or in a list, a <c>Some</c>, a map or another construction (§3.3.1).</summary>
         internal static (HashSet<AstNode> Named, HashSet<AstNode> Received) Reach(AstNode root)
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
             var lets = new List<LetStatement>();
             var received = new HashSet<AstNode>(ByReference.Instance);
-            void Visit(AstNode node, bool off)
+            var methods = new HashSet<AstNode>(ByReference.Instance);
+            var results = new HashSet<AstNode>(ByReference.Instance);
+            void Visit(AstNode node, bool off, bool held)
             {
                 if (node is IdentifierExpr name) names.Add(name.Name);
                 if (node is LetStatement let) lets.Add(let);
-                if (off) received.Add(node);
-                foreach (var child in AstWalk.Children(node)) Visit(child, off || node is MemberAccessExpr access && ReferenceEquals(child, access.Object));
+                if (node is CallExpr call) methods.Add(call.Target);
+                off |= results.Contains(node);
+                if (off || held) received.Add(node);
+                if ((off || held) && ResultFlow.Branches(node)) results.UnionWith(BranchResults(node).Select(Unwrap));
+                foreach (var child in AstWalk.Children(node))
+                    Visit(child, node is MemberAccessExpr access && ReferenceEquals(child, access.Object) && !methods.Contains(access), node switch
+                    {
+                        ConstructExpr => off || held,
+                        FieldAssignment field => held && ReferenceEquals(child, field.Value),
+                        ListExpr or SomeExpr => held,
+                        _ => false,
+                    });
             }
-            Visit(root, false);
+            Visit(root, false, false);
             return (new(lets.Where(let => names.Contains(let.Name)).SelectMany(let => ReadMerges(let.Value)), ByReference.Instance), received);
         }
 
@@ -3056,7 +3074,10 @@ internal sealed partial class Typer
                     DeclarationHole(node, declared);
                     if (declared.Code is DiagnosticCodes.ScalarSlotTypeMismatch or DiagnosticCodes.DeclaredTypeMismatch) _slotRefusals.Add(node);
                 }
-                else if (type is not null && expected is not null && PayloadSlotMisfit(type, expected, node) is { } payloadMisfit)
+                // A branch whose join its control refuses lands result by result at
+                // a payload field, as at a shape's field (§3.3.1).
+                else if (type is not null && expected is not null && !_ownJoinRefusals.Contains(node)
+                    && PayloadSlotMisfit(type, expected, node) is { } payloadMisfit)
                     SlotHole(node, payloadMisfit);
                 else if (type is null)
                     Hole(node, foreign || _twoReadings.Contains(node) || _untyped.Contains(node) || Follows(node) && !_ownJoinRefusals.Contains(node) && !JoinRefusedAtItsInstance(node) || typer._rejectionTargets.Contains(node)
@@ -3404,6 +3425,8 @@ internal sealed partial class Typer
                     + "which have no common type. Write `Map<…, …> { … }`, " + Remedy;
                 _mapJoins.Add(map);
                 if (typeOf is null) return null;
+                // A member read off it gives it the type its parts have alone.
+                if (typer._reach.Received.Contains(map)) return OwnType();
                 _ownJoinRefusals.Add(map);
                 return expected is null ? OwnType() : null;
             }
