@@ -37,7 +37,7 @@ shape Holder<T> {
 }
 
 pure F(b: B, c: B, xs: List<B>, flag: Boolean): List<Integer>
-    rejects E
+    rejects E.Bad
     verify "first result" {
         (B { N: 3 }, B { N: 7 }, [B { N: 3 }, B { N: 7 }], true) == [3, 7]
     }
@@ -46,9 +46,6 @@ pure F(b: B, c: B, xs: List<B>, flag: Boolean): List<Integer>
     }
     verify "outer failure" {
         (B { N: 0 }, B { N: 7 }, [B { N: 0 }, B { N: 7 }], true) rejects E.Bad
-    }
-    verify "element failure" {
-        (B { N: -1 }, B { N: 7 }, [B { N: -1 }, B { N: 7 }], true) rejects E.Element
     }
 {
     let values: Prices = (if (flag) { Map<String, B> { "a": b } } else { Map<String, B> {

@@ -847,7 +847,7 @@ public class RefusalCensusTests
             census.UnverifiedByReason.Keys.OrderBy(name => name, StringComparer.Ordinal).ToArray());
 
         Assert.Equal(
-            new (string Reason, int Count)[] { (NoReason, 8), ("EncoderError", 2) },
+            new (string Reason, int Count)[] { (NoReason, 7), ("EncoderError", 2) },
             census.UnverifiedByReason
                 .Where(kv => kv.Value > 0)
                 .OrderByDescending(kv => kv.Value)
@@ -894,7 +894,7 @@ public class RefusalCensusTests
         // parameter is lowercase, so its two verify rows run, and each fails
         // as written (a pattern that names `St.Cancelled` without its payload,
         // and a rejection the field guard never makes).
-        Assert.Equal(21, census.ReasonlessByClaim["Verify"]);
+        Assert.Equal(20, census.ReasonlessByClaim["Verify"]);
     }
 
     [Fact]
@@ -1031,7 +1031,7 @@ public class RefusalCensusTests
             {
                 ("Verified", 416),
                 ("Refused", 49),
-                ("Failed", 13),
+                ("Failed", 9),
                 ("Unverified", 0),
             },
             census.ModuleVcStates
@@ -1051,16 +1051,8 @@ public class RefusalCensusTests
                 "src/Trulic.Compiler.Tests.E2E/probes/1517-r1-qualified-if/App.trulic",
                 "src/Trulic.Compiler.Tests.E2E/probes/1517-r1-qualified-match/App.trulic",
                 "src/Trulic.Compiler.Tests.E2E/probes/1517-r1-self-qualified-if/Main.trulic",
-                "src/Trulic.Compiler.Tests.E2E/probes/1517-r3-map-set-if/Main.trulic",
-                "src/Trulic.Compiler.Tests.E2E/probes/704-bare-call-foreign-rejecting-namesake/App2.trulic",
-                // `Bump` rejects the imported `E`, and its callee raises `Bad`, so
-                // `Bad` is live but handed on, and no row witnesses it. In probe
-                // 704 the member is dead: its callee rejects nothing.
+                // The callee hands on Bad, and no row witnesses it.
                 "src/Trulic.Compiler.Tests.E2E/probes/718-namespace-using-ignores-import-list/Z.Consumer.trulic",
-                // Its two error variants are each declared and never produced by
-                // one of the two functions; the qualified spelling fails the same
-                // two rejection VCs.
-                "src/Trulic.Compiler.Tests.E2E/probes/989-bare-head-in-a-generic-payload/Probe.trulic",
             },
             census.FailedModuleVcs.ToArray());
     }

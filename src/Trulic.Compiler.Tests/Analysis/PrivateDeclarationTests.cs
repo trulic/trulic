@@ -47,10 +47,17 @@ public class PrivateDeclarationTests
         var prefix = consumer + "pure F(n: Integer): Integer rejects ";
         var user = TrulicParser.Parse("module Probe.User\nimport Probe.Channels\n\n" + prefix + channel
             + " verify \"f\" { (1) == 1 } { return n; }\n");
-        var expected = visibility == "private " ? new[] { $"TRULIC2176 4:{prefix.Length + 1} 'Fault' is private to module 'Probe.Channels': another module cannot use it" } : [];
+        var expected = new List<string>
+        {
+            kind == "error" && spelling == "bare"
+                ? "TRULIC3003 4:1 Rejection variant 'Bad' is declared in 'Fault' but never used in function 'F'"
+                : $"TRULIC3003 4:1 Rejection 'Fault.Bad' is declared in `rejects {channel}` but never used in function 'F'",
+        };
+        if (visibility == "private ")
+            expected.Add($"TRULIC2176 4:{prefix.Length + 1} 'Fault' is private to module 'Probe.Channels': another module cannot use it");
         var diagnostics = SemanticAnalyzer.Analyze([lib, user]).Diagnostics;
-        Assert.Equal(expected, diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(Render));
-        Assert.All(diagnostics.Where(d => d.Severity != DiagnosticSeverity.Error), d => Assert.Equal("TRULIC3003", d.Code));
+        Assert.All(diagnostics, d => Assert.Equal(DiagnosticSeverity.Error, d.Severity));
+        Assert.Equal(expected.Order(StringComparer.Ordinal), diagnostics.Select(Render).Order(StringComparer.Ordinal));
     }
 
     private const string Lib = """

@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-08-17
-amended: 2026-11-04
+amended: 2026-12-01
 ---
 
 # Replace the time model with `Instant`, a zoneless `DateTime`, and `Zone`
@@ -18,6 +18,9 @@ amended: 2026-11-04
 > same-named parameter. Only an untyped binding inherits the parameter's type.
 > This is safe because analysis checks each row argument against its parameter
 > slot (`TRULIC2115`), and the encoder applies the same slot rule (#835).
+
+> **Amendment 2026-12-01 (#863).** The argument can rule out every kind at a
+> `plus` or `at` call. See [ADR-0045](0045-temporal-rejection-kinds-follow-the-argument.md).
 
 Trulic's time types are a rename of the host's time types (#793). The host set
 grew by history. It is not a model of time.

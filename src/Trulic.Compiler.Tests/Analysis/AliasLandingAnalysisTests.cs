@@ -93,7 +93,7 @@ public class AliasLandingAnalysisTests
             """);
 
         var dead = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.DeadContractMember);
-        Assert.Equal(DiagnosticSeverity.Warning, dead.Severity);
+        Assert.Equal(DiagnosticSeverity.Error, dead.Severity);
         Assert.Contains("WireId.OutOfRange", dead.Message, System.StringComparison.Ordinal);
     }
 

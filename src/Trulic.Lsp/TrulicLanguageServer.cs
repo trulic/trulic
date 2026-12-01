@@ -1691,6 +1691,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(LandingActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(ForallBindingActions(uri, request.Context?.Diagnostics));
         actions.AddRange(MissingImportActions(uri, request.Context?.Diagnostics));
+        actions.AddRange(RejectionActions(uri, request.Context?.Diagnostics));
         actions.AddRange(ValueNameActions(uri, request.Context?.Diagnostics));
         actions.AddRange(RowLabelActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(DeadOutcomeActions(uri, module, request.Context?.Diagnostics));
@@ -2081,6 +2082,131 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             }
         }
     }
+
+    internal IEnumerable<CommandOrCodeAction> RejectionActions(string uri, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null || _workspace.GetDocumentVersion(uri) is not { } version) yield break;
+        var candidates = diagnostics.Where(d => d.Code?.String is DiagnosticCodes.DeadContractMember
+            or DiagnosticCodes.UnknownVariantPattern).ToList();
+        if (candidates.Count == 0 || _workspace.GetDocumentContent(uri) is not { } source) yield break;
+        var lexed = Lexer.Tokenize(source);
+        var offered = new HashSet<SourceFix>();
+        foreach (var diagnostic in _workspace.GetDiagnostics(uri))
+        {
+            if (diagnostic.Fix is not { } fix || offered.Contains(fix)) continue;
+            var current = candidates.FirstOrDefault(d => d.Code?.String == diagnostic.Code
+                && d.Message == diagnostic.Message && d.Range.Start.Line == diagnostic.Location.Line - 1
+                && d.Range.Start.Character == diagnostic.Location.Column - 1);
+            if (current is null) continue;
+
+            if (_workspace.GetDocumentVersion(uri) != version) yield break;
+            offered.Add(fix);
+            yield return new CommandOrCodeAction(new CodeAction
+            {
+                Title = fix.Title,
+                Kind = CodeActionKind.QuickFix,
+                Diagnostics = new Container<LspDiagnostic>(current),
+                Edit = new WorkspaceEdit
+                {
+                    DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
+                    {
+                        TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(uri), Version = version },
+                        Edits = new TextEditContainer(RejectionEdits(fix, lexed, Formatter.DetectNewline(source))),
+                    })),
+                },
+            });
+        }
+    }
+
+    private static IEnumerable<TextEdit> RejectionEdits(SourceFix fix, LexResult lexed, string newline)
+    {
+        foreach (var change in fix.RemoveTrailingComma ? fix.Changes : KeepRejectsWithItsFirstKind(fix.Changes, lexed, newline))
+        {
+            if (!fix.RemoveTrailingComma)
+            {
+                foreach (var edit in PreserveClauseComments(change, lexed))
+                    yield return AsTextEdit(edit);
+                continue;
+            }
+
+            yield return AsTextEdit(change);
+            if (lexed.Tokens.FirstOrDefault(token => token.Kind != TokenKind.Newline
+                && (token.Line, token.Column).CompareTo((change.End.Line, change.End.Column)) >= 0)
+                is { Kind: TokenKind.Comma } comma)
+                yield return AsTextEdit(new SourceChange(new SourceLocation(comma.Line, comma.Column),
+                    new SourceLocation(comma.EndLine, comma.EndColumn), ""));
+        }
+    }
+
+    private static IReadOnlyList<SourceChange> KeepRejectsWithItsFirstKind(
+        IReadOnlyList<SourceChange> changes, LexResult lexed, string newline)
+    {
+        if (changes is not [var leading, ..] || leading.Replacement.Length != 0 || leading.Start.Line == leading.End.Line)
+            return changes;
+        var start = (leading.Start.Line, leading.Start.Column);
+        var end = (leading.End.Line, leading.End.Column);
+        if (lexed.Tokens.TakeWhile(token => (token.Line, token.Column).CompareTo(start) < 0)
+            .LastOrDefault(token => token.Kind != TokenKind.Newline) is not { Kind: TokenKind.Rejects } keyword
+            || !lexed.Trivia.Any(trivia => trivia.Kind != TriviaKind.BlankLine
+                && (trivia.Line, trivia.Column).CompareTo(start) >= 0 && (trivia.Line, trivia.Column).CompareTo(end) < 0))
+            return changes;
+
+        // A line break after `rejects` cannot precede its first kind.
+        var updated = changes.ToList();
+        var inlineWithSignature = lexed.Tokens.Any(token => token.Line == keyword.Line && token.Column < keyword.Column);
+        updated[0] = leading with
+        {
+            Start = new SourceLocation(keyword.Line, keyword.Column),
+            Replacement = inlineWithSignature ? newline + new string(' ', leading.End.Column - 1) : "",
+        };
+        if (updated.Count > 1 && updated[1].Start == leading.End)
+            updated[1] = updated[1] with { Replacement = "rejects " + updated[1].Replacement };
+        else
+            updated.Insert(1, new SourceChange(leading.End, leading.End, "rejects "));
+        return updated;
+    }
+
+    private static IEnumerable<SourceChange> PreserveClauseComments(SourceChange change, LexResult lexed)
+    {
+        var start = (change.Start.Line, change.Start.Column);
+        var end = (change.End.Line, change.End.Column);
+        var comments = lexed.Trivia.Where(trivia => trivia.Kind != TriviaKind.BlankLine
+                && (trivia.Line, trivia.Column).CompareTo(start) >= 0
+                && (trivia.Line, trivia.Column).CompareTo(end) < 0)
+            .Select(trivia => (trivia.Line, trivia.Column)).ToList();
+        if (comments.Count == 0)
+        {
+            yield return change;
+            yield break;
+        }
+
+        var runs = lexed.Tokens.Where(token => token.Kind != TokenKind.Newline
+                && (token.Line, token.Column).CompareTo(start) >= 0 && (token.EndLine, token.EndColumn).CompareTo(end) <= 0)
+            .GroupBy(token => comments.Count(comment => comment.CompareTo((token.Line, token.Column)) < 0));
+        var replacement = change.Replacement;
+        foreach (var run in runs)
+        {
+            var first = run.First();
+            var last = run.Last();
+            var cut = (last.EndLine, last.EndColumn);
+            var beforeComment = run.Key < comments.Count && comments[run.Key].Line == cut.EndLine;
+            if (beforeComment)
+                cut = comments[run.Key];
+            else if (run.Key == comments.Count && change.End.Line == cut.EndLine)
+                cut = end;
+            yield return new SourceChange(new SourceLocation(first.Line, first.Column),
+                new SourceLocation(cut.Item1, cut.Item2),
+                beforeComment && replacement.Length > 0 && !char.IsWhiteSpace(replacement[^1]) ? replacement + " " : replacement);
+            replacement = "";
+        }
+    }
+
+    private static TextEdit AsTextEdit(SourceChange change) => new()
+    {
+        Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+            change.Start.Line - 1, change.Start.Column - 1, change.End.Line - 1, change.End.Column - 1),
+        NewText = change.Replacement,
+    };
 
     /// <summary>Whether a node of <paramref name="root"/>'s tree starts at
     /// (<paramref name="line"/>, <paramref name="column"/>): the landing the

@@ -249,10 +249,13 @@ public sealed class RejectionOwnerSiteGridTests : IDisposable
         else if (site == FactCheck)
         {
             var legal = owner.Name == ErrorMember && WritesOwner(form);
-            body = "union Ev {\n  Hit\n}\n\nshape Box {\n  N: Integer\n\n  transitions {\n    init { N: 0 }\n\n"
-                + $"    Ev {{\n      Hit: _ => with {{ N: N + 1 }}\n        check N < 1 rejects {head}\n    }}\n\n"
-                + "    verify \"facts\" {\n      [Ev.Hit] is { N: 1 }\n"
-                + (legal ? $"      [Ev.Hit, Ev.Hit] rejects {ChannelOf(owner, form).Row}\n" : "")
+            var other = form == QualifiedPayload ? "E.Bad" : "E.Why(\"other\")";
+            body = "union Ev {\n  Hit\n" + (legal ? "  Abort\n" : "") + "}\n\n"
+                + "shape Box {\n  N: Integer\n\n  transitions {\n    init { N: 0 }\n\n"
+                + $"    Ev {{\n      Hit: _ => with {{ N: N + 1 }}\n        check N < 1 rejects {head}\n"
+                + (legal ? $"      Abort: _ => with {{ N: N + 1 }}\n        check N > 0 rejects {other}\n" : "")
+                + "    }\n\n    verify \"facts\" {\n      [Ev.Hit] is { N: 1 }\n"
+                + (legal ? $"      [Ev.Hit, Ev.Hit] rejects {ChannelOf(owner, form).Row}\n      [Ev.Abort] rejects {other}\n      [Ev.Hit, Ev.Abort] is {{ N: 2 }}\n" : "")
                 + "    }\n  }\n}\n";
         }
         else

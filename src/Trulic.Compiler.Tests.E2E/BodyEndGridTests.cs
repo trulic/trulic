@@ -142,6 +142,12 @@ public class BodyEndGridTests
     private static IEnumerable<AstNode> Nodes(AstNode node) =>
         Analysis.AstWalk.Children(node).SelectMany(Nodes).Prepend(node);
 
-    private static string Source(string body, string closing) =>
-        Header + body + (closing == "return" ? "\n  return 0;" : "") + "\n}\n";
+    private static string Source(string body, string closing)
+    {
+        var header = Header.ReplaceLineEndings("\n");
+        if (!body.Contains("reject E.Neg;", StringComparison.Ordinal))
+            header = header.Replace("  rejects E\n", "", StringComparison.Ordinal)
+                .Replace("    (-1, U.A) rejects E.Neg\n", "", StringComparison.Ordinal);
+        return header + body + (closing == "return" ? "\n  return 0;" : "") + "\n}\n";
+    }
 }

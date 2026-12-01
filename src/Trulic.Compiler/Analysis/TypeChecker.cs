@@ -2309,7 +2309,10 @@ public sealed partial class TypeChecker
                         + $"'{member.Rejects}', but '{func.Name}' does not declare a rejects "
                         + "clause" + TemporalRejection.OrWriteTheTotalOne(member),
                         DiagnosticSeverity.Error,
-                        call.Location));
+                        call.Location)
+                    {
+                        Help = _activeAnalysis is { } analysis ? TemporalRejectionSites.Explain(call, member, analysis) : null,
+                    });
                 }
                 else if (!ChannelsOf(func, _checkedModule?.Name).Groups.Any(g =>
                              !g.IsAliasRejection && string.Equals(g.Name, member.Rejects, StringComparison.Ordinal))

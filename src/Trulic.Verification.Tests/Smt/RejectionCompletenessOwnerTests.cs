@@ -134,8 +134,17 @@ public class RejectionCompletenessOwnerTests
             }
             """;
 
-        var bare = Completeness(Clean(Program("E2")));
-        var qualified = Completeness(Clean(Program("P.An.E2")));
+        static List<ModuleDecl> WithDeadMember(string source)
+        {
+            var module = TrulicParser.Parse(source);
+            var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error);
+            Assert.Equal(DiagnosticCodes.DeadContractMember, Assert.Single(errors).Code);
+            return [module];
+        }
+
+        var bare = Completeness(WithDeadMember(Program("E2")));
+        var qualified = Completeness(WithDeadMember(Program("P.An.E2")));
 
         Assert.Equal(
             [

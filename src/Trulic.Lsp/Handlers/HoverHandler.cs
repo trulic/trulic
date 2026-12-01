@@ -26,6 +26,8 @@ public static class HoverProvider
         var module = workspace.GetDocumentModule(uri);
         if (module is not null && IsOnModuleName(workspace, uri, module, line, column))
             return new HoverResult(FormatModule(module).ReplaceLineEndings("\n"));
+        if (TemporalCallHover(workspace, uri, line, column) is { } timeCall)
+            return timeCall;
 
         // A name that declares nothing here is an expression: its hover is
         // the type the typing pass gives it (#1241, D5).
@@ -66,6 +68,27 @@ public static class HoverProvider
             markdown = AppendStatus(markdown, "**Status:** " + string.Join(" · ", parts));
 
         return new HoverResult(markdown.ReplaceLineEndings("\n"));
+    }
+
+    private static HoverResult? TemporalCallHover(TrulicWorkspace workspace, string uri, int line, int column)
+    {
+        var token = workspace.GetTokens(uri).FirstOrDefault(t => t.Line == line
+            && t.Column <= column && t.EndLine == line && column < t.EndColumn);
+        if (token is null || !TemporalMembers.CallNames.Contains(token.Value)) return null;
+
+        return workspace.ReadTyped(uri, (module, analysis) =>
+        {
+            foreach (var pair in TemporalRejectionSites.Collect(module, analysis).Decisions)
+            {
+                var member = pair.Value.Member;
+                if (member.Name != token.Value || pair.Key.Target.End is not { } end
+                    || end.Line != token.EndLine || end.Column != token.EndColumn)
+                    continue;
+                var description = TemporalRejectionSites.Explain(pair.Key, member, analysis);
+                return new HoverResult($"```trulic\n{member.Receiver}{TemporalMembers.Spelling(member)}: {member.Result}\n```\n\n{description}");
+            }
+            return null;
+        });
     }
 
     /// <summary>Whether the position is on the union name that heads one of

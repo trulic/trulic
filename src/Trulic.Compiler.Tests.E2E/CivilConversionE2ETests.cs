@@ -106,6 +106,25 @@ public class CivilConversionE2ETests
         {
           return local.at(zone);
         }
+
+        pure InFixedOffset(local: LocalDateTime): Instant
+          verify "The label gives one instant" {
+            (LocalDateTime("2026-03-29T02:30:00")) == Instant("2026-03-29T00:30:00Z")
+          }
+        {
+          let offset = Zone.FixedOffset(2, 0);
+          let saved = offset;
+          let offset = Zone.Of("Europe/Stockholm");
+          return local.at(saved);
+        }
+
+        pure NextDay(day: Date): Date
+          verify "Cross a month end" {
+            (Date("2024-01-31")) == Date("2024-02-01")
+          }
+        {
+          return day.plus(CalendarDuration.Of(0, 0, 1));
+        }
         """;
 
     private static readonly Lazy<Assembly> Compiled = new(CompileFixture);
@@ -219,11 +238,6 @@ public class CivilConversionE2ETests
     [Fact]
     public void UtcNeedsNoBundledData()
     {
-        // The zone is an ARGUMENT, not a literal in the rule. A rule that
-        // spells `Zone.Utc` at the conversion site still owes both rejection
-        // rows it can never produce — the obligation reads the site, not the
-        // zone's value — and such a rule does not compile. The
-        // probe `860-a-conversion-in-a-zone-with-no-transitions` holds it.
         foreach (var (local, expected) in new[]
         {
             ("2026-03-29T02:30:00", "2026-03-29T02:30:00Z"),
@@ -234,6 +248,14 @@ public class CivilConversionE2ETests
             Assert.True(at.IsOk);
             Assert.Equal(Instant(expected), at.Value);
         }
+    }
+
+    [Fact]
+    public void ConstructorsThatRuleOutRejection_EmitUnwrappedValues()
+    {
+        Assert.Equal(Instant("2026-03-29T00:30:00Z"),
+            Call<DateTimeOffset>("InFixedOffset", Label("2026-03-29T02:30:00")));
+        Assert.Equal(new DateOnly(2024, 2, 1), Call<DateOnly>("NextDay", new DateOnly(2024, 1, 31)));
     }
 
     // -------------------------------------------------------------------------

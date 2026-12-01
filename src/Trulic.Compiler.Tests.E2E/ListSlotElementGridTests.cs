@@ -2,6 +2,8 @@ using System.Reflection;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Analysis.Binding;
 
@@ -799,10 +801,20 @@ public sealed class ListSlotElementGridTests
             .OrderBy(line => line, StringComparer.Ordinal)];
     }
 
-    internal static List<string> RunRows(IReadOnlyList<string> sources, bool withActual, bool fullNames = false)
+    // These execution probes observe an element check that still throws.
+    internal static TrulicProjectConfig DeadMembersAsWarnings { get; } = TrulicProjectConfig.Empty with
     {
-        var analysis = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]);
-        var errors = analysis.Diagnostics
+        Diagnostics = new Dictionary<string, ConfigSeverityOverride>
+        {
+            [DiagnosticCodes.DeadContractMember] = ConfigSeverityOverride.Warning,
+        },
+    };
+
+    internal static List<string> RunRows(IReadOnlyList<string> sources, bool withActual, bool fullNames = false,
+        TrulicProjectConfig? config = null)
+    {
+        var analysis = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)], config);
+        var errors = TrulicProjectConfigLoader.ApplyOverrides(analysis.Diagnostics, config ?? TrulicProjectConfig.Empty)
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
                         && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification)
             .Select(d => $"{d.Code}: {d.Message}")
@@ -810,7 +822,7 @@ public sealed class ListSlotElementGridTests
         Assert.True(errors.Count == 0, "Analysis rejected the cell:\n" + string.Join("\n", errors));
 
         var emitted = CodeGenPipeline
-            .EmitProject(analysis.Modules, [.. analysis.Modules.Select(m => m.Name + ".trulic")], config: null)
+            .EmitProject(analysis.Modules, [.. analysis.Modules.Select(m => m.Name + ".trulic")], config)
             .ToList();
         var compilation = RoslynReferences.CreateCompilation(
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
