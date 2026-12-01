@@ -2643,7 +2643,9 @@ such a merge (TRULIC2121, TRULIC2157, or a branch refusal "The branches of this
 value whose type and slot are both known, and is not caused by one, anywhere in
 the same statement, so both report. Each result of a refused merge is judged
 as it stands alone: an error of any kind in another result does not hide a
-refusal in this one. For example, with `shape Quad<K, V> { A: K, B: K, C: V, D: V }`,
+refusal in this one. A result that is an `if`, `match` or `table` whose own
+results disagree is that many results; a construction among them that is
+refused for a sibling pair is judged at its agreeing instance. For example, with `shape Quad<K, V> { A: K, B: K, C: V, D: V }`,
 `o: OrderId` and `f: FloorId`,
 `let q = [Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: o, C: "x", D: f }];`
 reports TRULIC2121 at the list and TRULIC2115 at `f`.
@@ -2677,6 +2679,14 @@ the merge does not yet report what its control reports:
   `Some(if …)` beside `None`, do not refuse the inner `if`, which their
   controls refuse. With `[Some(if …)]` beside `[]`, the branches of the
   `match` are refused at `RF` instead.
+
+One read form keeps the output it had before #1473 and differs from its
+control. With `G(q: Quad<OrderId, RoomId>)`,
+`let m = Map { "a": [R], "b": [RF] }; return G(m);` and the same with
+`Some(R)` and `Some(RF)` report TRULIC2147 for a `Map<String, List<Quad>>` (or
+`Map<String, Option<Quad>>`) at the `Quad<OrderId, RoomId>` slot. The control
+reports TRULIC2157 at the map, as `Map { "a": R, "b": RF }` read the same way
+does.
 
 A construction is under a reader's pin when it is refused for a sibling pair
 where its unannotated `let` is typed with no slot, a later read types the

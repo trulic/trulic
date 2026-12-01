@@ -90,6 +90,11 @@ public class UnreadMergeTests
     [InlineData("let q = if (b) {{ " + Ok + " }} else {{ if (o == o) {{ " + Int + " }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }} }}; return 1;")]
     [InlineData("let q = if (b) {{ " + Ok + " }} else {{ if (o == o) {{ " + Ok + " }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }} }}; return 1;")]
     [InlineData("let q = match n {{ 1 => " + Ok + ", 2 => " + Int + ", _ => Quad {{ A: o, B: {0}, C: \"x\", D: f }} }}; return 1;")]
+    // 8: an inner branch whose results disagree is two results, a refused one among them too.
+    [InlineData("let q = if (b) {{ " + Ok + " }} else {{ if (o == o) {{ Quad {{ A: o, B: o, C: 1, D: \"s\" }} }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }} }}; return 1;")]
+    [InlineData("let q = if (b) {{ " + Ok + " }} else {{ table (n) {{ (1) => Quad {{ A: o, B: o, C: 1, D: \"s\" }}, (_) => Quad {{ A: o, B: {0}, C: \"x\", D: f }} }} }}; return 1;")]
+    [InlineData("let q = if (b) {{ " + Ok + " }} else {{ if (o == o) {{ Quad {{ A: o, B: {0}, C: 1, D: \"s\" }} }} else {{ Quad {{ A: o, B: o, C: \"x\", D: f }} }} }}; return 1;")]
+    [InlineData("let q = match n {{ 1 => " + Ok + ", _ => if (o == o) {{ Quad {{ A: o, B: o, C: 1, D: \"s\" }} }} else {{ Quad {{ A: o, B: {0}, C: \"x\", D: f }} }} }}; return 1;")]
     // 1: an open map literal inside a list, a `Some` in a list, an `if` in a list or another map.
     [InlineData("let q = [Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }}]; return 1;")]
     [InlineData("let q = [Map {{ \"a\": " + Ok + ", \"b\": Quad {{ A: o, B: {0}, C: f, D: f }} }}, Map {{ \"a\": " + Ok + " }}]; return 1;")]
@@ -436,6 +441,27 @@ public class UnreadMergeTests
     [InlineData("let q = if (b) { [Quad { A: u, B: u, C: r, D: r }] } else { [Quad { A: u, B: o, C: r, D: r }] }; return 1;")]
     public void TheSiblingParameter_MatchesAnyTypeInTheJoin(string body) =>
         Assert.Equal([DiagnosticCodes.DistinctAliasMixing], Analyze(Program(body)).Select(diagnostic => diagnostic.Code));
+
+    /// <summary>A map whose values are refused lists or <c>Some</c>s that disagree, read at a slot of
+    /// another type, keeps its refusal of the read, which names the type its values have alone; its
+    /// control and the map of the bare constructions refuse the map (a known limit, §3.3.1).</summary>
+    [Theory]
+    [InlineData("[Quad { A: o, B: {0}, C: r, D: r }]", "[Quad { A: o, B: {0}, C: f, D: f }]", "Map<String, List<Quad>>")]
+    [InlineData("Some(Quad { A: o, B: {0}, C: r, D: r })", "Some(Quad { A: o, B: {0}, C: f, D: f })", "Map<String, Option<Quad>>")]
+    [InlineData("Quad { A: o, B: {0}, C: r, D: r }", "Quad { A: o, B: {0}, C: f, D: f }", null)]
+    public void AMapOfRefusedValues_ReadAtAnotherSlot(string first, string second, string? named)
+    {
+        const string G = "private pure G(q: Quad<OrderId, RoomId>): Integer { return 1; }\n";
+        IReadOnlyList<Diagnostic> Read(string b) =>
+            Analyze(Program($"let m = Map {{ \"a\": {first.Replace("{0}", b)}, \"b\": {second.Replace("{0}", b)} }}; return G(m);") + G);
+        Assert.Equal([DiagnosticCodes.TypeNotInferred], Read("o").Select(diagnostic => diagnostic.Code));
+        var read = Read("u");
+        Assert.Equal(2, read.Count(diagnostic => diagnostic.Code == DiagnosticCodes.DistinctAliasMixing));
+        Assert.Equal(named is null ? [DiagnosticCodes.TypeNotInferred] : [DiagnosticCodes.DeclaredTypeMismatch],
+            read.Where(diagnostic => diagnostic.Code != DiagnosticCodes.DistinctAliasMixing).Select(diagnostic => diagnostic.Code));
+        if (named is not null)
+            Assert.Contains($"`{named}`", read.Single(diagnostic => diagnostic.Code == DiagnosticCodes.DeclaredTypeMismatch).Message);
+    }
 
     /// <summary>An empty list lands at the type its peer joins at, not at one read from a refused
     /// construction's syntax, so beside a list of that construction it gives no join refusal, read
