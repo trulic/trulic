@@ -1328,6 +1328,7 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Gate(this Shape s)
     {
+        object? __checkSubject = global::Trulic.Runtime.Verification.VerificationContext.EnterThrowingCheck("Test.MatchArmShadow.Gate");
         long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Gate", 1, new object?[] { s }) : -1;
         long __stage = 0;
         long __line = 0;
@@ -1352,7 +1353,7 @@ public static class MatchArmShadowFunctions
             throw new global::System.InvalidOperationException("Non-exhaustive match");
         }))())))
             {
-                throw global::Trulic.Runtime.Verification.VerificationContext.ThrowingCheck("Test.MatchArmShadow.Gate", GateFault.NonPositiveCircle);
+                throw global::Trulic.Runtime.Verification.VerificationContext.ThrowingCheck(__checkSubject, GateFault.NonPositiveCircle);
             }
             __stage = 1;
             __line = 183;
