@@ -4335,6 +4335,9 @@ verify "Order Validation" {
 
 ### 3.9.5 User-Defined Generic Envelopes
 
+A generic union passes its parameter's parser to a type case by the rule
+in [§3.5.3](#353-cases-named-by-a-type).
+
 Users can define generic `shape` and `union` types to create reusable structural templates for common domain patterns.
 
 **Syntax**: `shape Name<T> { ... }` or `union Name<T> { ... }`
