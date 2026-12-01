@@ -98,7 +98,7 @@ public sealed class ContractValidator
             {
                 if (assertion.Inputs.Count != 1 || assertion.Inputs[0] is FieldAssignment)
                     AddAliasVerifyError(
-                        $"A verify row on type alias '{alias.Name}' requires exactly one positional input of type '{alias.BaseType.Name}'.",
+                        $"A verify row on type alias '{alias.Name}' requires exactly one positional input of type '{alias.BaseType.Format()}'.",
                         assertion.Location);
                 else
                     ValidateAliasRowValue(
@@ -148,7 +148,7 @@ public sealed class ContractValidator
             return;
         AddAliasVerifyError(
             $"The {position} of a verify row on type alias '{alias.Name}' has type "
-            + $"'{actual.Type.Name}', but the alias requires its direct base type '{alias.BaseType.Name}'.",
+            + $"'{actual.Type.Format()}', but the alias requires its direct base type '{alias.BaseType.Format()}'.",
             value.Location);
     }
 
