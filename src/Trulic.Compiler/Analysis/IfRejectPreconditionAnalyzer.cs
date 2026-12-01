@@ -216,8 +216,7 @@ public static class IfRejectPreconditionAnalyzer
         var inlinedError = Substitute(reject.Error, substitution);
         if (!CanUseHead(reject.Error, reject.Error is IdentifierExpr ? inlinedError : null))
             return null;
-        if (ExternContracts.GetEffectiveRejects(func) is not null
-            && RejectionHeads.RefusesParameterCheckHead(inlinedError, func))
+        if (RejectionHeads.RefusesParameterCheckHead(inlinedError, func))
             return null;
 
         // Safety net: if a consumed `let` name survives substitution (its use
