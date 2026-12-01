@@ -1965,15 +1965,23 @@ internal sealed partial class Typer
             var open = new HashSet<LetStatement>(ByReference.Instance);
             var unfinished = new HashSet<LetStatement>(_unfinishedLets, ByReference.Instance);
             var waiting = new Dictionary<LetStatement, List<AstNode>>(ByReference.Instance);
-            // Whether a use with no type yet gets one once another unfinished
-            // `let` beside it is pinned: another field of the innermost
-            // construction at the same type parameter, an operand of `==` or
-            // `!=`, or an `add`/`set` receiver.
-            bool Waits(LetStatement let, AstNode? beside) =>
-                beside is not null && EvidenceLets(beside).Any(other => !ReferenceEquals(other, let) && unfinished.Contains(other));
-            void Visit(AstNode node, AstNode? parent, AstNode? grandparent, bool givenByPeers, ConstructExpr? construct, ConstructExpr? holder, AstNode? field)
+            // The other unfinished `let`s whose pins give a use with no type yet
+            // its type: in another field at a type parameter of the field the
+            // use stands in, of any construction that holds it (also through a
+            // construction in that field), beside `==` or `!=`, or as the item
+            // of an `add`/`set` on it. Each pair is one wait-connected group.
+            var frames = new List<(ConstructExpr Holder, AstNode Field)>();
+            var waits = new List<(LetStatement Let, LetStatement Other)>();
+            IEnumerable<LetStatement> Waited(LetStatement let, AstNode beside) =>
+                (beside is ConstructExpr inner
+                    ? inner.Assignments.Where(assignment => _givenByPeers.Contains(assignment.Value)).SelectMany(assignment => EvidenceLets(assignment.Value))
+                    : EvidenceLets(beside))
+                .Where(other => !ReferenceEquals(other, let) && unfinished.Contains(other));
+            void Visit(AstNode node, AstNode? parent, AstNode? grandparent, bool givenByPeers, ConstructExpr? construct)
             {
-                if (_givenByPeers.Contains(node)) { givenByPeers = true; holder = construct; field = node; }
+                var framed = _givenByPeers.Contains(node) && construct is not null;
+                if (framed) frames.Add((construct!, node));
+                givenByPeers |= _givenByPeers.Contains(node);
                 if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
                     && (_unfinishedLets.Any(candidate => ReferenceEquals(candidate, let))
                         || _readMerges.Any(candidate => ReferenceEquals(candidate, let))))
@@ -1993,21 +2001,24 @@ internal sealed partial class Typer
                         // A use outside a construction's field whose type a later
                         // round may give (`let b = if (c) { a } else { a }`).
                         if (!givenByPeers) open.Add(let);
-                        if (givenByPeers && holder is not null && field is not null
-                               && FieldParameters(holder, field).ToList() is { Count: > 0 } parameters
-                               && holder.Assignments.Any(other => !ReferenceEquals(other.Value, field)
-                                   && FieldParameters(holder, other.Value).Intersect(parameters).Any() && Waits(let, other.Value))
-                            || parent is BinaryExpr { Operator: "==" or "!=" } equality
-                               && Waits(let, ReferenceEquals(equality.Left, node) ? equality.Right : equality.Left)
-                            || parent is MemberAccessExpr { MemberName: "add" or "set" } && grandparent is CallExpr call
-                               && call.Arguments.Any(argument => Waits(let, argument)))
-                            (waiting.TryGetValue(let, out var sites) ? sites : waiting[let] = []).Add(node);
+                        var waited = (givenByPeers ? frames : []).SelectMany(frame =>
+                                frame.Holder.Assignments.Where(other => !ReferenceEquals(other.Value, frame.Field)
+                                    && FieldParameters(frame.Holder, other.Value).Intersect(FieldParameters(frame.Holder, frame.Field)).Any())
+                                .SelectMany(other => Waited(let, other.Value)))
+                            .Concat(parent is BinaryExpr { Operator: "==" or "!=" } equality
+                                ? Waited(let, ReferenceEquals(equality.Left, node) ? equality.Right : equality.Left) : [])
+                            .Concat(parent is MemberAccessExpr { MemberName: "add" or "set" } && grandparent is CallExpr call
+                                ? call.Arguments.SelectMany(argument => Waited(let, argument)) : [])
+                            .ToList();
+                        if (waited.Count > 0) (waiting.TryGetValue(let, out var sites) ? sites : waiting[let] = []).Add(node);
+                        waits.AddRange(waited.Select(other => (let, other)));
                     }
                 }
                 var inner = node as ConstructExpr ?? construct;
-                foreach (var child in AstWalk.Children(node)) Visit(child, node, parent, givenByPeers, inner, holder, field);
+                foreach (var child in AstWalk.Children(node)) Visit(child, node, parent, givenByPeers, inner);
+                if (framed) frames.RemoveAt(frames.Count - 1);
             }
-            Visit(root, null, null, false, null, null, null);
+            Visit(root, null, null, false, null);
             foreach (var let in _readMerges.Where(uses.ContainsKey))
                 foreach (var merge in ReadMerges(let.Value))
                     _typed.RecordReadMerge(merge);
@@ -2101,11 +2112,16 @@ internal sealed partial class Typer
                         $"`{use.Type.Type.Format()}` at {use.Site.Location.Line}:{use.Site.Location.Column}"))
                     + $", which are not one type. State it: `let {origin.Name}: … = …`");
             }
-            // With nothing else to pin, an earlier use waits in vain: the
-            // first peer in source order types its `let`, and the next round
-            // reads the others with that pin.
-            if (!found)
-                foreach (var (let, pin, atTwoTypes, _) in deferred.OrderBy(each => each.Site.Location.Line).ThenBy(each => each.Site.Location.Column))
+            // With nothing else to pin, an earlier use waits in vain: in each
+            // group the waits connect, the `let` whose typing peer comes first
+            // in source order is pinned, and the next round reads the others
+            // with that pin.
+            if (found) return true;
+            var group = new Dictionary<LetStatement, LetStatement>(ByReference.Instance);
+            LetStatement Group(LetStatement let) => group.TryGetValue(let = Origin(let), out var up) && !ReferenceEquals(up, let) ? group[let] = Group(up) : let;
+            foreach (var (let, other) in waits) if (!ReferenceEquals(Group(let), Group(other))) group[Group(let)] = Group(other);
+            foreach (var connected in deferred.GroupBy(each => Group(each.Let), ByReference.Instance))
+                foreach (var (let, pin, atTwoTypes, _) in connected.OrderBy(each => each.Site.Location.Line).ThenBy(each => each.Site.Location.Column))
                     if (Pin(let, pin, atTwoTypes, settles: false)) { found = true; break; }
             return found;
         }
