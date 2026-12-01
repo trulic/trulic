@@ -2707,8 +2707,9 @@ only by one slot that reads its own `let`: through another `let`,
 `let m = Map { "a": [R], "b": [RF] }; let c = m; return G(c);` also reports a
 TRULIC2147 for a `Map<String, List<Quad>>` at `c`, and at two slots of
 different types, `G(m) + Gml(m)` also reports one at the first. A `Some` of
-a merge whose results include an empty one, beside `None`, as in
-`match n { 1 => Some(match n { 1 => [R], 2 => [RF], _ => [] }), _ => None }`,
+a merge whose results include an empty one, beside `None`, in a `let` that
+the root names elsewhere, as in
+`let q = match n { 1 => Some(match n { 1 => [R], 2 => [RF], _ => [] }), _ => None }; let z = q;`,
 does not report the control's TRULIC2157 at that `None`. Where an earlier
 field pins the instance, the TRULIC2147 at a list or `Some` result names the
 construction's partial instance: in

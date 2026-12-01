@@ -1097,11 +1097,7 @@ internal sealed partial class Typer
     [ThreadStatic] internal static SiteAudit? Audit;
 
     /// <summary>Counts a join of a branch's own results for <see cref="Audit"/>.</summary>
-    private static bool JoinCounted()
-    {
-        if (Audit is { } audit) audit.Joins++;
-        return true;
-    }
+    private static bool JoinCounted() => Audit is not { } audit || ++audit.Joins > 0;
 
     /// <summary>The <c>let</c>s over a refused construction that a slot reads
     /// in this root: they keep a type (§3.3.1).</summary>
@@ -2411,9 +2407,8 @@ internal sealed partial class Typer
             _ => false,
         };
 
-        /// <summary>Whether a field of <paramref name="construct"/> holds a
-        /// join its control refuses. A field that is such a branch is
-        /// recorded here, where its slot is the field's.</summary>
+        /// <summary>Whether a field of <paramref name="construct"/> holds a join its
+        /// control refuses; a field that is such a branch is recorded here.</summary>
         private bool JoinsAsItsControl(ConstructExpr construct)
         {
             foreach (var assignment in construct.Assignments)
@@ -2422,23 +2417,18 @@ internal sealed partial class Typer
             return construct.Assignments.Any(assignment => HoldsAnOwnJoinRefusal(assignment.Value));
         }
 
-        /// <summary>The evidence a field gives at its declared type
-        /// <paramref name="declared"/>: its type. Where a field of the
-        /// construction holds a join its control refuses
-        /// (<paramref name="asControl"/>), that field gives the declared type
-        /// itself, as the control's branch does, and a construction refused
-        /// for a sibling pair gives its first evidence, as its control, with
-        /// the later sibling replaced by the earlier one, does (§3.3.1).</summary>
+        /// <summary>The evidence a field gives: its type. Where a field holds a join its
+        /// control refuses (<paramref name="asControl"/>), that field gives its
+        /// <paramref name="declared"/> type and a refused construction its first
+        /// evidence, as in the control (§3.3.1).</summary>
         private BoundType? FieldEvidence(AstNode value, BoundType declared, bool asControl) =>
             !asControl ? _typed.TypeOf(value)
             : HoldsAnOwnJoinRefusal(value) ? declared
             : _typed.TypeOf(value) ?? (_typed.RefusedInstance(value) is var (_, first) && !MentionsAParameter(first) ? first : null);
 
-        /// <summary>Where <paramref name="asControl"/>, a construction leaves
-        /// its instance unpinned as its control does: the
-        /// <paramref name="note"/> stands, and every refusal from
-        /// <paramref name="start"/> on, but a sibling pair's or a slot's,
-        /// follows from it (§3.3.1).</summary>
+        /// <summary>Where <paramref name="asControl"/>, the unpinned <paramref name="note"/>
+        /// stands as in the control, and every refusal from <paramref name="start"/>
+        /// on, but a sibling pair's or a slot's, follows from it (§3.3.1).</summary>
         private void UnpinnedAsItsControl(ConstructExpr construct, int start, bool asControl, Func<string> note)
         {
             if (!asControl) return;
@@ -2446,21 +2436,38 @@ internal sealed partial class Typer
             _ownJoinRefusals.Add(construct);
             for (var i = start; i < _holes.Count; i++)
                 if (_holes[i].Code != DiagnosticCodes.DistinctAliasMixing && !_slotRefusals.Contains(_holes[i].Node))
-                {
-                    _holes[i] = (_holes[i].Node, null, _holes[i].Code);
-                    _followers.Add(_holes[i].Node);
-                }
+                    _followers.Add((_holes[i] = (_holes[i].Node, null, _holes[i].Code)).Node);
         }
 
         /// <summary>Whether no read gives the merge <paramref name="merge"/> its
-        /// type. Until the reads of the root are known every merge counts as
-        /// read, and the root is typed again once they are.</summary>
+        /// type. Until the reads of the root are known a merge a read may type
+        /// counts as read, and the root is typed again once they are.</summary>
         private bool Unread(AstNode merge)
         {
             if (typer._readsKnown) return !_typed.IsReadMerge(merge);
+            if (_root is not null && !(_mayBeRead ??= MayBeRead(_root)).Contains(Unwrap(merge))) return true;
             DeferredUnread = true;
             return false;
         }
+
+        /// <summary>The merges a read may type: those of a <c>let</c> the root names
+        /// (<see cref="PinUnfinishedLets"/>). Any other merge is unread.</summary>
+        private static HashSet<AstNode> MayBeRead(AstNode root)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            var lets = new List<LetStatement>();
+            void Visit(AstNode node)
+            {
+                if (node is IdentifierExpr name) names.Add(name.Name);
+                if (node is LetStatement let) lets.Add(let);
+                foreach (var child in AstWalk.Children(node)) Visit(child);
+            }
+            Visit(root);
+            return new(lets.Where(let => names.Contains(let.Name)).SelectMany(let => ReadMerges(let.Value)), ByReference.Instance);
+        }
+
+        private HashSet<AstNode>? _mayBeRead;
+        private AstNode? _root;
 
         /// <summary>Whether the walk took a merge as read only because the
         /// reads of the root were not known yet.</summary>
@@ -2580,6 +2587,7 @@ internal sealed partial class Typer
 
         public void Root(AstNode node, ImmutableDictionary<string, Symbol> env)
         {
+            _root = node;
             switch (node)
             {
                 // A body's trailing expression is its implicit return, so it

@@ -212,10 +212,9 @@ public class UnreadMergeTests
     /// of <c>Some</c>s that is a <c>match</c> result beside an empty result; and two holders deep, a
     /// field in a list, a map or a <c>Some</c>, and a list, a <c>Some</c>, a map or another
     /// construction in a field. Unread, the program gives its control's diagnostics, whose codes are
-    /// pinned, and a TRULIC2093 at each sibling. Two stated limits (§3.3.1): beside <c>None</c>, a
-    /// <c>Some</c> of a merge whose results include an empty one misses its control's refusal of that
-    /// <c>None</c>; and where an earlier field pins the instance, the refusal of a list or
-    /// <c>Some</c> result names the partial instance of the construction it holds.
+    /// pinned, and a TRULIC2093 at each sibling. A stated limit (§3.3.1): where an earlier field pins
+    /// the instance, the refusal of a list or <c>Some</c> result names the partial instance of the
+    /// construction it holds.
     /// </summary>
     [Theory]
     [MemberData(nameof(InnerMerges))]
@@ -259,14 +258,36 @@ public class UnreadMergeTests
         var control = Analyze(source.Replace("B: u", "B: o", StringComparison.Ordinal));
         Assert.Equal(ControlCodes(holder, inner), control.Select(diagnostic => diagnostic.Code).Order(StringComparer.Ordinal));
         var expected = control.ToList();
-        if (holder == "some" && inner.Contains("beside", StringComparison.Ordinal))
-            expected.RemoveAll(diagnostic => Index(source, diagnostic) == source.LastIndexOf("None", StringComparison.Ordinal));
         // Where a slot judges a list or Some of a refused construction, the message names the
         // construction's partial instance (`List<Quad>`), the control its instance.
         Func<Diagnostic, string> key = holder.StartsWith("field after", StringComparison.Ordinal) && inner.Contains("beside", StringComparison.Ordinal)
             ? diagnostic => diagnostic.Code == DiagnosticCodes.DeclaredTypeMismatch ? Key(diagnostic.Code, (diagnostic.Location.Line, diagnostic.Location.Column), "") : Key(diagnostic)
             : Key;
         Assert.Equal(Sorted([.. expected.Select(key), .. pairs]), Sorted(Analyze(source).Select(key)));
+    }
+
+    /// <summary>
+    /// A <c>Some</c> of a merge whose results include an empty one, beside <c>None</c>, in a
+    /// <c>let</c> that the root names elsewhere: its control's refusal of that <c>None</c> is missing,
+    /// the rest is the control's output and a TRULIC2093 at each sibling (a stated limit, §3.3.1).
+    /// Where nothing names the <c>let</c>, the cell of <see cref="AnInnerMergeInAHolder_JoinsAsItsControl"/>
+    /// gives that refusal too.
+    /// </summary>
+    [Theory]
+    [InlineData("match n { 1 => [R], 2 => [RF], _ => [] }")]
+    [InlineData("match n { 1 => Some(R), 2 => Some(RF), _ => None }")]
+    [InlineData("table (n) { (1) => [R], (2) => [RF], (_) => [] }")]
+    public void ASomeOfAMergeBesideNone_InANamedLet_MissesTheRefusalOfNone(string merge)
+    {
+        merge = merge.Replace("RF", "Quad { A: o, B: u, C: f, D: f }", StringComparison.Ordinal)
+            .Replace("R]", "Quad { A: o, B: u, C: r, D: r }]", StringComparison.Ordinal)
+            .Replace("R)", "Quad { A: o, B: u, C: r, D: r })", StringComparison.Ordinal);
+        var source = Program($"let q = match n {{ 1 => Some({merge}), _ => None }}; let z = q; return 1;");
+        var control = Analyze(source.Replace("B: u", "B: o", StringComparison.Ordinal));
+        var none = source.LastIndexOf("None", StringComparison.Ordinal);
+        Assert.Contains(control, diagnostic => Index(source, diagnostic) == none);
+        Assert.Equal(Sorted([.. control.Where(diagnostic => Index(source, diagnostic) != none).Select(Key), .. Pairs(source)]),
+            Sorted(Analyze(source).Select(Key)));
     }
 
     /// <summary>The codes the control of a cell of <see cref="AnInnerMergeInAHolder_JoinsAsItsControl"/>
