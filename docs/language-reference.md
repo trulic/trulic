@@ -2675,19 +2675,22 @@ An unread merge reports its control's output beside the TRULIC2093 also for
 an `if`, `match` or `table` with an empty result beside results that are all
 refused, disagree, and are held in lists or `Some`s, and for a merge, with or
 without such an empty result, held in one of these: a map value, alone or
-beside another entry; a field of a generic construction, alone, before a
-field that holds a refused construction, or after a field that pins the
-instance, refused or not; a field of a brace variant; an element of a list,
-a `Some` payload, or an element of a list of `Some`s, beside an empty
-result; and two holders deep, a field of a construction in a list, a map or
-a `Some`, and a list, a `Some`, a map or another construction in a field.
-With `R` for `Quad { A: o, B: u, C: r, D: r }` and `RF` for
+beside another entry; a field of a generic shape or of a brace variant,
+bare or in a list, a `Some`, a map or another construction, alone or beside
+a field that holds a construction the same way, in either order; an element
+of a list, a `Some` payload, or an element of a list of `Some`s, beside an
+empty result; and a field of a construction in a list, a map or a `Some`.
+`UnreadMergeTests` crosses these holders with the merges and the field
+orders (`AnInnerMergeInAHolder_JoinsAsItsControl`,
+`ARefusedJoinInAFieldBesideAnother_JoinsAsItsControl`). With `R` for `Quad { A: o, B: u, C: r, D: r }` and `RF` for
 `Quad { A: o, B: u, C: f, D: f }`, `Map { "a": if (b) { R } else { RF } }`
 reports TRULIC2157 at the `if`, `W { X: if (b) { R } else { RF } }` and
 `W { X: [match n { 1 => [R], 2 => [RF], _ => [] }] }` report TRULIC2157 at
 `W`, `W2 { X: R, Y: if (b) { R } else { RF } }` reports TRULIC2147 at each
 `f`, `Opt2.Has { V: if (b) { R } else { RF } }` reports TRULIC2157 at
-`Opt2.Has`, and `match n { 1 => [if (b) { R } else { RF }], _ => [] }` reports
+`Opt2.Has`, `U2.Two { X: if (b) { R } else { RF }, Y: OK }` over
+`union U2<T> { Two(X: T, Y: T), None2 }`, with `OK` for
+`Quad { A: o, B: o, C: r, D: r }`, reports TRULIC2147 at each `f`, and `match n { 1 => [if (b) { R } else { RF }], _ => [] }` reports
 TRULIC2157 at the `if` beside the TRULIC2121 at `[]`, as their controls do.
 A slot that reads such a map in a list, a `Some` or a `match` result, or reads
 it twice at one type, reports what its control reports:
@@ -2716,6 +2719,27 @@ construction's partial instance: in
 `W2 { X: R, Y: match n { 1 => [R], 2 => [RF], _ => [] } }` it names
 `List<Quad>` at both results, where the control names
 `List<Quad<OrderId, RoomId>>` and `List<Quad<OrderId, FloorId>>`.
+
+A field that holds a refused construction in a list, a `Some`, a map or a
+construction has no type here, so it pins nothing: beside such a field, as in
+`W2 { X: [if (b) { R } else { RF }], Y: [R] }` or
+`W2 { X: [R], Y: if (b) { [R] } else { [RF] } }`, the TRULIC2093s stand alone,
+where the control reports TRULIC2147 at each `f`. With
+`shape WL<T> { X: T, L: List<T> }` and `shape WM<T> { X: T, M: Map<String, T> }`,
+the same holds for a list or map that holds the merge after a field that pins
+the instance, `WL { X: R, L: [if (b) { R } else { RF }] }`, and for a map of
+refused constructions there, `WM { X: R, M: Map { "a": R, "b": RF } }`; and
+such a list or map before it, `WL { L: [if (b) { R } else { RF }], X: R }`,
+does not report the control's TRULIC2157 at `WL`. A merge whose results are
+generic constructions around refused ones, as
+`if (b) { W { X: R } } else { W { X: RF } }`, `[W { X: R }, W { X: RF }]` or
+`Map { "a": W { X: R }, "b": W { X: RF } }`, reports the TRULIC2093s alone,
+where the control reports TRULIC2146, TRULIC2121 or TRULIC2157. A member read
+straight off a merge, or off a map or a construction that holds one, takes the
+merge as read: `W { X: if (b) { R } else { RF } }.X` reports nothing where the
+control reports TRULIC2123 at `X`, `W { X: if (b) { R } else { RF } }.X.C`
+reports it at `C`, and `W2 { X: R, Y: if (b) { R } else { RF } }.X.C` reports
+TRULIC2123 at `C`, where the control reports TRULIC2147 at each `f`.
 
 A construction is under a reader's pin when it is refused for a sibling pair,
 a later read types its unannotated `let`, and the construction is the `let`'s
