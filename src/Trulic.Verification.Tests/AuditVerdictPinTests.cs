@@ -135,7 +135,7 @@ public class AuditVerdictPinTests : IDisposable
                 (1) rejects Forbidden
               }
               verify "ok" { (2) == 2 }
-              verify "forbidden" { (3) rejects Forbidden }
+              verify "denied" { (3) rejects Forbidden }
             {
               if (n == 0) { reject E.NotFound; }
               if (n == 1) { reject E.NotFound; }
