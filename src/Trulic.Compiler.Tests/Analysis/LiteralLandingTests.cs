@@ -245,6 +245,47 @@ public class LiteralLandingTests
         Assert.Empty(LandingSites.StoredContainerLandingsAt(some, analysis));
     }
 
+    [Theory]
+    [InlineData("B", "T", "Some(x)")]
+    [InlineData("Integer", "Decimal", "Some(x)")]
+    [InlineData("Integer", "WidenedChoice", "Some(x)")]
+    [InlineData("Integer", "AliasChoice", "Some(x)")]
+    [InlineData("B", "TraitChoice", "Some(x)")]
+    [InlineData("Integer", "Choice", "Some(x)")]
+    [InlineData("Integer", "Option<Choice>", "Some(Some(x))")]
+    public void AConstructedSomeWithConvertingPayload_LandsAtTheOuterAliasAcrossPayloadKinds(
+        string parameterType, string elementType, string expression)
+    {
+        var source = $$"""
+            module Ll.SomePayloadKinds
+            error E { Bad }
+            trait T { N: Integer }
+            shape B: T { N: Integer }
+            type Qty: Integer
+            union WidenedChoice(Decimal, String)
+            union AliasChoice(Qty, String)
+            union TraitChoice(T, String)
+            union Choice(Integer, String)
+            type Opt: Option<{{elementType}}>
+              check value != None rejects E.Bad
+            private pure F(x: {{parameterType}}): Integer
+            { let h: Opt = {{expression}}; return 1; }
+            """;
+        var module = TrulicParser.Parse(source);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var function = module.Declarations.OfType<FunctionDecl>().Single();
+
+        var landing = Assert.Single(LandingSites.InFunction(function, analysis));
+        var some = Assert.IsType<SomeExpr>(landing.Node);
+        Assert.Equal("Opt", landing.Type.Name);
+
+        var lines = source.ReplaceLineEndings("\n").Split('\n');
+        var lineIndex = lines.Length - 1;
+        var expectedCol = lines[lineIndex].IndexOf(expression, StringComparison.Ordinal) + 1;
+        Assert.Equal((lineIndex + 1, expectedCol), (some.Location.Line, some.Location.Column));
+        Assert.Empty(LandingSites.StoredContainerLandingsAt(some, analysis));
+    }
+
     [Fact]
     public void AConstructedSomeWithConvertingPayload_LandsThroughAnAliasChain_InnermostFirst()
     {

@@ -2248,14 +2248,18 @@ an intermediate receiver takes its base List slot. Elements keep their own
 landing positions, and branch results land separately. `ListBuilderLandingTests`
 and `ListBuilderProofTests` check these positions and their proof obligations.
 A constructed `Some(…)` whose payload converts to the destination element type
-(directly, by alias or trait conversion, numeric widening, or single-level
-union-case entry) enters a checked alias over `Option` at actual destinations
+(directly, by alias or trait conversion, numeric widening, or union-case
+entry) enters a checked alias over `Option` at actual destinations
 (a generic case payload, record field, typed `let`, `return`, function
-argument, list literal element, or map literal value). A nested constructed
-container inside `Some(…)` whose leaf enters a union case (such as
-`Some(Some(n))` or `Some([n])`) is outside this rule; an operand, own-type
-`fold` seed, or deferred `map` callback result does not land either. Existing
-proof, constant-judgement, and carried-rejection rules apply.
+argument, list literal element, or map literal value). For nested
+constructed payloads such as `Some(Some(i))` or `Some([i])`, the compiler records
+the outer landing at any depth if the leaf has the union case's own type or
+reaches that type down its alias chain. The compiler leaves the outer landing
+unreported if the nested leaf enters a union case by numeric widening or
+conversion to an alias or trait case. An operand, own-type `fold` seed, or
+deferred `map` callback result does not land. The existing proof and
+carried-rejection rules apply. The constant judge accepts `Some(…)` for `check value != None`
+and reports `TRULIC2173` at `Some(…)` for `check value == None`.
 `LiteralLandingTests` and `GenericPayloadProofTests` check these positions and
 controls.
 A Map or List construction with written type arguments keeps its entry types. Its later stored conversion owes the outer and element checks. Open contextual literals keep their entry landings. `TypedContainerLandingTests` checks this distinction. An element that enters an alias with checks lands on its own (§3.10).
