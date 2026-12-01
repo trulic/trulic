@@ -8,23 +8,30 @@ public class RejectionContract1517Tests
 {
     public static IEnumerable<object[]> MixedConditionalHeads()
     {
-        foreach (var form in new[] { "if", "match", "table" })
-            foreach (var check in new[] { true, false })
-                yield return [form, check];
+        foreach (var check in new[] { true, false })
+        {
+            foreach (var form in new[] { "if", "match", "table" })
+                foreach (var nested in new[] { false, true })
+                    yield return [form, check, nested];
+            yield return ["else if", check, true];
+        }
     }
 
     [Fact]
-    public void MixedConditionalHeadPopulation() => Assert.Equal(6, MixedConditionalHeads().Count());
+    public void MixedConditionalHeadPopulation() => Assert.Equal(14, MixedConditionalHeads().Count());
 
     [Theory]
     [MemberData(nameof(MixedConditionalHeads))]
-    public void MixedConditionalHeadReportsTheForeignError(string form, bool check)
+    public void MixedConditionalHeadReportsTheForeignError(string form, bool check, bool nested)
     {
+        const string tail = "if (n == 3) { E.B } else { Other.X }";
+        var arm = nested ? tail : "Other.X";
         var head = form switch
         {
-            "if" => "if (n == 2) { E.A } else { Other.X }",
-            "match" => "match n { 2 => E.A, _ => Other.X }",
-            "table" => "table (n) { (2) => E.A\n(_) => Other.X }",
+            "if" => $"if (n == 2) {{ E.A }} else {{ {arm} }}",
+            "match" => $"match n {{ 2 => E.A, _ => {arm} }}",
+            "table" => $"table (n) {{ (2) => E.A\n(_) => {arm} }}",
+            "else if" => $"if (n == 2) {{ E.A }} else {tail}",
             _ => throw new ArgumentOutOfRangeException(nameof(form)),
         };
         var source = "module P.MX\nerror E { A, B }\nerror Other { X }\n"
@@ -34,6 +41,19 @@ public class RejectionContract1517Tests
             + (check ? "{ return n; }" : $"{{ if (n != 1) {{ reject {head}; }} return n; }}");
         const string message = "Rejection value of 'Other' is not carried by 'rejects E' in function 'F'";
         Assert.Equal(new[] { ("TRULIC3004", check ? 5 : 6, check ? 22 : 24, message) }, Errors(source));
+    }
+
+    [Theory]
+    [InlineData(true, 5, 22)]
+    [InlineData(false, 8, 24)]
+    public void MixedConditionalHeadWithTwoCarriedOwnersKeepsTheJoinError(bool check, int line, int column)
+    {
+        const string head = "if (n == 2) { E.A } else { G.X }";
+        var source = "module P.T06\nerror E { A }\nerror G { X }\npure F(n: Integer): Integer rejects E | G\n"
+            + (check ? $"check n == 1 rejects {head}\n" : "")
+            + "verify \"f\" { (1) == 1\n(2) rejects E.A\n(3) rejects G.X }\n"
+            + (check ? "{ return n; }" : $"{{ if (n != 1) {{ reject {head}; }} return n; }}");
+        Assert.Equal(new[] { ("TRULIC2157", line, column, "the branches of this `if` share no type") }, Errors(source));
     }
 
     [Fact]

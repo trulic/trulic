@@ -34,15 +34,23 @@ internal static class ResultFlow
     /// that does not branch is its own leaf; a block with no trailing
     /// expression has none.
     /// </summary>
-    public static IEnumerable<AstNode> Leaves(AstNode value) => value switch
+    public static IEnumerable<AstNode> Leaves(AstNode value) =>
+        ResultChildren(value)?.SelectMany(Leaves) ?? [value];
+
+    /// <summary>Whether <paramref name="node"/> lies on the walk from
+    /// <paramref name="value"/> to its result leaves.</summary>
+    public static bool Reaches(AstNode value, AstNode node) =>
+        ReferenceEquals(value, node) || ResultChildren(value)?.Any(child => Reaches(child, node)) == true;
+
+    private static IEnumerable<AstNode>? ResultChildren(AstNode value) => value switch
     {
-        ExprStatement statement => Leaves(statement.Expression),
-        IfExpr conditional => Leaves(conditional.ThenBranch).Concat(Leaves(conditional.ElseBranch)),
-        MatchExpr match => match.Arms.SelectMany(arm => Leaves(arm.Body)),
-        TableExpr table => table.Rows.SelectMany(row => Leaves(row.Result)),
-        Block { TrailingExpr: { } trailing } => Leaves(trailing),
+        ExprStatement statement => [statement.Expression],
+        IfExpr conditional => [conditional.ThenBranch, conditional.ElseBranch],
+        MatchExpr match => match.Arms.Select(arm => arm.Body),
+        TableExpr table => table.Rows.Select(row => row.Result),
+        Block { TrailingExpr: { } trailing } => [trailing],
         Block => [],
-        _ => [value],
+        _ => null,
     };
 
     /// <summary>A result of a value read through its branches and the

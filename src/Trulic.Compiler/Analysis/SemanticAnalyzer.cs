@@ -907,8 +907,8 @@ public sealed class SemanticAnalyzer
                 .Select(hole => (module.Name, hole.Diagnostic, hole.BranchJoin)));
         }
 
-        // A rejection head can still resolve when an expression inside it fails.
-        // Its own branch join failure yields to the channel error. Inner errors still stand.
+        // A join on the path to a rejection result yields to the channel error.
+        // Errors in other positions, such as a condition, can still explain the failure.
         var replacedJoins = new List<AstNode>();
         if (deferredRejectionErrors.Count > 0)
         {
@@ -916,19 +916,18 @@ public sealed class SemanticAnalyzer
             for (var i = deferredRejectionErrors.Count - 1; i >= 0; i--)
             {
                 var (index, report, head) = deferredRejectionErrors[i];
-                var channelError = report.Diagnostic.Code == DiagnosticCodes.ClosedRejectionSetViolation;
                 if (sourceErrors[report.ModuleName].Any(error => RejectionHeads.ContainsLocation(head, error.Location))
                     || typingByModule[report.ModuleName].Any(error =>
-                        !(channelError && ReferenceEquals(error.BranchJoin, head))
-                        && RejectionHeads.ContainsLocation(head, error.Diagnostic.Location)))
+                        RejectionHeads.ContainsLocation(head, error.Diagnostic.Location)
+                        && (error.BranchJoin is not { } join || !ResultFlow.Reaches(head, join))))
                     continue;
                 diagnostics.Insert(index, report.Diagnostic);
                 moduleDiagnostics.Insert(index, report);
-                if (channelError) replacedJoins.Add(head);
+                replacedJoins.Add(head);
             }
         }
         foreach (var (moduleName, diagnostic, branchJoin) in typingErrors)
-            if (branchJoin is null || !replacedJoins.Any(head => ReferenceEquals(head, branchJoin)))
+            if (branchJoin is null || !replacedJoins.Any(head => ResultFlow.Reaches(head, branchJoin)))
                 AddModuleDiagnostics(moduleName, [diagnostic]);
 
         // A decorating block's clause stands on every arrow and overload of
