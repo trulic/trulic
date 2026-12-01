@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -115,9 +116,7 @@ public class UnreadMergeTests
     {
         var control = Analyze(Program(string.Format(body, "o")));
         var source = Program(string.Format(body, "u"));
-        var pairs = new List<string>();
-        for (var at = source.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = source.IndexOf("B: u", at + 1, StringComparison.Ordinal))
-            pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(source, at + 3), Sibling("OrderId", "UserId")));
+        var pairs = Pairs(source);
         Assert.NotEmpty(pairs);
         Assert.Equal(Sorted([.. control.Select(Key), .. pairs]), Sorted(Analyze(source).Select(Key)));
     }
@@ -181,9 +180,7 @@ public class UnreadMergeTests
         var unread = Module($"let q = {value}; return 1;");
         if (!read)
         {
-            var pairs = new List<string>();
-            for (var at = unread.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = unread.IndexOf("B: u", at + 1, StringComparison.Ordinal))
-                pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(unread, at + 3), Sibling("OrderId", "UserId")));
+            var pairs = Pairs(unread);
             Assert.Equal(Sorted([.. Analyze(unread.Replace("B: u", "B: o", StringComparison.Ordinal)).Select(Key), .. pairs]),
                 Sorted(Analyze(unread).Select(Key)));
             return;
@@ -207,11 +204,18 @@ public class UnreadMergeTests
         select new object[] { merge, holder, peerRefused, empty, refusedLast, within, read };
 
     /// <summary>
-    /// An <c>if</c>, <c>match</c> or <c>table</c> whose two results are refused and disagree, in
-    /// each holder a merge with no slot can give it: a map value, alone or beside another entry, the
-    /// field of a one-field generic construction, and an element of a list, a <c>Some</c> payload
-    /// or an element of a list of <c>Some</c>s that is a <c>match</c> result beside an empty result.
-    /// Unread, the program gives its control's diagnostics and a TRULIC2093 at each sibling.
+    /// An <c>if</c>, <c>match</c> or <c>table</c> whose results are refused and disagree, bare or in
+    /// lists or <c>Some</c>s beside an empty result, in each holder a merge with no slot can give it:
+    /// a map value, alone or beside another entry; the field of a generic construction, alone,
+    /// after a refused or an unrefused field that pins its parameter, or before a refused one; the
+    /// field of a brace variant; an element of a list, a <c>Some</c> payload or an element of a list
+    /// of <c>Some</c>s that is a <c>match</c> result beside an empty result; and two holders deep, a
+    /// field in a list, a map or a <c>Some</c>, and a list, a <c>Some</c>, a map or another
+    /// construction in a field. Unread, the program gives its control's diagnostics, whose codes are
+    /// pinned, and a TRULIC2093 at each sibling. Two stated limits (§3.3.1): beside <c>None</c>, a
+    /// <c>Some</c> of a merge whose results include an empty one misses its control's refusal of that
+    /// <c>None</c>; and where an earlier field pins the instance, the refusal of a list or
+    /// <c>Some</c> result names the partial instance of the construction it holds.
     /// </summary>
     [Theory]
     [MemberData(nameof(InnerMerges))]
@@ -219,34 +223,78 @@ public class UnreadMergeTests
     {
         const string first = "Quad { A: o, B: u, C: r, D: r }";
         const string second = "Quad { A: o, B: u, C: f, D: f }";
+        const string ok = "Quad { A: o, B: o, C: r, D: r }";
         var merge = inner switch
         {
             "if" => $"if (b) {{ {first} }} else {{ {second} }}",
             "match" => $"match n {{ 1 => {first}, _ => {second} }}",
-            _ => $"table (n) {{ (1) => {first}, (_) => {second} }}",
+            "table" => $"table (n) {{ (1) => {first}, (_) => {second} }}",
+            "match beside []" => $"match n {{ 1 => [{first}], 2 => [{second}], _ => [] }}",
+            "match beside None" => $"match n {{ 1 => Some({first}), 2 => Some({second}), _ => None }}",
+            _ => $"table (n) {{ (1) => [{first}], (2) => [{second}], (_) => [] }}",
         };
         var value = holder switch
         {
             "map" => $"Map {{ \"a\": {merge} }}",
-            "map beside" => $"Map {{ \"a\": {merge}, \"b\": Quad {{ A: o, B: o, C: r, D: r }} }}",
+            "map beside" => $"Map {{ \"a\": {merge}, \"b\": {ok} }}",
             "field" => $"W {{ X: {merge} }}",
+            "field after a refused one" => $"W2 {{ X: {first}, Y: {merge} }}",
+            "field after an unrefused one" => $"W2 {{ X: {ok}, Y: {merge} }}",
+            "field before a refused one" => $"W2 {{ X: {merge}, Y: {first} }}",
+            "brace variant" => $"Opt2.Has {{ V: {merge} }}",
             "list" => $"match n {{ 1 => [{merge}], _ => [] }}",
             "some" => $"match n {{ 1 => Some({merge}), _ => None }}",
-            _ => $"match n {{ 1 => [Some({merge})], _ => [] }}",
+            "list of some" => $"match n {{ 1 => [Some({merge})], _ => [] }}",
+            "field in a list" => $"[W {{ X: {merge} }}]",
+            "field in a map" => $"Map {{ \"a\": W {{ X: {merge} }} }}",
+            "field in a some" => $"Some(W {{ X: {merge} }})",
+            "list in a field" => $"W {{ X: [{merge}] }}",
+            "some in a field" => $"W {{ X: Some({merge}) }}",
+            "map in a field" => $"W {{ X: Map {{ \"a\": {merge} }} }}",
+            _ => $"W {{ X: W {{ X: {merge} }} }}",
         };
-        var source = Program($"let q = {value}; return 1;");
-        var pairs = new List<string>();
-        for (var at = source.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = source.IndexOf("B: u", at + 1, StringComparison.Ordinal))
-            pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(source, at + 3), Sibling("OrderId", "UserId")));
-        Assert.Equal(2, pairs.Count);
+        var source = Program($"let q = {value}; return 1;") + "shape W2<T> { X: T, Y: T }\nunion Opt2<T> { Has(V: T), Nil }\n";
+        var pairs = Pairs(source);
+        Assert.Equal(holder is "field after a refused one" or "field before a refused one" ? 3 : 2, pairs.Count);
         var control = Analyze(source.Replace("B: u", "B: o", StringComparison.Ordinal));
-        Assert.NotEmpty(control);
-        Assert.Equal(Sorted([.. control.Select(Key), .. pairs]), Sorted(Analyze(source).Select(Key)));
+        Assert.Equal(ControlCodes(holder, inner), control.Select(diagnostic => diagnostic.Code).Order(StringComparer.Ordinal));
+        var expected = control.ToList();
+        if (holder == "some" && inner.Contains("beside", StringComparison.Ordinal))
+            expected.RemoveAll(diagnostic => Index(source, diagnostic) == source.LastIndexOf("None", StringComparison.Ordinal));
+        // Where a slot judges a list or Some of a refused construction, the message names the
+        // construction's partial instance (`List<Quad>`), the control its instance.
+        Func<Diagnostic, string> key = holder.StartsWith("field after", StringComparison.Ordinal) && inner.Contains("beside", StringComparison.Ordinal)
+            ? diagnostic => diagnostic.Code == DiagnosticCodes.DeclaredTypeMismatch ? Key(diagnostic.Code, (diagnostic.Location.Line, diagnostic.Location.Column), "") : Key(diagnostic)
+            : Key;
+        Assert.Equal(Sorted([.. expected.Select(key), .. pairs]), Sorted(Analyze(source).Select(key)));
+    }
+
+    /// <summary>The codes the control of a cell of <see cref="AnInnerMergeInAHolder_JoinsAsItsControl"/>
+    /// gives: the refusal of the merge or its empty result where the holder keeps it, the
+    /// construction's unpinned instance where a field holds it first, the slot refusals where an
+    /// earlier field pins the instance, and an empty result beside the holder.</summary>
+    private static string[] ControlCodes(string holder, string inner)
+    {
+        const string join = DiagnosticCodes.TypeNotInferred, slot = DiagnosticCodes.DeclaredTypeMismatch;
+        string[] codes = holder switch
+        {
+            "map" or "map beside" => [join],
+            "field after a refused one" or "field after an unrefused one" => inner == "match beside []" || inner == "match beside None" ? [slot, slot, join] : [slot, slot],
+            "list" or "list of some" => [DiagnosticCodes.ListLiteralNeedsElementType, join],
+            "some" => [join, join],
+            _ => [join],
+        };
+        return [.. codes.Order(StringComparer.Ordinal)];
     }
 
     public static IEnumerable<object[]> InnerMerges() =>
-        from holder in new[] { "map", "map beside", "field", "list", "some", "list of some" }
-        from inner in new[] { "if", "match", "table" }
+        from holder in new[]
+        {
+            "map", "map beside", "field", "field after a refused one", "field after an unrefused one", "field before a refused one",
+            "brace variant", "list", "some", "list of some", "field in a list", "field in a map", "field in a some",
+            "list in a field", "some in a field", "map in a field", "field in a field",
+        }
+        from inner in new[] { "if", "match", "table", "match beside []", "match beside None", "table beside []" }
         select new object[] { holder, inner };
 
     /// <summary>A refusal of the join of a merge with no slot: a list literal that mixes types, the
@@ -296,9 +344,7 @@ public class UnreadMergeTests
             _ => $"table (n) {{ (1) => {first}, (_) => {second} }}",
         };
         var source = Program($"let q = {merged}; return 1;");
-        var pairs = new List<string>();
-        for (var at = source.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = source.IndexOf("B: u", at + 1, StringComparison.Ordinal))
-            pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(source, at + 3), Sibling("OrderId", "UserId")));
+        var pairs = Pairs(source);
         var control = Analyze(source.Replace("B: u", "B: o", StringComparison.Ordinal));
         Assert.Equal(Sorted([.. control.Select(Key), .. pairs]), Sorted(Analyze(source).Select(Key)));
     }
@@ -343,10 +389,55 @@ public class UnreadMergeTests
         var control = Analyze(Read("o"));
         Assert.Equal([DiagnosticCodes.TypeNotInferred], control.Select(diagnostic => diagnostic.Code));
         var source = Read("u");
-        var pairs = new List<string>();
-        for (var at = source.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = source.IndexOf("B: u", at + 1, StringComparison.Ordinal))
-            pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(source, at + 3), Sibling("OrderId", "UserId")));
+        var pairs = Pairs(source);
         Assert.Equal(Sorted([.. control.Select(Key), .. pairs]), Sorted(Analyze(source).Select(Key)));
+    }
+
+    /// <summary>A map whose values are refused and disagree, read inside a list, a <c>Some</c> or a
+    /// <c>match</c>, read twice at one slot, or read through a <c>let</c> over its name at the slot
+    /// its values fill, gives its control's refusal of the map and a TRULIC2093 at each sibling.
+    /// Read through such a <c>let</c> at another slot, or at two slots, it keeps the slot refusal
+    /// its control lacks (a stated limit, §3.3.1).</summary>
+    [Theory]
+    [InlineData("let m = [Map {{ \"a\": [Quad {{ A: o, B: {0}, C: r, D: r }}], \"b\": [Quad {{ A: o, B: {0}, C: f, D: f }}] }}]; return Gl(m);")]
+    [InlineData("let m = Some(Map {{ \"a\": [Quad {{ A: o, B: {0}, C: r, D: r }}], \"b\": [Quad {{ A: o, B: {0}, C: f, D: f }}] }}); return Go(m);")]
+    [InlineData("let m = Some(Map {{ \"a\": Some(Quad {{ A: o, B: {0}, C: r, D: r }}), \"b\": Some(Quad {{ A: o, B: {0}, C: f, D: f }}) }}); return Go(m);")]
+    [InlineData("let m = match n {{ 1 => Map {{ \"a\": [Quad {{ A: o, B: {0}, C: r, D: r }}], \"b\": [Quad {{ A: o, B: {0}, C: f, D: f }}] }}, _ => Map {{ }} }}; return G(m);")]
+    [InlineData("let m = Map {{ \"a\": [Quad {{ A: o, B: {0}, C: r, D: r }}], \"b\": [Quad {{ A: o, B: {0}, C: f, D: f }}] }}; return G(m) + G(m);")]
+    [InlineData("let m = Map {{ \"a\": [Quad {{ A: o, B: {0}, C: r, D: r }}], \"b\": [Quad {{ A: o, B: {0}, C: f, D: f }}] }}; let c = m; return Gml(c);")]
+    public void AMapOfRefusedValuesInAHolder_IsReadAsItsControl(string body)
+    {
+        const string Reads = "private pure G(q: Quad<OrderId, RoomId>): Integer { return 1; }\n"
+            + "private pure Go(q: Option<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
+            + "private pure Gml(q: Map<String, List<Quad<OrderId, RoomId>>>): Integer { return 1; }\n";
+        var control = Analyze(Program(string.Format(body, "o")) + Reads);
+        Assert.NotEmpty(control);
+        var source = Program(string.Format(body, "u")) + Reads;
+        Assert.Equal(Sorted([.. control.Select(Key), .. Pairs(source)]), Sorted(Analyze(source).Select(Key)));
+    }
+
+    /// <summary>An unread chain of nested <c>if</c>s over refused results, with and without an empty
+    /// result last, joins each branch's own results a number of times that grows with the chain's
+    /// depth, not with its square: doubling the depth at most doubles the count, give or take the
+    /// rounds of the walk.</summary>
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("[Quad { A: o, B: u, C: r, D: r }]")]
+    public void ANestedChainOfBranches_JoinsEachBranchALinearNumberOfTimes(string last)
+    {
+        long Joins(int depth)
+        {
+            var chain = last;
+            for (var k = depth; k > 0; k--)
+                chain = $"if (n == {k}) {{ [Quad {{ A: o, B: u, C: {(k % 2 == 1 ? "r, D: r" : "f, D: f")} }}] }} else {{ {chain} }}";
+            var audit = new Typer.SiteAudit();
+            Typer.Audit = audit;
+            try { Assert.NotEmpty(Analyze(Program($"let q = {chain}; return 1;"))); }
+            finally { Typer.Audit = null; }
+            return audit.Joins;
+        }
+        var (shallow, deep) = (Joins(20), Joins(40));
+        Assert.InRange(deep, 1, 2 * shallow + 20);
     }
 
     /// <summary>An empty list lands at the type its peer joins at, not at one read from a refused
@@ -441,6 +532,15 @@ public class UnreadMergeTests
 
     private static IReadOnlyList<Diagnostic> Analyze(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+
+    /// <summary>The TRULIC2093 that each later sibling (<c>B: u</c>) in <paramref name="source"/> gives.</summary>
+    private static List<string> Pairs(string source)
+    {
+        var pairs = new List<string>();
+        for (var at = source.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = source.IndexOf("B: u", at + 1, StringComparison.Ordinal))
+            pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(source, at + 3), Sibling("OrderId", "UserId")));
+        return pairs;
+    }
 
     private static string Sibling(string first, string second) =>
         $"sibling aliases `{first}` and `{second}` have no common type; widen each source with a base-annotated `let` before joining them";
