@@ -2248,12 +2248,16 @@ an intermediate receiver takes its base List slot. Elements keep their own
 landing positions, and branch results land separately. `ListBuilderLandingTests`
 and `ListBuilderProofTests` check these positions and their proof obligations.
 A constructed `Some(…)` whose payload converts to the destination element type
-enters a checked alias over `Option` in the same way at any actual destination
+(directly, by alias or trait conversion, numeric widening, or single-level
+union-case entry) enters a checked alias over `Option` at actual destinations
 (a generic case payload, record field, typed `let`, `return`, function
-argument, list literal element, or map literal value); an operand, own-type
-`fold` seed, or deferred `map` callback result does not. Existing proof,
-constant-judgement, and carried-rejection rules apply. `LiteralLandingTests`
-and `GenericPayloadProofTests` check these positions and controls.
+argument, list literal element, or map literal value). A nested constructed
+container inside `Some(…)` whose leaf enters a union case (such as
+`Some(Some(n))` or `Some([n])`) is outside this rule; an operand, own-type
+`fold` seed, or deferred `map` callback result does not land either. Existing
+proof, constant-judgement, and carried-rejection rules apply.
+`LiteralLandingTests` and `GenericPayloadProofTests` check these positions and
+controls.
 A Map or List construction with written type arguments keeps its entry types. Its later stored conversion owes the outer and element checks. Open contextual literals keep their entry landings. `TypedContainerLandingTests` checks this distinction. An element that enters an alias with checks lands on its own (§3.10).
 The seed of a `fold` that is no list literal, `List.Repeat` or intrinsic call
 (`ms.fold(m, …)`, `ms.fold(Some(m), …)`) is no landing, nor is a branch

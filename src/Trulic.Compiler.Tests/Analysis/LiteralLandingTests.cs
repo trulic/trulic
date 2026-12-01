@@ -265,38 +265,36 @@ public class LiteralLandingTests
     [Fact]
     public void AConstructedSomeWithConvertingPayload_RespectsControlsAndRuleBoundary()
     {
-        var source = ConvertingSomeHeader + """
-            pure AlreadyValid(o: OptBA): Integer
+        var cleanSource = ConvertingSomeHeader + """
+            type OptD: Option<Decimal>
+              check match value { Some(x) => x > 0, None => false } rejects E.Bad
+            private pure AlreadyValid(o: OptBA): Integer
             {
               let a = Box<OptBA>.Full(o);
               let b = Holder<OptBA> { V: o };
               return 1;
             }
-            pure PlainOption(b: B): Integer
+            private pure PlainOption(b: B): Integer
             {
               let a = Box<Option<BA>>.Full(Some(b));
               let c = Holder<Option<BA>> { V: Some(b) };
               return 1;
             }
-            pure OperandAndFoldAndMap(o: OptBA, b: B, bs: List<B>): List<OptBA>
+            private pure OperandAndFoldAndMap(od: OptD, n: Integer, b: B, bs: List<B>): List<OptBA>
             {
-              let eq = o == Some(b);
+              let eq = od == Some(n);
               let folded: OptBA = bs.fold(Some(b), acc => x => Some(x));
               return bs.map(x => Some(x));
             }
-            pure ExplicitCall(b: B): Integer
+            private pure ExplicitCall(b: B): Integer
             {
               let c = OptBA(Some(b));
               return match OptBA(Some(b)) { E.Bad => 0, _ => 1 };
             }
-            pure Incompatible(other: OtherB, s: String): Integer
-            {
-              let a: OptBA = Some(other);
-              let c: OptBA = Some(s);
-              return 1;
-            }
             """;
-        var module = TrulicParser.Parse(source);
+        var module = TrulicParser.Parse(cleanSource);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
         var analysis = ModuleAnalysis.Build(module, [module]);
 
         Assert.Empty(LandingSites.InFunction(module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "AlreadyValid"), analysis));
@@ -308,7 +306,9 @@ public class LiteralLandingTests
         var foldLanding = Assert.Single(boundaryLandings);
         Assert.IsType<CallExpr>(foldLanding.Node);
         Assert.Equal("OptBA", foldLanding.Type.Name);
-        var mapCall = (CallExpr)((ReturnStatement)boundary.Body!.Statements[2]).Value;
+        var eqSome = (SomeExpr)((BinaryExpr)((LetStatement)boundary.Body!.Statements[0]).Value).Right;
+        Assert.Empty(LandingSites.LandingsAt(eqSome, analysis));
+        var mapCall = (CallExpr)((ReturnStatement)boundary.Body.Statements[2]).Value;
         var mapSome = (SomeExpr)((LambdaExpr)mapCall.Arguments[0]).Body;
         Assert.Empty(LandingSites.LandingsAt(mapSome, analysis));
         Assert.Equal(new[] { "OptBA" }, LandingSites.StoredContainerLandingsAt(mapCall, analysis).Select(l => l.Alias.Name));
@@ -318,8 +318,24 @@ public class LiteralLandingTests
         Assert.IsType<CallExpr>(callLanding.Node);
         Assert.Equal("OptBA", callLanding.Type.Name);
 
-        var incompatible = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Incompatible");
-        Assert.Empty(LandingSites.InFunction(incompatible, analysis));
+        var incompatibleSource = ConvertingSomeHeader + """
+            private pure Incompatible(other: OtherB, s: String): Integer
+            {
+              let a: OptBA = Some(other);
+              let c: OptBA = Some(s);
+              return 1;
+            }
+            """;
+        var incompatibleModule = TrulicParser.Parse(incompatibleSource);
+        var incompatibleErrors = SemanticAnalyzer.Analyze([incompatibleModule]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.Code)
+            .OrderBy(c => c, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(new[] { "TRULIC2147", "TRULIC2147" }, incompatibleErrors);
+        var incompatibleAnalysis = ModuleAnalysis.Build(incompatibleModule, [incompatibleModule]);
+        var incompatible = incompatibleModule.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Incompatible");
+        Assert.Empty(LandingSites.InFunction(incompatible, incompatibleAnalysis));
     }
 
     [Theory]

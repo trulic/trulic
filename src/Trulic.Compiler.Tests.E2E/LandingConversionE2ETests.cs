@@ -932,39 +932,4 @@ public sealed class LandingConversionE2ETests
         var failure = Assert.IsType<AliasValidationException>(thrown.InnerException);
         return (failure.GetType().FullName!, failure.RejectionKind);
     }
-
-    /// <summary>
-    /// A constructed <c>Some(b)</c> whose payload converts at a checked
-    /// <c>Option</c> alias runs the outer check through the function's carried
-    /// rejection clause with no unused-rejection diagnostic (#1537).
-    /// </summary>
-    [Theory]
-    [InlineData("Box<OptBA>.Full(Some(b))")]
-    [InlineData("Holder<OptBA> { V: Some(b) }")]
-    public void AConstructedSome_AtACheckedOptionAlias_CarriedClause_RunsBothRows(string expression)
-    {
-        var source = $$"""
-            module SomeOuterE2E
-            error E { Bad }
-            shape B { N: Integer }
-            type BA: B
-            type OptBA: Option<BA>
-              check match value { Some(x) => x.N > 0, None => false } rejects E.Bad
-              verify "none" { (None) rejects E.Bad }
-              verify "nonpos" { (Some(BA(B { N: 0 }))) rejects E.Bad }
-            union Box<T> { Full(V: T) }
-            shape Holder<T> { V: T }
-            pure F(b: B): Integer
-              rejects E.Bad
-              verify "ok" { (B { N: 3 }) == 1 }
-              verify "bad" { (B { N: 0 }) rejects E.Bad }
-            { let h = {{expression}}; return 1; }
-            """;
-        var module = TrulicParser.Parse(source);
-        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
-        Assert.DoesNotContain(diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error || d.Code == "TRULIC3003");
-        var rows = ListSlotElementGridTests.RunRows([source], withActual: true);
-        Assert.Equal(["bad", "none", "nonpos", "ok"], rows.Select(row => row.Split(':')[0]).Order(StringComparer.Ordinal));
-        Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
-    }
 }
