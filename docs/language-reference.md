@@ -8306,11 +8306,11 @@ cross-check's `TRULIC3024`, §6.9.7): an
 obligation a project config can switch off is a report, not a gate. Every other
 surface that describes this obligation points here rather than restating it.
 
-The obligation includes the kinds named by results of a branching rejection
-expression. For a computed value of a declared error, it includes the kinds
-the type can hold. A binding narrowed to one case contributes that case. The result of a
-`fold` contributes the kinds of the accumulator type. A verify row
-demonstrates a kind when it runs and observes that rejection.
+Only reachable results of a branching rejection expression contribute kinds.
+A computed value of a declared error contributes the kinds its type can hold.
+A binding narrowed to one case contributes that case. A `fold` contributes
+the kinds of its accumulator type. A verify row demonstrates a kind when it
+runs and observes that rejection.
 
 The rule below declares a rejection kind and produces no row for it, so it does
 not build:
