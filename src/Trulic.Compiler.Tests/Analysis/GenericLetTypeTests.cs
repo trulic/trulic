@@ -386,10 +386,19 @@ public class GenericLetTypeTests
     /// <summary>A <c>let</c> over a refused construction that a slot reads keeps a type: a bare
     /// construction the instance its own fields agree on, a value the refused item is added to the
     /// one its receiver gives, and a branch read through another <c>let</c> its own join; the slot
-    /// judges it (TRULIC2146) beside the refusals of the construction (§3.3.1).</summary>
+    /// judges it (TRULIC2146) beside the refusals of the construction (§3.3.1), also through a
+    /// <c>let</c> over its name, and a member a binder over it reads is judged by that type.</summary>
     [Theory]
     [InlineData("let q = Tri { A: Quad { A: o, B: o, C: 1, D: 2 }, B: Quad { A: o, B: o, C: r, D: r }, C: Quad { A: o, B: u, C: \"x\", D: f } }; return Gt(q);", "2093 2115 2146")]
     [InlineData("let q = [Quad { A: o, B: o, C: 1, D: 1 }].add(Quad { A: o, B: u, C: \"a\", D: \"b\" }); return Gl(q);", "2093 2115 2115 2146")]
+    [InlineData("let q = [Quad { A: o, B: o, C: 1, D: 1 }].add(Quad { A: o, B: u, C: \"a\", D: \"b\" }); let bad = match q.get(0) { Some(x) => x.Nope, None => 0 }; return Gl(q);", "2093 2115 2115 2123 2146")]
+    [InlineData("let q = [Quad { A: o, B: o, C: 1, D: 1 }].add(Quad { A: o, B: u, C: \"a\", D: \"b\" }); let c = q; return Gl(c);", "2093 2115 2115 2146")]
+    [InlineData("let q = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [Quad { A: o, B: u, C: f, D: f }] }; let bad = match q.get(0) { Some(x) => x.Nope, None => 0 }; let z = q; return Gl(z);", "2093 2093 2146")]
+    [InlineData("let q = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [Quad { A: o, B: u, C: f, D: f }] }; let bad = q.map(x => x.Nope); let z = q; return Gl(z);", "2093 2093 2146")]
+    [InlineData("let q = Tri { A: Quad { A: o, B: o, C: 1, D: 2 }, B: Quad { A: o, B: o, C: r, D: r }, C: Quad { A: o, B: u, C: \"x\", D: f } }; let bad = match Some(q) { Some(x) => x.Nope, None => 0 }; return Gt(q);", "2093 2115 2123 2146")]
+    [InlineData("let q = Tri { A: Quad { A: o, B: o, C: 1, D: 2 }, B: Quad { A: o, B: o, C: r, D: r }, C: Quad { A: o, B: u, C: \"x\", D: f } }; let c = q; return Gt(c);", "2093 2115 2146")]
+    [InlineData("let q = Tri { A: Quad { A: o, B: o, C: 1, D: 2 }, B: Quad { A: o, B: o, C: r, D: r }, C: Quad { A: o, B: u, C: \"x\", D: f } }; let c = q; let d = c; return Gt(d);", "2093 2115 2146")]
+    [InlineData("let q = [Quad { A: o, B: o, C: 1, D: 1 }].add(Quad { A: o, B: u, C: \"a\", D: \"b\" }); let c = q; let d = c; return Gl(d);", "2093 2115 2115 2146")]
     [InlineData("let q = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [Quad { A: o, B: u, C: f, D: f }] }; let z = q; return Gl(z);", "2093 2093 2146")]
     [InlineData("let a1 = []; let z = Go2(a1); let e = []; let x = Gu(e); let c = e; let q = LQ { A: a1, B: c, C: 1, D: \"s\" }; return Glq1(q) + x + z;", "2093 2115 2147")]
     public void ALetOverARefusedConstructionThatASlotReads_KeepsAType(string body, string codes) =>
@@ -508,6 +517,20 @@ public class GenericLetTypeTests
         Assert.InRange(audit.Collected, 1, 4 * audit.Sites);
     }
 
+    /// <summary>Retyping a <c>let</c> marks only the later statements that mention its name, so
+    /// lets that no statement reads mark nothing, where scanning every later statement for each
+    /// visits a number of nodes that grows with the square of their count.</summary>
+    [Fact]
+    public void IndependentRetypedLets_MarkNoStatement()
+    {
+        var body = string.Concat(Enumerable.Range(1, 200).Select(i => $"let q{i} = [Box {{ V: n }}]; ")) + "return 1;";
+        var audit = new Typer.SiteAudit();
+        Typer.Audit = audit;
+        try { Assert.Empty(Analyze(Program(body))); }
+        finally { Typer.Audit = null; }
+        Assert.InRange(audit.Visits, 0, audit.Sites);
+    }
+
     private static List<Diagnostic> AsAnnotated(string body, string annotation)
     {
         var line = Program("").Count(c => c == '\n');
@@ -540,4 +563,5 @@ public class GenericLetTypeTests
 
     private static IEnumerable<Diagnostic> OrderedByPlace(IEnumerable<Diagnostic> diagnostics) =>
         diagnostics.OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column).ThenBy(d => d.Code, StringComparer.Ordinal);
+
 }
