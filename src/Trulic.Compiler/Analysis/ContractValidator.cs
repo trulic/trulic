@@ -337,7 +337,7 @@ public sealed class ContractValidator
             if (Binding.ResultFlow.Branches(head)
                 && (analysis.Typed.TypeOf(head) is null || RejectionHeads.UncarriedValueType(head, func, channels, analysis) is not null))
                 return;
-            foreach (var leaf in Binding.ResultFlow.Leaves(head))
+            foreach (var leaf in Binding.ResultFlow.LiveLeaves(head, analysis))
             {
                 if (DescribeRejectionUse(leaf, location, analysis) is { } use)
                 {

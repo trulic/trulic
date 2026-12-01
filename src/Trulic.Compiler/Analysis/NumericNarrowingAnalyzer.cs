@@ -1927,7 +1927,7 @@ public static class NumericNarrowingAnalyzer
             {
                 if (analysis.Typed.JoinAt(disagreement.Branch)?.RefusedSiblings == true) continue;
                 if (ctx.DisagreeingBranches.Add(disagreement.Branch))
-                    ctx.Diagnostics.Add(Diagnose(disagreement));
+                    ctx.Diagnostics.Add(Diagnose(disagreement, node is IfExpr or IfStatement));
             }
         }
     }
@@ -1935,7 +1935,7 @@ public static class NumericNarrowingAnalyzer
     /// <summary>The refusal of one disagreement the typing pass records, at
     /// the result that disagrees. Each code is raised by name, so the prose
     /// gate reads its severity.</summary>
-    private static Diagnostic Diagnose(BranchDisagreement disagreement)
+    private static Diagnostic Diagnose(BranchDisagreement disagreement, bool booleanCondition)
     {
         var (earlier, other) = (disagreement.Earlier.Type.Format(), disagreement.Other.Type.Format());
         var reason = disagreement.Mismatch switch
@@ -1961,8 +1961,10 @@ public static class NumericNarrowingAnalyzer
             _ => "block",
         };
         var message = $"The branches of this {kind} give `{earlier}` and `{other}`, which have no common type: "
-            + reason + ". Nothing here states the type the value fills. "
-            + "Make every branch give one type, or state the type, as `let v: T = …` does.";
+            + reason + (booleanCondition
+                ? ". Every result of an `if` condition must convert to `Boolean`."
+                : ". Nothing here states the type the value fills. "
+                    + "Make every branch give one type, or state the type, as `let v: T = …` does.");
         // Built-in types are the scalar slot rule's; declarations are the
         // declared slot rule's.
         return disagreement.Mismatch switch

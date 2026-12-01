@@ -22,6 +22,8 @@ public record AnalysisResult(
     /// <summary>The analysis of each rewritten module, the tree every
     /// analyzer reads, with its typed table (<see cref="Binding.Typer"/>).</summary>
     internal ModuleAnalysisSet? Analyses { get; init; }
+
+    internal ILookup<string, PreconditionRewrite>? PreconditionRewrites { get; init; }
 }
 
 /// <summary>A semantic diagnostic with the module that produced it, when known.</summary>
@@ -50,8 +52,10 @@ public sealed class SemanticAnalyzer
         string? configDirectory = null) =>
         AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: true);
 
-    internal static AnalysisResult AnalyzeWithoutPreconditionAdvice(IReadOnlyList<ModuleDecl> modules) =>
-        AnalyzeCore(modules, null, null, null, preconditionAdvice: false);
+    internal static AnalysisResult AnalyzeWithoutPreconditionAdvice(
+        IReadOnlyList<ModuleDecl> modules, Config.TrulicProjectConfig? config = null,
+        IReadOnlyList<string>? modulePaths = null, string? configDirectory = null) =>
+        AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: false);
 
     private static AnalysisResult AnalyzeCore(
         IReadOnlyList<ModuleDecl> modules, Config.TrulicProjectConfig? config,
@@ -969,17 +973,19 @@ public sealed class SemanticAnalyzer
                         rewrittenModules[i], maximum, analyses.For(rewrittenModules[i])));
             }
         // Advice reads final refusals and renders the author's syntax before UFCS rewriting.
+        ILookup<string, PreconditionRewrite>? preconditionRewrites = null;
         if (preconditionAdvice)
         {
-            var diagnostics = moduleDiagnostics.ToLookup(d => d.ModuleName, d => d.Diagnostic);
-            foreach (var module in modules)
-                AddModuleDiagnostics(module.Name, IfRejectPreconditionAnalyzer.Collect(
-                    module, modules, () => diagnostics[module.Name])
-                    .Select(finding => finding.Diagnostic));
+            var findings = IfRejectPreconditionAnalyzer.CollectProject(modules, moduleDiagnostics, config);
+            foreach (var group in findings)
+                AddModuleDiagnostics(group.Key, group.Select(finding => finding.Diagnostic));
+            preconditionRewrites = findings.SelectMany(group => group
+                    .Where(finding => finding.Rewrite is not null).Select(finding => (group.Key, finding.Rewrite!)))
+                .ToLookup(item => item.Key, item => item.Item2);
         }
 
         return new AnalysisResult(primaryTable, moduleDiagnostics.Select(d => d.Diagnostic).ToList(),
-            moduleDiagnostics, annotated) { Analyses = analyses };
+            moduleDiagnostics, annotated) { Analyses = analyses, PreconditionRewrites = preconditionRewrites };
     }
 
     /// <summary>

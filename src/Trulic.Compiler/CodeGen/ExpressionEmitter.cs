@@ -6910,7 +6910,10 @@ public static partial class ExpressionEmitter
             return null;
         // The table types the branch at its slot, or at the join of its
         // results (#1241); a result of another type lands there.
-        if (SourceTypeOf(branching) is { } recorded
+        var recorded = SourceTypeOf(branching);
+        if (recorded?.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: "ValidationError" })
+            return null;
+        if (recorded is not null
             && Analysis.Binding.ResultFlow.Leaves(branching).Any(result =>
                 result is not (ReturnStatement or RejectStatement)
                 && (SourceTypeOf(result) is not { } own

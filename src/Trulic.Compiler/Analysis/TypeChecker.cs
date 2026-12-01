@@ -1549,10 +1549,11 @@ public sealed partial class TypeChecker
                     break;
             }
             foreach (var (head, refused) in heads.Select(h => (h, true)).Concat(rows.Select(h => (h, false))))
-                if (head is ConstructExpr braced
-                    && RejectionForms.Resolve(braced) is { } form
-                    && RejectionHeads.OwnedRejectionAt(braced, site, scope) is { } kind)
-                    found.Add((braced, form, kind, refused));
+                foreach (var leaf in declaration is FunctionDecl ? Binding.ResultFlow.Leaves(head) : [head])
+                    if (leaf is ConstructExpr braced
+                        && RejectionForms.Resolve(braced) is { } form
+                        && RejectionHeads.OwnedRejectionAt(braced, site, scope) is { } kind)
+                        found.Add((braced, form, kind, refused));
         }
         return _bracedOwnedHeads = found;
     }

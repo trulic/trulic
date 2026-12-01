@@ -45,6 +45,37 @@ public sealed class CompileFixCommandTests : IDisposable
     private (int ExitCode, string Output) RunFix(params string[] args) =>
         CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix", args);
 
+    [Fact]
+    public void FixRepairsSpellingAndConvertsTheGuardInOneRun()
+    {
+        const string source = """
+            module P.Spell
+            error E { Bad }
+            pure F(s: String): String
+              rejects E
+              verify "f" { ("b") == "b"
+                ("") rejects E.Bad }
+            {
+              if (s.Length() == 0) { reject E.Bad; }
+              return s;
+            }
+            """;
+        const string expected = """
+            module P.Spell
+            error E { Bad }
+            pure F(s: String): String
+              rejects E
+              check s.Length != 0 rejects E.Bad
+              verify "f" { ("b") == "b"
+                ("") rejects E.Bad }
+            { return s; }
+            """;
+        var path = Write("p.trulic", source);
+        Assert.Equal(0, RunFix().ExitCode);
+        Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(expected).Output, File.ReadAllText(path));
+        Assert.Equal(0, RunFix("--check").ExitCode);
+    }
+
     [Theory]
     [MemberData(nameof(PreconditionRefusalCases.Cases), MemberType = typeof(PreconditionRefusalCases))]
     public void RefusedGuardKeepsTheBody(string source, string expectedErrors, string oldSpelling, string newSpelling)

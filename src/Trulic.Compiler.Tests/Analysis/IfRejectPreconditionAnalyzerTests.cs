@@ -35,7 +35,7 @@ public class IfRejectPreconditionAnalyzerTests
     {
         const string source = """
             module Test.Guard
-            error E { A, B }
+            error E { A, B, C }
             pure F(n: Integer): Integer rejects E.A | E.B
               verify "f" { (1) == 1
                 (2) rejects E.A

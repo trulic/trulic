@@ -1874,7 +1874,9 @@ internal sealed partial class Typer
                 || _analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Boolean" })
                 return;
             var message = $"{char.ToUpperInvariant(clause[0])}{clause[1..]} must be a `Boolean`, but "
-                + $"`{TrulicExpressionFormatter.Format(node)}` has the type `{type.Type.Format()}`";
+                + (clause == "an `if` condition" && ResultFlow.Branches(node)
+                    ? $"this expression has the type `{type.Type.Format()}`"
+                    : $"`{TrulicExpressionFormatter.Format(node)}` has the type `{type.Type.Format()}`");
             var misfit = _holes.FindIndex(hole => ReferenceEquals(hole.Node, node)
                 && hole.Code == DiagnosticCodes.ScalarSlotTypeMismatch);
             if (misfit >= 0)
@@ -2165,8 +2167,10 @@ internal sealed partial class Typer
 
             if (expected is null && typer._rootSlots.TryGetValue(node, out var rootSlot))
                 expected = rootSlot;
-            if (ResultFlow.Branches(node)
-                && typer._conditions.TryGetValue(node, out var condition) && condition == "an `if` condition")
+            var conditionSlot = ResultFlow.Branches(node)
+                && typer._conditions.TryGetValue(node, out var condition) && condition == "an `if` condition"
+                ? expected : null;
+            if (conditionSlot is not null)
                 expected = null;
             if (_writtenMapReceivers?.Contains(node) == true)
             {
@@ -2249,7 +2253,15 @@ internal sealed partial class Typer
                 else
                 {
                     type = node is ConstructExpr ? Synthesize(node, expected) : null;
+                    var mark = _holes.Count;
                     Children(node, env, type, expected);
+                    if (conditionSlot is not null && ResultsFitCondition(node, conditionSlot))
+                    {
+                        Retract(mark, _holes.Count);
+                        expected = conditionSlot;
+                        _expectedAt[node] = expected;
+                        Children(node, env, type, expected);
+                    }
                     type ??= Synthesize(node, expected);
                     if (node is CallExpr call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
                         RecheckPayload(call, inferred, type, env);
@@ -2391,6 +2403,14 @@ internal sealed partial class Typer
             {
                 _current = outer;
             }
+        }
+
+        private bool ResultsFitCondition(AstNode branch, BoundType slot)
+        {
+            foreach (var leaf in ResultFlow.Leaves(branch))
+                if (_typed.TypeOf(leaf) is not { } type || ConversionLattice.Between(type, slot, _analysis) is null)
+                    return false;
+            return true;
         }
 
         /// <summary>Marks <paramref name="left"/> or <paramref name="right"/>

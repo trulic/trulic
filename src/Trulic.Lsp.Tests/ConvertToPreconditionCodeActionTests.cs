@@ -193,6 +193,21 @@ public class ConvertToPreconditionCodeActionTests
     }
 
     [Fact]
+    public async Task SilencedGuardAdviceOffersNoConversion()
+    {
+        var workspace = OpenGuarded();
+        workspace.ProjectConfig = Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+            {
+                ["TRULIC6001"] = Trulic.Compiler.Config.ConfigSeverityOverride.None,
+                ["TRULIC6002"] = Trulic.Compiler.Config.ConfigSeverityOverride.None,
+            },
+        };
+        Assert.DoesNotContain("Convert to precondition check", await ActionTitlesAtAsync(workspace, 5));
+    }
+
+    [Fact]
     public async Task QuickFix_IsNotOffered_OnReturnLine()
     {
         // The `return a;` line (1-based 9 -> LSP 8) is not a guard.

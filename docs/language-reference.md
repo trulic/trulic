@@ -2165,10 +2165,10 @@ fields (§5.6 states both rules for every list of field names).
 An alias over a `trait` is `TRULIC2154`: a trait has no values of its own to
 wrap.
 
-**Alias rejections** (ADR-0041). A check can name the rejection it raises or
-supply a message of type `String`. A message expression can read `value`.
-A non-text scalar in the message slot gets **`TRULIC2115`**. An
-inline name, such as `OutOfRange("a wire id is not negative")`, declares a
+**Alias rejections** (ADR-0041). A check can name the rejection it raises. A
+message expression can read `value`. A non-text scalar in the message slot
+gets **`TRULIC2115`**. An inline name, such as
+`OutOfRange("a wire id is not negative")`, declares a
 member of the alias's own closed rejection set, and its scoped name is
 `WireId.OutOfRange`. Its declaring check supplies the message in parentheses.
 A function check, a body `reject`, a verify row or a match arm that writes
@@ -6062,11 +6062,6 @@ holds `CreateRejection`, or the `Rejection` and `Variants` of its inline
 rejections, may not take one of those names (`TRULIC2169`, §2.3). A name
 of a member it inherits from `object`, such as `GetType`, compiles.
 
-In a function with a resolved rejection channel, a computed rejection must
-give an error value whose possible kinds the clause carries. An empty list
-and `None` are refused with **`TRULIC3004`**, even when their element type
-has no source.
-
 **A bare rejection head.** A `check … rejects`, a `reject` and an
 `otherwise rejects` may write a member without its owner: `Zero`, `Neg(a)`,
 `Range { Lo: a, Hi: 0 }`. The position decides what the bare spelling names:
@@ -6121,13 +6116,13 @@ reads a value, such as a field's member, names no owner ("Qualified names"):
 in a transition the value's type is the error it raises.
 
 In a function with a rejection channel, a head that reads a value, such as a
-call or a comparison, must produce a value of an error type. When a head
-reads a stored or returned value of an error type, the channel must carry
-every member of that type. An `if`, `match` or `table` can name a different
-carried member in each result. The channel must carry the rejection each
-result can produce. A head that fails this rule gets
-**`TRULIC3004`** at the expression. This rule covers function checks,
-body `reject` statements and checks of an extern that declares `Result<T, E>`.
+call or a comparison, must produce an error value whose possible members the
+channel carries. An `if`, `match` or `table` can produce a different carried
+member in each result. A binding narrowed by a handling arm can raise the
+member that arm matches. Analysis reports **`TRULIC3004`** at a computed head
+that gives an error value outside the channel or a value of a non-error type.
+In a function check with a resolved rejection channel, this also covers `[]`
+and `None`. Extern checks use the channel declared by `Result<T, E>`.
 
 **The rejection channel is a declaration, not a name.** A caller may propagate a
 callee's rejection only when each rejection the callee's clause carries is also
@@ -6293,8 +6288,9 @@ an `else` block. The formatter preserves either spelling. The `{` or `if` after 
 
 A statement chain can omit its final `else`. An expression chain must end
 in `else { … }` so that every path produces a value.
-If the condition is itself a branching expression, its results must first
-share a type. The resulting value must be `Boolean`.
+When a branching expression is the condition of an `if`, each of its results
+can fill the `Boolean` slot. This includes results of different aliases of
+`Boolean`.
 
 ```trulic emit
 module Docs.IfChains

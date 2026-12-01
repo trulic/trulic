@@ -3,6 +3,7 @@ using System.Linq;
 using System.Reflection;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 
@@ -44,48 +45,113 @@ public static class IfRejectPreconditionAnalyzer
     /// module. Auto-applicable findings carry a non-null
     /// <see cref="Finding.Rewrite"/>.
     /// </summary>
-    public static IReadOnlyList<Finding> Collect(ModuleDecl module, IReadOnlyList<ModuleDecl>? scopeModules = null) =>
-        Collect(module, scopeModules ?? [module], null);
-
-    internal static IReadOnlyList<Finding> Collect(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules, System.Func<IEnumerable<Diagnostic>>? diagnostics)
+    public static IReadOnlyList<Finding> Collect(ModuleDecl module, IReadOnlyList<ModuleDecl>? scopeModules = null)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
+        var scope = (scopeModules ?? []).Where(other => other.Name != module.Name).Append(module).ToList();
+        return CollectProject(scope, SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(scope).ModuleDiagnostics,
+            config: null, onlyModule: module)[module.Name].ToList();
+    }
 
-        var findings = new List<Finding>();
-        var scope = scopeModules.Where(other => other.Name != module.Name).Append(module).ToList();
-        var analysis = new System.Lazy<ModuleAnalysis>(() => ModuleAnalysis.Build(module, scope));
-        var errors = new System.Lazy<Diagnostic[]>(() => (diagnostics?.Invoke()
-            ?? DiagnosticsOf(module, scope)).Where(d => d.Severity == DiagnosticSeverity.Error).ToArray());
-        var conversions = new System.Lazy<TemporalRejectionSites.Sites>(
-            () => TemporalRejectionSites.Collect(module, analysis.Value));
-        foreach (var func in module.Declarations.OfType<FunctionDecl>())
+    private sealed record Candidate(Finding Finding, PreconditionRewrite? ProposedCheck);
+
+    internal static ILookup<string, Finding> CollectProject(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<ModuleDiagnostic> diagnostics,
+        TrulicProjectConfig? config, ModuleDecl? onlyModule = null)
+    {
+        var enabled = new HashSet<string>();
+        foreach (var code in new[] { DiagnosticCodes.IfRejectShouldBePrecondition,
+                     DiagnosticCodes.LetBoundIfRejectShouldBePrecondition, DiagnosticCodes.CompoundIfRejectShouldBePrecondition,
+                     DiagnosticCodes.IfRejectChainShouldBePreconditions })
+            if (config is null || TrulicProjectConfigLoader.TryApplyOverride(
+                    new Diagnostic(code, "", DiagnosticSeverity.Info, new SourceLocation(1, 1)), config, out _))
+                enabled.Add(code);
+
+        var groups = new List<(ModuleDecl Module, List<Candidate> Candidates)>();
+        var errors = ErrorsByModule(diagnostics);
+        if (enabled.Count > 0)
+            foreach (var module in modules)
+            {
+                if (onlyModule is not null && !ReferenceEquals(module, onlyModule))
+                    continue;
+                var analysis = new System.Lazy<ModuleAnalysis>(() => ModuleAnalysis.Build(module, modules));
+                var conversions = new System.Lazy<TemporalRejectionSites.Sites>(
+                () => TemporalRejectionSites.Collect(module, analysis.Value));
+            foreach (var func in module.Declarations.OfType<FunctionDecl>())
+                {
+                    if (func.Body is not { } body) continue;
+                    var candidates = new List<Candidate>();
+                    AnalyzeBody(func, body, analysis, errors[module.Name], candidates);
+                    candidates.RemoveAll(candidate => !enabled.Contains(candidate.Finding.Diagnostic.Code));
+                    if (candidates.Count > 0)
+                        groups.Add((module, candidates));
+                }
+            }
+
+        var checksByModule = groups.ToLookup(group => group.Module,
+            group => group.Candidates, RejectionSites.ReferenceComparer<ModuleDecl>.Instance);
+        var batch = modules.Select(module => Apply(module, checksByModule[module]
+            .SelectMany(candidates => candidates))).ToArray();
+        var batchErrors = AnalyzeChanges(batch);
+        var findings = new List<(string Module, Finding Finding)>();
+        foreach (var (module, candidates) in groups)
         {
-            if (func.Body is { } body && ExternContracts.GetEffectiveRejects(func) is not null)
-                AnalyzeBody(func, body, analysis, conversions, errors, ValidCheck, findings);
+            // A refused check can affect other checks in the same function.
+            if (candidates.Count > 1 && candidates.Any(candidate => Refused(candidate, batchErrors[module.Name])))
+            {
+                var prefix = new List<Candidate>();
+                foreach (var candidate in candidates)
+                {
+                    prefix.Add(candidate);
+                    if (candidate.ProposedCheck is not null)
+                    {
+                        var proposal = modules.Select(other => ReferenceEquals(other, module) ? Apply(module, prefix) : other).ToArray();
+                        var proposedErrors = AnalyzeChanges(proposal)[module.Name];
+                        if (prefix.Any(held => Refused(held, proposedErrors)))
+                            break;
+                    }
+                    findings.Add((module.Name, candidate.Finding));
+                }
+                continue;
+            }
+            foreach (var candidate in candidates)
+            {
+                if (Refused(candidate, batchErrors[module.Name])) break;
+                findings.Add((module.Name, candidate.Finding));
+            }
         }
-        return findings;
+        return findings.ToLookup(finding => finding.Module, finding => finding.Finding);
 
-        bool ValidCheck(PreconditionRewrite rewrite)
+        ILookup<string?, Diagnostic> AnalyzeChanges(IReadOnlyList<ModuleDecl> proposal)
         {
-            var rewritten = IfRejectRewriter.ApplyAll(module, [rewrite]);
-            var proposedScope = scope.Select(other => ReferenceEquals(other, module) ? rewritten : other).ToArray();
-            return !Refused(DiagnosticsOf(rewritten, proposedScope), rewrite.StatementsToRemove);
+            if (proposal.Where((module, index) => !ReferenceEquals(module, modules[index])).Any())
+                return ErrorsByModule(SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(
+                    proposal, config is null ? null : config with { ModuleNames = null }).ModuleDiagnostics);
+            return ErrorsByModule([]);
         }
     }
 
-    private static IEnumerable<Diagnostic> DiagnosticsOf(ModuleDecl module, IReadOnlyList<ModuleDecl> scope) =>
-        SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(scope).ModuleDiagnostics
-            .Where(d => d.ModuleName == module.Name).Select(d => d.Diagnostic);
+    private static ModuleDecl Apply(ModuleDecl module, IEnumerable<Candidate> candidates)
+    {
+        var rewrites = candidates.Select(candidate => candidate.ProposedCheck).OfType<PreconditionRewrite>().ToList();
+        return rewrites.Count == 0 ? module : IfRejectRewriter.ApplyAll(module, rewrites);
+    }
 
-    private static bool Refused(IEnumerable<Diagnostic> diagnostics, IReadOnlyList<AstNode> changed) =>
-        diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error
+    private static ILookup<string?, Diagnostic> ErrorsByModule(IReadOnlyList<ModuleDiagnostic> diagnostics) =>
+        diagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)
+            .ToLookup(d => d.ModuleName, d => d.Diagnostic);
+
+    private static bool Refused(Candidate candidate, IEnumerable<Diagnostic> errors) =>
+        candidate.ProposedCheck is { } rewrite && Refused(errors, rewrite.StatementsToRemove);
+
+    private static bool Refused(IEnumerable<Diagnostic> errors, IReadOnlyList<AstNode> changed, AstNode? inlinedHead = null) =>
+        errors.Any(d => !(inlinedHead?.Location == d.Location && d.Code == DiagnosticCodes.ClosedRejectionSetViolation)
             && changed.Any(node => RejectionHeads.ContainsLocation(node, d.Location)));
 
     private static void AnalyzeBody(
         FunctionDecl func, Block body, System.Lazy<ModuleAnalysis> analysis,
         System.Lazy<TemporalRejectionSites.Sites> conversions,
-        System.Lazy<Diagnostic[]> errors, System.Func<PreconditionRewrite, bool> validCheck, List<Finding> findings)
+        IEnumerable<Diagnostic> errors, List<Candidate> findings)
     {
         var paramNames = new HashSet<string>(func.Params.Select(p => p.Name), System.StringComparer.Ordinal);
         var statements = body.Statements;
@@ -112,7 +178,7 @@ public static class IfRejectPreconditionAnalyzer
             if (body.TrailingExpr is not null)
                 below.Add(body.TrailingExpr);
 
-            var classified = Classify(func, paramNames, lets, ifs, below, analysis, conversions, errors, validCheck);
+            var classified = Classify(func, paramNames, lets, ifs, below, analysis, conversions, errors);
             if (classified is null)
                 return; // not a clean guard: stop — the rest is body logic.
 
@@ -121,14 +187,14 @@ public static class IfRejectPreconditionAnalyzer
         }
     }
 
-    private static Finding? Classify(
+    private static Candidate? Classify(
         FunctionDecl func,
         HashSet<string> paramNames,
         IReadOnlyList<LetStatement> lets,
         IfStatement ifs,
         IReadOnlyList<AstNode> below,
         System.Lazy<ModuleAnalysis> analysis, System.Lazy<TemporalRejectionSites.Sites> conversions,
-        System.Lazy<Diagnostic[]> errors, System.Func<PreconditionRewrite, bool> validCheck)
+        IEnumerable<Diagnostic> errors)
     {
         // The guard body must be exactly one `reject` and nothing else. A mixed
         // body (`{ log; reject E; }`) is not a pure guard. An else branch makes
@@ -192,7 +258,9 @@ public static class IfRejectPreconditionAnalyzer
             inlinedLets.Add(let);
         }
         var toRemove = inlinedLets.Cast<AstNode>().Append(ifs).ToList();
-        if (Refused(errors.Value, toRemove))
+        var inlinedHead = ifs.ElseBlock is null && reject.Error is IdentifierExpr id && letNames.Contains(id.Name)
+            ? reject.Error : null;
+        if (Refused(errors, toRemove, inlinedHead))
             return null;
 
         // An `if`/`else` (chain) is advisory only: ordering and shared
@@ -201,10 +269,10 @@ public static class IfRejectPreconditionAnalyzer
         {
             if (!AllBranchesReject(ifs))
                 return null;
-            return Advisory(
+            return new Candidate(Advisory(
                 DiagnosticCodes.IfRejectChainShouldBePreconditions,
                 "this `if`/`else if` reject chain can be expressed as a sequence of `check` preconditions",
-                ifs.Location);
+                ifs.Location), null);
         }
 
         // Build the inlining substitution. Duplicate `let` names (shadowing) would
@@ -237,17 +305,14 @@ public static class IfRejectPreconditionAnalyzer
         var negated = Negate(inlinedCondition);
         var newCheck = new CheckClause(Label: null, negated, inlinedError, Because: null, ifs.Location);
         var rewrite = new PreconditionRewrite(func, ifs, toRemove, newCheck);
-        if (!validCheck(rewrite))
-            return null;
-
         // A conjunction is advisory only: the author may prefer one check per
         // conjunct over a single `check !(a && b)`.
         if (inlinedCondition is BinaryExpr { Operator: "&&" or "||" })
         {
-            return Advisory(
+            return new Candidate(Advisory(
                 DiagnosticCodes.CompoundIfRejectShouldBePrecondition,
                 $"this compound `if`-reject can be expressed as a precondition: `check {RenderCheck(negated, inlinedError)}`",
-                ifs.Location);
+                ifs.Location), rewrite);
         }
 
         // Auto-applicable single guard (with or without inlinable lets).
@@ -266,7 +331,7 @@ public static class IfRejectPreconditionAnalyzer
                    "and proof lowering (#201); apply with the 'Convert to precondition check' code action or `trulic fix`",
         };
 
-        return new Finding(diagnostic, rewrite);
+        return new Candidate(new Finding(diagnostic, rewrite), rewrite);
     }
 
     // Inlining can delay or duplicate evaluation of a let.

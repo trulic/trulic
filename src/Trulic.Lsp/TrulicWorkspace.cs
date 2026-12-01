@@ -321,6 +321,16 @@ public sealed class TrulicWorkspace
         }
     }
 
+    internal (string Source, ModuleDecl Module, IReadOnlyList<PreconditionRewrite> Rewrites)? PreconditionsOf(string uri)
+    {
+        lock (_gate)
+        {
+            return _documents.TryGetValue(uri, out var state) && state.Module is { } module
+                ? (state.Content, module, state.PreconditionRewrites)
+                : null;
+        }
+    }
+
     public SymbolTable? GetSymbolTable(string uri)
     {
         lock (_gate)
@@ -566,6 +576,7 @@ public sealed class TrulicWorkspace
                 Diagnostics = combinedDiags,
                 SymbolTable = symbolTable,
                 Typed = typedByUri.TryGetValue(uri, out var typed) ? typed : null,
+                PreconditionRewrites = analysisResult.PreconditionRewrites?[moduleName]?.ToList() ?? [],
             };
         }
     }
@@ -593,5 +604,6 @@ public sealed class TrulicWorkspace
         /// <summary>The module as the analysis rewrote it, with its analysis
         /// and typed table.</summary>
         public (ModuleDecl Module, ModuleAnalysis Analysis)? Typed { get; init; }
+        public IReadOnlyList<PreconditionRewrite> PreconditionRewrites { get; init; } = [];
     }
 }

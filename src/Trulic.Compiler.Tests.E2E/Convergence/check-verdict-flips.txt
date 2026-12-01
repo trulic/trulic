@@ -380,6 +380,8 @@
 + probe:1517-r3-clause-free-param-guard	Error TRULIC3004 10:12 # an explicit body reject requires a channel (#1520)
 + probe:1517-r3-r3-n2-clause-free-check-emitting	Error TRULIC2141 8:24 # the head of a clause-free check cannot emit (#1520)
 + probe:1517-r3-r3-n2-clause-free-imported	Error TRULIC2141 8:24 # the head of a clause-free check cannot emit (#1520)
++ probe:1517-r2-n1-extern-rejecting-same	Warning TRULIC3003 3:1 # captured round2 rejection regression and unchanged advisory/unused-member controls (#1517)
++ probe:1517-r2-n1-extern-rejecting-same	Warning TRULIC3003 3:1 # captured round2 rejection regression and unchanged advisory/unused-member controls (#1517)
 + probe:1517-r3-r3-n1-field-multimember-clause-fix	Info TRULIC6001 12:3 # captured round3 field-head and clause-free advisory controls (#1517)
 + probe:1517-r3-r3-n1-let-field-member-clause-fix	Info TRULIC6002 12:3 # captured round3 field-head and clause-free advisory controls (#1517)
 + probe:1517-r3-r3-n1-field-member-clause-fix	Info TRULIC6001 11:3 # captured round3 field-head and clause-free advisory controls (#1517)
@@ -458,3 +460,11 @@
 - probe:704-bare-call-foreign-rejecting-namesake	Warning TRULIC3003 19:1 # #863: the fixture raises its declared kind
 + probe:1535-computed-rejection	Error TRULIC3003 3:1 # #863: dead contract members are errors by default
 + probe:1304-private-foreign-entity-channel	Error TRULIC3003 3:1 # #863: dead contract members are errors by default
++ probe:1535-w2-reraise-narrowed-case	Info TRULIC6001 10:3 # the case binding is narrowed to the carried member (#1535)
++ probe:1535-w2-reraise-narrowed-case	Info TRULIC6001 9:3 # the valid producer guard can move to a check (#1535)
++ probe:1535-w2-empty-list-head	Error TRULIC3004 5:24 # the check's empty list cannot raise an error value (#1535)
++ probe:1535-w2-empty-list-head	Warning TRULIC3003 3:1 # no valid head produces E.Bad (#1535)
++ probe:1535-w2-applied-owned-result	Error TRULIC2172 10:38 # a result applies the alias's rejection message slot (#1535)
++ probe:1535-w2-branching-predicate	Error TRULIC2147 6:42 # the condition has incompatible result types (#1535)
+- probe:989-chained-application-at-a-producer	Info TRULIC6001 20:3 # the guard cannot form a valid function check (#1535)
+- probe:989-chained-producer-in-its-own-channel	Info TRULIC6001 16:3 # the guard cannot form a valid function check (#1535)

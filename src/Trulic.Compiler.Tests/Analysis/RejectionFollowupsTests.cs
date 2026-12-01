@@ -6,6 +6,32 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class RejectionFollowupsTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OwnedResultCannotCarryBraces(bool check)
+    {
+        const string head = "if (n == 2) { Code.Low {} } else { Code.High }";
+        var source = $$"""
+            module P.Cons
+            type Code: Integer
+              check value > 0 rejects Low("too low")
+              check value < 100 rejects High("too high")
+              verify "c" { (1) == 1
+                (0) rejects Low
+                (100) rejects High }
+            pure F(n: Integer): Integer rejects Code.Low | Code.High
+            {{(check ? $"check n == 1 rejects {head}" : "")}}
+              verify "f" { (1) == 1
+                (2) rejects Code.Low
+                (3) rejects Code.High }
+            { {{(check ? "" : $"if (n != 1) {{ reject {head}; }}")}} return n; }
+            """;
+        var (line, column) = At(source, "Code.Low {}");
+        Assert.Equal([("TRULIC2172", line, column,
+            "Rejection 'Code.Low' carries no fields: the rejection of an alias or a record is named, never built.")], Errors(source));
+    }
+
     public static IEnumerable<object[]> AppliedLeaves()
     {
         foreach (var position in new[] { "check", "body" })
@@ -162,12 +188,12 @@ public class RejectionFollowupsTests
         Assert.Equal([("TRULIC2147", line, column,
             "The branches of this `if` give `E` and `Other`, which have no common type: "
             + "`E` and `Other` are different declarations, and a declared type converts to no other. "
-            + "Nothing here states the type the value fills. Make every branch give one type, or state the type, as `let v: T = …` does.")], errors);
+            + "Every result of an `if` condition must convert to `Boolean`.")], errors);
 
         const string sameType = "if (n == 3) { E.B } else { E.A }";
         var (predicateLine, predicateColumn) = At(source, predicate);
         Assert.Equal([("TRULIC2004", predicateLine, predicateColumn,
-            "An `if` condition must be a `Boolean`, but `<IfExpr>` has the type `E`")],
+            "An `if` condition must be a `Boolean`, but this expression has the type `E`")],
             Errors(source.Replace(predicate, sameType, StringComparison.Ordinal)));
         Assert.Empty(Errors(source.Replace(predicate, "if (n == 3) { true } else { false }", StringComparison.Ordinal)));
     }

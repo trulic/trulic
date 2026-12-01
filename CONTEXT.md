@@ -66,7 +66,7 @@ A read-only data contract — a named subset of fields a shape/entity must posse
 _Avoid_: interface, mixin, protocol.
 
 **Constrained alias** (also: **type alias**, **alias**):
-A primitive given semantic meaning and validated by a `check` predicate. Always valid by construction within Trulic. Declared with `type Name: Base check ... rejects ...`. A check can name a rejection or supply a `String` message. An inline name (`rejects OutOfRange("message")`) declares a member of the alias's own closed rejection set, scoped as `Name.OutOfRange`. See [Alias rejections](docs/language-reference.md#33-constrained-aliases-validated-types). The expression `Name(value)` is a **landing**. As a `match` subject it is the handling form. That boundary can carry verification rows. See [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
+A primitive given semantic meaning and validated by a `check` predicate. Always valid by construction within Trulic. Declared with `type Name: Base check ... rejects ...`. An inline name (`rejects OutOfRange("message")`) declares a member of the alias's own closed rejection set, scoped as `Name.OutOfRange`. See [Alias rejections](docs/language-reference.md#33-constrained-aliases-validated-types). The expression `Name(value)` is a **landing**. As a `match` subject it is the handling form. That boundary can carry verification rows. See [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
 _Avoid_: newtype, branded type, refinement type.
 
 **Union**:
