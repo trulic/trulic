@@ -497,6 +497,7 @@ public class UnreadMergeTests
             ("wm-let-ok", "let a = Map { \"a\": OK }; let q = WM { M: if (b) { a } else { Map { \"a\": RF } }, X: OK }; return 1;", "c"),
             ("nested-bare-ok", "let q = WL { L: if (b) { if (b) { R } else { R } } else { [RF] }, X: OK }; return 1;", "p"),
             ("il-two", $"let q = W2 {{ X: {il}, Y: {two} }}; return 1;", "p"),
+            ("il-empty-r", $"let q = W2 {{ X: {il}, Y: if (b) {{ [] }} else {{ [R] }} }}; return 1;", "p"),
             ("two-il", $"let q = W2 {{ X: {two}, Y: {il} }}; return 1;", "e"),
             ("two-listi", $"let q = W2 {{ X: {two}, Y: [{one}] }}; return 1;", "e"),
             ("listlist-il", "let q = W2 { X: if (b) { [[R], [RF]] } else { [] }, Y: if (b) { [[R]] } else { [[RF]] } }; return 1;", "e"),

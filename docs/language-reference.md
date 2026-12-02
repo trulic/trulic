@@ -2779,7 +2779,8 @@ a list of two disagreeing refused constructions or a map of them:
 TRULIC2157 at `[]` alone, and `W { X: [R, RF] }` and
 `W { X: if (b) { Map { "a": R, "b": RF } } else { Map { } } }` report the
 TRULIC2093s alone. A construction with such a field, or with any field that
-has no type for a sibling refusal in it, joins as before also beside a field
+has no type for a sibling refusal in it, or a type that leaves a parameter
+open, as `if (b) { [R] } else { [] }`, joins as before also beside a field
 whose join its control refuses, where the control reports TRULIC2157 at the
 construction or TRULIC2121 at the list: with `IL` for
 `if (b) { [R] } else { [RF] }` and `NL` for
