@@ -5473,7 +5473,8 @@ peer gives it, also where that peer has a type only once another `let` is
 typed, in a construction that a field holds or beside one, or through
 another `let` of a chain. `let`s that wait for each other's types are typed
 one at a time, each from the first peer in source order that has a type
-without them; the others then follow their own first peers. So with
+without them; the others then follow their own first peers. A `let` whose
+value holds such a waiting use is typed after it. So with
 `Gu(e: List<UserId>)` and
 `shape LQ<K, V> { A: List<K>, B: List<K>, C: V, D: V }`,
 `let e = []; let q = LQ { A: [o], B: e, C: 1, D: 2 }; return Gu(e);`

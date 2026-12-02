@@ -300,6 +300,10 @@ public class ReadTypedLetEvidenceTests
         { "let g@T = []; let h@T = []; let q = LQ { A: g, B: h, C: 1, D: 2 }; let k@T = []; let m@T = []; let y = P2 { A: q, B: LQ { A: [], B: k, C: 1, D: 2 }, C: [1] }; "
             + "let q2 = LQ { A: k, B: m, C: 1, D: 2 }; let pg = LQ { A: [u], B: g, C: 1, D: 2 }; let pk = LQ { A: [o], B: k, C: 1, D: 2 }; "
             + "let ph = LQ { A: [r], B: h, C: 1, D: 2 }; let pm = LQ { A: [f], B: m, C: 1, D: 2 }; return 1;", Users, "", "2093 2093 2093" },
+        // A `let` whose value holds a waiting use is typed after it, at a slot or a peer.
+        { "let g@T = []; let h@T = []; let q = LQ { A: g, B: h, C: 1, D: 2 }; let pg = LQ { A: [u], B: g, C: 1, D: 2 }; return Glq1(q);", Users, "", "2146" },
+        { "let g@T = []; let h@T = []; let q = LQ { A: g, B: h, C: 1, D: 2 }; let pg = LQ { A: [u], B: g, C: 1, D: 2 }; "
+            + "let p = P2 { A: q, B: LQ { A: [o], B: [o], C: 1, D: 2 }, C: [1] }; return 1;", Users, "", "2147 2147" },
         // A `let` whose other use a later round types (a branch over it) is not typed by its peer first.
         { "let a1@O = []; let a2 = if (b) { a1 } else { a1 }; let a3 = if (b) { a2 } else { a2 }; let z = Go2(a3); "
             + "let e1 = []; let x1 = Gu(e1); let q1 = LQ { A: a1, B: e1, C: 1, D: 2 }; let e2 = []; let x2 = Gu(e2); let q2 = LQ { A: a2, B: e2, C: 1, D: 2 }; "

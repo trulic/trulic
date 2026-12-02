@@ -2092,7 +2092,7 @@ internal sealed partial class Typer
                         deferred.Add((let, pin, distinct.Count > 1, typing.Site));
                         continue;
                     }
-                    // Nor does a slot, while a use inside the `let`'s own value waits.
+                    // Nor does a use, while a use inside the `let`'s own value waits.
                     if (holding.Contains(let))
                     {
                         deferred.Add((let, pin, distinct.Count > 1, typing.Site));
