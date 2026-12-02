@@ -5473,15 +5473,16 @@ peer gives it, also where that peer has a type only once another `let` is
 typed, in a construction that a field holds or beside one, or through
 another `let` of a chain. `let`s that wait for each other's types are typed
 one at a time, each from the first peer in source order that has a type
-without them; the others then follow their own first peers. So with `Gu(e: List<UserId>)` and
+without them; the others then follow their own first peers. So with
+`Gu(e: List<UserId>)` and
 `shape LQ<K, V> { A: List<K>, B: List<K>, C: V, D: V }`,
 `let e = []; let q = LQ { A: [o], B: e, C: 1, D: 2 }; return Gu(e);`
 reports what `let e: List<UserId> = [];` reports, the `TRULIC2093` at `e`
 in `B: e`, in every order of the statements and the fields; and with
 `Go2(e: List<OrderId>)`, `let x = Gu(e); let y = Go2(e);` reports the
-`TRULIC2093` at the later read, `Go2(e)`. A `let` that no use pins gets what its value
-gets on its own, such as `TRULIC2121` for `[]`. Where that is a type
-argument nothing pins, such as the `TRULIC2157` of `[Opt2.Nil]` over
+`TRULIC2093` at the later read, `Go2(e)`. A `let` that no use pins gets
+what its value gets on its own, such as `TRULIC2121` for `[]`. Where that
+is a type argument nothing pins, such as the `TRULIC2157` of `[Opt2.Nil]` over
 `union Opt2<T> { Has(V: T), Nil }`, the name has no type, and a use of it
 that the open type argument reaches (an element, a construction field, a
 callback parameter, an `Option` binder over the name, or a member that the

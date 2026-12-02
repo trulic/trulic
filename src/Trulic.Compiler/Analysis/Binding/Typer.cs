@@ -1972,15 +1972,19 @@ internal sealed partial class Typer
             // of an `add`/`set` on it. Each pair is one wait-connected group.
             var frames = new List<(ConstructExpr Holder, AstNode Field)>();
             var waits = new List<(LetStatement Let, LetStatement Other)>();
+            // The `let`s whose value holds a use that waits.
+            var enclosing = new List<LetStatement>();
+            var holding = new HashSet<LetStatement>(ByReference.Instance);
+            IEnumerable<LetStatement> Inside(AstNode value) => value is ConstructExpr inner
+                ? inner.Assignments.Where(assignment => _givenByPeers.Contains(assignment.Value)).SelectMany(assignment => Inside(assignment.Value))
+                : EvidenceLets(value);
             IEnumerable<LetStatement> Waited(LetStatement let, AstNode beside) =>
-                (beside is ConstructExpr inner
-                    ? inner.Assignments.Where(assignment => _givenByPeers.Contains(assignment.Value)).SelectMany(assignment => EvidenceLets(assignment.Value))
-                    : EvidenceLets(beside))
-                .Where(other => !ReferenceEquals(other, let) && unfinished.Contains(other));
+                Inside(beside).Where(other => !ReferenceEquals(other, let) && unfinished.Contains(other));
             void Visit(AstNode node, AstNode? parent, AstNode? grandparent, bool givenByPeers, ConstructExpr? construct)
             {
                 var framed = _givenByPeers.Contains(node) && construct is not null;
                 if (framed) frames.Add((construct!, node));
+                if (node is LetStatement statement) enclosing.Add(statement);
                 givenByPeers |= _givenByPeers.Contains(node);
                 if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
                     && (_unfinishedLets.Any(candidate => ReferenceEquals(candidate, let))
@@ -2010,13 +2014,18 @@ internal sealed partial class Typer
                             .Concat(parent is MemberAccessExpr { MemberName: "add" or "set" } && grandparent is CallExpr call
                                 ? call.Arguments.SelectMany(argument => Waited(let, argument)) : [])
                             .ToList();
-                        if (waited.Count > 0) (waiting.TryGetValue(let, out var sites) ? sites : waiting[let] = []).Add(node);
+                        if (waited.Count > 0)
+                        {
+                            (waiting.TryGetValue(let, out var sites) ? sites : waiting[let] = []).Add(node);
+                            holding.UnionWith(enclosing);
+                        }
                         waits.AddRange(waited.Select(other => (let, other)));
                     }
                 }
                 var inner = node as ConstructExpr ?? construct;
                 foreach (var child in AstWalk.Children(node)) Visit(child, node, parent, givenByPeers, inner);
                 if (framed) frames.RemoveAt(frames.Count - 1);
+                if (node is LetStatement) enclosing.RemoveAt(enclosing.Count - 1);
             }
             Visit(root, null, null, false, null);
             foreach (var let in _readMerges.Where(uses.ContainsKey))
@@ -2083,6 +2092,12 @@ internal sealed partial class Typer
                         deferred.Add((let, pin, distinct.Count > 1, typing.Site));
                         continue;
                     }
+                    // Nor does a slot, while a use inside the `let`'s own value waits.
+                    if (holding.Contains(let))
+                    {
+                        deferred.Add((let, pin, distinct.Count > 1, typing.Site));
+                        continue;
+                    }
                     found |= Pin(let, pin, distinct.Count > 1, list.Any(use => !peers.Contains(use.Site)) || !open.Contains(let));
                     continue;
                 }
@@ -2117,6 +2132,15 @@ internal sealed partial class Typer
             // in source order is pinned, and the next round reads the others
             // with that pin.
             if (found) return true;
+            // A `let` whose value names another unfinished `let` waits with it.
+            void Named(LetStatement owner, AstNode node)
+            {
+                if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var other }
+                    && !ReferenceEquals(other, owner) && unfinished.Contains(other))
+                    waits.Add((owner, other));
+                foreach (var child in AstWalk.Children(node)) Named(owner, child);
+            }
+            foreach (var let in _unfinishedLets) Named(let, let.Value);
             var group = new Dictionary<LetStatement, LetStatement>(ByReference.Instance);
             LetStatement Group(LetStatement let) => group.TryGetValue(let = Origin(let), out var up) && !ReferenceEquals(up, let) ? group[let] = Group(up) : let;
             foreach (var (let, other) in waits) if (!ReferenceEquals(Group(let), Group(other))) group[Group(let)] = Group(other);

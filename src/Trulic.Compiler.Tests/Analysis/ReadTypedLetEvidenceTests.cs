@@ -282,6 +282,12 @@ public class ReadTypedLetEvidenceTests
             + "let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return x0;", Users, "", "2093" },
         { "let g0 = []; let x0 = Gu(g0); let g1@T = []; let w = Tri { A: LQ { A: g0, B: [], C: 1, D: 2 }, B: LQ { A: [], B: g1, C: 1, D: 2 }, C: [] }; "
             + "let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return x0;", Users, "", "2093" },
+        { "let g0 = []; let x0 = Gu(g0); let g1@T = []; let w = P2 { A: LQ { A: g0, B: [], C: 1, D: 2 }, B: LQ { A: [], B: g1, C: 1, D: 2 }, C: [1] }; "
+            + "let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return x0 + Glq(w);", Users, "", "2093 2146" },
+        { "let g0 = []; let x0 = Gu(g0); let g1@T = []; let w = P2 { A: W { X: LQ { A: g0, B: [], C: 1, D: 2 } }, B: W { X: LQ { A: [], B: g1, C: 1, D: 2 } }, C: [1] }; "
+            + "let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return x0;", Users, "", "2093" },
+        { "let g0 = []; let x0 = Gu(g0); let g1@T = []; let w = P2 { A: P2 { A: LQ { A: g0, B: [], C: 1, D: 2 }, B: LQ { A: [], B: [], C: 1, D: 2 }, C: [1] }, "
+            + "B: P2 { A: LQ { A: [], B: [], C: 1, D: 2 }, B: LQ { A: [], B: g1, C: 1, D: 2 }, C: [1] }, C: [1] }; let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return x0;", Users, "", "2093" },
         // A field at another type parameter gives no wait, and `let`s that wait for each other are
         // pinned one per round, the first peer in source order first.
         { "let x@R = []; let y@T = []; let z@T = []; let c0 = P2 { A: y, B: y, C: x }; let py = LQ { A: [u], B: y, C: 1, D: 2 }; "
@@ -291,6 +297,9 @@ public class ReadTypedLetEvidenceTests
         { "let g@T = []; let h@T = []; let q = LQ { A: g, B: h, C: 1, D: 2 }; let pg = LQ { A: [u], B: g, C: 1, D: 2 }; let ph = LQ { A: [r], B: h, C: 1, D: 2 }; "
             + "let k@O = []; let m@O = []; let q2 = LQ { A: m, B: k, C: 1, D: 2 }; let pk = LQ { A: [o], B: k, C: 1, D: 2 }; let pm = LQ { A: [f], B: m, C: 1, D: 2 }; return 1;",
             Users, Orders, "2093 2093" },
+        { "let g@T = []; let h@T = []; let q = LQ { A: g, B: h, C: 1, D: 2 }; let k@T = []; let m@T = []; let y = P2 { A: q, B: LQ { A: [], B: k, C: 1, D: 2 }, C: [1] }; "
+            + "let q2 = LQ { A: k, B: m, C: 1, D: 2 }; let pg = LQ { A: [u], B: g, C: 1, D: 2 }; let pk = LQ { A: [o], B: k, C: 1, D: 2 }; "
+            + "let ph = LQ { A: [r], B: h, C: 1, D: 2 }; let pm = LQ { A: [f], B: m, C: 1, D: 2 }; return 1;", Users, "", "2093 2093 2093" },
         // A `let` whose other use a later round types (a branch over it) is not typed by its peer first.
         { "let a1@O = []; let a2 = if (b) { a1 } else { a1 }; let a3 = if (b) { a2 } else { a2 }; let z = Go2(a3); "
             + "let e1 = []; let x1 = Gu(e1); let q1 = LQ { A: a1, B: e1, C: 1, D: 2 }; let e2 = []; let x2 = Gu(e2); let q2 = LQ { A: a2, B: e2, C: 1, D: 2 }; "
