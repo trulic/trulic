@@ -377,6 +377,93 @@ public class UnreadMergeTests
         Assert.Equal(Sorted(Pairs(source)), Sorted(Analyze(source).Select(Key)));
     }
 
+    /// <summary>
+    /// A refused merge nested in another merge's result (in a list or a <c>Some</c> beside an empty
+    /// result, or beside <c>[OK]</c>, or in a construction's field there), held bare, in a list, a
+    /// <c>Some</c>, a map, a construction, a brace variant or a branch, at a field declared at a list or
+    /// <c>Option</c> of <c>T</c> before or after the pinning field, or read straight off; and the
+    /// written-type fields and container fields of round 4. Each cell gives its control's output and
+    /// the TRULIC2093s (<c>c</c>), or 23c1e7b's output: the TRULIC2093s alone (<c>p</c>), with the
+    /// empty result's own TRULIC2157 (<c>e</c>), or with TRULIC2147 at each <c>f</c> (<c>f</c>). Where a
+    /// refused merge is both in a construction's field and in another merge's result, it joins as
+    /// before item 7, and a stated limit (§3.3.1) names it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(NestedMergeCells))]
+    public void ANestedMerge_JoinsAsItsControlOrAsBefore(string name, string body, string mode)
+    {
+        var source = Program(body.Replace("RF", "Quad { A: o, B: u, C: f, D: f }", StringComparison.Ordinal)
+                .Replace("OK", "Quad { A: o, B: o, C: r, D: r }", StringComparison.Ordinal)
+                .Replace("R ", "Quad { A: o, B: u, C: r, D: r } ", StringComparison.Ordinal)
+                .Replace("R]", "Quad { A: o, B: u, C: r, D: r }]", StringComparison.Ordinal)
+                .Replace("R,", "Quad { A: o, B: u, C: r, D: r },", StringComparison.Ordinal)
+                .Replace("R.", "Quad { A: o, B: u, C: r, D: r }.", StringComparison.Ordinal))
+            + "shape W2<T> { X: T, Y: T }\nunion Opt2<T> { Has(V: T), Nil }\nshape WL<T> { X: T, L: List<T> }\nshape WO<T> { X: T, O: Option<T> }\n"
+            + "shape WN<T> { X: T, N: List<Quad<OrderId, RoomId>> }\nshape WMQ<T> { X: T, M: Map<String, Quad<OrderId, RoomId>> }\n"
+            + "shape WWQ<T> { X: T, C: W<Quad<OrderId, RoomId>> }\nshape WM<T> { X: T, M: Map<String, T> }\n";
+        var line = source.IndexOf("private pure F(", StringComparison.Ordinal);
+        var empty = source.Contains("None", StringComparison.Ordinal) ? "None" : "[]";
+        var at = source.LastIndexOf(empty, StringComparison.Ordinal);
+        var refused = source.IndexOf("C: f", line, StringComparison.Ordinal);
+        const string slot = "`f` is `FloorId`, and this slot is `RoomId`: an alias converts to its base, never to another alias";
+        List<string> extra = mode switch
+        {
+            "c" => [.. Analyze(source.Replace("B: u", "B: o", StringComparison.Ordinal)).Select(Key)],
+            "e" => [Key(DiagnosticCodes.TypeNotInferred, Place(source, at), $"the type of `{empty}` cannot be inferred here")],
+            "f" => [Key(DiagnosticCodes.DeclaredTypeMismatch, Place(source, refused + 3), slot), Key(DiagnosticCodes.DeclaredTypeMismatch, Place(source, refused + 9), slot)],
+            _ => [],
+        };
+        Assert.False(string.IsNullOrEmpty(name));
+        Assert.Equal(Sorted([.. extra, .. Pairs(source)]), Sorted(Analyze(source).Select(Key)));
+    }
+
+    public static IEnumerable<object[]> NestedMergeCells()
+    {
+        const string inner = "if (b) { R } else { RF }";
+        // Each row: the outer merge, its kind, and the mode of each holder in the order below.
+        (string Name, string Outer, string Kind, string Modes)[] outers =
+        [
+            ("iflist", "if (b) { [I] } else { [] }", "list", "c c c c e p c p c e p p"),
+            ("ifsome", "if (b) { Some(I) } else { None }", "some", "c c c c e p c p c e p e"),
+            ("matchlist", "match n { 1 => [I], _ => [] }", "list", "c c c c e p c p c e e e"),
+            ("iflistok", "if (b) { [I] } else { [OK] }", "list", "c c c c p f c p c p p c"),
+            ("ifwlist", "if (b) { [W { X: I }] } else { [] }", "list", "p p p p e c p p c e c p"),
+            ("ifwsome", "if (b) { Some(W { X: I }) } else { None }", "some", "p p p p e c p p c e c e"),
+        ];
+        foreach (var (name, template, kind, modes) in outers)
+        {
+            var o = template.Replace("I", inner, StringComparison.Ordinal);
+            var (shape, field) = kind == "list" ? ("WL", "L") : ("WO", "O");
+            string[] bodies =
+            [
+                $"let q = {o}; return 1;",
+                $"let q = [{o}]; return 1;",
+                $"let q = Some({o}); return 1;",
+                $"let q = Map {{ \"a\": {o} }}; return 1;",
+                $"let q = W {{ X: {o} }}; return 1;",
+                $"let q = Opt2.Has {{ V: {o} }}; return 1;",
+                $"let q = if (o == o) {{ {o} }} else {{ {o} }}; return 1;",
+                $"let q = {shape} {{ {field}: {o}, X: OK }}; return 1;",
+                $"let q = {shape} {{ X: OK, {field}: {o} }}; return 1;",
+                $"let z = W {{ X: {o} }}.X; return 1;",
+                $"let z = Map {{ \"a\": {o} }}.Count; return 1;",
+                kind == "list" ? $"let z = ({o}).Length; return 1;" : $"let z = W {{ X: W {{ X: {o} }} }}.X.X; return 1;",
+            ];
+            var mode = modes.Split(' ');
+            for (var i = 0; i < bodies.Length; i++)
+                yield return [$"{name}-{i}", bodies[i], mode[i]];
+        }
+        yield return ["wn-branch", "let q = WN { X: if (b) { R } else { RF }, N: if (b) { [R.Nope] } else { [] } }; return 1;", "p"];
+        yield return ["wmq-map", "let q = WMQ { X: if (b) { R } else { RF }, M: Map { \"a\": R.Nope } }; return 1;", "p"];
+        yield return ["wwq-w", "let q = WWQ { X: if (b) { R } else { RF }, C: W { X: R.Nope } }; return 1;", "p"];
+        yield return ["wl-bare", "let q = WL { L: if (b) { R } else { RF }, X: OK }; return 1;", "p"];
+        yield return ["wo-bare", "let q = WO { O: if (b) { R } else { RF }, X: OK }; return 1;", "p"];
+        yield return ["wm-bare", "let q = WM { M: if (b) { R } else { RF }, X: OK }; return 1;", "p"];
+        yield return ["wl-match", "let q = WL { L: match n { 1 => R, _ => RF }, X: OK }; return 1;", "p"];
+        yield return ["wl-mixed", "let q = WL { L: if (b) { [R] } else { RF }, X: [OK] }; return 1;", "p"];
+        yield return ["wl-lists", "let q = WL { L: if (b) { [R] } else { [RF] }, X: OK }; return 1;", "c"];
+    }
+
     /// <summary>The holder a field declared at <paramref name="declared"/> takes, beside <c>T</c>.</summary>
     private static string Wrapper(string declared) =>
         declared switch { "List<T>" => "list", "Option<T>" => "some", "Map<String, T>" => "map", _ => "" };

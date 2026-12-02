@@ -99,7 +99,7 @@ internal sealed partial class Typer
     private AstNode? _root;
 
     /// <summary>What <see cref="Walker.Reach"/> found in <see cref="_root"/>.</summary>
-    private (HashSet<AstNode> Named, HashSet<AstNode> Received) _reach = ([], []);
+    private (HashSet<AstNode> Named, HashSet<AstNode> Received, HashSet<AstNode> Nested) _reach = ([], [], []);
 
     /// <summary>The members the current root's predicate reads off its
     /// subject (<see cref="SubjectMemberBindings.FieldTypes"/>), or null
@@ -2392,7 +2392,7 @@ internal sealed partial class Typer
         /// only where <paramref name="beside"/> lets it. It records only <see cref="DeferredUnread"/>.</summary>
         private bool JoinRefusedAtItsInstance(AstNode node, bool beside = false)
         {
-            if (!ResultFlow.Branches(node)) return false;
+            if (!ResultFlow.Branches(node) || typer._reach.Nested.Contains(Unwrap(node))) return false;
             if (Audit is { } audit) audit.Joins++;
             return JoinTypes(BranchResults(node), _typed.TypeOf, _typed, _analysis) is { } joined
                 && joined.All(part => part.Value is not null || beside && Empty(part.Key)) && Agreed(joined) is null
@@ -2422,23 +2422,32 @@ internal sealed partial class Typer
 
         /// <summary>The evidence a field gives: its type. Where a field holds a join its
         /// control refuses (<paramref name="asControl"/>), it gives none, but a shape's
-        /// field that is that branch gives its <paramref name="declared"/> type, and a
-        /// refused construction gives its first evidence, as in the control (§3.3.1).</summary>
-        private BoundType? FieldEvidence(AstNode value, BoundType declared, bool asControl, bool shape = false) =>
-            !asControl ? _typed.TypeOf(value)
-            : HoldsAnOwnJoinRefusal(value) ? (shape && ResultFlow.Branches(Unwrap(value)) ? declared : null)
-            : _typed.TypeOf(value) ?? (_typed.RefusedInstance(value) is var (_, first) && !MentionsAParameter(first) ? first : null);
+        /// field that is that branch gives its <paramref name="declared"/> type where each
+        /// result is of the list, <c>Option</c> or map it declares, and a refused
+        /// construction gives its first evidence, as in the control (§3.3.1).</summary>
+        private BoundType? FieldEvidence(AstNode value, BoundType declared, bool asControl, bool shape = false)
+        {
+            var container = _analysis.ResolveBaseType(declared)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var name } } && name is "List" or "Option" or "Map" ? name : null;
+            bool Fits(AstNode result) => ResultFlow.Branches(Unwrap(result)) ? BranchResults(result).All(Fits) : (container, Unwrap(result)) switch
+            {
+                (null, _) or ("List", ListExpr) or ("Option", SomeExpr or IdentifierExpr { Name: "None" }) => true,
+                ("Map", ConstructExpr map) => OpenMap(map),
+                _ => false,
+            };
+            return !asControl ? _typed.TypeOf(value)
+                : HoldsAnOwnJoinRefusal(value) ? (shape && ResultFlow.Branches(Unwrap(value)) && Fits(value) ? declared : null)
+                : _typed.TypeOf(value) ?? (_typed.RefusedInstance(value) is var (_, first) && !MentionsAParameter(first) ? first : null);
+        }
 
         /// <summary>Where <paramref name="asControl"/>, every refusal from <paramref name="start"/> on,
         /// but a sibling pair's or a slot's, follows, and the unpinned <paramref name="note"/> stands as
-        /// in the control unless a field, or a list item or <c>Some</c> payload in it, has no type for
-        /// a sibling refusal (§3.3.1).</summary>
+        /// in the control unless a field, or a value anywhere in it, has no type for a sibling
+        /// refusal (§3.3.1).</summary>
         private void UnpinnedAsItsControl(ConstructExpr construct, int start, bool asControl, Func<string> note)
         {
             if (!asControl) return;
-            bool Typeless(AstNode value) => !HoldsAnOwnJoinRefusal(value) && (_typed.TypeOf(value) is null
-                    && _typed.RefusedInstance(value) is null && _typed.HasSiblingRefusalBelow(value, _analysis)
-                || Unwrap(value) is ListExpr list && list.Elements.Any(Typeless) || Unwrap(value) is SomeExpr some && Typeless(some.Value));
+            bool Typeless(AstNode value) => !HoldsAnOwnJoinRefusal(value) && _typed.RefusedInstance(value) is null
+                && (_typed.TypeOf(value) is null && _typed.HasSiblingRefusalBelow(value, _analysis) || AstWalk.Children(value).Any(Typeless));
             if (!construct.Assignments.Any(assignment => Typeless(assignment.Value)))
             {
                 _unpinnedVariants[construct] = note();
@@ -2462,25 +2471,37 @@ internal sealed partial class Typer
         }
 
         /// <summary>The merges a read may type, those of a <c>let</c> the root names
-        /// (<see cref="PinUnfinishedLets"/>), and the values a member is read straight
-        /// off: the object of a member read that is no method's receiver, the results of
-        /// a merge so read, and what a construction or a map so read holds in a field or
-        /// an entry, bare or in a list, a <c>Some</c>, a map or another construction (§3.3.1).</summary>
-        internal static (HashSet<AstNode> Named, HashSet<AstNode> Received) Reach(AstNode root)
+        /// (<see cref="PinUnfinishedLets"/>); the values a member is read straight
+        /// off: the object of a member read that is no method's receiver, and what such
+        /// a value holds as a merge's result or in a field or an entry, bare or in a
+        /// list, a <c>Some</c>, a map or another construction; and the nodes both in a
+        /// construction's field and in a merge's result, which join as before (§3.3.1).</summary>
+        internal static (HashSet<AstNode> Named, HashSet<AstNode> Received, HashSet<AstNode> Nested) Reach(AstNode root)
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
             var lets = new List<LetStatement>();
             var received = new HashSet<AstNode>(ByReference.Instance);
+            var nested = new HashSet<AstNode>(ByReference.Instance);
             var methods = new HashSet<AstNode>(ByReference.Instance);
             var results = new HashSet<AstNode>(ByReference.Instance);
-            void Visit(AstNode node, bool off, bool held)
+            var fields = new HashSet<AstNode>(ByReference.Instance);
+            void Visit(AstNode node, bool off, bool held, bool inField, bool inResult)
             {
                 if (node is IdentifierExpr name) names.Add(name.Name);
                 if (node is LetStatement let) lets.Add(let);
                 if (node is CallExpr call) methods.Add(call.Target);
-                off |= results.Contains(node);
+                if (node is ConstructExpr construct && !OpenMap(construct)) fields.UnionWith(construct.Assignments.Select(field => field.Value));
+                inField |= fields.Contains(node);
+                inResult |= results.Contains(node);
+                held |= results.Contains(node) && received.Contains(node);
                 if (off || held) received.Add(node);
-                if ((off || held) && ResultFlow.Branches(node)) results.UnionWith(BranchResults(node).Select(Unwrap));
+                if (inField && inResult) nested.Add(node);
+                if (node is IfExpr or MatchExpr or TableExpr)
+                    foreach (var result in BranchResults(node).Select(result => result is Block block ? block.TrailingExpr : result).OfType<AstNode>().Select(Unwrap))
+                    {
+                        results.Add(result);
+                        if (off || held) received.Add(result);
+                    }
                 foreach (var child in AstWalk.Children(node))
                     Visit(child, node is MemberAccessExpr access && ReferenceEquals(child, access.Object) && !methods.Contains(access), node switch
                     {
@@ -2488,10 +2509,10 @@ internal sealed partial class Typer
                         FieldAssignment field => held && ReferenceEquals(child, field.Value),
                         ListExpr or SomeExpr => held,
                         _ => false,
-                    });
+                    }, inField, inResult);
             }
-            Visit(root, false, false);
-            return (new(lets.Where(let => names.Contains(let.Name)).SelectMany(let => ReadMerges(let.Value)), ByReference.Instance), received);
+            Visit(root, false, false, false, false);
+            return (new(lets.Where(let => names.Contains(let.Name)).SelectMany(let => ReadMerges(let.Value)), ByReference.Instance), received, nested);
         }
 
         /// <summary>Whether the walk took a merge as read only because the
