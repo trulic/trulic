@@ -260,6 +260,19 @@ public class GenericLetTypeTests
     public void AListThatHoldsAValueWithAHole_KeepsItsType(string body, string codes) =>
         Assert.Equal(codes, string.Join(" ", Analyze(Program(body)).Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
 
+    /// <summary>A map whose values have no common type is itself the value with an open type
+    /// argument, not a holder of one: a <c>let</c> over it has no type, so a read through a
+    /// <c>let</c> over its name adds nothing to the map's TRULIC2157 (§3.15.3).</summary>
+    [Fact]
+    public void ALetOverAMapWhoseValuesDisagree_HasNoType()
+    {
+        const string body = "let m = Map { \"a\": [Quad { A: o, B: o, C: r, D: r }], \"b\": [Quad { A: o, B: o, C: f, D: f }] }; let c = m; return Gml(c);";
+        var diagnostic = Assert.Single(Analyze(Program(body)
+            + "private pure Gml(q: Map<String, List<Quad<OrderId, RoomId>>>): Integer { return 1; }\n"));
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, diagnostic.Code);
+        Assert.Equal(Place(body, "Map {"), (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
     /// <summary>A map keeps the type its parts have alone for a later use (§3.3.1), so a
     /// <c>let</c> over a map, or over a list, branch or map of maps, that holds a construction
     /// refused for a sibling pair keeps that type: a member it does not declare is refused.</summary>
