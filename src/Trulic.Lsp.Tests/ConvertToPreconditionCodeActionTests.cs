@@ -148,25 +148,23 @@ public class ConvertToPreconditionCodeActionTests
         return ws;
     }
 
-    private static async Task<IReadOnlyList<string>> ActionTitlesAtAsync(TrulicWorkspace ws, int lspLine)
+    private static async Task<IReadOnlyList<string>> ActionTitlesAtAsync(TrulicWorkspace ws, int lspLine, string uri = Uri) =>
+        (await ActionsAtAsync(ws, lspLine, uri)).Select(action => action.Title).ToList();
+
+    private static async Task<IReadOnlyList<CodeAction>> ActionsAtAsync(TrulicWorkspace ws, int lspLine, string uri)
     {
         var handler = new TrulicCodeActionHandler(ws);
         var result = await handler.Handle(
             new CodeActionParams
             {
-                TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(Uri) },
+                TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(uri) },
                 Range = new LspRange(new Position(lspLine, 4), new Position(lspLine, 4)),
                 Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>() },
             },
             CancellationToken.None);
 
-        var titles = new List<string>();
-        foreach (var item in result ?? new CommandOrCodeActionContainer())
-        {
-            if (item.IsCodeAction && item.CodeAction is { } action)
-                titles.Add(action.Title);
-        }
-        return titles;
+        return (result ?? new CommandOrCodeActionContainer()).Where(item => item.IsCodeAction)
+            .Select(item => item.CodeAction!).ToList();
     }
 
     [Theory]
@@ -190,6 +188,61 @@ public class ConvertToPreconditionCodeActionTests
     {
         var titles = await ActionTitlesAtAsync(OpenGuarded(), lspLine: 5);
         Assert.Contains("Convert to precondition check", titles);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GuardActionsStayWithTheirOwnDocument(bool reverse)
+    {
+        const string first = """
+            module Test.Dup
+            error E { Bad }
+            pure F(n: Integer): Integer rejects E
+              verify "f" { (1) == 1
+                (2) rejects E.Bad }
+            {
+              if (n == 2) { reject E.Bad; }
+              return n;
+            }
+            """;
+        const string secondUri = "file:///second.trulic";
+        const string uniqueUri = "file:///unique.trulic";
+        const string second = """
+            module Test.Dup
+            error W { Worse }
+            pure G(n: Integer, k: Integer): Integer rejects W
+              verify "g" { (1, 1) == 1
+                (1, 9) rejects W.Worse }
+            {
+              let m = k + 1; if (m == 10) { reject W.Worse; }
+              return n;
+            }
+            """;
+        var unique = first.Replace("module Test.Dup", "module Test.Unique", StringComparison.Ordinal);
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(reverse ? secondUri : Uri, reverse ? second : first);
+        workspace.OpenDocument(reverse ? Uri : secondUri, reverse ? first : second);
+        workspace.OpenDocument(uniqueUri, unique);
+
+        foreach (var (uri, source) in new[] { (Uri, first), (secondUri, second) })
+        {
+            Assert.DoesNotContain("Convert to precondition check", await ActionTitlesAtAsync(workspace, 6, uri));
+            var state = workspace.PreconditionsOf(uri)!.Value;
+            Assert.Equal(source, state.Source);
+            Assert.Empty(state.Rewrites);
+        }
+
+        var action = Assert.Single(await ActionsAtAsync(workspace, 6, uniqueUri),
+            item => item.Title == "Convert to precondition check");
+        Assert.Equal("trulic.convertToPrecondition", action.Command!.Name);
+        Assert.Equal(uniqueUri, action.Command.Arguments![0]!.ToString());
+        Assert.Equal(6, action.Command.Arguments![1]!.ToObject<int>());
+        var uniqueState = workspace.PreconditionsOf(uniqueUri)!.Value;
+        Assert.Equal(unique, uniqueState.Source);
+        var rewrite = Assert.Single(uniqueState.Rewrites);
+        Assert.Equal("n != 2", Trulic.Compiler.Formatting.Formatter.FormatExpression(rewrite.NewCheck.Condition));
+        Assert.Equal("E.Bad", Trulic.Compiler.Formatting.Formatter.FormatExpression(rewrite.NewCheck.RejectsExpr));
     }
 
     [Fact]

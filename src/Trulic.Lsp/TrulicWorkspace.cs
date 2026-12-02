@@ -524,6 +524,11 @@ public sealed class TrulicWorkspace
             for (var i = 0; i < moduleUris.Count; i++)
                 typedByUri[moduleUris[i]] = (analyses.Modules[i], analyses.For(analyses.Modules[i]));
 
+        var rewritesByUri = new Dictionary<string, IReadOnlyList<PreconditionRewrite>>(StringComparer.Ordinal);
+        if (analysisResult.PreconditionRewrites is { } rewrites)
+            for (var i = 0; i < moduleUris.Count; i++)
+                rewritesByUri[moduleUris[i]] = rewrites[i];
+
         // Attribute diagnostics to the module identity carried by semantic
         // analysis. File-local line numbers overlap across open documents, so
         // locations alone cannot determine the owning file.
@@ -576,7 +581,7 @@ public sealed class TrulicWorkspace
                 Diagnostics = combinedDiags,
                 SymbolTable = symbolTable,
                 Typed = typedByUri.TryGetValue(uri, out var typed) ? typed : null,
-                PreconditionRewrites = analysisResult.PreconditionRewrites?[moduleName]?.ToList() ?? [],
+                PreconditionRewrites = rewritesByUri.GetValueOrDefault(uri) ?? [],
             };
         }
     }

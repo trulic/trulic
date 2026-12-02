@@ -650,6 +650,31 @@ internal static class RejectionHeads
     internal static bool RefusesParameterCheckHead(AstNode head, FunctionDecl function) =>
         head is IdentifierExpr identifier && function.Params.Any(parameter => parameter.Name == identifier.Name);
 
+    /// <summary>Whether the existing bound results can move into a function check's rejection head.</summary>
+    internal static bool FitsCheckHead(AstNode head, FunctionDecl function, ModuleAnalysis analysis)
+    {
+        if (RefusesParameterCheckHead(head, function))
+            return false;
+        var channels = RejectionChannels.Of(function, analysis.RejectionDomains);
+        if (channels.IsEmpty || channels.HasProblem)
+            return false;
+
+        var hasResult = false;
+        foreach (var leaf in Binding.ResultFlow.Leaves(head))
+        {
+            hasResult = true;
+            if (!ReadsValue(leaf, analysis) && RejectionForms.Resolve(leaf) is { } member)
+            {
+                if (Judge(member, channels, analysis.RejectionScope) is not { Verdict: HeadVerdict.Resolved, Kind: { } kind }
+                    || kind.Group.IsAliasRejection && leaf is ConstructExpr or CallExpr { Arguments.Count: > 0 })
+                    return false;
+            }
+            else if (analysis.Typed.TypeOf(leaf) is null || UncarriedValueType(leaf, function, channels, analysis) is not null)
+                return false;
+        }
+        return hasResult;
+    }
+
     internal static RejectionKind? BareCallClash(AstNode head, FunctionDecl function, ModuleAnalysis analysis)
     {
         if (head is not CallExpr { Target: IdentifierExpr { Name: var name } }

@@ -585,10 +585,11 @@ public sealed class ContractValidator
             .SelectMany(landing => RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, analysis))
             .ToList();
         var heads = RejectionSites.HeadsOf(func).ToList();
-        var branchResults = heads.Where(head => ResultFlow.Branches(head)
-                && analysis.Typed.TypeOf(head) is not null
+        var branchResults = new List<AstNode>();
+        foreach (var head in heads)
+            if (ResultFlow.Branches(head) && analysis.Typed.TypeOf(head) is not null
                 && RejectionHeads.UncarriedValueType(head, func, channels, analysis) is null)
-            .SelectMany(ResultFlow.Leaves).ToList();
+                branchResults.AddRange(ResultFlow.LiveLeaves(head, analysis));
         var valueKinds = heads.Where(head => !ResultFlow.Branches(head)).Concat(branchResults)
             .SelectMany(head => RejectionHeads.ValueKinds(head, analysis))
             .Where(kind => channels.Kinds.Any(k => k.SameAs(kind))).ToList();

@@ -3,7 +3,6 @@ using System.Linq;
 using System.Reflection;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 
@@ -48,85 +47,43 @@ public static class IfRejectPreconditionAnalyzer
     public static IReadOnlyList<Finding> Collect(ModuleDecl module, IReadOnlyList<ModuleDecl>? scopeModules = null)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
-        var scope = (scopeModules ?? []).Where(other => other.Name != module.Name).Append(module).ToList();
-        return CollectProject(scope, SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(scope).ModuleDiagnostics,
-            config: null, onlyModule: module)[module.Name].ToList();
+        if (scopeModules?.Count(other => other.Name == module.Name) > 1)
+            return [];
+        var scope = (scopeModules ?? []).Where(other => other.Name != module.Name).Append(module).ToArray();
+        var source = SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(scope);
+        var analyses = source.Analyses!;
+        return CollectFile(module, analyses.For(analyses.Modules[^1]), analyses,
+            source.ModuleDiagnostics.Where(report => report.ModuleName == module.Name
+                && report.Diagnostic.Severity == DiagnosticSeverity.Error).Select(report => report.Diagnostic).ToList());
     }
 
-    private sealed record Candidate(Finding Finding, PreconditionRewrite? ProposedCheck);
-
-    internal static ILookup<string, Finding> CollectProject(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<ModuleDiagnostic> diagnostics,
-        TrulicProjectConfig? config, ModuleDecl? onlyModule = null)
+    internal static IReadOnlyList<Finding> CollectFile(
+        ModuleDecl module, ModuleAnalysis analysis, ModuleAnalysisSet analyses, IReadOnlyList<Diagnostic> errors)
     {
-        var groups = new List<(ModuleDecl Module, List<Candidate> Candidates)>();
-        var errors = ErrorsByModule(diagnostics);
-        foreach (var module in modules)
+        var findings = new List<Finding>();
+        var conversions = new System.Lazy<TemporalRejectionSites.Sites>(
+            () => TemporalRejectionSites.Collect(analysis.Module, analysis));
+        foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
-            if (onlyModule is not null && !ReferenceEquals(module, onlyModule))
+            if (function.Body is not { } body || ExternContracts.GetEffectiveRejects(function) is null
+                || !analysis.FunctionsByName.TryGetValue(function.Name, out var bound)
+                || bound.Location != function.Location || bound.Body is not { } boundBody
+                || boundBody.Statements.Count != body.Statements.Count)
                 continue;
-            var analysis = new System.Lazy<ModuleAnalysis>(() => ModuleAnalysis.Build(module, modules));
-            var conversions = new System.Lazy<TemporalRejectionSites.Sites>(
-                () => TemporalRejectionSites.Collect(module, analysis.Value));
-            foreach (var func in module.Declarations.OfType<FunctionDecl>())
-            {
-                if (func.Body is not { } body || ExternContracts.GetEffectiveRejects(func) is null) continue;
-                var candidates = new List<Candidate>();
-                AnalyzeBody(func, body, analysis, conversions, errors[module.Name], candidates);
-                if (candidates.Count > 0)
-                    groups.Add((module, candidates));
-            }
+            AnalyzeBody(function, bound, body, boundBody, analysis, analyses, conversions, errors, findings);
         }
-
-        var checksByModule = groups.ToLookup(group => group.Module,
-            group => group.Candidates, RejectionSites.ReferenceComparer<ModuleDecl>.Instance);
-        var proposedConfig = config is null ? null : config with { ModuleNames = null };
-        while (true)
-        {
-            // Removing a later check can change the verdict of an earlier one.
-            var batch = modules.Select(module => Apply(module, checksByModule[module]
-                .SelectMany(candidates => candidates))).ToArray();
-            if (!batch.Where((module, index) => !ReferenceEquals(module, modules[index])).Any())
-                break;
-
-            var batchErrors = ErrorsByModule(
-                SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(batch, proposedConfig).ModuleDiagnostics);
-            var trimmed = false;
-            foreach (var (module, candidates) in groups)
-            {
-                var lastRefused = candidates.FindLastIndex(candidate => Refused(candidate, batchErrors[module.Name]));
-                if (lastRefused < 0) continue;
-                candidates.RemoveRange(lastRefused, candidates.Count - lastRefused);
-                trimmed = true;
-            }
-            if (!trimmed) break;
-        }
-
-        return groups.SelectMany(group => group.Candidates.Select(candidate => (group.Module.Name, candidate.Finding)))
-            .ToLookup(item => item.Name, item => item.Finding);
+        return findings;
     }
 
-    private static ModuleDecl Apply(ModuleDecl module, IEnumerable<Candidate> candidates)
-    {
-        var rewrites = candidates.Select(candidate => candidate.ProposedCheck).OfType<PreconditionRewrite>().ToList();
-        return rewrites.Count == 0 ? module : IfRejectRewriter.ApplyAll(module, rewrites);
-    }
-
-    private static ILookup<string?, Diagnostic> ErrorsByModule(IReadOnlyList<ModuleDiagnostic> diagnostics) =>
-        diagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)
-            .ToLookup(d => d.ModuleName, d => d.Diagnostic);
-
-    private static bool Refused(Candidate candidate, IEnumerable<Diagnostic> errors) =>
-        candidate.ProposedCheck is { } rewrite && Refused(errors, rewrite.StatementsToRemove);
-
-    private static bool Refused(IEnumerable<Diagnostic> errors, IReadOnlyList<AstNode> changed, AstNode? inlinedHead = null) =>
+    private static bool Refused(IReadOnlyList<Diagnostic> errors, IReadOnlyList<AstNode> changed, AstNode? inlinedHead) =>
         errors.Any(d => !(inlinedHead?.Location == d.Location && d.Code == DiagnosticCodes.ClosedRejectionSetViolation)
             && changed.Any(node => RejectionHeads.ContainsLocation(node, d.Location)));
 
     private static void AnalyzeBody(
-        FunctionDecl func, Block body, System.Lazy<ModuleAnalysis> analysis,
+        FunctionDecl func, FunctionDecl bound, Block body, Block boundBody,
+        ModuleAnalysis analysis, ModuleAnalysisSet analyses,
         System.Lazy<TemporalRejectionSites.Sites> conversions,
-        IEnumerable<Diagnostic> errors, List<Candidate> findings)
+        IReadOnlyList<Diagnostic> errors, List<Finding> findings)
     {
         var paramNames = new HashSet<string>(func.Params.Select(p => p.Name), System.StringComparer.Ordinal);
         var statements = body.Statements;
@@ -137,14 +94,19 @@ public static class IfRejectPreconditionAnalyzer
             // A guard unit is an optional run of `let`s feeding the guard, then a
             // single-`reject` `if`. Gather the leading lets first.
             var lets = new List<LetStatement>();
+            var boundLets = new List<LetStatement>();
             var j = i;
             while (j < statements.Count && statements[j] is LetStatement let)
             {
+                if (boundBody.Statements[j] is not LetStatement boundLet || boundLet.Location != let.Location)
+                    return;
                 lets.Add(let);
+                boundLets.Add(boundLet);
                 j++;
             }
 
-            if (j >= statements.Count || statements[j] is not IfStatement ifs)
+            if (j >= statements.Count || statements[j] is not IfStatement ifs
+                || boundBody.Statements[j] is not IfStatement boundIf || boundIf.Location != ifs.Location)
                 return; // first non-guard statement: the precondition prefix ends.
 
             // Statements after the guard (its reject body excluded) — used to
@@ -153,7 +115,8 @@ public static class IfRejectPreconditionAnalyzer
             if (body.TrailingExpr is not null)
                 below.Add(body.TrailingExpr);
 
-            var classified = Classify(func, paramNames, lets, ifs, below, analysis, conversions, errors);
+            var classified = Classify(func, bound, paramNames, lets, boundLets, ifs, boundIf, below,
+                analysis, analyses, conversions, errors);
             if (classified is null)
                 return; // not a clean guard: stop — the rest is body logic.
 
@@ -162,28 +125,29 @@ public static class IfRejectPreconditionAnalyzer
         }
     }
 
-    private static Candidate? Classify(
-        FunctionDecl func,
+    private static Finding? Classify(
+        FunctionDecl func, FunctionDecl bound,
         HashSet<string> paramNames,
-        IReadOnlyList<LetStatement> lets,
-        IfStatement ifs,
+        IReadOnlyList<LetStatement> lets, IReadOnlyList<LetStatement> boundLets,
+        IfStatement ifs, IfStatement boundIf,
         IReadOnlyList<AstNode> below,
-        System.Lazy<ModuleAnalysis> analysis, System.Lazy<TemporalRejectionSites.Sites> conversions,
-        IEnumerable<Diagnostic> errors)
+        ModuleAnalysis analysis, ModuleAnalysisSet analyses,
+        System.Lazy<TemporalRejectionSites.Sites> conversions, IReadOnlyList<Diagnostic> errors)
     {
         // The guard body must be exactly one `reject` and nothing else. A mixed
         // body (`{ log; reject E; }`) is not a pure guard. An else branch makes
         // it a chain.
-        if (!TrySingleReject(ifs.ThenBlock, out var reject))
+        if (!TrySingleReject(ifs.ThenBlock, out var reject)
+            || !TrySingleReject(boundIf.ThenBlock, out var boundReject))
             return null;
-        if (lets.Any(let => let.TypeAnnotation is not null || !CanMoveInitializer(let.Value, analysis.Value)))
+        if (boundLets.Any(let => let.TypeAnnotation is not null || !CanMoveInitializer(let.Value, analysis, analyses)))
             return null;
 
         bool CanUseCondition(AstNode condition) =>
-            (condition is not CallExpr call || !CannotMoveCallToCheck(call, analysis.Value, conversions))
+            (condition is not CallExpr call || !CannotMoveCallToCheck(call, analysis, conversions))
             && AstWalk.EvaluatedChildren(condition).All(CanUseCondition);
 
-        if (!CanUseCondition(ifs.Condition))
+        if (!CanUseCondition(boundIf.Condition))
             return null;
 
         bool AllBranchesReject(IfStatement branch)
@@ -210,7 +174,7 @@ public static class IfRejectPreconditionAnalyzer
         }
         // A capability that heads a dotted name (`CauseId.Text`) is a read too.
         if (func.Capabilities.Count > 0
-            && Binding.CapabilityReads.Under(ifs.Condition, func.Capabilities, analysis.Value).Any())
+            && Binding.CapabilityReads.Under(boundIf.Condition, func.Capabilities, analysis).Any())
             return null;
 
         // Leading lets are only hoistable when the guard is their sole consumer:
@@ -233,21 +197,16 @@ public static class IfRejectPreconditionAnalyzer
             inlinedLets.Add(let);
         }
         var toRemove = inlinedLets.Cast<AstNode>().Append(ifs).ToList();
-        var inlinedHead = ifs.ElseBlock is null && reject.Error is IdentifierExpr id && letNames.Contains(id.Name)
-            ? reject.Error : null;
-        if (Refused(errors, toRemove, inlinedHead))
-            return null;
-
         // An `if`/`else` (chain) is advisory only: ordering and shared
         // sub-conditions make the sequence-of-checks rewrite a judgement call.
         if (ifs.ElseBlock is not null)
         {
-            if (!AllBranchesReject(ifs))
+            if (Refused(errors, toRemove, null) || !AllBranchesReject(boundIf))
                 return null;
-            return new Candidate(Advisory(
+            return Advisory(
                 DiagnosticCodes.IfRejectChainShouldBePreconditions,
                 "this `if`/`else if` reject chain can be expressed as a sequence of `check` preconditions",
-                ifs.Location), null);
+                ifs.Location);
         }
 
         // Build the inlining substitution. Duplicate `let` names (shadowing) would
@@ -262,7 +221,10 @@ public static class IfRejectPreconditionAnalyzer
         }
         var inlinedCondition = Substitute(ifs.Condition, substitution);
         var inlinedError = Substitute(reject.Error, substitution);
-        if (RejectionHeads.RefusesParameterCheckHead(inlinedError, func))
+        var initializer = boundReject.Error is IdentifierExpr id
+            ? boundLets.FirstOrDefault(let => let.Name == id.Name) : null;
+        if (!RejectionHeads.FitsCheckHead(initializer?.Value ?? boundReject.Error, bound, analysis)
+            || Refused(errors, toRemove, initializer is null ? null : reject.Error))
             return null;
         // Safety net: if a consumed `let` name survives substitution (its use
         // sat inside an expression form Substitute does not rewrite), inlining
@@ -284,10 +246,10 @@ public static class IfRejectPreconditionAnalyzer
         // conjunct over a single `check !(a && b)`.
         if (inlinedCondition is BinaryExpr { Operator: "&&" or "||" })
         {
-            return new Candidate(Advisory(
+            return Advisory(
                 DiagnosticCodes.CompoundIfRejectShouldBePrecondition,
                 $"this compound `if`-reject can be expressed as a precondition: `check {RenderCheck(negated, inlinedError)}`",
-                ifs.Location), rewrite);
+                ifs.Location);
         }
 
         // Auto-applicable single guard (with or without inlinable lets).
@@ -306,33 +268,35 @@ public static class IfRejectPreconditionAnalyzer
                    "and proof lowering (#201); apply with the 'Convert to precondition check' code action or `trulic fix`",
         };
 
-        return new Candidate(new Finding(diagnostic, rewrite), rewrite);
+        return new Finding(diagnostic, rewrite);
     }
 
     // Inlining can delay or duplicate evaluation of a let.
-    private static bool CanMoveInitializer(AstNode value, ModuleAnalysis analysis, bool allowCalls = true) =>
+    private static bool CanMoveInitializer(AstNode value, ModuleAnalysis analysis,
+        ModuleAnalysisSet analyses, bool allowCalls = true) =>
         LandingSites.In(value, analysis, includeStoredElements: true).Count == 0
-        && CanInlineInitializer(value, analysis, allowCalls);
+        && CanInlineInitializer(value, analysis, analyses, allowCalls);
 
-    private static bool CanInlineInitializer(AstNode value, ModuleAnalysis analysis, bool allowCalls = true) => value switch
+    private static bool CanInlineInitializer(AstNode value, ModuleAnalysis analysis,
+        ModuleAnalysisSet analyses, bool allowCalls = true) => value switch
     {
         LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr or NoneExpr => true,
-        MemberAccessExpr member => CanInlineInitializer(member.Object, analysis, allowCalls),
-        UnaryExpr { Operator: "!" } unary => CanInlineInitializer(unary.Operand, analysis, allowCalls),
+        MemberAccessExpr member => CanInlineInitializer(member.Object, analysis, analyses, allowCalls),
+        UnaryExpr { Operator: "!" } unary => CanInlineInitializer(unary.Operand, analysis, analyses, allowCalls),
         UnaryExpr { Operator: "-", Operand: LiteralExpr } => true,
         BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" } binary =>
-            CanInlineInitializer(binary.Left, analysis, allowCalls)
-            && CanInlineInitializer(binary.Right, analysis, allowCalls),
-        SomeExpr some => CanInlineInitializer(some.Value, analysis, allowCalls),
-        IfExpr conditional => CanInlineInitializer(conditional.Condition, analysis, allowCalls)
-            && CanInlineInitializer(conditional.ThenBranch, analysis, allowCalls)
-            && CanInlineInitializer(conditional.ElseBranch, analysis, allowCalls),
-        Block { Statements.Count: 0, TrailingExpr: { } trailing } => CanInlineInitializer(trailing, analysis, allowCalls),
+            CanInlineInitializer(binary.Left, analysis, analyses, allowCalls)
+            && CanInlineInitializer(binary.Right, analysis, analyses, allowCalls),
+        SomeExpr some => CanInlineInitializer(some.Value, analysis, analyses, allowCalls),
+        IfExpr conditional => CanInlineInitializer(conditional.Condition, analysis, analyses, allowCalls)
+            && CanInlineInitializer(conditional.ThenBranch, analysis, analyses, allowCalls)
+            && CanInlineInitializer(conditional.ElseBranch, analysis, analyses, allowCalls),
+        Block { Statements.Count: 0, TrailingExpr: { } trailing } => CanInlineInitializer(trailing, analysis, analyses, allowCalls),
         ConstructExpr construct when analysis.ConstructType(construct.Type) is { } type
             && UncheckedFields(analysis.DeclarationOf(type)?.Declaration) is { } fields
             && construct.Assignments.Count == fields.Count =>
-            construct.Assignments.All(field => CanInlineInitializer(field.Value, analysis, allowCalls)),
-        CallExpr call when allowCalls => CanInlineCall(call, analysis),
+            construct.Assignments.All(field => CanInlineInitializer(field.Value, analysis, analyses, allowCalls)),
+        CallExpr call when allowCalls => CanInlineCall(call, analysis, analyses),
         _ => false,
     };
 
@@ -343,21 +307,21 @@ public static class IfRejectPreconditionAnalyzer
         _ => null,
     };
 
-    private static bool CanInlineCall(CallExpr call, ModuleAnalysis analysis)
+    private static bool CanInlineCall(CallExpr call, ModuleAnalysis analysis, ModuleAnalysisSet analyses)
     {
         var (callee, owner) = GuardCallee(call, analysis);
         if (callee is not { Kind: FunctionKind.Pure, Checks.Count: 0, Capabilities.Count: 0,
                 Body: { Statements: [ReturnStatement returns], TrailingExpr: null } }
             || ExternContracts.GetEffectiveRejects(callee) is not null
             || analysis.CallEmits(call.Target)
-            || call.Arguments.Any(argument => !CanInlineInitializer(argument, analysis, allowCalls: false))
+            || call.Arguments.Any(argument => !CanInlineInitializer(argument, analysis, analyses, allowCalls: false))
             || call.Target is MemberAccessExpr receiver
-                && !CanInlineInitializer(receiver.Object, analysis, allowCalls: false))
+                && !CanInlineInitializer(receiver.Object, analysis, analyses, allowCalls: false))
             return false;
         var ownerAnalysis = owner is not null && owner != analysis.Module.Name && analysis.ModuleNamed(owner) is { } module
-            ? ModuleAnalysis.Build(module, analysis.BuiltOver)
+            ? analyses.For(module)
             : analysis;
-        return CanMoveInitializer(returns.Value, ownerAnalysis, allowCalls: false);
+        return CanMoveInitializer(returns.Value, ownerAnalysis, analyses, allowCalls: false);
     }
 
     private static bool CannotMoveCallToCheck(CallExpr call, ModuleAnalysis analysis,

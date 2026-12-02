@@ -103,6 +103,8 @@ public class RejectionFollowupsTests
             }
             """;
         var expected = new List<(string, int, int, string)>();
+        if (clause.StartsWith("E |", StringComparison.Ordinal))
+            expected.Add(("TRULIC3003", 9, 1, $"Rejection 'E.Bad' is declared in `rejects {clause}` but never used in function 'F'"));
         if (applied != "High") expected.Add(Applied("Low", low));
         if (applied != "Low") expected.Add(Applied("High", high));
         Assert.Equal(expected, Errors(source));
@@ -137,8 +139,15 @@ public class RejectionFollowupsTests
               return n;
             }
             """;
-        Assert.Equal([("TRULIC3004", 6, 24,
-            $"Rejection value of '{family}' is not carried by 'rejects {clause}' in function 'F'")], Errors(source));
+        var expected = new List<(string, int, int, string)>();
+        if (clause == "E")
+            expected.Add(("TRULIC3003", 4, 1, "Rejection variant 'Bad' is declared in 'E' but never used in function 'F'"));
+        else
+            foreach (var member in new[] { "E.Bad", "Other.X" })
+                expected.Add(("TRULIC3003", 4, 1, $"Rejection '{member}' is declared in `rejects {clause}` but never used in function 'F'"));
+        expected.Add(("TRULIC3004", 6, 24,
+            $"Rejection value of '{family}' is not carried by 'rejects {clause}' in function 'F'"));
+        Assert.Equal(expected, Errors(source));
     }
 
     [Theory]

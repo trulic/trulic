@@ -209,7 +209,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         var preconditions = new IfRejectRewriter.RewriteResult[guardModules.Length];
         for (var i = 0; i < guardModules.Length; i++)
         {
-            var rewrites = guards.PreconditionRewrites?[guards.Modules[i].Name]?.ToList() ?? [];
+            var rewrites = guards.PreconditionRewrites?[i] ?? [];
             var result = IfRejectRewriter.Rewrite(members[i].Output, guardModules[i], rewrites, options);
             if (result.Output is null)
             {

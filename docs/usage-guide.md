@@ -1123,9 +1123,9 @@ pure AddItem(order: Order, item: LineItem): Order
 
 The fix negates the guard condition (`>= 10` → `< 10`) and converts stacked guards in source order. The function must declare a `rejects` clause. A movable predicate cannot emit or propagate a rejection. The fix inlines a leading `let` only when the guard is its sole consumer and the initializer is safe to delay or repeat. Compound conditions (`a && b`, `TRULIC6003`) and `if`/`else if` reject chains (`TRULIC6004`) receive advice for manual conversion.
 Analysis withholds a conversion and its advice when the guard or its leading
-`let` bindings contain an error, or when the proposed check fails analysis.
-For a guard that raises a `let` binding, analysis judges the rejection in the
-proposed check after it inlines the binding.
+`let` bindings contain an error, or when the rejection cannot move to the
+check. When a guard raises a leading `let` binding, the check's rejection
+channel must carry each result of the initializer.
 
 Apply it from the editor with the **Convert to precondition check** quick-fix, or across a tree with `compile fix` (in place by default, or `--check` to list what would change). Either path reprints the file canonically. Setting `TRULIC6001` or `TRULIC6002` to `none` in the `diagnostics` section of `trulic.json` hides the note. Both conversions remain available.
 

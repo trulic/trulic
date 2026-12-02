@@ -367,11 +367,11 @@ public sealed partial class RejectionValueEvidenceTests
             }
             """;
         var module = TrulicParser.Parse(source);
-        Assert.Equal(["B"], ContractValidator.ObligationsOf(module, [module]).Single().Rejections);
+        Assert.Equal(["E.B"], ContractValidator.ObligationsOf(module, [module]).Single().Rejections);
         var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
-        var warning = Assert.Single(diagnostics, d => d.Severity != DiagnosticSeverity.Info);
-        Assert.Equal(("TRULIC3003", 3, 1, "Rejection variant 'A' is declared in 'E' but never used in function 'F'"),
-            (warning.Code, warning.Location.Line, warning.Location.Column, warning.Message));
+        var error = Assert.Single(diagnostics, d => d.Severity != DiagnosticSeverity.Info);
+        Assert.Equal(("TRULIC3003", DiagnosticSeverity.Error, 3, 1, "Rejection 'E.A' is declared in `rejects E` but never used in function 'F'"),
+            (error.Code, error.Severity, error.Location.Line, error.Location.Column, error.Message));
         AssertRows(source, 3, allowUnusedRejection: true);
     }
 

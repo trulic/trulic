@@ -210,9 +210,11 @@ public sealed partial class RejectionValueEvidenceTests : IDisposable
             .Replace("(2) rejects E.Bad\n    (3) == 0", "(2) rejects E.Worse\n    (3) == 0", StringComparison.Ordinal);
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error);
-        var error = Assert.Single(diagnostics);
-        Assert.Equal(("TRULIC3004", 20, 29, "Rejection value of 'E.Bad' is not carried by 'rejects E.Worse' in function 'F'"),
-            (error.Code, error.Location.Line, error.Location.Column, error.Message));
+        Assert.Equal(new[]
+        {
+            ("TRULIC3004", 20, 29, "Rejection value of 'E.Bad' is not carried by 'rejects E.Worse' in function 'F'"),
+            ("TRULIC3003", 13, 1, "Rejection 'E.Worse' is declared in `rejects E.Worse` but never used in function 'F'"),
+        }, diagnostics.Select(d => (d.Code, d.Location.Line, d.Location.Column, d.Message)));
     }
 
     [Fact]
@@ -232,7 +234,7 @@ public sealed partial class RejectionValueEvidenceTests : IDisposable
             """;
         AssertRows(source, 3);
         var module = TrulicParser.Parse(source);
-        Assert.Equal(["A", "B"], ContractValidator.ObligationsOf(module, [module]).Single().Rejections);
+        Assert.Equal(["E.A", "E.B"], ContractValidator.ObligationsOf(module, [module]).Single().Rejections);
     }
 
     [Theory]
@@ -372,10 +374,18 @@ public sealed partial class RejectionValueEvidenceTests : IDisposable
     {
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error
-            || (!allowUnusedRejection && d.Code == "TRULIC3003"));
+            && !(allowUnusedRejection && d.Code == "TRULIC3003"));
         File.WriteAllText(Path.Combine(_root, "Module.trulic"), source);
-        var run = VerifyRunner.Run(_root);
-        var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error);
+        var config = allowUnusedRejection ? Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+            {
+                ["TRULIC3003"] = Trulic.Compiler.Config.ConfigSeverityOverride.Warning,
+            },
+        } : null;
+        var run = VerifyRunner.Run(_root, config: config);
+        var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error
+            && !(allowUnusedRejection && d.Code == "TRULIC3003"));
         Assert.Equal(allowDeadCheck
             ? [("TRULIC3022", 11, 7, "F: check leaf (line 11) is never false: the conditions on lines 10 and 11 leave no input that makes it false. Remove it.")]
             : [], errors.Select(d => (d.Code, d.Location.Line, d.Location.Column, d.Message)));
