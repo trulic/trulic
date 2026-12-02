@@ -3714,10 +3714,13 @@ internal sealed partial class Typer
         /// </summary>
         private BoundType? InstantiatedBinding(AstNode node)
         {
+            // A recorded type open only inside, such as a map of refused
+            // constructions' own types (§3.3.1), still tells a read more than
+            // a scoped reading open at a wider layer.
             if (node is not IdentifierExpr
                 || _typed.SymbolOf(node) is not { } local || local is not (Symbol.Let or Symbol.ArmBinder)
                 || typer.BindingType(local) is not { } recorded
-                || UnfinishedWithin(recorded))
+                || Unfinished(recorded))
                 return null;
             var scoped = _current is { } site
                 ? ExpressionTypes.Synthesize(node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
