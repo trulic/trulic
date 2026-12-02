@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Spectre.Console;
 using Spectre.Console.Cli;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
@@ -62,14 +63,11 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         // `--check` fails on it too.
         var projectionsLeft = 0;
 
-        // Phase 1, per file: the syntactic rewrites. A file a rewrite would
-        // strip a comment from is skipped, but its text still joins the system
-        // the rename analyses below, because its declarations are the system's.
+        // Phase 1, per file: strip the retired namespace clause and parse the system.
         var pending = new List<(string Path, string FileName, string Original, string Source, int Fixes)>();
         var systemSources = new List<string>();
         var systemPaths = new List<string>();
-        var rewriteModules = files.Select(path => TrulicParser.TryParse(StripNamespaceClauses(File.ReadAllText(path)).Item1).Module)
-            .OfType<Trulic.Compiler.Ast.ModuleDecl>().ToList();
+        var grammarSystem = new List<ModuleDecl>();
         foreach (var filePath in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -82,36 +80,24 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             // works on the otherwise-unparseable file.
             var (source, namespaceStripped) = StripNamespaceClauses(original);
 
-            var result = IfRejectRewriter.Rewrite(source, options, scopeModules: rewriteModules);
-            if (result.Output is null)
+            var (module, diagnostics) = TrulicParser.TryParse(source);
+            if (module is null)
             {
-                // A comment-drop refusal is a per-file safety skip; a parse/lex
-                // error is fatal — there is no AST to rewrite.
-                if (result.Diagnostics.Any(d => d.Code == DiagnosticCodes.FormatterWouldDropComment))
-                {
-                    AnsiConsole.MarkupLine($"  [yellow]skipped[/] {Markup.Escape(fileName)} (rewrite would drop a comment)");
-                    filesSkipped++;
-                    systemSources.Add(source);
-                    systemPaths.Add(filePath);
-                    continue;
-                }
-
                 AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot parse)");
-                DiagnosticOutput.WriteParseDiagnostics(result.Diagnostics, source, fileName);
+                DiagnosticOutput.WriteParseDiagnostics(diagnostics, source, fileName);
                 return 1;
             }
 
-            pending.Add((filePath, fileName, original, result.Output, namespaceStripped + result.Applied));
-            systemSources.Add(result.Output);
+            pending.Add((filePath, fileName, original, source, namespaceStripped));
+            systemSources.Add(source);
             systemPaths.Add(filePath);
+            grammarSystem.Add(module);
         }
 
         // Verify-surface grammar migrations (ADR-0012 / ADR-0013): positional
         // → named variant construction, and the colon binder for single-field
-        // `is { … }` comparisons, over each file's precondition-rewritten (and
-        // comment-safe) text. The positional rewrite reads each call's case from
+        // `is { … }` comparisons. The positional rewrite reads each call's case from
         // the system, so it writes the fields of the case the binder resolves.
-        var grammarSystem = systemSources.Select(TrulicParser.Parse).ToList();
         for (var i = 0; i < pending.Count; i++)
         {
             var (filePath, fileName, original, input, fixes) = pending[i];
@@ -218,10 +204,29 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         // function keep their spelling.
         var members = MemberSpellingRewriter.Rewrite(
             valueNames.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
+        // Analyze the repaired guards together so a spelling repair and its
+        // precondition conversion can land in the same run.
+        var guardModules = members.Select(r => TrulicParser.Parse(r.Output)).ToArray();
+        var guards = SemanticAnalyzer.Analyze(guardModules, system.Config, systemPaths, system.Directory);
+        var preconditions = new IfRejectRewriter.RewriteResult[guardModules.Length];
+        for (var i = 0; i < guardModules.Length; i++)
+        {
+            var rewrites = guards.PreconditionRewrites?[i] ?? [];
+            var result = IfRejectRewriter.Rewrite(members[i].Output, guardModules[i], rewrites, options);
+            if (result.Output is null)
+            {
+                var path = systemPaths[i];
+                var name = Path.GetRelativePath(system.Directory, path);
+                AnsiConsole.MarkupLine($"  [yellow]skipped[/] {Markup.Escape(name)} (rewrite would drop a comment)");
+                filesSkipped += pending.RemoveAll(file => file.Path == path);
+            }
+            preconditions[i] = result;
+        }
         // Phase 2d: exact-case capability labels and the same-type positional
         // row lint both have mechanical label rewrites (#1305, #748).
         var rowLabels = VerifyRowLabelRewriter.Rewrite(
-            members.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
+            preconditions.Select((result, i) => result.Output ?? members[i].Output).ToList(),
+            system.Config, systemPaths, system.Directory);
         // Phase 2e, over the system: a decision outcome Z3 proves no legal
         // input reaches (#1276, TRULIC3022) is removed where the system still
         // analyzes without a new error: a dead `else` (the last `else if`
@@ -247,7 +252,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             spellingByPath[systemPaths[i]] =
                 (rows[i].Output,
                  spellings[i].Applied + valueNames[i].Applied + members[i].Applied + deadOutcomes[i].Applied
-                 + rowLabels[i].Applied
+                 + preconditions[i].Applied + rowLabels[i].Applied
                  + rows[i].Applied);
 
         // Phase 3, per file: the canonical format, then the write.

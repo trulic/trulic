@@ -291,6 +291,10 @@
 1535-owned-rejection-message
 1535-r1-member-conditional
 1535-r1-qualified-return
+1535-w2-applied-owned-result
+1535-w2-branching-predicate
+1535-w2-empty-list-head
+1535-w2-reraise-narrowed-case
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

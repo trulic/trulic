@@ -458,3 +458,11 @@
 - probe:704-bare-call-foreign-rejecting-namesake	Warning TRULIC3003 19:1 # #863: the fixture raises its declared kind
 + probe:1535-computed-rejection	Error TRULIC3003 3:1 # #863: dead contract members are errors by default
 + probe:1304-private-foreign-entity-channel	Error TRULIC3003 3:1 # #863: dead contract members are errors by default
++ probe:1535-w2-reraise-narrowed-case	Info TRULIC6001 10:3 # the case binding is narrowed to the carried member (#1535)
++ probe:1535-w2-reraise-narrowed-case	Info TRULIC6001 9:3 # the valid producer guard can move to a check (#1535)
++ probe:1535-w2-empty-list-head	Error TRULIC3004 5:24 # the check's empty list cannot raise an error value (#1535)
++ probe:1535-w2-empty-list-head	Error TRULIC3003 3:1 # no valid head produces E.Bad (#1535)
++ probe:1535-w2-applied-owned-result	Error TRULIC2172 10:38 # a result applies the alias's rejection message slot (#1535)
++ probe:1535-w2-branching-predicate	Error TRULIC2147 6:42 # the condition has incompatible result types (#1535)
+- probe:989-chained-application-at-a-producer	Info TRULIC6001 20:3 # the guard cannot form a valid function check (#1535)
+- probe:989-chained-producer-in-its-own-channel	Info TRULIC6001 16:3 # the guard cannot form a valid function check (#1535)

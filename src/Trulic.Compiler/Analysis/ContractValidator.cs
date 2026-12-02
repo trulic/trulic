@@ -320,19 +320,40 @@ public sealed class ContractValidator
     private static List<RejectionUse> RejectionUsesOf(
         FunctionDecl func, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, ModuleAnalysis analysis)
     {
-        var uses = func.Body is not null
-            ? CollectRejectionUses(func.Body, analysis)
-            : new List<RejectionUse>();
+        var uses = new List<RejectionUse>();
+        var channels = RejectionChannels.Of(func, analysis.RejectionDomains);
+        if (func.Body is { } body)
+            foreach (var reject in RejectionSites.FindRejectStatements(body))
+                AddHead(reject.Error, reject.Location);
         foreach (var check in func.Checks)
-        {
-            var checkUse = DescribeRejectionUse(check.RejectsExpr, check.RejectsExpr.Location, analysis);
-            if (checkUse is not null)
-                uses.Add(checkUse.Value);
-        }
+            AddHead(check.RejectsExpr, check.RejectsExpr.Location);
         foreach (var (call, member) in RejectionSites.UnhandledInFunction(func, conversions).Conversions)
             foreach (var kind in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
                 uses.Add(new RejectionUse(kind, member.Rejects, call.Location));
         return uses;
+
+        void AddHead(AstNode head, SourceLocation location)
+        {
+            if (Binding.ResultFlow.Branches(head)
+                && (analysis.Typed.TypeOf(head) is null || RejectionHeads.UncarriedValueType(head, func, channels, analysis) is not null))
+                return;
+            foreach (var leaf in Binding.ResultFlow.LiveLeaves(head, analysis))
+            {
+                if (DescribeRejectionUse(leaf, location, analysis) is { } use)
+                {
+                    if (ReferenceEquals(leaf, head)
+                        || JudgeIn(channels, use.Variant, use.Union, analysis.RejectionScope).Verdict == HeadVerdict.Resolved)
+                        uses.Add(use);
+                    continue;
+                }
+                // Flat bound sources have their qualified kinds counted in ChannelObligationsOf.
+                if (ReferenceEquals(leaf, head) && RejectionHeads.HasBoundValueSource(leaf, analysis))
+                    continue;
+                foreach (var kind in RejectionHeads.ComputedValueKinds(leaf, analysis))
+                    if (channels.Carries(kind))
+                        uses.Add(new RejectionUse(kind.Variant.Name, null, leaf.Location, kind));
+            }
+        }
     }
 
     private void ValidateFunction(FunctionDecl func)
@@ -564,10 +585,11 @@ public sealed class ContractValidator
             .SelectMany(landing => RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, analysis))
             .ToList();
         var heads = RejectionSites.HeadsOf(func).ToList();
-        var branchResults = heads.Where(head => ResultFlow.Branches(head)
-                && analysis.Typed.TypeOf(head) is not null
+        var branchResults = new List<AstNode>();
+        foreach (var head in heads)
+            if (ResultFlow.Branches(head) && analysis.Typed.TypeOf(head) is not null
                 && RejectionHeads.UncarriedValueType(head, func, channels, analysis) is null)
-            .SelectMany(ResultFlow.Leaves).ToList();
+                branchResults.AddRange(ResultFlow.LiveLeaves(head, analysis));
         var valueKinds = heads.Where(head => !ResultFlow.Branches(head)).Concat(branchResults)
             .SelectMany(head => RejectionHeads.ValueKinds(head, analysis))
             .Where(kind => channels.Kinds.Any(k => k.SameAs(kind))).ToList();
@@ -586,6 +608,11 @@ public sealed class ContractValidator
         var unknownOwners = new List<(RejectionForm, SourceLocation)>();
         foreach (var use in RejectionUsesOf(func, conversions, analysis))
         {
+            if (use.CarriedKind is { } carried)
+            {
+                AddKind(raised, carried);
+                continue;
+            }
             var judged = JudgeIn(channels, use.Variant, use.Union, analysis.RejectionScope);
             if (judged.Verdict == HeadVerdict.Resolved)
                 AddKind(raised, judged.Kind!);
@@ -802,31 +829,8 @@ public sealed class ContractValidator
     /// was written against (<c>null</c> when written bare, e.g. an
     /// <c>ExternFault</c> alias), and where it was written.
     /// </summary>
-    private readonly record struct RejectionUse(string Variant, string? Union, SourceLocation Location);
-
-    /// <summary>
-    /// Every <c>reject</c> statement under a body, found via the shared
-    /// <see cref="AstWalk.Children"/> surface so a reject nested in any
-    /// expression or statement form is reached (a hand-enumerated walk silently
-    /// missed whole node kinds — the #468 traversal-hole class).
-    /// </summary>
-    private static List<RejectionUse> CollectRejectionUses(AstNode root, ModuleAnalysis analysis)
-    {
-        var uses = new List<RejectionUse>();
-        Collect(root);
-        return uses;
-
-        void Collect(AstNode node)
-        {
-            if (node is RejectStatement reject
-                && DescribeRejectionUse(reject.Error, reject.Location, analysis) is { } use)
-            {
-                uses.Add(use);
-            }
-            foreach (var child in AstWalk.Children(node))
-                Collect(child);
-        }
-    }
+    private readonly record struct RejectionUse(
+        string Variant, string? Union, SourceLocation Location, RejectionKind? CarriedKind = null);
 
     private static RejectionUse? DescribeRejectionUse(AstNode error, SourceLocation location, ModuleAnalysis? analysis = null) =>
         analysis is not null && RejectionHeads.ReadsValue(error, analysis)
@@ -860,6 +864,8 @@ public sealed class ContractValidator
 
         foreach (var use in uses)
         {
+            if (use.CarriedKind is not null)
+                continue;
             var key = (use.Union ?? "") + "." + use.Variant;
             if (!reported.Add(key))
                 continue;

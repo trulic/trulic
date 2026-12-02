@@ -1326,13 +1326,13 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
         var uri = args[0]?.ToString() ?? "";
         var (guardLine, _) = LspPositionConverter.ToTrulic(args[1]?.ToObject<int>() ?? 0, 0);
 
-        var source = _workspace.GetDocumentContent(uri);
-        if (source is null)
+        if (_workspace.PreconditionsOf(uri) is not { } analyzed)
             return;
 
+        var source = analyzed.Source;
         var options = _workspace.ProjectConfig?.Formatting ?? Trulic.Compiler.Formatting.FormattingOptions.Default;
-        var plan = Trulic.Compiler.Analysis.IfRejectRewriter.PlanEdits(source, options, onlyGuardLine: guardLine,
-            scopeModules: TrulicLanguageServer.CollectWorkspaceModules(_workspace).Select(m => m.Module).ToList());
+        var rewrites = analyzed.Rewrites.Where(rewrite => rewrite.Guard.Location.Line == guardLine).ToList();
+        var plan = Trulic.Compiler.Analysis.IfRejectRewriter.PlanEdits(source, analyzed.Module, rewrites, options);
 
         if (plan.Edits is null)
         {
@@ -1686,9 +1686,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
         // Convert to precondition check: the range starts on an auto-applicable
         // `if`-reject guard (#209). One quick-fix per matching guard line.
-        var convertibleGuard = Trulic.Compiler.Analysis.IfRejectPreconditionAnalyzer.Collect(module, TrulicLanguageServer.CollectWorkspaceModules(_workspace).Select(m => m.Module).ToList())
-            .FirstOrDefault(f => f.Rewrite is not null && f.Rewrite.Guard.Location.Line == startLine);
-        if (convertibleGuard is not null)
+        if (_workspace.PreconditionsOf(uri) is { } analyzed
+            && analyzed.Rewrites.Any(rewrite => rewrite.Guard.Location.Line == startLine))
         {
             actions.Add(new CommandOrCodeAction(new CodeAction
             {
