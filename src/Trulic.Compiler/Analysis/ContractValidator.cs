@@ -477,8 +477,7 @@ public sealed class ContractValidator
     /// is that call, and a name bound to a value is that value. Another
     /// module's private owner is TRULIC2176 (<see cref="VisibilityAnalyzer"/>),
     /// and so is a call that names only another module's private function, as
-    /// in a check. A braced head and a head written with its owner build the
-    /// case they name.
+    /// in a check.
     /// </summary>
     private void ValidateClauseFreeRejects(FunctionDecl func)
     {
@@ -488,25 +487,30 @@ public sealed class ContractValidator
         foreach (var reject in RejectionSites.FindRejectStatements(func.Body))
         {
             var head = reject.Error;
-            if (head is ConstructExpr
-                || analysis.ClauseFreeReject(head) is not { Form: { Owner: null } form, Judged: { } judged })
+            var (form, judged) = analysis.ClauseFreeReject(head);
+            if (judged is not null
+                && (judged.Kind is { } kind ? [kind] : judged.Candidates).Any(k => scope.Domains.IsForeignPrivate(k.Group)))
                 continue;
-            if ((judged.Kind is { } kind ? [kind] : judged.Candidates).Any(k => scope.Domains.IsForeignPrivate(k.Group)))
-                continue;
-            if (judged.Verdict == HeadVerdict.Outside && head is CallExpr
-                && _symbols.PrivateDeclarationSpelled(form.Variant) is { Declaration: FunctionDecl } hidden)
+            if (judged?.Verdict == HeadVerdict.Outside && head is CallExpr && form is { Owner: null } bare
+                && _symbols.PrivateDeclarationSpelled(bare.Variant) is { Declaration: FunctionDecl } hidden)
             {
                 _diagnostics.Add(SymbolTable.PrivateReference(hidden, TypeChecker.BareVariantNameLocation(head)));
                 continue;
             }
-            _diagnostics.Add(new Diagnostic(
+            var spelling = form?.Spelling ?? CodeGen.TrulicExpressionFormatter.Format(head);
+            var diagnostic = new Diagnostic(
                 DiagnosticCodes.ClosedRejectionSetViolation,
-                $"Rejection '{form.Variant}' in function '{func.Name}' is carried by no channel: the function declares no `rejects` clause",
+                $"Rejection '{spelling}' in function '{func.Name}' is carried by no channel: the function declares no `rejects` clause",
                 DiagnosticSeverity.Error,
                 TypeChecker.BareVariantNameLocation(head))
             {
-                Help = ClauseHelp(judged, form.Variant, analysis),
-            });
+                Help = judged is not null && form is { } named
+                    ? ClauseHelp(judged, named.Variant, analysis)
+                    : "Declare a `rejects` clause that carries it.",
+            };
+            _diagnostics.Add(diagnostic);
+            if (form is not { Owner: null } || head is ConstructExpr)
+                DeferredRejectionDiagnostics[diagnostic] = head;
         }
     }
 

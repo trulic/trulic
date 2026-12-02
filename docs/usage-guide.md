@@ -1121,7 +1121,7 @@ pure AddItem(order: Order, item: LineItem): Order
 }
 ```
 
-The guard condition is negated (`>= 10` → `< 10`), a leading `let` the guard consumes is inlined, and stacked guards each become their own `check` in source order. Compound conditions (`a && b`, `TRULIC6003`) and `if`/`else if` reject chains (`TRULIC6004`) are flagged but not auto-applied — splitting them is a judgement call.
+The fix negates the guard condition (`>= 10` → `< 10`) and converts stacked guards in source order. The function must declare a `rejects` clause. A movable predicate cannot emit or propagate a rejection. The fix inlines a leading `let` only when the guard is its sole consumer and the initializer is safe to delay or repeat. Compound conditions (`a && b`, `TRULIC6003`) and `if`/`else if` reject chains (`TRULIC6004`) receive advice for manual conversion.
 
 Apply it from the editor with the **Convert to precondition check** quick-fix, or across a tree with `compile fix` (in place by default, or `--check` to list what would change). Either path reprints the file canonically. The suggestion is opt-in: every `TRULIC6xxx` code is overridable — including to `none` — via the `diagnostics` section of `trulic.json`.
 

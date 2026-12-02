@@ -1,7 +1,6 @@
 module Probe.Boxes
 
-// The library's union lists a generic shape at its own parameter beside an
-// inline case: TRULIC2052 at the case, not a host `#error`.
+// The type case passes Box's element parser for T to Wrap.
 shape Wrap<T> {
   V: T
 }

@@ -213,10 +213,10 @@ public static partial class ExpressionEmitter
     private static string? UnclosedAliasRejectionValue(AstNode error) =>
         error is ConstructExpr || _emittingScope is not { } scope
             ? null
-            : OwnedValue(RejectionHeads.OwnedRejectionAt(
-                error,
-                new RejectionHeadSite(BareFunctions: _typeAnalysis?.BareFunctionNames ?? new HashSet<string>(StringComparer.Ordinal)),
-                scope));
+            : _typeAnalysis is { } analysis
+                ? OwnedValue(analysis.ClauseFreeReject(error).OwnedRejection)
+                : OwnedValue(RejectionHeads.OwnedRejectionAt(
+                    error, new RejectionHeadSite(BareFunctions: new HashSet<string>(StringComparer.Ordinal)), scope));
 
     private static string? OwnedValue(RejectionKind? kind) =>
         kind is null ? null : $"{OwnerTypeName(kind.Group, null)}.{CommonEmitter.EscapeCSharpIdentifier(kind.Variant.Name)}";

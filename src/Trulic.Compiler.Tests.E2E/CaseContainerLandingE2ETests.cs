@@ -656,15 +656,12 @@ public sealed class CaseContainerLandingE2ETests
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
-    /// <summary>A row of a union function whose expected value is one of its
-    /// cases is the same refusal, at the row: a shape case and a trait
-    /// case.</summary>
     [Theory]
-    [InlineData("union Choice(Item, Integer)", "Choice", "It()", "`Choice == Item` is not an equality this language defines: `Choice` and `Item` are different declarations, and a declared type converts to no other. Compare two values of one type.")]
-    [InlineData("union Choice(Named, Integer)", "Choice", "Pe()", "`Choice == Person` is not an equality this language defines: `Choice` and `Person` are different declarations, and a declared type converts to no other. Compare two values of one type.")]
-    public void ARowOfACaseAtAUnionFunction_IsRefusedAtTheRow(string union, string result, string value, string message)
+    [InlineData("union Choice(Item, Integer)", "It()")]
+    [InlineData("union Choice(Named, Integer)", "Pe()")]
+    public void ARowOfACaseAtAUnionFunction_UsesTheReturnSlot(string union, string value)
     {
-        var (at, _, module) = StoredContainerScalarGridTests.Unmark($$"""
+        var rows = ListSlotElementGridTests.RunRows([$$"""
             module Case.RowEq
             trait Named { Name: String }
             shape Person : Named { Name: String }
@@ -672,15 +669,10 @@ public sealed class CaseContainerLandingE2ETests
             {{union}}
             private pure It(): Item { return Item { N: 1 }; }
             private pure Pe(): Person { return Person { Name: "a" }; }
-            pure R(): {{result}} verify "r" { @() == {{value}} } { return Pick(); }
-            private pure Pick(): {{result}} { return {{value}}; }
-            """);
-        var refusal = Assert.Single(
-            SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
-            d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, refusal.Code);
-        Assert.Equal(at, (refusal.Location.Line, refusal.Location.Column));
-        Assert.Equal(message, refusal.Message);
+            pure R(): Choice verify "r" { () == {{value}} } { return Pick(); }
+            private pure Pick(): Choice { return {{value}}; }
+            """], withActual: false);
+        Assert.Equal(["r: Pass"], rows);
     }
 
     /// <summary>Two maps with no join at a layer part there: the keys

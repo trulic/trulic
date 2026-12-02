@@ -501,6 +501,7 @@ public class MessageSnapshotTests
                 module Test.Refactor
 
                 pure AddItem(order: Order): Order
+                  rejects OrderError
                 {
                   let n = order.Items.Length;
                   if (n >= 10) {
@@ -514,9 +515,10 @@ public class MessageSnapshotTests
                 module Test.Refactor
 
                 pure Rate(value: Decimal): Decimal
+                  rejects RateError
                 {
                   if (value < 0.0 && value > 1.0) {
-                    reject InvalidRate("out of range");
+                    reject RateError.InvalidRate("out of range");
                   }
                   return value;
                 }

@@ -3370,11 +3370,43 @@ public static partial class ExpressionEmitter
         return Unexpected(error);
     }
 
-    /// <summary>The throw the check of a function with no <c>rejects</c>
-    /// clause runs when it fails: the head names an alias's or a record's
-    /// rejection under its owner (<see cref="UnclosedAliasRejectionValue"/>).</summary>
-    internal static string EmitUnclosedCheckRejection(AstNode head) =>
-        Unexpected(UnclosedAliasRejectionValue(head) ?? Emit(head));
+    /// <summary>The throw of a failed check in a function with no <c>rejects</c> clause.</summary>
+    internal static string EmitUnclosedCheckRejection(AstNode head)
+    {
+        var exception = Analysis.Binding.ResultFlow.Branches(head)
+            && Analysis.Binding.ResultFlow.Leaves(head).Any(leaf => UnclosedAliasRejectionValue(leaf) is not null)
+                ? EmitUnclosedRejectionResults(head)
+                : EmitThrowingCheckException(head);
+        return $"throw {exception}";
+    }
+
+    // Opaque rejections have no common value type in the binder.
+    private static string EmitUnclosedRejectionResults(AstNode result) => result switch
+    {
+        IfExpr conditional => EmitIfExpr(conditional, EmitUnclosedRejectionResults),
+        MatchExpr match => EmitMatch(match, EmitUnclosedRejectionResults, orderedResultType: EmittedFrameworkTypeNames.InvalidOperationException),
+        TableExpr table => EmitTable(table, EmitUnclosedRejectionResults, orderedResultType: EmittedFrameworkTypeNames.InvalidOperationException),
+        ExprStatement statement => EmitUnclosedRejectionResults(statement.Expression),
+        Block { Statements.Count: 0, TrailingExpr: { } trailing } => EmitUnclosedRejectionResults(trailing),
+        _ => EmitThrowingCheckException(result),
+    };
+
+    private static (Analysis.BoundType Source, int Hops)? ErrorAliasOf(AstNode node) =>
+        SourceTypeOf(node) is { } source && _typeAnalysis?.ResolveBaseType(source) is { AliasHops: > 0 } resolved
+            ? (source, resolved.AliasHops)
+            : null;
+
+    private static string EmitThrowingCheckException(AstNode result)
+    {
+        const string throwingCheck = EmittedTypeNames.VerificationContext + ".ThrowingCheck";
+        if (UnclosedAliasRejectionValue(result) is { } owned)
+            return $"{throwingCheck}(__checkSubject, {owned})";
+        var value = Emit(result);
+        if (ErrorAliasOf(result) is not { } alias)
+            return $"{throwingCheck}(__checkSubject, {value})";
+        var type = CommonEmitter.ResolveType(alias.Source);
+        return $"{throwingCheck}<{type}>(__checkSubject, {value}, ({type} __errorAlias) => {UnwrapAlias("__errorAlias", alias.Hops)})";
+    }
 
     private static string Unexpected(string error) =>
         $"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Unexpected rejection: \" + {error})";
@@ -6976,7 +7008,8 @@ public static partial class ExpressionEmitter
         return $"({condition} ? {thenValue} : {elseValue})";
     }
 
-    private static string EmitMatch(MatchExpr match, Func<AstNode, string>? emitArm = null)
+    private static string EmitMatch(MatchExpr match, Func<AstNode, string>? emitArm = null,
+        string? orderedResultType = null)
     {
         var slot = TakeBranchSlot() ?? (emitArm is null ? UntargetedJoinOf(match) : null);
         if (emitArm is null && slot is not null)
@@ -6993,9 +7026,9 @@ public static partial class ExpressionEmitter
                 match, liveArms, subject, matchBranchId, emitArm);
 
         var subjectName = NextMatchTemp("subject");
-        var resultType = slot is { } target
+        var resultType = orderedResultType ?? (slot is { } target
             ? CommonEmitter.SpellBoundType(MatchLocalResultType(target), BoundTypeNamespace)
-            : BranchResultType(match, [.. liveArms.Select(live => live.Arm.Body)]);
+            : BranchResultType(match, [.. liveArms.Select(live => live.Arm.Body)]));
         return EmitOrderedValue(
             [new OrderedSubject(MatchSubjectType(match), subjectName, subject)],
             MatchArms(match, liveArms, subjectName), resultType, matchBranchId, emitArm);

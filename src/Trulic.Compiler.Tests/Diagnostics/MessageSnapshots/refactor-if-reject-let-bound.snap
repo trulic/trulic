@@ -1,7 +1,7 @@
 note[TRULIC6002]: this `if`-reject can be expressed as a precondition: `check order.Items.Length < 10 rejects OrderError.TooManyItems(order.Items.Length, 10)`
-  --> refactor-if-reject-let-bound.trulic:6:3
+  --> refactor-if-reject-let-bound.trulic:7:3
   |
-6 |   if (n >= 10) {
+7 |   if (n >= 10) {
   |   ^
   |
 help: declarative `check` preconditions surface in docs, structured error data (#69), and proof lowering (#201); apply with the 'Convert to precondition check' code action or `trulic fix`

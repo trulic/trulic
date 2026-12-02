@@ -70,6 +70,57 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
     [Fact]
+    public void FixConvertsOnlyTheQualifiedGuardWithAChannel()
+    {
+        const string library = """
+            module Test.Library
+            error E { Bad }
+            pure Copy(e: E): E
+              verify "copy" { (E.Bad) == E.Bad }
+            { return e; }
+            """;
+        const string guarded = """
+            module Test.Guard
+            import Test.Library as L
+            pure Free(n: Integer): Integer
+              verify "free" { (1) == 1 }
+            {
+              if (n == 7) { reject L.Copy(L.E.Bad); }
+              return n;
+            }
+            pure Claused(n: Integer): Integer
+              rejects L.E
+              verify "ok" {
+                (1) == 1
+                (7) rejects L.E.Bad
+              }
+            {
+              if (n == 7) { reject L.Copy(L.E.Bad); }
+              return n;
+            }
+            """;
+        const string rewritten = """
+            pure Claused(n: Integer): Integer
+              rejects L.E
+              check n != 7 rejects L.Copy(L.E.Bad)
+              verify "ok" {
+                (1) == 1
+                (7) rejects L.E.Bad
+              }
+            {
+              return n;
+            }
+            """;
+        Write("Lib.trulic", library);
+        var path = Write("Guard.trulic", guarded);
+
+        Assert.Equal(0, RunFix().ExitCode);
+
+        var expected = guarded[..guarded.IndexOf("pure Claused", StringComparison.Ordinal)] + rewritten;
+        Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(expected).Output, File.ReadAllText(path));
+    }
+
+    [Fact]
     public void ComputedRejectionTypeErrorsStopCompilationBeforeEmission()
     {
         Write("p.trulic", InvalidComputedRejection);

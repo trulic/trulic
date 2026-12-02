@@ -20,6 +20,35 @@ namespace Trulic.Verification.Tests;
 public sealed class RowSuggestionTests : IDisposable
 {
     [Fact]
+    public void ThrowingCheck_SuggestsARejectionBlank()
+    {
+        const string source = """
+            module Probe.ThrowingSuggestion
+            error E { Bad }
+            pure F(n: Integer): Integer
+              check n != 7 rejects E.Bad
+              verify "paths" {
+                (1) == 1
+              }
+            { return n; }
+            """;
+
+        var row = Assert.Single(Run(source).SuggestedRows);
+        Assert.Equal("(7) rejects ___", row.Row);
+        var rewritten = Assert.Single(RowSuggestion.Rewrite([source.ReplaceLineEndings("\n")]));
+        Assert.Equal(1, rewritten.Applied);
+        Assert.Equal(source.Replace("    (1) == 1", "    (1) == 1\n    (7) rejects ___", StringComparison.Ordinal)
+            .ReplaceLineEndings("\n"), rewritten.Output);
+        var blank = Assert.Single(Run(rewritten.Output).Diagnostics, item => item.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.UndefinedSymbol, blank.Code);
+
+        var completed = Run(rewritten.Output.Replace("rejects ___", "rejects E.Bad", StringComparison.Ordinal));
+        Assert.Empty(Errors(completed));
+        Assert.Equal(2, completed.Results.Count(Trulic.Verification.Coverage.RowOutcomes.Ran));
+        Assert.All(completed.Results, result => Assert.Equal(VerificationState.Verified, result.State));
+    }
+
+    [Fact]
     public void AliasCheck_SuggestsItsMissingSide_WithABlankExpectedValue()
     {
         const string source = """

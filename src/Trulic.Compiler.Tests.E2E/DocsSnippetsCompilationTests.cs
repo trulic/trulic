@@ -150,6 +150,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.TraitJoin",
         "docs/language-reference.md#Docs.TypeCases",
         "docs/language-reference.md#Docs.UnionMachine",
+        "docs/language-reference.md#Docs.Verify.ThrowingCheck",
     ];
 
     [Fact]
@@ -418,6 +419,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.TypeCases", 6),
         // §3.6.1's union machine (#744): the review path and two refusals.
         ("docs/language-reference.md#Docs.UnionMachine", 4),
+        ("docs/language-reference.md#Docs.Verify.ThrowingCheck", 2),
     ];
 
     [Fact]
