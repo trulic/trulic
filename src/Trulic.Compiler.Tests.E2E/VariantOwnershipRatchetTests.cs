@@ -259,6 +259,7 @@ public class VariantOwnershipRatchetTests
         "LspSymbolKind", "LspCompletionKind", "HappyPathObligation", "RejectionDischarge",
         "SmtSort", "ConfigSeverity", "ProofEngineOutcome", "PolicyState", "EqualityEncoding",
         "ScalarClass", "LiteralPatternFit", "LiteralRemedy", "CaseFit",
+        "BuildEvidenceState", "LiveEvidenceState", "FeedbackDisplay", "AdmissionKind", "SchedulePriority",
     ];
 
     [Fact]

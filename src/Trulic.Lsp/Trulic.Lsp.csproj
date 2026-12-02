@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Trulic.Lsp.Tests" />
+    <InternalsVisibleTo Include="Trulic.Benchmarks" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="OmniSharp.Extensions.LanguageServer" />

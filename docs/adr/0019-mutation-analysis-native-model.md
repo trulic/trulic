@@ -1,10 +1,21 @@
 ---
-status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037)
+status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037; editor-only mutation projection superseded in part by ADR-0046)
 date: 2026-08-05
-amended: 2026-11-19
+amended: 2026-12-01
 ---
 
 # Mutation analysis measures distinguishing power natively
+
+> **Amendment 2026-12-01 (#1463, [ADR-0046](0046-live-editor-mutation-evidence.md)).**
+> This supersedes the two editor-only sentences below ("no new editor feature is
+> required" and "The editor reads the last build's source-pinned result" as the
+> sole source of hover evidence). When source edits move a declaration past the
+> last build, the language server runs rows-only live mutation in memory after
+> an idle delay, reusing the warm incremental driver and `.trulic/mutation-cache/`.
+> Build evidence from `.trulic/mutation-results.json` still outranks live
+> evidence when hashes match, and only `trulic compile` runs proof and
+> equivalence tiers, publishes `TRULIC3017`, offers the **Add verify row** quick
+> fix, or writes `.trulic/mutation-results.json` and `mutation-baseline.json`.
 
 > **Amendment 2026-11-19 (#1445).** A build measures mutations even without a
 > baseline file. This supersedes the off-by-default behavior introduced in

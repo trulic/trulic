@@ -1,12 +1,18 @@
 ---
 status: accepted
 date: 2026-05-28
-amended: 2026-10-21
+amended: 2026-12-01
 ---
 
 # Live verification: LSP integration on top of the unified runtime
 
 The scheduler's resource-lifetime contract is defined by `VerificationScheduler.DisposalCompleted` and its class remarks. `SchedulerCancelledDrainTests` checks prior cancellation, admitted waiters and bounded shutdown; the shared-pool consumer waits for that same resource completion.
+
+> **Amendment 2026-12-01 (#1463, [ADR-0046](0046-live-editor-mutation-evidence.md)).**
+> `IncrementalDriver` exposes an internal warm-baseline handoff (`IMutationBaselineSource`)
+> so `LiveMutationCoordinator` can run rows-only mutation checks in memory after an idle
+> delay with zero second baseline compile. Live mutation uses its own bounded worker pool,
+> never stalls the instant edit lane or enters the SMT pool, and cancels on superseding edits.
 
 > **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
 > removed. A universal claim has one spelling, `verify "label" forall (…) [where
