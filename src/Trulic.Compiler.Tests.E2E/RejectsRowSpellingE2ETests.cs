@@ -91,17 +91,19 @@ public class RejectsRowSpellingE2ETests
               verify "happy" { (5) == 5 }
               verify "rows" {
                 (1) rejects Alpha
+                (2) rejects Beta
                 (1) rejects {{spelling}}
               }
             {
               if (n == 1) { reject E.Alpha { Max: 10 }; }
+              if (n == 2) { reject E.Beta { Max: 10 }; }
               return n;
             }
             """);
 
-        Assert.Equal(3, entries.Count);
+        Assert.Equal(4, entries.Count);
         var ctx = new RecordingRunContext();
-        entries[2].Run(ctx);
+        entries[3].Run(ctx);
         return ctx;
     }
 
@@ -381,8 +383,13 @@ public class RejectsRowSpellingE2ETests
 
                 LedgerEvent {
                   Deposited evt: _ => with { Balance: Balance + evt.Amount }
+                    check evt.Amount >= 0 rejects LedgerError.Refused(evt.Amount)
                   Withdrawn evt: _ => with { Balance: Balance - evt.Amount }
                     check evt.Amount <= Balance rejects LedgerError.Overdrawn(evt.Amount)
+                }
+
+                verify "a negative deposit is refused" {
+                  [LedgerEvent.Deposited { Amount: -1 }] rejects LedgerError.Refused
                 }
 
                 verify "deposits accumulate" {
@@ -409,9 +416,9 @@ public class RejectsRowSpellingE2ETests
             }
             """);
 
-        Assert.Equal(3, entries.Count);
+        Assert.Equal(4, entries.Count);
         var ctx = new RecordingRunContext();
-        entries[2].Run(ctx);
+        entries[3].Run(ctx);
 
         Assert.Equal(passes ? VerifyOutcome.Pass : VerifyOutcome.Fail, ctx.Outcome);
         if (passes) return;

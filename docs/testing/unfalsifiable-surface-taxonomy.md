@@ -161,6 +161,12 @@ summaries alone do not establish those properties.
 
 ### Wrong altitude
 
+An import-alias/body-binding collision fixture must first pass the grammar.
+`RejectionRound2Tests.ImportAliasCollisionExamplesAreOutsideTheGrammar` pins
+the refusal of a lowercase import alias and an uppercase `let` binding. Those
+two proposed fixtures cannot establish executable scope behavior; the repair
+records the omitted cells instead of adding an AST-only success claim.
+
 Scheduler cancellation tests do not protect history writes by diagnostic readers. `CallerRowGatingTests.OlderDiagnostic_CannotReplaceTheLatestVerifiedCaller` gates an older diagnostic computation while newer reports arrive; `CallerContextTests.SharedWording_DoesNotReplaceAdmittedCallerContext` checks the shared wording reader separately.
 
 `RationalEncodingControlTests` exercises proposed arithmetic directly in Z3;
@@ -215,6 +221,11 @@ finding justifies. The audit's § "What holds this file" carries that reasoning;
 this row describes the derived half only.
 
 ### Cannot generate the input
+
+`GenericStoredPayloadTests`, `ListBuilderExecutionTests`, `MapReceiverExecutionTests`
+and `TypedContainerExecutionTests` cross hand-kept axes. Their stated limits and
+`GateProvenanceAudit` judgments expose omitted routes; product counts do not
+establish completeness against the language.
 
 An owner-derived CC fixture population cannot detect a missing owner or root.
 `ComplexityOwnerGridTests` bounds declarations and boundary properties independently,
@@ -435,11 +446,21 @@ Measured in the #690 triage: `OrderabilityAnalyzer` and `RejectionRowAnalyzer`
 "reach" `ExprStatement` only through `NumericNarrowingAnalyzer`'s constant
 test, and an analyzer that builds a `ModuleAnalysis` "reaches" the dotted-name
 kinds inside it. The crossing cannot tell such a row from a defect, so a row
-the triage reads as a PASS-THROUGH is not taken on trust:
+the triage reads as a traversal PASS-THROUGH is not taken on trust:
 `CoLoweredKindConvergenceTests.EveryPassThroughExemption_StillReachesTheUnhandledSibling`
 writes the analyzer's violation inside the member it does not classify and
 requires the diagnostic. The triage found one row that is a defect (#1118); see
 its probe.
+
+**A shared traversal does not make every rule govern every body.** The
+`EmitStatement`/`RejectStatement` IL class crosses four rules whose subjects
+are declaration types, entity identity, generic declaration checks, or verify
+comparisons. `CoLoweredKindConvergenceTests.RejectionApplicabilityJudgments_CoverTheNonContainerOwners`
+derives these remaining owners after the child-container harnesses and runs
+each owning analyzer on a violation, a clean twin, and an unrelated reject.
+These scoped judgments do not prove traversal through arbitrary function
+bodies. The generic fixture uses its legal opaque check subject; functions
+cannot declare type parameters. New rules or subjects still need a judgment.
 
 **A read of the typed table reads as classifying every kind the typing pass
 classifies.** Measured in the #1374 review: `MemberSurfaceAnalyzer` read

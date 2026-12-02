@@ -86,7 +86,10 @@ public static class OutcomeObligationRule
                         findings.Add(new Finding(i, target, null, new CompilerDiagnostic(
                             DiagnosticCodes.MissingRejectionVerification,
                             $"Rejection '{missing}' is used in function '{fn.Name}' but has no verification",
-                            DiagnosticSeverity.Error, fn.Location)));
+                            DiagnosticSeverity.Error, fn.Location)
+                        {
+                            Help = rejectionObligations.MissingHelp?.GetValueOrDefault(missing),
+                        }));
                 var untaken = covered.Outcomes
                     .Where(o => o.RequiresEvidence && o.Evidence != CoverageEvidence.Dead && !o.MeetsObligation)
                     .Select(o => o.Key)
@@ -191,6 +194,10 @@ public static class OutcomeObligationRule
                 measured[covered.Target] = own[function.Name] with
                 {
                     Rejections = required.Select(kind => kind.Spelling).ToList(), Missing = missing,
+                    MissingHelp = missing
+                        .Select(kind => (Kind: kind, Help: ContractValidator.MissingRejectionHelp(function, kind, analysis, conversions)))
+                        .Where(entry => entry.Help is not null)
+                        .ToDictionary(entry => entry.Kind, entry => entry.Help!, StringComparer.Ordinal),
                 };
             }
         }

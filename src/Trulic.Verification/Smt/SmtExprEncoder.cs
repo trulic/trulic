@@ -863,8 +863,15 @@ internal sealed class SmtExprEncoder
     /// ADR-0029). Null everywhere the declared type is unknown, which leaves
     /// every other literal kind exactly as it was.
     /// </param>
+    /// <param name="beforeCase">
+    /// When true, a conversion into a union case the table records for
+    /// <paramref name="node"/> itself is not applied: the term is the value
+    /// before it enters the case, at the case's type. A landing into a case
+    /// through an alias with a check reads its value there, as a landing at
+    /// the alias itself does (#1477).
+    /// </param>
     public Expr Encode(
-        AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType = null)
+        AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType = null, bool beforeCase = false)
     {
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(env);
@@ -882,7 +889,7 @@ internal sealed class SmtExprEncoder
             OutcomeEntered(leaf, (BoolExpr)_ctx.MkNot(holds), [node.Location.Line]);
             OutcomeEntered(leaf with { OutcomeId = leaf.OutcomeId + 1 }, holds, [node.Location.Line]);
         }
-        return TableCase?.Invoke(node) is { } toCase ? ConstructCase(term, toCase.Union, toCase.Case) : term;
+        return !beforeCase && TableCase?.Invoke(node) is { } toCase ? ConstructCase(term, toCase.Union, toCase.Case) : term;
     }
 
     /// <summary>Called with every node this encoder encodes and its term,

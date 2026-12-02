@@ -54,19 +54,41 @@ internal sealed record MutationScope(
         MutationBaseline baseline, int moduleIndex, IReadOnlyList<IReadOnlySet<int>> hostNames)
     {
         ArgumentNullException.ThrowIfNull(baseline);
-        var indices = IndicesOf(baseline.Modules, moduleIndex, hostNames);
-        var run = RunIndicesOf(baseline.Modules, indices);
+        return Of(
+            baseline.Modules,
+            baseline.ModulePaths,
+            baseline.AbsolutePaths,
+            baseline.ConfigDirectory,
+            moduleIndex,
+            hostNames);
+    }
+
+    /// <summary>The scope of <paramref name="modules"/>'s module at
+    /// <paramref name="moduleIndex"/>, given <see cref="HostNamesOf"/>.</summary>
+    public static MutationScope Of(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        IReadOnlyList<string> absolutePaths,
+        string? configDirectory,
+        int moduleIndex,
+        IReadOnlyList<IReadOnlySet<int>> hostNames)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(modulePaths);
+        ArgumentNullException.ThrowIfNull(absolutePaths);
+        var indices = IndicesOf(modules, moduleIndex, hostNames);
+        var run = RunIndicesOf(modules, indices);
         var runSet = run.ToHashSet();
         return new MutationScope(
             indices,
-            indices.Select(i => baseline.Modules[i]).ToList(),
-            indices.Select(i => baseline.ModulePaths[i]).ToList(),
-            indices.Select(i => baseline.AbsolutePaths[i]).ToList(),
-            baseline.ConfigDirectory,
+            indices.Select(i => modules[i]).ToList(),
+            indices.Select(i => modulePaths[i]).ToList(),
+            indices.Select(i => absolutePaths[i]).ToList(),
+            configDirectory,
             run,
-            run.Select(i => baseline.ModulePaths[i]).ToList(),
-            run.Select(i => baseline.Modules[i].Name).ToHashSet(StringComparer.Ordinal),
-            baseline.Modules.Where((_, i) => !runSet.Contains(i)).Select(m => m.Name).ToHashSet(StringComparer.Ordinal));
+            run.Select(i => modulePaths[i]).ToList(),
+            run.Select(i => modules[i].Name).ToHashSet(StringComparer.Ordinal),
+            modules.Where((_, i) => !runSet.Contains(i)).Select(m => m.Name).ToHashSet(StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -77,14 +99,25 @@ internal sealed record MutationScope(
     public bool Holds(string targetFqn)
     {
         ArgumentNullException.ThrowIfNull(targetFqn);
-        targetFqn = Trulic.Compiler.Analysis.CheckOwners.DeclarationTarget(targetFqn);
-        for (var dot = targetFqn.LastIndexOf('.'); dot > 0; dot = targetFqn.LastIndexOf('.', dot - 1))
+        var moduleName = ResolveModuleName(targetFqn, name => RunNames.Contains(name) || OutsideNames.Contains(name));
+        return moduleName is null || RunNames.Contains(moduleName);
+    }
+
+    /// <summary>
+    /// Resolve the longest module-name prefix of <paramref name="targetFqn"/>
+    /// that <paramref name="isKnownModule"/> accepts, or null if none matches.
+    /// </summary>
+    public static string? ResolveModuleName(string targetFqn, Func<string, bool> isKnownModule)
+    {
+        ArgumentNullException.ThrowIfNull(targetFqn);
+        ArgumentNullException.ThrowIfNull(isKnownModule);
+        var declTarget = Trulic.Compiler.Analysis.CheckOwners.DeclarationTarget(targetFqn);
+        for (var dot = declTarget.LastIndexOf('.'); dot > 0; dot = declTarget.LastIndexOf('.', dot - 1))
         {
-            var name = targetFqn[..dot];
-            if (RunNames.Contains(name)) return true;
-            if (OutsideNames.Contains(name)) return false;
+            var candidate = declTarget[..dot];
+            if (isKnownModule(candidate)) return candidate;
         }
-        return true;
+        return null;
     }
 
     /// <summary>

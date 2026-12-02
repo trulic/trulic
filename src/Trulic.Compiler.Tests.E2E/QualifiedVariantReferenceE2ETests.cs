@@ -138,6 +138,7 @@ public class QualifiedVariantReferenceE2ETests
               Started evt: _ => with { Total: Total + evt.N }
                 check evt.N >= 0 rejects {{q}}SharedError.Boom
               Stopped: _ => unchanged
+                check Total != 0 rejects {{q}}SharedError.Fizz("nothing to stop")
             }
 
             verify "accumulates" {
@@ -146,6 +147,10 @@ public class QualifiedVariantReferenceE2ETests
 
             verify "rejects a negative step" {
               [Ev.Started { N: 0 - 1 }] rejects {{q}}SharedError.Boom
+            }
+
+            verify "rejects a stop before a step" {
+              [Ev.Stopped] rejects {{q}}SharedError.Fizz
             }
           }
         }

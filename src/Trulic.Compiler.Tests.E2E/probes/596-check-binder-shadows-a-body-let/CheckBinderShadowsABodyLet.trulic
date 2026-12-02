@@ -5,6 +5,10 @@ union Gauge {
   Off
 }
 
+error Fault {
+  NonPositiveDial
+}
+
 /// Review round 2 on PR #625: a check's arm binder shares the emitted
 /// method block with the body's `let r` — CS0136 until the binder is
 /// renamed (the let keeps its name).
@@ -15,7 +19,7 @@ pure Clamp(g: Gauge): Integer
   check match g {
     Dial(r) => r > 0
     _ => true
-  } rejects "non-positive dial"
+  } rejects Fault.NonPositiveDial
 {
   let r = 5;
   return match g {

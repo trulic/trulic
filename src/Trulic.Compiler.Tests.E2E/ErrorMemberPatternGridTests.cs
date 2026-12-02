@@ -240,11 +240,15 @@ public class ErrorMemberPatternGridTests
           verify "pings" {
             (2) == 4 emits [Ping.Pinged { N: 2 }]
             (0) rejects E.Zero
+            (-1) rejects E.Bad
           }
         {
           emit Ping.Pinged { N: a };
           if (a == 0) {
             reject E.Zero;
+          }
+          if (a < 0) {
+            reject E.Bad("negative");
           }
           return a * 2;
         }
@@ -450,6 +454,8 @@ public class ErrorMemberPatternGridTests
             return;
         }
 
+        if (subject.Form == "verify")
+            Assert.Equal(3, errors.RemoveAll(d => d.Code == "TRULIC3003"));
         Assert.True(errors.Count == (subject.Form == "verify" ? 2 : 1), $"{what}: unexpected errors:\n" + string.Join(
             Environment.NewLine, errors.Select(d => $"  {d.Code} {d.Location}: {d.Message}")));
         if (subject.Form == "verify") AssertRowRefusal(errors, subject);
@@ -538,6 +544,7 @@ public class ErrorMemberPatternGridTests
         var modules = new[] { TrulicParser.Parse(LibrarySource), TrulicParser.Parse(AppSource(subject, Spellings[1])) };
         var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).ToList();
+        Assert.Equal(3, errors.RemoveAll(d => d.Code == "TRULIC3003"));
         Assert.Equal(2, errors.Count);
         AssertRowRefusal(errors, subject);
         var error = Assert.Single(errors, d => d.Code == "TRULIC2131");
@@ -574,8 +581,10 @@ public class ErrorMemberPatternGridTests
             { return n * 2; }
             """;
         var modules = new[] { TrulicParser.Parse(LibrarySource), TrulicParser.Parse(app) };
-        var error = Assert.Single(SemanticAnalyzer.Analyze(modules).Diagnostics,
-            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).ToList();
+        Assert.Equal(2, errors.RemoveAll(d => d.Code == "TRULIC3003"));
+        var error = Assert.Single(errors);
         Assert.Equal("TRULIC2141", error.Code);
         Assert.Equal("Function 'Host' calls 'Two' (which rejects 'E | Late') in a `check` clause, "
             + "which is a precondition and cannot carry the call's effect; bind the call in the body and test its value there; "
@@ -619,8 +628,10 @@ public class ErrorMemberPatternGridTests
             { return n * 2; }
             """;
         var modules = new[] { TrulicParser.Parse(LibrarySource), TrulicParser.Parse(app) };
-        var error = Assert.Single(SemanticAnalyzer.Analyze(modules).Diagnostics,
-            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).ToList();
+        Assert.Equal(2, errors.RemoveAll(d => d.Code == "TRULIC3003"));
+        var error = Assert.Single(errors);
         Assert.Equal("TRULIC2141", error.Code);
         Assert.Equal("Function 'Host' calls 'Two' (which rejects 'E | Late') in a `check` clause, "
             + "which is a precondition and cannot carry the call's effect; bind the call in the body and test its value there", error.Message);

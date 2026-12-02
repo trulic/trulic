@@ -524,7 +524,7 @@ public class UnknownVariantPatternTests
             { return 2; }
             """;
         Assert.Empty(Analyze(source));
-        Assert.Empty(ViaSemanticAnalyzer(source));
+        Assert.Equal(DiagnosticCodes.DeadContractMember, Assert.Single(ViaSemanticAnalyzer(source)).Code);
     }
 
     /// <summary>

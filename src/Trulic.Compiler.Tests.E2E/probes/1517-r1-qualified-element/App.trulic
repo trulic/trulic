@@ -1,0 +1,13 @@
+module Test.App
+import Test.Lib as L
+error E { Bad }
+type Pos: Integer
+  check value > 0 rejects E.Bad
+  verify "p" {
+    (1) == 1
+    (0) rejects E.Bad
+  }
+pure F(flag: Boolean, m1: Map<String, Integer>, m2: Map<String, Integer>): Box<Map<String, Pos>>
+  verify "t" { (true, Map { "a": 1 }, Map { "b": 2 }) == Box.Full(Map { "a": 1 }) }
+  verify "f" { (false, Map { "a": 1 }, Map { "b": 2 }) == Box.Full(Map { "b": 2 }) }
+{ return L.Box.Full(if (flag) { m1 } else { m2 }); }

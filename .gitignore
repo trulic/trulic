@@ -73,11 +73,6 @@ BenchmarkDotNet.Artifacts/
 # VS Code extension package artifacts
 *.vsix
 
-# NuGet package artifacts
-*.nupkg
-*.snupkg
-artifacts/
-
 # Trulic proof-cache (#207) — discharge cache, never committed.
 # Recursive so the cache of a nested system (a folder with its own
 # trulic.json writes its own .trulic/proof-cache/) is ignored too, not just the

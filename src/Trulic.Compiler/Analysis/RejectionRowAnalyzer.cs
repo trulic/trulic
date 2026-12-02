@@ -5,6 +5,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -51,7 +52,9 @@ public static class RejectionRowAnalyzer
         bool TransitionRow = false,
         IReadOnlyList<(string Module, TypeAliasDecl Alias)>? AliasChain = null,
         ChannelSet? Channels = null,
-        TransitionRejections.HiddenError? Hidden = null);
+        TransitionRejections.HiddenError? Hidden = null,
+        bool IsFunction = false,
+        bool ThrowingCheck = false);
 
     /// <summary>
     /// <paramref name="scopeModules"/> is the module set the analysis runs
@@ -79,6 +82,11 @@ public static class RejectionRowAnalyzer
 
         foreach (var row in Rows(module, scopeModules, names, typed))
         {
+            if (row.Value is IdentifierExpr { Name: TrulicIdentifier.RowBlank } blank)
+            {
+                yield return UndefinedReferenceAnalyzer.SuggestedRowBlank(blank.Location);
+                continue;
+            }
             // A spelling that LOOKS like a member application and is neither
             // of the two the language defines states a payload nothing reads.
             // Refused wherever it is written, channel or no channel.
@@ -212,11 +220,25 @@ public static class RejectionRowAnalyzer
                 // Two channels carry a bare member: the contract rules report
                 // it once (TRULIC2170).
                 case RejectionTargetKind.Ambiguous:
+                    if (row.ThrowingCheck)
+                        yield return new Diagnostic(
+                            DiagnosticCodes.AmbiguousRejection,
+                            $"Rejection '{target.Form.Variant}' in a verify row of {row.Subject} names more than one throwing check's error.",
+                            DiagnosticSeverity.Error, row.Value.Location)
+                        {
+                            Help = "Qualify the rejection with its declared owner.",
+                        };
                     break;
 
-                // A member of another error type is a claim the call can never
-                // meet, which the manifest fails and names. Refusing it here
-                // would refuse a false claim rather than a malformed program.
+                // A declared-error member may state a false claim. An alias
+                // or record rejection must belong to a function's clause.
+                case RejectionTargetKind.ForeignOwner when RejectionHeads.RefusesForeignOwnedRow(target, row.IsFunction):
+                    yield return new Diagnostic(
+                        DiagnosticCodes.ClosedRejectionSetViolation,
+                        $"Rejection '{target.Form.Spelling}' belongs to '{target.Domain!.Name}', not to '{row.Channel}', in {row.Subject}.",
+                        DiagnosticSeverity.Error,
+                        row.Value.Location);
+                    break;
                 case RejectionTargetKind.ForeignOwner:
                 case RejectionTargetKind.Resolved:
                     foreach (var diagnostic in PayloadDiagnostics(target, row.Value.Location, slots))
@@ -262,10 +284,7 @@ public static class RejectionRowAnalyzer
     {
         var member = target.Member!;
         var owner = target.Domain!.Name;
-        // Braces on an alias's or a record's rejection the row's channels
-        // carry are the head RejectionHeads.OwnedRejectionAt resolves, and are
-        // TRULIC2172 (TypeChecker), not a field it lacks. A positional payload
-        // keeps its arity rule, and one outside the channels its field rule.
+        // TypeChecker reports braces on carried owned rejections as TRULIC2172.
         if (target.Kind == RejectionTargetKind.Resolved && target.Domain.IsAliasRejection
             && target.Form.NamedPayload is not null)
             yield break;
@@ -471,11 +490,15 @@ public static class RejectionRowAnalyzer
                 case FunctionDecl fn:
                 {
                     var channels = RejectionChannels.Of(fn, names.Domains);
+                    var throwingCheck = channels.IsEmpty && fn.Checks.Count > 0;
+                    if (throwingCheck)
+                        channels = RejectionHeads.ThrowingCheckKinds(fn, analysis.Value);
                     var channel = channels.IsEmpty ? null : channels.Spelling;
                     var subject = $"function '{fn.Name}'";
                     foreach (var assertion in VariantConstructionAnalyzer.AssertionsOf(fn))
                         if (assertion.Expected.RejectsValue is { } value)
-                            yield return new Row(value, channel, subject, Channels: channels.IsEmpty ? null : channels);
+                            yield return new Row(value, channel, subject, Channels: channels.IsEmpty ? null : channels,
+                                IsFunction: true, ThrowingCheck: throwingCheck);
                     break;
                 }
 

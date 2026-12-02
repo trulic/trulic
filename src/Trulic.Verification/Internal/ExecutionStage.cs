@@ -51,6 +51,8 @@ internal sealed class ExecutionStage : IDisposable
 {
     private Assembly? _assembly;
     private AssemblyLoadContext? _loadContext;
+    private int _refCount = 1;
+    private int _ownerDisposed;
 
     private ExecutionStage(Assembly assembly, AssemblyLoadContext loadContext)
     {
@@ -73,7 +75,8 @@ internal sealed class ExecutionStage : IDisposable
         ExecutionStage? Stage,
         IReadOnlyList<CompilerDiagnostic> Diagnostics,
         IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> BranchTables,
-        IReadOnlySet<string> ImplFiles);
+        IReadOnlySet<string> ImplFiles,
+        IReadOnlyDictionary<string, string>? ImplStamps = null);
 
     /// <summary>
     /// Outcome of one one-shot <see cref="Run"/>. <see cref="Executed"/> is
@@ -127,11 +130,11 @@ internal sealed class ExecutionStage : IDisposable
     {
         var diagnostics = new List<CompilerDiagnostic>();
         var implSources = VerificationPipeline.CollectExternImplSources(
-            modules, modulePaths, out var implDiagnostics, out var implHintNames);
+            modules, modulePaths, out var implDiagnostics, out var implHintNames, out var implStamps);
         sources.AddRange(implSources);
         diagnostics.AddRange(implDiagnostics);
         if (VerificationPipeline.HasErrors(diagnostics))
-            return new LoadResult(null, diagnostics, branchTables, implHintNames);
+            return new LoadResult(null, diagnostics, branchTables, implHintNames, implStamps);
 
         var (assembly, loadContext, compileDiagnostics) = VerificationPipeline.CompileInMemory(
             sources, references, cancellationToken, implHintNames, concurrentBuild);
@@ -142,11 +145,11 @@ internal sealed class ExecutionStage : IDisposable
             // compile, so a non-null assembly here alongside errors is
             // unreachable today — but if it ever happens, don't leak the ALC.
             loadContext?.Unload();
-            return new LoadResult(null, diagnostics, branchTables, implHintNames);
+            return new LoadResult(null, diagnostics, branchTables, implHintNames, implStamps);
         }
 
         return new LoadResult(
-            new ExecutionStage(assembly, loadContext), diagnostics, branchTables, implHintNames);
+            new ExecutionStage(assembly, loadContext), diagnostics, branchTables, implHintNames, implStamps);
     }
 
     /// <summary>
@@ -240,15 +243,40 @@ internal sealed class ExecutionStage : IDisposable
         _assembly ?? throw new ObjectDisposedException(nameof(ExecutionStage));
 
     /// <summary>
+    /// Pin this loaded stage's collectible ALC for an off-lock reader (such as
+    /// warm mutation baseline row execution). Pair every <c>true</c> return
+    /// with <see cref="Release"/>.
+    /// </summary>
+    internal bool TryRetain()
+    {
+        int current;
+        do
+        {
+            current = Volatile.Read(ref _refCount);
+            if (current <= 0) return false;
+        }
+        while (Interlocked.CompareExchange(ref _refCount, current + 1, current) != current);
+        return true;
+    }
+
+    internal void Release()
+    {
+        if (Interlocked.Decrement(ref _refCount) == 0)
+        {
+            _loadContext?.Unload();
+            _loadContext = null;
+            _assembly = null;
+        }
+    }
+
+    /// <summary>
     /// Initiate unload of the collectible ALC and drop every reference the
-    /// stage holds into it, so reclamation isn't blocked by the stage object
-    /// itself outliving the run. Idempotent.
+    /// stage holds into it once all retained leases release. Idempotent.
     /// </summary>
     public void Dispose()
     {
-        _loadContext?.Unload();
-        _loadContext = null;
-        _assembly = null;
+        if (Interlocked.Exchange(ref _ownerDisposed, 1) == 0)
+            Release();
     }
 
     /// <summary>

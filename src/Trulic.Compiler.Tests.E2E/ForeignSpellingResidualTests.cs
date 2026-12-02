@@ -58,13 +58,6 @@ public class ForeignSpellingResidualTests
     private static readonly Dictionary<string, (Reason Why, int Count)> Allowed =
         new(StringComparer.Ordinal)
         {
-            ["artifacts/ship-plan-1273/complexity-ceiling/build-report-before-integration.md"] = (Reason.History, 1),
-            ["artifacts/ship-plan-1273/complexity-ceiling/build-report-before-round1.md"] = (Reason.History, 1),
-            ["artifacts/ship-plan-1273/complexity-ceiling/review-round1.md"] = (Reason.History, 2),
-            ["artifacts/ship-plan-1273/complexity-ceiling/review-round2.md"] = (Reason.History, 2),
-            ["artifacts/ship-plan-1273/complexity-ceiling/round1-repair.md"] = (Reason.History, 1),
-            ["artifacts/ship-plan-1273/complexity-ceiling/state-before-integration.md"] = (Reason.History, 1),
-            ["artifacts/ship-plan-1273/complexity-ceiling/state-before-round1.md"] = (Reason.History, 2),
             ["CHANGELOG.md"] = (Reason.History, 165),
             ["CONTEXT.md"] = (Reason.PointingError, 1),
             ["docs/adr/0005-extern-host-implemented-not-host-callable.md"] = (Reason.History, 1),

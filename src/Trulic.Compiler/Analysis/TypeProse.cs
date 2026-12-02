@@ -1,5 +1,6 @@
 using System;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -127,12 +128,72 @@ public static class TypeProse
             : $"{name}<{string.Join(", ", System.Linq.Enumerable.Select(type.TypeArguments, Qualified))}>";
     }
 
+    /// <summary>Why a stored element lands at no slot element
+    /// (<see cref="ConversionLattice.ElementClash"/>), read from how it fills
+    /// the slot's union: as two cases, as one case by a step no element
+    /// enters by, through an alias over the union, or as no case.</summary>
+    internal static string ElementReason((BoundType Value, BoundType Slot, bool Union) clash, ModuleAnalysis analysis)
+    {
+        var (value, slot) = (clash.Value.Type.Format(), clash.Slot.Type.Format());
+        if (analysis.ResolveBaseType(clash.Slot) is { AliasHops: > 0, Base: var aliased }
+            && ConversionLattice.TypeCaseFit(clash.Value, aliased, analysis) is { Fit: not ConversionLatticePolicy.CaseFit.Variants.NoCase })
+        {
+            var union = aliased.Type.Format();
+            return $"`{slot}` is an alias over the union `{union}`, and takes a `{union}`, not one of its cases";
+        }
+        if (!clash.Union)
+            return "one is a declared type and the other is built in, and neither converts to the other";
+        return ConversionLattice.TypeCaseFit(clash.Value, clash.Slot, analysis) switch
+        {
+            { Fit: ConversionLatticePolicy.CaseFit.Variants.Ambiguous, Cases: var cases } =>
+                $"`{value}` converts to {cases.Count} cases of `{slot}`, "
+                + $"{string.Join(", ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Take(cases, cases.Count - 1), c => $"`{c.Case}`"))} "
+                + $"and `{cases[^1].Case}`, and is the type of none of them, so nothing picks one",
+            { Fit: ConversionLatticePolicy.CaseFit.Variants.Converted, Cases: [var only] } =>
+                $"`{value}` reaches the `{only.Case}` case of `{slot}` only by {StepPhrase(only.Step)}, "
+                + "and an element enters a case only as its own type or down its alias chain",
+            _ => $"`{value}` is the type of no case of `{slot}`, nor an alias over one",
+        };
+    }
+
+    /// <summary>Why a stored instance does not land at the slot's instance,
+    /// as one clause: the type argument that does not convert
+    /// (<see cref="ConversionLattice.ArgumentMisfit"/>), and the rule it
+    /// breaks, or <paramref name="mismatch"/>'s reason where no argument is
+    /// named. One alias at another is named by the whole-value rule.</summary>
+    internal static string ArgumentReason(
+        ConversionLattice.Mismatch mismatch, BoundType value, BoundType slot, ModuleAnalysis analysis)
+    {
+        if (ConversionLattice.ArgumentMisfit(value, slot, analysis) is not { } misfit)
+            return Reason(mismatch, "its");
+        var lead = $"the type argument `{misfit.Argument.Type.Format()}` of `{misfit.Instance.Type.Format()}` "
+            + $"does not convert to `{misfit.SlotArgument.Type.Format()}`";
+        return analysis.DeclarationOf(misfit.Argument)?.Declaration is TypeAliasDecl
+            && analysis.DeclarationOf(misfit.SlotArgument)?.Declaration is TypeAliasDecl
+            ? lead + ": an alias converts to its base, never to another alias"
+            : lead + ", and a type argument converts only to its base, to a union it is a case of, or to a wider number";
+    }
+
+    private static string StepPhrase(Conversion step) => step switch
+    {
+        Conversion.Widen => "a widening",
+        Conversion.ToAlias => "a step into an alias",
+        Conversion.ToTrait => "its trait",
+        _ => "a conversion",
+    };
+
     /// <summary>Why two declarations disagree, as one clause;
-    /// <paramref name="owner"/> names whose type arguments differ.</summary>
+    /// <paramref name="owner"/> names whose type arguments differ: a value's
+    /// at a slot (<c>its</c>), where the instance converts to none of the
+    /// slot's (<see cref="ArgumentReason"/> names the argument where it can),
+    /// or two operands' (<c>their</c>), which compare only at the same type
+    /// arguments.</summary>
     internal static string Reason(ConversionLattice.Mismatch mismatch, string owner)
     {
         if (mismatch.Kind == ConversionLattice.Misfit.TypeArguments)
-            return $"{owner} type arguments differ, and a generic type converts to no other instantiation of itself";
+            return owner == "their"
+                ? "their type arguments differ, and two instances of one declaration compare only at the same type arguments"
+                : $"{owner} type arguments differ, and it converts to no other instance of its declaration";
         var (value, slot) = mismatch.Names();
         return mismatch.ValueIsATrait
             ? $"`{value}` is a trait, and a trait value converts to no type that declares it"

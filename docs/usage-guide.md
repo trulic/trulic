@@ -1104,7 +1104,7 @@ pure AddItem(order: Order, item: LineItem): Order
   rejects ItemLimitError
 {
   if (order.Items.Length >= 10) {
-    reject ItemLimitError.TooManyItems(order.Items.Length + 1, 10);
+    reject ItemLimitError.TooManyItems { Count: order.Items.Length + 1, Limit: 10 };
   }
   return order with { Items: order.Items.add(item) };
 }
@@ -1115,15 +1115,19 @@ pure AddItem(order: Order, item: LineItem): Order
 ```trulic ignore
 pure AddItem(order: Order, item: LineItem): Order
   rejects ItemLimitError
-  check order.Items.Length < 10 rejects ItemLimitError.TooManyItems(order.Items.Length + 1, 10)
+  check order.Items.Length < 10 rejects ItemLimitError.TooManyItems { Count: order.Items.Length + 1, Limit: 10 }
 {
   return order with { Items: order.Items.add(item) };
 }
 ```
 
-The guard condition is negated (`>= 10` → `< 10`), a leading `let` the guard consumes is inlined, and stacked guards each become their own `check` in source order. Compound conditions (`a && b`, `TRULIC6003`) and `if`/`else if` reject chains (`TRULIC6004`) are flagged but not auto-applied — splitting them is a judgement call.
+The fix negates the guard condition (`>= 10` → `< 10`) and converts stacked guards in source order. The function must declare a `rejects` clause. A movable predicate cannot emit or propagate a rejection. The fix inlines a leading `let` only when the guard is its sole consumer and the initializer is safe to delay or repeat. Compound conditions (`a && b`, `TRULIC6003`) and `if`/`else if` reject chains (`TRULIC6004`) receive advice for manual conversion.
+Analysis withholds a conversion and its advice when the guard or its leading
+`let` bindings contain an error, or when the rejection cannot move to the
+check. When a guard raises a leading `let` binding, the check's rejection
+channel must carry each result of the initializer.
 
-Apply it from the editor with the **Convert to precondition check** quick-fix, or across a tree with `compile fix` (in place by default, or `--check` to list what would change). Either path reprints the file canonically. The suggestion is opt-in: every `TRULIC6xxx` code is overridable — including to `none` — via the `diagnostics` section of `trulic.json`.
+Apply it from the editor with the **Convert to precondition check** quick-fix, or across a tree with `compile fix` (in place by default, or `--check` to list what would change). Either path reprints the file canonically. Setting `TRULIC6001` or `TRULIC6002` to `none` in the `diagnostics` section of `trulic.json` hides the note. Both conversions remain available.
 
 ---
 
@@ -1342,12 +1346,10 @@ pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
 }
 ```
 
-Both rejection rows are required, not decorative. Contract Rejection Obligations
-fail the build for a declared kind no row produces (`TRULIC3002`; see
-[language-reference §6.6.1](language-reference.md)), so porting a host conversion
-asks you to find a real gap label and a real overlap label in the zone you
-actually use. That is usually the
-moment the calendar question gets answered for the first time.
+This rule takes a zone parameter, so it owes a row for each daylight-saving
+kind. A fixed zone has no gap or overlap. Calls with `Zone.Utc` or
+`Zone.FixedOffset(hours, minutes)` need only happy-path verification.
+[Contract Rejection Obligations](language-reference.md#661-contract-verification-obligations)
 
 **Do this, in order.**
 
@@ -1359,15 +1361,15 @@ moment the calendar question gets answered for the first time.
    single instant for ([language-reference §3.1](language-reference.md) states
    which labels those are and what each spelling gives). There are only three
    answers: reject, take the earlier, take the later.
-3. Write `local.at(zone)` where the answer is "reject", and declare
-   `rejects DaylightSavingFault`.
+3. Write `local.at(zone)` where the answer is "reject". Declare
+   `rejects DaylightSavingFault` when the argument keeps the channel.
+   [Zone constructor rules](language-reference.md#31-primitives)
 4. Write `local.atEarlier(zone)` or `local.atLater(zone)` where the answer is a
    policy. Both are total, so the rule declares no channel.
-5. Add the two rejection rows for every rule that took step 3. Pick the gap and
-   overlap dates from the zone the rule runs in — a Stockholm rule and a
-   Sydney rule fail on different days.
+5. Add two rejection rows when the rule propagates `DaylightSavingFault`.
+   Pick gap and overlap dates in the zone the rule uses.
 6. Read a member off the conversion directly, or bind it with a `let` first;
-   both propagate the rejection
+   both propagate any rejection the call can produce
    (`probes/860-a-rejecting-call-rendered-in-place`, language-reference §4.3).
 
 **What a caller can do with the fault.** There are three spellings:
@@ -1456,10 +1458,10 @@ refusal, and write which one down.
    are two answers, and both have a name.
 3. Write `plusClamping` where the last day of the short month is right — a
    subscription renewal, a monthly report boundary.
-4. Write `plus` where a missing day is a business error, declare
-   `rejects CalendarShiftFault`, and add the `verify` row that produces the
-   kind. Picking the date for that row is usually where the question gets
-   answered for the first time.
+4. Write `plus` where a missing day is a business error. When the argument
+   keeps the channel, declare `rejects CalendarShiftFault` and add a `verify` row
+   that produces the kind. Use `plus` with `CalendarDuration.Days(days)` for a
+   day-only span. [Calendar span constructor rules](language-reference.md#31-primitives)
 5. Replace a host month difference with `a.calendarDurationUntil(b)`. Over a
    `Date` it is the inverse of `plusClamping`, so a round trip through the two
    lands back on `b`. Over a `LocalDateTime` it lands on `b`'s DATE wearing the

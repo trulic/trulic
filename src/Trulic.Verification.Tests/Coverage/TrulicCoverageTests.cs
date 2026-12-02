@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
 using Trulic.Testing;
 using Trulic.Verification.Coverage;
@@ -1156,11 +1157,11 @@ public class TrulicCoverageTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private VerifyRun RunSource(string fileName, string source)
+    private VerifyRun RunSource(string fileName, string source, TrulicProjectConfig? config = null)
     {
         var path = Path.Combine(_dir, fileName);
         File.WriteAllText(path, source);
-        return VerifyRunner.RunFiles(new[] { path });
+        return VerifyRunner.RunFiles(new[] { path }, config: config);
     }
 
     // Line numbers are load-bearing: assertions below reference them.
@@ -2829,6 +2830,13 @@ public class TrulicCoverageTests : IDisposable
         // row throws before `Share` is called (TRULIC2173 names the input).
         // The row is Unverified and records no call of `Share`, so it credits
         // neither the check line nor the body, in the report or anywhere.
+        var config = TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new Dictionary<string, ConfigSeverityOverride>
+            {
+                ["TRULIC3003"] = ConfigSeverityOverride.Warning,
+            },
+        };
         var run = RunSource("AliasBoundary.trulic", """
             module Test.CoverageAliasBoundary
 
@@ -2870,10 +2878,11 @@ public class TrulicCoverageTests : IDisposable
                 (0) == 0
               }
             { let rate: Rate = n; return n; }
-            """);
+            """, config);
         Assert.Equal(
             ["TRULIC2173 29"],
-            run.Diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+            TrulicProjectConfigLoader.ApplyOverrides(run.Diagnostics, config)
+                .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
                 .Select(d => $"{d.Code} {d.Location.Line}"));
         var boundary = Row(run, "Test.CoverageAliasBoundary.Share", 29);
         Assert.Equal(VerificationState.Unverified, boundary.State);

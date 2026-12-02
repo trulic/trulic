@@ -1,0 +1,15 @@
+module Probe.PayloadCheck
+error E { Bad, Element }
+shape B { N: Integer }
+type BA: B
+type Prices: Map<String, BA>
+  check value.Length > 1 rejects E.Bad
+  verify "alias" { (Map { "a": B { N: 3 } }) rejects E.Bad }
+union Box<T> { Full(Seed: Integer, V: T) }
+shape Holder<T> { Seed: Integer, V: T }
+pure F(m: Map<String, B>): Integer
+  rejects E.Bad
+  verify "values" { (Map { "a": B { N: 3 }, "b": B { N: 7 } }) == 2 }
+  verify "short" { (Map { "a": B { N: 3 } }) rejects E.Bad }
+  verify "empty" { (Map {}) rejects E.Bad }
+{ let b: Box<Prices> = Box.Full { V: m, Seed: 1 }; return match b { Box.Full { Seed: _, V: v } => v.Length }; }

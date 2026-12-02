@@ -1,0 +1,6 @@
+module Probe
+type UserId: Integer
+type Landing: Option<List<UserId>>
+pure F(): Landing
+verify "cell" { () == Some([1]) }
+{ return Landing(Some([1])); }

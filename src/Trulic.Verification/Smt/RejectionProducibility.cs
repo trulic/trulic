@@ -9,8 +9,8 @@ namespace Trulic.Verification.Smt;
 /// <summary>
 /// Symbolic producibility check for rejection-completeness (ADR-0010, tier 2).
 /// A declared rejection variant is <em>producible</em> when some input reaches a
-/// site that constructs it. The pre-pass already established that a construction
-/// site exists syntactically; this discharges whether the site's guard is
+/// site that constructs it. The pre-pass established an explicit or potential
+/// value site; this discharges whether an explicit site's guard is
 /// satisfiable:
 /// <list type="bullet">
 ///   <item>a <c>check cond rejects V</c> fires when <c>cond</c> is false, so V is
@@ -49,6 +49,12 @@ internal static class RejectionProducibility
         uint rlimitForTests = 0,
         System.Action<WitnessModel>? captureWitness = null)
     {
+        // A value's type gives possible kinds, not a constructive witness.
+        // Preserve this unknown evidence without masking an explicit SAT site.
+        var hasUnknownValue = fn.Checks.Where(check => !IsLiteralTrue(check.Condition)).Select(check => check.RejectsExpr)
+            .Concat(fn.Body is null ? [] : RejectionSites.FindRejectStatements(fn.Body).Select(reject => reject.Error))
+            .Any(head => RejectionHeads.ValueKinds(head, analysis).Any(kind => kind.SameAs(target)));
+
         // Every `check` in declaration order, and the indices of those whose
         // reject constructs the target variant. Execution reaches a later check
         // (or the body) only when every earlier check passed — i.e. its
@@ -75,7 +81,7 @@ internal static class RejectionProducibility
         // No site at all — the caller's syntactic pre-pass owns this case, but
         // guard defensively so a stray call returns the sound Dead verdict.
         if (targetCheckIndices.Count == 0 && bodyPaths.Count == 0)
-            return Verdict.Dead;
+            return hasUnknownValue ? Verdict.Unknown : Verdict.Dead;
 
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "false" });
         // The proof tier's inliner: a `check` or a body guard on the path to a
@@ -101,7 +107,7 @@ internal static class RejectionProducibility
         catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException) { return Verdict.Unknown; }
         catch (Z3Exception) { return Verdict.Unknown; }
 
-        var anyUnknown = false;
+        var anyUnknown = hasUnknownValue;
 
         // Check-clause sites: the k-th check fires (rejects the target) when its
         // condition is false, but only if every earlier check passed. Producible
