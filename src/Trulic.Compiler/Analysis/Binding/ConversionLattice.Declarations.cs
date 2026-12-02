@@ -240,7 +240,7 @@ internal static partial class ConversionLattice
         // (ExpressionTypes.OpenContainer): the typing pass
         // refused what it holds, and that refusal is the error.
         if (depth == 0 || ElementCase(value, slot, analysis) is not null
-            || ExpressionTypes.OpenContainer(valueBase) || ExpressionTypes.OpenContainer(slotBase))
+            || ExpressionTypes.OpenContainer(valueBase))
             return null;
         return IsDeclaredKind(valueBase, analysis) && IsJudgedBuiltIn(slotBase)
             || IsJudgedBuiltIn(valueBase) && IsDeclaredKind(slotBase, analysis)
