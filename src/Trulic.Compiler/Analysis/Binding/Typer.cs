@@ -2612,8 +2612,10 @@ internal sealed partial class Typer
                 : recorded is not null && !UnfinishedWithin(recorded) ? recorded.Type
                 // A value with a type argument nothing pins is the one mistake;
                 // its name has no type to judge a use by (§3.15.3). A list,
-                // option or map that holds such a value keeps its own type.
-                : UnpinnedBeneath(let.Value) ? (IsBuiltInContainer(syntactic ?? recorded?.Type) ? Holder(let) : null)
+                // option or map that holds such a value keeps its own type; a
+                // map whose own parts disagree is such a value itself.
+                : UnpinnedBeneath(let.Value) ? (IsBuiltInContainer(syntactic ?? recorded?.Type)
+                    && !ResultFlow.Leaves(let.Value).Any(_unpinnedVariants.ContainsKey) ? Holder(let) : null)
                 : syntactic;
             TypeRef? Holder(LetStatement holder)
             {
