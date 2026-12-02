@@ -1436,23 +1436,21 @@ public static class UndefinedReferenceAnalyzer
             receiver.Location));
     }
 
+    internal static Diagnostic SuggestedRowBlank(SourceLocation location) => new(
+        DiagnosticCodes.UndefinedSymbol,
+        $"'{TrulicIdentifier.RowBlank}' is the blank of a suggested row: state the value this row expects",
+        DiagnosticSeverity.Error, location)
+    {
+        Label = "the expected value is yours to state",
+        Help = "write what the function should give for these inputs, or `rejects` and the error it should reject with; "
+            + "`trulic compile fix` never reads it from the code",
+    };
+
     private static void CheckValueReference(IdentifierExpr id, HashSet<string> scope, Context context)
     {
         if (string.Equals(id.Name, TrulicIdentifier.RowBlank, StringComparison.Ordinal))
         {
-            // The blank of a suggested row (#1276 Q2): only the author knows
-            // what the function should give, so the build stays red until
-            // they say.
-            context.Diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.UndefinedSymbol,
-                $"'{TrulicIdentifier.RowBlank}' is the blank of a suggested row: state the value this row expects",
-                DiagnosticSeverity.Error,
-                id.Location)
-            {
-                Label = "the expected value is yours to state",
-                Help = "write what the function should give for these inputs, or `rejects` and the error it should reject with; "
-                    + "`trulic compile fix` never reads it from the code",
-            });
+            context.Diagnostics.Add(SuggestedRowBlank(id.Location));
             return;
         }
         if (id.Name == "_" || scope.Contains(id.Name))

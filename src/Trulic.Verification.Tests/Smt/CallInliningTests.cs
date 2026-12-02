@@ -153,8 +153,8 @@ public class CallInliningTests
     /// check. Drop the assumption and <c>N</c> is free, <c>N - 1 &lt; 0</c> is
     /// satisfiable at zero, and the uninhabited type reports INHABITED — the
     /// failure mode an existential VC always has when a fact is missing.</para>
-    /// <para>The callee rejects with a STRING message, which leaves its return
-    /// unwrapped and callable from a <c>check</c> clause. A callee that DECLARES
+    /// <para>The callee uses a throwing check, which leaves its return
+    /// unwrapped and callable from a <c>check</c> clause. A callee that declares
     /// a <c>rejects</c> error type answers with a <c>Result</c> instead, which
     /// no <c>check</c> position accepts;
     /// <see cref="ACalleeDeclaringARejectsType_IsRefusedByTheLanguage"/> holds
@@ -165,8 +165,9 @@ public class CallInliningTests
     {
         var run = Verify(
             "module Call.Narrowed\n\n"
+            + "error ShrinkError { NonPositive }\n\n"
             + "pure Shrink(n: Integer): Integer\n"
-            + "  check n > 0 rejects \"not positive\"\n"
+            + "  check n > 0 rejects ShrinkError.NonPositive\n"
             + "  verify \"shrinks\" { (4) == 3 }\n"
             + "{\n"
             + "  return n - 1;\n"
@@ -189,8 +190,8 @@ public class CallInliningTests
     /// The language closes that door, not this tier: a <c>check</c> clause is
     /// lowered as a plain predicate with no statement to hoist the call ahead
     /// of, so the call-site effect lowering refuses the call there
-    /// (<c>TRULIC2141</c>, #694). So the two rejection forms differ, and only
-    /// the string-message one reaches the inliner.
+    /// (<c>TRULIC2141</c>, #694). The throwing check reaches the inliner,
+    /// as <see cref="TheCalleeCheckAssumption_DecidesInhabitation"/> exercises.
     /// </remarks>
     [Fact]
     public void ACalleeDeclaringARejectsType_IsRefusedByTheLanguage()

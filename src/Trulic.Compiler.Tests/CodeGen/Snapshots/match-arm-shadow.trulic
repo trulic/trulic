@@ -178,7 +178,7 @@ pure Gate(s: Shape): Integer
     check match s {
         Circle(r) => r > 0
         _ => true
-    } rejects "non-positive circle"
+    } rejects GateFault.NonPositiveCircle
 {
     let r = 5;
     return match s {
@@ -298,4 +298,8 @@ contextual Stamp(s: Shape, fallback: Integer): Integer
         Circle(moment) => moment
         _ => fallback
     };
+}
+
+error GateFault {
+    NonPositiveCircle
 }

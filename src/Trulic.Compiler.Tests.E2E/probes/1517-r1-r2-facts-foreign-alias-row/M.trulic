@@ -1,0 +1,26 @@
+module P.FactsRow
+type Code: Integer
+  check value > 0 rejects Worse
+  verify "c" {
+    (1) == 1
+    (0) rejects Worse
+  }
+error Fault { Bad }
+union Ev {
+  Hit(N: Integer)
+}
+shape S {
+  Total: Integer
+  transitions {
+    init { Total: 0 }
+    Ev {
+      Hit(n): _ => with { Total: Total + n }
+        check n > 0 rejects Fault.Bad
+    }
+    verify "f" {
+      [Ev.Hit(1)] is { Total: 1 }
+      [Ev.Hit(0)] rejects Fault.Bad
+      [Ev.Hit(2)] rejects Code.Worse
+    }
+  }
+}

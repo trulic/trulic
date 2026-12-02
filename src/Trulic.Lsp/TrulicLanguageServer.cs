@@ -34,6 +34,7 @@ public static class TrulicLanguageServer
 
         var workspace = new TrulicWorkspace();
         LiveVerificationCoordinator? coordinator = null;
+        LiveMutationCoordinator? liveMutation = null;
         MutationProgressMonitor? progressMonitor = null;
         var capabilities = new LspCapabilityState();
 
@@ -55,6 +56,7 @@ public static class TrulicLanguageServer
                     services.AddSingleton(workspace);
                     services.AddSingleton(capabilities);
                     services.AddSingleton<Func<LiveVerificationCoordinator?>>(_ => () => coordinator);
+                    services.AddSingleton<Func<LiveMutationCoordinator?>>(_ => () => liveMutation);
                     services.AddSingleton<Func<MutationProgressMonitor?>>(_ => () => progressMonitor);
                 })
                 .OnInitialize((server, request, token) =>
@@ -140,6 +142,10 @@ public static class TrulicLanguageServer
                     // while the same source passes `trulic compile`.
                     created.Initialize(CollectWorkspaceModules(workspace));
 
+                    var createdMutation = new LiveMutationCoordinator(new LiveMutationExecutor(created));
+                    createdMutation.Initialize(workspace);
+                    liveMutation = createdMutation;
+
                     server.Window.LogInfo("Trulic Language Server initialized");
                     return Task.CompletedTask;
                 })
@@ -182,6 +188,8 @@ public static class TrulicLanguageServer
         }
         finally
         {
+            liveMutation?.Dispose();
+            coordinator?.Dispose();
             progressMonitor?.Dispose();
         }
     }
@@ -484,8 +492,9 @@ public static class TrulicLanguageServer
             lspDiags.AddRange(DiagnosticsPublisher.ConvertRedundantAnnotations(
                 InferredTypeProvider.RedundantAnnotations(workspace, uri)));
 
-        // The survivors the last `trulic compile` reported (#922): the editor
-        // runs no mutation, so it shows the build's own TRULIC3017.
+        // The survivors the last `trulic compile` reported (#922): live editor
+        // mutation never emits TRULIC3017, so Problems shows only the build's
+        // own survivors.
         lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(
             [.. MutationStatus.Survivors(workspace, uri).Select(p => p.Diagnostic)])));
 
@@ -568,17 +577,20 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
     private readonly ILanguageServerFacade _server;
     private readonly DebouncedPerKeyScheduler _scheduler;
     private readonly Func<LiveVerificationCoordinator?> _coordinator;
+    private readonly Func<LiveMutationCoordinator?> _liveMutation;
     private readonly LspCapabilityState _capabilities;
 
     public TextDocumentSyncHandler(
         TrulicWorkspace workspace,
         ILanguageServerFacade server,
         Func<LiveVerificationCoordinator?> coordinator,
+        Func<LiveMutationCoordinator?> liveMutation,
         LspCapabilityState capabilities)
     {
         _workspace = workspace;
         _server = server;
         _coordinator = coordinator;
+        _liveMutation = liveMutation;
         _capabilities = capabilities;
         _scheduler = new DebouncedPerKeyScheduler(
             DebounceDelayMs,
@@ -604,6 +616,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
     {
         var uri = request.TextDocument.Uri.ToString();
         _workspace.OpenDocument(uri, request.TextDocument.Text, request.TextDocument.Version);
+        _liveMutation()?.OnWorkspaceChanged(_workspace, uri);
         PublishDiagnostics(uri);
         var module = _workspace.GetDocumentModule(uri);
         var coordinator = _coordinator();
@@ -650,6 +663,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
             if (scheduledToken.IsCancellationRequested)
                 return;
             _workspace.UpdateDocument(uri, text, version);
+            _liveMutation()?.OnWorkspaceChanged(_workspace, uri);
             PublishDiagnostics(uri);
             var module = _workspace.GetDocumentModule(uri);
             var coordinator = _coordinator();
@@ -672,6 +686,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
         var uri = request.TextDocument.Uri.ToString();
         _scheduler.Cancel(uri);
         _workspace.CloseDocument(uri);
+        _liveMutation()?.OnWorkspaceChanged(_workspace, uri);
         var coordinator = _coordinator();
         if (coordinator is not null)
             await coordinator.OnDocumentClosedAsync(uri).ConfigureAwait(false);
@@ -737,11 +752,16 @@ internal sealed class TrulicHoverHandler : HoverHandlerBase
 {
     private readonly TrulicWorkspace _workspace;
     private readonly Func<LiveVerificationCoordinator?> _coordinator;
+    private readonly Func<LiveMutationCoordinator?> _liveMutation;
 
-    public TrulicHoverHandler(TrulicWorkspace workspace, Func<LiveVerificationCoordinator?> coordinator)
+    public TrulicHoverHandler(
+        TrulicWorkspace workspace,
+        Func<LiveVerificationCoordinator?> coordinator,
+        Func<LiveMutationCoordinator?> liveMutation)
     {
         _workspace = workspace;
         _coordinator = coordinator;
+        _liveMutation = liveMutation;
     }
 
     [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
@@ -755,7 +775,8 @@ internal sealed class TrulicHoverHandler : HoverHandlerBase
         var uri = request.TextDocument.Uri.ToString();
         var (line, col) = LspPositionConverter.ToTrulic((int)request.Position.Line, (int)request.Position.Character);
 
-        var result = Handlers.HoverProvider.GetHover(_workspace, uri, line, col, _coordinator()?.States);
+        var result = Handlers.HoverProvider.GetHover(
+            _workspace, uri, line, col, _coordinator()?.States, _liveMutation());
         if (result is null)
             return Task.FromResult<Hover?>(null);
 
@@ -1305,12 +1326,13 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
         var uri = args[0]?.ToString() ?? "";
         var (guardLine, _) = LspPositionConverter.ToTrulic(args[1]?.ToObject<int>() ?? 0, 0);
 
-        var source = _workspace.GetDocumentContent(uri);
-        if (source is null)
+        if (_workspace.PreconditionsOf(uri) is not { } analyzed)
             return;
 
+        var source = analyzed.Source;
         var options = _workspace.ProjectConfig?.Formatting ?? Trulic.Compiler.Formatting.FormattingOptions.Default;
-        var plan = Trulic.Compiler.Analysis.IfRejectRewriter.PlanEdits(source, options, onlyGuardLine: guardLine);
+        var rewrites = analyzed.Rewrites.Where(rewrite => rewrite.Guard.Location.Line == guardLine).ToList();
+        var plan = Trulic.Compiler.Analysis.IfRejectRewriter.PlanEdits(source, analyzed.Module, rewrites, options);
 
         if (plan.Edits is null)
         {
@@ -1664,9 +1686,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
         // Convert to precondition check: the range starts on an auto-applicable
         // `if`-reject guard (#209). One quick-fix per matching guard line.
-        var convertibleGuard = Trulic.Compiler.Analysis.IfRejectPreconditionAnalyzer.Collect(module)
-            .FirstOrDefault(f => f.Rewrite is not null && f.Rewrite.Guard.Location.Line == startLine);
-        if (convertibleGuard is not null)
+        if (_workspace.PreconditionsOf(uri) is { } analyzed
+            && analyzed.Rewrites.Any(rewrite => rewrite.Guard.Location.Line == startLine))
         {
             actions.Add(new CommandOrCodeAction(new CodeAction
             {
@@ -1690,6 +1711,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(LandingActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(ForallBindingActions(uri, request.Context?.Diagnostics));
         actions.AddRange(MissingImportActions(uri, request.Context?.Diagnostics));
+        actions.AddRange(RejectionActions(uri, request.Context?.Diagnostics));
         actions.AddRange(ValueNameActions(uri, request.Context?.Diagnostics));
         actions.AddRange(RowLabelActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(DeadOutcomeActions(uri, module, request.Context?.Diagnostics));
@@ -2081,6 +2103,131 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         }
     }
 
+    internal IEnumerable<CommandOrCodeAction> RejectionActions(string uri, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null || _workspace.GetDocumentVersion(uri) is not { } version) yield break;
+        var candidates = diagnostics.Where(d => d.Code?.String is DiagnosticCodes.DeadContractMember
+            or DiagnosticCodes.UnknownVariantPattern).ToList();
+        if (candidates.Count == 0 || _workspace.GetDocumentContent(uri) is not { } source) yield break;
+        var lexed = Lexer.Tokenize(source);
+        var offered = new HashSet<SourceFix>();
+        foreach (var diagnostic in _workspace.GetDiagnostics(uri))
+        {
+            if (diagnostic.Fix is not { } fix || offered.Contains(fix)) continue;
+            var current = candidates.FirstOrDefault(d => d.Code?.String == diagnostic.Code
+                && d.Message == diagnostic.Message && d.Range.Start.Line == diagnostic.Location.Line - 1
+                && d.Range.Start.Character == diagnostic.Location.Column - 1);
+            if (current is null) continue;
+
+            if (_workspace.GetDocumentVersion(uri) != version) yield break;
+            offered.Add(fix);
+            yield return new CommandOrCodeAction(new CodeAction
+            {
+                Title = fix.Title,
+                Kind = CodeActionKind.QuickFix,
+                Diagnostics = new Container<LspDiagnostic>(current),
+                Edit = new WorkspaceEdit
+                {
+                    DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
+                    {
+                        TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(uri), Version = version },
+                        Edits = new TextEditContainer(RejectionEdits(fix, lexed, Formatter.DetectNewline(source))),
+                    })),
+                },
+            });
+        }
+    }
+
+    private static IEnumerable<TextEdit> RejectionEdits(SourceFix fix, LexResult lexed, string newline)
+    {
+        foreach (var change in fix.RemoveTrailingComma ? fix.Changes : KeepRejectsWithItsFirstKind(fix.Changes, lexed, newline))
+        {
+            if (!fix.RemoveTrailingComma)
+            {
+                foreach (var edit in PreserveClauseComments(change, lexed))
+                    yield return AsTextEdit(edit);
+                continue;
+            }
+
+            yield return AsTextEdit(change);
+            if (lexed.Tokens.FirstOrDefault(token => token.Kind != TokenKind.Newline
+                && (token.Line, token.Column).CompareTo((change.End.Line, change.End.Column)) >= 0)
+                is { Kind: TokenKind.Comma } comma)
+                yield return AsTextEdit(new SourceChange(new SourceLocation(comma.Line, comma.Column),
+                    new SourceLocation(comma.EndLine, comma.EndColumn), ""));
+        }
+    }
+
+    private static IReadOnlyList<SourceChange> KeepRejectsWithItsFirstKind(
+        IReadOnlyList<SourceChange> changes, LexResult lexed, string newline)
+    {
+        if (changes is not [var leading, ..] || leading.Replacement.Length != 0 || leading.Start.Line == leading.End.Line)
+            return changes;
+        var start = (leading.Start.Line, leading.Start.Column);
+        var end = (leading.End.Line, leading.End.Column);
+        if (lexed.Tokens.TakeWhile(token => (token.Line, token.Column).CompareTo(start) < 0)
+            .LastOrDefault(token => token.Kind != TokenKind.Newline) is not { Kind: TokenKind.Rejects } keyword
+            || !lexed.Trivia.Any(trivia => trivia.Kind != TriviaKind.BlankLine
+                && (trivia.Line, trivia.Column).CompareTo(start) >= 0 && (trivia.Line, trivia.Column).CompareTo(end) < 0))
+            return changes;
+
+        // A line break after `rejects` cannot precede its first kind.
+        var updated = changes.ToList();
+        var inlineWithSignature = lexed.Tokens.Any(token => token.Line == keyword.Line && token.Column < keyword.Column);
+        updated[0] = leading with
+        {
+            Start = new SourceLocation(keyword.Line, keyword.Column),
+            Replacement = inlineWithSignature ? newline + new string(' ', leading.End.Column - 1) : "",
+        };
+        if (updated.Count > 1 && updated[1].Start == leading.End)
+            updated[1] = updated[1] with { Replacement = "rejects " + updated[1].Replacement };
+        else
+            updated.Insert(1, new SourceChange(leading.End, leading.End, "rejects "));
+        return updated;
+    }
+
+    private static IEnumerable<SourceChange> PreserveClauseComments(SourceChange change, LexResult lexed)
+    {
+        var start = (change.Start.Line, change.Start.Column);
+        var end = (change.End.Line, change.End.Column);
+        var comments = lexed.Trivia.Where(trivia => trivia.Kind != TriviaKind.BlankLine
+                && (trivia.Line, trivia.Column).CompareTo(start) >= 0
+                && (trivia.Line, trivia.Column).CompareTo(end) < 0)
+            .Select(trivia => (trivia.Line, trivia.Column)).ToList();
+        if (comments.Count == 0)
+        {
+            yield return change;
+            yield break;
+        }
+
+        var runs = lexed.Tokens.Where(token => token.Kind != TokenKind.Newline
+                && (token.Line, token.Column).CompareTo(start) >= 0 && (token.EndLine, token.EndColumn).CompareTo(end) <= 0)
+            .GroupBy(token => comments.Count(comment => comment.CompareTo((token.Line, token.Column)) < 0));
+        var replacement = change.Replacement;
+        foreach (var run in runs)
+        {
+            var first = run.First();
+            var last = run.Last();
+            var cut = (last.EndLine, last.EndColumn);
+            var beforeComment = run.Key < comments.Count && comments[run.Key].Line == cut.EndLine;
+            if (beforeComment)
+                cut = comments[run.Key];
+            else if (run.Key == comments.Count && change.End.Line == cut.EndLine)
+                cut = end;
+            yield return new SourceChange(new SourceLocation(first.Line, first.Column),
+                new SourceLocation(cut.Item1, cut.Item2),
+                beforeComment && replacement.Length > 0 && !char.IsWhiteSpace(replacement[^1]) ? replacement + " " : replacement);
+            replacement = "";
+        }
+    }
+
+    private static TextEdit AsTextEdit(SourceChange change) => new()
+    {
+        Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+            change.Start.Line - 1, change.Start.Column - 1, change.End.Line - 1, change.End.Column - 1),
+        NewText = change.Replacement,
+    };
+
     /// <summary>Whether a node of <paramref name="root"/>'s tree starts at
     /// (<paramref name="line"/>, <paramref name="column"/>): the landing the
     /// diagnostic names lies inside that root.</summary>
@@ -2434,6 +2581,7 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
 {
     private readonly TrulicWorkspace _workspace;
     private readonly Func<LiveVerificationCoordinator?> _coordinator;
+    private readonly Func<LiveMutationCoordinator?> _liveMutation;
     private readonly Func<MutationProgressMonitor?> _progressMonitor;
     private readonly ILanguageServerFacade _server;
     private readonly LspCapabilityState _capabilities;
@@ -2441,12 +2589,14 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
     public TrulicWatchedFilesHandler(
         TrulicWorkspace workspace,
         Func<LiveVerificationCoordinator?> coordinator,
+        Func<LiveMutationCoordinator?> liveMutation,
         Func<MutationProgressMonitor?> progressMonitor,
         ILanguageServerFacade server,
         LspCapabilityState capabilities)
     {
         _workspace = workspace;
         _coordinator = coordinator;
+        _liveMutation = liveMutation;
         _progressMonitor = progressMonitor;
         _server = server;
         _capabilities = capabilities;
@@ -2462,6 +2612,13 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 new OmniSharp.Extensions.LanguageServer.Protocol.Models.FileSystemWatcher
                 {
                     GlobPattern = new GlobPattern("**/*.trulic"),
+                    Kind = WatchKind.Create | WatchKind.Change | WatchKind.Delete,
+                },
+                // Watch bound host C# impl files so live verification and live
+                // mutation invalidate when a host implementation changes (#1463).
+                new OmniSharp.Extensions.LanguageServer.Protocol.Models.FileSystemWatcher
+                {
+                    GlobPattern = new GlobPattern("**/*.cs"),
                     Kind = WatchKind.Create | WatchKind.Change | WatchKind.Delete,
                 },
                 // Watch trulic.json too, so the LSP reloads the project config on
@@ -2491,6 +2648,13 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
         var coordinator = _coordinator();
         var configChanged = false;
         var resultsChanged = false;
+        var trulicChangedCount = 0;
+        var hostChanged = false;
+        string? lastChangedTrulicUri = null;
+        HashSet<string>? boundImplFiles = null;
+        var pathComparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
 
         foreach (var change in request.Changes)
         {
@@ -2512,6 +2676,14 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 TrulicLanguageServer.PublishConfigDiagnostics(
                     _server, canonicalUri, Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>());
                 configChanged = true;
+                continue;
+            }
+
+            if (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                boundImplFiles ??= ResolveBoundHostImplFiles(_workspace, pathComparison);
+                if (boundImplFiles.Contains(Path.GetFullPath(path)))
+                    hostChanged = true;
                 continue;
             }
 
@@ -2546,7 +2718,11 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                     try
                     {
                         if (File.Exists(path))
+                        {
                             _workspace.LoadDiskDocument(canonicalUri, File.ReadAllText(path));
+                            trulicChangedCount++;
+                            lastChangedTrulicUri = canonicalUri;
+                        }
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
@@ -2556,6 +2732,8 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
 
                 case FileChangeType.Deleted:
                     _workspace.DeleteDocument(canonicalUri);
+                    trulicChangedCount++;
+                    lastChangedTrulicUri = canonicalUri;
                     break;
             }
 
@@ -2593,6 +2771,14 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
             }
             // The reload can move the root, and with it the progress snapshot.
             _progressMonitor()?.Refresh();
+            _liveMutation()?.OnWorkspaceChanged(_workspace, checkHostStamps: true);
+        }
+        else if (trulicChangedCount > 0 || hostChanged)
+        {
+            _liveMutation()?.OnWorkspaceChanged(
+                _workspace,
+                editedUri: trulicChangedCount == 1 ? lastChangedTrulicUri : null,
+                checkHostStamps: hostChanged);
         }
 
         if (configChanged || resultsChanged)
@@ -2606,5 +2792,16 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
         }
 
         return Unit.Value;
+    }
+
+    private static HashSet<string> ResolveBoundHostImplFiles(TrulicWorkspace workspace, StringComparison comparison)
+    {
+        var comparer = comparison == StringComparison.OrdinalIgnoreCase
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var snapshot = workspace.CaptureAnalysisSnapshot();
+        var bound = Trulic.Verification.Mutation.LiveMutationPlanner.BoundImplFilesOf(
+            snapshot.AnalyzedModules, snapshot.ModuleUris);
+        return new HashSet<string>(bound, comparer);
     }
 }

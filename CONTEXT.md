@@ -66,7 +66,7 @@ A read-only data contract — a named subset of fields a shape/entity must posse
 _Avoid_: interface, mixin, protocol.
 
 **Constrained alias** (also: **type alias**, **alias**):
-A primitive given semantic meaning and validated by a `check` predicate. Always valid by construction within Trulic. Declared with `type Name: Base check ... rejects ...`. Each check names the rejection it raises: an inline name (`rejects OutOfRange("message")`) declares a member of the alias's own closed rejection set, scoped as `Name.OutOfRange`, and the text is its message, not a payload; a declared error member is raised as it is. The expression `Name(value)` is a **landing**; as a `match` subject it is the handling form. That boundary can carry verification rows; see [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
+A primitive given semantic meaning and validated by a `check` predicate. Always valid by construction within Trulic. Declared with `type Name: Base check ... rejects ...`. An inline name (`rejects OutOfRange("message")`) declares a member of the alias's own closed rejection set, scoped as `Name.OutOfRange`. See [Alias rejections](docs/language-reference.md#33-constrained-aliases-validated-types). The expression `Name(value)` is a **landing**. As a `match` subject it is the handling form. That boundary can carry verification rows. See [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
 _Avoid_: newtype, branded type, refinement type.
 
 **Union**:
@@ -116,7 +116,7 @@ A free-text block at the module level that captures high-level business context.
 _Avoid_: docstring, header comment.
 
 **Closed rejection set**:
-The rule that a function may only reject with kinds declared in its contract (`rejects`). Undeclared rejection is a compile error. The contract is a set: `rejects MathError | WireId.OutOfRange` names whole errors, single members and alias rejections, joined by `|`. A caller propagates a callee's rejections only when the callee's set is inside its own. A landing's rejection counts like a `reject` statement (ADR-0041).
+The rule that a function may only reject with kinds declared in its contract (`rejects`). An explicit body `reject` requires a clause. The contract is a set: `rejects MathError | WireId.OutOfRange` names whole errors, single members and alias rejections, joined by `|`. A caller propagates a callee's rejections only when the callee's set is inside its own. A landing's rejection counts like a `reject` statement (ADR-0041). A [clause-free signature check](docs/language-reference.md#42-signature--return-types) throws a typed rejection.
 _Avoid_: checked exceptions, error contract.
 
 **Defect**:
@@ -283,7 +283,7 @@ The executor that runs every verification kind (`verify` (with or without `foral
 _Avoid_: verification runner, test runner, spec runner.
 
 **Verification surface**:
-A place a verification result reaches a person. There are three: the LSP at edit time, `trulic compile` at gate time, and the test surface (Test Explorer, `dotnet test`, Rider) at development time. Only `trulic compile` runs every tier, so only it enforces. The test surface runs the `verify` tier and states the boundary rather than hiding it — a `verify … forall` claim appears there as an explicit skipped row. `dotnet build` is deliberately not a surface. See [ADR-0016](docs/adr/0016-verification-channels-not-dotnet-build.md) and [ADR-0025](docs/adr/0025-test-surface-on-microsoft-testing-platform.md).
+A place a verification result reaches a person. There are three: the LSP at edit time, `trulic compile` at gate time, and the test surface (Test Explorer, `dotnet test`, Rider) at development time. Only `trulic compile` runs every tier, so only it enforces. In the editor, the LSP runs rows-only live mutation in memory after idle edits and states that tier boundary on hover, while proof and equivalence mutation tiers remain build-only ([ADR-0046](docs/adr/0046-live-editor-mutation-evidence.md)). The test surface runs the `verify` tier and states the boundary rather than hiding it — a `verify … forall` claim appears there as an explicit skipped row. `dotnet build` is deliberately not a surface. See [ADR-0016](docs/adr/0016-verification-channels-not-dotnet-build.md) and [ADR-0025](docs/adr/0025-test-surface-on-microsoft-testing-platform.md).
 _Avoid_: channel (ADR-0016's original word — it counted two, and there are three), integration, reporter.
 
 **`trulic compile`**:
@@ -317,7 +317,7 @@ A comparison of a variant with the original over the declared input domain. Z3 c
 _Avoid_: human acceptance, forgiven survivor.
 
 **Mutation results**:
-The last measured mutation result of each declaration, which every build that runs the mutation step writes to `.trulic/mutation-results.json` under the root (gitignored) for the language server: the hover's mutation counts and the quick fix that inserts the row Z3 found. An entry counts only while the editor's hashes of its declaration match the measured ones.
+The last measured mutation result of each declaration, which every build that runs the mutation step writes to `.trulic/mutation-results.json` under the root (gitignored) for the language server: the hover's full-tier mutation counts, `TRULIC3017` diagnostics, and the quick fix that inserts the row Z3 found. A build entry counts only while the editor's hashes of its declaration match the measured ones, and outranks live editor mutation for identical hashes. When edits move past the build, the language server computes rows-only live mutation evidence in memory for hover without writing `.trulic/mutation-results.json` or `mutation-baseline.json` ([ADR-0046](docs/adr/0046-live-editor-mutation-evidence.md)).
 _Avoid_: mutation cache (that is the variant outcome cache).
 
 **Docs render**:
@@ -371,9 +371,9 @@ _Avoid_: live indicator, inline marker, verify status icon.
 
 **"Zone"** — the Trulic type that names zone rules. It is a scalar, not a union: nothing closes the zone set, so no `match` is written over a zone. Its rules come from an IANA release `Trulic.Runtime` embeds, never from the operating system, and the release version is recorded in the verification manifest. Prefer *zone* for the concept; say *offset* only for a fixed number of minutes from UTC.
 
-**"DaylightSavingFault"** — the Trulic error union a conversion UP to the timeline rejects with. Its two variants are the whole set: **`SkippedByDaylightSaving`** for a label a spring-forward jump skipped, and **`AmbiguousByDaylightSaving`** for one an autumn overlap repeated. Say *gap* and *overlap* for the situations and the variant names for the kinds; a *skipped* label is never "invalid" and an *ambiguous* one is never "duplicate".
+**"DaylightSavingFault"** — the Trulic error union a conversion up to the timeline can reject with. Its two variants are **`SkippedByDaylightSaving`** for a label a spring-forward jump skipped and **`AmbiguousByDaylightSaving`** for one an autumn overlap repeated. Say *gap* and *overlap* for the situations and use the variant names for the kinds. The argument can rule out both kinds. See [ADR-0045](docs/adr/0045-temporal-rejection-kinds-follow-the-argument.md).
 
-**"CalendarDuration"** — the Trulic type that names a span of years, months and days. It is not a `Duration`, and the two are never interchangeable: a `Duration` is an exact count of ticks and means the same thing wherever it is added, while a calendar span means something only against a calendar. Say *span* for a calendar span and *window* for an exact one; never *duration* unqualified. **`CalendarShiftFault`** is the error union a shift rejects with, and its one variant is **`NoSuchDayInMonth`** — say *a day the shifted month does not have*, never "invalid date".
+**"CalendarDuration"** — the Trulic type that names a span of years, months and days. Interpret a span against a calendar. A `Duration` gives an exact count of ticks. Say *span* for a calendar span and *window* for an exact one. **`CalendarShiftFault`** is the error union a shift can reject with. Its one variant is **`NoSuchDayInMonth`**. Say *a day the shifted month does not have*. The argument can rule out the kind. See [ADR-0045](docs/adr/0045-temporal-rejection-kinds-follow-the-argument.md).
 
 ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794 landed the type set above: `Instant`, the zoneless label (spelled `LocalDateTime` since ADR-0038), and the literal spellings. `ZonedDate` is withdrawn. #795 landed `Zone`, `DayOfWeek`, `at.in(zone)` and the civil components. #797 landed the conversion up — `local.at(zone)`, its two total alternatives `.atEarlier`/`.atLater`, and `DaylightSavingFault`. #798 landed `CalendarDuration`, its three constructors, and the shift members `.plus` / `.plusClamping` / `.calendarDurationUntil` on both zoneless labels.
 

@@ -135,9 +135,11 @@ public class AuditVerdictPinTests : IDisposable
                 (1) rejects Forbidden
               }
               verify "ok" { (2) == 2 }
+              verify "denied" { (3) rejects Forbidden }
             {
               if (n == 0) { reject E.NotFound; }
               if (n == 1) { reject E.NotFound; }
+              if (n == 3) { reject E.Forbidden; }
               return n;
             }
             """);
@@ -146,9 +148,9 @@ public class AuditVerdictPinTests : IDisposable
 
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (17,15): F: then branch of `if (n == 1)` (line 17) is reached by no verify row. The inputs (n = 1) reach it: `trulic compile fix` adds the row `(1) == ___`, and the expected value is yours to state");
+            "TRULIC3005 (18,15): F: then branch of `if (n == 1)` (line 18) is reached by no verify row. The inputs (n = 1) reach it: `trulic compile fix` adds the row `(1) == ___`, and the expected value is yours to state");
         var rows = run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToList();
-        Assert.Equal(3, rows.Count);
+        Assert.Equal(4, rows.Count);
 
         var wrongMember = Assert.Single(rows, r => r.EntryName == "F_r_Case2");
         Assert.Equal(VerificationState.Failed, wrongMember.State);

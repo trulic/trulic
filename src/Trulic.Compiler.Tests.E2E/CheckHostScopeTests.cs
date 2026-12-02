@@ -151,6 +151,7 @@ public class CheckHostScopeTests
         // body, so the body's `let` names are part of the claim.
         AssertClean("""
             module Test.HostFunction
+            error TierError { Bad }
             union Tier {
               Gold(Points: Integer)
               Basic
@@ -162,7 +163,7 @@ public class CheckHostScopeTests
               check match t {
                 Gold(r) => r > 0
                 _ => true
-              } rejects "bad tier"
+              } rejects TierError.Bad
             {
               let r = 5;
               return r;

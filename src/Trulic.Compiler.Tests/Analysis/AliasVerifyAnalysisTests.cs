@@ -143,4 +143,117 @@ public class AliasVerifyAnalysisTests
             d => d.Severity == DiagnosticSeverity.Error
                 && d.Message.Contains("must contain an assertion", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void GenericAliasRow_ExpectedValueMismatch_PrintsFullTypeArguments()
+    {
+        var module = TrulicParser.Parse("""
+            module P
+            type Pair: List<Integer>
+              verify "pair" { ([1]) == ["x"] }
+            """);
+
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TypeMismatch)
+            .Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Severity} {d.Code} {d.Message}")
+            .ToArray();
+
+        Assert.Equal(
+            [
+                "3:28 Error TRULIC2004 The expected value of a verify row on type alias 'Pair' has type 'List<String>', but the alias requires its direct base type 'List<Integer>'.",
+            ],
+            errors);
+    }
+
+    [Fact]
+    public void GenericAliasRow_InputMismatch_PrintsFullTypeArguments()
+    {
+        var module = TrulicParser.Parse("""
+            module P
+            type Pair: List<Integer>
+              verify "pair" { (["x"]) == [1] }
+            """);
+
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TypeMismatch)
+            .Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Severity} {d.Code} {d.Message}")
+            .ToArray();
+
+        Assert.Equal(
+            [
+                "3:20 Error TRULIC2004 The input of a verify row on type alias 'Pair' has type 'List<String>', but the alias requires its direct base type 'List<Integer>'.",
+            ],
+            errors);
+    }
+
+    [Fact]
+    public void GenericAliasRow_InputAndExpectedMismatch_ReportsBothWithFullTypeArguments()
+    {
+        var module = TrulicParser.Parse("""
+            module P
+            pure StringsByKey(): Map<String, List<String>>
+              verify "ok" { () == Map { "a": ["x"] } }
+            { return Map { "a": ["x"] }; }
+
+            pure FlagsByKey(): Map<String, List<Boolean>>
+              verify "ok" { () == Map { "a": [true] } }
+            { return Map { "a": [true] }; }
+
+            type Table: Map<String, List<Integer>>
+              verify "table" { (StringsByKey()) == FlagsByKey() }
+            """);
+
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TypeMismatch)
+            .Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Severity} {d.Code} {d.Message}")
+            .ToArray();
+
+        Assert.Equal(
+            [
+                "11:21 Error TRULIC2004 The input of a verify row on type alias 'Table' has type 'Map<String, List<String>>', but the alias requires its direct base type 'Map<String, List<Integer>>'.",
+                "11:40 Error TRULIC2004 The expected value of a verify row on type alias 'Table' has type 'Map<String, List<Boolean>>', but the alias requires its direct base type 'Map<String, List<Integer>>'.",
+            ],
+            errors);
+    }
+
+    [Theory]
+    [InlineData("() == [1]")]
+    [InlineData("([1], [2]) == [1]")]
+    [InlineData("(value: [1]) == [1]")]
+    public void GenericAliasRow_WrongInputShape_PrintsFullBaseTypeArguments(string row)
+    {
+        var module = TrulicParser.Parse($$"""
+            module P
+            type Pair: List<Integer>
+              verify "pair" { {{row}} }
+            """);
+
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TypeMismatch)
+            .Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Severity} {d.Code} {d.Message}")
+            .ToArray();
+
+        Assert.Equal(
+            [
+                "3:19 Error TRULIC2004 A verify row on type alias 'Pair' requires exactly one positional input of type 'List<Integer>'.",
+            ],
+            errors);
+    }
+
+    [Fact]
+    public void GenericAliasRow_MatchingTypes_AreAccepted()
+    {
+        var module = TrulicParser.Parse("""
+            module P
+            type Pair: List<Integer>
+              verify "pair" { ([1]) == [1] }
+
+            type Table: Map<String, List<Integer>>
+              verify "table" { (Map { "a": [1] }) == Map { "a": [1] } }
+            """);
+
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+    }
 }

@@ -146,13 +146,10 @@ internal static class SweepAxes
         new("container-element", "TypeRef.TypeArgs", r => $"shape Holder {{\n  V: List<{r.TypeName}>\n}}"),
         new("parameter", "FunctionDecl.Params.Type", r => ParameterUse(r.TypeName, r.Value)),
         new("return", "FunctionDecl.ReturnType", r => ReturnUse(r)),
-        new("function-rejects", "FunctionDecl.Rejects",
-            r => $"pure Use(n: Integer): Integer rejects {r.TypeName}\n{SmokeRow("(1) == 1")}\n{{\n  return n;\n}}"),
+        new("function-rejects", "FunctionDecl.Rejects", r => RejectionUse(r, additional: false)),
         // A channel after the first, `rejects A | B` (#751): the clause holds
         // each further channel in its own list.
-        new("function-more-rejects", "FunctionDecl.MoreRejects",
-            r => $"error SweepFirst {{\n  A\n}}\n\npure Use(n: Integer): Integer rejects SweepFirst | {r.TypeName}\n"
-                + $"{SmokeRow("(1) == 1")}\n{{\n  return n;\n}}"),
+        new("function-more-rejects", "FunctionDecl.MoreRejects", r => RejectionUse(r, additional: true)),
         new("proof-binding", "FunctionDecl.ForallBlocks.Bindings.Type", r => ClaimUse("proof", r.TypeName)),
         new("conjecture-binding", "FunctionDecl.ForallBlocks.Bindings.Type", r => ClaimUse("conjecture", r.TypeName)),
         new("alias-base", "TypeAliasDecl.BaseType", r => $"type Holder: {r.TypeName}"),
@@ -311,6 +308,21 @@ internal static class SweepAxes
         + "union P {\n  Open\n  Shut\n\n  transitions {\n    init Open\n"
         + Facts(union, rejects, "== Open")
         + "  }\n}";
+
+    private static string RejectionUse(TypeReferent referent, bool additional)
+    {
+        var prefix = additional ? "error SweepFirst {\n  A\n}\n\n" : "";
+        var channels = additional ? $"SweepFirst | {referent.TypeName}" : referent.TypeName;
+        var checks = additional ? "  check n != -1 rejects SweepFirst.A\n" : "";
+        var rows = additional ? "(1) == 1\n    (-1) rejects SweepFirst.A" : "(1) == 1";
+        if (referent.Name == "error")
+        {
+            checks += $"  check n != 0 rejects {referent.Value}\n";
+            rows += $"\n    (0) rejects {referent.Value}";
+        }
+
+        return $"{prefix}pure Use(n: Integer): Integer rejects {channels}\n{checks}{SmokeRow(rows)}\n{{\n  return n;\n}}";
+    }
 
     private static string SmokeRow(string row) => $"  verify \"smoke\" {{\n    {row}\n  }}";
 

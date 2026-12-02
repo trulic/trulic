@@ -1860,8 +1860,7 @@ public static class TransitionAnalyzer
     /// subject is the kinds of the callee's error union plus its success value.
     /// A kind arm answers to the union, as an arm of a match over the union
     /// does; a value arm (a binding, a literal, a comparison) answers to the
-    /// success type; an unguarded <c>_</c> closes both. The match is closed
-    /// when every kind is covered and an unguarded arm binds the value.
+    /// success type; an unguarded <c>_</c> closes both.
     /// </summary>
     private static void CheckHandlingMatch(
         MatchExpr match,
@@ -1939,15 +1938,6 @@ public static class TransitionAnalyzer
                     .Select(arm => RejectionSites.KindKey(handling, arm.Pattern))
                     .OfType<string>(),
                 StringComparer.Ordinal);
-        var valueArms = match with
-        {
-            Arms = match.Arms.Where(arm => RejectionSites.IsValueArm(handling, arm.Pattern, analysis)).ToList(),
-        };
-        var unguardedValue = valueIndex >= 0
-            || value?.Coverage is { Kind: MatchArmSubsumption.CoverageKind.Option } valueCoverage
-               && MatchArmSubsumption.ClosedByUnguardedArms(
-                   valueArms, null, subjectIsBoolean: false, subjectDomain: valueCoverage,
-                   analysis: analysis);
         var everyKind = kindKeys.All(covered.Contains);
         foreach (var kind in kindKeys.Where(kind => !covered.Contains(kind)))
         {
@@ -1960,7 +1950,9 @@ public static class TransitionAnalyzer
                 Help = PartialCoverageHelp(match, kind),
             });
         }
-        if (!unguardedValue)
+        var everySuccess = valueIndex >= 0
+            || CoversHandlingSuccessValue(match, handling, value, symbols, analysis);
+        if (!everySuccess)
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.NonExhaustiveVariantMatch,
@@ -1970,7 +1962,7 @@ public static class TransitionAnalyzer
                 match.Location));
         }
 
-        if (everyKind && unguardedValue)
+        if (everyKind && everySuccess)
             return;
         foreach (var (arm, index) in match.Arms.Select((arm, index) => (arm, index)))
         {
@@ -1983,6 +1975,30 @@ public static class TransitionAnalyzer
                 DiagnosticSeverity.Error,
                 arm.Location));
         }
+    }
+
+    private static bool CoversHandlingSuccessValue(
+        MatchExpr match,
+        RejectionHandling handling,
+        SubjectDomain? value,
+        SymbolTable symbols,
+        ModuleAnalysis? analysis)
+    {
+        var valueArms = match with
+        {
+            Arms = match.Arms.Where(arm => RejectionSites.IsValueArm(handling, arm.Pattern, analysis)).ToList(),
+        };
+        if (value?.Coverage is { Kind: MatchArmSubsumption.CoverageKind.Option } option)
+            return MatchArmSubsumption.ClosedByUnguardedArms(
+                valueArms, null, subjectIsBoolean: false, subjectDomain: option, analysis: analysis);
+
+        if (value?.UnionName is not { } name
+            || BoundVariantDomain(name, value.UnionDeclaringModule, symbols)
+                is not { IsEnum: false, IsError: false, EffectiveVariants.Count: > 0 } union)
+            return false;
+
+        var covered = CoveredUnionVariants(valueArms, union, PayloadDomains(() => union, () => value), analysis);
+        return union.EffectiveVariants.All(variant => covered.Contains(variant.Name));
     }
 
     /// <summary>
@@ -2102,21 +2118,7 @@ public static class TransitionAnalyzer
 
         if (matchedUnion() is not { } union) return Domain;
 
-        // `VariantName` alone cannot separate a total pattern from a partial
-        // one, so reading it credits `Rect { Width: 1, Height: 1 }` with every
-        // `Rect` — coverage the emitted `switch` does not have. Coverage is
-        // MatchArmSubsumption.CoveredVariants' question, over the arm SET:
-        // arms whose payload matrix covers every field cover the variant none
-        // of them covers alone.
-        // A generic union's case spelled at its instantiation covers the
-        // case it names (`List<Integer>` covers `List<T>`, #1241, D8).
-        var coveredVariants = new HashSet<string>(
-            MatchArmSubsumption.CoveredVariants(match, payloadOf, analysis).Select(union.CaseName), StringComparer.Ordinal);
-        foreach (var arm in match.Arms)
-            if (arm.Guard is null && RefusesAHead(arm.Pattern, analysis)
-                && MatchArmSubsumption.VariantName(arm.Pattern) is { } named)
-                coveredVariants.Add(union.CaseName(named));
-
+        var coveredVariants = CoveredUnionVariants(match, union, payloadOf, analysis);
         foreach (var variant in union.EffectiveVariants)
         {
             if (!coveredVariants.Contains(variant.Name))
@@ -2133,6 +2135,30 @@ public static class TransitionAnalyzer
         }
 
         return Domain;
+    }
+
+    private static HashSet<string> CoveredUnionVariants(
+        MatchExpr match,
+        VariantDomain union,
+        MatchArmSubsumption.PayloadResolver payloadOf,
+        ModuleAnalysis? analysis)
+    {
+        // `VariantName` alone cannot separate a total pattern from a partial
+        // one, so reading it credits `Rect { Width: 1, Height: 1 }` with every
+        // `Rect` — coverage the emitted `switch` does not have. Coverage is
+        // MatchArmSubsumption.CoveredVariants' question, over the arm SET:
+        // arms whose payload matrix covers every field cover the variant none
+        // of them covers alone.
+        // A generic union's case spelled at its instantiation covers the
+        // case it names (`List<Integer>` covers `List<T>`, #1241, D8).
+        var coveredVariants = new HashSet<string>(
+            MatchArmSubsumption.CoveredVariants(match, payloadOf, analysis).Select(union.CaseName), StringComparer.Ordinal);
+        foreach (var arm in match.Arms)
+            if (arm.Guard is null && RefusesAHead(arm.Pattern, analysis)
+                && MatchArmSubsumption.VariantName(arm.Pattern) is { } named)
+                coveredVariants.Add(union.CaseName(named));
+
+        return coveredVariants;
     }
 
     /// <summary>

@@ -457,6 +457,24 @@ internal static class GateProvenanceAudit
     public static readonly IReadOnlyDictionary<string, Judged> Rows =
         new Dictionary<string, Judged>(StringComparer.Ordinal)
         {
+            ["GenericStoredPayloadTests"] = new(
+                StatedUnowned, "StoredPayload_CompilesAndPreservesValues",
+                "Cells selects three containers, five routes and three landings by hand. Population pins 45 cells; an omitted language route receives no coverage"),
+            ["ListBuilderExecutionTests"] = new(
+                StatedUnowned, "CarriedListLandings_PreserveValuesAndBothRejectionChannels",
+                "Cells crosses seven routes, nine forms and three checks from hand-kept ListLandingFixture arrays. ShortCompletedLists_RejectThroughTheOuterChannel selects context, named and holder; omitted routes or forms receive no coverage"),
+            ["MapReceiverExecutionTests"] = new(
+                StatedUnowned, "CompletedSet_PreservesValuesAndRejectionChannels",
+                "Cells selects context, holder and let, six hand-kept MapReceiverFixture forms and three checks, including mixed expected failures. This does not exhaust receiver forms"),
+            ["TypedContainerExecutionTests"] = new(
+                StatedUnowned, "WrittenMap_PreservesValuesAndOuterRejection",
+                "Cells selects six routes excluding inferred, three checks and direct, branch and nested flows by hand. Six ExactBuilder_DoesNotCheckItsShortReceiver controls are separate cases; omitted flows receive no coverage"),
+            ["ListBuilderProbeTests"] = new(
+                NoClaim, "", "Separate capture and format assertions name their fixtures. ProbeCorpusTests owns discovery of all committed probes"),
+            ["GenericPayloadReviewExecutionTests"] = new(
+                Derived, "CapturedPrograms_ExecuteEveryAuthoredRow",
+                "Each separately selected probe reads all immediate Trulic files and compiled authored rows. The seven selections do not exhaust generic payload forms or all probes",
+                Owner.Filling("src/Trulic.Compiler.Tests.E2E/probes/1517-r1-{nested-map,outer-named,outer-reordered,outer-holder,outer-and-element,inferred-element,inferred-element-reordered}")),
             ["RejectionExpectationExecutionTests"] = new(
                 StatedUnowned, "OwnerExecutionPopulation_IsTheCompleteIndependentCore",
                 "Forms and owner cells use hand-kept RowRootDisclosureFixture axes. The class "
@@ -743,6 +761,10 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "TheGrid_CrossesEveryAxis",
                 "the container, scalar pair, position and alias axes are hand-kept, and the class "
                 + "states that a member the language adds is not crossed until an axis names it"),
+            ["StoredInstanceGridTests"] = new(
+                StatedUnowned, "TheGrid_CrossesEveryAxis",
+                "the declaration, relation, holder and position axes are hand-kept, and the class "
+                + "states that a member the language adds is not crossed until an axis names it"),
             ["AliasEqualityGridTests"] = new(
                 StatedUnowned, "TheGrid_CrossesEveryAxis",
                 "the base, position, operator and side axes are hand-kept, and the class states "
@@ -952,6 +974,28 @@ internal static class GateProvenanceAudit
                 "the position, held-type, identity and contribution axes are hand-kept, with three "
                 + "named exclusions; the class states that the other forms and heads are named facts, "
                 + "and a new rejection position needs an explicit addition to the axes"),
+            ["ErrorValueRejectionExecutionTests"] = new(
+                StatedUnowned, "Population_IsTwenty",
+                "the value/form/context sets are hand-kept; the class states that new forms require new cells"),
+            ["RejectingCheckCallTests"] = new(
+                StatedUnowned, "Population",
+                "the value/form/context sets are hand-kept; the class states that new forms require new cells"),
+            ["RejectionRepairBoundaryGridTests"] = new(
+                StatedUnowned, "RowPopulation_CrossesAllSubjects",
+                "the value/form/context sets are hand-kept; the class states that new forms require new cells"),
+            ["RejectionRound2GridTests"] = new(
+                StatedUnowned, "Population",
+                "the value/form/context sets are hand-kept; the class states that new forms require new cells"),
+            ["RejectionRound3Tests"] = new(
+                StatedUnowned, "HeadPopulation",
+                "the value/form/context sets are hand-kept; the class states that new forms require new cells"),
+            ["RejectionValueEvidenceTests"] = new(
+                StatedUnowned, "EvidencePopulation",
+                "the value/form/context sets are hand-kept; the class states that new forms require new cells"),
+            ["RejectionRound2Tests"] = new(
+                Closed, "FixturePopulationHasNoUnselectedProgram",
+                "selected cases and controls cross all fixture directories, not all language forms",
+                Owner.Filling("src/Trulic.Compiler.Tests.E2E/RejectionRound2/")),
             ["RejectionOwnerSiteGridTests"] = new(
                 StatedUnowned, "TheGrid_HasItsDeclaredSize",
                 "the owner, form, function-shape and site axes are hand-kept, and the class states that an "
@@ -1190,7 +1234,8 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "named cells for #1241 D2: a generic union's variant at a return, on a verify "
                 + "row's expected side, as a row input, with its arguments written and with only "
-                + "a payload, asserted running, and an unpinned variant and a wrong arity refused"),
+                + "a payload, asserted running, and an unpinned variant and a wrong arity refused. "
+                + "Transition rows exercise the pinned instance with direct, alias and table arguments"),
             ["GenericConstructionInferenceE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1241 D2: a generic shape's construction typed by the return, by "
@@ -1281,6 +1326,18 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "EveryAxis_IsCrossedInFull",
                 "The holder, branch and depth axes are hand-kept, as the class states. "
                 + "The product is crossed in full; a result holder added to ResultFlow needs a cell by hand"),
+            ["ContainerKindEqualityGridTests"] = new(
+                StatedUnowned, "EveryAxis_IsCrossedInFull",
+                "the kind, operator, alias and nesting axes, and the constant builder and nesting "
+                + "axes, are hand-kept, as the class states; EveryAxis_IsCrossedInFull and "
+                + "EveryConstantAxis_IsCrossedInFull pin each size, so a container kind the language "
+                + "adds is not crossed until an axis names it"),
+            ["ContainerRowExpectationTests"] = new(
+                NoClaim, "",
+                "named cells for #1465 and the Result payload rule: each branch and builder form on "
+                + "a row's expected side asserted against a return of it, the alias control, and a "
+                + "Result payload at a slot and as a row expectation. The branch and builder product "
+                + "is crossed in DeclaredSlotEqualityJoinGridTests, not here"),
             ["DeclaredTypeSlotE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1198, #1200, #1205 and #1206: a value of another declaration at a "
@@ -1341,6 +1398,26 @@ internal static class GateProvenanceAudit
                 + "directions. Each family's cell count is asserted against the product of its "
                 + "axis lengths",
                 Owner.Resolving("Trulic.Compiler.Tests.E2E.InvariantSweep.SweepAxes", "AstDeclarationTypes")),
+            ["CaseContainerLandingE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1477 and #1491: each container shape the criteria name at a "
+                + "return, an argument, a field and a row expectation, the issue programs, the "
+                + "widening forms, and the refusals of a container of no case, each compiled and "
+                + "its rows run. The position and pair product is crossed in "
+                + "StoredContainerScalarGridTests, not here"),
+            ["StoredInstanceLandingE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1480: each instance form the criteria name at a return, an "
+                + "argument, a field, a row expectation and a branch, the issue programs, the "
+                + "argument steps, nested and recursive declarations, and the refusals of an "
+                + "argument that does not widen, each compiled and its rows run. The declaration, "
+                + "relation, holder and position product is crossed in StoredInstanceGridTests, not here"),
+            ["LandingConversionE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1454, #1464, #1467, #1469, #1479 and #1215: each form the criteria "
+                + "name, with its control, compiled and its rows run, and populated extern Results "
+                + "landed arm by arm. The position and pair product is crossed in "
+                + "StoredContainerScalarGridTests, not here"),
             ["LabelledCheckParenthesizedConditionTests"] = new(
                 NoClaim, "",
                 "one labelled check, executed and rendered; each test names its own subject"),

@@ -5,6 +5,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
+using Trulic.Runtime.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -665,6 +666,51 @@ public class CodeGenExecutionTests
               verify "second" { (false, {{one}}, {{two}}) == {{expectedTwo}} }
             { return {{expression}}; }
             """);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ThrowingCheckCaptureRequiresTheSubjectInvocation(bool withContext)
+    {
+        // A host can reenter a function even though Trulic refuses recursive call graphs.
+        var asm = CompileToAssembly("""
+            module Test.ReentrantCheck
+            error E { Bad }
+            pure F(n: Integer): Integer
+              check n != 7 rejects E.Bad
+            { if (n == 8) { return F(7); } return n; }
+            """);
+        var subject = GetFunction(asm, "Test.ReentrantCheck", "F").CreateDelegate<Func<long, long>>();
+        const string name = "Test.ReentrantCheck.F";
+        VerificationContext.SetCurrent(withContext ? new RecordingRunContext() : null);
+        try
+        {
+            Assert.NotNull(VerificationContext.CaptureThrowingCheck(name, () => subject(7)));
+            Assert.Throws<InvalidOperationException>(() =>
+                VerificationContext.CaptureThrowingCheck(name, () => subject(8)));
+            Assert.Null(VerificationContext.CaptureThrowingCheck(name, () => subject(1)));
+        }
+        finally { VerificationContext.SetCurrent(null); }
+    }
+
+    [Theory]
+    [InlineData("if (n == 0) { Copy(E.Bad(0)) } else { E.Bad(n) }")]
+    [InlineData("match n { 0 => Copy(E.Bad(0)), _ => E.Bad(n) }")]
+    [InlineData("table (n) {\n    (0) => Copy(E.Bad(0))\n    (_) => E.Bad(n)\n  }")]
+    public void ThrowingChecksPreserveTheJoinedExceptionText(string head)
+    {
+        var asm = CompileToAssembly($$"""
+            module Test.ThrowingJoinedError
+            error E { Bad(N: Integer) }
+            type Copy: E
+            pure F(n: Integer): Integer
+              check n > 0 rejects {{head}}
+            { return n; }
+            """);
+        var subject = GetFunction(asm, "Test.ThrowingJoinedError", "F").CreateDelegate<Func<long, long>>();
+        Assert.Equal("Unexpected rejection: Bad { N = 0 }", Assert.Throws<InvalidOperationException>(() => subject(0)).Message);
+        Assert.Equal("Unexpected rejection: Bad { N = -1 }", Assert.Throws<InvalidOperationException>(() => subject(-1)).Message);
     }
 
     private static Assembly CompileToAssembly(string trulicSource, params string[] csharpSources)

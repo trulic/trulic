@@ -71,16 +71,30 @@ public static partial class ExpressionEmitter
             arguments);
     }
 
-    private static bool Carries(BoundType type, ModuleAnalysis analysis, bool typeParametersCarry, HashSet<string> visiting)
+    /// <summary>Kinds a host-supplied argument can raise at the public entry.
+    /// A Trulic call reaches the body directly, so it owes no row for these.</summary>
+    internal static IReadOnlyList<RejectionKind> EntryRejections(FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis)
+    {
+        if (function.Body is null || channels.IsEmpty)
+            return [];
+        var types = function.Params.Select(parameter => analysis.BindType(parameter.Type)).OfType<BoundType>().ToList();
+        return channels.Kinds.Where(kind => types.Any(type => Carries(type, analysis, typeParametersCarry: false,
+            new HashSet<string>(StringComparer.Ordinal), (record, module) =>
+                RejectionChannels.AcceptedAt(channels, record, module, analysis).Any(candidate => candidate.SameAs(kind)))))
+            .ToList();
+    }
+
+    private static bool Carries(BoundType type, ModuleAnalysis analysis, bool typeParametersCarry, HashSet<string> visiting,
+        Func<CheckedType, ModuleDecl, bool>? matchesRecord = null)
     {
         switch (type.Identity)
         {
             case BoundTypeIdentity.TypeParameter:
                 return typeParametersCarry;
             case BoundTypeIdentity.BuiltIn:
-                return type.TypeArguments.Any(argument => Carries(argument, analysis, typeParametersCarry, visiting));
+                return type.TypeArguments.Any(argument => Carries(argument, analysis, typeParametersCarry, visiting, matchesRecord));
             case BoundTypeIdentity.Case:
-                return analysis.UnionOfCase(type) is { } union && Carries(union, analysis, typeParametersCarry, visiting);
+                return analysis.UnionOfCase(type) is { } union && Carries(union, analysis, typeParametersCarry, visiting, matchesRecord);
         }
         if (analysis.ResolveBaseType(type) is not { } resolved)
             return false;
@@ -94,19 +108,20 @@ public static partial class ExpressionEmitter
         try
         {
             if (resolved.AliasHops > 0)
-                return Carries(resolved.Base, analysis, typeParametersCarry, visiting);
+                return Carries(resolved.Base, analysis, typeParametersCarry, visiting, matchesRecord);
             if (analysis.DeclarationOf(type) is not { } declaration)
                 return false;
+            if (CheckedType.OfRecord(declaration.Declaration) is { } record
+                && (matchesRecord is null || matchesRecord(record, declaration.Module)))
+                return true;
             return declaration.Declaration switch
             {
-                ShapeDecl shape => shape.Checks.Count > 0
-                    || shape.Fields.Any(field => analysis.MemberTypeOf(type, field.Name) is { } fieldType
-                        && Carries(fieldType, analysis, typeParametersCarry, visiting)),
-                EntityDecl entity => entity.Checks.Count > 0
-                    || entity.Fields.Any(field => analysis.MemberTypeOf(type, field.Name) is { } fieldType
-                        && Carries(fieldType, analysis, typeParametersCarry, visiting)),
+                ShapeDecl shape => shape.Fields.Any(field => analysis.MemberTypeOf(type, field.Name) is { } fieldType
+                        && Carries(fieldType, analysis, typeParametersCarry, visiting, matchesRecord)),
+                EntityDecl entity => entity.Fields.Any(field => analysis.MemberTypeOf(type, field.Name) is { } fieldType
+                        && Carries(fieldType, analysis, typeParametersCarry, visiting, matchesRecord)),
                 UnionDecl union => CasesOf(type, union, analysis).Any(@case => @case.Payload.Any(
-                    payload => Carries(payload.Type, analysis, typeParametersCarry, visiting))),
+                    payload => Carries(payload.Type, analysis, typeParametersCarry, visiting, matchesRecord))),
                 _ => false,
             };
         }

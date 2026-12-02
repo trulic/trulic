@@ -1,0 +1,51 @@
+# Module: Trulic.Compiler.TemporalRejectionPolicy
+
+**Claims:** verified
+
+## Functions
+
+<a id="/declarations/function/52756c65734f757452656a656374696f6e"></a>
+
+### `pure RulesOutRejection`(channel: `String`, constructor: `String`, zeroMonthCounts: `Boolean`): `Boolean`
+
+Whether a built-in constructor rules out all kinds of a temporal rejection.
+
+**Rule:** decision table
+
+| `channel` | `constructor` | `zeroMonthCounts` | result | shown by |
+|---|---|---|---|---|
+| `"CalendarShiftFault"` | `"CalendarDuration.Days"` | `_` | `true` | ["Constructors that rule out rejection", row 1](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/1/row/1) |
+| `"CalendarShiftFault"` | `"CalendarDuration.Of"` | `true` | `true` | ["Constructors that rule out rejection", row 2](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/1/row/2) |
+| `"DaylightSavingFault"` | `"Zone.Utc"` | `_` | `true` | ["Constructors that rule out rejection", row 3](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/1/row/3) |
+| `"DaylightSavingFault"` | `"Zone.FixedOffset"` | `_` | `true` | ["Constructors that rule out rejection", row 4](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/1/row/4) |
+| `_` | `_` | `_` | `false` | ["Arguments that keep the declared channel", row 1](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/1), ["Arguments that keep the declared channel", row 2](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/2), ["Arguments that keep the declared channel", row 3](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/3), ["Arguments that keep the declared channel", row 4](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/4), ["Arguments that keep the declared channel", row 5](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/5), ["Arguments that keep the declared channel", row 6](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/6) |
+
+**Verified behaviors:**
+
+- **Constructors that rule out rejection** _[verified]_
+  - <a id="/functions/RulesOutRejection/verify/1/row/1"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Days", zeroMonthCounts: false)` == true
+  - <a id="/functions/RulesOutRejection/verify/1/row/2"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Of", zeroMonthCounts: true)` == true
+  - <a id="/functions/RulesOutRejection/verify/1/row/3"></a>`(channel: "DaylightSavingFault", constructor: "Zone.Utc", zeroMonthCounts: false)` == true
+  - <a id="/functions/RulesOutRejection/verify/1/row/4"></a>`(channel: "DaylightSavingFault", constructor: "Zone.FixedOffset", zeroMonthCounts: false)` == true
+- **Arguments that keep the declared channel** _[verified]_
+  - <a id="/functions/RulesOutRejection/verify/2/row/1"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Of", zeroMonthCounts: false)` == false
+  - <a id="/functions/RulesOutRejection/verify/2/row/2"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Months", zeroMonthCounts: true)` == false
+  - <a id="/functions/RulesOutRejection/verify/2/row/3"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Years", zeroMonthCounts: true)` == false
+  - <a id="/functions/RulesOutRejection/verify/2/row/4"></a>`(channel: "DaylightSavingFault", constructor: "Zone.Of", zeroMonthCounts: false)` == false
+  - <a id="/functions/RulesOutRejection/verify/2/row/5"></a>`(channel: "CalendarShiftFault", constructor: "Zone.Utc", zeroMonthCounts: false)` == false
+  - <a id="/functions/RulesOutRejection/verify/2/row/6"></a>`(channel: "DaylightSavingFault", constructor: "CalendarDuration.Days", zeroMonthCounts: false)` == false
+
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 6 variants · 6 by rows
+
+## Module evidence
+
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 6 variants · 6 by rows
+
+## Trust
+
+No trust entries.
+

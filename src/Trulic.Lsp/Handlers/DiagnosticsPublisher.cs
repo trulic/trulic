@@ -31,7 +31,9 @@ public static class DiagnosticsPublisher
                 Severity = MapSeverity(d.Severity),
                 Code = d.Code,
                 Source = "trulic",
-                Message = d.Message,
+                Message = d.Help is { } help && d.Code is DiagnosticCodes.UnhandledRejection or DiagnosticCodes.MissingRejectionVerification
+                    ? d.Message + "\n" + help
+                    : d.Message,
                 // The row a TRULIC3005 suggests, for the quick fix to read
                 // (review N7): the client sends a diagnostic's data back
                 // with the code-action request.

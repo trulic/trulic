@@ -5,13 +5,14 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
 
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// A union's type case follows the field rule of the boundary parser
 /// (TRULIC2052): a case over a generic declaration whose type argument is a
-/// type parameter or a container has no element parser, so the declaration is
+/// container has no element parser, so the declaration is
 /// refused at the case, where the generated parser used to stop the host
 /// build with an <c>#error</c>. The grid crosses the PAYLOAD of the case
 /// (a generic shape over the union's <c>T</c>, over <c>Integer</c>, over
@@ -133,7 +134,7 @@ public class GenericTypeCaseBoundaryGridTests
     }
 
     /// <summary>
-    /// A case over <c>Pair</c> with <c>T</c> or a list as its argument is
+    /// A case over <c>Pair</c> with a list as its argument is
     /// TRULIC2052 at the case, naming the case, the union and the argument.
     /// An alias over <c>Pair&lt;List&lt;Integer&gt;&gt;</c> is TRULIC2052 at
     /// the alias, and its case is not reported again. Every other cell runs
@@ -148,18 +149,85 @@ public class GenericTypeCaseBoundaryGridTests
             var line = Array.FindIndex(lines, l => l.StartsWith(prefix, StringComparison.Ordinal));
             return $"{line + 1}:{lines[line].IndexOf(text, StringComparison.Ordinal) + 1}";
         }
-        static string Reason(string argument) =>
-            (argument == "T" ? " is a type parameter" : " is a container") + ", which is not composable as an element parser.";
+        const string Reason = " is a container, which is not composable as an element parser.";
         return payload switch
         {
-            "overT" or "nested" or "nestedConcrete" =>
+            "nested" or "nestedConcrete" =>
                 $"refused TRULIC2052@{At("union Lo", caseType)} Case '{caseType}' of union 'Lo' has a type whose boundary parser cannot be generated: "
-                + $"the generic type argument '{caseType[5..^1]}'{Reason(caseType[5..^1])}",
+                + $"the generic type argument '{caseType[5..^1]}'{Reason}",
             "aliasNested" =>
                 $"refused TRULIC2052@{At("type ListPair", "type")} Alias 'ListPair' has base type 'Pair<List<Integer>>', whose boundary parser cannot be generated: "
-                + $"the generic type argument 'List<Integer>'{Reason("List<Integer>")}",
+                + $"the generic type argument 'List<Integer>'{Reason}",
             _ => union == "mixed" ? "run 3" : "run 2",
         };
+    }
+
+    [Theory]
+    [InlineData("Wrap<T>", "value.V")]
+    [InlineData("Wrap<Wrap<T>>", "value.V.V")]
+    [InlineData("List<Wrap<T>>", "value[0].V")]
+    [InlineData("Option<Wrap<T>>", "value.V")]
+    [InlineData("Map<String, Wrap<T>>", "value[\"key\"].V")]
+    public void TheBoundaryParser_PassesItsElementParserThroughTheCase(string typeCase, string path)
+    {
+        var source = $$"""
+            module Gt.Delegates
+
+            shape Wrap<T> {
+              V: T
+            }
+
+            union Box<T>({{typeCase}}) {
+              Nothing
+            }
+            """;
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["Delegates.trulic"], config: null).ToList();
+        var compilation = RoslynReferences.CreateCompilation(
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "The fixture did not compile");
+        var box = Assembly.Load(pe.ToArray()).GetType("Gt.Delegates.Box`1")!.MakeGenericType(typeof(long));
+        var parse = box.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!;
+
+        static Dictionary<string, object?> Fields(string name, object? value) => new() { [name] = value };
+        object Parse(object input)
+        {
+            var value = Fields("V", input);
+            object payload = typeCase switch
+            {
+                "Wrap<Wrap<T>>" => Fields("V", value),
+                "List<Wrap<T>>" => new[] { value },
+                "Map<String, Wrap<T>>" => Fields("key", value),
+                _ => value,
+            };
+            Func<object?, string, bool, ParseResult<long>> parseInteger = (raw, location, _) =>
+                raw is long n ? ParseResult.Success(n)
+                    : ParseResult.Failure<long>([new ParseError(location, "InvalidFormat")]);
+            return parse.Invoke(null,
+                [new Dictionary<string, object?> { ["case"] = typeCase, ["value"] = payload }, parseInteger])!;
+        }
+
+        var good = Parse(41L);
+        var resultType = good.GetType();
+        Assert.Empty((IReadOnlyList<ParseError>)resultType.GetProperty("Errors")!.GetValue(good)!);
+        var parsed = resultType.GetProperty("Value")!.GetValue(good)!;
+        static object Member(object value, string name) => value.GetType().GetProperty(name)!.GetValue(value)!;
+        static object OnlyItem(object value) => Assert.Single(((System.Collections.IEnumerable)value).Cast<object>());
+        var parsedPayload = Member(parsed, "Value");
+        var wrapped = typeCase switch
+        {
+            "Wrap<Wrap<T>>" => Member(parsedPayload, "V"),
+            "List<Wrap<T>>" => OnlyItem(parsedPayload),
+            "Map<String, Wrap<T>>" => Member(OnlyItem(parsedPayload), "Value"),
+            "Option<Wrap<T>>" => Member(parsedPayload, "Value"),
+            _ => parsedPayload,
+        };
+        Assert.Equal(41L, Member(wrapped, "V"));
+        var bad = Parse("invalid");
+        Assert.Equal([new ParseError(path, "InvalidFormat")],
+            (IReadOnlyList<ParseError>)resultType.GetProperty("Errors")!.GetValue(bad)!);
     }
 
     /// <summary>

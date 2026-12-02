@@ -378,7 +378,7 @@ public sealed class GeneratedMemberNameGridTests
             }
 
             pure Make(a: Integer): Integer
-              rejects Fault
+              rejects Fault.Bad
               check a != 3 rejects Fault.Bad({{n}} { M: a })
               verify "make" {
                 (1) == 1
@@ -655,7 +655,7 @@ public sealed class GeneratedMemberNameGridTests
         }
 
         pure Make(a: Integer): Integer
-          rejects Fault
+          rejects Fault.Held
           check a != 3 rejects Fault.Held({{n}} { M: a })
           verify "make" {
             (1) == 1
@@ -978,7 +978,7 @@ public sealed class GeneratedMemberNameGridTests
         // name a channel the refused rejection does not give.
         var make = $$"""
             pure Make(a: Integer): Integer
-              rejects Kind
+              rejects {{row}}
               verify "make" {
                 (1) == 1
                 (0) rejects {{row}}

@@ -469,7 +469,10 @@ public sealed class FactCheckRejectionHeadGridTests
         if (!imported)
             lines.AddRange(["error Fault {", "  Bad", "  Worse(Code: Integer)", "}", "", "type Alias: Fault", "",
                 "shape Holder {", $"  Bad: {(channel == "alias" ? "Alias" : "Fault")}", "}", ""]);
-        lines.AddRange(["union Ev {", "  Hit", "}", "", "shape Box {"]);
+        lines.AddRange(["union Ev {", "  Hit"]);
+        if (channel == "static")
+            lines.Add("  Abort");
+        lines.AddRange(["}", "", "shape Box {"]);
         var (field, seed, head) = channel switch
         {
             "static" => ("Kind: Holder", "Holder { Bad: Fault.Worse(1) }", "Fault.Worse(1)"),
@@ -478,8 +481,10 @@ public sealed class FactCheckRejectionHeadGridTests
             _ => ("Kind: Holder", "Holder { Bad: Fault.Worse(1) }", "Kind.Bad"),
         };
         lines.AddRange([$"  {field}", "  N: Integer", "", "  transitions {", $"    init {{ Kind: {seed}, N: 0 }}", "",
-            "    Ev {", "      Hit: _ => with { N: N + 1 }", $"        check N < 1 rejects {head}", "    }", "",
-            "    verify \"facts\" {"]);
+            "    Ev {", "      Hit: _ => with { N: N + 1 }", $"        check N < 1 rejects {head}"]);
+        if (channel == "static")
+            lines.AddRange(["      Abort: _ => with { N: N + 1 }", "        check N > 0 rejects Fault.Bad"]);
+        lines.AddRange(["    }", "", "    verify \"facts\" {"]);
         var rows = new Dictionary<int, VerificationState>();
         void Row(string text, VerificationState state)
         {
@@ -499,6 +504,8 @@ public sealed class FactCheckRejectionHeadGridTests
         Row($"      [Ev.Hit, Ev.Hit] rejects {written}", VerificationState.Verified);
         if (row == "payload")
             Row("      [Ev.Hit, Ev.Hit] rejects Worse(2)", VerificationState.Failed);
+        if (channel == "static")
+            Row("      [Ev.Abort] rejects Fault.Bad", VerificationState.Verified);
         lines.AddRange(["    }", "  }", "}", ""]);
         var modules = new List<ModuleDecl> { TrulicParser.Parse(string.Join("\n", lines)) };
         if (imported)

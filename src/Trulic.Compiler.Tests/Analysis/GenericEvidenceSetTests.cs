@@ -760,9 +760,8 @@ public class GenericEvidenceSetTests
 
     /// <summary>
     /// Siblings give one TRULIC2093 at the later of the two in every form and order. With no
-    /// sibling pair (<c>same</c>) a cell keeps its base output: clean, except that a brace
-    /// variant walks its fields again at the instance its first field pins, so a stored list or
-    /// map of another element is TRULIC2146 at its field, as a written slot of that instance is.
+    /// sibling pair (<c>same</c>) stored List/Option/Map parts can land through aliases; Result parts
+    /// retain their existing payload refusal.
     /// </summary>
     [Theory]
     [MemberData(nameof(ParityCells))]
@@ -778,11 +777,11 @@ public class GenericEvidenceSetTests
         }
         string Type(char item) => string.Format(System.Globalization.CultureInfo.InvariantCulture, shape, item == 'b' ? "Integer" : "OrderId");
         var source = marked.Replace("@@", "", StringComparison.Ordinal);
-        var expected = form == "union-brace" && (shape.StartsWith("List<", StringComparison.Ordinal) || shape.StartsWith("Map<", StringComparison.Ordinal))
+        var expected = form == "union-brace" && shape.StartsWith("List<Result<", StringComparison.Ordinal)
             ? order.Select((item, index) => (Item: item, Field: "ABC"[index])).Skip(1).Where(value => Type(value.Item) != Type(order[0]))
                 .Select(value => At(source, $"{value.Field}: {(value.Item == 'b' ? "Base()" : "Other()")}", 3, DiagnosticCodes.GenericTypeArgumentMismatch,
                     $"A value of type `{Type(value.Item)}` cannot fill the `{Type(order[0])}` slot required here by payload field '{value.Field}' "
-                    + "of variant 'Triple.All': its type arguments differ, and a generic type converts to no other instantiation of itself. "
+                    + "of variant 'Triple.All': its type arguments do not permit this stored container landing. "
                     + $"Pass a value of type `{Type(order[0])}`."))
                 .ToList()
             : [];

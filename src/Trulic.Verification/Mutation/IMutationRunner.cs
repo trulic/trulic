@@ -70,6 +70,15 @@ internal sealed record MutationRunOptions
     /// <summary>Where the run reports its plan, phases and results while it
     /// works. Null (the default) reports nothing.</summary>
     public IMutationProgress? Progress { get; init; }
+
+    /// <summary>
+    /// Include method-scoped host C# call edges in <see cref="MutationOracleIndex"/>
+    /// so verify rows passing through an <c>extern</c> host C# implementation into
+    /// a Trulic declaration can judge its variants. Off by default so
+    /// <c>trulic compile</c> keeps its ratchet contract unchanged; enabled for
+    /// live editor mutation checks (#1463, ADR-0046).
+    /// </summary>
+    public bool IncludeHostCallEdges { get; init; }
 }
 
 /// <summary>
@@ -114,6 +123,14 @@ internal sealed record MutationRunReport(
     int EffectiveOracleSize,
     int RefusedVerifyRowCount)
 {
+    /// <summary>Distinct module names actually compiled during variant
+    /// execution in this run (sorted ordinally; empty on full cache hits or
+    /// when every variant was rejected by analysis).</summary>
+    public IReadOnlyList<string> CompiledModules { get; init; } = [];
+
+    /// <summary>Distinct verify rows (<c>TargetFunction::EntryName</c>) actually
+    /// executed against variants in this run (sorted ordinally).</summary>
+    public IReadOnlyList<string> ExecutedRows { get; init; } = [];
     /// <summary>Variants in the distinguishing-power denominator.</summary>
     public int DenominatorSize => Variants.Count(v => v.CountsInDenominator);
 
