@@ -769,6 +769,23 @@ public class UnreadMergeTests
         Assert.InRange(deep, 1, 2 * shallow + 20);
     }
 
+    /// <summary>A <c>let</c> whose map or list holds a value with no inferred type, read at a slot of
+    /// another type, gives the value's TRULIC2157 alone: the name has no type, so the read reports
+    /// nothing more (§3.15.3). The map form and the list form agree.</summary>
+    [Theory]
+    [InlineData("Map { \"a\": [Box.Empty] }", "Map<String, List<Integer>>")]
+    [InlineData("[Box.Empty]", "List<Integer>")]
+    public void AnUninferredValueInALet_IsRefusedOnlyAtTheValue(string value, string slot)
+    {
+        var source = "module Probe\nunion Box<T> {\n  Full(V: T)\n  Empty\n}\n"
+            + $"private pure G(q: {slot}): Integer {{ return 1; }}\n"
+            + $"private pure F(): Integer {{ let x = {value}; return G(x); }}\n";
+        Assert.Equal(
+            [Key(DiagnosticCodes.TypeNotInferred, Place(source, source.IndexOf("Box.Empty", StringComparison.Ordinal)),
+                "cannot infer `T` of `Box` for `Box.Empty`: nothing here pins it. Write `Box<…>.Empty`, or use the value where a slot states its type")],
+            Analyze(source).Select(Key));
+    }
+
     /// <summary>An empty list lands at the type its peer joins at, not at one read from a refused
     /// construction's syntax, so beside a list of that construction it gives no join refusal, read
     /// or unread: the pair is one TRULIC2093, as on item 2's head.</summary>
