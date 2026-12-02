@@ -2473,15 +2473,13 @@ internal sealed partial class Typer
             (string Module, string Name, IReadOnlyList<string> Parameters, BoundType Owner) generic)
         {
             var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
-            var agrees = true;
             foreach (var assignment in construct.Assignments)
                 if (assignment.Path.Count == 1
                     && fields?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
                     && _analysis.BindType(field.Type) is { } fieldType
                     && (_typed.TypeOf(assignment.Value) ?? (_instancesAsBefore.TryGetValue(Unwrap(assignment.Value), out var held) ? held : null)) is { } value)
-                    ModuleAnalysis.BindTypeParameters(fieldType, value, generic.Module, generic.Name, bindings, (_, _) => { agrees = false; return false; });
-            return agrees && generic.Parameters.All(parameter => bindings.TryGetValue(parameter, out var types) && !MentionsAParameter(types[0])
-                    && types.All(type => ModuleAnalysis.SameType(type, types[0])))
+                    ModuleAnalysis.BindTypeParameters(fieldType, value, generic.Module, generic.Name, bindings);
+            return generic.Parameters.All(parameter => bindings.TryGetValue(parameter, out var types) && types is [var type] && !MentionsAParameter(type))
                 ? _analysis.Relocate(generic.Owner with { TypeArguments = [.. generic.Parameters.Select(parameter => bindings[parameter][0])] }, construct.Location)
                 : null;
         }
@@ -3142,7 +3140,7 @@ internal sealed partial class Typer
                     && PayloadSlotMisfit(type, expected, node) is { } payloadMisfit)
                     SlotHole(node, payloadMisfit);
                 else if (type is null)
-                    Hole(node, foreign || _twoReadings.Contains(node) || _untyped.Contains(node) || Follows(node) && !_ownJoinRefusals.Contains(node) && !JoinRefusedAtItsInstance(node) || typer._rejectionTargets.Contains(node)
+                    Hole(node, foreign || _twoReadings.Contains(node) || _untyped.Contains(node) || Follows(node) && !_ownJoinRefusals.Contains(node) || typer._rejectionTargets.Contains(node)
                         || typer._undefinedSlots.Contains(node) || ReadsAnUnimportedField(node)
                         || typer.UntypedBindingUse(node) || ReadsAnOldSpelling(node) ? null
                         : NamesAType(node) ? $"`{TrulicExpressionFormatter.Format(node)}` names a type, not a value"
