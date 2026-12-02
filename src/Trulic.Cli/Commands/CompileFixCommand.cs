@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Spectre.Console;
 using Spectre.Console.Cli;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
@@ -66,6 +67,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         var pending = new List<(string Path, string FileName, string Original, string Source, int Fixes)>();
         var systemSources = new List<string>();
         var systemPaths = new List<string>();
+        var grammarSystem = new List<ModuleDecl>();
         foreach (var filePath in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -79,7 +81,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             var (source, namespaceStripped) = StripNamespaceClauses(original);
 
             var (module, diagnostics) = TrulicParser.TryParse(source);
-            if (module is null || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+            if (module is null)
             {
                 AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot parse)");
                 DiagnosticOutput.WriteParseDiagnostics(diagnostics, source, fileName);
@@ -89,13 +91,13 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             pending.Add((filePath, fileName, original, source, namespaceStripped));
             systemSources.Add(source);
             systemPaths.Add(filePath);
+            grammarSystem.Add(module);
         }
 
         // Verify-surface grammar migrations (ADR-0012 / ADR-0013): positional
         // → named variant construction, and the colon binder for single-field
         // `is { … }` comparisons. The positional rewrite reads each call's case from
         // the system, so it writes the fields of the case the binder resolves.
-        var grammarSystem = systemSources.Select(TrulicParser.Parse).ToList();
         for (var i = 0; i < pending.Count; i++)
         {
             var (filePath, fileName, original, input, fixes) = pending[i];

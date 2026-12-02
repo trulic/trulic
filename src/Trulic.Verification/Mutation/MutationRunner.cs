@@ -451,7 +451,7 @@ internal sealed class MutationRunner : IMutationRunner
         // fails the build (pass 8, N17).
         var substituted = Substitute(baseline.Modules, moduleIndex, variant.Module);
         var scoped = scope.Substitute(moduleIndex, variant.Module);
-        var analysis = SemanticAnalyzer.AnalyzeForBuildErrors(
+        var analysis = SemanticAnalyzer.Analyze(
             scoped, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory);
         var analysisRejected = Internal.VerificationPipeline.TheBuildRejects(analysis.Diagnostics, variantConfig);
         // The landing gate (#751) is part of the build: a variant whose target

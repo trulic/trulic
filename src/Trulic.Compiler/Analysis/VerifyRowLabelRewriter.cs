@@ -31,7 +31,7 @@ public static class VerifyRowLabelRewriter
             modules.Add(module);
         }
 
-        var analysis = SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(modules, config, paths, configDirectory);
+        var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
         var indexOf = new Dictionary<string, int>(StringComparer.Ordinal);
         var shared = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < analysis.Modules.Count; i++)

@@ -73,7 +73,7 @@ public static class ValueNameCaseRewriter
             return unchanged;
 
         // The analysis keeps one rewritten module per source, in order.
-        var analyses = SemanticAnalyzer.AnalyzeWithoutPreconditionAdvice(modules, config, paths, configDirectory).Analyses!;
+        var analyses = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory).Analyses!;
         return sources
             .Select((source, i) => flagged[i].Count == 0
                 ? unchanged[i]

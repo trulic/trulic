@@ -183,7 +183,7 @@ public static class DeadOutcomeRemoval
                 return null;
             modules.Add(module);
         }
-        var analysis = SemanticAnalyzer.AnalyzeForBuildErrors(modules, config, paths, configDirectory);
+        var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
         if (analysis.Modules.Count != sources.Count)
             return null;
         return new Analyzed(analysis, RejectedFor(analysis.Diagnostics, config));
@@ -223,7 +223,7 @@ public static class DeadOutcomeRemoval
                 return null;
             var modules = new List<ModuleDecl> { module };
             modules.AddRange(others.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal)));
-            return RejectedFor(SemanticAnalyzer.AnalyzeForBuildErrors(modules, config).Diagnostics, config);
+            return RejectedFor(SemanticAnalyzer.Analyze(modules, config).Diagnostics, config);
         }
         return Errors(before) == 0 && Errors(after) == 0;
     }

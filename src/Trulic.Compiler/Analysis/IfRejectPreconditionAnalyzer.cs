@@ -128,7 +128,7 @@ public static class IfRejectPreconditionAnalyzer
     private static Finding? Classify(
         FunctionDecl func, FunctionDecl bound,
         HashSet<string> paramNames,
-        IReadOnlyList<LetStatement> lets, IReadOnlyList<LetStatement> boundLets,
+        List<LetStatement> lets, IReadOnlyList<LetStatement> boundLets,
         IfStatement ifs, IfStatement boundIf,
         IReadOnlyList<AstNode> below,
         ModuleAnalysis analysis, ModuleAnalysisSet analyses,
@@ -187,16 +187,14 @@ public static class IfRejectPreconditionAnalyzer
         // hoistable when nothing below references it (else inlining strands the
         // body). Precomputed so the per-let check below is O(1), not a re-walk.
         var belowIdentifiers = new HashSet<string>(below.SelectMany(CollectIdentifiers), System.StringComparer.Ordinal);
-        var inlinedLets = new List<LetStatement>();
         foreach (var let in lets)
         {
             var usedByGuard = guardRoots.Contains(let.Name);
             var usedBelow = belowIdentifiers.Contains(let.Name);
             if (!usedByGuard || usedBelow)
                 return null; // a let that does real body work — not a precondition.
-            inlinedLets.Add(let);
         }
-        var toRemove = inlinedLets.Cast<AstNode>().Append(ifs).ToList();
+        var toRemove = lets.Cast<AstNode>().Append(ifs).ToList();
         // An `if`/`else` (chain) is advisory only: ordering and shared
         // sub-conditions make the sequence-of-checks rewrite a judgement call.
         if (ifs.ElseBlock is not null)
@@ -213,7 +211,7 @@ public static class IfRejectPreconditionAnalyzer
         // make a single mapping ambiguous — decline rather than inline the wrong
         // binding, the same posture as the dangling-name safety net below.
         var substitution = new Dictionary<string, AstNode>(System.StringComparer.Ordinal);
-        foreach (var let in inlinedLets)
+        foreach (var let in lets)
         {
             if (substitution.ContainsKey(let.Name))
                 return null;
@@ -230,18 +228,16 @@ public static class IfRejectPreconditionAnalyzer
         // sat inside an expression form Substitute does not rewrite), inlining
         // would leave a dangling reference. Decline rather than emit a broken
         // rewrite. (Vacuous when there are no lets — the param-only path.)
-        if (inlinedLets.Count > 0)
+        if (lets.Count > 0)
         {
             var remaining = new HashSet<string>(
                 CollectIdentifiers(inlinedCondition).Concat(CollectIdentifiers(inlinedError)),
                 System.StringComparer.Ordinal);
-            if (inlinedLets.Any(l => remaining.Contains(l.Name)))
+            if (lets.Any(l => remaining.Contains(l.Name)))
                 return null;
         }
 
         var negated = Negate(inlinedCondition);
-        var newCheck = new CheckClause(Label: null, negated, inlinedError, Because: null, ifs.Location);
-        var rewrite = new PreconditionRewrite(func, ifs, toRemove, newCheck);
         // A conjunction is advisory only: the author may prefer one check per
         // conjunct over a single `check !(a && b)`.
         if (inlinedCondition is BinaryExpr { Operator: "&&" or "||" })
@@ -252,9 +248,10 @@ public static class IfRejectPreconditionAnalyzer
                 ifs.Location);
         }
 
-        // Auto-applicable single guard (with or without inlinable lets).
+        var newCheck = new CheckClause(Label: null, negated, inlinedError, Because: null, ifs.Location);
+        var rewrite = new PreconditionRewrite(func, ifs, toRemove, newCheck);
         var checkText = RenderCheck(negated, inlinedError);
-        var code = inlinedLets.Count > 0
+        var code = lets.Count > 0
             ? DiagnosticCodes.LetBoundIfRejectShouldBePrecondition
             : DiagnosticCodes.IfRejectShouldBePrecondition;
 
