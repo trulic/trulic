@@ -34,7 +34,7 @@ public sealed partial class TypeChecker
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
             var host = $"Function '{func.Name}'";
-            RefuseEffectfulCallsInChecks(func.Checks, func.Rejects, host, module, functionsByName);
+            RefuseEffectfulCallsInChecks(func.Checks, func, host, module, functionsByName);
             var rejects = ExternContracts.GetEffectiveRejects(func);
             foreach (var check in func.Checks)
                 if (rejects is null)
@@ -42,9 +42,9 @@ public sealed partial class TypeChecker
                         host, module, functionsByName, matchSubject: false, clause: "a clause-free check's rejection", why: ValueWhy);
                 else
                     WalkStatement(new RejectStatement(check.RejectsExpr, check.Location),
-                        rejects, host, module, functionsByName);
+                        func, host, module, functionsByName);
             if (func.Body is null) continue;
-            WalkStatementContext(func.Body, func.Rejects, host, module, functionsByName);
+            WalkStatementContext(func.Body, func, host, module, functionsByName);
         }
 
         // A declaration's `check` carries no rejection channel: any rejecting
@@ -204,12 +204,12 @@ public sealed partial class TypeChecker
         "which is lowered as a value and cannot carry the call's effect; call a function that neither rejects nor emits";
 
     private void RefuseEffectfulCallsInChecks(
-        IReadOnlyList<CheckClause> checks, TypeRef? callerRejects, string host, ModuleDecl module,
+        IReadOnlyList<CheckClause> checks, FunctionDecl? caller, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName)
     {
         foreach (var check in checks)
         {
-            RefuseEffectfulCallsInCheck(check.Condition, callerRejects, anyRejection: callerRejects is null,
+            RefuseEffectfulCallsInCheck(check.Condition, caller, anyRejection: caller?.Rejects is null,
                 host, module, functionsByName, matchSubject: false);
         }
     }
@@ -226,12 +226,12 @@ public sealed partial class TypeChecker
     /// channel there.
     /// </summary>
     private void RefuseEffectfulCallsInCheck(
-        AstNode node, TypeRef? callerRejects, bool anyRejection, string host, ModuleDecl module,
+        AstNode node, FunctionDecl? caller, bool anyRejection, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject,
         string clause = "a `check` clause", string why = PreconditionWhy, bool unhandledMatchSubject = false)
     {
         if (node is CallExpr call
-            && EffectOf(call, callerRejects, module, functionsByName, matchSubject, anyRejection) is { } effect)
+            && EffectOf(call, caller, module, functionsByName, matchSubject, anyRejection) is { } effect)
         {
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.EffectfulCallInCheckClause,
@@ -242,7 +242,7 @@ public sealed partial class TypeChecker
         }
         foreach (var child in AstWalk.EvaluatedChildren(node))
         {
-            RefuseEffectfulCallsInCheck(child, callerRejects, anyRejection, host, module, functionsByName,
+            RefuseEffectfulCallsInCheck(child, caller, anyRejection, host, module, functionsByName,
                 matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject),
                 clause, why,
                 unhandledMatchSubject: node is MatchExpr { Handling: null } unhandled && ReferenceEquals(child, unhandled.Subject));
@@ -264,65 +264,65 @@ public sealed partial class TypeChecker
     /// <c>match</c> (its guards stay conditional: they sit in the case label).
     /// </summary>
     private void WalkStatementContext(
-        Block block, TypeRef? callerRejects, string host, ModuleDecl module,
+        Block block, FunctionDecl? caller, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName)
     {
         foreach (var statement in block.Statements)
-            WalkStatement(statement, callerRejects, host, module, functionsByName);
+            WalkStatement(statement, caller, host, module, functionsByName);
         if (block.TrailingExpr is not null)
-            WalkStatement(block.TrailingExpr, callerRejects, host, module, functionsByName);
+            WalkStatement(block.TrailingExpr, caller, host, module, functionsByName);
     }
 
     private void WalkStatement(
-        AstNode statement, TypeRef? callerRejects, string host, ModuleDecl module,
+        AstNode statement, FunctionDecl? caller, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName)
     {
         switch (statement)
         {
             case IfStatement ifs:
-                Walk(ifs.Condition, null, callerRejects, host, module, functionsByName);
-                WalkStatementContext(ifs.ThenBlock, callerRejects, host, module, functionsByName);
+                Walk(ifs.Condition, null, caller, host, module, functionsByName);
+                WalkStatementContext(ifs.ThenBlock, caller, host, module, functionsByName);
                 if (ifs.ElseBlock is not null)
-                    WalkStatementContext(ifs.ElseBlock, callerRejects, host, module, functionsByName);
+                    WalkStatementContext(ifs.ElseBlock, caller, host, module, functionsByName);
                 return;
             case MatchExpr match when BlockReturnSemantics.IsStatementShaped(match):
-                WalkStatementMatch(match, callerRejects, host, module, functionsByName);
+                WalkStatementMatch(match, caller, host, module, functionsByName);
                 return;
             case ExprStatement { Expression: MatchExpr match } when BlockReturnSemantics.IsStatementShaped(match):
-                WalkStatementMatch(match, callerRejects, host, module, functionsByName);
+                WalkStatementMatch(match, caller, host, module, functionsByName);
                 return;
             default:
-                Walk(statement, null, callerRejects, host, module, functionsByName);
+                Walk(statement, null, caller, host, module, functionsByName);
                 return;
         }
     }
 
     private void WalkStatementMatch(
-        MatchExpr match, TypeRef? callerRejects, string host, ModuleDecl module,
+        MatchExpr match, FunctionDecl? caller, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName)
     {
-        Walk(match.Subject, null, callerRejects, host, module, functionsByName,
+        Walk(match.Subject, null, caller, host, module, functionsByName,
             matchSubject: match.Handling is not null);
         foreach (var arm in match.Arms)
         {
             if (arm.Guard is not null)
-                Walk(arm.Guard, "a match guard", callerRejects, host, module, functionsByName);
+                Walk(arm.Guard, "a match guard", caller, host, module, functionsByName);
             if (arm.Body is Block armBlock)
-                WalkStatementContext(armBlock, callerRejects, host, module, functionsByName);
+                WalkStatementContext(armBlock, caller, host, module, functionsByName);
             else
-                WalkStatement(arm.Body, callerRejects, host, module, functionsByName);
+                WalkStatement(arm.Body, caller, host, module, functionsByName);
         }
     }
 
     /// <param name="position">The conditional position the walk is under, or
     /// null while every edge so far was unconditional.</param>
     private void Walk(
-        AstNode node, string? position, TypeRef? callerRejects, string host, ModuleDecl module,
+        AstNode node, string? position, FunctionDecl? caller, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject = false)
     {
         if (node is CallExpr call && position is not null)
         {
-            var effect = EffectOf(call, callerRejects, module, functionsByName, matchSubject);
+            var effect = EffectOf(call, caller, module, functionsByName, matchSubject);
             if (effect is not null)
             {
                 _diagnostics.Add(new Diagnostic(
@@ -338,7 +338,7 @@ public sealed partial class TypeChecker
         foreach (var (child, conditional) in AstWalk.ConditionalEdges(node))
         {
             var childPosition = conditional ? PositionName(node, child) : position;
-            Walk(child, childPosition, callerRejects, host, module, functionsByName,
+            Walk(child, childPosition, caller, host, module, functionsByName,
                 matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject));
         }
     }
@@ -363,7 +363,7 @@ public sealed partial class TypeChecker
     /// <paramref name="applied"/> is the function a row's <c>it</c> applies.
     /// </summary>
     private CallEffect? EffectOf(
-        AstNode node, TypeRef? callerRejects, ModuleDecl module,
+        AstNode node, FunctionDecl? caller, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool anyRejection = false,
         FunctionDecl? applied = null)
     {
@@ -375,12 +375,13 @@ public sealed partial class TypeChecker
         {
             return !matchSubject
                    && (anyRejection
-                       || (callerRejects is not null
-                           && string.Equals(callerRejects.Name, member.Rejects, StringComparison.Ordinal)))
+                       || (caller is not null
+                           && TemporalRejection.IsCarriedBy(member.Rejects, ChannelsOf(caller, module.Name))))
                 ? new CallEffect($"{TemporalRejection.Describe(member)} (which rejects '{member.Rejects}')")
                 : null;
         }
 
+        var callerRejects = caller is null ? null : ExternContracts.GetEffectiveRejects(caller);
         FunctionDecl? callee;
         string? declaringModule;
         string written;
