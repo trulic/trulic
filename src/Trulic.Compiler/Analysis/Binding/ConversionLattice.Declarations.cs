@@ -236,7 +236,11 @@ internal static partial class ConversionLattice
                     return clash;
             return null;
         }
-        if (depth == 0 || ElementCase(value, slot, analysis) is not null)
+        // A container with no type arguments is no type a value has
+        // (ExpressionTypes.OpenContainer): the typing pass
+        // refused what it holds, and that refusal is the error.
+        if (depth == 0 || ElementCase(value, slot, analysis) is not null
+            || ExpressionTypes.OpenContainer(valueBase) || ExpressionTypes.OpenContainer(slotBase))
             return null;
         return IsDeclaredKind(valueBase, analysis) && IsJudgedBuiltIn(slotBase)
             || IsJudgedBuiltIn(valueBase) && IsDeclaredKind(slotBase, analysis)
