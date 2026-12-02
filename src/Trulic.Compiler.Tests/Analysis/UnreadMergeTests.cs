@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -115,9 +116,7 @@ public class UnreadMergeTests
     {
         var control = Analyze(Program(string.Format(body, "o")));
         var source = Program(string.Format(body, "u"));
-        var pairs = new List<string>();
-        for (var at = source.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = source.IndexOf("B: u", at + 1, StringComparison.Ordinal))
-            pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(source, at + 3), Sibling("OrderId", "UserId")));
+        var pairs = Pairs(source);
         Assert.NotEmpty(pairs);
         Assert.Equal(Sorted([.. control.Select(Key), .. pairs]), Sorted(Analyze(source).Select(Key)));
     }
@@ -181,9 +180,7 @@ public class UnreadMergeTests
         var unread = Module($"let q = {value}; return 1;");
         if (!read)
         {
-            var pairs = new List<string>();
-            for (var at = unread.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = unread.IndexOf("B: u", at + 1, StringComparison.Ordinal))
-                pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(unread, at + 3), Sibling("OrderId", "UserId")));
+            var pairs = Pairs(unread);
             Assert.Equal(Sorted([.. Analyze(unread.Replace("B: u", "B: o", StringComparison.Ordinal)).Select(Key), .. pairs]),
                 Sorted(Analyze(unread).Select(Key)));
             return;
@@ -207,11 +204,17 @@ public class UnreadMergeTests
         select new object[] { merge, holder, peerRefused, empty, refusedLast, within, read };
 
     /// <summary>
-    /// An <c>if</c>, <c>match</c> or <c>table</c> whose two results are refused and disagree, in
-    /// each holder a merge with no slot can give it: a map value, alone or beside another entry, the
-    /// field of a one-field generic construction, and an element of a list, a <c>Some</c> payload
-    /// or an element of a list of <c>Some</c>s that is a <c>match</c> result beside an empty result.
-    /// Unread, the program gives its control's diagnostics and a TRULIC2093 at each sibling.
+    /// An <c>if</c>, <c>match</c> or <c>table</c> whose results are refused and disagree, bare or in
+    /// lists or <c>Some</c>s beside an empty result, in each holder a merge with no slot can give it:
+    /// a map value, alone or beside another entry; the field of a generic construction, alone,
+    /// after a refused or an unrefused field that pins its parameter, or before a refused one; the
+    /// field of a brace variant; an element of a list, a <c>Some</c> payload or an element of a list
+    /// of <c>Some</c>s that is a <c>match</c> result beside an empty result; and two holders deep, a
+    /// field in a list, a map or a <c>Some</c>, and a list, a <c>Some</c>, a map or another
+    /// construction in a field. Unread, the program gives its control's diagnostics, whose codes are
+    /// pinned, and a TRULIC2093 at each sibling. A stated limit (§3.3.1): where an earlier field pins
+    /// the instance, the refusal of a list or <c>Some</c> result names the partial instance of the
+    /// construction it holds.
     /// </summary>
     [Theory]
     [MemberData(nameof(InnerMerges))]
@@ -219,34 +222,374 @@ public class UnreadMergeTests
     {
         const string first = "Quad { A: o, B: u, C: r, D: r }";
         const string second = "Quad { A: o, B: u, C: f, D: f }";
+        const string ok = "Quad { A: o, B: o, C: r, D: r }";
         var merge = inner switch
         {
             "if" => $"if (b) {{ {first} }} else {{ {second} }}",
             "match" => $"match n {{ 1 => {first}, _ => {second} }}",
-            _ => $"table (n) {{ (1) => {first}, (_) => {second} }}",
+            "table" => $"table (n) {{ (1) => {first}, (_) => {second} }}",
+            "match beside []" => $"match n {{ 1 => [{first}], 2 => [{second}], _ => [] }}",
+            "match beside None" => $"match n {{ 1 => Some({first}), 2 => Some({second}), _ => None }}",
+            _ => $"table (n) {{ (1) => [{first}], (2) => [{second}], (_) => [] }}",
         };
         var value = holder switch
         {
             "map" => $"Map {{ \"a\": {merge} }}",
-            "map beside" => $"Map {{ \"a\": {merge}, \"b\": Quad {{ A: o, B: o, C: r, D: r }} }}",
+            "map beside" => $"Map {{ \"a\": {merge}, \"b\": {ok} }}",
             "field" => $"W {{ X: {merge} }}",
+            "field after a refused one" => $"W2 {{ X: {first}, Y: {merge} }}",
+            "field after an unrefused one" => $"W2 {{ X: {ok}, Y: {merge} }}",
+            "field before a refused one" => $"W2 {{ X: {merge}, Y: {first} }}",
+            "brace variant" => $"Opt2.Has {{ V: {merge} }}",
             "list" => $"match n {{ 1 => [{merge}], _ => [] }}",
             "some" => $"match n {{ 1 => Some({merge}), _ => None }}",
-            _ => $"match n {{ 1 => [Some({merge})], _ => [] }}",
+            "list of some" => $"match n {{ 1 => [Some({merge})], _ => [] }}",
+            "field in a list" => $"[W {{ X: {merge} }}]",
+            "field in a map" => $"Map {{ \"a\": W {{ X: {merge} }} }}",
+            "field in a some" => $"Some(W {{ X: {merge} }})",
+            "list in a field" => $"W {{ X: [{merge}] }}",
+            "some in a field" => $"W {{ X: Some({merge}) }}",
+            "map in a field" => $"W {{ X: Map {{ \"a\": {merge} }} }}",
+            _ => $"W {{ X: W {{ X: {merge} }} }}",
         };
-        var source = Program($"let q = {value}; return 1;");
-        var pairs = new List<string>();
-        for (var at = source.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = source.IndexOf("B: u", at + 1, StringComparison.Ordinal))
-            pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(source, at + 3), Sibling("OrderId", "UserId")));
-        Assert.Equal(2, pairs.Count);
+        var source = Program($"let q = {value}; return 1;") + "shape W2<T> { X: T, Y: T }\nunion Opt2<T> { Has(V: T), Nil }\n";
+        var pairs = Pairs(source);
+        Assert.Equal(holder is "field after a refused one" or "field before a refused one" ? 3 : 2, pairs.Count);
+        var control = Analyze(source.Replace("B: u", "B: o", StringComparison.Ordinal));
+        Assert.Equal(ControlCodes(holder, inner), control.Select(diagnostic => diagnostic.Code).Order(StringComparer.Ordinal));
+        var expected = control.ToList();
+        // Where a slot judges a list or Some of a refused construction, the message names the
+        // construction's partial instance (`List<Quad>`), the control its instance.
+        Func<Diagnostic, string> key = holder.StartsWith("field after", StringComparison.Ordinal) && inner.Contains("beside", StringComparison.Ordinal)
+            ? diagnostic => diagnostic.Code == DiagnosticCodes.DeclaredTypeMismatch ? Key(diagnostic.Code, (diagnostic.Location.Line, diagnostic.Location.Column), "") : Key(diagnostic)
+            : Key;
+        Assert.Equal(Sorted([.. expected.Select(key), .. pairs]), Sorted(Analyze(source).Select(key)));
+    }
+
+    /// <summary>
+    /// A <c>Some</c> of a merge whose results include an empty one, beside <c>None</c>, in a
+    /// <c>let</c> that the root names elsewhere: its control's refusal of that <c>None</c> is missing,
+    /// the rest is the control's output and a TRULIC2093 at each sibling (a stated limit, §3.3.1).
+    /// Where nothing names the <c>let</c>, the cell of <see cref="AnInnerMergeInAHolder_JoinsAsItsControl"/>
+    /// gives that refusal too.
+    /// </summary>
+    [Theory]
+    [InlineData("match n { 1 => [R], 2 => [RF], _ => [] }")]
+    [InlineData("match n { 1 => Some(R), 2 => Some(RF), _ => None }")]
+    [InlineData("table (n) { (1) => [R], (2) => [RF], (_) => [] }")]
+    public void ASomeOfAMergeBesideNone_InANamedLet_MissesTheRefusalOfNone(string merge)
+    {
+        merge = merge.Replace("RF", "Quad { A: o, B: u, C: f, D: f }", StringComparison.Ordinal)
+            .Replace("R]", "Quad { A: o, B: u, C: r, D: r }]", StringComparison.Ordinal)
+            .Replace("R)", "Quad { A: o, B: u, C: r, D: r })", StringComparison.Ordinal);
+        var source = Program($"let q = match n {{ 1 => Some({merge}), _ => None }}; let z = q; return 1;");
+        var control = Analyze(source.Replace("B: u", "B: o", StringComparison.Ordinal));
+        var none = source.LastIndexOf("None", StringComparison.Ordinal);
+        Assert.Contains(control, diagnostic => Index(source, diagnostic) == none);
+        Assert.Equal(Sorted([.. control.Where(diagnostic => Index(source, diagnostic) != none).Select(Key), .. Pairs(source)]),
+            Sorted(Analyze(source).Select(Key)));
+    }
+
+    /// <summary>
+    /// An <c>if</c> whose results are refused and disagree, bare or held in a list, a <c>Some</c>,
+    /// a map or a construction, as a field of a generic shape or a brace variant declared at
+    /// <c>T</c>, <c>List&lt;T&gt;</c>, <c>Option&lt;T&gt;</c> or <c>Map&lt;String, T&gt;</c> (its results
+    /// wrapped to match), alone, or before or after a field at <c>T</c> that holds a refused or an
+    /// unrefused construction the same way. Unread, the program gives its control's diagnostics and
+    /// a TRULIC2093 at each sibling: a shape's field that is the branch leaves the instance to the
+    /// other field, as the control's first evidence does, and a held branch or a brace variant's
+    /// field gives no evidence. A field declared at a container holds the merge bare or in that
+    /// container. Two stated limits (§3.3.1) leave the TRULIC2093s alone: where the other field
+    /// holds the refused construction in a list, a <c>Some</c>, a map or a construction, it has no
+    /// type here, so nothing pins the instance its control pins; and a shape's field that holds
+    /// the merge in the list, <c>Some</c> or map its declared type is, alone or before the other
+    /// field, misses the control's TRULIC2157.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(FieldsBesideAnother))]
+    public void ARefusedJoinInAFieldBesideAnother_JoinsAsItsControl(string kind, string declared, string held, string other, bool first)
+    {
+        string Held(string value) => held switch
+        {
+            "bare" => value,
+            "list" => $"[{value}]",
+            "some" => $"Some({value})",
+            "map" => $"Map {{ \"a\": {value} }}",
+            _ => $"W {{ X: {value} }}",
+        };
+        string Declared(string value) => declared switch
+        {
+            "T" => value,
+            "List<T>" => $"[{value}]",
+            "Option<T>" => $"Some({value})",
+            _ => $"Map {{ \"a\": {value} }}",
+        };
+        var merge = Held($"if (b) {{ {Declared("Quad { A: o, B: u, C: r, D: r }")} }} else {{ {Declared("Quad { A: o, B: u, C: f, D: f }")} }}");
+        var peer = Held(other == "refused" ? "Quad { A: o, B: u, C: r, D: r }" : "Quad { A: o, B: o, C: r, D: r }");
+        var fields = other == "none" ? $"Y: {merge}" : first ? $"Y: {merge}, X: {peer}" : $"X: {peer}, Y: {merge}";
+        var value = (kind, other) switch
+        {
+            ("shape", "none") => $"S1 {{ {fields} }}",
+            ("variant", "none") => $"V1.One {{ {fields} }}",
+            ("shape", _) => $"S2 {{ {fields} }}",
+            _ => $"V2.Two {{ {fields} }}",
+        };
+        var source = Program($"let q = {value}; return 1;") + $"shape S1<T> {{ Y: {declared} }}\nshape S2<T> {{ X: T, Y: {declared} }}\n"
+            + $"union V1<T> {{ One(Y: {declared}), Nil1 }}\nunion V2<T> {{ Two(X: T, Y: {declared}), Nil2 }}\n";
         var control = Analyze(source.Replace("B: u", "B: o", StringComparison.Ordinal));
         Assert.NotEmpty(control);
-        Assert.Equal(Sorted([.. control.Select(Key), .. pairs]), Sorted(Analyze(source).Select(Key)));
+        var unpinned = other == "refused" && held != "bare" || kind == "shape" && other != "refused" && first && held == Wrapper(declared);
+        Assert.Equal(Sorted([.. (unpinned ? [] : control).Select(Key), .. Pairs(source)]), Sorted(Analyze(source).Select(Key)));
+    }
+
+    public static IEnumerable<object[]> FieldsBesideAnother() =>
+        from kind in new[] { "shape", "variant" }
+        from declared in new[] { "T", "List<T>", "Option<T>", "Map<String, T>" }
+        from held in new[] { "bare", "list", "some", "map", "construction" }
+        where declared == "T" || held == "bare" || held == Wrapper(declared)
+        from other in new[] { "none", "refused", "unrefused" }
+        from first in other == "none" ? new[] { true } : new[] { true, false }
+        select new object[] { kind, declared, held, other, first };
+
+    /// <summary>
+    /// Beside a field that is such a merge, a field whose value, or an item in its list or
+    /// <c>Some</c>, has no type for a sibling refusal (a member read off a refused construction)
+    /// keeps the construction's unpinned note away, also where the field's written type gives the
+    /// list its type: the TRULIC2093s stand alone, and the control's TRULIC2123 at the member is
+    /// missed (a stated limit, §3.3.1).
+    /// </summary>
+    [Theory]
+    [InlineData("WN { X: if (b) { R } else { RF }, N: [R.Nope] }")]
+    [InlineData("WN { X: if (b) { R } else { RF }, N: [[R, OK].Nope] }")]
+    [InlineData("WN { X: if (b) { R } else { RF }, N: [Map { \"a\": R }.Count] }")]
+    [InlineData("WO { X: if (b) { R } else { RF }, O: Some(R.Nope) }")]
+    [InlineData("WI { X: if (b) { R } else { RF }, I: R.Nope }")]
+    public void AFieldWithATypelessItem_KeepsTheUnpinnedNoteAway(string value)
+    {
+        var source = Program("let q = " + value.Replace("RF", "Quad { A: o, B: u, C: f, D: f }", StringComparison.Ordinal)
+                .Replace("OK", "Quad { A: o, B: o, C: r, D: r }", StringComparison.Ordinal)
+                .Replace("R ", "Quad { A: o, B: u, C: r, D: r } ", StringComparison.Ordinal)
+                .Replace("R,", "Quad { A: o, B: u, C: r, D: r },", StringComparison.Ordinal)
+                .Replace("R.", "Quad { A: o, B: u, C: r, D: r }.", StringComparison.Ordinal) + "; return 1;")
+            + "shape WN<T> { X: T, N: List<Quad<OrderId, RoomId>> }\nshape WO<T> { X: T, O: Option<Integer> }\nshape WI<T> { X: T, I: Integer }\n";
+        var control = Analyze(source.Replace("B: u", "B: o", StringComparison.Ordinal));
+        Assert.Equal(DiagnosticCodes.UndeclaredMember, Assert.Single(control).Code);
+        Assert.Equal(Sorted(Pairs(source)), Sorted(Analyze(source).Select(Key)));
+    }
+
+    /// <summary>
+    /// A refused merge nested in another merge's result (in a list or a <c>Some</c> beside an empty
+    /// result, or beside <c>[OK]</c>, or in a construction's field there), held bare, in a list, a
+    /// <c>Some</c>, a map, a construction, a brace variant or a branch, at a field declared at a list or
+    /// <c>Option</c> of <c>T</c> before or after the pinning field, or read straight off; and the
+    /// written-type fields and container fields. Each cell gives its control's output and
+    /// the TRULIC2093s (<c>c</c>), or its output as before: the TRULIC2093s alone (<c>p</c>), with the
+    /// empty result's own TRULIC2157 (<c>e</c>), or with TRULIC2147 at each <c>f</c> (<c>f</c>). Where a
+    /// refused merge is both in a construction's field and in another merge's result, it joins as
+    /// before, and a stated limit (§3.3.1) names it; so does a construction with such a field,
+    /// or a field with a result outside the container it declares, beside a field whose join its
+    /// control refuses. The stated limits that give neither are pinned to their output: the control
+    /// less its lambda parameter's TRULIC2157 (<c>l</c>), the control's first refusal alone
+    /// (<c>1</c>), or TRULIC2157 at a brace variant's merge (<c>u</c>).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(NestedMergeCells))]
+    public void ANestedMerge_JoinsAsItsControlOrAsBefore(string name, string body, string mode)
+    {
+        var source = Program(body.Replace("RF", "Quad { A: o, B: u, C: f, D: f }", StringComparison.Ordinal)
+                .Replace("OK", "Quad { A: o, B: o, C: r, D: r }", StringComparison.Ordinal)
+                .Replace("R ", "Quad { A: o, B: u, C: r, D: r } ", StringComparison.Ordinal)
+                .Replace("R]", "Quad { A: o, B: u, C: r, D: r }]", StringComparison.Ordinal)
+                .Replace("R,", "Quad { A: o, B: u, C: r, D: r },", StringComparison.Ordinal)
+                .Replace("R.", "Quad { A: o, B: u, C: r, D: r }.", StringComparison.Ordinal)
+                .Replace("R)", "Quad { A: o, B: u, C: r, D: r })", StringComparison.Ordinal))
+            + "shape W2<T> { X: T, Y: T }\nunion Opt2<T> { Has(V: T), Nil }\nshape WL<T> { X: T, L: List<T> }\nshape WO<T> { X: T, O: Option<T> }\n"
+            + "shape WN<T> { X: T, N: List<Quad<OrderId, RoomId>> }\nshape WMQ<T> { X: T, M: Map<String, Quad<OrderId, RoomId>> }\n"
+            + "shape WWQ<T> { X: T, C: W<Quad<OrderId, RoomId>> }\nshape WM<T> { X: T, M: Map<String, T> }\nshape W3<T> { X: T, Y: T, Z: T }\n"
+            + "union U7<T> { Seven(X: T, N: List<Quad<OrderId, RoomId>>), Empty7 }\n"
+            + "union U9<T> { Nine(X: T, N: List<Quad<OrderId, RoomId>>, M: Map<String, Quad<OrderId, RoomId>>), Empty9 }\n"
+            + (mode == "u" ? "shape WU<T> { X: T, U: U5<T> }\nunion U5<T> { Five(L: List<T>), Empty5 }\n" : "");
+        var line = source.IndexOf("private pure F(", StringComparison.Ordinal);
+        var empty = source.Contains("None", StringComparison.Ordinal) ? "None" : "[]";
+        var at = source.LastIndexOf(empty, StringComparison.Ordinal);
+        var refused = source.IndexOf("C: f", line, StringComparison.Ordinal);
+        const string slot = "`f` is `FloorId`, and this slot is `RoomId`: an alias converts to its base, never to another alias";
+        var control = Analyze(source.Replace("B: u", "B: o", StringComparison.Ordinal));
+        List<string> extra = mode switch
+        {
+            "c" => [.. control.Select(Key)],
+            "l" => [.. control.Where(diagnostic => !diagnostic.Message.Contains("lambda parameter", StringComparison.Ordinal)).Select(Key)],
+            "1" => [.. control.OrderBy(diagnostic => (diagnostic.Location.Line, diagnostic.Location.Column)).Take(1).Select(Key)],
+            "u" => [.. control.Where(diagnostic => diagnostic.Code == DiagnosticCodes.BoundaryParserUnsupportedType).Select(Key),
+                Key(DiagnosticCodes.TypeNotInferred, Place(source, source.IndexOf("if (b)", line, StringComparison.Ordinal)), "the branches of this `if` share no type")],
+            "e" => [Key(DiagnosticCodes.TypeNotInferred, Place(source, at), $"the type of `{empty}` cannot be inferred here")],
+            "f" => [Key(DiagnosticCodes.DeclaredTypeMismatch, Place(source, refused + 3), slot), Key(DiagnosticCodes.DeclaredTypeMismatch, Place(source, refused + 9), slot)],
+            _ => [],
+        };
+        Assert.False(string.IsNullOrEmpty(name));
+        Assert.Equal(Sorted([.. extra, .. Pairs(source)]), Sorted(Analyze(source).Select(Key)));
+    }
+
+    public static IEnumerable<object[]> NestedMergeCells()
+    {
+        const string inner = "if (b) { R } else { RF }";
+        // Each row: the outer merge, its kind, and the mode of each holder in the order below.
+        (string Name, string Outer, string Kind, string Modes)[] outers =
+        [
+            ("iflist", "if (b) { [I] } else { [] }", "list", "c c c c e p c p c e p p"),
+            ("ifsome", "if (b) { Some(I) } else { None }", "some", "c c c c e p c p c e p e"),
+            ("matchlist", "match n { 1 => [I], _ => [] }", "list", "c c c c e p c p c e e e"),
+            ("iflistok", "if (b) { [I] } else { [OK] }", "list", "c c c c p f c p c p p c"),
+            ("ifwlist", "if (b) { [W { X: I }] } else { [] }", "list", "p p p p e c p p c e c p"),
+            ("ifwsome", "if (b) { Some(W { X: I }) } else { None }", "some", "p p p p e c p p c e c e"),
+        ];
+        foreach (var (name, template, kind, modes) in outers)
+        {
+            var o = template.Replace("I", inner, StringComparison.Ordinal);
+            var (shape, field) = kind == "list" ? ("WL", "L") : ("WO", "O");
+            string[] bodies =
+            [
+                $"let q = {o}; return 1;",
+                $"let q = [{o}]; return 1;",
+                $"let q = Some({o}); return 1;",
+                $"let q = Map {{ \"a\": {o} }}; return 1;",
+                $"let q = W {{ X: {o} }}; return 1;",
+                $"let q = Opt2.Has {{ V: {o} }}; return 1;",
+                $"let q = if (o == o) {{ {o} }} else {{ {o} }}; return 1;",
+                $"let q = {shape} {{ {field}: {o}, X: OK }}; return 1;",
+                $"let q = {shape} {{ X: OK, {field}: {o} }}; return 1;",
+                $"let z = W {{ X: {o} }}.X; return 1;",
+                $"let z = Map {{ \"a\": {o} }}.Count; return 1;",
+                kind == "list" ? $"let z = ({o}).Length; return 1;" : $"let z = W {{ X: W {{ X: {o} }} }}.X.X; return 1;",
+            ];
+            var mode = modes.Split(' ');
+            for (var i = 0; i < bodies.Length; i++)
+                yield return [$"{name}-{i}", bodies[i], mode[i]];
+        }
+        yield return ["wn-branch", "let q = WN { X: if (b) { R } else { RF }, N: if (b) { [R.Nope] } else { [] } }; return 1;", "p"];
+        yield return ["wmq-map", "let q = WMQ { X: if (b) { R } else { RF }, M: Map { \"a\": R.Nope } }; return 1;", "p"];
+        yield return ["wwq-w", "let q = WWQ { X: if (b) { R } else { RF }, C: W { X: R.Nope } }; return 1;", "p"];
+        yield return ["wl-bare", "let q = WL { L: if (b) { R } else { RF }, X: OK }; return 1;", "p"];
+        yield return ["wo-bare", "let q = WO { O: if (b) { R } else { RF }, X: OK }; return 1;", "p"];
+        yield return ["wm-bare", "let q = WM { M: if (b) { R } else { RF }, X: OK }; return 1;", "p"];
+        yield return ["wl-match", "let q = WL { L: match n { 1 => R, _ => RF }, X: OK }; return 1;", "p"];
+        yield return ["wl-mixed", "let q = WL { L: if (b) { [R] } else { RF }, X: [OK] }; return 1;", "p"];
+        yield return ["wl-lists", "let q = WL { L: if (b) { [R] } else { [RF] }, X: OK }; return 1;", "c"];
+        const string one = "if (b) { R } else { RF }", il = "if (b) { [R] } else { [RF] }", nl = $"if (b) {{ [{one}] }} else {{ [] }}";
+        const string two = "if (b) { [R, RF] } else { [] }";
+        (string Name, string Body, string Mode)[] beside =
+        [
+            ("nl-il", $"let q = W2 {{ X: {nl}, Y: {il} }}; return 1;", "e"),
+            ("nm-il", $"let q = W2 {{ X: match n {{ 1 => [{one}], _ => [] }}, Y: {il} }}; return 1;", "e"),
+            ("ns-ifsomes", $"let q = W2 {{ X: if (b) {{ Some({one}) }} else {{ None }}, Y: if (b) {{ Some(R) }} else {{ Some(RF) }} }}; return 1;", "e"),
+            ("ntable-il", $"let q = W2 {{ X: table (n) {{ (1) => [{one}], (_) => [] }}, Y: {il} }}; return 1;", "e"),
+            ("nl-listi", $"let q = W2 {{ X: {nl}, Y: [{one}] }}; return 1;", "e"),
+            ("w3-nl-ok-il", $"let q = W3 {{ X: {nl}, Y: [OK], Z: {il} }}; return 1;", "e"),
+            ("nl-il-named", $"let q = W2 {{ X: {nl}, Y: {il} }}; let z = q.X; return 1;", "e"),
+            ("il-nl", $"let q = W2 {{ X: {il}, Y: {nl} }}; return 1;", "p"),
+            ("wnl-wil", $"let q = W2 {{ X: W {{ X: {nl} }}, Y: W {{ X: {il} }} }}; return 1;", "p"),
+            ("nl-wil", $"let q = W2 {{ X: {nl}, Y: W {{ X: {il} }} }}; return 1;", "e"),
+            ("wil-wnl", $"let q = W2 {{ X: W {{ X: {il} }}, Y: W {{ X: {nl} }} }}; return 1;", "p"),
+            ("letlist-ok", "let a = [OK]; let q = WL { L: if (b) { a } else { [RF] }, X: OK }; return 1;", "c"),
+            ("method-ok", "let q = WL { L: if (b) { [OK].map(x => x) } else { [RF] }, X: OK }; return 1;", "c"),
+            ("member-ok", "let q = WL { L: if (b) { W { X: [OK] }.X } else { [RF] }, X: OK }; return 1;", "c"),
+            ("wo-let-ok", "let a = Some(OK); let q = WO { O: if (b) { a } else { Some(RF) }, X: OK }; return 1;", "c"),
+            ("wm-let-ok", "let a = Map { \"a\": OK }; let q = WM { M: if (b) { a } else { Map { \"a\": RF } }, X: OK }; return 1;", "c"),
+            ("nested-bare-ok", "let q = WL { L: if (b) { if (b) { R } else { R } } else { [RF] }, X: OK }; return 1;", "p"),
+            ("il-two", $"let q = W2 {{ X: {il}, Y: {two} }}; return 1;", "p"),
+            ("il-empty-r", $"let q = W2 {{ X: {il}, Y: if (b) {{ [] }} else {{ [R] }} }}; return 1;", "p"),
+            ("two-il", $"let q = W2 {{ X: {two}, Y: {il} }}; return 1;", "e"),
+            ("two-listi", $"let q = W2 {{ X: {two}, Y: [{one}] }}; return 1;", "e"),
+            ("listlist-il", "let q = W2 { X: if (b) { [[R], [RF]] } else { [] }, Y: if (b) { [[R]] } else { [[RF]] } }; return 1;", "e"),
+            ("matchtwo-il", $"let q = W2 {{ X: match n {{ 1 => [R, RF], _ => [] }}, Y: {il} }}; return 1;", "e"),
+            ("u7-nope", $"let q = U7.Seven {{ X: {one}, N: if (b) {{ [R.Nope] }} else {{ [] }} }}; return 1;", "e"),
+            ("u9-nope", $"let q = U9.Nine {{ X: {one}, N: [], M: Map {{ \"a\": R.Nope }} }}; return 1;", "e"),
+            ("wu", $"let q = WU {{ U: U5.Five {{ L: {il} }}, X: OK }}; return 1;", "u"),
+            ("map-filter", $"let z = Map {{ \"a\": {one} }}.filter(kv => true); return 1;", "l"),
+            ("list-nl-map", $"let z = [{nl}].map(x => 1); return 1;", "l"),
+            ("nl-map", $"let z = ({nl}).map(x => 1); return 1;", "l"),
+            ("map-i-nw", $"let q = Map {{ \"a\": {one}, \"b\": if (b) {{ W {{ X: {one} }} }} else {{ W {{ X: R }} }} }}; return 1;", "1"),
+        ];
+        foreach (var (name, body, mode) in beside)
+            yield return [name, body, mode];
+    }
+
+    /// <summary>The holder a field declared at <paramref name="declared"/> takes, beside <c>T</c>.</summary>
+    private static string Wrapper(string declared) =>
+        declared switch { "List<T>" => "list", "Option<T>" => "some", "Map<String, T>" => "map", _ => "" };
+
+    /// <summary>
+    /// A member read straight off a merge whose results are refused and disagree, or off a
+    /// construction or a map that holds one or a map of refused constructions in a field or an
+    /// entry, bare or in a list, takes the merge or the map as read: the holder keeps its type, and
+    /// no refusal of the merge or the holder stands in for the member read. The read's own
+    /// TRULIC2123 is missed (<c>none</c>), or lands at the next member, <c>C</c> (a stated limit,
+    /// §3.3.1). A holder in a list, in a callback, or at a method's receiver is not read straight
+    /// off: it gives its control's output (<c>control</c>).
+    /// </summary>
+    [Theory]
+    [InlineData("let z = W { X: if (b) { R } else { RF } }.X; return 1;", "none")]
+    [InlineData("return (if (b) { R } else { RF }).A;", "none")]
+    [InlineData("let z = Map { \"a\": if (b) { R } else { RF } }.Count; return 1;", "none")]
+    [InlineData("let z = W { X: [if (b) { R } else { RF }] }.X.Length; return 1;", "none")]
+    [InlineData("let z = W { X: Map { \"a\": R, \"b\": RF } }.X; return 1;", "none")]
+    [InlineData("return W { X: Map { \"a\": R, \"b\": RF } }.X.Count;", "none")]
+    [InlineData("let z = W { X: [Map { \"a\": R, \"b\": RF }] }.X; return 1;", "none")]
+    [InlineData("let z = W { X: Map { \"a\": [R], \"b\": [RF] } }.X; return 1;", "none")]
+    [InlineData("return (if (b) { W { X: OK } } else { W { X: if (b) { R } else { RF } } }).X;", "none")]
+    [InlineData("return W { X: match n { 1 => R, _ => RF } }.X.C;", "C")]
+    [InlineData("return W2 { X: R, Y: if (b) { R } else { RF } }.X.C;", "C")]
+    [InlineData("let z = [W { X: if (b) { R } else { RF } }].Length; return 1;", "control")]
+    [InlineData("let z = [1].map(x => W { X: if (b) { R } else { RF } }).Length; return 1;", "control")]
+    [InlineData("let z = [W { X: if (b) { R } else { RF } }].map(w => 1); return 1;", "control")]
+    [InlineData("let z = [Opt2.Has { V: if (b) { R } else { RF } }].Length; return 1;", "control")]
+    [InlineData("let z = [match n { 1 => [R], 2 => [RF], _ => [] }].Length; return 1;", "control")]
+    public void AMemberReadOffAnUnreadHolder_KeepsItsType(string body, string expected)
+    {
+        var source = Program(body.Replace("RF", "Quad { A: o, B: u, C: f, D: f }", StringComparison.Ordinal)
+            .Replace("OK", "Quad { A: o, B: o, C: r, D: r }", StringComparison.Ordinal)
+            .Replace("R ", "Quad { A: o, B: u, C: r, D: r } ", StringComparison.Ordinal)
+            .Replace("R,", "Quad { A: o, B: u, C: r, D: r },", StringComparison.Ordinal)
+            .Replace("R]", "Quad { A: o, B: u, C: r, D: r }]", StringComparison.Ordinal))
+            + "shape W2<T> { X: T, Y: T }\nunion Opt2<T> { Has(V: T), Nil }\n";
+        var control = Analyze(source.Replace("B: u", "B: o", StringComparison.Ordinal));
+        if (expected == "none") Assert.Equal(DiagnosticCodes.UndeclaredMember, Assert.Single(control).Code);
+        var extra = expected switch
+        {
+            "control" => [.. control.Select(Key)],
+            "C" => [Key(DiagnosticCodes.UndeclaredMember, Place(source, source.LastIndexOf(".C", StringComparison.Ordinal) + 1),
+                "Member 'C' is not declared for this value")],
+            _ => new List<string>(),
+        };
+        Assert.Equal(Sorted([.. extra, .. Pairs(source)]), Sorted(Analyze(source).Select(Key)));
+    }
+
+    /// <summary>The codes the control of a cell of <see cref="AnInnerMergeInAHolder_JoinsAsItsControl"/>
+    /// gives: the refusal of the merge or its empty result where the holder keeps it, the
+    /// construction's unpinned instance where a field holds it first, the slot refusals where an
+    /// earlier field pins the instance, and an empty result beside the holder.</summary>
+    private static string[] ControlCodes(string holder, string inner)
+    {
+        const string join = DiagnosticCodes.TypeNotInferred, slot = DiagnosticCodes.DeclaredTypeMismatch;
+        string[] codes = holder switch
+        {
+            "map" or "map beside" => [join],
+            "field after a refused one" or "field after an unrefused one" => inner == "match beside []" || inner == "match beside None" ? [slot, slot, join] : [slot, slot],
+            "list" or "list of some" => [DiagnosticCodes.ListLiteralNeedsElementType, join],
+            "some" => [join, join],
+            _ => [join],
+        };
+        return [.. codes.Order(StringComparer.Ordinal)];
     }
 
     public static IEnumerable<object[]> InnerMerges() =>
-        from holder in new[] { "map", "map beside", "field", "list", "some", "list of some" }
-        from inner in new[] { "if", "match", "table" }
+        from holder in new[]
+        {
+            "map", "map beside", "field", "field after a refused one", "field after an unrefused one", "field before a refused one",
+            "brace variant", "list", "some", "list of some", "field in a list", "field in a map", "field in a some",
+            "list in a field", "some in a field", "map in a field", "field in a field",
+        }
+        from inner in new[] { "if", "match", "table", "match beside []", "match beside None", "table beside []" }
         select new object[] { holder, inner };
 
     /// <summary>A refusal of the join of a merge with no slot: a list literal that mixes types, the
@@ -296,9 +639,7 @@ public class UnreadMergeTests
             _ => $"table (n) {{ (1) => {first}, (_) => {second} }}",
         };
         var source = Program($"let q = {merged}; return 1;");
-        var pairs = new List<string>();
-        for (var at = source.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = source.IndexOf("B: u", at + 1, StringComparison.Ordinal))
-            pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(source, at + 3), Sibling("OrderId", "UserId")));
+        var pairs = Pairs(source);
         var control = Analyze(source.Replace("B: u", "B: o", StringComparison.Ordinal));
         Assert.Equal(Sorted([.. control.Select(Key), .. pairs]), Sorted(Analyze(source).Select(Key)));
     }
@@ -343,10 +684,55 @@ public class UnreadMergeTests
         var control = Analyze(Read("o"));
         Assert.Equal([DiagnosticCodes.TypeNotInferred], control.Select(diagnostic => diagnostic.Code));
         var source = Read("u");
-        var pairs = new List<string>();
-        for (var at = source.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = source.IndexOf("B: u", at + 1, StringComparison.Ordinal))
-            pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(source, at + 3), Sibling("OrderId", "UserId")));
+        var pairs = Pairs(source);
         Assert.Equal(Sorted([.. control.Select(Key), .. pairs]), Sorted(Analyze(source).Select(Key)));
+    }
+
+    /// <summary>A map whose values are refused and disagree, read inside a list, a <c>Some</c> or a
+    /// <c>match</c>, read twice at one slot, or read through a <c>let</c> over its name at the slot
+    /// its values fill, gives its control's refusal of the map and a TRULIC2093 at each sibling.
+    /// Read through such a <c>let</c> at another slot, or at two slots, it keeps the slot refusal
+    /// its control lacks (a stated limit, §3.3.1).</summary>
+    [Theory]
+    [InlineData("let m = [Map {{ \"a\": [Quad {{ A: o, B: {0}, C: r, D: r }}], \"b\": [Quad {{ A: o, B: {0}, C: f, D: f }}] }}]; return Gl(m);")]
+    [InlineData("let m = Some(Map {{ \"a\": [Quad {{ A: o, B: {0}, C: r, D: r }}], \"b\": [Quad {{ A: o, B: {0}, C: f, D: f }}] }}); return Go(m);")]
+    [InlineData("let m = Some(Map {{ \"a\": Some(Quad {{ A: o, B: {0}, C: r, D: r }}), \"b\": Some(Quad {{ A: o, B: {0}, C: f, D: f }}) }}); return Go(m);")]
+    [InlineData("let m = match n {{ 1 => Map {{ \"a\": [Quad {{ A: o, B: {0}, C: r, D: r }}], \"b\": [Quad {{ A: o, B: {0}, C: f, D: f }}] }}, _ => Map {{ }} }}; return G(m);")]
+    [InlineData("let m = Map {{ \"a\": [Quad {{ A: o, B: {0}, C: r, D: r }}], \"b\": [Quad {{ A: o, B: {0}, C: f, D: f }}] }}; return G(m) + G(m);")]
+    [InlineData("let m = Map {{ \"a\": [Quad {{ A: o, B: {0}, C: r, D: r }}], \"b\": [Quad {{ A: o, B: {0}, C: f, D: f }}] }}; let c = m; return Gml(c);")]
+    public void AMapOfRefusedValuesInAHolder_IsReadAsItsControl(string body)
+    {
+        const string Reads = "private pure G(q: Quad<OrderId, RoomId>): Integer { return 1; }\n"
+            + "private pure Go(q: Option<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
+            + "private pure Gml(q: Map<String, List<Quad<OrderId, RoomId>>>): Integer { return 1; }\n";
+        var control = Analyze(Program(string.Format(body, "o")) + Reads);
+        Assert.NotEmpty(control);
+        var source = Program(string.Format(body, "u")) + Reads;
+        Assert.Equal(Sorted([.. control.Select(Key), .. Pairs(source)]), Sorted(Analyze(source).Select(Key)));
+    }
+
+    /// <summary>An unread chain of nested <c>if</c>s over refused results, with and without an empty
+    /// result last, joins each branch's own results a number of times that grows with the chain's
+    /// depth, not with its square: doubling the depth at most doubles the count, give or take the
+    /// rounds of the walk.</summary>
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("[Quad { A: o, B: u, C: r, D: r }]")]
+    public void ANestedChainOfBranches_JoinsEachBranchALinearNumberOfTimes(string last)
+    {
+        long Joins(int depth)
+        {
+            var chain = last;
+            for (var k = depth; k > 0; k--)
+                chain = $"if (n == {k}) {{ [Quad {{ A: o, B: u, C: {(k % 2 == 1 ? "r, D: r" : "f, D: f")} }}] }} else {{ {chain} }}";
+            var audit = new Typer.SiteAudit();
+            Typer.Audit = audit;
+            try { Assert.NotEmpty(Analyze(Program($"let q = {chain}; return 1;"))); }
+            finally { Typer.Audit = null; }
+            return audit.Joins;
+        }
+        var (shallow, deep) = (Joins(20), Joins(40));
+        Assert.InRange(deep, 1, 2 * shallow + 20);
     }
 
     /// <summary>An empty list lands at the type its peer joins at, not at one read from a refused
@@ -441,6 +827,15 @@ public class UnreadMergeTests
 
     private static IReadOnlyList<Diagnostic> Analyze(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+
+    /// <summary>The TRULIC2093 that each later sibling (<c>B: u</c>) in <paramref name="source"/> gives.</summary>
+    private static List<string> Pairs(string source)
+    {
+        var pairs = new List<string>();
+        for (var at = source.IndexOf("B: u", StringComparison.Ordinal); at >= 0; at = source.IndexOf("B: u", at + 1, StringComparison.Ordinal))
+            pairs.Add(Key(DiagnosticCodes.DistinctAliasMixing, Place(source, at + 3), Sibling("OrderId", "UserId")));
+        return pairs;
+    }
 
     private static string Sibling(string first, string second) =>
         $"sibling aliases `{first}` and `{second}` have no common type; widen each source with a base-annotated `let` before joining them";
