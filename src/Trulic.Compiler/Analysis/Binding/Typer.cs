@@ -2809,9 +2809,15 @@ internal sealed partial class Typer
                 : inAMap ? syntactic
                 : recorded is not null && !UnfinishedWithin(recorded) ? recorded.Type
                 // A value with a type argument nothing pins is the one mistake;
-                // its name has no type to judge a use by (§3.15.3).
-                : UnpinnedBeneath(let.Value) ? null
+                // its name has no type to judge a use by (§3.15.3). A list,
+                // option or map that holds such a value keeps its own type.
+                : UnpinnedBeneath(let.Value) ? (IsBuiltInContainer(syntactic ?? recorded?.Type) ? Holder(let) : null)
                 : syntactic;
+            TypeRef? Holder(LetStatement holder)
+            {
+                _unpinnedHolders.Add(holder);
+                return syntactic;
+            }
             // Such a name keeps the partial type for what does not depend on the
             // open argument, and its reads have none (§3.15.3).
             if (type is null)
@@ -2826,9 +2832,22 @@ internal sealed partial class Typer
                 sites.Retype(let, type);
         }
 
+        /// <summary>Whether <paramref name="type"/> is a <c>List</c>, <c>Option</c>,
+        /// <c>Map</c>, <c>Set</c> or <c>Result</c>, with or without its type
+        /// arguments.</summary>
+        private bool IsBuiltInContainer(TypeRef? type) =>
+            type is not null && _analysis.BindType(type) is { } bound
+            && ExpressionTypes.BuiltInBaseName(bound, _analysis) is "List" or "Option" or "Map" or "Set" or "Result";
+
         /// <summary>Each <c>let</c> that has no type in this round: a read of it has
         /// none, nor has a value over it that its open type argument reaches.</summary>
         private readonly HashSet<LetStatement> _typeless = new(ByReference.Instance);
+
+        /// <summary>Each <c>let</c> over a list, option or map that holds a value with a
+        /// type argument nothing pins: it keeps its type, and a construction's
+        /// parameter that only a field over its name gives evidence for follows
+        /// from that value's hole (<see cref="Unfollowed"/>).</summary>
+        private readonly HashSet<LetStatement> _unpinnedHolders = new(ByReference.Instance);
 
         /// <summary>Each node the pass leaves without a type because it reads a
         /// <c>let</c> in <see cref="_typeless"/> where that open argument reaches it.</summary>
@@ -3648,7 +3667,9 @@ internal sealed partial class Typer
         private List<string> Unfollowed(ConstructExpr construct, IReadOnlyList<FieldDecl>? declared, List<string> missing)
         {
             var rest = missing.Where(parameter => !construct.Assignments.Any(assignment => assignment.Path.Count == 1
-                && _untyped.Contains(assignment.Value)
+                && (_untyped.Contains(assignment.Value)
+                    || assignment.Value is IdentifierExpr && _typed.SymbolOf(assignment.Value) is Symbol.Let { Statement: var holder }
+                       && _unpinnedHolders.Contains(holder))
                 && declared?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
                 && Names(field.Type, parameter))).ToList();
             if (rest.Count > 0) return rest;

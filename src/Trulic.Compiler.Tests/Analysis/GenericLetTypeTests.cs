@@ -214,9 +214,7 @@ public class GenericLetTypeTests
     [InlineData("let q = [[]]; return Gil(q);", null)]
     [InlineData("let q = []; let z = q.add(Box { V: n }); return z.map(x => x.V).Length;", null)]
     [InlineData("let q = [Box { V: [] }]; return Gbl(q);", "Box { V: [] }")]
-    [InlineData("let q = [Opt2.Nil]; let z = q.add(Opt2.Has(n)); return 1;", "Opt2.Nil")]
     [InlineData("let q = Opt2.Nil; let z = [q, Opt2.Has(n)]; return 1;", "Opt2.Nil")]
-    [InlineData("let q = [Opt2.Nil]; return q.filter(x => true).Length;", "Opt2.Nil")]
     [InlineData("let q = [Opt2.Nil]; return q.map(x => 1).fold(0, acc => y => acc + y);", "Opt2.Nil")]
     [InlineData("let q = Some(Opt2.Nil); return match q { Some(x) => 1, None => 0 };", "Opt2.Nil")]
     [InlineData("let q = W { X: [Opt2.Nil] }; return 1;", "W { X: [Opt2.Nil] }")]
@@ -251,6 +249,16 @@ public class GenericLetTypeTests
         Assert.Equal(DiagnosticCodes.TypeNotInferred, diagnostic.Code);
         Assert.Equal(Place(body, hole), (diagnostic.Location.Line, diagnostic.Location.Column));
     }
+
+    /// <summary>A list that holds a value with a type argument nothing pins keeps its type
+    /// (<c>List&lt;Opt2&gt;</c>), so a use of its name gives what it gives on main beside the
+    /// value's TRULIC2157: <c>add</c> judges the item (TRULIC2132) and <c>filter(…).Length</c> keeps
+    /// its hint (TRULIC6008) (§3.15.3).</summary>
+    [Theory]
+    [InlineData("let q = [Opt2.Nil]; let z = q.add(Opt2.Has(n)); return 1;", "2132 2157")]
+    [InlineData("let q = [Opt2.Nil]; return q.filter(x => true).Length;", "2157 6008")]
+    public void AListThatHoldsAValueWithAHole_KeepsItsType(string body, string codes) =>
+        Assert.Equal(codes, string.Join(" ", Analyze(Program(body)).Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
 
     /// <summary>A map keeps the type its parts have alone for a later use (§3.3.1), so a
     /// <c>let</c> over a map, or over a list, branch or map of maps, that holds a construction
