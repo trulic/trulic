@@ -85,6 +85,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private IReadOnlyDictionary<string, ulong> _closedHashes = new Dictionary<string, ulong>();
     internal Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver>? ClosedDriverFactory { get; set; }
     internal Action? BeforeCallerContextCommit { get; set; }
+    internal Action<IReadOnlyList<ModuleDecl>>? BeforeOutcomeCoverage { get; set; }
     private int _disposed;
 
     internal Task WorkIdle
@@ -293,8 +294,11 @@ public sealed class LiveVerificationCoordinator : IDisposable
         IReadOnlyList<(string, ModuleDecl)> snapshot;
         lock (_gate)
         {
-            foreach (var (path, previousModule) in _modules.ToArray())
-                CurrentOutcomeCoverage([previousModule, .. _modules.Values.Where(m => m.Name != previousModule.Name)], path);
+            if (_deadOutcomesByFile.Count != 0)
+            {
+                foreach (var (path, previousModule) in _modules.ToArray())
+                    CurrentOutcomeCoverage([previousModule, .. _modules.Values.Where(m => m.Name != previousModule.Name)], path);
+            }
             CancelClosedRunsLocked();
             _historyGeneration++;
             _modules[filePath] = module;
@@ -715,6 +719,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         // the closure, which is the workspace's modules: closing a tab does
         // not change the text the rows ran against.
         var entries = pool.CurrentEntries;
+        BeforeOutcomeCoverage?.Invoke(closure);
         var deadHashes = IncrementalDriver.DeadOutcomeHashes(closure);
         var current = new Dictionary<string, DeadOutcomeReport>(StringComparer.Ordinal);
         foreach (var report in reports)
