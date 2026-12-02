@@ -74,6 +74,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy">Trulic.Compiler.Config.ConfigSeverityPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.TemporalRejectionPolicy">Trulic.Compiler.TemporalRejectionPolicy</a></li>
 <li><a href="#m-Trulic.Lsp.LspPolicy">Trulic.Lsp.LspPolicy</a></li>
+<li><a href="#m-Trulic.Lsp.MutationFeedbackPolicy">Trulic.Lsp.MutationFeedbackPolicy</a></li>
 <li><a href="#m-Trulic.Lsp.ProgressPolicy">Trulic.Lsp.ProgressPolicy</a></li>
 <li><a href="#m-Trulic.Verification.VerificationPolicy">Trulic.Verification.VerificationPolicy</a></li>
 <li><a href="#m-Trulic.Verification.CoveragePolicy">Trulic.Verification.CoveragePolicy</a></li>
@@ -156,6 +157,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <h3><code>Trulic.Lsp</code></h3>
 <ul>
 <li><a href="#m-Trulic.Lsp.LspPolicy"><code>LspPolicy</code></a> <em>[verified]</em> — Single source of truth for how Trulic's symbol vocabulary renders in the Language Server Protocol: which LSP completion-item kind each completion suggestion carries, and which LSP symbol kind each declaration gets in the document outline.</li>
+<li><a href="#m-Trulic.Lsp.MutationFeedbackPolicy"><code>MutationFeedbackPolicy</code></a> <em>[verified]</em> — Pure decision rules for live editor mutation evidence: admission into live checks, scheduling priority (edited file first, host C# scopes last), hover display precedence between build and live evidence, and publication freshness.</li>
 <li><a href="#m-Trulic.Lsp.ProgressPolicy"><code>ProgressPolicy</code></a> <em>[verified]</em> — When the language server trusts a running build's mutation progress snapshot.</li>
 </ul>
 <h3><code>Trulic.Verification</code></h3>
@@ -173,7 +175,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 848 outcomes · 845 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 854; mutation: 1019 variants · 928 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 877 outcomes · 874 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 876; mutation: 1063 variants · 969 by rows · 7 by defect · 52 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -7590,6 +7592,241 @@ closer kinds for those two.</p>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 18 outcomes · 18 by rows · CC 18</p>
 <p><strong>Mutation:</strong> 18 variants · 18 by rows</p>
+<h2>Trust</h2>
+<p>No trust entries.</p>
+</section>
+<section id="m-Trulic.Lsp.MutationFeedbackPolicy" class="page module">
+<h1>Module: Trulic.Lsp.MutationFeedbackPolicy</h1>
+<h2>Rationale</h2>
+<blockquote>
+<p>Pure decision rules for live editor mutation evidence: admission into live
+checks, scheduling priority (edited file first, host C# scopes last), hover
+display precedence between build and live evidence, and publication freshness.</p>
+</blockquote>
+<p><strong>Claims:</strong> verified</p>
+<h2>Functions</h2>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback" data-name="resolvefeedback">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/function/5265736f6c7665466565646261636b"></a></p>
+<h3><code>pure ResolveFeedback</code>(hasBuildCurrent: <code>Boolean</code>, buildMeasuringNow: <code>Boolean</code>, hasBuildStale: <code>Boolean</code>, liveState: <a href="#m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/4c69766545766964656e63655374617465">LiveEvidenceState</a>): <a href="#m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/466565646261636b446973706c6179">FeedbackDisplay</a></h3>
+<p>Precedence between build evidence and live editor evidence on hover.
+Current build evidence outranks live evidence because the build runs every
+tier. A running build measuring the declaration outranks every live state
+(current, checking, pending, and unavailable).</p>
+<p><strong>Rule:</strong></p>
+<details><summary>Source</summary>
+<pre class="code" data-lang="trulic">
+{
+    if (hasBuildCurrent) {
+        return FeedbackDisplay.BuildCurrent;
+    }
+    if (buildMeasuringNow) {
+        return FeedbackDisplay.BuildMeasuring;
+    }
+    return match liveState {
+        Current =&gt; FeedbackDisplay.LiveCurrent
+        Checking =&gt; FeedbackDisplay.Checking
+        Pending =&gt; FeedbackDisplay.Pending
+        UnavailableNoRoot =&gt; FeedbackDisplay.UnavailableNoRoot
+        UnavailableFolderModuleNames =&gt; FeedbackDisplay.UnavailableFolderModuleNames
+        UnavailableClosureErrors =&gt; FeedbackDisplay.UnavailableClosureErrors
+        UnavailableOwnRowsFailed =&gt; FeedbackDisplay.UnavailableOwnRowsFailed
+        UnavailableCheckFailed =&gt; FeedbackDisplay.UnavailableCheckFailed
+        Unmeasured =&gt; if (hasBuildStale) { FeedbackDisplay.Pending } else { FeedbackDisplay.Absent }
+    };
+}
+</pre>
+</details>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>build and live precedence</strong> <em>[verified]</em>
+<ul>
+<li><code>(hasBuildCurrent: true, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured)</code> == FeedbackDisplay.BuildCurrent</li>
+<li><code>(hasBuildCurrent: true, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.Current)</code> == FeedbackDisplay.BuildCurrent</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: true, liveState: LiveEvidenceState.Pending)</code> == FeedbackDisplay.BuildMeasuring</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.Current)</code> == FeedbackDisplay.BuildMeasuring</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Current)</code> == FeedbackDisplay.LiveCurrent</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Current)</code> == FeedbackDisplay.LiveCurrent</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Checking)</code> == FeedbackDisplay.Checking</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Pending)</code> == FeedbackDisplay.Pending</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableNoRoot)</code> == FeedbackDisplay.UnavailableNoRoot</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableFolderModuleNames)</code> == FeedbackDisplay.UnavailableFolderModuleNames</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableClosureErrors)</code> == FeedbackDisplay.UnavailableClosureErrors</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableOwnRowsFailed)</code> == FeedbackDisplay.UnavailableOwnRowsFailed</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed)</code> == FeedbackDisplay.UnavailableCheckFailed</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.UnavailableCheckFailed)</code> == FeedbackDisplay.UnavailableCheckFailed</li>
+<li><code>(hasBuildCurrent: true, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed)</code> == FeedbackDisplay.BuildCurrent</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed)</code> == FeedbackDisplay.BuildMeasuring</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Unmeasured)</code> == FeedbackDisplay.Pending</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured)</code> == FeedbackDisplay.Absent</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 15 outcomes · 15 by rows · CC 12</p>
+<p><strong>Mutation:</strong> 17 variants · 17 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.DecideAdmission" data-name="decideadmission">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/function/44656369646541646d697373696f6e"></a></p>
+<h3><code>pure DecideAdmission</code>(hasRoot: <code>Boolean</code>, folderModuleNames: <code>Boolean</code>, hasClosureErrors: <code>Boolean</code>, ownRowsFailed: <code>Boolean</code>): <a href="#m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/41646d697373696f6e4b696e64">AdmissionKind</a></h3>
+<p>Admission check for a declaration before scheduling live mutation.
+Workspace-level blockers take precedence over closure and row blockers.</p>
+<p><strong>Rule:</strong></p>
+<details><summary>Source</summary>
+<pre class="code" data-lang="trulic">
+{
+    if (!hasRoot) {
+        return AdmissionKind.UnavailableNoRoot;
+    }
+    if (folderModuleNames) {
+        return AdmissionKind.UnavailableFolderModuleNames;
+    }
+    if (hasClosureErrors) {
+        return AdmissionKind.UnavailableClosureErrors;
+    }
+    if (ownRowsFailed) {
+        return AdmissionKind.UnavailableOwnRowsFailed;
+    }
+    return AdmissionKind.Admit;
+}
+</pre>
+</details>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>admission priority</strong> <em>[verified]</em>
+<ul>
+<li><code>(hasRoot: false, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false)</code> == AdmissionKind.UnavailableNoRoot</li>
+<li><code>(hasRoot: false, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true)</code> == AdmissionKind.UnavailableNoRoot</li>
+<li><code>(hasRoot: true, folderModuleNames: true, hasClosureErrors: false, ownRowsFailed: false)</code> == AdmissionKind.UnavailableFolderModuleNames</li>
+<li><code>(hasRoot: true, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true)</code> == AdmissionKind.UnavailableFolderModuleNames</li>
+<li><code>(hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: false)</code> == AdmissionKind.UnavailableClosureErrors</li>
+<li><code>(hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: true)</code> == AdmissionKind.UnavailableClosureErrors</li>
+<li><code>(hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: true)</code> == AdmissionKind.UnavailableOwnRowsFailed</li>
+<li><code>(hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false)</code> == AdmissionKind.Admit</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 8 outcomes · 8 by rows · CC 5</p>
+<p><strong>Mutation:</strong> 13 variants · 13 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.SchedulingLane" data-name="schedulinglane">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/function/5363686564756c696e674c616e65"></a></p>
+<h3><code>pure SchedulingLane</code>(inEditedFile: <code>Boolean</code>, hasHostCode: <code>Boolean</code>): <a href="#m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/5363686564756c655072696f72697479">SchedulePriority</a></h3>
+<p>Priority lane for admitted declarations: pure declarations in the edited
+file run first, affected pure declarations next, and host C# scopes last
+because host scopes compile the whole system uncached.</p>
+<p><strong>Rule:</strong></p>
+<details><summary>Source</summary>
+<pre class="code" data-lang="trulic">
+{
+    if (hasHostCode) {
+        if (inEditedFile) {
+            return SchedulePriority.EditedHost;
+        }
+        return SchedulePriority.AffectedHost;
+    }
+    if (inEditedFile) {
+        return SchedulePriority.EditedPure;
+    }
+    return SchedulePriority.AffectedPure;
+}
+</pre>
+</details>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>all four lanes</strong> <em>[verified]</em>
+<ul>
+<li><code>(inEditedFile: true, hasHostCode: false)</code> == SchedulePriority.EditedPure</li>
+<li><code>(inEditedFile: false, hasHostCode: false)</code> == SchedulePriority.AffectedPure</li>
+<li><code>(inEditedFile: true, hasHostCode: true)</code> == SchedulePriority.EditedHost</li>
+<li><code>(inEditedFile: false, hasHostCode: true)</code> == SchedulePriority.AffectedHost</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 4</p>
+<p><strong>Mutation:</strong> 8 variants · 8 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.IsFreshPublish" data-name="isfreshpublish">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/function/497346726573685075626c697368"></a></p>
+<h3><code>pure IsFreshPublish</code>(sameSnapshot: <code>Boolean</code>, sameLogicHash: <code>Boolean</code>, sameRowsHash: <code>Boolean</code>, sameHostStamp: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>Freshness gate before publishing a live mutation result: snapshot version,
+declaration logic hash, judging rows hash, and bound host C# stamps must all
+match the workspace as it stands now.</p>
+<p><strong>Rule:</strong> <code>sameSnapshot &amp;&amp; sameLogicHash &amp;&amp; sameRowsHash &amp;&amp; sameHostStamp</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>every freshness axis matters</strong> <em>[verified]</em>
+<ul>
+<li><code>(sameSnapshot: true, sameLogicHash: true, sameRowsHash: true, sameHostStamp: true)</code> == true</li>
+<li><code>(sameSnapshot: false, sameLogicHash: true, sameRowsHash: true, sameHostStamp: true)</code> == false</li>
+<li><code>(sameSnapshot: true, sameLogicHash: false, sameRowsHash: true, sameHostStamp: true)</code> == false</li>
+<li><code>(sameSnapshot: true, sameLogicHash: true, sameRowsHash: false, sameHostStamp: true)</code> == false</li>
+<li><code>(sameSnapshot: true, sameLogicHash: true, sameRowsHash: true, sameHostStamp: false)</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> 6 variants · 3 by rows · 3 equivalent (Z3)</p>
+</div>
+<h2>Unions</h2>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.LiveEvidenceState" data-name="liveevidencestate">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/4c69766545766964656e63655374617465"></a></p>
+<h3><code>LiveEvidenceState</code></h3>
+<p>Live in-memory state of a declaration in the language server.</p>
+<ul>
+<li><strong><code>Unmeasured</code></strong></li>
+<li><strong><code>Pending</code></strong></li>
+<li><strong><code>Checking</code></strong></li>
+<li><strong><code>Current</code></strong></li>
+<li><strong><code>UnavailableNoRoot</code></strong></li>
+<li><strong><code>UnavailableFolderModuleNames</code></strong></li>
+<li><strong><code>UnavailableClosureErrors</code></strong></li>
+<li><strong><code>UnavailableOwnRowsFailed</code></strong></li>
+<li><strong><code>UnavailableCheckFailed</code></strong></li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.FeedbackDisplay" data-name="feedbackdisplay">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/466565646261636b446973706c6179"></a></p>
+<h3><code>FeedbackDisplay</code></h3>
+<p>What the editor hover renders for a declaration's mutation status.</p>
+<ul>
+<li><strong><code>Absent</code></strong></li>
+<li><strong><code>BuildCurrent</code></strong></li>
+<li><strong><code>BuildMeasuring</code></strong></li>
+<li><strong><code>LiveCurrent</code></strong></li>
+<li><strong><code>Pending</code></strong></li>
+<li><strong><code>Checking</code></strong></li>
+<li><strong><code>UnavailableNoRoot</code></strong></li>
+<li><strong><code>UnavailableFolderModuleNames</code></strong></li>
+<li><strong><code>UnavailableClosureErrors</code></strong></li>
+<li><strong><code>UnavailableOwnRowsFailed</code></strong></li>
+<li><strong><code>UnavailableCheckFailed</code></strong></li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.AdmissionKind" data-name="admissionkind">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/41646d697373696f6e4b696e64"></a></p>
+<h3><code>AdmissionKind</code></h3>
+<p>Whether a declaration is admitted to live mutation or explicitly unavailable.</p>
+<ul>
+<li><strong><code>Admit</code></strong></li>
+<li><strong><code>UnavailableNoRoot</code></strong></li>
+<li><strong><code>UnavailableFolderModuleNames</code></strong></li>
+<li><strong><code>UnavailableClosureErrors</code></strong></li>
+<li><strong><code>UnavailableOwnRowsFailed</code></strong></li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.SchedulePriority" data-name="schedulepriority">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/5363686564756c655072696f72697479"></a></p>
+<h3><code>SchedulePriority</code></h3>
+<p>Scheduling priority lane for admitted live mutation declarations.</p>
+<ul>
+<li><strong><code>EditedPure</code></strong></li>
+<li><strong><code>AffectedPure</code></strong></li>
+<li><strong><code>EditedHost</code></strong></li>
+<li><strong><code>AffectedHost</code></strong></li>
+</ul>
+</div>
+<h2>Module evidence</h2>
+<p><strong>Evidence:</strong> 29 outcomes · 29 by rows · CC 22</p>
+<p><strong>Mutation:</strong> 44 variants · 41 by rows · 3 equivalent (Z3)</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

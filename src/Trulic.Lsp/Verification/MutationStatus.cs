@@ -1,17 +1,22 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Docs;
 using Trulic.Verification.Mutation;
+using Policy = Trulic.Lsp.MutationFeedbackPolicy;
 
 namespace Trulic.Lsp.Verification;
 
 /// <summary>
 /// What the last <c>trulic compile</c> measured about a declaration's
 /// mutants (#922), read from <c>.trulic/mutation-results.json</c> under the
-/// workspace root. A stored result counts only while its Logic Hash and
-/// rows hash match the declaration as the editor has it now; otherwise it
-/// is pending until the next build measures it again. The hover, the
-/// TRULIC3017 diagnostics and the quick fix on them share one read of it.
+/// workspace root, and combined on hover with live rows-only editor mutation
+/// evidence (#1463) through <c>MutationFeedbackPolicy.ResolveFeedback</c>. A
+/// stored build result counts only while its Logic Hash and rows hash match
+/// the declaration as the editor has it now (and has not been superseded by a
+/// host C# or config change). The TRULIC3017 diagnostics and the quick fix on
+/// them read only the build's results file.
 /// </summary>
 internal static class MutationStatus
 {
@@ -54,6 +59,16 @@ internal static class MutationStatus
     /// hashes it was measured at.</summary>
     internal sealed record Measured(MutationResults.Declaration Result, bool Current);
 
+    /// <summary>The last-write timestamp and byte length of
+    /// <c>.trulic/mutation-results.json</c> under <paramref name="rootPath"/>,
+    /// or null when the file does not exist.</summary>
+    internal static (System.DateTime WrittenUtc, long Length)? BuildResultsFileStamp(string? rootPath)
+    {
+        if (string.IsNullOrEmpty(rootPath)) return null;
+        var info = new FileInfo(Path.Combine(rootPath, MutationResults.RelativePath));
+        return info.Exists ? (info.LastWriteTimeUtc, info.Length) : null;
+    }
+
     /// <summary>The stored result of <paramref name="moduleName"/>.<paramref name="declarationName"/>,
     /// or null when there is no root, no results file, or no result for it.</summary>
     public static Measured? Find(TrulicWorkspace workspace, string moduleName, string declarationName)
@@ -62,6 +77,8 @@ internal static class MutationStatus
         if (workspace.RootPath is not { } root) return null;
         var target = moduleName + "." + declarationName;
         if (!Results(root).TryGetValue(target, out var result)) return null;
+        if (workspace.ProjectConfig?.ModuleNames?.Mode == ModuleNamesMode.Folders)
+            return new Measured(result, Current: false);
         var current = CurrentHashes(workspace.GetAnalyzedModules());
         var isCurrent = current.TryGetValue(target, out var now)
             && string.Equals(now.Logic, result.Logic, StringComparison.Ordinal)
@@ -139,20 +156,63 @@ internal static class MutationStatus
     internal static (string Logic, string Rows)? CurrentHashes(IReadOnlyList<ModuleDecl> modules, string target) =>
         CurrentHashes(modules).TryGetValue(target, out var entry) ? (entry.Logic, entry.Rows) : null;
 
-    /// <summary>The hashes the build would store for these modules.</summary>
-    private static IReadOnlyDictionary<string, MutationRatchet.Entry> CurrentHashes(IReadOnlyList<ModuleDecl> modules) =>
+    /// <summary>The hashes the build would store for these modules, cached by
+    /// analyzed module list identity.</summary>
+    internal static IReadOnlyDictionary<string, MutationRatchet.Entry> CurrentHashes(IReadOnlyList<ModuleDecl> modules) =>
         Hashes.GetValue(modules, m => MutationRatchet.Current(m));
 
     /// <summary>
-    /// The same exact verdict mix the docs show, or pending after a source edit.
+    /// The hover mutation status combining build evidence, running build
+    /// progress, and optional live editor evidence through the dogfooded
+    /// <c>MutationFeedbackPolicy.ResolveFeedback</c> policy.
     /// </summary>
-    public static string? Describe(Measured? measured, bool measuringNow = false)
+    public static string? Describe(Measured? measured, bool measuringNow = false) =>
+        Describe(measured, measuringNow, live: null);
+
+    internal static string? Describe(Measured? measured, bool measuringNow, LiveMutationSnapshot? live)
     {
-        // A running build that measures the declaration has the newer answer.
-        if (measuringNow && measured is not { Current: true }) return "mutation measuring now";
-        if (measured is null) return null;
-        if (!measured.Current) return "mutation pending";
-        var result = measured.Result;
-        return "mutation " + (result.Verdicts?.Summary ?? "pending");
+        var hasBuildCurrent = measured is { Current: true };
+        var hasBuildStale = measured is { Current: false };
+        var liveState = live?.State ?? Policy.LiveEvidenceState.Unmeasured;
+        if (liveState is Policy.LiveEvidenceState.Variants.Current && live?.Counts is null)
+            liveState = Policy.LiveEvidenceState.Pending;
+        var display = Policy.MutationFeedbackPolicyFunctions.ResolveFeedback(
+            hasBuildCurrent, measuringNow, hasBuildStale, liveState);
+
+        return display switch
+        {
+            Policy.FeedbackDisplay.Variants.Absent => null,
+            Policy.FeedbackDisplay.Variants.BuildCurrent =>
+                "mutation " + (measured!.Result.Verdicts?.Summary ?? "pending"),
+            Policy.FeedbackDisplay.Variants.BuildMeasuring => "mutation measuring now",
+            Policy.FeedbackDisplay.Variants.LiveCurrent =>
+                "mutation current (rows only): " + LiveSummary(live!.Counts!),
+            Policy.FeedbackDisplay.Variants.Pending => "mutation pending",
+            Policy.FeedbackDisplay.Variants.Checking => "mutation checking (rows only)",
+            Policy.FeedbackDisplay.Variants.UnavailableNoRoot =>
+                "mutation unavailable (no workspace root)",
+            Policy.FeedbackDisplay.Variants.UnavailableFolderModuleNames =>
+                "mutation unavailable (folder-derived module names)",
+            Policy.FeedbackDisplay.Variants.UnavailableClosureErrors =>
+                "mutation unavailable (errors in import closure)",
+            Policy.FeedbackDisplay.Variants.UnavailableOwnRowsFailed =>
+                "mutation unavailable (own verify rows do not pass)",
+            Policy.FeedbackDisplay.Variants.UnavailableCheckFailed =>
+                "mutation unavailable (live check failed)",
+            _ => throw new InvalidOperationException($"Unexpected feedback display: {display}"),
+        };
+    }
+
+    internal static string LiveSummary(DocMutationCounts? counts)
+    {
+        if (counts is null || counts.Variants == 0)
+            return "no variants";
+        return $"{counts.Variants} variants · " + DocBuckets.Nonzero(
+            (counts.ByRow, "by rows"),
+            (counts.ByDefect, "by defect"),
+            (counts.ByAnalysis, "by analysis"),
+            (counts.Survivors, "not told apart by rows"),
+            (counts.NoIndependentOracle, "no independent oracle"),
+            (counts.Unassessed, "unassessed"));
     }
 }

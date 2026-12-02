@@ -193,7 +193,7 @@ internal sealed class MutationRunner : IMutationRunner
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var oracle = new MutationOracleIndex(baseline);
+        var oracle = new MutationOracleIndex(baseline, options.IncludeHostCallEdges);
         var ordered = OrderedVariants(baseline, options, oracle);
         var references = VerificationPipeline.BuildReferences();
         var variantConfig = VariantAnalysisConfig(baseline.Config);
@@ -287,6 +287,8 @@ internal sealed class MutationRunner : IMutationRunner
         cancellationToken.ThrowIfCancellationRequested();
 
         // One batch per scope. Batch ids are the slot index plus one: 0 selects the baseline.
+        var compiledModules = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
+        var executedRows = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
         using var batches = new ScopeBatches();
         if (_stage is IVariantBatchStage batchStage)
         {
@@ -301,8 +303,11 @@ internal sealed class MutationRunner : IMutationRunner
             {
                 Parallel.For(0, groups.Count, parallelOptions, g =>
                 {
+                    var scope = ((Pending)prepared[groups[g].First()]).Scope;
+                    foreach (var m in scope.RunNames)
+                        compiledModules.TryAdd(m, 0);
                     loaded[g] = batchStage.Prepare(
-                        ((Pending)prepared[groups[g].First()]).Scope, variantConfig, references,
+                        scope, variantConfig, references,
                         groups[g].Select(i => new VariantBatchRequest(
                             i + 1, ((Pending)prepared[i]).RunModules, ((Pending)prepared[i]).Selected)).ToList(),
                         parallelOptions, cancellationToken);
@@ -320,6 +325,8 @@ internal sealed class MutationRunner : IMutationRunner
         if (_stage is ExecutionStageAdapter
             && toRun.Any(i => batches.For(i + 1) is null && ((Pending)prepared[i]).RunModules.Count == baseline.Modules.Count))
         {
+            foreach (var m in baseline.Modules)
+                compiledModules.TryAdd(m.Name, 0);
             incrementalRunner = new ExecutionStage.IncrementalVariantRunner(
                 baseline.Modules, baseline.ModulePaths, variantConfig, references, cancellationToken);
         }
@@ -328,6 +335,11 @@ internal sealed class MutationRunner : IMutationRunner
         {
             var started = _timestamp();
             var p = (Pending)prepared[i];
+            if (batches.For(i + 1) is null)
+            {
+                foreach (var m in p.RunModules)
+                    compiledModules.TryAdd(m.Name, 0);
+            }
             fragments[i] = await Bounded(
                 batches.For(i + 1) is { } batch
                     ? BatchCall(batch, i + 1, cancellationToken)
@@ -335,7 +347,12 @@ internal sealed class MutationRunner : IMutationRunner
                         ? IncrementalVariantCall(incrementalRunner, p, cancellationToken)
                         : VariantCall(p, variantConfig, references, cancellationToken),
                 options, cancellationToken).ConfigureAwait(false);
-            if (keys[i] is { } key && fragments[i] is { } fragment) cache!.Put(key, p.Selected, fragment);
+            if (fragments[i] is { } fragment)
+            {
+                foreach (var r in fragment.Results)
+                    executedRows.TryAdd($"{r.TargetFunction}::{r.EntryName}", 0);
+                if (keys[i] is { } key) cache!.Put(key, p.Selected, fragment);
+            }
             spent[i] += _timestamp() - started;
             progress?.Advanced(MutationPhase.Execute);
         });
@@ -351,7 +368,11 @@ internal sealed class MutationRunner : IMutationRunner
         });
 
         cancellationToken.ThrowIfCancellationRequested();
-        return new MutationRunReport(results, baseline.EffectiveOracleSize, baseline.RefusedVerifyRowCount);
+        return new MutationRunReport(results, baseline.EffectiveOracleSize, baseline.RefusedVerifyRowCount)
+        {
+            CompiledModules = compiledModules.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList(),
+            ExecutedRows = executedRows.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList(),
+        };
     }
 
     /// <summary>Every variant of every module — scoped to
