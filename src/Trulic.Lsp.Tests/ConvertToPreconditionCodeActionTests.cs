@@ -205,6 +205,7 @@ public class ConvertToPreconditionCodeActionTests
               if (n == 2) { reject E.Bad; }
               return n;
             }
+            error W { Worse }
             """;
         const string secondUri = "file:///second.trulic";
         const string uniqueUri = "file:///unique.trulic";
@@ -215,9 +216,10 @@ public class ConvertToPreconditionCodeActionTests
               verify "g" { (1, 1) == 1
                 (1, 9) rejects W.Worse }
             {
-              let m = k + 1; if (m == 10) { reject W.Worse; }
+              let m = k; if (m == 9) { reject W.Worse; }
               return n;
             }
+            error E { Bad }
             """;
         var unique = first.Replace("module Test.Dup", "module Test.Unique", StringComparison.Ordinal);
         var workspace = new TrulicWorkspace();
@@ -225,7 +227,7 @@ public class ConvertToPreconditionCodeActionTests
         workspace.OpenDocument(reverse ? Uri : secondUri, reverse ? first : second);
         workspace.OpenDocument(uniqueUri, unique);
 
-        foreach (var (uri, source) in new[] { (Uri, first), (secondUri, second) })
+        foreach (var (uri, source) in new[] { (secondUri, second), (Uri, first) })
         {
             Assert.DoesNotContain("Convert to precondition check", await ActionTitlesAtAsync(workspace, 6, uri));
             var state = workspace.PreconditionsOf(uri)!.Value;
