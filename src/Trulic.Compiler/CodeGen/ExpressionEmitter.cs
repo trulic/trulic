@@ -3222,7 +3222,9 @@ public static partial class ExpressionEmitter
         if (value is CallExpr { Target: MemberAccessExpr } conversion
             && TemporalRejectsOf(conversion) is { } union)
         {
-            return string.Equals(union, currentErrorName, StringComparison.Ordinal);
+            return _callerChannels is { } channels
+                ? Analysis.TemporalRejection.IsCarriedBy(union, channels)
+                : string.Equals(union, currentErrorName, StringComparison.Ordinal);
         }
         if (rejectingFunctions is null)
             return false;

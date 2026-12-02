@@ -27,6 +27,11 @@ internal static class TemporalRejection
     public static string Describe(TemporalMembers.Member member) =>
         $"`{TemporalMembers.Spelling(member)}` on a `{member.Receiver}`";
 
+    public static bool IsCarriedBy(string? owner, ChannelSet channels) =>
+        channels.Groups.Any(group => group.DeclaringModule == VariantDomains.BuiltInModule
+            && group.Name == owner
+            && group.EffectiveVariants.All(kind => channels.Carries(group, kind.Name)));
+
     /// <summary>
     /// The clause naming the total member(s) an author can write instead, or
     /// empty when the table offers none.
