@@ -130,7 +130,7 @@ public class SiblingRowComparisonTests
         // Partial fixtures exercise the two comparison passes without execution.
         var diagnostics = AliasMixingAnalyzer.Analyze(module, modules, symbols)
             .Concat(ScalarEqualityAnalyzer.Analyze(module, modules)).ToArray();
-        var mismatch = differentBase && !container.StartsWith("Result", StringComparison.Ordinal)
+        var mismatch = differentBase
             ? new Diagnostic(DiagnosticCodes.MismatchedScalarEquality,
                 $"`{left} {op} {right}` is not an equality this language defines. Its {Position()} equality `{(reverse ? "String" : "Integer")} {op} {(reverse ? "Integer" : "String")}` is not defined. Bring both {Position()} values to one type first, then compare.",
                 DiagnosticSeverity.Error, location)
@@ -148,6 +148,8 @@ public class SiblingRowComparisonTests
 
         string Position() => container.StartsWith("List", StringComparison.Ordinal) ? "element"
             : container.StartsWith("Option", StringComparison.Ordinal) ? "payload"
+            : container.StartsWith("Result<{0}", StringComparison.Ordinal) ? "success"
+            : container.StartsWith("Result", StringComparison.Ordinal) ? "error"
             : container.StartsWith("Map<{0}", StringComparison.Ordinal) ? "key" : "value";
     }
 }

@@ -86,8 +86,9 @@ release is vendored with `src/Trulic.Runtime/Tzdb/pack-tzdb.py`, and the
 emitted verification manifest names the version. `DayOfWeek`,
 `DaylightSavingFault` and `CalendarShiftFault` are intrinsics for the same
 reason: each is a closed union with no declaration to import, and the last two
-are the channels a conversion up to the timeline and a calendar shift reject
-on. `CalendarDuration` is an intrinsic scalar beside `Zone`: its arithmetic is
+are the channels a conversion up to the timeline and a calendar shift can
+reject with. Constructor narrowing follows [ADR-0045](adr/0045-temporal-rejection-kinds-follow-the-argument.md).
+`CalendarDuration` is an intrinsic scalar beside `Zone`: its arithmetic is
 the calendar's, which no adopter should re-derive, and the emitter needs its
 host mapping.
 

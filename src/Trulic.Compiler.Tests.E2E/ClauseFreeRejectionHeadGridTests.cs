@@ -12,8 +12,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// A rejection head that writes no owner, crossed by what declares its name,
 /// how it is written, and the declaration that writes it (language reference
 /// §4.2, "A bare rejection head"). A <c>reject</c> in a function with no
-/// <c>rejects</c> clause has no channel, so a bare name or a call to a member
-/// is TRULIC3004 at the head; a head written as a call on a value
+/// <c>rejects</c> clause reports TRULIC3004 at a valid head.
+/// A head written as a call on a value
 /// (<c>n.Worse()</c>) is that call, and where no function answers it, it is
 /// TRULIC2002, as the same call in a body is. Each cell states every error the
 /// build reports, at its line and column, and a cell that builds runs its rows.
@@ -215,8 +215,21 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
         var appliedToFieldless = AtHead(DiagnosticCodes.PositionalVariantArity);
         // Only a function answers a call on a value; it reads as `Worse(n)`.
         if (head == Ufcs && owner.Name != Function)
-            return [AtHead(DiagnosticCodes.UndefinedSymbol)];
+            return shape is ClauseCheck or ClauseReject && owner.Clause != "Other"
+                ? [AtHead(DiagnosticCodes.UndefinedSymbol), new(DiagnosticCodes.DeadContractMember, "pure Pick(")]
+                : [AtHead(DiagnosticCodes.UndefinedSymbol)];
         var readsAsCall = head is Ufcs or Call && owner.Name == Function;
+
+        // #1535: a body reject with a channel uses the same member as a check.
+        if (IsOwnRejection(owner) && head is Message or Call && shape is NoClauseCheck or ClauseCheck or ClauseReject)
+            return [AtHead(DiagnosticCodes.RejectionMessageAsPayload)];
+        if (owner.Name == Function && shape is ClauseCheck or ClauseReject)
+        {
+            if (readsAsCall)
+                return [AtHead(DiagnosticCodes.ClosedRejectionSetViolation)];
+            if (head == Message)
+                return [AtHead(DiagnosticCodes.ClosedRejectionSetViolation), atMessage];
+        }
 
         switch (shape)
         {
@@ -230,15 +243,17 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
                 return refused;
             case NoClauseCheck:
                 if (readsAsCall)
-                    return [];
+                    return [AtHead(DiagnosticCodes.ClosedRejectionSetViolation)];
                 if (owner.Name == Function && head == Message)
                     return [atMessage];
                 if (owner.Name is NoOwner or Function)
                     return [AtHead(DiagnosticCodes.UndefinedType)];
-                return IsCase(owner) && head is Message or Call ? [appliedToFieldless] : [];
+                if (IsCase(owner) && head is Message or Call)
+                    return [appliedToFieldless];
+                return owner.Name == UnionCase ? [AtHead(DiagnosticCodes.ClosedRejectionSetViolation)] : [];
             case NoClauseReject:
                 if (readsAsCall)
-                    return [];
+                    return [AtHead(DiagnosticCodes.ClosedRejectionSetViolation)];
                 if (owner.Name == Function && head == Message)
                     return [atMessage];
                 // No channel carries a bare member (TRULIC3004).
@@ -248,13 +263,11 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
             default:
                 // The clause names `Other`, which does not carry the name.
                 if (owner.Clause == "Other")
-                    return owner.Name == Function && head == Message
-                        ? [new(DiagnosticCodes.MissingRejectionVerification, "pure Pick("), new(DiagnosticCodes.ClosedRejectionSetViolation, "pure Pick("), atMessage]
-                        :
-                        [
-                            new(DiagnosticCodes.MissingRejectionVerification, "pure Pick("),
-                            new(DiagnosticCodes.ClosedRejectionSetViolation, "pure Pick("),
-                        ];
+                    return
+                    [
+                        new(DiagnosticCodes.MissingRejectionVerification, "pure Pick("),
+                        new(DiagnosticCodes.ClosedRejectionSetViolation, "pure Pick("),
+                    ];
                 return owner.Name == ErrorCase && head is Message or Call ? [appliedToFieldless] : [];
         }
     }
@@ -324,17 +337,15 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
         Assert.Equal(
             new Dictionary<string, int>(StringComparer.Ordinal)
             {
-                // A clause-free check over a case written bare or an own
-                // rejection in any form; the function called, with no clause,
-                // as a call or on a value, in a check and in a reject; and
-                // under the clause that carries it, the error's bare case and
-                // an own rejection in any form.
-                [""] = (2 + 3 * 3) + 2 * 2 + (1 * 2 + 3 * 3 * 2),
+                // Bare owned rejections and the existing legal call/value controls.
+                [""] = 12,
+                [Family(DiagnosticCodes.RejectionMessageAsPayload)] = 18,
                 // A call on a value no function answers, in every declaration.
-                [Family(DiagnosticCodes.UndefinedSymbol)] = 6 * 6,
-                // A reject with no clause: a bare case, an own rejection in
-                // any form, no owner in any form, and the function's bare name.
-                [Family(DiagnosticCodes.ClosedRejectionSetViolation)] = 2 + 3 * 3 + 3 + 1,
+                [Family(DiagnosticCodes.UndefinedSymbol)] = 28,
+                [Family(DiagnosticCodes.UndefinedSymbol, DiagnosticCodes.DeadContractMember)] = 8,
+                // A body reject with no clause, and a clause-free check
+                // whose resolved value is an ordinary union case or a string.
+                [Family(DiagnosticCodes.ClosedRejectionSetViolation)] = 24,
                 // ...and a case applied to an argument.
                 [Family(DiagnosticCodes.ClosedRejectionSetViolation, DiagnosticCodes.PositionalVariantArity)] = 2 * 2,
                 // A case applied to an argument in a clause-free check, and
@@ -345,10 +356,9 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
                 [Family(DiagnosticCodes.UndefinedType)] = 3 + 1,
                 // A message to the function, in a clause-free check or reject.
                 [Family(DiagnosticCodes.ScalarSlotTypeMismatch)] = 2,
-                // The clause names `Other`: a union's case and no owner in any
-                // form, and the function in any form but a message.
-                [Family(DiagnosticCodes.MissingRejectionVerification, DiagnosticCodes.ClosedRejectionSetViolation)] = (3 + 3 + 3) * 2,
-                [Family(DiagnosticCodes.MissingRejectionVerification, DiagnosticCodes.ClosedRejectionSetViolation, DiagnosticCodes.ScalarSlotTypeMismatch)] = 2,
+                // Forms outside Other: union cases, unknown owners, and a bare function name.
+                [Family(DiagnosticCodes.MissingRejectionVerification, DiagnosticCodes.ClosedRejectionSetViolation)] = 14,
+                [Family(DiagnosticCodes.ClosedRejectionSetViolation, DiagnosticCodes.ScalarSlotTypeMismatch)] = 2,
                 // A transition or a fact: every head that is no call on a
                 // value no function answers, but a case applied to an argument
                 // and a message to the function.
@@ -393,11 +403,8 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
         """;
 
     /// <summary>
-    /// The heads the grid does not cross build in a function with no clause:
-    /// a head written with its owner, local or imported, also with a message
-    /// on an alias's or a record's rejection, which is not kept (as in a
-    /// check, #1497); a braced case; and, in a <c>reject</c>, a value and a
-    /// call to an alias's constructor. Each throws the rejection it names.
+    /// Qualified and braced heads, values and constructor calls in a function
+    /// with no clause. A positional argument to an owned rejection is #1535.
     /// </summary>
     [Theory]
     [InlineData("reject", "E.Bad", "Bad { }")]
@@ -405,9 +412,9 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
     [InlineData("reject", "Mood.Hit(1)", "Hit { Level = 1 }")]
     [InlineData("reject", "Code.Worse", "Worse")]
     [InlineData("reject", "L.Code.Worse", "Worse")]
-    [InlineData("reject", "Code.Worse(\"x\")", "Worse")]
-    [InlineData("reject", "L.Code.Worse(\"x\")", "Worse")]
-    [InlineData("reject", "Account.Worse(\"x\")", "Worse")]
+    [InlineData("reject", "Code.Worse(\"x\")", null)]
+    [InlineData("reject", "L.Code.Worse(\"x\")", null)]
+    [InlineData("reject", "Account.Worse(\"x\")", null)]
     [InlineData("reject", "Hit { Level: 1 }", "Hit { Level = 1 }")]
     [InlineData("reject", "Why { Reason: \"x\" }", "Why { Reason = x }")]
     [InlineData("reject", "e", "Why { Reason = v }")]
@@ -416,7 +423,9 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
     [InlineData("check", "Mood.Hit(1)", "Hit { Level = 1 }")]
     [InlineData("check", "Code.Worse", "Worse")]
     [InlineData("check", "L.Code.Worse", "Worse")]
-    public void AHeadTheGridDoesNotCross_BuildsInAFunctionWithNoClause(string site, string head, string thrown)
+    [InlineData("check", "e", "Why { Reason = v }")]
+    [InlineData("check", "Copy(e)", "Why(\"v\")")]
+    public void QualifiedOrComputedHead_InAFunctionWithNoClause(string site, string head, string? thrown)
     {
         var imported = head.StartsWith("L.", StringComparison.Ordinal);
         File.WriteAllText(Path.Combine(_root, "Lib.trulic"), "module Test.Lib\n\n" + AliasCode + "\n");
@@ -432,7 +441,30 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
 
         var run = VerifyRunner.Run(_root);
 
-        var untaken = site == "check" ? Position(source, "check n != 7", "check ".Length) : Position(source, "if (n == 7) {", "if (n == 7) ".Length);
+        if (thrown is null)
+        {
+            var owner = head.Split('.')[^2];
+            var at = Position(source, $"reject {head}", "reject ".Length);
+            Assert.Equal(new[]
+            {
+                $"TRULIC2172@{at}: '{owner}.Worse' gets its message from the check that declares it. Write the member alone, without arguments.",
+            }, run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}: {d.Message}"));
+            Assert.Empty(run.Results);
+            return;
+        }
+
+        if (site == "reject" || head.StartsWith("Mood.", StringComparison.Ordinal))
+        {
+            var prefix = site == "reject" ? "reject " : "rejects ";
+            Assert.Equal([$"{DiagnosticCodes.ClosedRejectionSetViolation}@{Position(source, prefix + head, prefix.Length)}"],
+                run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+                    .Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}"));
+            Assert.Empty(run.Results);
+            return;
+        }
+
+        var untaken = Position(source, "check n != 7", "check ".Length);
         Assert.Equal([$"{DiagnosticCodes.UntakenOutcome}@{untaken}"],
             run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}"));
         var rows = run.Results.Where(r => r.SourceFile.EndsWith("Grid.trulic", StringComparison.Ordinal)).ToList();
@@ -446,13 +478,8 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
     private const string ConstructorDeclarations = "module Test.Grid\n\nerror E {\n  Bad\n}\n\ntype Copy: E\n\n";
 
     /// <summary>
-    /// A call to an alias's constructor, <c>Copy(e)</c> over
-    /// <c>type Copy: E</c>, is no rejection member in any head context: a
-    /// <c>reject</c> with no clause builds the error value and throws it. The
-    /// other contexts keep the outcome they had at c0d9e5c58: a clause-free
-    /// check refuses it as naming no union or error (TRULIC2001), a clause as
-    /// no member of its error (TRULIC3004 with TRULIC3002), and a transition as
-    /// naming no error type (TRULIC2095).
+    /// A clause-free check throws the declared error a constructor supplies.
+    /// The same constructor in a body <c>reject</c> requires a clause.
     /// </summary>
     [Theory]
     [InlineData(NoClauseCheck)]
@@ -484,11 +511,12 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
         var at = Position(source, (IsReject(shape) ? "reject " : "rejects ") + head, (IsReject(shape) ? "reject " : "rejects ").Length);
         string[] expected = shape switch
         {
-            NoClauseCheck => [$"{DiagnosticCodes.UndefinedType}@{at}"],
-            NoClauseReject => [$"{DiagnosticCodes.UntakenOutcome}@{Position(source, "if (n == 7) {", "if (n == 7) ".Length)}"],
+            NoClauseCheck => [$"{DiagnosticCodes.UntakenOutcome}@{Position(source, "check n != 7", "check ".Length)}"],
+            NoClauseReject => [$"{DiagnosticCodes.ClosedRejectionSetViolation}@{at}"],
             ClauseCheck or ClauseReject =>
             [
                 $"{DiagnosticCodes.MissingRejectionVerification}@{Position(source, "pure Pick(", 0)}",
+                $"{DiagnosticCodes.DeadContractMember}@{Position(source, "pure Pick(", 0)}",
                 $"{DiagnosticCodes.ClosedRejectionSetViolation}@{Position(source, "pure Pick(", 0)}",
             ],
             _ => [$"{DiagnosticCodes.ProjectionRejectionWithoutContract}@{at}"],
@@ -497,23 +525,20 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
             expected.Order(StringComparer.Ordinal),
             run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
                 .Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}").Order(StringComparer.Ordinal));
-        if (shape == NoClauseReject)
+        if (shape == NoClauseCheck)
             Assert.Equal("Unexpected rejection: Bad", Assert.Single(run.Results, r => r.State != VerificationState.Verified).Message);
     }
 
     /// <summary>
-    /// A constructor named like an alias's rejection: <c>type Worse: E</c>
-    /// beside <c>Code</c>'s <c>rejects Worse</c>, local or imported. A
-    /// clause-free <c>reject Worse(e);</c> is the call the binder resolves, so
-    /// it throws the error value it builds. A clause-free check's head keeps
-    /// the alias's rejection (#1497).
+    /// A constructor named like an alias's rejection supplies the error in
+    /// a clause-free check, whether the namesake is local or imported.
     /// </summary>
     [Theory]
-    [InlineData("reject", false, "Bad")]
-    [InlineData("reject", true, "Bad")]
-    [InlineData("check", false, "Worse")]
-    [InlineData("check", true, "Worse")]
-    public void AConstructorNamedLikeAnAliasRejection_IsTheCallInAReject(string site, bool imported, string thrown)
+    [InlineData("reject", false)]
+    [InlineData("reject", true)]
+    [InlineData("check", false)]
+    [InlineData("check", true)]
+    public void AConstructorNamedLikeAnAliasRejection_IsAValueHead(string site, bool imported)
     {
         var header = "module Test.Grid\n\n";
         if (imported)
@@ -531,10 +556,17 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
 
         var run = VerifyRunner.Run(_root);
 
-        var untaken = site == "check" ? Position(source, "check n != 7", "check ".Length) : Position(source, "if (n == 7) {", "if (n == 7) ".Length);
-        Assert.Equal([$"{DiagnosticCodes.UntakenOutcome}@{untaken}"],
-            run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}"));
-        Assert.Equal($"Unexpected rejection: {thrown}", Assert.Single(run.Results, r => r.State != VerificationState.Verified).Message);
+        var diagnostics = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}");
+        if (site == "reject")
+        {
+            Assert.Equal([$"{DiagnosticCodes.ClosedRejectionSetViolation}@{Position(source, "reject Worse(e)", "reject ".Length)}"], diagnostics);
+            Assert.Empty(run.Results);
+            return;
+        }
+        var untaken = Position(source, "check n != 7", "check ".Length);
+        Assert.Equal([$"{DiagnosticCodes.UntakenOutcome}@{untaken}"], diagnostics);
+        Assert.Equal("Unexpected rejection: Bad", Assert.Single(run.Results, r => r.State != VerificationState.Verified).Message);
     }
 
     private const string CopyLib = """
@@ -560,11 +592,9 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
     /// A constructor call is a value however it is spelled: bare, under the
     /// import qualifier, or under the module's name. Under
     /// <c>import Test.Lib as L</c>, a local owner named <c>L</c> or
-    /// <c>Code</c> whose check rejects with <c>Copy</c> shares the spelling,
-    /// so a clause-free <c>reject</c> still throws the error the call builds,
-    /// as at c0d9e5c58. A clause-free check is unchanged from c0d9e5c58: a
-    /// bare head, or one under the owner it spells, names the owner's
-    /// rejection (#1497), and any other is TRULIC2001.
+    /// <c>Code</c> whose check rejects with <c>Copy</c> shares the spelling.
+    /// The binder resolves the call before the clause-free check judges its
+    /// value.
     /// </summary>
     [Theory]
     [InlineData("Copy(L.E.Bad)", "")]
@@ -576,7 +606,7 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
     [InlineData("Test.Lib.Copy(L.E.Bad)", "")]
     [InlineData("Test.Lib.Copy(L.E.Bad)", "L")]
     [InlineData("Test.Lib.Copy(L.E.Bad)", "Code")]
-    public void AConstructorCall_IsAValueInAReject_HoweverItIsSpelled(string head, string owner)
+    public void AConstructorCall_IsAValueHead_HoweverItIsSpelled(string head, string owner)
     {
         foreach (var site in new[] { "reject", "check" })
         {
@@ -591,33 +621,30 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
 
             var run = VerifyRunner.Run(_root);
 
-            var namesTheOwner = site == "check" && owner.Length > 0 && (head.StartsWith("Copy", StringComparison.Ordinal) || head.StartsWith(owner + ".", StringComparison.Ordinal));
             var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}");
-            if (site == "check" && !namesTheOwner)
+            if (site == "reject")
             {
-                Assert.Equal([$"{DiagnosticCodes.UndefinedType}@{Position(source, "rejects " + head, "rejects ".Length)}"], errors);
+                Assert.Equal([$"{DiagnosticCodes.ClosedRejectionSetViolation}@{Position(source, "reject " + head, "reject ".Length)}"], errors);
+                Assert.Empty(run.Results);
                 continue;
             }
-            var untaken = site == "check" ? Position(source, "check n != 7", "check ".Length) : Position(source, "if (n == 7) {", "if (n == 7) ".Length);
+            var untaken = Position(source, "check n != 7", "check ".Length);
             Assert.Equal([$"{DiagnosticCodes.UntakenOutcome}@{untaken}"], errors);
-            Assert.Equal($"Unexpected rejection: {(site == "check" ? "Copy" : "Bad")}",
+            Assert.Equal("Unexpected rejection: Bad",
                 Assert.Single(run.Results, r => r.State != VerificationState.Verified).Message);
         }
     }
 
     /// <summary>
-    /// A constructor call whose name another module's private alias also
-    /// rejects with is the call in a clause-free <c>reject</c>, public or
-    /// private alias alike, so it is no private reference. The clause-free
-    /// check names the alias's rejection (#1497): over the private alias that
-    /// is TRULIC2176, and over the public one it throws <c>Worse</c>.
+    /// A constructor call keeps its binding when another module declares a
+    /// public or private rejection of the same name.
     /// </summary>
     [Theory]
     [InlineData("reject", true)]
     [InlineData("reject", false)]
     [InlineData("check", true)]
     [InlineData("check", false)]
-    public void AConstructorCall_NamedLikeAPrivateAliasRejection_IsNoPrivateReferenceInAReject(string site, bool privateAlias)
+    public void AConstructorCall_NamedLikeAPrivateAliasRejection_KeepsItsBinding(string site, bool privateAlias)
     {
         File.WriteAllText(Path.Combine(_root, "Lib.trulic"), "module Test.Lib\n\nerror E {\n  Bad\n}\n\ntype Worse: E\n\n"
             + (privateAlias ? "private " : "") + AliasCode + "\n");
@@ -630,14 +657,15 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
         var run = VerifyRunner.Run(_root);
 
         var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}");
-        if (site == "check" && privateAlias)
+        if (site == "reject")
         {
-            Assert.Equal([$"{DiagnosticCodes.PrivateDeclarationImported}@{Position(source, "rejects Worse(e)", "rejects ".Length)}"], errors);
+            Assert.Equal([$"{DiagnosticCodes.ClosedRejectionSetViolation}@{Position(source, "reject Worse(e)", "reject ".Length)}"], errors);
+            Assert.Empty(run.Results);
             return;
         }
-        var untaken = site == "check" ? Position(source, "check n != 7", "check ".Length) : Position(source, "if (n == 7) {", "if (n == 7) ".Length);
+        var untaken = Position(source, "check n != 7", "check ".Length);
         Assert.Equal([$"{DiagnosticCodes.UntakenOutcome}@{untaken}"], errors);
-        Assert.Equal($"Unexpected rejection: {(site == "check" ? "Worse" : "Bad")}",
+        Assert.Equal("Unexpected rejection: Bad",
             Assert.Single(run.Results, r => r.State != VerificationState.Verified).Message);
     }
 

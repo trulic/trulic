@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Xunit;
 
@@ -415,6 +416,7 @@ public class AliasLandingProofTests : IDisposable
     {
         // ADR-0010 as amended: the whole error in the SECOND channel owes its
         // members too. A row witnesses `DivideByZero`; `Overflow` has no site.
+
         File.WriteAllText(Path.Combine(_tempDir, "Channels.trulic"), """
             module Test.LandingChannels
 
@@ -442,7 +444,14 @@ public class AliasLandingProofTests : IDisposable
             }
             """);
 
-        var run = VerifyRunner.Run(_tempDir);
+        var config = TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new System.Collections.Generic.Dictionary<string, ConfigSeverityOverride>
+            {
+                [DiagnosticCodes.DeadContractMember] = ConfigSeverityOverride.Warning,
+            },
+        };
+        var run = VerifyRunner.Run(_tempDir, config: config);
 
         Assert.Equal(VerificationState.Verified, Claim(run, "vc.reject.Mixed.DivideByZero").State);
         Assert.Equal(VerificationState.Failed, Claim(run, "vc.reject.Mixed.Overflow").State);

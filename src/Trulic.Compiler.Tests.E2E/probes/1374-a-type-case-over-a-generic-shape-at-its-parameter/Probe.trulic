@@ -1,9 +1,6 @@
 module Probe.GenericCaseOverGenericShape
 
-// A type case over a generic shape at the union's own parameter has no
-// element parser for its argument, as a field `P: Pair<T>` has none, so the
-// case is TRULIC2052; the generated parser used to stop the host build with
-// an `#error`.
+// The type case passes Loaded's element parser for T to Pair.
 shape Pair<T> {
   V: T
 }

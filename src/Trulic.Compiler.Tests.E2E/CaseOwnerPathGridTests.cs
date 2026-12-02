@@ -142,7 +142,7 @@ public class CaseOwnerPathGridTests
 
         /// Rejects the empty text.
         pure Risky(s: String): String
-          rejects Fault
+          rejects Fault.Empty
           verify "risks" {
             ("a") == "a"
             ("") rejects Fault.Empty
@@ -1029,6 +1029,8 @@ public class CaseOwnerPathGridTests
     {
         var app = "module Gq.App\n\n/// A code.\ntype Code: Integer\n  check value > 0 rejects Low(\"low\")\n  verify \"codes\" {\n"
             + "    (1) == 1\n    (0) rejects Low\n  }\n\n/// Risks a code.\npure Risky(n: Integer): Integer\n  rejects Code.Low\n" + body + "\n";
+        if (body.Contains("reject Code.Variants.", StringComparison.Ordinal))
+            expected += " | TRULIC3003@12:1: Rejection 'Code.Low' is declared in `rejects Code.Low` but never used in function 'Risky' ()";
         Assert.Equal(expected, Outcome(app));
     }
 

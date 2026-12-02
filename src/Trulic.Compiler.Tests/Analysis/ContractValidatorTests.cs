@@ -272,7 +272,7 @@ public class ContractValidatorTests
     // =========================================================================
 
     [Fact]
-    public void Function_DeclaredVariantNeverUsed_ProducesTRULIC3003Warning()
+    public void Function_DeclaredVariantNeverUsed_ProducesTRULIC3003Error()
     {
         var error = MakeError("ProcessError", "Invalid", "Expired");
         var body = BlockWithStatements(
@@ -289,7 +289,7 @@ public class ContractValidatorTests
 
         var deadMember = diagnostics.FirstOrDefault(d => d.Code == DiagnosticCodes.DeadContractMember);
         Assert.NotNull(deadMember);
-        Assert.Equal(DiagnosticSeverity.Warning, deadMember.Severity);
+        Assert.Equal(DiagnosticSeverity.Error, deadMember.Severity);
         Assert.Contains("Expired", deadMember.Message);
     }
 
@@ -297,7 +297,7 @@ public class ContractValidatorTests
     // reject-variant traversal — a `reject` is reached through container
     // nodes (match-arm blocks, returned/let-bound match expressions). If the
     // traversal misses one, the variant drops out of `usedVariants`, which
-    // both hides TRULIC3002 and fabricates a TRULIC3003 dead-member warning.
+    // both hides TRULIC3002 and fabricates a TRULIC3003 dead member.
     // =========================================================================
 
     [Fact]

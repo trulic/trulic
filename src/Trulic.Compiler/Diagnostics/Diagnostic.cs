@@ -32,6 +32,10 @@ public sealed record MissingForallBinding(
 /// module of the system that declares it (#1365).</summary>
 public sealed record MissingImport(string Module, string Name);
 
+internal sealed record SourceChange(SourceLocation Start, SourceLocation End, string Replacement);
+
+internal sealed record SourceFix(string Title, IReadOnlyList<SourceChange> Changes, bool RemoveTrailingComma = false);
+
 public record Diagnostic(
     string Code,
     string Message,
@@ -87,6 +91,8 @@ public record Diagnostic(
     /// module declares it: what <c>trulic compile fix</c> and the editor's
     /// quick fix add.</summary>
     public MissingImport? MissingImport { get; init; }
+
+    internal SourceFix? Fix { get; init; }
 
     public override string ToString() =>
         $"{Severity} {Code} ({Location.Line},{Location.Column}): {Message}";

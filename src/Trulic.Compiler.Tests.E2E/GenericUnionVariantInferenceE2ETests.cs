@@ -17,6 +17,47 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class GenericUnionVariantInferenceE2ETests
 {
+    public static IEnumerable<object[]> TransitionArgumentCells()
+    {
+        foreach (var listArgument in new[] { false, true })
+        foreach (var nestedSlot in new[] { false, true })
+        foreach (var argument in new[] { "Other()", "Aliased()", "table() { () => Other() }" })
+            yield return [listArgument, nestedSlot, argument];
+    }
+
+    [Theory]
+    [MemberData(nameof(TransitionArgumentCells))]
+    public void ATransitionRow_UsesTheInstantiatedParameter(bool listArgument, bool nestedSlot, string argument)
+    {
+        var target = listArgument ? "List<Integer>" : "Integer";
+        var alias = listArgument ? "List<UserId>" : "UserId";
+        var first = listArgument ? "[1]" : "1";
+        var second = listArgument ? "[2]" : "2";
+        var slot = nestedSlot ? "List<T>" : "T";
+        var source = $$"""
+            module Test.GenericTransitionArgument
+            type UserId: Integer
+            private pure Base(): {{Wrap(target)}} { return {{WrapValue(first)}}; }
+            private pure Other(): {{Wrap(target)}} { return {{WrapValue(second)}}; }
+            private pure Aliased(): {{Wrap(alias)}} { return {{WrapValue(second)}}; }
+
+            union RowHost<T> {
+              Empty
+              Full(V: {{slot}})
+              transitions {
+                Fill(x: {{slot}}, y: {{slot}}): Empty => Full(y)
+                verify "converted" { Fill(Empty, Base(), {{argument}}) == RowHost.Full(Other()) }
+                verify "wrong" { Fill(Empty, Base(), {{argument}}) == RowHost.Full(Base()) }
+              }
+            }
+            """;
+
+        Assert.Equal(["converted: Pass", "wrong: Fail"], ListSlotElementGridTests.RunRows([source], withActual: false));
+
+        string Wrap(string type) => nestedSlot ? $"List<{type}>" : type;
+        string WrapValue(string value) => nestedSlot ? $"[{value}]" : value;
+    }
+
     private const string Box = """
         union Box<T> {
           Empty

@@ -5,6 +5,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -991,12 +992,12 @@ public class VerifyPredicateEmitGridTests
     // Analysis-clean is the premise, not a side assertion: the claim under test
     // is about a program analysis ACCEPTS, so a fixture that fails
     // analysis would make the Roslyn result meaningless.
-    internal static List<RowResult> RunVerifyRows(string source)
+    internal static List<RowResult> RunVerifyRows(string source, TrulicProjectConfig? config = null)
     {
         var module = TrulicParser.Parse(source);
-        var analysis = SemanticAnalyzer.Analyze([module]);
+        var analysis = SemanticAnalyzer.Analyze([module], config);
 
-        var analysisErrors = analysis.Diagnostics
+        var analysisErrors = TrulicProjectConfigLoader.ApplyOverrides(analysis.Diagnostics, config ?? TrulicProjectConfig.Empty)
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
             .ToList();
         Assert.True(analysisErrors.Count == 0,
@@ -1011,7 +1012,7 @@ public class VerifyPredicateEmitGridTests
         // module name, making it a pass-through today — the point is that the
         // gate must not depend on that staying true.
         var emitted = CodeGenPipeline
-            .EmitProject(analysis.Modules, ["Probe.trulic"], config: null)
+            .EmitProject(analysis.Modules, ["Probe.trulic"], config)
             .ToList();
 
         var compilation = RoslynReferences.CreateCompilation(
@@ -1042,9 +1043,9 @@ public class VerifyPredicateEmitGridTests
         });
     }
 
-    internal static void AssertCleanAndEveryRowPasses(string source)
+    internal static void AssertCleanAndEveryRowPasses(string source, TrulicProjectConfig? config = null)
     {
-        var rows = RunVerifyRows(source);
+        var rows = RunVerifyRows(source, config);
         var wrong = rows.Where(row => row.Outcome != VerifyOutcome.Pass).ToList();
         Assert.True(wrong.Count == 0,
             "A row of a clean cell did not pass:\n"

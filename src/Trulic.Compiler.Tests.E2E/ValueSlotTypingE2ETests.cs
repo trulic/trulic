@@ -1075,8 +1075,8 @@ public partial class ValueSlotTypingE2ETests
             }
             """,
             DiagnosticCodes.ScalarSlotTypeMismatch,
-            "A value of type `List<Decimal>` cannot fill the `Items` slot required here: a list converts none of its "
-            + "elements, and a `Decimal` element is not an `Integer` one. Declare the value as a `List<Integer>` "
+            "A value of type `List<Decimal>` cannot fill the `Items` slot required here: a list converts its "
+            + "elements one by one, and a `Decimal` element does not convert to an `Integer` one. Declare the value as a `List<Integer>` "
             + "(a `let` takes an annotation), or declare the slot as a `List<Decimal>`.",
             at: (6, 10));
 
@@ -1221,20 +1221,18 @@ public partial class ValueSlotTypingE2ETests
             """);
     }
 
-    /// <summary>A declared list at a <c>List</c> slot of another built-in
-    /// element is refused at the element, in both directions, for the
-    /// binding of an untargeted constant callback and for a chain whose
-    /// receiver is one: the emitter converts no element of a value it did not
-    /// build, so the host refused each (CS0029).</summary>
+    /// <summary>A declared list at a <c>List</c> slot of a narrower built-in
+    /// element is refused at the element, for a parameter, for the binding
+    /// of an untargeted constant callback and for a chain whose receiver is
+    /// one: nothing narrows, and the host refused each (CS0029).</summary>
     [Theory]
-    [InlineData("List<Integer>", "List<Decimal>", "return xs;", 5, 10)]
-    [InlineData("List<Decimal>", "List<Integer>", "return xs;", 5, 10)]
-    [InlineData("List<Integer>", "List<Decimal>", "let ones = xs.map(x => 1);\n  return ones;", 6, 10)]
-    [InlineData("List<Integer>", "List<Decimal>", "return xs.map(x => 1).Reverse;", 5, 10)]
-    public void ADeclaredListAtAListSlotOfAnotherElement_IsRefused(
-        string parameter, string result, string body, int line, int column)
+    [InlineData("List<Decimal>", "List<Decimal>", "List<Integer>", "return xs;", 5, 10)]
+    [InlineData("List<Integer>", "List<Rational>", "List<Integer>", "let ones = xs.map(x => 1.5);\n  return ones;", 6, 10)]
+    [InlineData("List<Integer>", "List<Rational>", "List<Integer>", "return xs.map(x => 1.5).Reverse;", 5, 10)]
+    public void ADeclaredListAtAListSlotOfANarrowerElement_IsRefused(
+        string parameter, string value, string result, string body, int line, int column)
     {
-        var valueElement = parameter[5..^1];
+        var valueElement = value[5..^1];
         var slotElement = result[5..^1];
         AssertRefused($$"""
             module Test.Lists
@@ -1245,11 +1243,59 @@ public partial class ValueSlotTypingE2ETests
             }
             """,
             DiagnosticCodes.ScalarSlotTypeMismatch,
-            $"A value of type `{parameter}` cannot fill the `{result}` slot required here: a list converts none of "
-            + $"its elements, and {TypeProse.Describe(valueElement)} element is not {TypeProse.Describe(slotElement)} one. "
-            + $"Declare the value as a `{result}` (a `let` takes an annotation), or declare the slot as a `{parameter}`.",
+            $"A value of type `{value}` cannot fill the `{result}` slot required here: a list converts its "
+            + $"elements one by one, and {TypeProse.Describe(valueElement)} element does not convert to {TypeProse.Describe(slotElement)} one. "
+            + $"Declare the value as a `{result}` (a `let` takes an annotation), or declare the slot as a `{value}`.",
             at: (line, column));
     }
+
+    /// <summary>A declared list widens to a <c>List</c> slot of a wider
+    /// number element by element (#1477): a parameter, the binding of an
+    /// untargeted constant callback, a chain whose receiver is one, a list
+    /// inside <c>Option</c> layers, a held <c>Some</c> and a <c>Some</c>
+    /// payload, and each runs.</summary>
+    [Fact]
+    public void ADeclaredListAtAListSlotOfAWiderElement_Widens() =>
+        AssertRowsPass("""
+            module Test.Wide
+            pure Bound(xs: List<Integer>): List<Decimal>
+              verify "v" { ([1]) == [1] }
+            {
+              let ones = xs.map(x => 1);
+              return ones;
+            }
+            pure Chained(xs: List<Integer>): List<Decimal>
+              verify "v" { ([1, 2]) == [1, 1] }
+            {
+              return xs.map(x => 1).Reverse;
+            }
+            pure Parameter(xs: List<Integer>): List<Decimal>
+              verify "v" { ([1]) == [1] }
+            {
+              return xs;
+            }
+            pure InOption(o: Option<List<Integer>>): Option<List<Decimal>>
+              verify "some" { (Some([1])) == Some([1]) }
+              verify "none" { (None) == None }
+            {
+              return o;
+            }
+            pure InTwoOptions(o: Option<Option<List<Integer>>>): Option<Option<List<Decimal>>>
+              verify "v" { (Some(Some([1]))) == Some(Some([1])) }
+            {
+              return o;
+            }
+            pure Held(xs: List<Decimal>): Option<List<Decimal>>
+              verify "v" { ([1]) == Some([1, 2]) }
+            {
+              let ys = Some([1, 2]); return ys;
+            }
+            pure Payload(xs: List<Integer>): Option<List<Decimal>>
+              verify "v" { ([1]) == Some([1]) }
+            {
+              return Some(xs);
+            }
+            """);
 
     // ---------------------------------------------------------------- #784
 
@@ -1588,9 +1634,9 @@ public partial class ValueSlotTypingE2ETests
     /// alias element, a <c>table</c> and a <c>match</c> of literals, and
     /// constant arithmetic. Where no slot reaches the callback — the
     /// receiver of another call — it is the binder's <c>Integer</c>, so the
-    /// chain fills a <c>List&lt;Integer&gt;</c> (and a <c>List&lt;Decimal&gt;</c>
-    /// slot refuses it, see
-    /// <see cref="ADeclaredListAtAListSlotOfAnotherElement_IsRefused"/>); a
+    /// chain fills a <c>List&lt;Integer&gt;</c> (which a <c>List&lt;Decimal&gt;</c>
+    /// slot widens element by element, see
+    /// <see cref="ADeclaredListAtAListSlotOfAWiderElement_Widens"/>); a
     /// nested <c>map</c> takes the outer slot's element as its own slot.</summary>
     [Fact]
     public void AConstantMapCallback_GivesTheSlotsElement() =>
@@ -1715,10 +1761,10 @@ public partial class ValueSlotTypingE2ETests
     [InlineData("xs: List<Integer>", "[1]", "Option<List<Integer>>", "Some(xs.map(x => 9223372036854775807 + 1))", 27,
         "`9223372036854775807 + 1` (its value is 9223372036854775808) cannot fill the `Integer` slot required here: " + IntegerHolds + ". "
         + "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.")]
-    [InlineData("xs: List<Integer>", "[1]", "Option<List<Decimal>>", "Some(xs)", 15,
-        "A value of type `List<Integer>` cannot fill the `List<Decimal>` slot required here: a list converts none "
-        + "of its elements, and an `Integer` element is not a `Decimal` one. Declare the value as a `List<Decimal>` "
-        + "(a `let` takes an annotation), or declare the slot as a `List<Integer>`.")]
+    [InlineData("xs: List<Decimal>", "[1]", "Option<List<Integer>>", "Some(xs)", 15,
+        "A value of type `List<Decimal>` cannot fill the `List<Integer>` slot required here: a list converts its "
+        + "elements one by one, and a `Decimal` element does not convert to an `Integer` one. Declare the value as a `List<Integer>` "
+        + "(a `let` takes an annotation), or declare the slot as a `List<Decimal>`.")]
     public void AContainerValuedSomePayloadThePayloadRefuses_IsRefused(
         string parameters, string input, string result, string body, int column, string message) =>
         AssertRefused($$"""
@@ -1783,18 +1829,18 @@ public partial class ValueSlotTypingE2ETests
             message,
             at: (5, column));
 
-    /// <summary>A stored list inside <c>Option</c> layers converts none of
-    /// its elements, as a bare stored list does, so a list of another
-    /// built-in element is refused in both directions, a parameter and a
-    /// <c>let</c> that states no type alike.</summary>
+    /// <summary>A stored list inside <c>Option</c> layers converts its
+    /// elements one by one, as a bare stored list does, so a list of a
+    /// narrower built-in element is refused, a parameter and a <c>let</c>
+    /// that states no type alike; the wider forms run in
+    /// <see cref="ADeclaredListAtAListSlotOfAWiderElement_Widens"/>.</summary>
     [Theory]
-    [InlineData("o: Option<List<Integer>>", "None", "Option<List<Decimal>>", "return o;", "Option<List<Integer>>", "Integer", "Decimal")]
     [InlineData("o: Option<List<Decimal>>", "None", "Option<List<Integer>>", "return o;", "Option<List<Decimal>>", "Decimal", "Integer")]
-    [InlineData("o: Option<Option<List<Integer>>>", "None", "Option<Option<List<Decimal>>>", "return o;",
-        "Option<Option<List<Integer>>>", "Integer", "Decimal")]
-    [InlineData("xs: List<Decimal>", "[1]", "Option<List<Decimal>>", "let ys = Some([1, 2]); return ys;",
-        "Option<List<Integer>>", "Integer", "Decimal")]
-    public void AStoredListInAnOptionOfAnotherElement_IsRefused(
+    [InlineData("o: Option<Option<List<Decimal>>>", "None", "Option<Option<List<Integer>>>", "return o;",
+        "Option<Option<List<Decimal>>>", "Decimal", "Integer")]
+    [InlineData("xs: List<Integer>", "[1]", "Option<List<Integer>>", "let ys = Some([1.5, 2.5]); return ys;",
+        "Option<List<Rational>>", "Rational", "Integer")]
+    public void AStoredListInAnOptionOfANarrowerElement_IsRefused(
         string parameter, string input, string result, string body, string valueType, string valueBase, string slotBase) =>
         AssertRefused($$"""
             module Test.StoredOptionList
@@ -1805,8 +1851,8 @@ public partial class ValueSlotTypingE2ETests
             }
             """,
             DiagnosticCodes.ScalarSlotTypeMismatch,
-            $"A value of type `{valueType}` cannot fill the `{result}` slot required here: a list converts none of its "
-            + $"elements, and {TypeProse.Describe(valueBase)} element is not {TypeProse.Describe(slotBase)} one. "
+            $"A value of type `{valueType}` cannot fill the `{result}` slot required here: a list converts its "
+            + $"elements one by one, and {TypeProse.Describe(valueBase)} element does not convert to {TypeProse.Describe(slotBase)} one. "
             + $"Declare the value as `{result}` (a `let` takes an annotation), or declare the slot as `{valueType}`.",
             at: (5, body.LastIndexOf("return ", StringComparison.Ordinal) + 10));
 
@@ -2250,9 +2296,10 @@ public partial class ValueSlotTypingE2ETests
 
     // --------------------------------------------------------------- #1218
 
-    /// <summary>A stored list converts none of its elements, through any
+    /// <summary>A stored list narrows none of its elements, through any
     /// <c>Option</c> or <c>List</c> layer inside it, at a <c>let</c>, an
-    /// argument, a field and inside an <c>Option</c>.</summary>
+    /// argument, a field and inside an <c>Option</c>: a <c>Decimal</c>
+    /// element does not land at an <c>Integer</c> one.</summary>
     [Theory]
     [InlineData("let y: List<Option<Integer>> = xs;", "List<Option<Decimal>>", "List<Option<Integer>>", "")]
     [InlineData("let y = G(xs);", "List<Option<Decimal>>", "List<Option<Integer>>", " by parameter 'ys' of function 'G'")]
@@ -2279,8 +2326,8 @@ public partial class ValueSlotTypingE2ETests
             }
             """,
             DiagnosticCodes.ScalarSlotTypeMismatch,
-            $"A value of type `{value}` cannot fill the `{slot}` slot required here{source}: a list converts none of its "
-            + "elements, and a `Decimal` element is not an `Integer` one. "
+            $"A value of type `{value}` cannot fill the `{slot}` slot required here{source}: a list converts its "
+            + "elements one by one, and a `Decimal` element does not convert to an `Integer` one. "
             + $"Declare the value as a `{slot}` (a `let` takes an annotation), or declare the slot as a `{value}`.",
             (13, statement.IndexOf("xs", StringComparison.Ordinal) + 3));
 
@@ -2460,12 +2507,13 @@ public partial class ValueSlotTypingE2ETests
     }
 
     /// <summary>A stored list of an alias element is its base's list, so it
-    /// fills a list of the base and is refused at a list of another element
+    /// fills a list of the base, widens to a list of a wider number as its
+    /// base's list does (#1477), and is refused at a list of a narrower one
     /// (#1218).</summary>
     [Theory]
     [InlineData("List<Count>", "List<Integer>", false)]
     [InlineData("List<Option<Count>>", "List<Option<Integer>>", false)]
-    [InlineData("List<Count>", "List<Decimal>", true)]
+    [InlineData("List<Count>", "List<Decimal>", false)]
     [InlineData("List<Decimal>", "List<Count>", true)]
     public void AStoredListOfAnAliasElement_IsItsBasesList(string value, string slot, bool refused)
     {

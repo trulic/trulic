@@ -136,23 +136,33 @@ public class BranchTraitJoinE2ETests
         Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
     }
 
-    /// <summary>A stored list converts none of its elements, so two stored
-    /// lists of two numbers have no join, and the branch is refused at the
-    /// result that differs.</summary>
+    /// <summary>A stored list converts its elements one by one (#1477), so
+    /// two stored lists of two numbers join at the wider element, as two
+    /// built ones do, and the joined list runs in the host.</summary>
     [Fact]
-    public void NumbersInStoredLists_DoNotJoin()
+    public void NumbersInStoredLists_JoinAtTheWiderElement()
     {
-        var error = Assert.Single(Errors("""
+        const string Source = """
             module Test.Join
-            pure Stored(p: Boolean): Integer
-              verify "zero" { (true) == 0 }
+            pure Stored(p: Boolean): List<Rational>
+              verify "whole" { (true) == [1] }
+              verify "fraction" { (false) == [1.5] }
             {
               let a = [1];
               let b = [1.5];
               let xs = if (p) { a } else { b };
-              return 0;
+              return xs;
             }
-            """));
-        Assert.Contains("`List<Integer>` and `List<Rational>`", error.Message, StringComparison.Ordinal);
+            """;
+        var module = TrulicParser.Parse(Source);
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var analyses = result.Analyses!;
+        var typed = analyses.For(analyses.Modules[0]).Typed;
+        var join = analyses.Modules[0].Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single()
+            .Body!.Statements.OfType<Trulic.Compiler.Ast.LetStatement>().Last();
+        Assert.Equal("List<Rational>", typed.TypeOf(join)?.Type.Format());
+        var rows = ListSlotElementGridTests.RunRows([Source], withActual: true);
+        Assert.Equal(["whole: Pass", "fraction: Pass"], rows);
     }
 }

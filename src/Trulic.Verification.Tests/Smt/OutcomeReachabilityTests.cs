@@ -96,17 +96,18 @@ public class OutcomeReachabilityTests
             OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
     }
 
-    private static (ModuleDecl Module, FunctionDecl Fn, ModuleAnalysis Analysis) Parse(string source)
+    private static (ModuleDecl Module, FunctionDecl Fn, ModuleAnalysis Analysis) Parse(string source, int deadMembers = 0)
     {
         var module = TrulicParser.Parse(source);
         // The gate production applies: a fixture analysis refuses is a
         // program no build asks these questions of. Most fixtures state a
-        // claim and no example row, so the missing happy-path row
-        // (TRULIC3001) is the one error a fixture may carry.
-        Assert.DoesNotContain(
-            SemanticAnalyzer.Analyze([module]).Diagnostics,
-            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
-                && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
+        // claim and no example row. Some fixtures declare a channel solely
+        // so a call in the where clause can be compared with its total form.
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => d.Code);
+        Assert.Equal(Enumerable.Repeat(Trulic.Compiler.Diagnostics.DiagnosticCodes.DeadContractMember, deadMembers), errors);
         var analysis = ModuleAnalysis.Build(module);
         return (module, module.Declarations.OfType<FunctionDecl>().First(), analysis);
     }
@@ -459,7 +460,7 @@ public class OutcomeReachabilityTests
     [Fact]
     public void ClaimWhoseWhereCallsACheckedFunction_IsCreditedOnlyWithWhatTheCheckAdmits()
     {
-        var (module, fn, analysis) = Parse(WhereThroughACheckedCallSource);
+        var (module, fn, analysis) = Parse(WhereThroughACheckedCallSource, deadMembers: 1);
         var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
 
         Assert.Equal([new OutcomeKey(11, 3, BranchSiteKind.If, 0)], reached);
@@ -471,7 +472,7 @@ public class OutcomeReachabilityTests
         var source = WhereThroughACheckedCallSource.ReplaceLineEndings("\n")
             .Replace("  check n >= 0 rejects E.Negative\n", "", System.StringComparison.Ordinal)
             .Replace("    (-1) rejects E.Negative\n", "    (-1) == -1\n", System.StringComparison.Ordinal);
-        var (module, fn, analysis) = Parse(source);
+        var (module, fn, analysis) = Parse(source, deadMembers: 2);
         var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
 
         Assert.Equal(

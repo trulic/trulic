@@ -29,6 +29,100 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class TemporalConversionOwnerTests
 {
+    [Theory]
+    [InlineData("Date", "plus", "CalendarDuration.Days(1)", "Date")]
+    [InlineData("Date", "plus", "CalendarDuration.Of(0, 0, 1)", "Date")]
+    [InlineData("LocalDateTime", "plus", "CalendarDuration.Days(1)", "LocalDateTime")]
+    [InlineData("LocalDateTime", "plus", "CalendarDuration.Of(0, 0, 1)", "LocalDateTime")]
+    [InlineData("LocalDateTime", "at", "Zone.Utc", "Instant")]
+    [InlineData("LocalDateTime", "at", "Zone.FixedOffset(2, 0)", "Instant")]
+    public void ConstructorsThatRuleOutRejection_AreTotal(string receiver, string member, string argument, string result)
+    {
+        var (expected, shadow) = (receiver, member) switch
+        {
+            ("Date", _) => ("Date(\"2026-01-21\")", "CalendarDuration.Months(1)"),
+            (_, "plus") => ("LocalDateTime(\"2026-01-21T12:00\")", "CalendarDuration.Months(1)"),
+            _ => (argument == "Zone.Utc" ? "Instant(\"2026-01-20T12:00:00Z\")" : "Instant(\"2026-01-20T10:00:00Z\")",
+                "Zone.Of(\"Europe/Stockholm\")"),
+        };
+        foreach (var (bindings, operand) in new[]
+        {
+            ("", argument),
+            ($"let arg = {argument}; let saved = arg; let arg = {shadow};", "saved"),
+        })
+        {
+            var source = $$"""
+                module Test.Owner
+                pure Op(subject: {{receiver}}): {{result}}
+                  verify "one ordinary result" {
+                    ({{Sample(receiver)}}) == {{expected}}
+                  }
+                {
+                    {{bindings}}
+                    return subject.{{member}}({{operand}});
+                }
+                """;
+            var module = TrulicParser.Parse(source);
+            Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics);
+            var (_, _, shapes, rejections, _, _) = ScalarLiteralOperands.EmitMaps(module, [module]);
+            Assert.Empty(rejections);
+            Assert.Equal($"({TemporalMembers.Of(receiver, member)!.Value.Shape}).Value", Assert.Single(shapes).Value);
+        }
+    }
+
+    [Theory]
+    [InlineData("CalendarDuration.Months(0)")]
+    [InlineData("CalendarDuration.Years(0)")]
+    [InlineData("CalendarDuration.Of(0, 1, 0)")]
+    [InlineData("CalendarDuration.Of(0, 1 - 1, 0)")]
+    public void OtherSpanExpressions_KeepTheChannel(string argument)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Owner
+            private pure Shift(day: Date): Date { return day.plus({{argument}}); }
+            """);
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnhandledRejection, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(2, diagnostic.Location.Line);
+        Assert.Contains("`CalendarDuration.Of(0, 0, days)`", diagnostic.Help, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALaterBinding_CanRestoreTheDeclaredChannel()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Owner
+            private pure Shift(day: Date): Date {
+              let span = CalendarDuration.Days(1);
+              let span = CalendarDuration.Months(1);
+              return day.plus(span);
+            }
+            """);
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnhandledRejection, diagnostic.Code);
+        Assert.Equal(5, diagnostic.Location.Line);
+    }
+
+    [Theory]
+    [InlineData("CalendarDuration.Days(1)", "span", false)]
+    [InlineData("span", "CalendarDuration.Days(1)", true)]
+    public void ChainedCalls_KeepEachSitesOwnDecision(string first, string second, bool firstRejects)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Owner
+            private pure Shift(day: Date, span: CalendarDuration): Date
+              rejects CalendarShiftFault
+            { return day.plus({{first}}).plus({{second}}); }
+            """);
+        var (_, _, shapes, rejections, _, _) = ScalarLiteralOperands.EmitMaps(module, [module]);
+        var ordered = shapes.OrderBy(shape => shape.Key.End!.Column).ToArray();
+        Assert.Equal(2, ordered.Length);
+        Assert.Equal(ordered[firstRejects ? 0 : 1].Key, Assert.Single(rejections).Key);
+        Assert.Equal("CalendarShiftFault", Assert.Single(rejections).Value);
+        Assert.EndsWith(").Value", ordered[firstRejects ? 1 : 0].Value, System.StringComparison.Ordinal);
+    }
+
     /// <summary>The members the table says reject, read from the table so a new
     /// one crosses every case below without being listed.</summary>
     private static readonly TemporalMembers.Member[] Rejecting =
@@ -103,7 +197,7 @@ public class TemporalConversionOwnerTests
     /// </summary>
     private static string RoundTrip(TemporalMembers.Member m) => m.Name switch
     {
-        "at" => $"{Sample(m.Receiver)}.at({Sample(m.Argument)}).in({Sample(m.Argument)})",
+        "at" => $"{Sample(m.Receiver)}.at(Zone.Of(\"UTC\")).in({Sample(m.Argument)})",
         "plus" => $"{Sample(m.Receiver)}.plus({Sample(m.Argument)})",
         _ => throw new System.ArgumentOutOfRangeException(nameof(m), m.Name, "No round trip"),
     };

@@ -320,7 +320,7 @@ public class MutationDeclineTests
             }
 
             pure Guarded(n: Integer): Integer
-              rejects LoneError
+              rejects LoneError.Only
               check n > 0 rejects LoneError.Only("must be positive")
               verify "guarded" {
                 (5) == 5

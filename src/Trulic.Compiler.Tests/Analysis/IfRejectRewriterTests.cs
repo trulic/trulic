@@ -19,10 +19,12 @@ public class IfRejectRewriterTests
               rejects MoneyError
             {
               if (a.Currency != b.Currency) {
-                reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+                reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };
               }
               return a;
             }
+            shape MoneyValue { Currency: String }
+            error MoneyError { CurrencyMismatch(Left: String, Right: String) }
             """, new FormattingOptions(IndentStyle: IndentStyle.Spaces2));
 
         Assert.Equal(1, result.Applied);
@@ -32,10 +34,12 @@ public class IfRejectRewriterTests
 
             pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
               rejects MoneyError
-              check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch(a.Currency, b.Currency)
+              check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency }
             {
               return a;
             }
+            shape MoneyValue { Currency: String }
+            error MoneyError { CurrencyMismatch(Left: String, Right: String) }
             """, result.Output!.TrimEnd('\n'));
     }
 
@@ -50,15 +54,17 @@ public class IfRejectRewriterTests
             {
               let n = order.Items.Length;
               if (n >= 10) {
-                reject OrderError.TooManyItems(n, 10);
+                reject OrderError.TooManyItems { Count: n, Limit: 10 };
               }
               return order;
             }
+            shape Order { Items: List<Integer> }
+            error OrderError { TooManyItems(Count: Integer, Limit: Integer) }
             """);
 
         Assert.Equal(1, result.Applied);
         Assert.Contains(
-            "check order.Items.Length < 10 rejects OrderError.TooManyItems(order.Items.Length, 10)",
+            "check order.Items.Length < 10 rejects OrderError.TooManyItems { Count: order.Items.Length, Limit: 10 }",
             result.Output);
         Assert.DoesNotContain("let n =", result.Output);
         Assert.DoesNotContain("if (", result.Output);
@@ -81,6 +87,7 @@ public class IfRejectRewriterTests
               }
               return value;
             }
+            error RangeError { TooLow(Value: Integer), TooHigh(Value: Integer) }
             """);
 
         Assert.Equal(2, result.Applied);
@@ -103,10 +110,12 @@ public class IfRejectRewriterTests
               check a.Amount >= 0.0 rejects MoneyError.NegativeAmount(a.Amount)
             {
               if (a.Currency != b.Currency) {
-                reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+                reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };
               }
               return a;
             }
+            shape MoneyValue { Currency: String, Amount: Rational }
+            error MoneyError { CurrencyMismatch(Left: String, Right: String), NegativeAmount(Amount: Rational) }
             """);
 
         var output = result.Output!;
@@ -124,7 +133,7 @@ public class IfRejectRewriterTests
 
             pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
               rejects MoneyError
-              check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch(a.Currency, b.Currency)
+              check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency }
             {
               return a;
             }
@@ -142,13 +151,14 @@ public class IfRejectRewriterTests
         var result = IfRejectRewriter.Rewrite("""
             module Test.Refactor
 
-            pure Rate(value: Decimal): Decimal
+            pure Rate(value: Decimal): Decimal rejects RateError
             {
               if (value < 0.0 && value > 1.0) {
                 reject InvalidRate("out of range");
               }
               return value;
             }
+            error RateError { InvalidRate(Reason: String) }
             """);
 
         Assert.Equal(0, result.Applied);

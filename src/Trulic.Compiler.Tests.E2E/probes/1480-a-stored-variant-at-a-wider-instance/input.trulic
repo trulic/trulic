@@ -1,0 +1,10 @@
+module VD
+type UserId: Integer
+union Two<T> {
+ Both(X: T, Y: T)
+ Nope
+}
+private pure U(): UserId { return 1; }
+private pure Stored(): Two<UserId> { return Two.Both { X: U(), Y: U() }; }
+private pure E(): Two<Integer> { return Two.Both { X: 1, Y: 1 }; }
+pure Same(): Two<Integer> verify "c" { () == E() } { return Stored(); }

@@ -127,7 +127,7 @@ internal sealed class TypedModule
     private readonly Dictionary<SourceLocation, (int Parts, BoundTypeIdentity.Declared Owner)> _pathPrefixRejections = new();
     private readonly Dictionary<AstNode, BoundType> _receivers = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, BoundType> _receiversAt = new();
-    private readonly List<(Diagnostic Diagnostic, AstNode Root, IReadOnlyList<AstNode> Causes, bool BesideJoins)> _holes = [];
+    private readonly List<(Diagnostic Diagnostic, AstNode Root, IReadOnlyList<AstNode> Causes, bool BesideJoins, AstNode? BranchJoin)> _holes = [];
     private readonly Dictionary<AstNode, Hole> _holeNodes = new(ByReference.Instance);
     private readonly Dictionary<FieldAssignment, BoundType?> _fieldOwners = new(ByReference.Instance);
 
@@ -147,11 +147,11 @@ internal sealed class TypedModule
     /// A join refusal is never the cause of a slot refusal whose value type
     /// and slot type are both known, and neither is any error in another
     /// result of a merge whose join is refused (§3.3.1, #1473).</summary>
-    internal IEnumerable<Diagnostic> DiagnosticsBeside(IReadOnlyList<Diagnostic> errors, ModuleAnalysis analysis) =>
+    internal IEnumerable<(Diagnostic Diagnostic, AstNode? BranchJoin)> DiagnosticsBeside(IReadOnlyList<Diagnostic> errors, ModuleAnalysis analysis) =>
         _holes.Where(hole => !errors.Any(error => hole.Causes.Any(cause => Within(error.Location, cause)
                 && !(hole.BesideJoins && (IsJoinRefusal(error, cause)
                     || InAnotherResult(error.Location, hole.Diagnostic.Location, cause, errors, analysis))))))
-            .Select(hole => hole.Diagnostic);
+            .Select(hole => (hole.Diagnostic, hole.BranchJoin));
 
     /// <summary>Whether <paramref name="error"/> refuses the join of a merge
     /// no slot types: a list literal with no slot whose elements mix types
@@ -588,15 +588,21 @@ internal sealed class TypedModule
     internal void RecordPin(LetStatement let, BoundType type)
     {
         _pins[let] = type;
+        _pinsAt[SiteKey.Of(let)] = type;
         _pinnedValues.Add(let.Value);
     }
+
+    private readonly Dictionary<SiteKey, BoundType> _pinsAt = [];
 
     private readonly HashSet<AstNode> _pinnedValues = new(ByReference.Instance);
 
     /// <summary>Whether a value is that of a <c>let</c> a use typed.</summary>
     internal bool IsPinnedValue(AstNode value) => _pinnedValues.Contains(value);
 
-    internal BoundType? PinOf(LetStatement let) => _pins.TryGetValue(let, out var type) ? type : null;
+    /// <summary>The pin of a <c>let</c>, also of the emitter's copy of the
+    /// same statement, which it finds by site.</summary>
+    internal BoundType? PinOf(LetStatement let) =>
+        _pins.TryGetValue(let, out var type) || _pinsAt.TryGetValue(SiteKey.Of(let), out type) ? type : null;
 
     internal void ForgetTransient(AstNode node) => _types.Remove(node);
 
@@ -648,6 +654,12 @@ internal sealed class TypedModule
     {
         _misfits[node] = slot;
         _misfitsAt[SiteKey.Of(node)] = slot;
+    }
+
+    internal void ForgetMisfit(AstNode node)
+    {
+        _misfits.Remove(node);
+        _misfitsAt.Remove(SiteKey.Of(node));
     }
 
     private readonly Dictionary<AstNode, BoundType> _misfits = new(ByReference.Instance);
@@ -903,8 +915,9 @@ internal sealed class TypedModule
     /// (<see cref="DiagnosticsBeside"/>);
     /// <paramref name="besideJoins"/>: a slot refusal whose value and slot
     /// types are both known, which no join refusal causes.</summary>
-    internal void ReportHole(Diagnostic diagnostic, AstNode root, IReadOnlyList<AstNode> causes, bool besideJoins = false) =>
-        _holes.Add((diagnostic, root, causes, besideJoins));
+    internal void ReportHole(Diagnostic diagnostic, AstNode root, IReadOnlyList<AstNode> causes, bool besideJoins = false,
+        AstNode? branchJoin = null) =>
+        _holes.Add((diagnostic, root, causes, besideJoins, branchJoin));
 
     /// <summary>Drops the holes of one root before it is typed again.</summary>
     internal void RetractHoles(AstNode root) => _holes.RemoveAll(hole => ReferenceEquals(hole.Root, root));

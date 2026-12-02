@@ -118,7 +118,9 @@ public class QualifiedRejectingCallE2ETests
             /// Adds one to a doubled number.
             pure Bump(n: Integer): Integer
               rejects E
+              check n != -99 rejects E.Bad("reserved input")
               verify "bumps a non-negative number" {
+                (-99) rejects E.Bad
                 (2) == {{position.Expected}}
               }
             {
@@ -309,7 +311,9 @@ public class QualifiedRejectingCallE2ETests
                 /// Reads a fixed blob.
                 pure Blob(n: Integer): Bytes
                   rejects E
+                  check n != -99 rejects E.Bad("reserved input")
                   verify "reads a blob" {
+                    (-99) rejects E.Bad
                     (1) == Bytes.FromHex("00ff")
                   }
                 {
@@ -337,7 +341,9 @@ public class QualifiedRejectingCallE2ETests
                 /// Wraps a number.
                 pure Wrap(n: Integer): U
                   rejects E
+                  check n != -99 rejects E.Bad("reserved input")
                   verify "wraps a number" {
+                    (-99) rejects E.Bad
                     (1) == U.Ready(1)
                   }
                 {
@@ -360,7 +366,9 @@ public class QualifiedRejectingCallE2ETests
                 /// Counts.
                 pure Count(n: Integer): Quantity
                   rejects E
+                  check n != -99 rejects E.Bad("reserved input")
                   verify "counts" {
+                    (-99) rejects E.Bad
                     (5) == Quantity(5)
                   }
                 {
@@ -386,7 +394,9 @@ public class QualifiedRejectingCallE2ETests
                 /// Wraps a number.
                 pure Wrap(n: Integer): U
                   rejects E
+                  check n != -99 rejects E.Bad("reserved input")
                   verify "wraps a number" {
+                    (-99) rejects E.Bad
                     (1) == U.Ready(1)
                   }
                 {
@@ -531,7 +541,9 @@ public class QualifiedRejectingCallE2ETests
         /// Adds one to a doubled number.
         pure Bump(n: Integer): Integer
           rejects E
+          check n != -99 rejects E.Bad("reserved input")
           verify "bumps a non-negative number" {
+            (-99) rejects E.Bad
             (2) == 5
           }
         {
@@ -578,7 +590,9 @@ public class QualifiedRejectingCallE2ETests
         /// Adds one to a doubled number.
         pure Bump(n: Integer): Integer
           rejects E
+          check n != -99 rejects E.Bad("reserved input")
           verify "bumps a non-negative number" {
+            (-99) rejects E.Bad
             (2) == 5
           }
         {
@@ -864,7 +878,9 @@ public class QualifiedRejectingCallE2ETests
             /// Adds one to a doubled number.
             pure Bump(n: Integer): Integer
               rejects E
+              check n != -99 rejects E.Bad("reserved input")
               verify "bumps a non-negative number" {
+                (-99) rejects E.Bad
                 (2) == 5
               }
             {
@@ -931,7 +947,9 @@ public class QualifiedRejectingCallE2ETests
                 /// Adds one to a doubled number.
                 pure Bump(n: Integer): Integer
                   rejects E
+                  check n != -99 rejects E.Bad("reserved input")
                   verify "bumps a non-negative number" {
+                    (-99) rejects E.Bad
                     (2) == 5
                   }
                 {
@@ -978,7 +996,9 @@ public class QualifiedRejectingCallE2ETests
                 /// Adds one to a doubled number.
                 pure Bump(n: Integer): Integer
                   rejects E
+                  check n != -99 rejects E.Bad("reserved input")
                   verify "bumps a non-negative number" {
+                    (-99) rejects E.Bad
                     (2) == 5
                   }
                 {
@@ -1038,7 +1058,9 @@ public class QualifiedRejectingCallE2ETests
                 /// Adds one to a doubled number.
                 pure Bump(n: Integer): Integer
                   rejects E
+                  check n != -99 rejects E.Bad("reserved input")
                   verify "bumps a non-negative number" {
+                    (-99) rejects E.Bad
                     (2) == 5
                   }
                 {
@@ -1064,7 +1086,9 @@ public class QualifiedRejectingCallE2ETests
                 /// Adds one to a doubled number.
                 pure Bump(n: Integer): Integer
                   rejects E
+                  check n != -99 rejects E.Bad("reserved input")
                   verify "bumps a non-negative number" {
+                    (-99) rejects E.Bad
                     (2) == 5
                   }
                 {
@@ -1115,7 +1139,9 @@ public class QualifiedRejectingCallE2ETests
                 /// Adds one to a doubled number.
                 pure Bump(n: Integer): Integer
                   rejects E
+                  check n != -99 rejects E.Bad("reserved input")
                   verify "bumps a non-negative number" {
+                    (-99) rejects E.Bad
                     (2) == 5
                   }
                 {
@@ -1152,7 +1178,9 @@ public class QualifiedRejectingCallE2ETests
                 /// Adds one to a doubled number.
                 pure Bump(n: Integer): Integer
                   rejects E
+                  check n != -99 rejects E.Bad("reserved input")
                   verify "bumps a non-negative number" {
+                    (-99) rejects E.Bad
                     (2) == 5
                   }
                 {
@@ -1190,7 +1218,9 @@ public class QualifiedRejectingCallE2ETests
                 /// Adds one to a number, handling the library's failure.
                 pure Bump(n: Integer): Integer
                   rejects E
+                  check n != -99 rejects E.Bad("reserved input")
                   verify "bumps a non-negative number" {
+                    (-99) rejects E.Bad
                     (2) == 1
                   }
                 {
@@ -1386,7 +1416,9 @@ public class QualifiedRejectingCallE2ETests
               /// Adds one to a doubled number.
               pure Bump(n: Integer): Integer
                 rejects E
+                check n != -99 rejects E.Bad("reserved input")
                 verify "bumps a non-negative number" {
+                  (-99) rejects E.Bad
                   (2) == 5
                 }
               {
