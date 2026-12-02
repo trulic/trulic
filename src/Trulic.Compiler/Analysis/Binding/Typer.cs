@@ -1964,6 +1964,20 @@ internal sealed partial class Typer
             var peers = new HashSet<AstNode>(ByReference.Instance);
             var open = new HashSet<LetStatement>(ByReference.Instance);
             var unfinished = new HashSet<LetStatement>(_unfinishedLets, ByReference.Instance);
+            // A chain whose uses give two types is judged at its first value,
+            // with the uses of all its lets in source order.
+            var origins = new Dictionary<LetStatement, LetStatement>(ByReference.Instance);
+            LetStatement Origin(LetStatement let)
+            {
+                var path = new List<LetStatement>();
+                var at = let;
+                while (!origins.ContainsKey(at) && ChainedLet(at, unfinished) is { } source) { path.Add(at); at = source; }
+                var origin = origins.TryGetValue(at, out var known) ? known : at;
+                origins[at] = origin;
+                foreach (var link in path) origins[link] = origin;
+                return origin;
+            }
+            // A use that waits stops a peer of any `let` of its chain.
             var waiting = new Dictionary<LetStatement, List<AstNode>>(ByReference.Instance);
             // The other unfinished `let`s whose pins give a use with no type yet
             // its type: in another field at a type parameter of the field the
@@ -2016,7 +2030,7 @@ internal sealed partial class Typer
                             .ToList();
                         if (waited.Count > 0)
                         {
-                            (waiting.TryGetValue(let, out var sites) ? sites : waiting[let] = []).Add(node);
+                            (waiting.TryGetValue(Origin(let), out var sites) ? sites : waiting[Origin(let)] = []).Add(node);
                             holding.UnionWith(enclosing);
                         }
                         waits.AddRange(waited.Select(other => (let, other)));
@@ -2031,23 +2045,6 @@ internal sealed partial class Typer
             foreach (var let in _readMerges.Where(uses.ContainsKey))
                 foreach (var merge in ReadMerges(let.Value))
                     _typed.RecordReadMerge(merge);
-            // A chain whose uses give two types is judged at its first value,
-            // with the uses of all its lets in source order.
-            var origins = new Dictionary<LetStatement, LetStatement>(ByReference.Instance);
-            LetStatement Origin(LetStatement let)
-            {
-                var path = new List<LetStatement>();
-                var at = let;
-                while (!origins.ContainsKey(at) && ChainedLet(at, unfinished) is { } source) { path.Add(at); at = source; }
-                var origin = origins.TryGetValue(at, out var known) ? known : at;
-                origins[at] = origin;
-                foreach (var link in path) origins[link] = origin;
-                return origin;
-            }
-            // A use that waits stops a peer of any `let` of its chain.
-            var waitingAt = new Dictionary<LetStatement, List<AstNode>>(ByReference.Instance);
-            foreach (var entry in waiting)
-                (waitingAt.TryGetValue(Origin(entry.Key), out var sites) ? sites : waitingAt[Origin(entry.Key)] = []).AddRange(entry.Value);
             var chainOf = new Dictionary<LetStatement, LetStatement>(ByReference.Instance);
             var chains = new Dictionary<LetStatement, (List<LetStatement> Members, List<(AstNode Site, BoundType Type)> Uses)>(ByReference.Instance);
             foreach (var chain in _unfinishedLets.GroupBy<LetStatement, LetStatement>(Origin, ByReference.Instance).Where(chain => chain.Skip(1).Any()))
@@ -2069,9 +2066,6 @@ internal sealed partial class Typer
                 else if (settles) settled.Add(let);
                 return progress;
             }
-            static bool Before(AstNode node, AstNode other) =>
-                node.Location.Line < other.Location.Line
-                || node.Location.Line == other.Location.Line && node.Location.Column < other.Location.Column;
             var found = false;
             var deferred = new List<(LetStatement Let, BoundType Pin, bool AtTwoTypes, AstNode Site)>();
             foreach (var let in _unfinishedLets)
@@ -2084,16 +2078,12 @@ internal sealed partial class Typer
                 if ((distinct.Count == 1 ? distinct[0].Type : WrittenType(list, peers)) is { } pin)
                 {
                     // A peer types the `let` only once no use before it in
-                    // source order waits for a type (§3.15.3).
+                    // source order waits for a type (§3.15.3). Nor does a use,
+                    // while a use inside the `let`'s own value waits.
                     var typing = Typing(list, peers);
-                    if (peers.Contains(typing.Site)
-                        && waitingAt.TryGetValue(Origin(let), out var sites) && sites.Any(site => Before(site, typing.Site)))
-                    {
-                        deferred.Add((let, pin, distinct.Count > 1, typing.Site));
-                        continue;
-                    }
-                    // Nor does a use, while a use inside the `let`'s own value waits.
-                    if (holding.Contains(let))
+                    if (peers.Contains(typing.Site) && waiting.TryGetValue(Origin(let), out var sites)
+                        && sites.Any(site => (site.Location.Line, site.Location.Column).CompareTo((typing.Site.Location.Line, typing.Site.Location.Column)) < 0)
+                        || holding.Contains(let))
                     {
                         deferred.Add((let, pin, distinct.Count > 1, typing.Site));
                         continue;
