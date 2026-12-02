@@ -769,6 +769,29 @@ public class UnreadMergeTests
         Assert.InRange(deep, 1, 2 * shallow + 20);
     }
 
+    /// <summary>A <c>let</c> whose map holds a value with no inferred type, read at a slot of another
+    /// type, gives the value's TRULIC2157 and a refusal of the read that names the type the map holds,
+    /// as the list form does.</summary>
+    [Theory]
+    [InlineData("Map { \"a\": [Box.Empty] }", "Map<String, List<Integer>>", "Map<String, List<Box>>")]
+    [InlineData("[Box.Empty]", "List<Integer>", "List<Box>")]
+    public void AnUninferredValueInALet_IsRefusedAtTheRead(string value, string slot, string named)
+    {
+        var source = "module Probe\nunion Box<T> {\n  Full(V: T)\n  Empty\n}\n"
+            + $"private pure G(q: {slot}): Integer {{ return 1; }}\n"
+            + $"private pure F(): Integer {{ let x = {value}; return G(x); }}\n";
+        Assert.Equal(
+            Sorted([
+                Key(DiagnosticCodes.DeclaredTypeMismatch, Place(source, source.IndexOf("G(x)", StringComparison.Ordinal) + 2),
+                    $"A value of type `{named}` cannot fill the `{slot}` slot required here by parameter 'q' of function 'G': "
+                    + "it holds `Box` where `Integer` is required: one is a declared type and the other is built in, "
+                    + $"and neither converts to the other. Pass a value of type `{slot}`, or declare the slot as `{named}`."),
+                Key(DiagnosticCodes.TypeNotInferred, Place(source, source.IndexOf("Box.Empty", StringComparison.Ordinal)),
+                    "cannot infer `T` of `Box` for `Box.Empty`: nothing here pins it. Write `Box<…>.Empty`, or use the value where a slot states its type"),
+            ]),
+            Sorted(Analyze(source).Select(Key)));
+    }
+
     /// <summary>An empty list lands at the type its peer joins at, not at one read from a refused
     /// construction's syntax, so beside a list of that construction it gives no join refusal, read
     /// or unread: the pair is one TRULIC2093, as on item 2's head.</summary>
