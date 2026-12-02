@@ -215,7 +215,9 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
         var appliedToFieldless = AtHead(DiagnosticCodes.PositionalVariantArity);
         // Only a function answers a call on a value; it reads as `Worse(n)`.
         if (head == Ufcs && owner.Name != Function)
-            return [AtHead(DiagnosticCodes.UndefinedSymbol)];
+            return shape is ClauseCheck or ClauseReject && owner.Clause != "Other"
+                ? [AtHead(DiagnosticCodes.UndefinedSymbol), new(DiagnosticCodes.DeadContractMember, "pure Pick(")]
+                : [AtHead(DiagnosticCodes.UndefinedSymbol)];
         var readsAsCall = head is Ufcs or Call && owner.Name == Function;
 
         // #1535: a body reject with a channel uses the same member as a check.
@@ -339,7 +341,8 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
                 [""] = 12,
                 [Family(DiagnosticCodes.RejectionMessageAsPayload)] = 18,
                 // A call on a value no function answers, in every declaration.
-                [Family(DiagnosticCodes.UndefinedSymbol)] = 6 * 6,
+                [Family(DiagnosticCodes.UndefinedSymbol)] = 28,
+                [Family(DiagnosticCodes.UndefinedSymbol, DiagnosticCodes.DeadContractMember)] = 8,
                 // A body reject with no clause, and a clause-free check
                 // whose resolved value is an ordinary union case or a string.
                 [Family(DiagnosticCodes.ClosedRejectionSetViolation)] = 24,
@@ -513,6 +516,7 @@ public sealed class ClauseFreeRejectionHeadGridTests : IDisposable
             ClauseCheck or ClauseReject =>
             [
                 $"{DiagnosticCodes.MissingRejectionVerification}@{Position(source, "pure Pick(", 0)}",
+                $"{DiagnosticCodes.DeadContractMember}@{Position(source, "pure Pick(", 0)}",
                 $"{DiagnosticCodes.ClosedRejectionSetViolation}@{Position(source, "pure Pick(", 0)}",
             ],
             _ => [$"{DiagnosticCodes.ProjectionRejectionWithoutContract}@{at}"],

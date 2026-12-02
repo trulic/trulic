@@ -8,6 +8,25 @@ namespace Trulic.Lsp.Tests;
 
 public class HoverHandlerTests
 {
+    [Theory]
+    [InlineData("Zone.Utc", "`Zone.Utc` rules out every kind of `DaylightSavingFault` at this call.")]
+    [InlineData("zone", "This call can reject with `DaylightSavingFault`. A parameter or other input can carry any value of its type. `Zone.Utc` and `Zone.FixedOffset(hours, minutes)` rule out both kinds.")]
+    public void TemporalCall_HoverDescribesTheSite(string argument, string expected)
+    {
+        const string uri = "file:///temporal-hover.trulic";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, $$"""
+            module Test.Hover
+            pure Convert(local: LocalDateTime, zone: Zone): Instant {
+              return local.at({{argument}});
+            }
+            """);
+
+        var hover = HoverProvider.GetHover(workspace, uri, 3, 16);
+        Assert.NotNull(hover);
+        Assert.Equal("```trulic\nLocalDateTime.at(Zone): Instant\n```\n\n" + expected, hover.Markdown);
+    }
+
     public static IEnumerable<object[]> HoverLineEndings()
     {
         var declarations = new (string Source, string Signature)[]

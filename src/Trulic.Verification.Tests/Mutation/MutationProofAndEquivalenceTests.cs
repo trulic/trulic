@@ -1140,7 +1140,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
           Diff
         }
         pure Inner(x: R, y: R): Integer
-          rejects E
+          rejects E.Neg
           check x.Flag rejects E.Neg(x)
           {{(second is null ? "" : $"check y.Flag rejects {second}")}}
           verify "inner" {
@@ -1150,7 +1150,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
           }
         { return 1; }
         pure Outer(p: R, q: R): Boolean
-          rejects E
+          rejects {{(sameInputs ? "E" : "E.Neg")}}
           {{(sameInputs ? "check p == q rejects E.Diff" : "")}}
           verify "outer" {
             (R { Flag: true }, R { Flag: true }) == true
@@ -1367,7 +1367,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             }
 
             pure Pick(n: Integer): Integer
-              rejects PickError
+              rejects PickError.TooSmall
               check n >= 0 rejects PickError.TooSmall
               verify "pick" {
                 (5) == 1
@@ -1378,7 +1378,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             }
 
             pure Cap(n: Integer): Integer
-              rejects PickError
+              rejects PickError.TooBig
               verify "cap" {
                 (5) == 5
                 (11) rejects PickError.TooBig

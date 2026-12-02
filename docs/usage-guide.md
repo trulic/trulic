@@ -1342,12 +1342,10 @@ pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
 }
 ```
 
-Both rejection rows are required, not decorative. Contract Rejection Obligations
-fail the build for a declared kind no row produces (`TRULIC3002`; see
-[language-reference §6.6.1](language-reference.md)), so porting a host conversion
-asks you to find a real gap label and a real overlap label in the zone you
-actually use. That is usually the
-moment the calendar question gets answered for the first time.
+This rule takes a zone parameter, so it owes a row for each daylight-saving
+kind. A fixed zone has no gap or overlap. Calls with `Zone.Utc` or
+`Zone.FixedOffset(hours, minutes)` need only happy-path verification.
+[Contract Rejection Obligations](language-reference.md#661-contract-verification-obligations)
 
 **Do this, in order.**
 
@@ -1359,15 +1357,15 @@ moment the calendar question gets answered for the first time.
    single instant for ([language-reference §3.1](language-reference.md) states
    which labels those are and what each spelling gives). There are only three
    answers: reject, take the earlier, take the later.
-3. Write `local.at(zone)` where the answer is "reject", and declare
-   `rejects DaylightSavingFault`.
+3. Write `local.at(zone)` where the answer is "reject". Declare
+   `rejects DaylightSavingFault` when the argument keeps the channel.
+   [Zone constructor rules](language-reference.md#31-primitives)
 4. Write `local.atEarlier(zone)` or `local.atLater(zone)` where the answer is a
    policy. Both are total, so the rule declares no channel.
-5. Add the two rejection rows for every rule that took step 3. Pick the gap and
-   overlap dates from the zone the rule runs in — a Stockholm rule and a
-   Sydney rule fail on different days.
+5. Add two rejection rows when the rule propagates `DaylightSavingFault`.
+   Pick gap and overlap dates in the zone the rule uses.
 6. Read a member off the conversion directly, or bind it with a `let` first;
-   both propagate the rejection
+   both propagate any rejection the call can produce
    (`probes/860-a-rejecting-call-rendered-in-place`, language-reference §4.3).
 
 **What a caller can do with the fault.** There are three spellings:
@@ -1456,10 +1454,10 @@ refusal, and write which one down.
    are two answers, and both have a name.
 3. Write `plusClamping` where the last day of the short month is right — a
    subscription renewal, a monthly report boundary.
-4. Write `plus` where a missing day is a business error, declare
-   `rejects CalendarShiftFault`, and add the `verify` row that produces the
-   kind. Picking the date for that row is usually where the question gets
-   answered for the first time.
+4. Write `plus` where a missing day is a business error. When the argument
+   keeps the channel, declare `rejects CalendarShiftFault` and add a `verify` row
+   that produces the kind. Use `plus` with `CalendarDuration.Days(days)` for a
+   day-only span. [Calendar span constructor rules](language-reference.md#31-primitives)
 5. Replace a host month difference with `a.calendarDurationUntil(b)`. Over a
    `Date` it is the inverse of `plusClamping`, so a round trip through the two
    lands back on `b`. Over a `LocalDateTime` it lands on `b`'s DATE wearing the

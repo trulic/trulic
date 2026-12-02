@@ -2144,8 +2144,7 @@ public static class ManifestEmitter
                     rooted, rootedScope, rootedTypes);
                 ExpressionEmitter.AddExpressionTypes(
                     Analysis.Binding.ExpressionTypes.ForEmission(rootedExpression, analysis));
-                ExpressionEmitter.AddTemporalMemberShapes(
-                    Analysis.TemporalMembers.Collect(rootedExpression, analysis));
+                ExpressionEmitter.AddTemporalMemberShapes(rootedExpression, analysis);
                 // A member read off the subject itself (`Distinct.Length`
                 // over a list result, #1353) is a member access only once
                 // rooted, so the module's maps hold none of its operations.
@@ -2734,7 +2733,7 @@ public static class ManifestEmitter
             });
         ExpressionEmitter.AddExpressionTypes(
             Analysis.Binding.ExpressionTypes.ForEmission(root, analysis));
-        ExpressionEmitter.AddTemporalMemberShapes(Analysis.TemporalMembers.Collect(root, analysis));
+        ExpressionEmitter.AddTemporalMemberShapes(root, analysis);
         ExpressionEmitter.AddBytesMemberShapes(Analysis.BytesMembers.Collect(root, analysis));
         // The head is the subject's value, so each segment after it is a
         // member of that value: a built-in result reads `Length`, `Text` and

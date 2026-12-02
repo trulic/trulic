@@ -384,9 +384,9 @@ public class ForallBindingTypeTests : IDisposable
               return q;
             }
             """);
-        Assert.DoesNotContain(
-            SemanticAnalyzer.Analyze([module]).Diagnostics,
-            d => d.Severity == DiagnosticSeverity.Error);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code);
+        Assert.Equal([DiagnosticCodes.DeadContractMember], errors);
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
         var claim = fn.ForallBlocks.Single();
         var rejected = fn.VerifyBlocks.Single().Assertions

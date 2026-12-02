@@ -880,6 +880,8 @@ public class CallSiteEffectLoweringE2ETests
             /// Adds one to a doubled number through a BARE call.
             pure Bump(n: Integer): Integer
               rejects E
+              check n != -99 rejects E.Bad("reserved input")
+              verify "rejects the reserved input" { (-99) rejects E.Bad }
               verify "bumps a number" {
                 (2) == 5
               }

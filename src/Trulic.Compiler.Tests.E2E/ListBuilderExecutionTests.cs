@@ -15,9 +15,11 @@ public class ListBuilderExecutionTests
     [MemberData(nameof(Cells))]
     public void CarriedListLandings_PreserveValuesAndBothRejectionChannels(string route, string form, string checks)
     {
-        var rows = ListSlotElementGridTests.RunRows([ListLandingFixture.Source(route, form, checks, "carried")], withActual: true);
+        var elementThrows = checks != "outer" && form is "stored" or "parameter-add";
+        var rows = ListSlotElementGridTests.RunRows([ListLandingFixture.Source(route, form, checks, "carried")], withActual: true,
+            config: elementThrows ? ListSlotElementGridTests.DeadMembersAsWarnings : null);
         var expected = Enumerable.Repeat("Pass", checks == "both" ? 7 : checks == "outer" ? 5 : 4).ToArray();
-        if (checks != "outer" && form is "stored" or "parameter-add") expected[checks == "both" ? 3 : 2] = "Unverified";
+        if (elementThrows) expected[checks == "both" ? 3 : 2] = "Unverified";
         Assert.Equal(expected, rows.Select(line => line[(line.IndexOf(": ", StringComparison.Ordinal) + 2)..].Split(' ')[0]));
         if (expected.Contains("Unverified", StringComparer.Ordinal))
             Assert.Contains("not a valid BA", rows[checks == "both" ? 3 : 2], StringComparison.Ordinal);

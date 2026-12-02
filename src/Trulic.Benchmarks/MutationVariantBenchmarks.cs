@@ -169,7 +169,7 @@ public class MutationVariantBenchmarks
 
     // ----- Sources
 
-    private const string LibSource = """
+    internal const string LibSource = """
         module Bench.MutationLib
 
         error TransferError {
@@ -182,10 +182,14 @@ public class MutationVariantBenchmarks
           verify "take" {
             (5.0) == 5.0
             (0.0) rejects TransferError.Empty
+            (10.0) rejects TransferError.Late
           }
         {
           if (amount <= 0.0) {
             reject TransferError.Empty;
+          }
+          if (amount >= 10.0) {
+            reject TransferError.Late;
           }
           return amount;
         }

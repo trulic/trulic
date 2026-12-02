@@ -90,7 +90,7 @@ remediation guidance below is where it is named.
 | `RefinedAliasConstraintTests` | 11 | none | high | Alias-chain fixtures are easy to write in shapes analysis would refuse (broken chains, conflicting checks), and none of the eleven is gated |
 | `RejectionProducibilityTests` | 4 | none | high | Rejection contracts are easy to declare in analysis-refused shapes; the effective sets come from the generator's own helper, so the exposure is the gate, not a different AST |
 | `RejectionWitnessIndexTests` | 6 | none | high | Same exposure as the row above, over the witness index |
-| `RejectionCompletenessOwnerTests` | 1 | named | low | Every fixture analyses clean through one helper before completeness runs over imported, qualified and own-name whole errors, so each obligation is one a build reaches |
+| `RejectionCompletenessOwnerTests` | 2 | named | low | Analysis admits the imported clauses and diagnoses the unused local kind. The local spelling test then compares completeness below the analysis gate. |
 | `RejectionValueCompletenessTests` | 1 | named | low | Analysis admits each private function before the VC checks potential value kinds; `RejectionValueEvidenceTests` executes the public and private caller controls |
 | `RejectionEvidenceOrderTests` | 1 | named | low | Analysis admits each crossed explicit/value fixture before the VC checks SAT, UNSAT and unresolved evidence; `RejectionRound2Tests` executes the saved private caller regression |
 | `LandingGateTextTests` | 1 | named | low | Parses and analyzes the real landing policy corpus before checking diagnostic text |

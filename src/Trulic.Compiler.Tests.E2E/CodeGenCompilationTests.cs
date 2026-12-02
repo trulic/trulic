@@ -923,7 +923,7 @@ public class CodeGenCompilationTests
             }
 
             pure SafeCalc(x: Integer): Integer
-              rejects CalcError
+              rejects CalcError.Overflow
               check x > 0 rejects CalcError.Overflow
               verify "computes a value, and refuses a non-positive one" {
                 (1) == 1
@@ -952,7 +952,7 @@ public class CodeGenCompilationTests
             }
 
             pure SafeCalc(x: Integer): Integer
-              rejects CalcError
+              rejects CalcError.Overflow
               verify "computes a value, and refuses a non-positive one" {
                 (1) == 1
                 (0) rejects CalcError.Overflow
@@ -1225,7 +1225,7 @@ public class CodeGenCompilationTests
             }
 
             pure ValidateOrder(orderId: String): String
-              rejects OrderError
+              rejects OrderError.EmptyOrder
               verify "accepts a non-empty order id" {
                 ("ORD-1") == "ORD-1"
                 ("") rejects OrderError.EmptyOrder
@@ -1238,7 +1238,7 @@ public class CodeGenCompilationTests
             }
 
             pure ProcessOrder(orderId: String): String
-              rejects OrderError
+              rejects OrderError.EmptyOrder
               verify "passes a valid order through" {
                 ("ORD-1") == "ORD-1"
               }

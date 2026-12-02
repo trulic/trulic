@@ -235,8 +235,9 @@ public sealed class MutationGateTests : IDisposable
         using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(BaselinePath));
         var variants = json.RootElement.GetProperty("Declarations").GetProperty("Examples.Refused.Cap").GetProperty("Variants").EnumerateArray().ToArray();
         Assert.Equal(2, variants.Length);
-        Assert.Single(variants, variant => variant.GetProperty("Verdict").GetString() == "DistinguishedByRowFailure");
-        var survivor = Assert.Single(variants, variant => variant.GetProperty("Verdict").GetString() == "Indistinguishable");
+        var removedGuard = Assert.Single(variants, variant => variant.GetProperty("Op").GetString() == "GuardDeletion");
+        Assert.Equal("DistinguishedByAnalysis", removedGuard.GetProperty("Verdict").GetString());
+        var survivor = Assert.Single(variants, variant => variant.GetProperty("Op").GetString() == "RelationalSwap");
         Assert.Equal("Indistinguishable", survivor.GetProperty("Verdict").GetString());
         Assert.Equal("Refused", survivor.GetProperty("Equivalence").GetString());
         var warm = Compile();

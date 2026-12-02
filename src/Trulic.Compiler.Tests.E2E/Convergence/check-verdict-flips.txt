@@ -67,8 +67,6 @@
 + probe:622-an-imported-union-typed-receiver	Error TRULIC2141 26:45 # the same, the second module
 + probe:622-an-imported-union-typed-receiver	Error TRULIC3001 26:1 # the same
 + probe:622-an-imported-union-typed-receiver	Error TRULIC3001 31:1 # the same
-+ probe:622-an-imported-union-typed-receiver	Warning TRULIC3003 26:1 # the same
-+ probe:622-an-imported-union-typed-receiver	Warning TRULIC3003 31:1 # the same
 + probe:694-a-fact-calls-an-emitting-function	Error TRULIC2141 28:44 # an emitting call in a fact is TRULIC2141 (#694, #744 PR 4); re-expressed from 694-a-projection-handler-calls-an-emitting-function (TRULIC2140, retired), whose baseline line went with it
 - probe:706-value-named-bytes-calls-a-member	Error TRULIC2002 23:10 # D16 (#1241): compile fix renamed the parameter Bytes to bytes, and the rationale grew by five lines; the member call is refused as before
 + probe:706-value-named-bytes-calls-a-member	Error TRULIC2002 28:10 # D16 (#1241): compile fix renamed the parameter Bytes to bytes, and the rationale grew by five lines; the member call is refused as before
@@ -128,13 +126,9 @@
 + probe:1247-private-landing-channel	Error TRULIC2177 4:41 # #1247: a function rejection channel cannot expose a private landing owner
 + probe:1247-private-check-channel	Error TRULIC2177 4:27 # #1247: a public alias Create channel cannot expose a private error
 + probe:1304-private-foreign-alias-channel	Error TRULIC2176 3:45 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
-+ probe:1304-private-foreign-alias-channel	Warning TRULIC3003 3:1 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
 + probe:1304-private-foreign-entity-channel	Error TRULIC2176 3:45 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
-+ probe:1304-private-foreign-entity-channel	Warning TRULIC3003 3:1 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
 + probe:1304-private-foreign-error-channel	Error TRULIC2176 3:45 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
-+ probe:1304-private-foreign-error-channel	Warning TRULIC3003 3:1 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
 + probe:1304-private-foreign-shape-channel	Error TRULIC2176 3:45 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
-+ probe:1304-private-foreign-shape-channel	Warning TRULIC3003 3:1 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
 // #748 adds the same-type positional-row advisory. These flips enumerate every corpus diagnostic the
 // independent current-verdict oracle adds; the frozen pre-typed-table baseline remains unchanged.
 + doc:docs/language-reference.md#block-bc4052bc	Warning TRULIC6006 5:6 # #748 advises the exact-type positional row input
@@ -383,8 +377,6 @@
 + probe:1517-r2-r9-ctrl-value-only	Info TRULIC6001 7:3 # captured round2 rejection regression and unchanged advisory/unused-member controls (#1517)
 + probe:1517-r2-r9-private-symbolic	Info TRULIC6001 8:3 # captured round2 rejection regression and unchanged advisory/unused-member controls (#1517)
 + probe:1517-r2-r7-fix	Info TRULIC6001 24:3 # captured round2 rejection regression and unchanged advisory/unused-member controls (#1517)
-+ probe:1517-r2-n1-extern-rejecting-same	Warning TRULIC3003 3:1 # captured round2 rejection regression and unchanged advisory/unused-member controls (#1517)
-+ probe:1517-r2-n1-extern-rejecting-same	Warning TRULIC3003 3:1 # captured round2 rejection regression and unchanged advisory/unused-member controls (#1517)
 + probe:1517-r3-clause-free-param-guard	Error TRULIC3004 10:12 # an explicit body reject requires a channel (#1520)
 + probe:1517-r3-r3-n2-clause-free-check-emitting	Error TRULIC2141 8:24 # the head of a clause-free check cannot emit (#1520)
 + probe:1517-r3-r3-n2-clause-free-imported	Error TRULIC2141 8:24 # the head of a clause-free check cannot emit (#1520)
@@ -428,11 +420,9 @@
 + probe:1517-r2-written-map-branch	Warning TRULIC6006 40:10 # captured written constructor retains its positional same-type row-input warning (#1517)
 + probe:1517-r2-written-map-nested	Warning TRULIC6006 37:10 # captured written constructor retains its positional same-type row-input warning (#1517)
 + probe:1517-r2-written-map-nested	Warning TRULIC6006 40:10 # captured written constructor retains its positional same-type row-input warning (#1517)
-+ probe:1517-r3-map-set-if	Warning TRULIC3003 39:1 # the captured checked-element program retains its unused carrier warning (#1517)
 + probe:1517-r3-map-set-if	Warning TRULIC6006 42:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
 + probe:1517-r3-map-set-if	Warning TRULIC6006 45:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
 + probe:1517-r3-map-set-if	Warning TRULIC6006 48:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
-+ probe:1517-r3-map-set-if	Warning TRULIC6006 51:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
 + probe:1517-r3-map-set-single	Warning TRULIC6006 21:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
 + probe:1517-r3-map-set-both	Warning TRULIC6006 26:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
 + probe:1517-r3-map-set-carried	Warning TRULIC6006 25:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
@@ -450,10 +440,21 @@
 + probe:1535-owned-rejection-message	Error TRULIC2172 19:12 # the body cannot supply the declaring check's message (#1535)
 + probe:1535-computed-rejection	Error TRULIC3004 5:25 # the check reads a Boolean (#1535)
 + probe:1535-computed-rejection	Error TRULIC3004 10:26 # the body reject reads a Boolean (#1535)
-+ probe:1535-computed-rejection	Warning TRULIC3003 3:1 # no valid head produces E.Bad (#1535)
 + probe:1535-r1-qualified-return	Error TRULIC3004 6:25 # the check calls a function that returns Boolean (#1535)
 + probe:1535-r1-qualified-return	Error TRULIC3004 11:26 # the body reject calls a function that returns Boolean (#1535)
-+ probe:1535-r1-qualified-return	Warning TRULIC3003 4:1 # no valid head produces E.Bad (#1535)
 + probe:1535-r1-member-conditional	Info TRULIC6001 8:2 # the conditional body guard can move to a check (#1535)
-+ probe:1535-r1-member-conditional	Warning TRULIC3003 3:1 # the obligation tally does not count the conditional's E.A arm (#1535)
-+ probe:1535-r1-member-conditional	Warning TRULIC3003 3:1 # the obligation tally does not count the conditional's E.B arm (#1535)
++ probe:1304-private-foreign-shape-channel	Error TRULIC3003 3:1 # #863: dead contract members are errors by default
+- probe:860-a-conversion-in-a-zone-with-no-transitions	Error TRULIC3002 26:1 # #863: UTC rules out both daylight-saving kinds
+- probe:860-a-conversion-in-a-zone-with-no-transitions	Error TRULIC3002 26:1 # #863: UTC rules out both daylight-saving kinds
+- doc:docs/planning/unknown-unknowns-audit-2026-09.md#S2	Warning TRULIC3003 8:1 # #863: dead contract members are errors by default
++ doc:docs/planning/unknown-unknowns-audit-2026-09.md#S2	Error TRULIC3003 8:1 # #863: dead contract members are errors by default
+- probe:989-bare-head-in-a-generic-payload	Warning TRULIC3003 13:1 # #863: each fixture declares its one live kind
+- probe:989-bare-head-in-a-generic-payload	Warning TRULIC3003 25:1 # #863: each fixture declares its one live kind
++ probe:1535-r1-qualified-return	Error TRULIC3003 4:1 # #863: dead contract members are errors by default
++ probe:1304-private-foreign-alias-channel	Error TRULIC3003 3:1 # #863: dead contract members are errors by default
++ probe:1304-private-foreign-error-channel	Error TRULIC3003 3:1 # #863: dead contract members are errors by default
++ probe:622-an-imported-union-typed-receiver	Error TRULIC3003 26:1 # #863: dead contract members are errors by default
++ probe:622-an-imported-union-typed-receiver	Error TRULIC3003 31:1 # #863: dead contract members are errors by default
+- probe:704-bare-call-foreign-rejecting-namesake	Warning TRULIC3003 19:1 # #863: the fixture raises its declared kind
++ probe:1535-computed-rejection	Error TRULIC3003 3:1 # #863: dead contract members are errors by default
++ probe:1304-private-foreign-entity-channel	Error TRULIC3003 3:1 # #863: dead contract members are errors by default

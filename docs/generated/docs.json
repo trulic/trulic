@@ -2,9 +2,9 @@
   "version": "0.42",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 849,
+    "cc": 854,
     "coverage": {
-      "byExample": 840,
+      "byExample": 845,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 1013,
-      "byRow": 922,
+      "variants": 1019,
+      "byRow": 928,
       "byDefect": 7,
       "byAnalysis": 52,
       "byProof": 0,
@@ -13975,6 +13975,121 @@
           {
             "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
             "entry": "IsOverridable_Override_bands_Case33",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+          "line": 20,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+          "line": 20,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+          "line": 20,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 2
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+          "line": 20,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 3
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+          "line": 20,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 4
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case5",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case6",
             "kind": "row"
           }
         ]
@@ -36424,6 +36539,132 @@
         "oracleRows": 8,
         "disqualifiedRows": 0,
         "executedRows": 3,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+        "owners": [
+          "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(channel: String, constructor: String) -> (constructor: String, channel: String)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+        "owners": [
+          "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+        ],
+        "op": "TableCellFlip",
+        "edit": "true -> false",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+        "owners": [
+          "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+        ],
+        "op": "TableCellFlip",
+        "edit": "true -> false",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+        "owners": [
+          "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+        ],
+        "op": "TableCellFlip",
+        "edit": "true -> false",
+        "occurrence": 3,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+        "owners": [
+          "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+        ],
+        "op": "TableCellFlip",
+        "edit": "true -> false",
+        "occurrence": 4,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+        "owners": [
+          "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+        ],
+        "op": "TableCellFlip",
+        "edit": "false -> true",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 6,
         "siteReached": true,
         "inDenominator": true
       },
@@ -178538,6 +178779,1311 @@
                     "name": "ConfigSeverity",
                     "anchor": "/declarations/union/436f6e6669675365766572697479"
                   }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Trulic.Compiler.TemporalRejectionPolicy",
+      "isExtern": false,
+      "evidence": {
+        "cc": 5,
+        "coverage": {
+          "byExample": 5,
+          "byProofOnly": 0,
+          "sampledOnly": 0,
+          "unverifiedOnly": 0,
+          "dead": 0,
+          "none": 0
+        },
+        "mutation": {
+          "variants": 6,
+          "byRow": 6,
+          "byDefect": 0,
+          "byAnalysis": 0,
+          "byProof": 0,
+          "equivalentZ3": 0,
+          "equivalentSampled": 0,
+          "survivors": 0,
+          "noIndependentOracle": 0,
+          "unassessed": 0
+        },
+        "outcomes": [
+          {
+            "id": {
+              "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+              "line": 20,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+              "line": 20,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+              "line": 20,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 2
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+              "line": 20,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 3
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+              "line": 20,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 4
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case5",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case6",
+                "kind": "row"
+              }
+            ]
+          }
+        ],
+        "variants": [
+          {
+            "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "owners": [
+              "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(channel: String, constructor: String) -> (constructor: String, channel: String)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "owners": [
+              "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+            ],
+            "op": "TableCellFlip",
+            "edit": "true -> false",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "owners": [
+              "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+            ],
+            "op": "TableCellFlip",
+            "edit": "true -> false",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "owners": [
+              "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+            ],
+            "op": "TableCellFlip",
+            "edit": "true -> false",
+            "occurrence": 3,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "owners": [
+              "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+            ],
+            "op": "TableCellFlip",
+            "edit": "true -> false",
+            "occurrence": 4,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+            "owners": [
+              "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+            ],
+            "op": "TableCellFlip",
+            "edit": "false -> true",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 6,
+            "siteReached": true,
+            "inDenominator": true
+          }
+        ]
+      },
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+          "kind": "function",
+          "declaration": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+          "cc": 5,
+          "evidence": {
+            "cc": 5,
+            "coverage": {
+              "byExample": 5,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 6,
+              "byRow": 6,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                  "line": 20,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                    "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                  "line": 20,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                    "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                  "line": 20,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 2
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                    "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                  "line": 20,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 3
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                    "entry": "RulesOutRejection_Constructors_that_rule_out_rejection_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                  "line": 20,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 4
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                    "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                    "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                    "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                    "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                    "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case5",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                    "entry": "RulesOutRejection_Arguments_that_keep_the_declared_channel_Case6",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "owners": [
+                  "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(channel: String, constructor: String) -> (constructor: String, channel: String)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "owners": [
+                  "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+                ],
+                "op": "TableCellFlip",
+                "edit": "true -> false",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "owners": [
+                  "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+                ],
+                "op": "TableCellFlip",
+                "edit": "true -> false",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "owners": [
+                  "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+                ],
+                "op": "TableCellFlip",
+                "edit": "true -> false",
+                "occurrence": 3,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "owners": [
+                  "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+                ],
+                "op": "TableCellFlip",
+                "edit": "true -> false",
+                "occurrence": 4,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                "owners": [
+                  "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection"
+                ],
+                "op": "TableCellFlip",
+                "edit": "false -> true",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true
+              }
+            ]
+          },
+          "lines": 6,
+          "outcomes": 5
+        }
+      ],
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "RulesOutRejection",
+          "docs": "Whether a built-in constructor rules out all kinds of a temporal rejection.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "channel",
+              "type": "String"
+            },
+            {
+              "name": "constructor",
+              "type": "String"
+            },
+            {
+              "name": "zeroMonthCounts",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "table",
+            "columns": [
+              {
+                "kind": "shown",
+                "text": "channel"
+              },
+              {
+                "kind": "shown",
+                "text": "constructor"
+              },
+              {
+                "kind": "shown",
+                "text": "zeroMonthCounts"
+              }
+            ],
+            "rows": [
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "\"CalendarShiftFault\""
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "\"CalendarDuration.Days\""
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "true"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                  "line": 20,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 0
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "\"CalendarShiftFault\""
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "\"CalendarDuration.Of\""
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "true"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "true"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                  "line": 20,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 1
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "\"DaylightSavingFault\""
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "\"Zone.Utc\""
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "true"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                  "line": 20,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 2
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "\"DaylightSavingFault\""
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "\"Zone.FixedOffset\""
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "true"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                  "line": 20,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 3
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "false"
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                  "line": 20,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 4
+                }
+              }
+            ]
+          },
+          "verifications": [
+            {
+              "name": "Constructors that rule out rejection",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "channel",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"CalendarShiftFault\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "constructor",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"CalendarDuration.Days\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "zeroMonthCounts",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                      "line": 20,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 0
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "channel",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"CalendarShiftFault\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "constructor",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"CalendarDuration.Of\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "zeroMonthCounts",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                      "line": 20,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 1
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "channel",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"DaylightSavingFault\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "constructor",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Zone.Utc\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "zeroMonthCounts",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                      "line": 20,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 2
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "channel",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"DaylightSavingFault\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "constructor",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Zone.FixedOffset\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "zeroMonthCounts",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                      "line": 20,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 3
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Arguments that keep the declared channel",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "channel",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"CalendarShiftFault\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "constructor",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"CalendarDuration.Of\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "zeroMonthCounts",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                      "line": 20,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 4
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "channel",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"CalendarShiftFault\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "constructor",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"CalendarDuration.Months\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "zeroMonthCounts",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                      "line": 20,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 4
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "channel",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"CalendarShiftFault\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "constructor",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"CalendarDuration.Years\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "zeroMonthCounts",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                      "line": 20,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 4
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "channel",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"DaylightSavingFault\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "constructor",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Zone.Of\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "zeroMonthCounts",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                      "line": 20,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 4
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "channel",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"CalendarShiftFault\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "constructor",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"Zone.Utc\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "zeroMonthCounts",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                      "line": 20,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 4
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "channel",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"DaylightSavingFault\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "constructor",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"CalendarDuration.Days\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "zeroMonthCounts",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection",
+                      "line": 20,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 4
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "trust": [],
+      "badge": "verified",
+      "usedBy": [],
+      "declarationLinks": [
+        {
+          "target": {
+            "module": "Trulic.Compiler.TemporalRejectionPolicy",
+            "kind": "function",
+            "name": "RulesOutRejection",
+            "anchor": "/declarations/function/52756c65734f757452656a656374696f6e"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
                 }
               ]
             }

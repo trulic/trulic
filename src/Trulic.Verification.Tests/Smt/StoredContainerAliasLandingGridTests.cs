@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Xunit;
@@ -91,7 +92,19 @@ public class StoredContainerAliasLandingGridTests
             File.WriteAllText(Path.Combine(dir, "Grid.TypeCase.trulic"), TypeCaseModule);
             foreach (var (module, text) in VariantModules())
                 File.WriteAllText(Path.Combine(dir, module + ".trulic"), text);
-            return new Grid(VerifyRunner.Run(dir), cells, shapes, places);
+            var config = TrulicProjectConfig.Empty with
+            {
+                Diagnostics = new Dictionary<string, ConfigSeverityOverride>
+                {
+                    [DiagnosticCodes.DeadContractMember] = ConfigSeverityOverride.Warning,
+                },
+            };
+            var run = VerifyRunner.Run(dir, config: config);
+            return new Grid(run with
+            {
+                Diagnostics = TrulicProjectConfigLoader.ApplyOverrides(run.Diagnostics, config),
+                ModuleDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, config),
+            }, cells, shapes, places);
         }
         finally
         {

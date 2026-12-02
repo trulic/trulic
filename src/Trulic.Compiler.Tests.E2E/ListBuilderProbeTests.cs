@@ -77,7 +77,14 @@ public class ListBuilderProbeTests
     [InlineData("mixed", "outer")]
     public void MapReceiverFlows_AreCaptured(string form, string checks)
     {
-        var source = MapReceiverFixture.Source("let", form, checks, "carried");
+        var source = MapReceiverFixture.Source("let", form, checks, "carried").ReplaceLineEndings("\n");
+        if (form == "if")
+        {
+            // A stored map element throws before the outer landing can return a rejection.
+            source = source.Replace("\n  rejects E\n", "\n  rejects E.Bad\n", StringComparison.Ordinal)
+                .Replace("\nverify \"element failure\" { (B { N: -1 }, B { N: 7 }, [B { N: -1 }, B { N: 7 }], true) rejects E.Element }",
+                    "", StringComparison.Ordinal);
+        }
         if (form == "mixed")
             source = source.Replace("Map { \"a\": c }", "Map { \"a\": BA(c) }", StringComparison.Ordinal)
                 .Replace(".set(\"b\", c)", ".set(\"b\", BA(c))", StringComparison.Ordinal);
