@@ -418,4 +418,180 @@ public sealed class WarmBaselineReuseTests : IDisposable
         Assert.DoesNotContain(liveReport.ExecutedRows, r => r.StartsWith("Editor.Host.CheckViaShadowedLocal::", StringComparison.Ordinal));
         Assert.DoesNotContain(liveReport.ExecutedRows, r => r.StartsWith("Editor.Host.UnrelatedHost::", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void HostCallEdges_CoversConstructorsPartialFilesGuardsAndSwitchArms()
+    {
+        var active = ParseAndSave("Active.trulic", ActiveSource);
+        var partAPath = Path.Combine(_root, "PartialHostA.impl.cs");
+        var partBPath = Path.Combine(_root, "PartialHostB.impl.cs");
+
+        File.WriteAllText(partAPath, """
+            using System;
+
+            namespace Editor.Host;
+
+            public static partial class HostFunctions
+            {
+                private sealed class Probe
+                {
+                    public bool Ok { get; }
+                    public Probe(long n)
+                    {
+                        var ok = Editor.Active.ActiveFunctions.Passes(n);
+                        Ok = ok;
+                    }
+                }
+
+                private static readonly Func<long, bool> _partialDelegate;
+                private static readonly Func<long, bool> _guardedDelegate;
+                private static readonly Func<long, bool> _switchDelegate;
+
+                private static partial bool CheckViaProbeCtor__Impl(long n) => new Probe(n).Ok;
+                private static partial bool CheckViaPartialDelegate__Impl(long n) => _partialDelegate(n);
+                private static partial bool CheckViaGuardedDelegate__Impl(long n) => _guardedDelegate(n);
+                private static partial bool CheckViaSwitchDelegate__Impl(long n) => _switchDelegate(n);
+                private static partial bool UnrelatedHost__Impl(long n) => n > 0;
+            }
+            """);
+
+        File.WriteAllText(partBPath, """
+            using System;
+
+            namespace Editor.Host;
+
+            public static partial class HostFunctions
+            {
+                static HostFunctions()
+                {
+                    _partialDelegate = Editor.Active.ActiveFunctions.Passes;
+
+                    if (Editor.Active.ActiveFunctions.Passes(12))
+                        _guardedDelegate = _ => true;
+                    else
+                        _guardedDelegate = _ => false;
+
+                    _ = 0 switch { var _switchDelegate => _switchDelegate };
+                    _switchDelegate = Editor.Active.ActiveFunctions.Passes;
+                }
+            }
+            """);
+
+        const string hostSource = """
+            extern module Editor.Host impl "PartialHostA.impl.cs", "PartialHostB.impl.cs"
+
+            public extern CheckViaProbeCtor(n: Integer): Boolean
+              because "delegates through an instance constructor body"
+              verify "probe ctor boundary" {
+                (12) == false
+              }
+
+            public extern CheckViaPartialDelegate(n: Integer): Boolean
+              because "delegates through a partial-class field assigned in another impl file"
+              verify "partial delegate boundary" {
+                (12) == false
+              }
+
+            public extern CheckViaGuardedDelegate(n: Integer): Boolean
+              because "chooses delegate under a guard calling Passes"
+              verify "guarded delegate boundary" {
+                (12) == false
+              }
+
+            public extern CheckViaSwitchDelegate(n: Integer): Boolean
+              because "assigns field after a switch-arm variable of the same name"
+              verify "switch arm boundary" {
+                (12) == false
+              }
+
+            public extern UnrelatedHost(n: Integer): Boolean
+              because "independent host check"
+              verify "unrelated host row" {
+                (1) == true
+              }
+            """;
+
+        var host = ParseAndSave("PartialHost.trulic", hostSource);
+        AssertAnalysisClean([active.Module, host.Module]);
+
+        using var driver = IncrementalDriver.Create([active, host], configuredSeverities: null);
+        var captured = driver.CaptureMutationBaseline(null, configDirectory: _root);
+        Assert.True(captured.Baseline.IsOk, captured.Baseline.IsOk ? "" : string.Join("; ", captured.Baseline.Error.Offenders));
+
+        using var runner = new MutationRunner();
+        var liveReport = runner.Run(
+            captured.Baseline.Value,
+            new MutationRunOptions
+            {
+                TargetFilter = t => t == "Editor.Active.Passes",
+                IncludeProofTier = false,
+                CheckEquivalence = false,
+                IncludeHostCallEdges = true,
+                MaxDegreeOfParallelism = 1,
+            });
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, Assert.Single(liveReport.Variants).Outcome);
+        Assert.Contains(liveReport.ExecutedRows, r => r.StartsWith("Editor.Host.CheckViaProbeCtor::", StringComparison.Ordinal));
+        Assert.Contains(liveReport.ExecutedRows, r => r.StartsWith("Editor.Host.CheckViaPartialDelegate::", StringComparison.Ordinal));
+        Assert.Contains(liveReport.ExecutedRows, r => r.StartsWith("Editor.Host.CheckViaGuardedDelegate::", StringComparison.Ordinal));
+        Assert.Contains(liveReport.ExecutedRows, r => r.StartsWith("Editor.Host.CheckViaSwitchDelegate::", StringComparison.Ordinal));
+        Assert.DoesNotContain(liveReport.ExecutedRows, r => r.StartsWith("Editor.Host.UnrelatedHost::", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TryAcquireWarmMutationBaselineLease_ReturnsNullWithoutCompilingWhenColdOrStale()
+    {
+        var active = ParseAndSave("Active.trulic", ActiveSource);
+        var hostImplPath = Path.Combine(_root, "WarmLeaseHost.impl.cs");
+        File.WriteAllText(hostImplPath, """
+            namespace Editor.Host;
+
+            public static partial class HostFunctions
+            {
+                private static partial bool Check__Impl(long n) => Editor.Active.ActiveFunctions.Passes(n);
+            }
+            """);
+        const string hostSource = """
+            extern module Editor.Host impl "WarmLeaseHost.impl.cs"
+
+            public extern Check(n: Integer): Boolean
+              because "delegates to Passes"
+              verify "boundary" {
+                (12) == false
+              }
+            """;
+        var host = ParseAndSave("WarmLeaseHost.trulic", hostSource);
+        AssertAnalysisClean([active.Module, host.Module]);
+
+        using var driver = IncrementalDriver.Create([active, host], configuredSeverities: null);
+
+        // Cold driver: TryAcquireWarmMutationBaselineLease returns null without compiling.
+        Assert.Null(driver.TryAcquireWarmMutationBaselineLease(null, configDirectory: _root));
+        Assert.Equal(0, driver.BaselineLoadCount);
+
+        // Warm the driver once via ordinary row execution.
+        _ = driver.ExecuteEntries(driver.ListEntries().Where(e => e.Kind == EntryKind.Verify));
+        Assert.Equal(1, driver.BaselineLoadCount);
+
+        // Warm and current: lease succeeds with zero additional compile.
+        using (var warmLease = driver.TryAcquireWarmMutationBaselineLease(null, configDirectory: _root))
+        {
+            Assert.NotNull(warmLease);
+            var baseline = warmLease.Execute();
+            Assert.True(baseline.Baseline.IsOk);
+            Assert.False(baseline.DidCompileBaseline);
+        }
+        Assert.Equal(1, driver.BaselineLoadCount);
+
+        // Host impl edit makes the warm stage stale: TryAcquire returns null without reloading.
+        File.WriteAllText(hostImplPath, """
+            namespace Editor.Host;
+
+            public static partial class HostFunctions
+            {
+                private static partial bool Check__Impl(long n) => !Editor.Active.ActiveFunctions.Passes(n);
+            }
+            """);
+        Assert.Null(driver.TryAcquireWarmMutationBaselineLease(null, configDirectory: _root));
+        Assert.Equal(1, driver.BaselineLoadCount);
+    }
 }

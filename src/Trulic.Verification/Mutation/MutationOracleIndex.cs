@@ -252,20 +252,18 @@ internal sealed class MutationOracleIndex
             // its own `{Name}__Impl` body (and local helpers/delegates it
             // references) actually names.
             var memberTokens = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-            static void RecordTokens(Dictionary<string, HashSet<string>> map, string name, SyntaxNode node)
-            {
-                if (!map.TryGetValue(name, out var ids))
-                    map[name] = ids = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var token in node.DescendantTokens())
-                {
-                    if (token.IsKind(SyntaxKind.IdentifierToken))
-                        ids.Add(token.ValueText);
-                }
-            }
+            var roots = new List<SyntaxNode>(implSources.Count);
+            var declaredMembersByType = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
 
+            // Pass 1: parse all impl files, merge declared fields/properties
+            // across partial type declarations, and index methods, properties,
+            // fields, and instance constructors/initializers under their type
+            // names so `new Probe(n).Ok` follows constructor calls.
             foreach (var (_, sourceText) in implSources)
             {
                 var root = CSharpSyntaxTree.ParseText(sourceText).GetRoot();
+                roots.Add(root);
+
                 foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
                     RecordTokens(memberTokens, method.Identifier.ValueText, method);
                 foreach (var prop in root.DescendantNodes().OfType<PropertyDeclarationSyntax>())
@@ -276,12 +274,12 @@ internal sealed class MutationOracleIndex
                         RecordTokens(memberTokens, variable.Identifier.ValueText, variable);
                 }
 
-                // Index assignments to declared fields/properties (in constructors,
-                // helper methods, setters, or local functions) while skipping
-                // writes to shadowed locals, parameters, or unrelated receivers.
                 foreach (var typeDecl in root.DescendantNodes().OfType<TypeDeclarationSyntax>())
                 {
-                    var declaredMembers = new HashSet<string>(StringComparer.Ordinal);
+                    var typeName = typeDecl.Identifier.ValueText;
+                    if (!declaredMembersByType.TryGetValue(typeName, out var declaredMembers))
+                        declaredMembersByType[typeName] = declaredMembers = new HashSet<string>(StringComparer.Ordinal);
+
                     foreach (var member in typeDecl.Members)
                     {
                         switch (member)
@@ -289,13 +287,35 @@ internal sealed class MutationOracleIndex
                             case FieldDeclarationSyntax f:
                                 foreach (var v in f.Declaration.Variables)
                                     declaredMembers.Add(v.Identifier.ValueText);
+                                if (!f.Modifiers.Any(SyntaxKind.StaticKeyword))
+                                    RecordTokens(memberTokens, typeName, f);
                                 break;
                             case PropertyDeclarationSyntax p:
                                 declaredMembers.Add(p.Identifier.ValueText);
+                                if (p.Initializer is not null && !p.Modifiers.Any(SyntaxKind.StaticKeyword))
+                                    RecordTokens(memberTokens, typeName, p.Initializer);
+                                break;
+                            case ConstructorDeclarationSyntax ctor:
+                                if (!ctor.Modifiers.Any(SyntaxKind.StaticKeyword))
+                                    RecordTokens(memberTokens, typeName, ctor);
                                 break;
                         }
                     }
-                    if (declaredMembers.Count == 0) continue;
+                }
+            }
+
+            // Pass 2: index assignments to declared fields/properties across
+            // all partial declarations, including enclosing control conditions
+            // that govern which value is assigned, while skipping shadowed locals.
+            foreach (var root in roots)
+            {
+                foreach (var typeDecl in root.DescendantNodes().OfType<TypeDeclarationSyntax>())
+                {
+                    if (!declaredMembersByType.TryGetValue(typeDecl.Identifier.ValueText, out var declaredMembers)
+                        || declaredMembers.Count == 0)
+                    {
+                        continue;
+                    }
 
                     foreach (var assignment in typeDecl.DescendantNodes().OfType<AssignmentExpressionSyntax>())
                     {
@@ -305,7 +325,10 @@ internal sealed class MutationOracleIndex
 
                         var targetName = ResolveAssignedMemberName(assignment, declaredMembers);
                         if (targetName is not null)
+                        {
                             RecordTokens(memberTokens, targetName, assignment.Right);
+                            RecordEnclosingControlConditions(memberTokens, targetName, assignment);
+                        }
                     }
                 }
             }
@@ -449,6 +472,68 @@ internal sealed class MutationOracleIndex
                     new IndexedAssertion(assertion, subjectKind, analysis);
     }
 
+    private static void RecordTokens(Dictionary<string, HashSet<string>> map, string name, SyntaxNode node)
+    {
+        if (!map.TryGetValue(name, out var ids))
+            map[name] = ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var token in node.DescendantTokens())
+        {
+            if (token.IsKind(SyntaxKind.IdentifierToken))
+                ids.Add(token.ValueText);
+        }
+    }
+
+    private static void RecordEnclosingControlConditions(
+        Dictionary<string, HashSet<string>> map,
+        string targetName,
+        AssignmentExpressionSyntax assignment)
+    {
+        for (SyntaxNode? cur = assignment.Parent; cur is not null; cur = cur.Parent)
+        {
+            switch (cur)
+            {
+                case IfStatementSyntax ifStmt:
+                    RecordTokens(map, targetName, ifStmt.Condition);
+                    break;
+                case SwitchStatementSyntax switchStmt:
+                    RecordTokens(map, targetName, switchStmt.Expression);
+                    break;
+                case SwitchSectionSyntax switchSection:
+                    foreach (var label in switchSection.Labels)
+                        RecordTokens(map, targetName, label);
+                    break;
+                case SwitchExpressionSyntax switchExpr:
+                    RecordTokens(map, targetName, switchExpr.GoverningExpression);
+                    break;
+                case SwitchExpressionArmSyntax arm:
+                    RecordTokens(map, targetName, arm.Pattern);
+                    if (arm.WhenClause is not null)
+                        RecordTokens(map, targetName, arm.WhenClause);
+                    break;
+                case ConditionalExpressionSyntax cond:
+                    RecordTokens(map, targetName, cond.Condition);
+                    break;
+                case WhileStatementSyntax whileStmt:
+                    RecordTokens(map, targetName, whileStmt.Condition);
+                    break;
+                case DoStatementSyntax doStmt:
+                    RecordTokens(map, targetName, doStmt.Condition);
+                    break;
+                case ForStatementSyntax { Condition: { } forCond }:
+                    RecordTokens(map, targetName, forCond);
+                    break;
+                case ForEachStatementSyntax forEach:
+                    RecordTokens(map, targetName, forEach.Expression);
+                    break;
+                case ForEachVariableStatementSyntax forEachVar:
+                    RecordTokens(map, targetName, forEachVar.Expression);
+                    break;
+                case BaseMethodDeclarationSyntax or AccessorDeclarationSyntax or TypeDeclarationSyntax:
+                    return;
+            }
+        }
+    }
+
     private static string? ResolveAssignedMemberName(
         AssignmentExpressionSyntax assignment,
         HashSet<string> declaredMembers)
@@ -470,25 +555,58 @@ internal sealed class MutationOracleIndex
         }
     }
 
+    private static bool ContainsDesignation(SyntaxNode root, string name, bool stopAtNestedScopes) =>
+        root.DescendantNodes(n => !stopAtNestedScopes
+                || n == root
+                || n is not (BlockSyntax
+                    or AnonymousFunctionExpressionSyntax
+                    or LocalFunctionStatementSyntax
+                    or SwitchExpressionArmSyntax
+                    or SwitchSectionSyntax))
+            .OfType<SingleVariableDesignationSyntax>()
+            .Any(d => string.Equals(d.Identifier.ValueText, name, StringComparison.Ordinal));
+
     private static bool IsShadowedByLocalOrParameter(AssignmentExpressionSyntax assignment, string name)
     {
-        for (SyntaxNode? cur = assignment.Parent; cur is not null; cur = cur.Parent)
+        var child = (SyntaxNode)assignment;
+        for (SyntaxNode? cur = assignment.Parent; cur is not null; child = cur, cur = cur.Parent)
         {
             switch (cur)
             {
                 case BlockSyntax block:
                     foreach (var stmt in block.Statements)
                     {
+                        if (ReferenceEquals(stmt, child))
+                            break;
                         if (stmt is LocalDeclarationStatementSyntax localDecl
                             && localDecl.Declaration.Variables.Any(v => string.Equals(v.Identifier.ValueText, name, StringComparison.Ordinal)))
                         {
                             return true;
                         }
+                        if (ContainsDesignation(stmt, name, stopAtNestedScopes: true))
+                            return true;
                     }
-                    foreach (var designation in block.DescendantNodes(n => n == block || n is not (BlockSyntax or AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
-                        .OfType<SingleVariableDesignationSyntax>())
+                    break;
+
+                case IfStatementSyntax ifStmt when ReferenceEquals(ifStmt.Statement, child):
+                    if (ContainsDesignation(ifStmt.Condition, name, stopAtNestedScopes: true))
+                        return true;
+                    break;
+
+                case ConditionalExpressionSyntax cond when ReferenceEquals(cond.WhenTrue, child):
+                    if (ContainsDesignation(cond.Condition, name, stopAtNestedScopes: true))
+                        return true;
+                    break;
+
+                case SwitchExpressionArmSyntax arm:
+                    if (ContainsDesignation(arm.Pattern, name, stopAtNestedScopes: false))
+                        return true;
+                    break;
+
+                case SwitchSectionSyntax section:
+                    foreach (var label in section.Labels)
                     {
-                        if (string.Equals(designation.Identifier.ValueText, name, StringComparison.Ordinal))
+                        if (ContainsDesignation(label, name, stopAtNestedScopes: false))
                             return true;
                     }
                     break;
@@ -500,6 +618,11 @@ internal sealed class MutationOracleIndex
 
                 case ForEachStatementSyntax forEach:
                     if (string.Equals(forEach.Identifier.ValueText, name, StringComparison.Ordinal))
+                        return true;
+                    break;
+
+                case ForEachVariableStatementSyntax forEachVar:
+                    if (ContainsDesignation(forEachVar.Variable, name, stopAtNestedScopes: false))
                         return true;
                     break;
 

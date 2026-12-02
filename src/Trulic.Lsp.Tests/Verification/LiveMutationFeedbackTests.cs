@@ -571,6 +571,65 @@ public sealed class LiveMutationFeedbackTests : IDisposable
     }
 
     [Fact]
+    public async Task HostCSharpScope_SingleShard_UsesIsolatedFallbackAssembly()
+    {
+        var hostImplPath = Path.Combine(_root, "SingleShardHost.impl.cs");
+        File.WriteAllText(hostImplPath, """
+            namespace Editor.Host;
+
+            public static partial class HostFunctions
+            {
+                private static partial bool CheckViaHost__Impl(long n) => Editor.Active.ActiveFunctions.Passes(n);
+            }
+            """.ReplaceLineEndings("\n"));
+
+        const string hostSource = """
+            extern module Editor.Host impl "SingleShardHost.impl.cs"
+
+            import Editor.Active { Passes }
+
+            public extern CheckViaHost(n: Integer): Boolean
+              because "delegates directly to Editor.Active.Passes"
+              verify "host boundary" {
+                (12) == false
+              }
+            """;
+
+        var activeUri = WriteFile("Active.trulic", ActiveInitialSource);
+        var hostUri = WriteFile("Host.trulic", hostSource);
+        var configPath = Path.Combine(_root, "trulic.json");
+        var (config, _) = TrulicProjectConfigLoader.Load(configPath);
+        var workspace = new TrulicWorkspace { WorkspaceFolder = _root, ProjectConfig = config };
+        workspace.InitializeRoot(_root, config.Exclude, configPath);
+        workspace.OpenDocument(activeUri, ActiveInitialSource.ReplaceLineEndings("\n"), version: 1);
+        workspace.OpenDocument(hostUri, hostSource.ReplaceLineEndings("\n"), version: 1);
+
+        using var liveVerify = new LiveVerificationCoordinator(
+            new NullDecorationPublisher(), configuredSeverities: () => workspace.ProjectConfig);
+        liveVerify.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
+
+        var hostRuns = new ConcurrentQueue<LiveMutationRunRecord>();
+        using var mutation = new LiveMutationCoordinator(
+            new LiveMutationExecutor(liveVerify), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1,
+            onBatchCompleted: hostRuns.Enqueue);
+        mutation.Initialize(workspace);
+
+        // Even when the warm shard covers the entire host scope, host C# scopes
+        // MUST use the isolated fallback assembly (UsedWarmDriver == false).
+        workspace.UpdateDocument(activeUri, ActiveSource.ReplaceLineEndings("\n"), version: 2);
+        await liveVerify.OnDocumentChangedAsync(activeUri, workspace.GetDocumentModule(activeUri)!);
+        mutation.OnWorkspaceChanged(workspace, activeUri);
+        await AdvanceAndWaitAsync(mutation);
+
+        var hostBatch = Assert.Single(hostRuns, r => r.Targets.Contains("Editor.Active.Passes"));
+        Assert.False(hostBatch.UsedWarmDriver);
+        var hover = HoverProvider.GetHover(workspace, activeUri, 3, 6, states: null, mutation);
+        Assert.Equal(
+            PassesHoverHead + "**Status:** mutation current (rows only): 1 variants · 1 by rows\n",
+            hover!.Markdown);
+    }
+
+    [Fact]
     public async Task StaleWarmDriver_FallsBackToCurrentSnapshot_NeverPublishesOldVerdict()
     {
         // Initial source has row (10) == false which kills `>` -> `>=` for `n > 10`.

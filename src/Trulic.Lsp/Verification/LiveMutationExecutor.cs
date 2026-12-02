@@ -73,8 +73,10 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
 
         var baselineStart = Stopwatch.GetTimestamp();
         WarmMutationBaseline? warm = null;
-        // The warm driver compiles without the project's namespace prefix.
-        if (request.Config?.NamespacePrefix is null)
+        // Reuse the warm driver only for pure scopes without a namespace prefix:
+        // host C# impls can hold mutable static readonly arrays (PurityGate), so
+        // host scopes always execute in an isolated fallback assembly.
+        if (request.Config?.NamespacePrefix is null && request.BoundImplFiles.Count == 0)
         {
             warm = await _captureWarmBaseline(
                 request.RunModuleNames, request.RootPath, cancellationToken).ConfigureAwait(false);

@@ -40,6 +40,17 @@ internal interface IMutationBaselineSource
 {
     int BaselineLoadCount { get; }
 
+    /// <summary>
+    /// Retain a lease over an already-loaded, up-to-date warm stage without
+    /// running analysis or compilation under the driver lock. Returns null
+    /// when the stage is missing, stale, or has error diagnostics so the
+    /// caller can fall back off-lock.
+    /// </summary>
+    IMutationBaselineLease? TryAcquireWarmMutationBaselineLease(
+        IReadOnlySet<string>? runModuleNames,
+        string? configDirectory,
+        CancellationToken cancellationToken = default);
+
     IMutationBaselineLease AcquireMutationBaselineLease(
         IReadOnlySet<string>? runModuleNames,
         string? configDirectory,

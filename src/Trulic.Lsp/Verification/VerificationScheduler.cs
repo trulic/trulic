@@ -719,11 +719,11 @@ public sealed class VerificationScheduler : IDisposable
     /// <summary>
     /// Capture a <see cref="MutationBaseline"/> reusing this scheduler's warm
     /// driver assembly and branch tables without entering the SMT worker pool.
-    /// Holds <see cref="_driverLock"/> only long enough to ensure the warm stage
-    /// is loaded and retain a lease on it; baseline row execution runs outside
-    /// <see cref="_driverLock"/> so it never blocks the instant edit lane.
-    /// Returns null when the underlying driver does not expose
-    /// <see cref="IMutationBaselineSource"/>.
+    /// Holds <see cref="_driverLock"/> only long enough to retain a lease on
+    /// an already-current stage (returning null without reloading when stale);
+    /// baseline row execution runs outside <see cref="_driverLock"/> so it
+    /// never blocks the instant edit lane. Returns null when the underlying
+    /// driver does not expose <see cref="IMutationBaselineSource"/>.
     /// </summary>
     internal async Task<WarmMutationBaseline?> CaptureMutationBaselineAsync(
         IReadOnlySet<string>? runModuleNames,
@@ -733,17 +733,20 @@ public sealed class VerificationScheduler : IDisposable
         if (_driver is not IMutationBaselineSource source) return null;
         using var use = BeginUse();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposeCts.Token);
-        IMutationBaselineLease lease;
+        IMutationBaselineLease? lease;
         await _driverLock.WaitAsync(linked.Token).ConfigureAwait(false);
         try
         {
             linked.Token.ThrowIfCancellationRequested();
-            lease = source.AcquireMutationBaselineLease(runModuleNames, configDirectory, linked.Token);
+            // Retain only an already-current warm stage under _driverLock so
+            // baseline reloads never block ApplyEditAsync on the edit lane.
+            lease = source.TryAcquireWarmMutationBaselineLease(runModuleNames, configDirectory, linked.Token);
         }
         finally
         {
             _driverLock.Release();
         }
+        if (lease is null) return null;
         using (lease)
         {
             linked.Token.ThrowIfCancellationRequested();

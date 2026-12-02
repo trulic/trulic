@@ -998,6 +998,48 @@ public sealed class IncrementalDriver : IIncrementalDriver, IMutationBaselineSou
     }
 
     /// <summary>
+    /// Retain an already-loaded, current warm stage without triggering
+    /// analysis or Roslyn compilation under the driver lock. Returns null
+    /// when a reload is required so callers fall back off-lock without
+    /// blocking the instant edit lane.
+    /// </summary>
+    internal IMutationBaselineLease? TryAcquireWarmMutationBaselineLease(
+        IReadOnlySet<string>? runModuleNames,
+        string? configDirectory,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_stale || _loaded is not { } cached || ImplFilesChanged())
+            return null;
+
+        var severities = _configuredSeverities();
+        var diagnostics = new List<CompilerDiagnostic>(cached.Analysis.Diagnostics);
+        if (VerificationPipeline.StopTheRun(diagnostics, severities))
+            return null;
+
+        if (!cached.Stage.TryRetain())
+            return null;
+
+        var moduleList = _modules.Select(m => m.Module).ToList();
+        var pathList = _modules.Select(m => m.FilePath).ToList();
+        var moduleNames = moduleList.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
+        return new RetainedMutationBaselineLease(
+            cached.Stage,
+            cached.Analysis.Modules,
+            pathList,
+            cached.BranchTables,
+            new Dictionary<string, string>(cached.ImplStamps, StringComparer.Ordinal),
+            diagnostics,
+            severities,
+            configDirectory,
+            runModuleNames,
+            moduleNames,
+            BaselineLoadCount,
+            false,
+            []);
+    }
+
+    /// <summary>
     /// Acquire a lease over this driver's warm instrumented
     /// <see cref="ExecutionStage"/> and emission-time branch tables. When the
     /// driver is already warm, zero baseline emit or Roslyn compile occurs;
@@ -1063,6 +1105,12 @@ public sealed class IncrementalDriver : IIncrementalDriver, IMutationBaselineSou
         using var lease = AcquireMutationBaselineLease(runModuleNames, configDirectory, cancellationToken);
         return lease.Execute(cancellationToken);
     }
+
+    IMutationBaselineLease? IMutationBaselineSource.TryAcquireWarmMutationBaselineLease(
+        IReadOnlySet<string>? runModuleNames,
+        string? configDirectory,
+        CancellationToken cancellationToken) =>
+        TryAcquireWarmMutationBaselineLease(runModuleNames, configDirectory, cancellationToken);
 
     IMutationBaselineLease IMutationBaselineSource.AcquireMutationBaselineLease(
         IReadOnlySet<string>? runModuleNames,
