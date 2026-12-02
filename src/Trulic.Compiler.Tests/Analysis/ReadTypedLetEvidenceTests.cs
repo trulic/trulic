@@ -302,6 +302,7 @@ public class ReadTypedLetEvidenceTests
             + "let ph = LQ { A: [r], B: h, C: 1, D: 2 }; let pm = LQ { A: [f], B: m, C: 1, D: 2 }; return 1;", Users, "", "2093 2093 2093" },
         // A `let` whose value holds a waiting use is typed after it, at a slot or a peer.
         { "let g@T = []; let h@T = []; let q = LQ { A: g, B: h, C: 1, D: 2 }; let pg = LQ { A: [u], B: g, C: 1, D: 2 }; return Glq1(q);", Users, "", "2146" },
+        { "let g@T = []; let h@T = []; let q = LQ { A: g, B: h, C: 1, D: 2 }; let x = Glq1(q); let pg = LQ { A: [u], B: g, C: 1, D: 2 }; return x;", Users, "", "2146" },
         { "let g@T = []; let h@T = []; let q = LQ { A: g, B: h, C: 1, D: 2 }; let pg = LQ { A: [u], B: g, C: 1, D: 2 }; "
             + "let p = P2 { A: q, B: LQ { A: [o], B: [o], C: 1, D: 2 }, C: [1] }; return 1;", Users, "", "2147 2147" },
         // A `let` whose other use a later round types (a branch over it) is not typed by its peer first.
