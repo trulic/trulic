@@ -3367,7 +3367,8 @@ public static partial class ExpressionEmitter
 
     internal static string EmitResultError(AstNode errorExpr, string? resultReturnType, string? resultErrorType)
     {
-        var error = AliasRejectionValue(errorExpr) ?? EmitResolvedReceiver(errorExpr);
+        var error = (_callerIsUnion && resultErrorType is not null ? EmitMixedRejectionWithAliases(errorExpr) : null)
+            ?? AliasRejectionValue(errorExpr) ?? EmitResolvedReceiver(errorExpr);
         error = PropagatedError(error, resultErrorType);
         if (resultReturnType is not null && resultErrorType is not null)
             return $"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({error})";
@@ -3375,26 +3376,43 @@ public static partial class ExpressionEmitter
         return Unexpected(error);
     }
 
+    private static string? EmitMixedRejectionWithAliases(AstNode head)
+    {
+        if (!Analysis.Binding.ResultFlow.Branches(head)
+            || SourceTypeOf(head)?.Identity is not Analysis.BoundTypeIdentity.BuiltIn { Name: "ValidationError" })
+            return null;
+
+        // From(object) needs the carried error type before the branch boxes its result.
+        foreach (var leaf in Analysis.Binding.ResultFlow.Leaves(head))
+            if (ErrorAliasOf(leaf) is not null)
+                return EmitRejectionResults(head, EmittedTypeOf(head), EmitResolvedReceiver);
+        return null;
+    }
+
     /// <summary>The throw of a failed check in a function with no <c>rejects</c> clause.</summary>
     internal static string EmitUnclosedCheckRejection(AstNode head)
     {
         var exception = Analysis.Binding.ResultFlow.Branches(head)
             && Analysis.Binding.ResultFlow.Leaves(head).Any(leaf => UnclosedAliasRejectionValue(leaf) is not null)
-                ? EmitUnclosedRejectionResults(head)
+                ? EmitRejectionResults(head, EmittedFrameworkTypeNames.InvalidOperationException, EmitThrowingCheckException)
                 : EmitThrowingCheckException(head);
         return $"throw {exception}";
     }
 
-    // Opaque rejections have no common value type in the binder.
-    private static string EmitUnclosedRejectionResults(AstNode result) => result switch
+    private static string EmitRejectionResults(AstNode result, string resultType, Func<AstNode, string> emitLeaf)
     {
-        IfExpr conditional => EmitIfExpr(conditional, EmitUnclosedRejectionResults),
-        MatchExpr match => EmitMatch(match, EmitUnclosedRejectionResults, orderedResultType: EmittedFrameworkTypeNames.InvalidOperationException),
-        TableExpr table => EmitTable(table, EmitUnclosedRejectionResults, orderedResultType: EmittedFrameworkTypeNames.InvalidOperationException),
-        ExprStatement statement => EmitUnclosedRejectionResults(statement.Expression),
-        Block { Statements.Count: 0, TrailingExpr: { } trailing } => EmitUnclosedRejectionResults(trailing),
-        _ => EmitThrowingCheckException(result),
-    };
+        string EmitBranch(AstNode branch) => EmitRejectionResults(branch, resultType, emitLeaf);
+
+        return result switch
+        {
+            IfExpr conditional => EmitIfExpr(conditional, EmitBranch),
+            MatchExpr match => EmitMatch(match, EmitBranch, orderedResultType: resultType),
+            TableExpr table => EmitTable(table, EmitBranch, orderedResultType: resultType),
+            ExprStatement statement => EmitRejectionResults(statement.Expression, resultType, emitLeaf),
+            Block { Statements.Count: 0, TrailingExpr: { } trailing } => EmitRejectionResults(trailing, resultType, emitLeaf),
+            _ => emitLeaf(result),
+        };
+    }
 
     private static (Analysis.BoundType Source, int Hops)? ErrorAliasOf(AstNode node) =>
         SourceTypeOf(node) is { } source && _typeAnalysis?.ResolveBaseType(source) is { AliasHops: > 0 } resolved

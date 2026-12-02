@@ -6,36 +6,48 @@ namespace Trulic.Compiler.Tests.E2E;
 
 public sealed partial class RejectionValueEvidenceTests
 {
+    private static readonly string[] MixedHeadForms = ["if", "match", "table"];
+
     public static IEnumerable<object[]> MixedHeads()
     {
-        foreach (var form in new[] { "match", "table" })
-            foreach (var check in new[] { true, false })
-                foreach (var ownedFirst in new[] { true, false })
-                    yield return [form, check, ownedFirst, false, false];
-        foreach (var form in new[] { "match", "table" })
-        {
-            yield return [form, false, true, true, false];
-            yield return [form, true, false, false, true];
-        }
+        foreach (var form in MixedHeadForms)
+            foreach (var alias in new[] { false, true })
+            {
+                foreach (var check in new[] { true, false })
+                    foreach (var ownedFirst in new[] { true, false })
+                        yield return [form, check, ownedFirst, false, false, alias];
+                yield return [form, false, true, true, false, alias];
+                yield return [form, true, false, false, true, alias];
+            }
     }
 
     [Fact]
-    public void MixedHeadPopulation() => Assert.Equal(12, MixedHeads().Count());
+    public void MixedHeadPopulation()
+    {
+        var cells = MixedHeads().ToArray();
+        Assert.Equal(36, cells.Length);
+        Assert.Equal(["if", "match", "table"], cells.Select(cell => (string)cell[0]).Distinct().Order());
+        foreach (var form in new[] { "if", "match", "table" })
+            foreach (var alias in new[] { false, true })
+                Assert.Equal(6, cells.Count(cell => (string)cell[0] == form && (bool)cell[5] == alias));
+    }
 
     [Theory]
     [MemberData(nameof(MixedHeads))]
-    public void MixedOrderedHeadsExecute(string form, bool check, bool ownedFirst, bool stored, bool nested)
+    public void MixedHeadsExecute(string form, bool check, bool ownedFirst, bool stored, bool nested, bool alias)
     {
-        var (first, last) = ("Code.Low", stored ? "e" : "E.Bad");
+        var error = alias ? "Wrapped(E.Bad)" : "E.Bad";
+        var (first, last) = ("Code.Low", stored ? "e" : error);
         if (!ownedFirst) (first, last) = (last, first);
-        var head = Ordered(form, "2", first, last);
+        var head = form == "if" ? $"if (n == 2) {{ {first} }} else {{ {last} }}" : Ordered(form, "2", first, last);
         if (nested) head = $"if (n < 4) {{ {head} }} else {{ {last} }}";
-        var declarations = "error E { Bad }\ntype Code: Integer check value > 0 rejects Low(\"too low\")\n"
+        var declarations = "error E { Bad }\n" + (alias ? "type Wrapped: E\n" : "")
+            + "type Code: Integer check value > 0 rejects Low(\"too low\")\n"
             + "verify \"code\" { (1) == 1\n(0) rejects Low }";
         var rows = $"(1) == 1\n(2) rejects {(ownedFirst ? "Code.Low" : "E.Bad")}\n"
             + $"(3) rejects {(ownedFirst ? "E.Bad" : "Code.Low")}"
-            + (nested ? $"\n(4) rejects {last}" : "");
-        var source = Producer(declarations, "Code.Low | E", head, rows, check, stored ? "let e = E.Bad;" : "");
+            + (nested ? "\n(4) rejects Code.Low" : "");
+        var source = Producer(declarations, "Code.Low | E", head, rows, check, stored ? $"let e = {error};" : "");
         AssertRows(source, nested ? 6 : 5);
     }
 
