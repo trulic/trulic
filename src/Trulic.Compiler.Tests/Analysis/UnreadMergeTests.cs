@@ -390,11 +390,14 @@ public class UnreadMergeTests
     /// or a field with a result outside the container it declares, beside a field whose join its
     /// control refuses. The stated limits that give neither are pinned to their output: the control
     /// less its lambda parameter's TRULIC2157 (<c>l</c>), the control's first refusal alone
-    /// (<c>1</c>), or TRULIC2157 at a brace variant's merge (<c>u</c>).
+    /// (<c>1</c>), or TRULIC2157 at a brace variant's merge (<c>u</c>). Each cell that does not give
+    /// its control's output carries its issue as data and differs from that output, so a cell a fix
+    /// brings to the control fails until its entry is retired; <see cref="TheNestedMergeCells_KeepTheirPopulation"/>
+    /// pins each family's count by mode.
     /// </summary>
     [Theory]
     [MemberData(nameof(NestedMergeCells))]
-    public void ANestedMerge_JoinsAsItsControlOrAsBefore(string name, string body, string mode)
+    public void ANestedMerge_JoinsAsItsControlOrAsBefore(string family, string name, string body, string mode, int? issue)
     {
         var source = Program(body.Replace("RF", "Quad { A: o, B: u, C: f, D: f }", StringComparison.Ordinal)
                 .Replace("OK", "Quad { A: o, B: o, C: r, D: r }", StringComparison.Ordinal)
@@ -426,24 +429,48 @@ public class UnreadMergeTests
             "f" => [Key(DiagnosticCodes.DeclaredTypeMismatch, Place(source, refused + 3), slot), Key(DiagnosticCodes.DeclaredTypeMismatch, Place(source, refused + 9), slot)],
             _ => [],
         };
-        Assert.False(string.IsNullOrEmpty(name));
-        Assert.Equal(Sorted([.. extra, .. Pairs(source)]), Sorted(Analyze(source).Select(Key)));
+        Assert.False(string.IsNullOrEmpty(family) || string.IsNullOrEmpty(name));
+        var actual = Sorted(Analyze(source).Select(Key));
+        Assert.Equal(Sorted([.. extra, .. Pairs(source)]), actual);
+        if (mode == "c")
+        {
+            Assert.Null(issue);
+            return;
+        }
+        Assert.Equal(1473, issue);
+        Assert.NotEqual(Sorted([.. control.Select(Key), .. Pairs(source)]), actual);
     }
 
-    public static IEnumerable<object[]> NestedMergeCells()
+    /// <summary>The cells of <see cref="ANestedMerge_JoinsAsItsControlOrAsBefore"/>, counted by family
+    /// and mode, so that a dropped row or a changed mode cannot pass silently, with one name each.</summary>
+    [Fact]
+    public void TheNestedMergeCells_KeepTheirPopulation()
+    {
+        var cells = NestedMergeCells().Select(cell => (Family: (string)cell[0]!, Name: (string)cell[1]!, Mode: (string)cell[3]!)).ToList();
+        Assert.Equal(cells.Count, cells.Select(cell => cell.Name).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(
+            ["beside 1 1", "beside c 5", "beside e 14", "beside l 3", "beside p 6", "beside u 1",
+             "field c 1", "field p 8",
+             "grid c 31", "grid e 14", "grid f 1", "grid p 26"],
+            cells.GroupBy(cell => $"{cell.Family} {cell.Mode}").Select(group => $"{group.Key} {group.Count()}")
+                .Order(StringComparer.Ordinal));
+    }
+
+    public static IEnumerable<object?[]> NestedMergeCells()
     {
         const string inner = "if (b) { R } else { RF }";
-        // Each row: the outer merge, its kind, and the mode of each holder in the order below.
-        (string Name, string Outer, string Kind, string Modes)[] outers =
+        // Each row: the outer merge, its kind, the mode of each holder in the order below, and the
+        // issue each holder that does not give its control's output resolves to.
+        (string Name, string Outer, string Kind, string Modes, int Issue)[] outers =
         [
-            ("iflist", "if (b) { [I] } else { [] }", "list", "c c c c e p c p c e p p"),
-            ("ifsome", "if (b) { Some(I) } else { None }", "some", "c c c c e p c p c e p e"),
-            ("matchlist", "match n { 1 => [I], _ => [] }", "list", "c c c c e p c p c e e e"),
-            ("iflistok", "if (b) { [I] } else { [OK] }", "list", "c c c c p f c p c p p c"),
-            ("ifwlist", "if (b) { [W { X: I }] } else { [] }", "list", "p p p p e c p p c e c p"),
-            ("ifwsome", "if (b) { Some(W { X: I }) } else { None }", "some", "p p p p e c p p c e c e"),
+            ("iflist", "if (b) { [I] } else { [] }", "list", "c c c c e p c p c e p p", 1473),
+            ("ifsome", "if (b) { Some(I) } else { None }", "some", "c c c c e p c p c e p e", 1473),
+            ("matchlist", "match n { 1 => [I], _ => [] }", "list", "c c c c e p c p c e e e", 1473),
+            ("iflistok", "if (b) { [I] } else { [OK] }", "list", "c c c c p f c p c p p c", 1473),
+            ("ifwlist", "if (b) { [W { X: I }] } else { [] }", "list", "p p p p e c p p c e c p", 1473),
+            ("ifwsome", "if (b) { Some(W { X: I }) } else { None }", "some", "p p p p e c p p c e c e", 1473),
         ];
-        foreach (var (name, template, kind, modes) in outers)
+        foreach (var (name, template, kind, modes, issue) in outers)
         {
             var o = template.Replace("I", inner, StringComparison.Ordinal);
             var (shape, field) = kind == "list" ? ("WL", "L") : ("WO", "O");
@@ -463,55 +490,62 @@ public class UnreadMergeTests
                 kind == "list" ? $"let z = ({o}).Length; return 1;" : $"let z = W {{ X: W {{ X: {o} }} }}.X.X; return 1;",
             ];
             var mode = modes.Split(' ');
+            if (bodies.Length != mode.Length) throw new InvalidOperationException($"{name}: {mode.Length} modes for {bodies.Length} holders");
             for (var i = 0; i < bodies.Length; i++)
-                yield return [$"{name}-{i}", bodies[i], mode[i]];
+                yield return ["grid", $"{name}-{i}", bodies[i], mode[i], mode[i] == "c" ? null : issue];
         }
-        yield return ["wn-branch", "let q = WN { X: if (b) { R } else { RF }, N: if (b) { [R.Nope] } else { [] } }; return 1;", "p"];
-        yield return ["wmq-map", "let q = WMQ { X: if (b) { R } else { RF }, M: Map { \"a\": R.Nope } }; return 1;", "p"];
-        yield return ["wwq-w", "let q = WWQ { X: if (b) { R } else { RF }, C: W { X: R.Nope } }; return 1;", "p"];
-        yield return ["wl-bare", "let q = WL { L: if (b) { R } else { RF }, X: OK }; return 1;", "p"];
-        yield return ["wo-bare", "let q = WO { O: if (b) { R } else { RF }, X: OK }; return 1;", "p"];
-        yield return ["wm-bare", "let q = WM { M: if (b) { R } else { RF }, X: OK }; return 1;", "p"];
-        yield return ["wl-match", "let q = WL { L: match n { 1 => R, _ => RF }, X: OK }; return 1;", "p"];
-        yield return ["wl-mixed", "let q = WL { L: if (b) { [R] } else { RF }, X: [OK] }; return 1;", "p"];
-        yield return ["wl-lists", "let q = WL { L: if (b) { [R] } else { [RF] }, X: OK }; return 1;", "c"];
+        // The written-type fields and container fields; each row carries its mode and its issue.
+        (string Name, string Body, string Mode, int? Issue)[] fields =
+        [
+            ("wn-branch", "let q = WN { X: if (b) { R } else { RF }, N: if (b) { [R.Nope] } else { [] } }; return 1;", "p", 1473),
+            ("wmq-map", "let q = WMQ { X: if (b) { R } else { RF }, M: Map { \"a\": R.Nope } }; return 1;", "p", 1473),
+            ("wwq-w", "let q = WWQ { X: if (b) { R } else { RF }, C: W { X: R.Nope } }; return 1;", "p", 1473),
+            ("wl-bare", "let q = WL { L: if (b) { R } else { RF }, X: OK }; return 1;", "p", 1473),
+            ("wo-bare", "let q = WO { O: if (b) { R } else { RF }, X: OK }; return 1;", "p", 1473),
+            ("wm-bare", "let q = WM { M: if (b) { R } else { RF }, X: OK }; return 1;", "p", 1473),
+            ("wl-match", "let q = WL { L: match n { 1 => R, _ => RF }, X: OK }; return 1;", "p", 1473),
+            ("wl-mixed", "let q = WL { L: if (b) { [R] } else { RF }, X: [OK] }; return 1;", "p", 1473),
+            ("wl-lists", "let q = WL { L: if (b) { [R] } else { [RF] }, X: OK }; return 1;", "c", null),
+        ];
+        foreach (var (name, body, mode, issue) in fields)
+            yield return ["field", name, body, mode, issue];
         const string one = "if (b) { R } else { RF }", il = "if (b) { [R] } else { [RF] }", nl = $"if (b) {{ [{one}] }} else {{ [] }}";
         const string two = "if (b) { [R, RF] } else { [] }";
-        (string Name, string Body, string Mode)[] beside =
+        (string Name, string Body, string Mode, int? Issue)[] beside =
         [
-            ("nl-il", $"let q = W2 {{ X: {nl}, Y: {il} }}; return 1;", "e"),
-            ("nm-il", $"let q = W2 {{ X: match n {{ 1 => [{one}], _ => [] }}, Y: {il} }}; return 1;", "e"),
-            ("ns-ifsomes", $"let q = W2 {{ X: if (b) {{ Some({one}) }} else {{ None }}, Y: if (b) {{ Some(R) }} else {{ Some(RF) }} }}; return 1;", "e"),
-            ("ntable-il", $"let q = W2 {{ X: table (n) {{ (1) => [{one}], (_) => [] }}, Y: {il} }}; return 1;", "e"),
-            ("nl-listi", $"let q = W2 {{ X: {nl}, Y: [{one}] }}; return 1;", "e"),
-            ("w3-nl-ok-il", $"let q = W3 {{ X: {nl}, Y: [OK], Z: {il} }}; return 1;", "e"),
-            ("nl-il-named", $"let q = W2 {{ X: {nl}, Y: {il} }}; let z = q.X; return 1;", "e"),
-            ("il-nl", $"let q = W2 {{ X: {il}, Y: {nl} }}; return 1;", "p"),
-            ("wnl-wil", $"let q = W2 {{ X: W {{ X: {nl} }}, Y: W {{ X: {il} }} }}; return 1;", "p"),
-            ("nl-wil", $"let q = W2 {{ X: {nl}, Y: W {{ X: {il} }} }}; return 1;", "e"),
-            ("wil-wnl", $"let q = W2 {{ X: W {{ X: {il} }}, Y: W {{ X: {nl} }} }}; return 1;", "p"),
-            ("letlist-ok", "let a = [OK]; let q = WL { L: if (b) { a } else { [RF] }, X: OK }; return 1;", "c"),
-            ("method-ok", "let q = WL { L: if (b) { [OK].map(x => x) } else { [RF] }, X: OK }; return 1;", "c"),
-            ("member-ok", "let q = WL { L: if (b) { W { X: [OK] }.X } else { [RF] }, X: OK }; return 1;", "c"),
-            ("wo-let-ok", "let a = Some(OK); let q = WO { O: if (b) { a } else { Some(RF) }, X: OK }; return 1;", "c"),
-            ("wm-let-ok", "let a = Map { \"a\": OK }; let q = WM { M: if (b) { a } else { Map { \"a\": RF } }, X: OK }; return 1;", "c"),
-            ("nested-bare-ok", "let q = WL { L: if (b) { if (b) { R } else { R } } else { [RF] }, X: OK }; return 1;", "p"),
-            ("il-two", $"let q = W2 {{ X: {il}, Y: {two} }}; return 1;", "p"),
-            ("il-empty-r", $"let q = W2 {{ X: {il}, Y: if (b) {{ [] }} else {{ [R] }} }}; return 1;", "p"),
-            ("two-il", $"let q = W2 {{ X: {two}, Y: {il} }}; return 1;", "e"),
-            ("two-listi", $"let q = W2 {{ X: {two}, Y: [{one}] }}; return 1;", "e"),
-            ("listlist-il", "let q = W2 { X: if (b) { [[R], [RF]] } else { [] }, Y: if (b) { [[R]] } else { [[RF]] } }; return 1;", "e"),
-            ("matchtwo-il", $"let q = W2 {{ X: match n {{ 1 => [R, RF], _ => [] }}, Y: {il} }}; return 1;", "e"),
-            ("u7-nope", $"let q = U7.Seven {{ X: {one}, N: if (b) {{ [R.Nope] }} else {{ [] }} }}; return 1;", "e"),
-            ("u9-nope", $"let q = U9.Nine {{ X: {one}, N: [], M: Map {{ \"a\": R.Nope }} }}; return 1;", "e"),
-            ("wu", $"let q = WU {{ U: U5.Five {{ L: {il} }}, X: OK }}; return 1;", "u"),
-            ("map-filter", $"let z = Map {{ \"a\": {one} }}.filter(kv => true); return 1;", "l"),
-            ("list-nl-map", $"let z = [{nl}].map(x => 1); return 1;", "l"),
-            ("nl-map", $"let z = ({nl}).map(x => 1); return 1;", "l"),
-            ("map-i-nw", $"let q = Map {{ \"a\": {one}, \"b\": if (b) {{ W {{ X: {one} }} }} else {{ W {{ X: R }} }} }}; return 1;", "1"),
+            ("nl-il", $"let q = W2 {{ X: {nl}, Y: {il} }}; return 1;", "e", 1473),
+            ("nm-il", $"let q = W2 {{ X: match n {{ 1 => [{one}], _ => [] }}, Y: {il} }}; return 1;", "e", 1473),
+            ("ns-ifsomes", $"let q = W2 {{ X: if (b) {{ Some({one}) }} else {{ None }}, Y: if (b) {{ Some(R) }} else {{ Some(RF) }} }}; return 1;", "e", 1473),
+            ("ntable-il", $"let q = W2 {{ X: table (n) {{ (1) => [{one}], (_) => [] }}, Y: {il} }}; return 1;", "e", 1473),
+            ("nl-listi", $"let q = W2 {{ X: {nl}, Y: [{one}] }}; return 1;", "e", 1473),
+            ("w3-nl-ok-il", $"let q = W3 {{ X: {nl}, Y: [OK], Z: {il} }}; return 1;", "e", 1473),
+            ("nl-il-named", $"let q = W2 {{ X: {nl}, Y: {il} }}; let z = q.X; return 1;", "e", 1473),
+            ("il-nl", $"let q = W2 {{ X: {il}, Y: {nl} }}; return 1;", "p", 1473),
+            ("wnl-wil", $"let q = W2 {{ X: W {{ X: {nl} }}, Y: W {{ X: {il} }} }}; return 1;", "p", 1473),
+            ("nl-wil", $"let q = W2 {{ X: {nl}, Y: W {{ X: {il} }} }}; return 1;", "e", 1473),
+            ("wil-wnl", $"let q = W2 {{ X: W {{ X: {il} }}, Y: W {{ X: {nl} }} }}; return 1;", "p", 1473),
+            ("letlist-ok", "let a = [OK]; let q = WL { L: if (b) { a } else { [RF] }, X: OK }; return 1;", "c", null),
+            ("method-ok", "let q = WL { L: if (b) { [OK].map(x => x) } else { [RF] }, X: OK }; return 1;", "c", null),
+            ("member-ok", "let q = WL { L: if (b) { W { X: [OK] }.X } else { [RF] }, X: OK }; return 1;", "c", null),
+            ("wo-let-ok", "let a = Some(OK); let q = WO { O: if (b) { a } else { Some(RF) }, X: OK }; return 1;", "c", null),
+            ("wm-let-ok", "let a = Map { \"a\": OK }; let q = WM { M: if (b) { a } else { Map { \"a\": RF } }, X: OK }; return 1;", "c", null),
+            ("nested-bare-ok", "let q = WL { L: if (b) { if (b) { R } else { R } } else { [RF] }, X: OK }; return 1;", "p", 1473),
+            ("il-two", $"let q = W2 {{ X: {il}, Y: {two} }}; return 1;", "p", 1473),
+            ("il-empty-r", $"let q = W2 {{ X: {il}, Y: if (b) {{ [] }} else {{ [R] }} }}; return 1;", "p", 1473),
+            ("two-il", $"let q = W2 {{ X: {two}, Y: {il} }}; return 1;", "e", 1473),
+            ("two-listi", $"let q = W2 {{ X: {two}, Y: [{one}] }}; return 1;", "e", 1473),
+            ("listlist-il", "let q = W2 { X: if (b) { [[R], [RF]] } else { [] }, Y: if (b) { [[R]] } else { [[RF]] } }; return 1;", "e", 1473),
+            ("matchtwo-il", $"let q = W2 {{ X: match n {{ 1 => [R, RF], _ => [] }}, Y: {il} }}; return 1;", "e", 1473),
+            ("u7-nope", $"let q = U7.Seven {{ X: {one}, N: if (b) {{ [R.Nope] }} else {{ [] }} }}; return 1;", "e", 1473),
+            ("u9-nope", $"let q = U9.Nine {{ X: {one}, N: [], M: Map {{ \"a\": R.Nope }} }}; return 1;", "e", 1473),
+            ("wu", $"let q = WU {{ U: U5.Five {{ L: {il} }}, X: OK }}; return 1;", "u", 1473),
+            ("map-filter", $"let z = Map {{ \"a\": {one} }}.filter(kv => true); return 1;", "l", 1473),
+            ("list-nl-map", $"let z = [{nl}].map(x => 1); return 1;", "l", 1473),
+            ("nl-map", $"let z = ({nl}).map(x => 1); return 1;", "l", 1473),
+            ("map-i-nw", $"let q = Map {{ \"a\": {one}, \"b\": if (b) {{ W {{ X: {one} }} }} else {{ W {{ X: R }} }} }}; return 1;", "1", 1473),
         ];
-        foreach (var (name, body, mode) in beside)
-            yield return [name, body, mode];
+        foreach (var (name, body, mode, issue) in beside)
+            yield return ["beside", name, body, mode, issue];
     }
 
     /// <summary>The holder a field declared at <paramref name="declared"/> takes, beside <c>T</c>.</summary>
