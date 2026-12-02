@@ -10,6 +10,7 @@ namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 /// Decimal names the fractional class, which includes Rational.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11NumericKindWireForm))]
 public abstract record NumericKind : global::System.IComparable<NumericKind>
 {
     private NumericKind() { }
@@ -92,5 +93,39 @@ public abstract record NumericKind : global::System.IComparable<NumericKind>
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Integer, Decimal" }));
                 return global::Trulic.Runtime.ParseResult.Failure<NumericKind>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic11NumericKindWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind>
+{
+    public override bool HandleNull => true;
+    public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind> parsed = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a NumericKind");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a NumericKind");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Integer __w0:
+                writer.WriteString("$type", "Integer");
+                break;
+            case global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Variants.Decimal __w1:
+                writer.WriteString("$type", "Decimal");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

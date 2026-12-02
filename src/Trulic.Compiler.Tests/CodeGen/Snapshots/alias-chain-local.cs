@@ -149,6 +149,7 @@ using Trulic.Runtime;
 namespace Snapshot.AliasChainLocal;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6StatusWireForm))]
 public abstract record Status : global::System.IComparable<Status>
 {
     private Status() { }
@@ -263,6 +264,42 @@ public abstract record Status : global::System.IComparable<Status>
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Draft, Active" }));
                 return global::Trulic.Runtime.ParseResult.Failure<Status>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic6StatusWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.AliasChainLocal.Status>
+{
+    public override bool HandleNull => true;
+    public override global::Snapshot.AliasChainLocal.Status Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.AliasChainLocal.Status> parsed = global::Snapshot.AliasChainLocal.Status.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Status");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.AliasChainLocal.Status value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Status");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.AliasChainLocal.Status value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Snapshot.AliasChainLocal.Status.Variants.Draft __w0:
+                writer.WriteString("$type", "Draft");
+                break;
+            case global::Snapshot.AliasChainLocal.Status.Variants.Active __w1:
+                writer.WriteString("$type", "Active");
+                writer.WritePropertyName("Level");
+                writer.WriteNumberValue(__w1.Level);
+                break;
+        }
+        writer.WriteEndObject();
     }
 }
 

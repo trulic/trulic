@@ -9,6 +9,7 @@ using Trulic.Runtime;
 namespace Snapshot.ReadModels;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12CounterEventWireForm))]
 public abstract record CounterEvent : global::System.IComparable<CounterEvent>
 {
     private CounterEvent() { }
@@ -126,6 +127,42 @@ public abstract record CounterEvent : global::System.IComparable<CounterEvent>
     }
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic12CounterEventWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.ReadModels.CounterEvent>
+{
+    public override bool HandleNull => true;
+    public override global::Snapshot.ReadModels.CounterEvent Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.ReadModels.CounterEvent> parsed = global::Snapshot.ReadModels.CounterEvent.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a CounterEvent");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.ReadModels.CounterEvent value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a CounterEvent");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.ReadModels.CounterEvent value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Snapshot.ReadModels.CounterEvent.Variants.Incremented __w0:
+                writer.WriteString("$type", "Incremented");
+                writer.WritePropertyName("By");
+                writer.WriteNumberValue(__w0.By);
+                break;
+            case global::Snapshot.ReadModels.CounterEvent.Variants.Reset __w1:
+                writer.WriteString("$type", "Reset");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
 // ==========================================================================
 // Counter.g.cs
 // ==========================================================================
@@ -138,7 +175,7 @@ namespace Snapshot.ReadModels;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Counter(
-    long Total) : global::System.IComparable<Counter>
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Counter5TotalForm))] long Total) : global::System.IComparable<Counter>
 {
     public bool Equals(Counter? other)
     {
@@ -189,6 +226,37 @@ public sealed record Counter(
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Total"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Total)));
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Counter>(new Counter(Total)) : global::Trulic.Runtime.ParseResult.Failure<Counter>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic7Counter5TotalForm : global::System.Text.Json.Serialization.JsonConverter<long>
+{
+    public override long Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<long> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Counter.Total");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteNumberValue(value);
+    }
+
+    internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        long value = default!;
+        bool ok = false;
+        if (__TrulicParseSupport.IsNull(input)) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
+        else
+        {
+            if (__TrulicParseSupport.TryLong(input, out long __v_0)) { value = __v_0; ok = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
+        }
+        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<long>(value) : global::Trulic.Runtime.ParseResult.Failure<long>(errors);
     }
 }
 

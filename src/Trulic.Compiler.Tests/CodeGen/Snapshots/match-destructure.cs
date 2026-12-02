@@ -15,6 +15,7 @@ namespace Test.MatchDestructure;
 /// pattern would not compile.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5ShapeWireForm))]
 public abstract record Shape : global::System.IComparable<Shape>
 {
     private Shape() { }
@@ -203,6 +204,49 @@ public abstract record Shape : global::System.IComparable<Shape>
     }
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5ShapeWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchDestructure.Shape>
+{
+    public override bool HandleNull => true;
+    public override global::Test.MatchDestructure.Shape Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Shape> parsed = global::Test.MatchDestructure.Shape.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Shape");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Shape value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Shape");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Shape value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.MatchDestructure.Shape.Variants.Circle __w0:
+                writer.WriteString("$type", "Circle");
+                writer.WritePropertyName("Radius");
+                writer.WriteNumberValue(__w0.Radius);
+                break;
+            case global::Test.MatchDestructure.Shape.Variants.Rect __w1:
+                writer.WriteString("$type", "Rect");
+                writer.WritePropertyName("Width");
+                writer.WriteNumberValue(__w1.Width);
+                writer.WritePropertyName("Height");
+                writer.WriteNumberValue(__w1.Height);
+                break;
+            case global::Test.MatchDestructure.Shape.Variants.Point __w2:
+                writer.WriteString("$type", "Point");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
 // ==========================================================================
 // Blob.g.cs
 // ==========================================================================
@@ -221,6 +265,7 @@ namespace Test.MatchDestructure;
 /// here and emit a type pattern the host rejects (CS8121).
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4BlobWireForm))]
 public abstract record Blob : global::System.IComparable<Blob>
 {
     private Blob() { }
@@ -341,6 +386,42 @@ public abstract record Blob : global::System.IComparable<Blob>
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Circle, Blank" }));
                 return global::Trulic.Runtime.ParseResult.Failure<Blob>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic4BlobWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchDestructure.Blob>
+{
+    public override bool HandleNull => true;
+    public override global::Test.MatchDestructure.Blob Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.MatchDestructure.Blob> parsed = global::Test.MatchDestructure.Blob.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Blob");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Blob value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Blob");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchDestructure.Blob value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.MatchDestructure.Blob.Variants.Circle __w0:
+                writer.WriteString("$type", "Circle");
+                writer.WritePropertyName("Radius");
+                writer.WriteNumberValue(__w0.Radius);
+                break;
+            case global::Test.MatchDestructure.Blob.Variants.Blank __w1:
+                writer.WriteString("$type", "Blank");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }
 

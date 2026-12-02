@@ -145,6 +145,7 @@ namespace Test.AliasUnionCheck;
 /// The union a refined alias narrows.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5GradeWireForm))]
 public abstract record Grade : global::System.IComparable<Grade>
 {
     private Grade() { }
@@ -244,6 +245,43 @@ public abstract record Grade : global::System.IComparable<Grade>
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Pass, Merit, Fail" }));
                 return global::Trulic.Runtime.ParseResult.Failure<Grade>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5GradeWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.AliasUnionCheck.Grade>
+{
+    public override bool HandleNull => true;
+    public override global::Test.AliasUnionCheck.Grade Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade> parsed = global::Test.AliasUnionCheck.Grade.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Grade");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.AliasUnionCheck.Grade value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Grade");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.AliasUnionCheck.Grade value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.AliasUnionCheck.Grade.Variants.Pass __w0:
+                writer.WriteString("$type", "Pass");
+                break;
+            case global::Test.AliasUnionCheck.Grade.Variants.Merit __w1:
+                writer.WriteString("$type", "Merit");
+                break;
+            case global::Test.AliasUnionCheck.Grade.Variants.Fail __w2:
+                writer.WriteString("$type", "Fail");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }
 

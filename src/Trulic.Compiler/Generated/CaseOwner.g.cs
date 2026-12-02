@@ -11,6 +11,7 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 /// error.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic9CaseOwnerWireForm))]
 public abstract record CaseOwner : global::System.IComparable<CaseOwner>
 {
     private CaseOwner() { }
@@ -127,5 +128,45 @@ public abstract record CaseOwner : global::System.IComparable<CaseOwner>
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Variant, Member, TypeCase, Kind" }));
                 return global::Trulic.Runtime.ParseResult.Failure<CaseOwner>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic9CaseOwnerWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner>
+{
+    public override bool HandleNull => true;
+    public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner> parsed = global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a CaseOwner");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a CaseOwner");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Variant __w0:
+                writer.WriteString("$type", "Variant");
+                break;
+            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Member __w1:
+                writer.WriteString("$type", "Member");
+                break;
+            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.TypeCase __w2:
+                writer.WriteString("$type", "TypeCase");
+                break;
+            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Kind __w3:
+                writer.WriteString("$type", "Kind");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

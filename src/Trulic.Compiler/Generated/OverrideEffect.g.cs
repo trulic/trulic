@@ -10,6 +10,7 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// anything else adjusts its severity.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic14OverrideEffectWireForm))]
 public abstract record OverrideEffect : global::System.IComparable<OverrideEffect>
 {
     private OverrideEffect() { }
@@ -125,5 +126,59 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Dropped, Adjusted" }));
                 return global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic14OverrideEffectWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect>
+{
+    public override bool HandleNull => true;
+    public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect> parsed = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a OverrideEffect");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a OverrideEffect");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Dropped __w0:
+                writer.WriteString("$type", "Dropped");
+                break;
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted __w1:
+                writer.WriteString("$type", "Adjusted");
+                writer.WritePropertyName("Severity");
+                __Write1(writer, __w1.Severity, options);
+                break;
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write1(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Variants.Error __w2:
+                writer.WriteString("$type", "Error");
+                break;
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Variants.Warning __w3:
+                writer.WriteString("$type", "Warning");
+                break;
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Variants.Info __w4:
+                writer.WriteString("$type", "Info");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

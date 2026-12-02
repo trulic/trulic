@@ -40,16 +40,26 @@ internal static class WireFormWriter
         return sb.ToString();
     }
 
+    internal static (string Attribute, string Class)? InlineUnionConverter(UnionDecl decl, ParserEmitter.Registry? registry)
+    {
+        if (registry is null || decl.TypeParams.Count != 0
+            || registry.Bind(new TypeRef(decl.Name, [], decl.Location)) is not { } union)
+            return null;
+        var self = registry.Render(union);
+        var name = ConverterName([decl.Name], "WireForm");
+        var writers = new Writers(registry);
+        var classes = new StringBuilder();
+        EmitConverterClass(classes, name, self,
+            $"{self}.ParseAt(document.RootElement, \"\", false)", decl.Name,
+            writers.Write(union, "value"), writers, handleNull: true);
+        return ($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}))]", classes.ToString());
+    }
+
     /// <summary>
     /// The JSON converters of a shape's or an entity's fields whose type holds
-    /// a map, an exact number or a time value, and the attribute that puts each
-    /// on its field (#1241). The host writes a <c>TrulicMap</c> as an array of
-    /// <c>{ Key, Value }</c> objects, which no parser reads, and reads a time
-    /// value by its own rule: an <c>Instant</c> without an offset takes the
-    /// machine's, and an ISO 8601 <c>Duration</c> is refused. Through its
-    /// converter such a field is written in the form its parser reads, a map
-    /// as an object keyed by each key's text (as the wire form of a union with
-    /// type cases writes it), and read back through that parser.
+    /// a type that requires its boundary parser, and the attribute that puts
+    /// each on its field. The converter reads through that parser and writes
+    /// its wire form.
     /// </summary>
     /// <remarks>
     /// A generic declaration's converter is generic over the type parameters
@@ -64,7 +74,7 @@ internal static class WireFormWriter
     /// </remarks>
     internal static (IReadOnlyDictionary<string, string> Attributes, string Classes) FieldConverters(
         IReadOnlyList<string> declaration, IReadOnlyList<string> typeParams, IReadOnlyList<FieldDecl> fields, ParserEmitter.Registry? registry,
-        string? label = null, bool timeOnly = false)
+        string? label = null, bool timeOnly = false, bool genericCase = false)
     {
         var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
         var classes = new StringBuilder();
@@ -72,14 +82,15 @@ internal static class WireFormWriter
             return (attributes, "");
         foreach (var field in fields)
         {
-            if (registry.Bind(field.Type) is not { } type
-                || !TakesConverter(field, type, registry.Analysis, timeOnly))
+            if (registry.Bind(field.Type) is not { } type)
                 continue;
             // The converter is generic over the parameters its field's type
             // uses, in declaration order, and over none when it uses none:
             // the factory closes it by matching the field's type, so a
             // parameter the type does not use has nothing to match.
             var used = typeParams.Where(p => Uses(field.Type, p)).ToList();
+            if (!TakesConverter(field, type, registry.Analysis, timeOnly, genericCase && used.Count > 0))
+                continue;
             var arguments = used
                 .Select((source, index) => (source, emitted: "__T" + index.ToString(System.Globalization.CultureInfo.InvariantCulture)))
                 .ToDictionary(pair => pair.source, pair => pair.emitted, StringComparer.Ordinal);
@@ -115,7 +126,7 @@ internal static class WireFormWriter
                     sb.Append(ParserEmitter.EmitValueParser(field.Type, registry, redact, used, Substitute));
                     if (used.Count > 0)
                         EmitReadArgument(sb);
-                });
+                }, handleNull: type.Identity is BoundTypeIdentity.BuiltIn { Name: "String" });
             if (used.Count > 0)
             {
                 EmitFactory(classes, name, open);
@@ -129,14 +140,15 @@ internal static class WireFormWriter
     /// <summary>
     /// The JSON converters for a family of nested records (inline union cases,
     /// error cases, or transition commands), on each field that holds a time
-    /// value its parser reads and on each bare type-parameter field, returning a
+    /// value its parser reads, on a bare type parameter, and on an open
+    /// container field of a generic union case. Returns a
     /// <c>(recordName, fieldName) -&gt; attribute</c> lookup and the converter
     /// classes to append beside the enclosing type.
     /// </summary>
     internal static (Func<string, string, string> Attributes, string Classes) RecordConverters(
         IReadOnlyList<string> owner, string labelPrefix, IReadOnlyList<string> typeParams,
         IEnumerable<(string Name, IReadOnlyList<FieldDecl> Fields)> records,
-        ParserEmitter.Registry? registry)
+        ParserEmitter.Registry? registry, bool unionCases = false)
     {
         if (registry is null)
             return ((_, _) => "", "");
@@ -145,7 +157,8 @@ internal static class WireFormWriter
         foreach (var (recordName, fields) in records)
         {
             var (fieldAttributes, fieldClasses) = FieldConverters(
-                [.. owner, recordName], typeParams, fields, registry, $"{labelPrefix}.{recordName}", timeOnly: true);
+                [.. owner, recordName], typeParams, fields, registry, $"{labelPrefix}.{recordName}",
+                timeOnly: true, genericCase: unionCases && typeParams.Count > 0);
             foreach (var pair in fieldAttributes)
                 attributes[(recordName, pair.Key)] = pair.Value;
             classes.Append(fieldClasses);
@@ -175,16 +188,21 @@ internal static class WireFormWriter
     /// <summary>
     /// Whether <paramref name="field"/> gets a JSON converter. With
     /// <paramref name="timeOnly"/>, only a case, error or command field that
-    /// holds a time value its parser reads and can build
-    /// (<see cref="BoundaryParserTypeAnalyzer.HasBoundaryParser"/>), or a bare
-    /// type parameter (<see cref="EmitArgumentPassthrough"/>). Otherwise, a
-    /// shape or entity field whose <see cref="ReadingOf"/> requires one.
+    /// holds a time value its parser reads, a bare type parameter, or an open
+    /// container in a generic union case. Otherwise, a shape or entity field
+    /// whose wire form requires the boundary parser.
     /// </summary>
-    private static bool TakesConverter(FieldDecl field, BoundType type, ModuleAnalysis analysis, bool timeOnly) =>
-        timeOnly
-            ? type.Identity is BoundTypeIdentity.TypeParameter
-              || (ReadingOf(type, analysis).ReadsTime && BoundaryParserTypeAnalyzer.HasBoundaryParser(field.Type, analysis))
-            : ReadingOf(type, analysis).TakesFieldConverter;
+    private static bool TakesConverter(FieldDecl field, BoundType type, ModuleAnalysis analysis, bool timeOnly, bool genericCase = false)
+    {
+        var reading = ReadingOf(type, analysis);
+        var readsField = type.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
+            && TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter(name, genericCase)
+            && reading.ParserReads;
+        if (!timeOnly)
+            return readsField || reading.TakesFieldConverter;
+        return type.Identity is BoundTypeIdentity.TypeParameter
+            || ((reading.ReadsTime || (genericCase && readsField)) && BoundaryParserTypeAnalyzer.HasBoundaryParser(field.Type, analysis));
+    }
 
     /// <summary>
     /// The converter of a generic case's field whose type is the type
@@ -209,19 +227,14 @@ internal static class WireFormWriter
     }
 
     /// <summary>
-    /// The JSON converter of an alias whose base holds a time value its parser
-    /// reads (<see cref="ReadingOf"/>), and the attribute that puts it on the
-    /// alias's struct; null for any other
-    /// alias, which keeps the host's form. The host reads the struct as <c>{ "Value": … }</c> by its own
-    /// time rule; through the converter the alias is read in the form its
-    /// parser reads, its base value (§3.5.3), by the parser's rule, and
-    /// written in that form.
+    /// The JSON converter and attribute for an alias that reads a time base
+    /// or checks a scalar base. It reads and writes the base value directly.
     /// </summary>
     internal static (string Attribute, string Class)? AliasConverter(TypeAliasDecl decl, ParserEmitter.Registry? registry)
     {
         if (registry is null || registry.Bind(decl.BaseType) is not { } baseType
             || registry.Bind(new TypeRef(decl.Name, [], decl.Location)) is not { Identity: BoundTypeIdentity.Declared } alias
-            || !ReadingOf(alias, registry.Analysis).ReadsTime)
+            || !(ReadingOf(alias, registry.Analysis).ReadsTime || IsConstrainedScalar(alias, registry.Analysis)))
             return null;
         var name = ConverterName([decl.Name], "WireForm");
         // The converter's members (`Read`, `Type`, …) hide an alias of that
@@ -241,14 +254,20 @@ internal static class WireFormWriter
         return ($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}))]", classes.ToString());
     }
 
+    private static bool IsConstrainedScalar(BoundType alias, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(alias) is { Base: { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 } }
+        && ParserEmitter.HasScalarParser(name) && analysis.AliasChecksOf(alias).Count > 0;
+
     private static void EmitConverterClass(
         StringBuilder sb, string className, string self, string parseCall, string errorLabel,
-        string writeStatement, Writers writers, Action<StringBuilder>? extraMembers = null)
+        string writeStatement, Writers writers, Action<StringBuilder>? extraMembers = null, bool handleNull = false)
     {
         sb.AppendLine();
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"internal sealed class {className} : {EmittedFrameworkTypeNames.JsonConverterOf}<{self}>");
         sb.AppendLine("{");
+        if (handleNull)
+            sb.AppendLine("    public override bool HandleNull => true;");
         sb.AppendLine($"    public override {self} Read(ref {EmittedFrameworkTypeNames.Utf8JsonReader} reader, {EmittedFrameworkTypeNames.Type} typeToConvert, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
         sb.AppendLine("    {");
         sb.AppendLine($"        using {EmittedFrameworkTypeNames.JsonDocument} document = {EmittedFrameworkTypeNames.JsonDocument}.ParseValue(ref reader);");
@@ -259,6 +278,8 @@ internal static class WireFormWriter
         sb.AppendLine();
         sb.AppendLine($"    public override void Write({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {self} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
         sb.AppendLine("    {");
+        if (handleNull)
+            sb.AppendLine($"        if (value is null) throw new {EmittedFrameworkTypeNames.JsonException}(\"not a {errorLabel}\");");
         sb.AppendLine($"        {writeStatement}");
         sb.AppendLine("    }");
         extraMembers?.Invoke(sb);

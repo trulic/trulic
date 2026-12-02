@@ -10,6 +10,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// does, so no member is suggested for it, not even by edit distance.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic18HostSpellingLookupWireForm))]
 public abstract record HostSpellingLookup : global::System.IComparable<HostSpellingLookup>
 {
     private HostSpellingLookup() { }
@@ -141,5 +142,44 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Found, NoTrulicMember, Unknown" }));
                 return global::Trulic.Runtime.ParseResult.Failure<HostSpellingLookup>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic18HostSpellingLookupWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>
+{
+    public override bool HandleNull => true;
+    public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup> parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a HostSpellingLookup");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a HostSpellingLookup");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Found __w0:
+                writer.WriteString("$type", "Found");
+                writer.WritePropertyName("Member");
+                writer.WriteStringValue(__w0.Member);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.NoTrulicMember __w1:
+                writer.WriteString("$type", "NoTrulicMember");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Variants.Unknown __w2:
+                writer.WriteString("$type", "Unknown");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

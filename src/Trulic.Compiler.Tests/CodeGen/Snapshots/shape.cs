@@ -10,10 +10,10 @@ namespace Snapshot.Shapes;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Product(
-    string Name,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Product4NameForm))] string Name,
     [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Product5PriceForm))] decimal Price,
     [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Product8DiscountForm))] global::Trulic.Runtime.Option<decimal> Discount,
-    global::Trulic.Runtime.TrulicList<string> Tags,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Product4TagsForm))] global::Trulic.Runtime.TrulicList<string> Tags,
     [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Product10AttributesForm))] global::Trulic.Runtime.TrulicMap<string, string> Attributes) : global::System.IComparable<Product>
 {
     public bool Equals(Product? other)
@@ -172,6 +172,39 @@ public sealed record Product(
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic7Product4NameForm : global::System.Text.Json.Serialization.JsonConverter<string>
+{
+    public override bool HandleNull => true;
+    public override string Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<string> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Product.Name");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, string value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Product.Name");
+        writer.WriteStringValue(value);
+    }
+
+    internal static global::Trulic.Runtime.ParseResult<string> ParseValue(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        string value = default!;
+        bool ok = false;
+        if (__TrulicParseSupport.IsNull(input)) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
+        else
+        {
+            if (__TrulicParseSupport.TryString(input, out string __v_0)) { value = __v_0; ok = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
+        }
+        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<string>(value) : global::Trulic.Runtime.ParseResult.Failure<string>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic7Product5PriceForm : global::System.Text.Json.Serialization.JsonConverter<decimal>
 {
     public override decimal Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
@@ -239,6 +272,62 @@ internal sealed class __Trulic7Product8DiscountForm : global::System.Text.Json.S
     {
         if (value.IsSome) { writer.WriteNumberValue(value.Value); }
         else writer.WriteNullValue();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic7Product4TagsForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.TrulicList<string>>
+{
+    public override global::Trulic.Runtime.TrulicList<string> Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.TrulicList<string>> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Product.Tags");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.TrulicList<string> value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    internal static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.TrulicList<string>> ParseValue(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        global::Trulic.Runtime.TrulicList<string> value = default!;
+        bool ok = false;
+        if (__TrulicParseSupport.IsNull(input)) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
+        else
+        {
+            if (!__TrulicParseSupport.AsList(input, out global::System.Collections.Generic.IReadOnlyList<object?> __list_1)) errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat"));
+            else
+            {
+                global::System.Collections.Generic.List<string> __acc_1 = new global::System.Collections.Generic.List<string>();
+                bool __listOk_1 = true;
+                for (int __i_1 = 0; __i_1 < __list_1.Count; __i_1++)
+                {
+                    string __elemPath_1 = __TrulicParseSupport.Index(path, __i_1);
+                    string __elem_1 = default!;
+                    bool __elemOk_1 = false;
+                    if (__TrulicParseSupport.IsNull(__list_1[__i_1])) errors.Add(new global::Trulic.Runtime.ParseError(__elemPath_1, "MissingRequired"));
+                    else
+                    {
+                        if (__TrulicParseSupport.TryString(__list_1[__i_1], out string __v_2)) { __elem_1 = __v_2; __elemOk_1 = true; }
+                        else errors.Add(new global::Trulic.Runtime.ParseError(__elemPath_1, "InvalidFormat", null, __TrulicParseSupport.MetaActual(__list_1[__i_1])));
+                    }
+                    if (__elemOk_1) __acc_1.Add(__elem_1); else __listOk_1 = false;
+                }
+                if (__listOk_1) { value = global::Trulic.Runtime.TrulicList.Of<string>(__acc_1.ToArray()); ok = true; }
+            }
+        }
+        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Runtime.TrulicList<string>>(value) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Runtime.TrulicList<string>>(errors);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.TrulicList<string> value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        foreach (string __w0 in value) { writer.WriteStringValue(__w0); }
+        writer.WriteEndArray();
     }
 }
 

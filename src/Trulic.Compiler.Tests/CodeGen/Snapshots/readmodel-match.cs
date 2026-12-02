@@ -12,6 +12,7 @@ namespace Test.ReadModelMatch;
 /// The grade carried by a review fact&apos;s payload.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5GradeWireForm))]
 public abstract record Grade : global::System.IComparable<Grade>
 {
     private Grade() { }
@@ -97,6 +98,40 @@ public abstract record Grade : global::System.IComparable<Grade>
     }
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5GradeWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.ReadModelMatch.Grade>
+{
+    public override bool HandleNull => true;
+    public override global::Test.ReadModelMatch.Grade Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> parsed = global::Test.ReadModelMatch.Grade.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Grade");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.ReadModelMatch.Grade value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Grade");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.ReadModelMatch.Grade value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.ReadModelMatch.Grade.Variants.Pass __w0:
+                writer.WriteString("$type", "Pass");
+                break;
+            case global::Test.ReadModelMatch.Grade.Variants.Fail __w1:
+                writer.WriteString("$type", "Fail");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
 // ==========================================================================
 // Phase.g.cs
 // ==========================================================================
@@ -114,6 +149,7 @@ namespace Test.ReadModelMatch;
 /// wrong owner.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5PhaseWireForm))]
 public abstract record Phase : global::System.IComparable<Phase>
 {
     private Phase() { }
@@ -199,6 +235,40 @@ public abstract record Phase : global::System.IComparable<Phase>
     }
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5PhaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.ReadModelMatch.Phase>
+{
+    public override bool HandleNull => true;
+    public override global::Test.ReadModelMatch.Phase Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Phase> parsed = global::Test.ReadModelMatch.Phase.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Phase");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.ReadModelMatch.Phase value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Phase");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.ReadModelMatch.Phase value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.ReadModelMatch.Phase.Variants.Open __w0:
+                writer.WriteString("$type", "Open");
+                break;
+            case global::Test.ReadModelMatch.Phase.Variants.Closed __w1:
+                writer.WriteString("$type", "Closed");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
 // ==========================================================================
 // ReviewEvent.g.cs
 // ==========================================================================
@@ -213,6 +283,7 @@ namespace Test.ReadModelMatch;
 /// The union the read model takes its facts from.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ReviewEventWireForm))]
 public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
 {
     private ReviewEvent() { }
@@ -494,6 +565,74 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
     }
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic11ReviewEventWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.ReadModelMatch.ReviewEvent>
+{
+    public override bool HandleNull => true;
+    public override global::Test.ReadModelMatch.ReviewEvent Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.ReviewEvent> parsed = global::Test.ReadModelMatch.ReviewEvent.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a ReviewEvent");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.ReadModelMatch.ReviewEvent value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a ReviewEvent");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.ReadModelMatch.ReviewEvent value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.ReadModelMatch.ReviewEvent.Variants.Scored __w0:
+                writer.WriteString("$type", "Scored");
+                writer.WritePropertyName("G");
+                __Write1(writer, __w0.G, options);
+                break;
+            case global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted __w1:
+                writer.WriteString("$type", "Weighted");
+                writer.WritePropertyName("G");
+                __Write1(writer, __w1.G, options);
+                writer.WritePropertyName("Weight");
+                writer.WriteNumberValue(__w1.Weight);
+                break;
+            case global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled __w2:
+                writer.WriteString("$type", "Tabled");
+                writer.WritePropertyName("G");
+                __Write1(writer, __w2.G, options);
+                break;
+            case global::Test.ReadModelMatch.ReviewEvent.Variants.Bound __w3:
+                writer.WriteString("$type", "Bound");
+                writer.WritePropertyName("G");
+                __Write1(writer, __w3.G, options);
+                break;
+            case global::Test.ReadModelMatch.ReviewEvent.Variants.Closed __w4:
+                writer.WriteString("$type", "Closed");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write1(global::System.Text.Json.Utf8JsonWriter writer, global::Test.ReadModelMatch.Grade value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.ReadModelMatch.Grade.Variants.Pass __w5:
+                writer.WriteString("$type", "Pass");
+                break;
+            case global::Test.ReadModelMatch.Grade.Variants.Fail __w6:
+                writer.WriteString("$type", "Fail");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
 // ==========================================================================
 // Tally.g.cs
 // ==========================================================================
@@ -506,8 +645,8 @@ namespace Test.ReadModelMatch;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Tally(
-    long Passed,
-    long Failed,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Tally6PassedForm))] long Passed,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Tally6FailedForm))] long Failed,
     Phase Stage) : global::System.IComparable<Tally>
 {
     public bool Equals(Tally? other)
@@ -590,6 +729,68 @@ public sealed record Tally(
             else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Tally>(new Tally(Passed, Failed, Stage)) : global::Trulic.Runtime.ParseResult.Failure<Tally>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5Tally6PassedForm : global::System.Text.Json.Serialization.JsonConverter<long>
+{
+    public override long Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<long> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Tally.Passed");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteNumberValue(value);
+    }
+
+    internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        long value = default!;
+        bool ok = false;
+        if (__TrulicParseSupport.IsNull(input)) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
+        else
+        {
+            if (__TrulicParseSupport.TryLong(input, out long __v_0)) { value = __v_0; ok = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
+        }
+        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<long>(value) : global::Trulic.Runtime.ParseResult.Failure<long>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5Tally6FailedForm : global::System.Text.Json.Serialization.JsonConverter<long>
+{
+    public override long Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<long> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Tally.Failed");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteNumberValue(value);
+    }
+
+    internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        long value = default!;
+        bool ok = false;
+        if (__TrulicParseSupport.IsNull(input)) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
+        else
+        {
+            if (__TrulicParseSupport.TryLong(input, out long __v_0)) { value = __v_0; ok = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
+        }
+        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<long>(value) : global::Trulic.Runtime.ParseResult.Failure<long>(errors);
     }
 }
 

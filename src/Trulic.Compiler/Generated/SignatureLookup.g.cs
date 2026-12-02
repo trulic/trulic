@@ -6,6 +6,7 @@ using Trulic.Runtime;
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic15SignatureLookupWireForm))]
 public abstract record SignatureLookup : global::System.IComparable<SignatureLookup>
 {
     private SignatureLookup() { }
@@ -121,5 +122,173 @@ public abstract record SignatureLookup : global::System.IComparable<SignatureLoo
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Found, Unknown" }));
                 return global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic15SignatureLookupWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>
+{
+    public override bool HandleNull => true;
+    public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup> parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a SignatureLookup");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a SignatureLookup");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Found __w0:
+                writer.WriteString("$type", "Found");
+                writer.WritePropertyName("Value");
+                __Write1(writer, __w0.Value, options);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Variants.Unknown __w1:
+                writer.WriteString("$type", "Unknown");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write1(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("Receiver");
+        __Write2(writer, value.Receiver, options);
+        writer.WritePropertyName("Arguments");
+        __Write3(writer, value.Arguments, options);
+        writer.WritePropertyName("Returns");
+        __Write4(writer, value.Returns, options);
+        writer.WritePropertyName("AllowsProperty");
+        writer.WriteBooleanValue(value.AllowsProperty);
+        writer.WritePropertyName("RequiresDeclaredEquality");
+        writer.WriteBooleanValue(value.RequiresDeclaredEquality);
+        writer.WritePropertyName("Mutation");
+        __Write5(writer, value.Mutation, options);
+        writer.WriteEndObject();
+    }
+
+    private static void __Write2(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.NumericReceiver __w2:
+                writer.WriteString("$type", "NumericReceiver");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.Exact __w3:
+                writer.WriteString("$type", "Exact");
+                writer.WritePropertyName("TypeName");
+                writer.WriteStringValue(__w3.TypeName);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.ListReceiver __w4:
+                writer.WriteString("$type", "ListReceiver");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.StringListReceiver __w5:
+                writer.WriteString("$type", "StringListReceiver");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.NestedListReceiver __w6:
+                writer.WriteString("$type", "NestedListReceiver");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Variants.MapReceiver __w7:
+                writer.WriteString("$type", "MapReceiver");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write3(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        foreach (global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract __w8 in value) { __Write6(writer, __w8, options); }
+        writer.WriteEndArray();
+    }
+
+    private static void __Write4(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.Exact __w9:
+                writer.WriteString("$type", "Exact");
+                writer.WritePropertyName("TypeName");
+                writer.WriteStringValue(__w9.TypeName);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.ReceiverResult __w10:
+                writer.WriteString("$type", "ReceiverResult");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.OptionOfElement __w11:
+                writer.WriteString("$type", "OptionOfElement");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.OptionOfMapValue __w12:
+                writer.WriteString("$type", "OptionOfMapValue");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.ListOfNestedElement __w13:
+                writer.WriteString("$type", "ListOfNestedElement");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write5(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceMember __w14:
+                writer.WriteString("$type", "ReplaceMember");
+                writer.WritePropertyName("Name");
+                writer.WriteStringValue(__w14.Name);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithReceiver __w15:
+                writer.WriteString("$type", "ReplaceWithReceiver");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithHead __w16:
+                writer.WriteString("$type", "ReplaceWithHead");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseResult __w17:
+                writer.WriteString("$type", "ReverseResult");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReverseReceiver __w18:
+                writer.WriteString("$type", "ReverseReceiver");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.Variants.ReplaceWithEquality __w19:
+                writer.WriteString("$type", "ReplaceWithEquality");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write6(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.Exact __w20:
+                writer.WriteString("$type", "Exact");
+                writer.WritePropertyName("TypeName");
+                writer.WriteStringValue(__w20.TypeName);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.MapKey __w21:
+                writer.WriteString("$type", "MapKey");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.MapValue __w22:
+                writer.WriteString("$type", "MapValue");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.Element __w23:
+                writer.WriteString("$type", "Element");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

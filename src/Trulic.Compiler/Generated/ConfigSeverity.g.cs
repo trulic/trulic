@@ -9,6 +9,7 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// A recognized trulic.json severity override value.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic14ConfigSeverityWireForm))]
 public abstract record ConfigSeverity : global::System.IComparable<ConfigSeverity>
 {
     private ConfigSeverity() { }
@@ -125,5 +126,45 @@ public abstract record ConfigSeverity : global::System.IComparable<ConfigSeverit
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Error, Warning, Info, Suppressed" }));
                 return global::Trulic.Runtime.ParseResult.Failure<ConfigSeverity>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic14ConfigSeverityWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity>
+{
+    public override bool HandleNull => true;
+    public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity> parsed = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a ConfigSeverity");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a ConfigSeverity");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Error __w0:
+                writer.WriteString("$type", "Error");
+                break;
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Warning __w1:
+                writer.WriteString("$type", "Warning");
+                break;
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Info __w2:
+                writer.WriteString("$type", "Info");
+                break;
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Suppressed __w3:
+                writer.WriteString("$type", "Suppressed");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

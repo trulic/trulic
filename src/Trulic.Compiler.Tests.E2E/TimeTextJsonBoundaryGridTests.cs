@@ -1039,7 +1039,7 @@ public class TimeTextJsonBoundaryGridTests
         _ => $"<{value.GetType().Name}>",
     };
 
-    private static Assembly Compile(string source, string[]? symbols = null)
+    internal static Assembly Compile(string source, string[]? symbols = null)
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         var errors = analysis.Diagnostics

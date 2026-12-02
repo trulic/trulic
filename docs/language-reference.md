@@ -2117,7 +2117,13 @@ Aliases impart semantic meaning to primitives and enforce validation logic. All 
 
 - **Syntax**: `type <Name>: <BaseType> check <Condition> rejects <Error>`
 - **Condition**: a `Boolean`, or an alias of one. A condition of another type is `TRULIC2004` at the condition, here and in a function's or an arrow's `check`, and so is an `if` condition (`if (n)` over an `Integer`) or an operand of `&&`, `||` or `!` (`n && true`), at that operand.
-- **Host Mapping (Proposed)**: Map to a host-language value type that wraps the validated value.
+- **Host Mapping**: Shapes and entities emit as host records. The host's
+  `JsonSerializer` reads `String`, `Uuid`, `Integer` and `Boolean` fields
+  by the boundary rules of `Parse`. It normalizes text to NFC and accepts
+  compact UUIDs and string forms of integers and Booleans. A constrained
+  scalar alias uses its base value as JSON, at its own root and as a field.
+  Invalid input to these converters raises `JsonException`. See §3.9.6 for
+  containers, time values and generic arguments.
   - **Host Boundary**: At the boundary between host code and Trulic, tooling can provide an implicit input-binding phase that validates primitives before the Trulic function executes.
   - **Internal Invariant**: Once created, a constrained alias always holds a valid value. The type system guarantees validity.
 
@@ -3223,7 +3229,13 @@ cases").
 `if (p) { card } else { invoice }` is a `Payment` when `Payment` is the one
 visible union that lists both types as cases.
 
-**Host form and wire form.** A union with a type case emits as a
+**Host form and wire form.** A non-generic union with only inline cases
+reads and writes its `$type` tag beside the payload fields. For example,
+`{"$type":"North"}` has no payload and `{"$type":"Ahead","Steps":3}` has
+one field. The host's `JsonSerializer` raises `JsonException` if
+`Parse` refuses the tag or payload.
+
+A union with a type case emits as a
 `readonly struct` that holds the case's value: an implicit conversion and a
 constructor per type case, `TryGet(out T)` for each, `Value` and `Case`,
 and the inline cases under `Variants` as for any union, each with an
@@ -3247,9 +3259,9 @@ a type parameter is tagged as the union declares it, so a `Loaded<Integer>`
 holding a list is `{ "case": "List<T>", "value": [1, 2] }` and every
 instantiation reads the same tags (the host's default encoder writes `<`
 and `>` as `\u003C` and `\u003E`, which read the same). A generic
-union, as `Batch<T>`, carries no JSON converter: `JsonSerializer` neither
-reads nor writes it, and it is read through `Parse` with a parser for each
-type argument. A case whose type is a trait has no JSON form of its own:
+union, as `Batch<T>`, reads its tagged form through `Parse` with a parser
+for each type argument. A concrete case record can use `JsonSerializer`
+for its fields (§3.9.6). A case whose type is a trait has no JSON form of its own:
 its parser takes only a host value of the trait, and its writer writes the
 value as the host does.
 
@@ -4467,6 +4479,36 @@ checks this boundary. Checks on the target alias still
 require proof or a clause that carries their rejection. Stored declared
 instances follow [their type-argument rules](#398-constructing-generic-values).
 `GenericStoredPayloadTests` and `GenericPayloadProofTests` check these landings.
+
+**Host JSON.** A shape or entity reads an `Option` field as its value, or
+as `None` if the field is absent or `null`. It writes `None` as `null`.
+A `List` field reads and writes a JSON array, including `[]`. A concrete
+record of a generic union case also uses these forms and the map form
+below. When `Parse` refuses a container or its element, the field converter
+raises `JsonException`.
+
+A field whose parser reads a time value uses the same text rule in
+`JsonSerializer`. This applies in a shape, an entity, an inline case, an
+error case or a transition's `Command` record. An alias whose parser reads
+its time base also uses the JSON form of that base. An `Instant` needs an
+offset and writes in UTC. A generic case's bare `T` uses the time rule for
+time arguments and the host's options for other arguments. Host-owned DTO
+members follow the host's JSON rules. A host argument of `DateOnly` reads
+`"01/20/2026"` on a modern target, even when the module names no `Date`.
+The legacy path without the civil-time readers uses the host's date rule,
+which rejects `"01/20/2026"` with the default host converter. The host
+accepts `"2026-01-20"` in both paths.
+
+Each generated module keeps up to two derived options for each host
+`JsonSerializerOptions` instance.
+
+An alias over an `Option`, such as `type MaybeAt: Option<Instant>`, takes
+a host value in `Parse`. On the host JSON path a standalone `Some` writes
+the option's properties and reads back as `None`. A standalone `None`
+raises `InvalidOperationException` on write. A field such as
+`W: WithMaybe<Instant>` whose record contains the alias writes the time
+or `null` for the alias. Both reads raise `JsonException`. See
+`TimeTextJsonBoundaryGridTests` for the host outcomes in other positions.
 
 **Option<T> (Null Safety):** consumed by `match` — there is no `null`.
 

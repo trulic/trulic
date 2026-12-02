@@ -6,6 +6,7 @@ using Trulic.Runtime;
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16CallbackContractWireForm))]
 public abstract record CallbackContract : global::System.IComparable<CallbackContract>
 {
     private CallbackContract() { }
@@ -231,5 +232,53 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "NoCallback, Element, Fold, Reduce" }));
                 return global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic16CallbackContractWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract>
+{
+    public override bool HandleNull => true;
+    public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract> parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a CallbackContract");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a CallbackContract");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.NoCallback __w0:
+                writer.WriteString("$type", "NoCallback");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Element __w1:
+                writer.WriteString("$type", "Element");
+                writer.WritePropertyName("ArgumentIndex");
+                writer.WriteNumberValue(__w1.ArgumentIndex);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Fold __w2:
+                writer.WriteString("$type", "Fold");
+                writer.WritePropertyName("SeedIndex");
+                writer.WriteNumberValue(__w2.SeedIndex);
+                writer.WritePropertyName("ArgumentIndex");
+                writer.WriteNumberValue(__w2.ArgumentIndex);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Reduce __w3:
+                writer.WriteString("$type", "Reduce");
+                writer.WritePropertyName("ArgumentIndex");
+                writer.WriteNumberValue(__w3.ArgumentIndex);
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

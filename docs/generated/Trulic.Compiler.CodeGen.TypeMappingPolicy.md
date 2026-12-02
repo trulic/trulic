@@ -169,6 +169,50 @@ the boundary text rule of a time scalar (IsTimeScalar).
 
 **Mutation:** 4 variants · 4 by rows
 
+<a id="/declarations/function/4e65656473426f756e646172794669656c64436f6e766572746572"></a>
+
+### `pure NeedsBoundaryFieldConverter`(name: `String`, genericCase: `Boolean`): `Boolean`
+
+Fields whose wire form needs the boundary parser in a shape or entity,
+or in a generic union case.
+
+**Rule:** cases of `name`
+
+| case | result | shown by |
+|---|---|---|
+| `"Option"` | `true` | ["host fields", row 1](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/1), ["host fields", row 9](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/9) |
+| `"List"` | `true` | ["host fields", row 10](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/10), ["host fields", row 2](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/2) |
+| `"Map"` | `genericCase` | ["host fields", row 11](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/11), ["host fields", row 7](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/7) |
+| `"String"` | `!genericCase` | ["host fields", row 12](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/12), ["host fields", row 3](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/3) |
+| `"Integer"` | `!genericCase` | ["host fields", row 13](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/13), ["host fields", row 4](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/4) |
+| `"Boolean"` | `!genericCase` | ["host fields", row 14](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/14), ["host fields", row 5](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/5) |
+| `"Uuid"` | `!genericCase` | ["host fields", row 15](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/15), ["host fields", row 6](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/6) |
+| `_` | `false` | ["host fields", row 16](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/16), ["host fields", row 8](Trulic.Compiler.CodeGen.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/8) |
+
+**Verified behaviors:**
+
+- **host fields** _[verified]_
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/1"></a>`("Option", false)` == true
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/2"></a>`("List", false)` == true
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/3"></a>`("String", false)` == true
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/4"></a>`("Integer", false)` == true
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/5"></a>`("Boolean", false)` == true
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/6"></a>`("Uuid", false)` == true
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/7"></a>`("Map", false)` == false
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/8"></a>`("Zone", false)` == false
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/9"></a>`("Option", true)` == true
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/10"></a>`("List", true)` == true
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/11"></a>`("Map", true)` == true
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/12"></a>`("String", true)` == false
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/13"></a>`("Integer", true)` == false
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/14"></a>`("Boolean", true)` == false
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/15"></a>`("Uuid", true)` == false
+  - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/16"></a>`("Zone", true)` == false
+
+**Evidence:** 8 outcomes · 8 by rows · CC 8
+
+**Mutation:** 7 variants · 7 by rows
+
 <a id="/declarations/function/497354696d655363616c6172"></a>
 
 ### `pure IsTimeScalar`(name: `String`): `Boolean`
@@ -208,9 +252,9 @@ host's own JSON converter does not follow.
 
 ## Module evidence
 
-**Evidence:** 40 outcomes · 40 by rows · CC 40
+**Evidence:** 48 outcomes · 48 by rows · CC 48
 
-**Mutation:** 22 variants · 22 by rows
+**Mutation:** 29 variants · 29 by rows
 
 ## Trust
 

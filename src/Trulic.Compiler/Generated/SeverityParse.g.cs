@@ -10,6 +10,7 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// the boundary).
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13SeverityParseWireForm))]
 public abstract record SeverityParse : global::System.IComparable<SeverityParse>
 {
     private SeverityParse() { }
@@ -125,5 +126,62 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Recognized, Unrecognized" }));
                 return global::Trulic.Runtime.ParseResult.Failure<SeverityParse>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic13SeverityParseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse>
+{
+    public override bool HandleNull => true;
+    public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse> parsed = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a SeverityParse");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a SeverityParse");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Recognized __w0:
+                writer.WriteString("$type", "Recognized");
+                writer.WritePropertyName("Value");
+                __Write1(writer, __w0.Value, options);
+                break;
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Variants.Unrecognized __w1:
+                writer.WriteString("$type", "Unrecognized");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write1(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Error __w2:
+                writer.WriteString("$type", "Error");
+                break;
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Warning __w3:
+                writer.WriteString("$type", "Warning");
+                break;
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Info __w4:
+                writer.WriteString("$type", "Info");
+                break;
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Variants.Suppressed __w5:
+                writer.WriteString("$type", "Suppressed");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

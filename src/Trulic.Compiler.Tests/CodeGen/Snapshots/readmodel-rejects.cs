@@ -9,6 +9,7 @@ using Trulic.Runtime;
 namespace Snapshot.RejectingReadModels;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11LedgerEventWireForm))]
 public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
 {
     private LedgerEvent() { }
@@ -158,6 +159,44 @@ public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
     }
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic11LedgerEventWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.RejectingReadModels.LedgerEvent>
+{
+    public override bool HandleNull => true;
+    public override global::Snapshot.RejectingReadModels.LedgerEvent Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.RejectingReadModels.LedgerEvent> parsed = global::Snapshot.RejectingReadModels.LedgerEvent.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a LedgerEvent");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.RejectingReadModels.LedgerEvent value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a LedgerEvent");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.RejectingReadModels.LedgerEvent value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited __w0:
+                writer.WriteString("$type", "Deposited");
+                writer.WritePropertyName("Amount");
+                writer.WriteNumberValue(__w0.Amount);
+                break;
+            case global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn __w1:
+                writer.WriteString("$type", "Withdrawn");
+                writer.WritePropertyName("Amount");
+                writer.WriteNumberValue(__w1.Amount);
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
 // ==========================================================================
 // LedgerError.g.cs
 // ==========================================================================
@@ -251,7 +290,7 @@ namespace Snapshot.RejectingReadModels;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Ledger(
-    long Balance) : global::System.IComparable<Ledger>
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6Ledger7BalanceForm))] long Balance) : global::System.IComparable<Ledger>
 {
     public bool Equals(Ledger? other)
     {
@@ -302,6 +341,37 @@ public sealed record Ledger(
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Balance"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Balance)));
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Ledger>(new Ledger(Balance)) : global::Trulic.Runtime.ParseResult.Failure<Ledger>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic6Ledger7BalanceForm : global::System.Text.Json.Serialization.JsonConverter<long>
+{
+    public override long Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<long> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Ledger.Balance");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteNumberValue(value);
+    }
+
+    internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        long value = default!;
+        bool ok = false;
+        if (__TrulicParseSupport.IsNull(input)) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
+        else
+        {
+            if (__TrulicParseSupport.TryLong(input, out long __v_0)) { value = __v_0; ok = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
+        }
+        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<long>(value) : global::Trulic.Runtime.ParseResult.Failure<long>(errors);
     }
 }
 

@@ -6,6 +6,7 @@ using Trulic.Runtime;
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic25CollectionOperationLookupWireForm))]
 public abstract record CollectionOperationLookup : global::System.IComparable<CollectionOperationLookup>
 {
     private CollectionOperationLookup() { }
@@ -121,5 +122,164 @@ public abstract record CollectionOperationLookup : global::System.IComparable<Co
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Found, Unknown" }));
                 return global::Trulic.Runtime.ParseResult.Failure<CollectionOperationLookup>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic25CollectionOperationLookupWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>
+{
+    public override bool HandleNull => true;
+    public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup> parsed = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a CollectionOperationLookup");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a CollectionOperationLookup");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Variants.Found __w0:
+                writer.WriteString("$type", "Found");
+                writer.WritePropertyName("Value");
+                __Write1(writer, __w0.Value, options);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Variants.Unknown __w1:
+                writer.WriteString("$type", "Unknown");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write1(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("Receiver");
+        __Write2(writer, value.Receiver, options);
+        writer.WritePropertyName("Arity");
+        writer.WriteNumberValue(value.Arity);
+        writer.WritePropertyName("Callback");
+        __Write3(writer, value.Callback, options);
+        writer.WritePropertyName("Returns");
+        __Write4(writer, value.Returns, options);
+        writer.WritePropertyName("AllowsProperty");
+        writer.WriteBooleanValue(value.AllowsProperty);
+        writer.WriteEndObject();
+    }
+
+    private static void __Write2(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListReceiver __w2:
+                writer.WriteString("$type", "ListReceiver");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.MapReceiver __w3:
+                writer.WriteString("$type", "MapReceiver");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.StringReceiver __w4:
+                writer.WriteString("$type", "StringReceiver");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrMapReceiver __w5:
+                writer.WriteString("$type", "ListOrMapReceiver");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.ListOrStringReceiver __w6:
+                writer.WriteString("$type", "ListOrStringReceiver");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.Variants.SequenceReceiver __w7:
+                writer.WriteString("$type", "SequenceReceiver");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write3(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.NoCallback __w8:
+                writer.WriteString("$type", "NoCallback");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Element __w9:
+                writer.WriteString("$type", "Element");
+                writer.WritePropertyName("ArgumentIndex");
+                writer.WriteNumberValue(__w9.ArgumentIndex);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Fold __w10:
+                writer.WriteString("$type", "Fold");
+                writer.WritePropertyName("SeedIndex");
+                writer.WriteNumberValue(__w10.SeedIndex);
+                writer.WritePropertyName("ArgumentIndex");
+                writer.WriteNumberValue(__w10.ArgumentIndex);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Variants.Reduce __w11:
+                writer.WriteString("$type", "Reduce");
+                writer.WritePropertyName("ArgumentIndex");
+                writer.WriteNumberValue(__w11.ArgumentIndex);
+                break;
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write4(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.ReceiverResult __w12:
+                writer.WriteString("$type", "ReceiverResult");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.WalkResult __w13:
+                writer.WriteString("$type", "WalkResult");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.LambdaList __w14:
+                writer.WriteString("$type", "LambdaList");
+                writer.WritePropertyName("ArgumentIndex");
+                writer.WriteNumberValue(__w14.ArgumentIndex);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.StringList __w15:
+                writer.WriteString("$type", "StringList");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.MapKeys __w16:
+                writer.WriteString("$type", "MapKeys");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.MapValues __w17:
+                writer.WriteString("$type", "MapValues");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.FoldSeed __w18:
+                writer.WriteString("$type", "FoldSeed");
+                writer.WritePropertyName("ArgumentIndex");
+                writer.WriteNumberValue(__w18.ArgumentIndex);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.ReduceElement __w19:
+                writer.WriteString("$type", "ReduceElement");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.BooleanResult __w20:
+                writer.WriteString("$type", "BooleanResult");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.IntegerResult __w21:
+                writer.WriteString("$type", "IntegerResult");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.NumericSelector __w22:
+                writer.WriteString("$type", "NumericSelector");
+                writer.WritePropertyName("ArgumentIndex");
+                writer.WriteNumberValue(__w22.ArgumentIndex);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.Variants.ElementOption __w23:
+                writer.WriteString("$type", "ElementOption");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

@@ -9,6 +9,7 @@ using Trulic.Runtime;
 namespace Test.TransitionPatternShadow;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5PhaseWireForm))]
 public abstract record Phase : global::System.IComparable<Phase>
 {
     private Phase() { }
@@ -110,6 +111,40 @@ public abstract record Phase : global::System.IComparable<Phase>
     };
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5PhaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionPatternShadow.Phase>
+{
+    public override bool HandleNull => true;
+    public override global::Test.TransitionPatternShadow.Phase Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Phase> parsed = global::Test.TransitionPatternShadow.Phase.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Phase");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionPatternShadow.Phase value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Phase");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionPatternShadow.Phase value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.TransitionPatternShadow.Phase.Variants.Open __w0:
+                writer.WriteString("$type", "Open");
+                break;
+            case global::Test.TransitionPatternShadow.Phase.Variants.Closed __w1:
+                writer.WriteString("$type", "Closed");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
 // ==========================================================================
 // Payload.g.cs
 // ==========================================================================
@@ -121,6 +156,7 @@ using Trulic.Runtime;
 namespace Test.TransitionPatternShadow;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7PayloadWireForm))]
 public abstract record Payload : global::System.IComparable<Payload>
 {
     private Payload() { }
@@ -238,6 +274,42 @@ public abstract record Payload : global::System.IComparable<Payload>
     }
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic7PayloadWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionPatternShadow.Payload>
+{
+    public override bool HandleNull => true;
+    public override global::Test.TransitionPatternShadow.Payload Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionPatternShadow.Payload> parsed = global::Test.TransitionPatternShadow.Payload.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Payload");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionPatternShadow.Payload value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Payload");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionPatternShadow.Payload value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.TransitionPatternShadow.Payload.Variants.Wrapped __w0:
+                writer.WriteString("$type", "Wrapped");
+                writer.WritePropertyName("V");
+                writer.WriteNumberValue(__w0.V);
+                break;
+            case global::Test.TransitionPatternShadow.Payload.Variants.Empty __w1:
+                writer.WriteString("$type", "Empty");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
 // ==========================================================================
 // ShadowError.g.cs
 // ==========================================================================
@@ -332,7 +404,7 @@ namespace Test.TransitionPatternShadow;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Box(
     Phase Stage,
-    long V,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic3Box1VForm))] long V,
     Payload Body) : global::System.IComparable<Box>
 {
     public bool Equals(Box? other)
@@ -448,6 +520,37 @@ public sealed record Box(
 
         /// <summary>The <c>Guarded</c> transition.</summary>
         public sealed record Guarded() : Command;
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic3Box1VForm : global::System.Text.Json.Serialization.JsonConverter<long>
+{
+    public override long Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<long> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Box.V");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteNumberValue(value);
+    }
+
+    internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        long value = default!;
+        bool ok = false;
+        if (__TrulicParseSupport.IsNull(input)) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
+        else
+        {
+            if (__TrulicParseSupport.TryLong(input, out long __v_0)) { value = __v_0; ok = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
+        }
+        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<long>(value) : global::Trulic.Runtime.ParseResult.Failure<long>(errors);
     }
 }
 

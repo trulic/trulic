@@ -142,6 +142,7 @@ namespace Test.MatchArmShadow;
 /// non-shadowing bindings keep their source spelling.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5ShapeWireForm))]
 public abstract record Shape : global::System.IComparable<Shape>
 {
     private Shape() { }
@@ -330,6 +331,49 @@ public abstract record Shape : global::System.IComparable<Shape>
     }
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5ShapeWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchArmShadow.Shape>
+{
+    public override bool HandleNull => true;
+    public override global::Test.MatchArmShadow.Shape Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.MatchArmShadow.Shape> parsed = global::Test.MatchArmShadow.Shape.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Shape");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchArmShadow.Shape value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Shape");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchArmShadow.Shape value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.MatchArmShadow.Shape.Variants.Circle __w0:
+                writer.WriteString("$type", "Circle");
+                writer.WritePropertyName("Radius");
+                writer.WriteNumberValue(__w0.Radius);
+                break;
+            case global::Test.MatchArmShadow.Shape.Variants.Rect __w1:
+                writer.WriteString("$type", "Rect");
+                writer.WritePropertyName("Width");
+                writer.WriteNumberValue(__w1.Width);
+                writer.WritePropertyName("Height");
+                writer.WriteNumberValue(__w1.Height);
+                break;
+            case global::Test.MatchArmShadow.Shape.Variants.Point __w2:
+                writer.WriteString("$type", "Point");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
 // ==========================================================================
 // Pairing.g.cs
 // ==========================================================================
@@ -344,6 +388,7 @@ namespace Test.MatchArmShadow;
 /// The subject of the repeated-binder arm above.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7PairingWireForm))]
 public abstract record Pairing : global::System.IComparable<Pairing>
 {
     private Pairing() { }
@@ -480,6 +525,44 @@ public abstract record Pairing : global::System.IComparable<Pairing>
     }
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic7PairingWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchArmShadow.Pairing>
+{
+    public override bool HandleNull => true;
+    public override global::Test.MatchArmShadow.Pairing Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.MatchArmShadow.Pairing> parsed = global::Test.MatchArmShadow.Pairing.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Pairing");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchArmShadow.Pairing value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Pairing");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchArmShadow.Pairing value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.MatchArmShadow.Pairing.Variants.Both __w0:
+                writer.WriteString("$type", "Both");
+                writer.WritePropertyName("Left");
+                writer.WriteNumberValue(__w0.Left);
+                writer.WritePropertyName("Right");
+                writer.WriteNumberValue(__w0.Right);
+                break;
+            case global::Test.MatchArmShadow.Pairing.Variants.Neither __w1:
+                writer.WriteString("$type", "Neither");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
 // ==========================================================================
 // Cell.g.cs
 // ==========================================================================
@@ -494,6 +577,7 @@ namespace Test.MatchArmShadow;
 /// The payload of the nested-binder arm above.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4CellWireForm))]
 public abstract record Cell : global::System.IComparable<Cell>
 {
     private Cell() { }
@@ -617,6 +701,42 @@ public abstract record Cell : global::System.IComparable<Cell>
     }
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic4CellWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchArmShadow.Cell>
+{
+    public override bool HandleNull => true;
+    public override global::Test.MatchArmShadow.Cell Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.MatchArmShadow.Cell> parsed = global::Test.MatchArmShadow.Cell.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Cell");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchArmShadow.Cell value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Cell");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchArmShadow.Cell value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.MatchArmShadow.Cell.Variants.One __w0:
+                writer.WriteString("$type", "One");
+                writer.WritePropertyName("Value");
+                writer.WriteNumberValue(__w0.Value);
+                break;
+            case global::Test.MatchArmShadow.Cell.Variants.Empty __w1:
+                writer.WriteString("$type", "Empty");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
 // ==========================================================================
 // Wrapper.g.cs
 // ==========================================================================
@@ -631,6 +751,7 @@ namespace Test.MatchArmShadow;
 /// The subject of the nested-binder arm above.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7WrapperWireForm))]
 public abstract record Wrapper : global::System.IComparable<Wrapper>
 {
     private Wrapper() { }
@@ -752,6 +873,59 @@ public abstract record Wrapper : global::System.IComparable<Wrapper>
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Holds, Nothing" }));
                 return global::Trulic.Runtime.ParseResult.Failure<Wrapper>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic7WrapperWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchArmShadow.Wrapper>
+{
+    public override bool HandleNull => true;
+    public override global::Test.MatchArmShadow.Wrapper Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.MatchArmShadow.Wrapper> parsed = global::Test.MatchArmShadow.Wrapper.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Wrapper");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchArmShadow.Wrapper value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Wrapper");
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchArmShadow.Wrapper value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.MatchArmShadow.Wrapper.Variants.Holds __w0:
+                writer.WriteString("$type", "Holds");
+                writer.WritePropertyName("Slot");
+                __Write1(writer, __w0.Slot, options);
+                break;
+            case global::Test.MatchArmShadow.Wrapper.Variants.Nothing __w1:
+                writer.WriteString("$type", "Nothing");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void __Write1(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchArmShadow.Cell value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.MatchArmShadow.Cell.Variants.One __w2:
+                writer.WriteString("$type", "One");
+                writer.WritePropertyName("Value");
+                writer.WriteNumberValue(__w2.Value);
+                break;
+            case global::Test.MatchArmShadow.Cell.Variants.Empty __w3:
+                writer.WriteString("$type", "Empty");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }
 
