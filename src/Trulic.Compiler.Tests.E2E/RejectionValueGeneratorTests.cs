@@ -6,12 +6,20 @@ namespace Trulic.Compiler.Tests.E2E;
 public partial class CodegenPathParityTests
 {
     [Theory]
-    [InlineData("1517-r3-r3-n1-field-direct-member-clause")]
     [InlineData("1517-r3-r3-n2-clause-free-check-emitting")]
     [InlineData("1517-r3-r3-n2-clause-free-imported")]
-    public void GeneratorKeepsBoundFieldAndClauseFreeEffectSemantics(string name)
+    public void GeneratorRefusesAnEmittingClauseFreeCheck(string name)
     {
         var directory = Path.Combine(Root, "src", "Trulic.Compiler.Tests.E2E", "probes", name);
+        var inputs = Directory.GetFiles(directory, "*.trulic").Select(path => (path, File.ReadAllText(path))).ToList();
+        var (_, diagnostics) = RunGenerator(inputs, null);
+        Assert.Equal("TRULIC2141", Assert.Single(diagnostics).Id);
+    }
+
+    [Fact]
+    public void GeneratorKeepsTheBoundFieldInARejection()
+    {
+        var directory = Path.Combine(Root, "src", "Trulic.Compiler.Tests.E2E", "probes", "1517-r3-r3-n1-field-direct-member-clause");
         var inputs = Directory.GetFiles(directory, "*.trulic").Select(path => (path, File.ReadAllText(path))).ToList();
         var (sources, diagnostics) = RunGenerator(inputs, null);
         Assert.Empty(diagnostics);

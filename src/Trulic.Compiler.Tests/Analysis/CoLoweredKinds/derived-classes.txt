@@ -106,6 +106,23 @@ ExpressionEmitter.EmitStatementCore
       via MatchArmSubsumption.TableColumnDomains
       reached by AliasMixingAnalyzer BinderSpellsCaseAnalyzer CallCapabilityAnalyzer CollectionSpellingAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer EventValueAnalyzer ExpressionPositionMatchAnalyzer FieldNameAnalyzer ForeignVariantPatternAnalyzer IfRejectPreconditionAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer
 
+ExpressionEmitter.EmitUnclosedRejectionResults
+    IfExpr MatchExpr TableExpr
+      via ExpressionEmitter.EmitRecordedOutcome
+      reached by AliasMixingAnalyzer BinderSpellsCaseAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer CallCapabilityAnalyzer CollectionSpellingAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer EventValueAnalyzer ExpressionPositionMatchAnalyzer FieldNameAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer
+
+ExpressionEmitter.EmitUnclosedRejectionResults
+    MatchExpr TableExpr
+      via ExpressionEmitter.BranchResultType
+      via ExpressionEmitter.EmitArm
+      via ExpressionEmitter.EmitGuard
+      via ExpressionEmitter.GuardLeaves
+      via ExpressionEmitter.IndependentTest
+      via ExpressionEmitter.PatternSubjectTypeOf
+      via MatchArmSubsumption.IsTotalScalarMemberPattern
+      via MatchArmSubsumption.IsWildcardColumn
+      reached by AliasMixingAnalyzer BinderSpellsCaseAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer CallCapabilityAnalyzer CollectionSpellingAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer EventValueAnalyzer ExpressionPositionMatchAnalyzer FieldNameAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer
+
 ExpressionEmitter.FallOff
     ExprStatement MatchExpr
       via ExpressionEmitter.MatchFallOff
@@ -129,7 +146,7 @@ ExpressionEmitter.FallOff
 
 ManifestEmitter.RootSubjectMembers
     IdentifierExpr QualifiedIdentifierExpr
-      via ManifestEmitter.<RootSubjectMembers>g__IsSubjectMember|60_1
+      via ManifestEmitter.<RootSubjectMembers>g__IsSubjectMember|62_1
       via SubjectMemberBindings.Contains
       via SubjectMemberBindings.Of
       reached by AliasMixingAnalyzer BinderSpellsCaseAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallArityAnalyzer CallCapabilityAnalyzer CollectionSpellingAnalyzer ComparisonOperatorAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer EventValueAnalyzer ExternTaintAnalyzer FieldNameAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer GenericTypeArgumentSpellingAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer VerifyRowLabelAnalyzer VisibilityAnalyzer
@@ -148,8 +165,8 @@ AliasCycleAnalyzer — outside
 AliasMixingAnalyzer — converged
 BinderSpellsCaseAnalyzer — converged
 BoundaryParserTypeAnalyzer — rows: 2
-BuiltInConstructorAnalyzer — rows: 11
-BytesConstructorAnalyzer — rows: 11
+BuiltInConstructorAnalyzer — rows: 13
+BytesConstructorAnalyzer — rows: 13
 BytesReceiverAnalyzer — rows: 2
 CallArityAnalyzer — rows: 1
 CallCapabilityAnalyzer — converged
@@ -162,7 +179,7 @@ EmitNamespaceCollisionAnalyzer — outside
 EntityIdentityAnalyzer — rows: 2
 EventValueAnalyzer — converged
 ExamplesImportAnalyzer — outside
-ExpressionPositionMatchAnalyzer — rows: 6
+ExpressionPositionMatchAnalyzer — rows: 8
 ExternModuleAnalyzer — outside
 ExternTaintAnalyzer — rows: 1
 FallOffAnalyzer — outside
@@ -170,7 +187,7 @@ FieldNameAnalyzer — converged
 ForeignVariantPatternAnalyzer — converged
 GenericCheckVisibilityAnalyzer — rows: 1
 GenericTypeArgumentSpellingAnalyzer — rows: 2
-GuardCapabilityAnalyzer — rows: 11
+GuardCapabilityAnalyzer — rows: 13
 HostMemberNameAnalyzer — outside
 IfRejectPreconditionAnalyzer — converged
 ImplicitRenderingAnalyzer — rows: 1
@@ -199,7 +216,7 @@ TransitionAnalyzer — converged
 TransitionGraphAnalyzer — rows: 2
 TypeUnionAnalyzer — outside
 UndefinedReferenceAnalyzer — converged
-ValueNameCaseAnalyzer — rows: 9
+ValueNameCaseAnalyzer — rows: 10
 VariantConstructionAnalyzer — converged
 VerifyExpectationAnalyzer — rows: 2
 VerifyLabelAnalyzer — outside

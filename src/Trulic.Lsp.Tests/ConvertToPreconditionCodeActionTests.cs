@@ -40,6 +40,30 @@ public class ConvertToPreconditionCodeActionTests
     }
 
     [Theory]
+    [InlineData("", false)]
+    [InlineData("  rejects L.E\n", true)]
+    public async Task QualifiedGuardRequiresADeclaredChannel(string clause, bool offered)
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///library.trulic", """
+            module Test.Library
+            error E { Bad }
+            pure Copy(e: E): E
+              verify "copy" { (E.Bad) == E.Bad }
+            { return e; }
+            """);
+        var source = "module Test.Guard\nimport Test.Library as L\npure F(n: Integer): Integer\n"
+            + clause
+            + "verify \"ok\" { (1) == 1 }\n{\n  if (n == 7) { reject L.Copy(L.E.Bad); }\n  return n;\n}";
+        workspace.OpenDocument(Uri, source);
+        var line = source[..source.IndexOf("if (", StringComparison.Ordinal)].Count(c => c == '\n');
+
+        var titles = await ActionTitlesAtAsync(workspace, line);
+
+        Assert.Equal(offered, titles.Contains("Convert to precondition check"));
+    }
+
+    [Theory]
     [InlineData("b.Err", false)]
     [InlineData("b.Err", true)]
     [InlineData("b.Inner.Err", false)]

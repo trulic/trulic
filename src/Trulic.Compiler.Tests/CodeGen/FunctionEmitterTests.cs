@@ -746,7 +746,7 @@ public class FunctionEmitterTests
         // produce a typed Result.Error, so codegen falls back to a throw.
         // The throw must be a standalone statement — `return throw …` is
         // not valid C#.
-        var code = EmitFunction("""
+        var module = TrulicParser.Parse("""
             module Test.F
 
             error E { Bad }
@@ -758,9 +758,11 @@ public class FunctionEmitterTests
               return x;
             }
             """);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.DoesNotContain("return throw", code);
-        Assert.Contains("throw new global::System.InvalidOperationException", code);
+        Assert.Contains("object? __checkSubject = global::Trulic.Runtime.Verification.VerificationContext.EnterThrowingCheck(\"Test.F.Check\");", code);
+        Assert.Contains("throw global::Trulic.Runtime.Verification.VerificationContext.ThrowingCheck(__checkSubject, E.Bad);", code);
     }
 
     // =========================================================================

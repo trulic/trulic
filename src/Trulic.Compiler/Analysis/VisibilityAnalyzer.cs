@@ -80,7 +80,7 @@ internal static class VisibilityAnalyzer
         // (ModuleAnalysis.ClauseFreeReject).
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
-            var judged = RejectionHeads.UnclosedHeads(function, analysis.BareFunctionNames)
+            var judged = RejectionHeads.UnclosedHeads(function, analysis)
                 .Select(h => (h.Head, Judged: (HeadJudgment?)RejectionHeads.JudgeUnclosed(h.Form, analysis.RejectionScope)));
             if (ExternContracts.GetEffectiveRejects(function) is null && function.Body is not null)
                 judged = judged.Concat(RejectionSites.FindRejectStatements(function.Body)

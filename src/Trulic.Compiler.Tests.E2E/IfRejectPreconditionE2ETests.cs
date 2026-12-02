@@ -89,6 +89,122 @@ public class IfRejectPreconditionE2ETests
         """;
 
     [Fact]
+    public void CompileFixKeepsAnEagerEmission()
+    {
+        const string source = """
+            module Test.Guard
+            error E { Bad }
+            union Ev { Done }
+            pure Make(n: Integer): E
+              verify "make" { (1) == E.Bad emits [Ev.Done] }
+            { emit Ev.Done; return E.Bad; }
+            pure F(n: Integer): Integer rejects E
+              verify "paths" {
+                (1) == 1 emits [Ev.Done]
+                (7) rejects E.Bad
+              }
+            {
+              let err = Make(n);
+              if (n == 7) { reject err; }
+              return n;
+            }
+            """;
+
+        var rewrite = IfRejectRewriter.Rewrite(source);
+        Assert.Equal(0, rewrite.Applied);
+        Assert.Equal(source, rewrite.Output);
+
+        var directHead = source.Replace("let err = Make(n);", "", StringComparison.Ordinal)
+            .Replace("reject err;", "reject Make(n);", StringComparison.Ordinal)
+            .Replace("(1) == 1 emits [Ev.Done]", "(1) == 1", StringComparison.Ordinal);
+        Assert.Equal(1, IfRejectRewriter.Rewrite(directHead).Applied);
+    }
+
+    [Theory]
+    [InlineData("Holder { Value: n }.Value")]
+    [InlineData("Copy(n)")]
+    [InlineData("Build(n)")]
+    public void CompileFixKeepsAnEagerCheckedConversion(string initialValue)
+    {
+        var source = $$"""
+            module Test.Guard
+            error E { Bad(N: Integer) }
+            type Code: Integer
+              check value != 0 rejects Blank
+            shape Holder { Value: Code }
+            private pure Copy(code: Code): Code { return code; }
+            private pure Build(n: Integer): Code { return n; }
+            pure F(n: Integer): Integer rejects E | Code.Blank
+            {
+              let code = {{initialValue}};
+              if (n == 7) { reject E.Bad(code); }
+              return n;
+            }
+            """;
+
+        var rewrite = IfRejectRewriter.Rewrite(source);
+        Assert.Equal(0, rewrite.Applied);
+        Assert.Equal(source, rewrite.Output);
+        var uncheckedSource = source.Replace("  check value != 0 rejects Blank", "", StringComparison.Ordinal)
+            .Replace("E | Code.Blank", "E", StringComparison.Ordinal);
+        Assert.Equal(1, IfRejectRewriter.Rewrite(uncheckedSource).Applied);
+    }
+
+    [Theory]
+    [InlineData("Box { Values: codes }.Values.Length")]
+    [InlineData("Count(codes)")]
+    [InlineData("Build(codes).Length")]
+    public void CompileFixKeepsEagerCheckedConversionsOfStoredElements(string initialValue)
+    {
+        var source = $$"""
+            module Test.Guard
+            error E { Bad(N: Integer) }
+            type Code: Integer
+              check value != 0 rejects Blank
+            shape Box { Values: List<Code> }
+            private pure Count(values: List<Code>): Integer { return values.Length; }
+            private pure Build(values: List<Integer>): List<Code> { return values; }
+            pure F(n: Integer, codes: List<Integer>): Integer rejects E
+            {
+              let count = {{initialValue}};
+              if (n == 7) { reject E.Bad(count); }
+              return n;
+            }
+            """;
+
+        var rewrite = IfRejectRewriter.Rewrite(source);
+        Assert.Equal(0, rewrite.Applied);
+        Assert.Equal(source, rewrite.Output);
+        var uncheckedSource = source.Replace("  check value != 0 rejects Blank", "", StringComparison.Ordinal);
+        Assert.Equal(1, IfRejectRewriter.Rewrite(uncheckedSource).Applied);
+    }
+
+    [Theory]
+    [InlineData("IsBad(n)", "")]
+    [InlineData("n.IsBad()", "")]
+    [InlineData("IsBad(n)", "rejects E")]
+    [InlineData("n.IsBad()", "rejects E")]
+    public void CompileFixKeepsAConditionThatEmitsOrRejects(string condition, string rejects)
+    {
+        var effect = rejects.Length == 0 ? "emit Ev.Done;" : "if (n == 8) { reject E.Invalid; }";
+        var source = $$"""
+            module Test.Guard
+            error E { Bad, Invalid }
+            union Ev { Done }
+            private pure IsBad(n: Integer): Boolean {{rejects}}
+            { {{effect}} return n == 7; }
+            pure F(n: Integer): Integer rejects E
+            {
+              if ({{condition}}) { reject E.Bad; }
+              return n;
+            }
+            """;
+
+        var findings = IfRejectPreconditionAnalyzer.Collect(TrulicParser.Parse(source));
+        Assert.DoesNotContain(findings, finding => finding.Rewrite?.Function.Name == "F");
+    }
+
+    [Fact]
     public void Rewrite_OnRealisticModule_RoundTripsCleanly()
     {
         var result = IfRejectRewriter.Rewrite(GuardedModule);

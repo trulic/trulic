@@ -93,8 +93,7 @@ public class BoundaryParserTypeAnalyzerTests
     /// declaration, at any depth and inside any container, composes: the
     /// declaration's parser takes that parameter's element parser and hands
     /// it on, so a recursive <c>Tree&lt;T&gt;</c> has a boundary parser
-    /// (#1480, criterion 6). A type case over the same type is still
-    /// reported.
+    /// (#1480, criterion 6). A type case passes the same delegate.
     /// </summary>
     [Theory]
     [InlineData("Pair<T>")]
@@ -103,9 +102,9 @@ public class BoundaryParserTypeAnalyzerTests
     [InlineData("Option<Tree<T>>")]
     [InlineData("Map<String, Pair<T>>")]
     [InlineData("Duo<T, Integer>")]
-    public void AFieldPassingItsOwnTypeParameterOn_IsNotReported(string type)
+    public void AFieldOrCasePassingItsOwnTypeParameterOn_IsNotReported(string type)
     {
-        var diagnostics = Analyze($$"""
+        Assert.Empty(Analyze($$"""
             module Test.Own
             shape Pair<T> {
               V: T
@@ -130,11 +129,7 @@ public class BoundaryParserTypeAnalyzerTests
               P: {{type}}
             }
             union Cased<T>({{type}}, Integer)
-            """)
-            .Where(d => d.Code == DiagnosticCodes.BoundaryParserUnsupportedType)
-            .ToList();
-        var only = Assert.Single(diagnostics);
-        Assert.StartsWith($"Case '{type}' of union 'Cased'", only.Message, StringComparison.Ordinal);
+            """));
     }
 
     [Fact]
@@ -170,21 +165,15 @@ public class BoundaryParserTypeAnalyzerTests
 
     /// <summary>
     /// A union's type case follows the field rule: a case over a generic
-    /// declaration whose type argument is a type parameter or a container is
-    /// TRULIC2052 at the case, as the field form is, and never reaches the
-    /// emitter's <c>#error</c>. The other cases of each union compose, so each
-    /// module reports the one case.
+    /// declaration whose type argument is a container reports TRULIC2052 at
+    /// the case, including under a structurally parsed collection.
     /// </summary>
     [Theory]
-    [InlineData("union Loaded<T>(Pair<T>, Card)", "Loaded", "Pair<T>", "T")]
-    [InlineData("union Box<T>(Pair<T>) { Nothing }", "Box", "Pair<T>", "T")]
     [InlineData("union Loaded<T>(Pair<List<T>>, Card)", "Loaded", "Pair<List<T>>", "List<T>")]
     [InlineData("union Loaded(Pair<List<Integer>>, Card)", "Loaded", "Pair<List<Integer>>", "List<Integer>")]
-    [InlineData("union Loaded<T>(List<Pair<T>>, Card)", "Loaded", "List<Pair<T>>", "T")]
-    [InlineData("union Loaded<T>(Option<Pair<T>>, Card)", "Loaded", "Option<Pair<T>>", "T")]
-    [InlineData("union Loaded<T>(Map<String, Pair<T>>, Card)", "Loaded", "Map<String, Pair<T>>", "T")]
-    [InlineData("union Loaded<T>(Inner<T>, Card)", "Loaded", "Inner<T>", "T")]
-    [InlineData("union Loaded<T>(Card, Pair<T>)", "Loaded", "Pair<T>", "T")]
+    [InlineData("union Loaded<T>(List<Pair<List<T>>>, Card)", "Loaded", "List<Pair<List<T>>>", "List<T>")]
+    [InlineData("union Loaded<T>(Option<Pair<Map<String, T>>>, Card)", "Loaded", "Option<Pair<Map<String, T>>>", "Map<String, T>")]
+    [InlineData("union Loaded<T>(Map<String, Pair<Option<T>>>, Card)", "Loaded", "Map<String, Pair<Option<T>>>", "Option<T>")]
     public void ATypeCaseWhoseArgumentDoesNotCompose_IsReportedAtTheCase(
         string union, string unionName, string caseType, string argument)
     {
@@ -193,7 +182,6 @@ public class BoundaryParserTypeAnalyzerTests
             "module Test.Cases",
             "shape Pair<T> {", "  V: T", "}",
             "shape Card {", "  N: Integer", "}",
-            "union Inner<T> {", "  Full(V: T)", "  Empty", "}",
             union,
         ];
         var column = union.IndexOf(caseType, StringComparison.Ordinal) + 1;
@@ -205,7 +193,7 @@ public class BoundaryParserTypeAnalyzerTests
         Assert.Equal(column, only.Location.Column);
         Assert.Equal(
             $"Case '{caseType}' of union '{unionName}' has a type whose boundary parser cannot be generated: "
-            + $"the generic type argument '{argument}' {(argument == "T" ? "is a type parameter" : "is a container")}, "
+            + $"the generic type argument '{argument}' is a container, "
             + "which is not composable as an element parser.",
             only.Message);
     }
@@ -213,17 +201,12 @@ public class BoundaryParserTypeAnalyzerTests
     /// <summary>
     /// The message names the innermost argument that has no element parser,
     /// with the reason for its kind, at a case, a field and an alias base
-    /// alike: <c>T</c> inside <c>Pair&lt;Pair&lt;T&gt;&gt;</c> is a type
-    /// parameter, <c>List&lt;Integer&gt;</c> inside
+    /// alike: <c>List&lt;Integer&gt;</c> inside
     /// <c>Pair&lt;Pair&lt;List&lt;Integer&gt;&gt;&gt;</c> is a container, and a
     /// trait, an error or a built-in type the parser does not read has no
-    /// boundary parser. An alias declares no type
-    /// parameter, so the nested <c>T</c> has no alias cell, and a field passes
-    /// its declaration's own parameter on, so it has no field cell
-    /// (<see cref="AFieldPassingItsOwnTypeParameterOn_IsNotReported"/>).
+    /// boundary parser.
     /// </summary>
     [Theory]
-    [InlineData("case", "Pair<Pair<T>>", "'T' is a type parameter, which is not composable as an element parser")]
     [InlineData("case", "Pair<Pair<List<Integer>>>", "'List<Integer>' is a container, which is not composable as an element parser")]
     [InlineData("field", "Pair<Pair<List<Integer>>>", "'List<Integer>' is a container, which is not composable as an element parser")]
     [InlineData("alias", "Pair<Pair<List<Integer>>>", "'List<Integer>' is a container, which is not composable as an element parser")]
@@ -369,7 +352,7 @@ public class BoundaryParserTypeAnalyzerTests
             shape Card {
               N: Integer
             }
-            union Loaded<T>(Pair<T>, Card)
+            union Loaded<T>(Pair<List<T>>, Card)
             """,
             """
             module Test.CaseUnrelated
@@ -378,15 +361,16 @@ public class BoundaryParserTypeAnalyzerTests
         Assert.Equal(DiagnosticCodes.BoundaryParserUnsupportedType, only.Code);
         Assert.Equal(6, only.Location.Line);
         Assert.Equal(17, only.Location.Column);
-        Assert.StartsWith("Case 'Pair<T>' of union 'Loaded'", only.Message, StringComparison.Ordinal);
+        Assert.Equal("Case 'Pair<List<T>>' of union 'Loaded' has a type whose boundary parser cannot be generated: "
+            + "the generic type argument 'List<T>' is a container, which is not composable as an element parser.",
+            only.Message);
     }
 
     /// <summary>
     /// A built-in argument composes when the generated parser reads it as a
     /// scalar, which <c>Duration</c> and <c>Rational</c> are, in a field and in
     /// a type case alike. The analyzer reads the emitter's scalar list, so a
-    /// scalar the emitter parses is not reported as a container or type
-    /// parameter.
+    /// scalar the emitter parses composes.
     /// </summary>
     [Fact]
     public void EveryScalarTheParserReads_ComposesInAFieldAndACase()

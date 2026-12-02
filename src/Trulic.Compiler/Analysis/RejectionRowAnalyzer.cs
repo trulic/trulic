@@ -5,6 +5,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -52,7 +53,8 @@ public static class RejectionRowAnalyzer
         IReadOnlyList<(string Module, TypeAliasDecl Alias)>? AliasChain = null,
         ChannelSet? Channels = null,
         TransitionRejections.HiddenError? Hidden = null,
-        bool IsFunction = false);
+        bool IsFunction = false,
+        bool ThrowingCheck = false);
 
     /// <summary>
     /// <paramref name="scopeModules"/> is the module set the analysis runs
@@ -80,6 +82,11 @@ public static class RejectionRowAnalyzer
 
         foreach (var row in Rows(module, scopeModules, names, typed))
         {
+            if (row.Value is IdentifierExpr { Name: TrulicIdentifier.RowBlank } blank)
+            {
+                yield return UndefinedReferenceAnalyzer.SuggestedRowBlank(blank.Location);
+                continue;
+            }
             // A spelling that LOOKS like a member application and is neither
             // of the two the language defines states a payload nothing reads.
             // Refused wherever it is written, channel or no channel.
@@ -213,6 +220,14 @@ public static class RejectionRowAnalyzer
                 // Two channels carry a bare member: the contract rules report
                 // it once (TRULIC2170).
                 case RejectionTargetKind.Ambiguous:
+                    if (row.ThrowingCheck)
+                        yield return new Diagnostic(
+                            DiagnosticCodes.AmbiguousRejection,
+                            $"Rejection '{target.Form.Variant}' in a verify row of {row.Subject} names more than one throwing check's error.",
+                            DiagnosticSeverity.Error, row.Value.Location)
+                        {
+                            Help = "Qualify the rejection with its declared owner.",
+                        };
                     break;
 
                 // A declared-error member may state a false claim. An alias
@@ -475,11 +490,15 @@ public static class RejectionRowAnalyzer
                 case FunctionDecl fn:
                 {
                     var channels = RejectionChannels.Of(fn, names.Domains);
+                    var throwingCheck = channels.IsEmpty && fn.Checks.Count > 0;
+                    if (throwingCheck)
+                        channels = RejectionHeads.ThrowingCheckKinds(fn, analysis.Value);
                     var channel = channels.IsEmpty ? null : channels.Spelling;
                     var subject = $"function '{fn.Name}'";
                     foreach (var assertion in VariantConstructionAnalyzer.AssertionsOf(fn))
                         if (assertion.Expected.RejectsValue is { } value)
-                            yield return new Row(value, channel, subject, Channels: channels.IsEmpty ? null : channels, IsFunction: true);
+                            yield return new Row(value, channel, subject, Channels: channels.IsEmpty ? null : channels,
+                                IsFunction: true, ThrowingCheck: throwingCheck);
                     break;
                 }
 

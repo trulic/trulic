@@ -40,6 +40,7 @@ internal sealed partial class Typer
     private readonly HashSet<AstNode> _opaqueRejections = new(ByReference.Instance);
     private readonly HashSet<AstNode> _opaqueRejectionBranches = new(ByReference.Instance);
     private readonly HashSet<AstNode> _functionCheckHeads = new(ByReference.Instance);
+    private readonly HashSet<AstNode> _clauseFreeCheckLeaves = new(ByReference.Instance);
     /// <summary>The heads of checks no clause closes that the typing pass
     /// slots at a case (<see cref="UnclosedCase"/>): the emitter builds them,
     /// so a generic case whose instance nothing pins is refused there.</summary>
@@ -317,8 +318,8 @@ internal sealed partial class Typer
             RowSlot(expected.EqualityValue, result);
             Source(expected.EqualityValue, expectedSource);
             _rowComparisons.Add(expected.EqualityValue);
-            // A function's or an alias's row compares by `==` or `!=`, which
-            // the equality rule judges (ScalarEqualityAnalyzer), not a slot.
+            // ScalarEqualityAnalyzer judges the comparison after any type-case
+            // conversion that a function's executable row takes.
             if (comparedByEquality && expected.ComparisonOp is "==" or "!=")
             {
                 _equalityComparisons.Add(expected.EqualityValue);
@@ -370,7 +371,24 @@ internal sealed partial class Typer
             if (function is not null) _functionCheckHeads.Add(check.RejectsExpr);
             if (function is not null && RejectionHeads.RefusesParameterCheckHead(check.RejectsExpr, function))
             {
-                Rejection(check.RejectsExpr, null);
+                if (channel is not null)
+                    Rejection(check.RejectsExpr, null);
+                continue;
+            }
+            if (function is not null && channel is null)
+            {
+                foreach (var leaf in ResultFlow.Leaves(check.RejectsExpr))
+                {
+                    _functionCheckHeads.Add(leaf);
+                    _clauseFreeCheckLeaves.Add(leaf);
+                    if (RejectionForms.Resolve(leaf) is null
+                        || leaf is CallExpr call && (_analysis.CallCallee(call.Target) is not null
+                            || _analysis.AliasCall(call.Target) is not null || IsReceiverCall(call, function)))
+                        continue;
+                    var unclosed = UnclosedCase(leaf);
+                    if (unclosed is not null) _unclosedHeads.Add(leaf);
+                    Rejection(leaf, unclosed);
+                }
                 continue;
             }
             if (function is not null && channel is not null && ResultFlow.Branches(check.RejectsExpr))
@@ -380,27 +398,24 @@ internal sealed partial class Typer
             }
             if (function is not null && check.RejectsExpr is CallExpr called
                 && (_analysis.CallCallee(called.Target) is not null
-                    || called.Target is QualifiedIdentifierExpr { Parts.Count: >= 2 } receiverCall
-                    && function.Params.Any(parameter => parameter.Name == receiverCall.Parts[0])
-                    && (channelHasNoTypeSlot || _analysis.TakesAReceiver(receiverCall.Parts[^1]))
-                    || called.Target is MemberAccessExpr { Object: IdentifierExpr receiver } memberCall
-                    && function.Params.Any(parameter => parameter.Name == receiver.Name)
-                    && (channelHasNoTypeSlot || _analysis.TakesAReceiver(memberCall.MemberName))))
+                    || IsReceiverCall(called, function, channelHasNoTypeSlot)))
             {
                 continue;
             }
-            if (function is not null && channel is null)
-            {
-                var unclosed = UnclosedCase(check.RejectsExpr);
-                if (unclosed is not null) _unclosedHeads.Add(check.RejectsExpr);
-                Rejection(check.RejectsExpr, unclosed);
-            }
-            else if (function is not null && BareMember(check.RejectsExpr) is { } member)
+            if (function is not null && BareMember(check.RejectsExpr) is { } member)
                 Rejection(check.RejectsExpr, ChannelOf(function, check.RejectsExpr, member));
             else if (!channelHasNoTypeSlot || RejectionForms.ResolveNamed(check.RejectsExpr) is not null)
                 Rejection(check.RejectsExpr, rejects);
         }
     }
+
+    private bool IsReceiverCall(CallExpr call, FunctionDecl function, bool channelHasNoTypeSlot = false) =>
+        call.Target is QualifiedIdentifierExpr { Parts.Count: >= 2 } path
+            && function.Params.Any(parameter => parameter.Name == path.Parts[0])
+            && (channelHasNoTypeSlot || _analysis.TakesAReceiver(path.Parts[^1]))
+        || call.Target is MemberAccessExpr { Object: IdentifierExpr receiver } member
+            && function.Params.Any(parameter => parameter.Name == receiver.Name)
+            && (channelHasNoTypeSlot || _analysis.TakesAReceiver(member.MemberName));
 
     private void BranchingRejection(AstNode head, FunctionDecl function, bool channelHasNoTypeSlot)
     {
@@ -2162,7 +2177,7 @@ internal sealed partial class Typer
                          })
                     typer._rowSlots.Add(part);
             if (typer._opaqueRejections.Contains(node) && !ReadsAField(node, env)
-                && !ReadsFunctionCheckMember(node, env))
+                && !ReadsFunctionCheckValue(node, env))
             {
                 OpaqueRejection(node, env);
                 return _typed.TypeOf(node);
@@ -3241,12 +3256,17 @@ internal sealed partial class Typer
                 _analysis);
         }
 
-        private bool ReadsFunctionCheckMember(AstNode form, ImmutableDictionary<string, Symbol> env) =>
+        private bool ReadsFunctionCheckValue(AstNode form, ImmutableDictionary<string, Symbol> env) =>
             typer._functionCheckHeads.Contains(form)
-            && ObligationPolicy.ObligationPolicyFunctions.FunctionCheckReadsMemberValue(
+            && (ObligationPolicy.ObligationPolicyFunctions.FunctionCheckReadsMemberValue(
                 form is MemberAccessExpr,
                 form is QualifiedIdentifierExpr path
-                    && TransitionRejections.IsValue(env.GetValueOrDefault(path.Parts[0]), path.Parts[0]));
+                    && TransitionRejections.IsValue(env.GetValueOrDefault(path.Parts[0]), path.Parts[0]))
+                || form is QualifiedIdentifierExpr example
+                    && typer.ResolvePath(example.Parts, env, sites.Find(form) ?? _current)
+                        is Symbol.Example or Symbol.Member { ExampleOwner: not null }
+                || form is IdentifierExpr name && typer._clauseFreeCheckLeaves.Contains(form)
+                    && TransitionRejections.IsValue(env.GetValueOrDefault(name.Name), name.Name));
 
         /// <summary>An opaque rejection identity: its kind name resolves to a
         /// kind of <c>ValidationError</c>, and its payload is typed as written.</summary>
