@@ -1,6 +1,7 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
+using Trulic.Verification.Mutation;
 
 namespace Trulic.Lsp.Verification;
 
@@ -713,6 +714,41 @@ public sealed class VerificationScheduler : IDisposable
         if (drained.IsCompleted) ReleaseResources();
         else _ = drained.ContinueWith(_ => ReleaseResources(), CancellationToken.None,
             TaskContinuationOptions.None, TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// Capture a <see cref="MutationBaseline"/> reusing this scheduler's warm
+    /// driver assembly and branch tables without entering the SMT worker pool.
+    /// Holds <see cref="_driverLock"/> only long enough to ensure the warm stage
+    /// is loaded and retain a lease on it; baseline row execution runs outside
+    /// <see cref="_driverLock"/> so it never blocks the instant edit lane.
+    /// Returns null when the underlying driver does not expose
+    /// <see cref="IMutationBaselineSource"/>.
+    /// </summary>
+    internal async Task<WarmMutationBaseline?> CaptureMutationBaselineAsync(
+        IReadOnlySet<string>? runModuleNames,
+        string? configDirectory,
+        CancellationToken cancellationToken = default)
+    {
+        if (_driver is not IMutationBaselineSource source) return null;
+        using var use = BeginUse();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposeCts.Token);
+        IMutationBaselineLease lease;
+        await _driverLock.WaitAsync(linked.Token).ConfigureAwait(false);
+        try
+        {
+            linked.Token.ThrowIfCancellationRequested();
+            lease = source.AcquireMutationBaselineLease(runModuleNames, configDirectory, linked.Token);
+        }
+        finally
+        {
+            _driverLock.Release();
+        }
+        using (lease)
+        {
+            linked.Token.ThrowIfCancellationRequested();
+            return lease.Execute(linked.Token);
+        }
     }
 
     private void ReleaseResources()

@@ -387,6 +387,35 @@ public sealed class TrulicWorkspace
     }
 
     private IReadOnlyList<ModuleDecl> _analyzedModules = [];
+    private IReadOnlyList<string> _analyzedUris = [];
+
+    /// <summary>
+    /// Atomic snapshot of the workspace's analyzed modules, aligned URIs,
+    /// configuration, and per-document diagnostics for background consumers
+    /// such as live mutation feedback.
+    /// </summary>
+    internal sealed record WorkspaceAnalysisSnapshot(
+        string? RootPath,
+        Trulic.Compiler.Config.TrulicProjectConfig? ProjectConfig,
+        IReadOnlyList<ModuleDecl> AnalyzedModules,
+        IReadOnlyList<string> ModuleUris,
+        IReadOnlyDictionary<string, IReadOnlyList<Diagnostic>> DiagnosticsByUri);
+
+    internal WorkspaceAnalysisSnapshot CaptureAnalysisSnapshot()
+    {
+        lock (_gate)
+        {
+            var diags = new Dictionary<string, IReadOnlyList<Diagnostic>>(_documents.Count, StringComparer.Ordinal);
+            foreach (var (uri, state) in _documents)
+                diags[uri] = state.Diagnostics;
+            return new WorkspaceAnalysisSnapshot(
+                RootPath,
+                _projectConfig,
+                _analyzedModules,
+                _analyzedUris,
+                diags);
+        }
+    }
 
     /// <summary>
     /// Reads the typed table of a document's module, as the last analysis
@@ -445,6 +474,7 @@ public sealed class TrulicWorkspace
         if (modules.Count == 0)
         {
             _analyzedModules = [];
+            _analyzedUris = [];
             return;
         }
         var moduleUris = _documents.Where(d => d.Value.Module is not null).Select(d => d.Key).ToList();
@@ -478,6 +508,7 @@ public sealed class TrulicWorkspace
         // just in CI.
         var analysisResult = SemanticAnalyzer.Analyze(modules, _projectConfig);
         _analyzedModules = analysisResult.Modules;
+        _analyzedUris = moduleUris;
         var typedByUri = new Dictionary<string, (ModuleDecl, ModuleAnalysis)>(StringComparer.Ordinal);
         if (analysisResult.Analyses is { } analyses && analyses.Modules.Count == moduleUris.Count)
             for (var i = 0; i < moduleUris.Count; i++)

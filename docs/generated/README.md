@@ -62,6 +62,7 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 ### `Trulic.Lsp`
 
 - [`LspPolicy`](Trulic.Lsp.LspPolicy.md) _[verified]_ — Single source of truth for how Trulic's symbol vocabulary renders in the Language Server Protocol: which LSP completion-item kind each completion suggestion carries, and which LSP symbol kind each declaration gets in the document outline.
+- [`MutationFeedbackPolicy`](Trulic.Lsp.MutationFeedbackPolicy.md) _[verified]_ — Pure decision rules for live editor mutation evidence: admission into live checks, scheduling priority (edited file first, host C# scopes last), hover display precedence between build and live evidence, and publication freshness.
 - [`ProgressPolicy`](Trulic.Lsp.ProgressPolicy.md) _[verified]_ — When the language server trusts a running build's mutation progress snapshot.
 
 ### `Trulic.Verification`
@@ -80,4 +81,4 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 ## System evidence
 
-**Evidence:** 848 outcomes · 845 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 854; mutation: 1019 variants · 928 by rows · 7 by defect · 52 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)
+**Evidence:** 877 outcomes · 874 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 876; mutation: 1063 variants · 969 by rows · 7 by defect · 52 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)

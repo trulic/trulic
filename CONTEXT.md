@@ -283,7 +283,7 @@ The executor that runs every verification kind (`verify` (with or without `foral
 _Avoid_: verification runner, test runner, spec runner.
 
 **Verification surface**:
-A place a verification result reaches a person. There are three: the LSP at edit time, `trulic compile` at gate time, and the test surface (Test Explorer, `dotnet test`, Rider) at development time. Only `trulic compile` runs every tier, so only it enforces. The test surface runs the `verify` tier and states the boundary rather than hiding it — a `verify … forall` claim appears there as an explicit skipped row. `dotnet build` is deliberately not a surface. See [ADR-0016](docs/adr/0016-verification-channels-not-dotnet-build.md) and [ADR-0025](docs/adr/0025-test-surface-on-microsoft-testing-platform.md).
+A place a verification result reaches a person. There are three: the LSP at edit time, `trulic compile` at gate time, and the test surface (Test Explorer, `dotnet test`, Rider) at development time. Only `trulic compile` runs every tier, so only it enforces. In the editor, the LSP runs rows-only live mutation in memory after idle edits and states that tier boundary on hover, while proof and equivalence mutation tiers remain build-only ([ADR-0046](docs/adr/0046-live-editor-mutation-evidence.md)). The test surface runs the `verify` tier and states the boundary rather than hiding it — a `verify … forall` claim appears there as an explicit skipped row. `dotnet build` is deliberately not a surface. See [ADR-0016](docs/adr/0016-verification-channels-not-dotnet-build.md) and [ADR-0025](docs/adr/0025-test-surface-on-microsoft-testing-platform.md).
 _Avoid_: channel (ADR-0016's original word — it counted two, and there are three), integration, reporter.
 
 **`trulic compile`**:
@@ -317,7 +317,7 @@ A comparison of a variant with the original over the declared input domain. Z3 c
 _Avoid_: human acceptance, forgiven survivor.
 
 **Mutation results**:
-The last measured mutation result of each declaration, which every build that runs the mutation step writes to `.trulic/mutation-results.json` under the root (gitignored) for the language server: the hover's mutation counts and the quick fix that inserts the row Z3 found. An entry counts only while the editor's hashes of its declaration match the measured ones.
+The last measured mutation result of each declaration, which every build that runs the mutation step writes to `.trulic/mutation-results.json` under the root (gitignored) for the language server: the hover's full-tier mutation counts, `TRULIC3017` diagnostics, and the quick fix that inserts the row Z3 found. A build entry counts only while the editor's hashes of its declaration match the measured ones, and outranks live editor mutation for identical hashes. When edits move past the build, the language server computes rows-only live mutation evidence in memory for hover without writing `.trulic/mutation-results.json` or `mutation-baseline.json` ([ADR-0046](docs/adr/0046-live-editor-mutation-evidence.md)).
 _Avoid_: mutation cache (that is the variant outcome cache).
 
 **Docs render**:

@@ -34,6 +34,7 @@ public static class TrulicLanguageServer
 
         var workspace = new TrulicWorkspace();
         LiveVerificationCoordinator? coordinator = null;
+        LiveMutationCoordinator? liveMutation = null;
         MutationProgressMonitor? progressMonitor = null;
         var capabilities = new LspCapabilityState();
 
@@ -55,6 +56,7 @@ public static class TrulicLanguageServer
                     services.AddSingleton(workspace);
                     services.AddSingleton(capabilities);
                     services.AddSingleton<Func<LiveVerificationCoordinator?>>(_ => () => coordinator);
+                    services.AddSingleton<Func<LiveMutationCoordinator?>>(_ => () => liveMutation);
                     services.AddSingleton<Func<MutationProgressMonitor?>>(_ => () => progressMonitor);
                 })
                 .OnInitialize((server, request, token) =>
@@ -140,6 +142,10 @@ public static class TrulicLanguageServer
                     // while the same source passes `trulic compile`.
                     created.Initialize(CollectWorkspaceModules(workspace));
 
+                    var createdMutation = new LiveMutationCoordinator(new LiveMutationExecutor(created));
+                    createdMutation.Initialize(workspace);
+                    liveMutation = createdMutation;
+
                     server.Window.LogInfo("Trulic Language Server initialized");
                     return Task.CompletedTask;
                 })
@@ -182,6 +188,8 @@ public static class TrulicLanguageServer
         }
         finally
         {
+            liveMutation?.Dispose();
+            coordinator?.Dispose();
             progressMonitor?.Dispose();
         }
     }
@@ -484,8 +492,9 @@ public static class TrulicLanguageServer
             lspDiags.AddRange(DiagnosticsPublisher.ConvertRedundantAnnotations(
                 InferredTypeProvider.RedundantAnnotations(workspace, uri)));
 
-        // The survivors the last `trulic compile` reported (#922): the editor
-        // runs no mutation, so it shows the build's own TRULIC3017.
+        // The survivors the last `trulic compile` reported (#922): live editor
+        // mutation never emits TRULIC3017, so Problems shows only the build's
+        // own survivors.
         lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(
             [.. MutationStatus.Survivors(workspace, uri).Select(p => p.Diagnostic)])));
 
@@ -568,17 +577,20 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
     private readonly ILanguageServerFacade _server;
     private readonly DebouncedPerKeyScheduler _scheduler;
     private readonly Func<LiveVerificationCoordinator?> _coordinator;
+    private readonly Func<LiveMutationCoordinator?> _liveMutation;
     private readonly LspCapabilityState _capabilities;
 
     public TextDocumentSyncHandler(
         TrulicWorkspace workspace,
         ILanguageServerFacade server,
         Func<LiveVerificationCoordinator?> coordinator,
+        Func<LiveMutationCoordinator?> liveMutation,
         LspCapabilityState capabilities)
     {
         _workspace = workspace;
         _server = server;
         _coordinator = coordinator;
+        _liveMutation = liveMutation;
         _capabilities = capabilities;
         _scheduler = new DebouncedPerKeyScheduler(
             DebounceDelayMs,
@@ -604,6 +616,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
     {
         var uri = request.TextDocument.Uri.ToString();
         _workspace.OpenDocument(uri, request.TextDocument.Text, request.TextDocument.Version);
+        _liveMutation()?.OnWorkspaceChanged(_workspace, uri);
         PublishDiagnostics(uri);
         var module = _workspace.GetDocumentModule(uri);
         var coordinator = _coordinator();
@@ -650,6 +663,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
             if (scheduledToken.IsCancellationRequested)
                 return;
             _workspace.UpdateDocument(uri, text, version);
+            _liveMutation()?.OnWorkspaceChanged(_workspace, uri);
             PublishDiagnostics(uri);
             var module = _workspace.GetDocumentModule(uri);
             var coordinator = _coordinator();
@@ -672,6 +686,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
         var uri = request.TextDocument.Uri.ToString();
         _scheduler.Cancel(uri);
         _workspace.CloseDocument(uri);
+        _liveMutation()?.OnWorkspaceChanged(_workspace, uri);
         var coordinator = _coordinator();
         if (coordinator is not null)
             await coordinator.OnDocumentClosedAsync(uri).ConfigureAwait(false);
@@ -737,11 +752,16 @@ internal sealed class TrulicHoverHandler : HoverHandlerBase
 {
     private readonly TrulicWorkspace _workspace;
     private readonly Func<LiveVerificationCoordinator?> _coordinator;
+    private readonly Func<LiveMutationCoordinator?> _liveMutation;
 
-    public TrulicHoverHandler(TrulicWorkspace workspace, Func<LiveVerificationCoordinator?> coordinator)
+    public TrulicHoverHandler(
+        TrulicWorkspace workspace,
+        Func<LiveVerificationCoordinator?> coordinator,
+        Func<LiveMutationCoordinator?> liveMutation)
     {
         _workspace = workspace;
         _coordinator = coordinator;
+        _liveMutation = liveMutation;
     }
 
     [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
@@ -755,7 +775,8 @@ internal sealed class TrulicHoverHandler : HoverHandlerBase
         var uri = request.TextDocument.Uri.ToString();
         var (line, col) = LspPositionConverter.ToTrulic((int)request.Position.Line, (int)request.Position.Character);
 
-        var result = Handlers.HoverProvider.GetHover(_workspace, uri, line, col, _coordinator()?.States);
+        var result = Handlers.HoverProvider.GetHover(
+            _workspace, uri, line, col, _coordinator()?.States, _liveMutation());
         if (result is null)
             return Task.FromResult<Hover?>(null);
 
@@ -2561,6 +2582,7 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
 {
     private readonly TrulicWorkspace _workspace;
     private readonly Func<LiveVerificationCoordinator?> _coordinator;
+    private readonly Func<LiveMutationCoordinator?> _liveMutation;
     private readonly Func<MutationProgressMonitor?> _progressMonitor;
     private readonly ILanguageServerFacade _server;
     private readonly LspCapabilityState _capabilities;
@@ -2568,12 +2590,14 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
     public TrulicWatchedFilesHandler(
         TrulicWorkspace workspace,
         Func<LiveVerificationCoordinator?> coordinator,
+        Func<LiveMutationCoordinator?> liveMutation,
         Func<MutationProgressMonitor?> progressMonitor,
         ILanguageServerFacade server,
         LspCapabilityState capabilities)
     {
         _workspace = workspace;
         _coordinator = coordinator;
+        _liveMutation = liveMutation;
         _progressMonitor = progressMonitor;
         _server = server;
         _capabilities = capabilities;
@@ -2589,6 +2613,13 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 new OmniSharp.Extensions.LanguageServer.Protocol.Models.FileSystemWatcher
                 {
                     GlobPattern = new GlobPattern("**/*.trulic"),
+                    Kind = WatchKind.Create | WatchKind.Change | WatchKind.Delete,
+                },
+                // Watch bound host C# impl files so live verification and live
+                // mutation invalidate when a host implementation changes (#1463).
+                new OmniSharp.Extensions.LanguageServer.Protocol.Models.FileSystemWatcher
+                {
+                    GlobPattern = new GlobPattern("**/*.cs"),
                     Kind = WatchKind.Create | WatchKind.Change | WatchKind.Delete,
                 },
                 // Watch trulic.json too, so the LSP reloads the project config on
@@ -2618,6 +2649,13 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
         var coordinator = _coordinator();
         var configChanged = false;
         var resultsChanged = false;
+        var trulicChangedCount = 0;
+        var hostChanged = false;
+        string? lastChangedTrulicUri = null;
+        HashSet<string>? boundImplFiles = null;
+        var pathComparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
 
         foreach (var change in request.Changes)
         {
@@ -2639,6 +2677,14 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 TrulicLanguageServer.PublishConfigDiagnostics(
                     _server, canonicalUri, Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>());
                 configChanged = true;
+                continue;
+            }
+
+            if (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                boundImplFiles ??= ResolveBoundHostImplFiles(_workspace, pathComparison);
+                if (boundImplFiles.Contains(Path.GetFullPath(path)))
+                    hostChanged = true;
                 continue;
             }
 
@@ -2673,7 +2719,11 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                     try
                     {
                         if (File.Exists(path))
+                        {
                             _workspace.LoadDiskDocument(canonicalUri, File.ReadAllText(path));
+                            trulicChangedCount++;
+                            lastChangedTrulicUri = canonicalUri;
+                        }
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
@@ -2683,6 +2733,8 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
 
                 case FileChangeType.Deleted:
                     _workspace.DeleteDocument(canonicalUri);
+                    trulicChangedCount++;
+                    lastChangedTrulicUri = canonicalUri;
                     break;
             }
 
@@ -2720,6 +2772,14 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
             }
             // The reload can move the root, and with it the progress snapshot.
             _progressMonitor()?.Refresh();
+            _liveMutation()?.OnWorkspaceChanged(_workspace, checkHostStamps: true);
+        }
+        else if (trulicChangedCount > 0 || hostChanged)
+        {
+            _liveMutation()?.OnWorkspaceChanged(
+                _workspace,
+                editedUri: trulicChangedCount == 1 ? lastChangedTrulicUri : null,
+                checkHostStamps: hostChanged);
         }
 
         if (configChanged || resultsChanged)
@@ -2733,5 +2793,16 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
         }
 
         return Unit.Value;
+    }
+
+    private static HashSet<string> ResolveBoundHostImplFiles(TrulicWorkspace workspace, StringComparison comparison)
+    {
+        var comparer = comparison == StringComparison.OrdinalIgnoreCase
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var snapshot = workspace.CaptureAnalysisSnapshot();
+        var bound = Trulic.Verification.Mutation.LiveMutationPlanner.BoundImplFilesOf(
+            snapshot.AnalyzedModules, snapshot.ModuleUris);
+        return new HashSet<string>(bound, comparer);
     }
 }

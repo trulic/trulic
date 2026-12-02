@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Trulic.Compiler.Ast;
 using Trulic.Verification;
+using Trulic.Verification.Mutation;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Lsp.Verification;
@@ -292,7 +293,45 @@ internal sealed class DriverPool : IDisposable
             publishCoverage: run => _publishCoverage(run));
         var memberFiles = new HashSet<string>(
             component.Members.Select(m => m.FilePath), StringComparer.Ordinal);
-        return new Shard(scheduler, memberFiles);
+        var moduleNames = new HashSet<string>(
+            component.Members.Select(m => m.Module.Name), StringComparer.Ordinal);
+        return new Shard(scheduler, memberFiles, moduleNames);
+    }
+
+    /// <summary>
+    /// Reuse a warm shard's <see cref="IncrementalDriver"/> to capture a
+    /// mutation baseline when a single shard holds every module in
+    /// <paramref name="runModuleNames"/>. Returns null if no single shard
+    /// covers the scope (for example, a cross-shard host C# call).
+    /// </summary>
+    internal async Task<WarmMutationBaseline?> TryCaptureMutationBaselineAsync(
+        IReadOnlySet<string> runModuleNames,
+        string? configDirectory,
+        CancellationToken cancellationToken = default)
+    {
+        VerificationScheduler? match = null;
+        lock (_poolLock)
+        {
+            if (_disposed != 0) return null;
+            foreach (var shard in _shards.Values)
+            {
+                if (shard.ModuleNames.IsSupersetOf(runModuleNames))
+                {
+                    match = shard.Scheduler;
+                    break;
+                }
+            }
+        }
+        if (match is null) return null;
+        try
+        {
+            return await match.CaptureMutationBaselineAsync(
+                runModuleNames, configDirectory, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -364,5 +403,8 @@ internal sealed class DriverPool : IDisposable
             TaskContinuationOptions.None, TaskScheduler.Default);
     }
 
-    private sealed record Shard(VerificationScheduler Scheduler, HashSet<string> MemberFiles);
+    private sealed record Shard(
+        VerificationScheduler Scheduler,
+        HashSet<string> MemberFiles,
+        HashSet<string> ModuleNames);
 }

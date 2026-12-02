@@ -1,12 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Verification.Coverage;
+using Trulic.Verification.Internal;
 
 namespace Trulic.Verification.Mutation;
 
@@ -34,12 +38,14 @@ internal sealed class MutationOracleIndex
 
     private readonly record struct RowKey(string Target, int Line, int Column);
 
-    public MutationOracleIndex(MutationBaseline baseline)
+    public MutationOracleIndex(MutationBaseline baseline, bool includeHostCallEdges = false)
     {
         ArgumentNullException.ThrowIfNull(baseline);
         _branchTables = baseline.BranchTables;
         _prerequisites = ControlPrerequisites.Of(baseline.Modules, baseline.BranchTables);
         (_, _refs) = LogicHasher.BuildReferenceGraph(baseline.Modules);
+        if (includeHostCallEdges)
+            AddHostCallEdges(baseline);
 
         // Precompute every declaration's closure now: the variant loop is
         // parallel, so all queries must be reads over immutable state.
@@ -225,6 +231,137 @@ internal sealed class MutationOracleIndex
         return byLine != 0 ? byLine : a.Column.CompareTo(b.Column);
     }
 
+    private void AddHostCallEdges(MutationBaseline baseline)
+    {
+        if (!baseline.Modules.Any(m => m.ImplPaths.Count > 0))
+            return;
+
+        var hostNames = MutationScope.HostNamesOf(baseline.Modules, baseline.ModulePaths);
+        for (var i = 0; i < baseline.Modules.Count; i++)
+        {
+            if (hostNames[i].Count == 0) continue;
+
+            var hostModule = baseline.Modules[i];
+            var implSources = VerificationPipeline.CollectExternImplSources(
+                [hostModule], [baseline.ModulePaths[i]], out _, out _);
+            if (implSources.Count == 0) continue;
+
+            // Index member declarations (methods, properties, and fields —
+            // including delegate-typed fields) across this host module's impl
+            // files so each extern function gets edges only for declarations
+            // its own `{Name}__Impl` body (and local helpers/delegates it
+            // references) actually names.
+            var memberTokens = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            static void RecordTokens(Dictionary<string, HashSet<string>> map, string name, SyntaxNode node)
+            {
+                if (!map.TryGetValue(name, out var ids))
+                    map[name] = ids = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var token in node.DescendantTokens())
+                {
+                    if (token.IsKind(SyntaxKind.IdentifierToken))
+                        ids.Add(token.ValueText);
+                }
+            }
+
+            foreach (var (_, sourceText) in implSources)
+            {
+                var root = CSharpSyntaxTree.ParseText(sourceText).GetRoot();
+                foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
+                    RecordTokens(memberTokens, method.Identifier.ValueText, method);
+                foreach (var prop in root.DescendantNodes().OfType<PropertyDeclarationSyntax>())
+                    RecordTokens(memberTokens, prop.Identifier.ValueText, prop);
+                foreach (var field in root.DescendantNodes().OfType<FieldDeclarationSyntax>())
+                {
+                    foreach (var variable in field.Declaration.Variables)
+                        RecordTokens(memberTokens, variable.Identifier.ValueText, variable);
+                }
+
+                // Index assignments to declared fields/properties (in constructors,
+                // helper methods, setters, or local functions) while skipping
+                // writes to shadowed locals, parameters, or unrelated receivers.
+                foreach (var typeDecl in root.DescendantNodes().OfType<TypeDeclarationSyntax>())
+                {
+                    var declaredMembers = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var member in typeDecl.Members)
+                    {
+                        switch (member)
+                        {
+                            case FieldDeclarationSyntax f:
+                                foreach (var v in f.Declaration.Variables)
+                                    declaredMembers.Add(v.Identifier.ValueText);
+                                break;
+                            case PropertyDeclarationSyntax p:
+                                declaredMembers.Add(p.Identifier.ValueText);
+                                break;
+                        }
+                    }
+                    if (declaredMembers.Count == 0) continue;
+
+                    foreach (var assignment in typeDecl.DescendantNodes().OfType<AssignmentExpressionSyntax>())
+                    {
+                        // Skip assignments belonging to a nested type; the outer loop visits it separately.
+                        if (!ReferenceEquals(assignment.FirstAncestorOrSelf<TypeDeclarationSyntax>(), typeDecl))
+                            continue;
+
+                        var targetName = ResolveAssignedMemberName(assignment, declaredMembers);
+                        if (targetName is not null)
+                            RecordTokens(memberTokens, targetName, assignment.Right);
+                    }
+                }
+            }
+
+            var targetDecls = new List<(string Name, string Fqn)>();
+            foreach (var targetModuleIdx in hostNames[i])
+            {
+                var targetModule = baseline.Modules[targetModuleIdx];
+                foreach (var decl in targetModule.Declarations)
+                {
+                    if (LogicHasher.DeclName(decl) is { } name)
+                        targetDecls.Add((name, targetModule.Name + "." + name));
+                }
+            }
+            if (targetDecls.Count == 0) continue;
+
+            foreach (var fn in hostModule.Declarations.OfType<FunctionDecl>())
+            {
+                if (fn.Kind != FunctionKind.Extern) continue;
+                var implMethodName = fn.Name + "__Impl";
+                if (!memberTokens.ContainsKey(implMethodName)) continue;
+
+                // Collect identifiers reachable from `{Name}__Impl` through local
+                // helper methods, properties, and delegate fields in the same
+                // host module's impl files.
+                var reachableIds = new HashSet<string>(StringComparer.Ordinal);
+                var visitedMembers = new HashSet<string>(StringComparer.Ordinal) { implMethodName };
+                var queue = new Queue<string>();
+                queue.Enqueue(implMethodName);
+                while (queue.Count > 0)
+                {
+                    var current = queue.Dequeue();
+                    if (!memberTokens.TryGetValue(current, out var ids)) continue;
+                    foreach (var id in ids)
+                    {
+                        reachableIds.Add(id);
+                        if (memberTokens.ContainsKey(id) && visitedMembers.Add(id))
+                            queue.Enqueue(id);
+                    }
+                }
+
+                var hostFqn = hostModule.Name + "." + fn.Name;
+                foreach (var (declName, targetFqn) in targetDecls)
+                {
+                    if (!reachableIds.Contains(declName)
+                        && !reachableIds.Contains(declName + "Transitions"))
+                        continue;
+
+                    if (!_refs.TryGetValue(hostFqn, out var edges))
+                        _refs[hostFqn] = edges = new HashSet<string>(StringComparer.Ordinal);
+                    edges.Add(targetFqn);
+                }
+            }
+        }
+    }
+
     private HashSet<string> ComputeDeclarationClosure(string qualified)
     {
         var closure = new HashSet<string>(StringComparer.Ordinal);
@@ -310,5 +447,97 @@ internal sealed class MutationOracleIndex
             foreach (var assertion in block.Assertions)
                 index[new RowKey(target, assertion.Location.Line, assertion.Location.Column)] =
                     new IndexedAssertion(assertion, subjectKind, analysis);
+    }
+
+    private static string? ResolveAssignedMemberName(
+        AssignmentExpressionSyntax assignment,
+        HashSet<string> declaredMembers)
+    {
+        switch (assignment.Left)
+        {
+            case IdentifierNameSyntax id:
+                var name = id.Identifier.ValueText;
+                if (!declaredMembers.Contains(name))
+                    return null;
+                return IsShadowedByLocalOrParameter(assignment, name) ? null : name;
+
+            case MemberAccessExpressionSyntax access:
+                var memberName = access.Name.Identifier.ValueText;
+                return declaredMembers.Contains(memberName) ? memberName : null;
+
+            default:
+                return null;
+        }
+    }
+
+    private static bool IsShadowedByLocalOrParameter(AssignmentExpressionSyntax assignment, string name)
+    {
+        for (SyntaxNode? cur = assignment.Parent; cur is not null; cur = cur.Parent)
+        {
+            switch (cur)
+            {
+                case BlockSyntax block:
+                    foreach (var stmt in block.Statements)
+                    {
+                        if (stmt is LocalDeclarationStatementSyntax localDecl
+                            && localDecl.Declaration.Variables.Any(v => string.Equals(v.Identifier.ValueText, name, StringComparison.Ordinal)))
+                        {
+                            return true;
+                        }
+                    }
+                    foreach (var designation in block.DescendantNodes(n => n == block || n is not (BlockSyntax or AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
+                        .OfType<SingleVariableDesignationSyntax>())
+                    {
+                        if (string.Equals(designation.Identifier.ValueText, name, StringComparison.Ordinal))
+                            return true;
+                    }
+                    break;
+
+                case ForStatementSyntax { Declaration: { } forDecl }:
+                    if (forDecl.Variables.Any(v => string.Equals(v.Identifier.ValueText, name, StringComparison.Ordinal)))
+                        return true;
+                    break;
+
+                case ForEachStatementSyntax forEach:
+                    if (string.Equals(forEach.Identifier.ValueText, name, StringComparison.Ordinal))
+                        return true;
+                    break;
+
+                case CatchClauseSyntax { Declaration: { } catchDecl }:
+                    if (string.Equals(catchDecl.Identifier.ValueText, name, StringComparison.Ordinal))
+                        return true;
+                    break;
+
+                case LocalFunctionStatementSyntax localFn:
+                    if (localFn.ParameterList.Parameters.Any(p => string.Equals(p.Identifier.ValueText, name, StringComparison.Ordinal)))
+                        return true;
+                    break;
+
+                case SimpleLambdaExpressionSyntax simpleLambda:
+                    if (string.Equals(simpleLambda.Parameter.Identifier.ValueText, name, StringComparison.Ordinal))
+                        return true;
+                    break;
+
+                case ParenthesizedLambdaExpressionSyntax parenLambda:
+                    if (parenLambda.ParameterList.Parameters.Any(p => string.Equals(p.Identifier.ValueText, name, StringComparison.Ordinal)))
+                        return true;
+                    break;
+
+                case AnonymousMethodExpressionSyntax { ParameterList: { } anonParams }:
+                    if (anonParams.Parameters.Any(p => string.Equals(p.Identifier.ValueText, name, StringComparison.Ordinal)))
+                        return true;
+                    break;
+
+                case BaseMethodDeclarationSyntax method:
+                    return method.ParameterList.Parameters.Any(p => string.Equals(p.Identifier.ValueText, name, StringComparison.Ordinal));
+
+                case AccessorDeclarationSyntax:
+                    return string.Equals(name, "value", StringComparison.Ordinal);
+
+                case TypeDeclarationSyntax:
+                    return false;
+            }
+        }
+        return false;
     }
 }

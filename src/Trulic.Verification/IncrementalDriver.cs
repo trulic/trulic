@@ -8,6 +8,7 @@ using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Runtime.Verification;
 using Trulic.Verification.Internal;
+using Trulic.Verification.Mutation;
 using Trulic.Verification.Smt;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
@@ -35,7 +36,7 @@ namespace Trulic.Verification;
 /// <see cref="ExecuteEntries"/> must be serialised by the caller. The
 /// LSP scheduler owns serialisation via its debounce + dispatch loop.</para>
 /// </summary>
-public sealed class IncrementalDriver : IIncrementalDriver
+public sealed class IncrementalDriver : IIncrementalDriver, IMutationBaselineSource
 {
     private readonly List<ModuleSnapshot> _modules;
     private IReadOnlyDictionary<string, ulong> _targetHashes;
@@ -47,20 +48,14 @@ public sealed class IncrementalDriver : IIncrementalDriver
     // overrides only: an error the project lowers does not stop a run (#1276).
     private readonly Func<Trulic.Compiler.Config.TrulicProjectConfig?> _configuredSeverities;
 
-    private ExecutionStage? _stage;
+    private LoadedStage? _loaded;
+    private int _loadCount;
     private bool _stale = true;
-    // The emitted branch tables of the loaded stage, by target: the outcomes
-    // a verify row took are reachable, so the dead-outcome rule does not ask
-    // Z3 about them (as `trulic compile` does not).
-    private IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> _branchTables =
-        new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(StringComparer.Ordinal);
 
-    // Last-write-time of each bound extern impl `.cs` at the time of the last
-    // successful compile. `Reindex()` only marks the driver stale on `.trulic`
-    // edits, so without this an edit to a bound impl file (changing behaviour or
-    // adding an impure API) would keep serving the stale warm assembly and skip
-    // the purity gate until an unrelated `.trulic` edit or restart.
-    private Dictionary<string, System.DateTime> _implStamps = new(StringComparer.Ordinal);
+    /// <summary>How many times this driver loaded a compiled execution stage.</summary>
+    internal int BaselineLoadCount => Volatile.Read(ref _loadCount);
+
+    int IMutationBaselineSource.BaselineLoadCount => BaselineLoadCount;
 
     private IncrementalDriver(
         List<ModuleSnapshot> modules,
@@ -164,25 +159,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
 
     /// <summary>
     /// True if any extern impl file compiled into the warm assembly has a
-    /// different last-write-time now (edited, or deleted) than when it was last
+    /// different content hash now (edited, or deleted) than when it was last
     /// compiled. A newly-bound impl path is reached via a <c>.trulic</c> edit,
     /// which <see cref="Reindex"/> already marks stale, so only the
     /// already-bound set needs watching here.
     /// </summary>
     private bool ImplFilesChanged() =>
-        _implStamps.Any(kv => ImplStamp(kv.Key) != kv.Value);
-
-    private static System.DateTime ImplStamp(string path)
-    {
-        try
-        {
-            return File.Exists(path) ? File.GetLastWriteTimeUtc(path) : System.DateTime.MinValue;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return System.DateTime.MinValue;
-        }
-    }
+        _loaded is { ImplStamps.Count: > 0 } loaded && !HostSourceStamps.MatchesOnDisk(loaded.ImplStamps);
 
     /// <summary>
     /// Current per-entry metadata, one row per verify and
@@ -284,44 +267,19 @@ public sealed class IncrementalDriver : IIncrementalDriver
         // gives it, as the cold runner's do (#1276); the run's diagnostics stay
         // raw, and the editor applies the overrides when it publishes them.
         var severities = _configuredSeverities();
-        var analysis = SemanticAnalyzer.Analyze(moduleList);
-        diagnostics.AddRange(analysis.Diagnostics);
-        if (VerificationPipeline.StopTheRun(diagnostics, severities))
+        if (!EnsureStageLoaded(moduleList, pathList, severities, diagnostics, out _, cancellationToken))
             return new DriverRun(diagnostics, results) { StoppedBy = StoppedBy(diagnostics, severities) };
-
-        // A bound impl `.cs` edited since the last compile invalidates the warm
-        // assembly even when no `.trulic` changed — otherwise the purity gate
-        // and verify results would go stale against the new impl.
-        if (!_stale && ImplFilesChanged())
-            _stale = true;
-
-        // Phase B: the ExecutionStage's load half (emit + Roslyn compile +
-        // ALC load) when the warm state is stale. Re-using the loaded stage
-        // across calls is what makes the steady-state typing case cheap.
-        if (_stale)
-        {
-            DisposeLoadContext();
-            var load = ExecutionStage.Load(
-                moduleList, pathList, config: null, _references, cancellationToken);
-            diagnostics.AddRange(load.Diagnostics);
-            if (load.Stage is null || VerificationPipeline.StopTheRun(diagnostics, severities))
-                return new DriverRun(diagnostics, results) { StoppedBy = StoppedBy(diagnostics, severities) };
-            _stage = load.Stage;
-            _branchTables = load.BranchTables;
-            _stale = false;
-            // Snapshot the compiled impl files' mtimes for the next staleness check.
-            _implStamps = load.ImplFiles.ToDictionary(p => p, ImplStamp, StringComparer.Ordinal);
-        }
 
         // Phase C: Filter verify entries and execute. Cache short-circuit
         // for verify rows is "the assembly hasn't changed since the last
         // successful run" — covered by the stale flag above.
-        var manifestEntries = _stage!.DiscoverManifestEntries();
+        var stage = _loaded!.Stage;
+        var manifestEntries = stage.DiscoverManifestEntries();
         var filteredVerify = manifestEntries
             .Where(e => requestedKeys.Contains((e.Name, e.TargetFunction)))
             .ToList();
         if (filteredVerify.Count > 0)
-            results.AddRange(_stage.Execute(filteredVerify, cancellationToken));
+            results.AddRange(stage.Execute(filteredVerify, cancellationToken));
 
         IReadOnlyDictionary<string, IReadOnlyList<Coverage.OutcomeKey>> claimOutcomes =
             new Dictionary<string, IReadOnlyList<Coverage.OutcomeKey>>(StringComparer.Ordinal);
@@ -425,7 +383,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 if (witnessEntries.Count > 0)
                 {
                     witnessResults = new List<VerificationResult>(results);
-                    witnessResults.AddRange(_stage.Execute(witnessEntries, cancellationToken));
+                    witnessResults.AddRange(stage.Execute(witnessEntries, cancellationToken));
                 }
                 var witnessedVariants = RejectionWitnessIndex.Build(moduleList, witnessResults);
                 DischargeRequestedModuleVcs(verifiedProofs, witnessedVariants, cache);
@@ -475,11 +433,12 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var pending = manifestEntries
             .Where(e => targets.Contains(e.TargetFunction) && !executed.Contains((e.Name, e.TargetFunction)))
             .ToList();
+        var loaded = _loaded!;
         if (pending.Count > 0)
-            rows.AddRange(_stage!.Execute(pending, cancellationToken));
-        var rowOutcomes = Coverage.RowOutcomes.Of(rows, _branchTables);
+            rows.AddRange(loaded.Stage.Execute(pending, cancellationToken));
+        var rowOutcomes = Coverage.RowOutcomes.Of(rows, loaded.BranchTables);
         var output = DeadOutcomeRule.Run(
-            moduleList, VerifyRunner.OutcomesTakenByRows(rows, _branchTables),
+            moduleList, VerifyRunner.OutcomesTakenByRows(rows, loaded.BranchTables),
             maxParallelSmt: 1, targets, cancellationToken);
         var reports = new List<DeadOutcomeReport>(requested.Count);
         var transitionHosts = TransitionDecoration.Expand(moduleList).SelectMany(TransitionOwners.Of)
@@ -504,7 +463,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 function is null ? 0UL : DeadOutcomeRule.Fingerprint(function), findings)
             {
                 Rows = [.. rowOutcomes.Where(r => string.Equals(r.Row.TargetFunction, descriptor.TargetFunction, StringComparison.Ordinal))],
-                Sites = _branchTables,
+                Sites = loaded.BranchTables,
                 OperationalLosses = losses.Where(loss => transitionHosts.GetValueOrDefault(loss.TargetFunction, loss.TargetFunction) == descriptor.TargetFunction).ToArray(),
                 Dead = output.Dead.GetValueOrDefault(descriptor.TargetFunction) ?? new HashSet<Coverage.OutcomeKey>(),
                 OwnerDead = output.Dead.Where(pair => transitionHosts.GetValueOrDefault(pair.Key) == descriptor.TargetFunction)
@@ -993,12 +952,211 @@ public sealed class IncrementalDriver : IIncrementalDriver
         }
     }
 
+    private bool EnsureStageLoaded(
+        List<ModuleDecl> moduleList,
+        List<string> pathList,
+        Trulic.Compiler.Config.TrulicProjectConfig? severities,
+        List<CompilerDiagnostic> diagnostics,
+        out bool didCompile,
+        CancellationToken cancellationToken)
+    {
+        didCompile = false;
+        // A bound impl `.cs` edited since the last compile invalidates the warm
+        // assembly even when no `.trulic` changed.
+        if (!_stale && ImplFilesChanged())
+            _stale = true;
+
+        if (!_stale && _loaded is { } cached)
+        {
+            diagnostics.AddRange(cached.Analysis.Diagnostics);
+            return !VerificationPipeline.StopTheRun(diagnostics, severities);
+        }
+
+        var analysis = SemanticAnalyzer.Analyze(moduleList);
+        diagnostics.AddRange(analysis.Diagnostics);
+        if (VerificationPipeline.StopTheRun(diagnostics, severities))
+            return false;
+
+        DisposeLoadContext();
+        var load = ExecutionStage.Load(
+            moduleList, pathList, config: null, _references, cancellationToken);
+        Interlocked.Increment(ref _loadCount);
+        didCompile = true;
+        diagnostics.AddRange(load.Diagnostics);
+        if (load.Stage is null || VerificationPipeline.StopTheRun(diagnostics, severities))
+        {
+            load.Stage?.Dispose();
+            return false;
+        }
+
+        var implStamps = load.ImplStamps is not null
+            ? new Dictionary<string, string>(load.ImplStamps, StringComparer.Ordinal)
+            : HostSourceStamps.ComputeForPaths(load.ImplFiles);
+        _loaded = new LoadedStage(load.Stage, analysis, load.BranchTables, implStamps);
+        _stale = false;
+        return true;
+    }
+
+    /// <summary>
+    /// Acquire a lease over this driver's warm instrumented
+    /// <see cref="ExecutionStage"/> and emission-time branch tables. When the
+    /// driver is already warm, zero baseline emit or Roslyn compile occurs;
+    /// callers execute baseline rows through <see cref="IMutationBaselineLease.Execute"/>
+    /// outside the driver lock so the instant edit lane is never blocked.
+    /// </summary>
+    internal IMutationBaselineLease AcquireMutationBaselineLease(
+        IReadOnlySet<string>? runModuleNames,
+        string? configDirectory,
+        CancellationToken cancellationToken = default)
+    {
+        var moduleList = _modules.Select(m => m.Module).ToList();
+        var pathList = _modules.Select(m => m.FilePath).ToList();
+        var severities = _configuredSeverities();
+        var diagnostics = new List<CompilerDiagnostic>();
+        var driverModuleNames = moduleList.Select(m => m.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+
+        if (!EnsureStageLoaded(moduleList, pathList, severities, diagnostics, out var didCompile, cancellationToken))
+        {
+            var effectiveDiags = severities is null
+                ? diagnostics
+                : Trulic.Compiler.Config.TrulicProjectConfigLoader.ApplyOverrides(diagnostics, severities);
+            var offenders = effectiveDiags
+                .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code}: {d.Message}")
+                .ToList();
+            var unavailable = new WarmMutationBaseline(
+                Trulic.Runtime.Result.Error<MutationBaseline, MutationBaselineRejection>(
+                    new MutationBaselineRejection("baseline run has error diagnostics", offenders)),
+                moduleList,
+                HostSourceStamps.ComputeForModules(moduleList, pathList),
+                BaselineLoadCount,
+                didCompile,
+                didCompile ? driverModuleNames : []);
+            return new ImmediateMutationBaselineLease(unavailable);
+        }
+
+        var loaded = _loaded!;
+        ObjectDisposedException.ThrowIf(!loaded.Stage.TryRetain(), typeof(ExecutionStage));
+
+        var moduleNames = moduleList.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
+        return new RetainedMutationBaselineLease(
+            loaded.Stage,
+            loaded.Analysis.Modules,
+            pathList,
+            loaded.BranchTables,
+            new Dictionary<string, string>(loaded.ImplStamps, StringComparer.Ordinal),
+            diagnostics,
+            severities,
+            configDirectory,
+            runModuleNames,
+            moduleNames,
+            BaselineLoadCount,
+            didCompile,
+            didCompile ? driverModuleNames : []);
+    }
+
+    internal WarmMutationBaseline CaptureMutationBaseline(
+        IReadOnlySet<string>? runModuleNames,
+        string? configDirectory,
+        CancellationToken cancellationToken = default)
+    {
+        using var lease = AcquireMutationBaselineLease(runModuleNames, configDirectory, cancellationToken);
+        return lease.Execute(cancellationToken);
+    }
+
+    IMutationBaselineLease IMutationBaselineSource.AcquireMutationBaselineLease(
+        IReadOnlySet<string>? runModuleNames,
+        string? configDirectory,
+        CancellationToken cancellationToken) =>
+        AcquireMutationBaselineLease(runModuleNames, configDirectory, cancellationToken);
+
+    WarmMutationBaseline IMutationBaselineSource.CaptureMutationBaseline(
+        IReadOnlySet<string>? runModuleNames,
+        string? configDirectory,
+        CancellationToken cancellationToken) =>
+        CaptureMutationBaseline(runModuleNames, configDirectory, cancellationToken);
+
+    /// <summary>Optional test hook fired just before a warm mutation baseline
+    /// lease executes its baseline rows outside <c>_driverLock</c>.</summary>
+    internal static Action<IReadOnlyList<ModuleDecl>>? BeforeWarmBaselineRowsExecuteForTest { get; set; }
+
+    private sealed class ImmediateMutationBaselineLease(WarmMutationBaseline result) : IMutationBaselineLease
+    {
+        public WarmMutationBaseline Execute(CancellationToken cancellationToken = default) => result;
+        public void Dispose() { }
+    }
+
+    private sealed class RetainedMutationBaselineLease(
+        ExecutionStage stage,
+        IReadOnlyList<ModuleDecl> analyzedModules,
+        List<string> pathList,
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
+        Dictionary<string, string> implStamps,
+        List<CompilerDiagnostic> diagnostics,
+        Trulic.Compiler.Config.TrulicProjectConfig? severities,
+        string? configDirectory,
+        IReadOnlySet<string>? runModuleNames,
+        HashSet<string> moduleNames,
+        int baselineLoadCount,
+        bool didCompile,
+        IReadOnlyList<string> compiledModules) : IMutationBaselineLease
+    {
+        private int _disposed;
+
+        public WarmMutationBaseline Execute(CancellationToken cancellationToken = default)
+        {
+            BeforeWarmBaselineRowsExecuteForTest?.Invoke(analyzedModules);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var manifestEntries = stage.DiscoverManifestEntries();
+            var selectedEntries = runModuleNames is null
+                ? manifestEntries
+                : manifestEntries.Where(entry => BelongsToModules(entry.TargetFunction, runModuleNames, moduleNames)).ToList();
+
+            var results = selectedEntries.Count > 0
+                ? stage.Execute(selectedEntries, cancellationToken, recordCalls: true)
+                : Array.Empty<VerificationResult>();
+
+            var verifyRun = new VerifyRun(diagnostics, results)
+            {
+                Modules = analyzedModules,
+                ModulePaths = pathList,
+                BranchTables = branchTables,
+            };
+            var baseline = MutationBaseline.From(
+                verifyRun, severities, configDirectory, skipFailedDeclarations: true);
+            return new WarmMutationBaseline(
+                baseline,
+                analyzedModules,
+                implStamps,
+                baselineLoadCount,
+                didCompile,
+                compiledModules);
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+                stage.Release();
+        }
+    }
+
+    private static bool BelongsToModules(
+        string targetFunction,
+        IReadOnlySet<string> includedModules,
+        HashSet<string> knownModules)
+    {
+        var moduleName = MutationScope.ResolveModuleName(
+            targetFunction, name => includedModules.Contains(name) || knownModules.Contains(name));
+        return moduleName is not null && includedModules.Contains(moduleName);
+    }
+
     private void DisposeLoadContext()
     {
-        if (_stage is not null)
+        if (_loaded is not null)
         {
-            _stage.Dispose();
-            _stage = null;
+            _loaded.Stage.Dispose();
+            _loaded = null;
         }
     }
 
@@ -1006,6 +1164,12 @@ public sealed class IncrementalDriver : IIncrementalDriver
     public void Dispose() => DisposeLoadContext();
 
     private sealed record ModuleSnapshot(string FilePath, ModuleDecl Module);
+
+    private sealed record LoadedStage(
+        ExecutionStage Stage,
+        AnalysisResult Analysis,
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> BranchTables,
+        IReadOnlyDictionary<string, string> ImplStamps);
 
     /// <summary>
     /// The error that stopped a run: the first that stops one at the
