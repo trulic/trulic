@@ -213,7 +213,7 @@ internal sealed class MutationBaseline
 
         var oracle = verifyRows.Where(r => r.State == VerificationState.Verified).ToList();
         var refused = verifyRows.Count(r => r.State == VerificationState.Refused);
-        var absolute = run.ModulePaths.Select(Path.GetFullPath).ToList();
+        var absolute = run.ModulePaths.Select(Internal.VerificationPipeline.ResolveSourcePath).ToList();
 
         return Result.Ok<MutationBaseline, MutationBaselineRejection>(new MutationBaseline(
             run.Modules, run.ModulePaths, absolute, config, configDirectory,

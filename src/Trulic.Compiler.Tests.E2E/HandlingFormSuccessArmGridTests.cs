@@ -49,6 +49,104 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public sealed class HandlingFormSuccessArmGridTests
 {
+    [Theory]
+    [InlineData(true, "Full(flag) => flag", true, null, false)]
+    [InlineData(true, "Full(true) => true\n    Full(false) => false", true, null, false)]
+    [InlineData(true, "Full(flag) when flag && \"a\" == \"a\" => true\n    Full(flag) => flag", true, null, false)]
+    [InlineData(true, "Full(true) => true", true, "Full", false)]
+    [InlineData(true, "Full(flag) => flag", true, "Empty", false)]
+    [InlineData(true, "Full(flag) when flag && \"a\" == \"a\" => true", true, "Full", true)]
+    [InlineData(true, "Full(flag) => flag", false, null, false)]
+    [InlineData(true, "Full(true) => true", false, "Full", false)]
+    [InlineData(false, "Full(flag) => flag", false, null, false)]
+    [InlineData(false, "Full(true) => true\n    Full(false) => false", false, null, false)]
+    [InlineData(false, "Full(flag) when flag && \"a\" == \"a\" => true\n    Full(flag) => flag", false, null, false)]
+    [InlineData(false, "Full(true) => true", false, "Full", false)]
+    [InlineData(false, "Full(flag) => flag", false, "Empty", false)]
+    [InlineData(false, "Full(flag) when flag && \"a\" == \"a\" => true", false, "Full", true)]
+    public void UnionSuccessCoverage_AgreesWithAPlainMatch_AndChecksRejectionsSeparately(
+        bool handling, string fullArms, bool hasBad, string? missingSuccess, bool hasGuard)
+    {
+        var host = handling
+            ? """
+              pure Host(s: String): Boolean
+                verify "handles" {
+                  ("on") == true
+                  ("off") == false
+                  ("empty") == true
+                  ("bad") == false
+                }
+              """
+            : """
+              pure Host(s: Status): Boolean
+                verify "matches" {
+                  (Status.Full(true)) == true
+                  (Status.Full(false)) == false
+                  (Status.Empty) == true
+                }
+              """;
+        var source = $$"""
+            module Hf.Coverage
+
+            error Fault {
+              Bad
+            }
+
+            union Status {
+              Full(Flag: Boolean)
+              Empty
+            }
+
+            pure Risky(s: String): Status
+              rejects Fault
+              verify "risk" {
+                ("on") == Status.Full(true)
+                ("off") == Status.Full(false)
+                ("empty") is Empty
+                ("bad") rejects Bad
+              }
+            {
+              if (s == "bad") { reject Bad; }
+              if (s == "empty") { return Empty; }
+              return Full(s == "on");
+            }
+
+            {{host}}
+            {
+              return match {{(handling ? "Risky(s)" : "s")}} {
+                {{fullArms}}{{(missingSuccess == "Empty" ? "" : "\n    Empty => true")}}{{(hasBad ? "\n    Fault.Bad => false" : "")}}
+              };
+            }
+            """;
+
+        if (missingSuccess is null && (!handling || hasBad))
+        {
+            Assert.Equal(handling ? "run 8" : "run 7", Outcome(source));
+            return;
+        }
+
+        var matchLine = Array.FindIndex(source.Split('\n'), line => line.Contains("return match", StringComparison.Ordinal)) + 1;
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        var expected = new List<(string, string, int, int)>();
+        if (missingSuccess is not null)
+        {
+            var message = handling
+                ? "Match on 'Risky(s)' does not cover its success value: add an arm that binds it "
+                  + "(`v => …`) or an unguarded wildcard (_)"
+                : $"Match on 'Status' does not cover variant '{missingSuccess}'";
+            expected.Add(("TRULIC2077", message, matchLine, 10));
+        }
+        if (handling && !hasBad)
+            expected.Add(("TRULIC2077", "Match on 'Fault' does not cover variant 'Bad'", matchLine, 10));
+        Assert.Equal(expected.OrderBy(item => item.Item2, StringComparer.Ordinal),
+            diagnostics.Where(d => d.Code != "TRULIC2097")
+                .Select(d => (d.Code, d.Message, d.Location.Line, d.Location.Column))
+                .OrderBy(item => item.Message, StringComparer.Ordinal));
+        Assert.Equal(hasGuard ? [(matchLine + 1, 5)] : Array.Empty<(int, int)>(),
+            diagnostics.Where(d => d.Code == "TRULIC2097").Select(d => (d.Location.Line, d.Location.Column)));
+    }
+
     internal static readonly string[] Spellings =
         ["bare", "union", "module", "alias", "holder", "nested", "record", "type case", "binding"];
 

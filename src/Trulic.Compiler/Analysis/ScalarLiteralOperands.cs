@@ -140,7 +140,12 @@ public static class ScalarLiteralOperands
         // WHICH sites reject is not decided here. TemporalRejectionSites answers
         // it for the analyzers too, so the emitter's `Result` wrapping and the
         // obligations cannot disagree about one program (#797).
-        var rejections = TemporalRejectionSites.Collect(module, analysis).ByLocation;
+        var conversions = TemporalRejectionSites.Collect(module, analysis);
+        foreach (var pair in conversions.Decisions)
+        {
+            if (pair.Value.NarrowedBy is not null)
+                temporal[TemporalRejectionSites.LocationOf(pair.Key)] = pair.Value.Shape;
+        }
         // The members a `Bytes` receiver carries whose lowering the emitter
         // cannot read off the spelling. Only the sites that resolved to a
         // shape reach the emitter; the refusals are BytesReceiverAnalyzer's
@@ -150,7 +155,7 @@ public static class ScalarLiteralOperands
         {
             if (entry.Value.Shape is { } shape) bytesMembers[entry.Key] = shape;
         }
-        return (spellings, operands, temporal, rejections, bytesMembers,
+        return (spellings, operands, temporal, conversions.ByLocation, bytesMembers,
             IntrinsicOperations.Collect(module, analysis));
     }
 

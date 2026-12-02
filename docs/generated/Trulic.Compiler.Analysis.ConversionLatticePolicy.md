@@ -287,13 +287,81 @@ case is the value's own type.
 
 **Mutation:** 11 variants · 11 by rows
 
+<a id="/declarations/function/456e7465727341436173654173416e456c656d656e74"></a>
+
+### `pure EntersACaseAsAnElement`(step: [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)): `Boolean`
+
+Whether a stored container's element enters a case of the slot's union by
+the step it takes to the case's type (§3.5.3): as the case's own type, or
+down its alias chain to it. A stored element enters a case by no other
+step, so a case reached by widening, by entering an alias or through a
+trait is no landing inside a container.
+
+**Rule:** cases of `step`
+
+| case | result | shown by |
+|---|---|---|
+| `Identity` | `true` | ["case entries of an element", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/1) |
+| `ToBase` | `true` | ["case entries of an element", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/2) |
+| `_` | `false` | ["case entries of an element", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/3), ["case entries of an element", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/4), ["case entries of an element", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/5), ["case entries of an element", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/6), ["case entries of an element", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/7) |
+
+**Verified behaviors:**
+
+- **case entries of an element** _[verified]_
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/1"></a>`Step.Identity` == true
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/2"></a>`Step.ToBase` == true
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/3"></a>`Step.Widen` == false
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/4"></a>`Step.ToAlias` == false
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/5"></a>`Step.ToTrait` == false
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/6"></a>`Step.ToCase` == false
+  - <a id="/functions/EntersACaseAsAnElement/verify/1/row/7"></a>`Step.Refused` == false
+
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** 3 variants · 3 by rows
+
+<a id="/declarations/function/576964656e7341734154797065417267756d656e74"></a>
+
+### `pure WidensAsATypeArgument`(step: [Step](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/union/53746570)): `Boolean`
+
+Whether a type argument of a stored generic instance takes the step to
+the slot instance's argument (§3.9): it stays, reads down its alias chain,
+widens as a number, or enters the case of a union. A type argument never
+narrows, so it enters no alias and no trait.
+
+**Rule:** cases of `step`
+
+| case | result | shown by |
+|---|---|---|
+| `Identity` | `true` | ["type argument steps", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/1) |
+| `ToBase` | `true` | ["type argument steps", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/2) |
+| `Widen` | `true` | ["type argument steps", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/3) |
+| `ToCase` | `true` | ["type argument steps", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/4) |
+| `_` | `false` | ["type argument steps", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/5), ["type argument steps", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/6), ["type argument steps", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/7) |
+
+**Verified behaviors:**
+
+- **type argument steps** _[verified]_
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/1"></a>`Step.Identity` == true
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/2"></a>`Step.ToBase` == true
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/3"></a>`Step.Widen` == true
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/4"></a>`Step.ToCase` == true
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/5"></a>`Step.ToAlias` == false
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/6"></a>`Step.ToTrait` == false
+  - <a id="/functions/WidensAsATypeArgument/verify/1/row/7"></a>`Step.Refused` == false
+
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 5 variants · 5 by rows
+
 <a id="/declarations/function/436f6d70617269736f6e43617272696572"></a>
 
 ### `pure ComparisonCarrier`(name: `String`): `Boolean`
 
-Numeric comparison joins recurse through value containers, not Result contracts.
+Numeric comparison joins recurse through every container a stored value
+converts in: a list, an option, a map and either arm of a result.
 
-**Rule:** `name == "List" || name == "Option" || name == "Map"`
+**Rule:** `name == "List" || name == "Option" || name == "Map" || name == "Result"`
 
 **Verified behaviors:**
 
@@ -301,7 +369,7 @@ Numeric comparison joins recurse through value containers, not Result contracts.
   - `"List"` == true
   - `"Option"` == true
   - `"Map"` == true
-  - `"Result"` == false
+  - `"Result"` == true
   - `"Integer"` == false
   - `"Decimal"` == false
   - `"Rational"` == false
@@ -310,7 +378,7 @@ Numeric comparison joins recurse through value containers, not Result contracts.
 
 **Evidence:** no decision · CC 1
 
-**Mutation:** 5 variants · 5 by rows
+**Mutation:** 7 variants · 7 by rows
 
 <a id="/declarations/function/457175616c69747941636365707473"></a>
 
@@ -340,6 +408,33 @@ Numeric equality compares exact values at their common numeric representation.
 **Evidence:** no decision · CC 1
 
 **Mutation:** 6 variants · 5 by rows · 1 equivalent (Sampled)
+
+<a id="/declarations/function/53746f72656443617272696572"></a>
+
+### `pure StoredCarrier`(name: `String`, resultArms: `Boolean`): `Boolean`
+
+Which stored container a conversion walks. Generic payload admission uses
+the List/Option/Map boundary; existing consumers also walk Result arms.
+
+**Rule:** `name == "List" || name == "Option" || name == "Map" || resultArms && name == "Result"`
+
+**Verified behaviors:**
+
+- **stored carriers** _[verified]_
+  - `(name: "List", resultArms: false)` == true
+  - `(name: "Option", resultArms: false)` == true
+  - `(name: "Map", resultArms: false)` == true
+  - `(name: "Result", resultArms: false)` == false
+  - `(name: "String", resultArms: false)` == false
+  - `(name: "List", resultArms: true)` == true
+  - `(name: "Option", resultArms: true)` == true
+  - `(name: "Map", resultArms: true)` == true
+  - `(name: "Result", resultArms: true)` == true
+  - `(name: "String", resultArms: true)` == false
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 8 variants · 8 by rows
 
 ## Unions
 
@@ -395,9 +490,9 @@ Which case of a union a value fills (#1241, D8b).
 
 ## Module evidence
 
-**Evidence:** 43 outcomes · 43 by rows · CC 32
+**Evidence:** 51 outcomes · 51 by rows · CC 41
 
-**Mutation:** 60 variants · 56 by rows · 4 equivalent (Sampled)
+**Mutation:** 78 variants · 74 by rows · 4 equivalent (Sampled)
 
 ## Trust
 

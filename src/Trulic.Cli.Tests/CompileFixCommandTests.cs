@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Trulic.Cli.Commands;
 using Xunit;
 
@@ -44,6 +45,360 @@ public sealed class CompileFixCommandTests : IDisposable
 
     private (int ExitCode, string Output) RunFix(params string[] args) =>
         CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix", args);
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void GuardConversionsFollowResolvedSourceIdentity(bool reverse, bool folders)
+    {
+        const string first = """
+            module Dup
+            error E { Bad }
+            pure F(n: Integer): Integer rejects E
+              verify "f" { (1) == 1
+                (2) rejects E.Bad }
+            {
+              if (n == 2) { reject E.Bad; }
+              return n;
+            }
+            """;
+        const string second = """
+            module Dup
+            error W { Worse }
+            pure G(n: Integer, k: Integer): Integer rejects W
+              verify "g" { (n: 1, k: 1) == 1
+                (n: 1, k: 9) rejects W.Worse }
+            {
+              let m = k;
+              if (m == 9) { reject W.Worse; }
+              return n;
+            }
+            """;
+        var unique = first.Replace("module Dup", "module Unique", StringComparison.Ordinal);
+        var firstDir = reverse ? "q" : "p";
+        var secondDir = reverse ? "p" : "q";
+        if (folders)
+            Write("trulic.json", """{ "module_names": { "mode": "folders", "root": "." } }""");
+        Directory.CreateDirectory(Path.Combine(_dir, firstDir));
+        Directory.CreateDirectory(Path.Combine(_dir, secondDir));
+        var p = Write(Path.Combine(firstDir, "Dup.trulic"), first);
+        var q = Write(Path.Combine(secondDir, "Dup.trulic"), second);
+        var r = Write("Unique.trulic", unique);
+
+        Assert.Equal(0, RunFix().ExitCode);
+        AssertSource(p, folders ? ConvertedFirst(first) : first);
+        AssertSource(q, folders ? second.ReplaceLineEndings("\n").Replace("Integer rejects W", "Integer rejects W\ncheck k != 9 rejects W.Worse", StringComparison.Ordinal)
+            .Replace("  let m = k;\n  if (m == 9) { reject W.Worse; }\n", "", StringComparison.Ordinal) : second);
+        AssertSource(r, ConvertedFirst(unique));
+        Assert.Equal(0, RunFix("--check").ExitCode);
+
+        static string ConvertedFirst(string source) =>
+            source.ReplaceLineEndings("\n").Replace("Integer rejects E", "Integer rejects E\ncheck n != 2 rejects E.Bad", StringComparison.Ordinal)
+                .Replace("  if (n == 2) { reject E.Bad; }\n", "", StringComparison.Ordinal);
+
+        static void AssertSource(string path, string expected) =>
+            Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(expected).Output!.ReplaceLineEndings("\n"),
+                File.ReadAllText(path).ReplaceLineEndings("\n"));
+    }
+
+    [Theory]
+    [InlineData(true, false, "let hit = n == 2; if (hit) { reject E.A; } if (n > 1) { reject E.B; }",
+        "n != 2", "n <= 1", 2, 3, false)]
+    [InlineData(false, false, "if (n > 10) { reject E.A; } let m = n; if (m > 4) { reject E.B; }",
+        "n <= 10", "n <= 4", 11, 7, false)]
+    [InlineData(false, false, "if (n == 2) { reject E.A; } let m = n; if (m == 3) { reject E.B; }",
+        "n != 2", "n != 3", 2, 3, false)]
+    [InlineData(false, true, "if (n == 2) { reject E.A; } let m = n; if (m == 3) { reject E.B; }",
+        "n != 2", "n != 3", 2, 3, false)]
+    [InlineData(false, false, "if (n == 2) { reject E.A; } let m = n; if (m > 1) { reject E.B; }",
+        "n != 2", "n <= 1", 2, 3, true)]
+    [InlineData(true, false, "let k = n; if (k == 2) { reject E.A; } if (n > 1) { reject E.B; }",
+        "n != 2", "n <= 1", 2, 3, true)]
+    public void SilencedAdviceKeepsGuardConversionOrder(bool silenceLet, bool silenceBoth,
+        string guards, string firstCondition, string secondCondition, int firstRejection, int secondRejection, bool includeZero)
+    {
+        Write("trulic.json", silenceBoth ? """{"diagnostics":{"TRULIC6001":"none","TRULIC6002":"none"}}"""
+            : silenceLet ? """{"diagnostics":{"TRULIC6002":"none"}}""" : """{"diagnostics":{"TRULIC6001":"none"}}""");
+        var header = "module Test.AdviceOrder\nerror E { A, B }\npure F(n: Integer): Integer rejects E\n";
+        var zero = includeZero ? "(0) == 0\n" : "";
+        var rows = $"verify \"f\" {{ {zero}(1) == 1\n({firstRejection}) rejects E.A\n({secondRejection}) rejects E.B }}\n";
+        var path = Write("p.trulic", header + rows + $"{{ {guards} return n; }}");
+        var expected = header + $"check {firstCondition} rejects E.A\ncheck {secondCondition} rejects E.B\n"
+            + rows + "{ return n; }";
+        Assert.Equal(0, RunFix().ExitCode);
+        Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(expected).Output, File.ReadAllText(path));
+        Assert.Equal(0, RunFix("--check").ExitCode);
+        var run = Trulic.Verification.VerifyRunner.RunFiles([path]);
+        Assert.Empty(run.Diagnostics);
+        var executed = run.Results.Where(Trulic.Verification.Coverage.RowOutcomes.Ran).ToArray();
+        Assert.Equal(includeZero ? 4 : 3, executed.Length);
+        Assert.All(executed, row => Assert.Equal(Trulic.Verification.VerificationState.Verified, row.State));
+    }
+
+    [Fact]
+    public void FixLeavesTheGuardAfterAnInitializerThatCannotMove()
+    {
+        const string source = """
+            module P.Body
+            error E { A, B }
+            pure F(n: Integer): Integer rejects E
+              verify "f" { (1) == 1
+                (2) rejects E.A
+                (3) rejects E.B }
+            {
+              if (n == 2) { reject E.A; }
+              let m = n + 1;
+              if (m == 4) { reject E.B; }
+              return n;
+            }
+            """;
+        var path = Write("p.trulic", source);
+        var expected = source.ReplaceLineEndings("\n").Replace("Integer rejects E", "Integer rejects E\ncheck n != 2 rejects E.A", StringComparison.Ordinal)
+            .Replace("  if (n == 2) { reject E.A; }\n", "", StringComparison.Ordinal);
+        Assert.Equal(0, RunFix().ExitCode);
+        Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(expected).Output!.ReplaceLineEndings("\n"),
+            File.ReadAllText(path).ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void FixRepairsSpellingAndConvertsTheGuardInOneRun()
+    {
+        const string source = """
+            module P.Spell
+            error E { Bad }
+            pure F(s: String): String
+              rejects E
+              verify "f" { ("b") == "b"
+                ("") rejects E.Bad }
+            {
+              if (s.Length() == 0) { reject E.Bad; }
+              return s;
+            }
+            """;
+        const string expected = """
+            module P.Spell
+            error E { Bad }
+            pure F(s: String): String
+              rejects E
+              check s.Length != 0 rejects E.Bad
+              verify "f" { ("b") == "b"
+                ("") rejects E.Bad }
+            { return s; }
+            """;
+        var path = Write("p.trulic", source);
+        Assert.Equal(0, RunFix().ExitCode);
+        Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(expected).Output, File.ReadAllText(path));
+        Assert.Equal(0, RunFix("--check").ExitCode);
+    }
+
+    [Theory]
+    [MemberData(nameof(PreconditionRefusalCases.Cases), MemberType = typeof(PreconditionRefusalCases))]
+    public void RefusedGuardKeepsTheBody(string source, string expectedErrors, string oldSpelling, string newSpelling)
+    {
+        _ = expectedErrors;
+        var path = Write("p.trulic", source);
+        var expected = oldSpelling.Length == 0 ? source : source.Replace(oldSpelling, newSpelling, StringComparison.Ordinal);
+        Assert.Equal(0, RunFix().ExitCode);
+        Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(expected).Output, File.ReadAllText(path));
+    }
+
+    private const string InvalidComputedRejection = """
+        module P.IntrinsicValid
+        error E { Bad }
+        pure F(s: String): String
+          rejects E
+          check s != "" rejects s.contains("a")
+          verify "f" {
+            ("b") == "b"
+          }
+        {
+          if (s == "x") { reject s.startsWith("x"); }
+          return s;
+        }
+        """;
+
+    [Fact]
+    public void InvalidComputedGuardStaysInTheBody()
+    {
+        var formatted = Trulic.Compiler.Formatting.Formatter.Format(InvalidComputedRejection).Output!;
+        var path = Write("p.trulic", formatted);
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
+        Assert.Equal(formatted, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void FixConvertsOnlyTheQualifiedGuardWithAChannel()
+    {
+        const string library = """
+            module Test.Library
+            error E { Bad }
+            pure Copy(e: E): E
+              verify "copy" { (E.Bad) == E.Bad }
+            { return e; }
+            """;
+        const string guarded = """
+            module Test.Guard
+            import Test.Library as L
+            pure Free(n: Integer): Integer
+              verify "free" { (1) == 1 }
+            {
+              if (n == 7) { reject L.Copy(L.E.Bad); }
+              return n;
+            }
+            pure Claused(n: Integer): Integer
+              rejects L.E
+              verify "ok" {
+                (1) == 1
+                (7) rejects L.E.Bad
+              }
+            {
+              if (n == 7) { reject L.Copy(L.E.Bad); }
+              return n;
+            }
+            """;
+        const string rewritten = """
+            pure Claused(n: Integer): Integer
+              rejects L.E
+              check n != 7 rejects L.Copy(L.E.Bad)
+              verify "ok" {
+                (1) == 1
+                (7) rejects L.E.Bad
+              }
+            {
+              return n;
+            }
+            """;
+        Write("Lib.trulic", library);
+        var path = Write("Guard.trulic", guarded);
+
+        Assert.Equal(0, RunFix().ExitCode);
+
+        var expected = guarded[..guarded.IndexOf("pure Claused", StringComparison.Ordinal)] + rewritten;
+        Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(expected).Output, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void ComputedRejectionTypeErrorsStopCompilationBeforeEmission()
+    {
+        Write("p.trulic", InvalidComputedRejection);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(1, exit);
+        const string message = "Rejection value of 'Boolean' is not carried by 'rejects E' in function 'F'";
+        Assert.Equal(new[]
+        {
+            "  ERR TRULIC3004 p.trulic(5,25): " + message,
+            "  ERR TRULIC3004 p.trulic(10,26): " + message,
+            "  ERR TRULIC3003 p.trulic(3,1): Rejection variant 'Bad' is declared in 'E' but never used in function 'F'",
+            "Build aborted due to compilation errors.",
+        }, CliCommandHarness.DiagnosticsAndVerdict(output));
+    }
+
+    [Theory]
+    [InlineData("Worse")]
+    [InlineData("Code.Worse")]
+    public void BodyMessageErrorsStopCompilationBeforeEmission(string member)
+    {
+        const string source = """
+            module Probe.Msg
+
+            type Code: Integer
+              check value > 0 rejects Worse
+              verify "code" {
+                (1) == 1
+                (0) rejects Worse
+              }
+
+
+            pure F(n: Integer): Integer
+              rejects Code.Worse
+              verify "f" {
+                (1) == 1
+                (7) rejects Code.Worse
+              }
+            {
+              if (n == 7) {
+                reject Worse("x");
+              }
+              return n;
+            }
+            """;
+        Write("p.trulic", source.Replace("reject Worse(", $"reject {member}(", StringComparison.Ordinal));
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(1, exit);
+        Assert.Equal(new[]
+        {
+            "  ERR TRULIC2172 p.trulic(19,12): 'Code.Worse' gets its message from the check that declares it. Write the member alone, without arguments.",
+            "Build aborted due to compilation errors.",
+        }, CliCommandHarness.DiagnosticsAndVerdict(output));
+    }
+
+    [Theory]
+    [InlineData("b.Err", false)]
+    [InlineData("b.Err", true)]
+    [InlineData("b.Inner.Err", false)]
+    [InlineData("b.Inner.Err", true)]
+    [InlineData("GetBox(n).Err", false)]
+    [InlineData("GetBox(n).Err", true)]
+    public void MemberClauseFieldFixProducesALegalCheck(string value, bool substituted)
+    {
+        var declarations = "module Test.Guard\nerror E { Bad }\nshape Inner { Err: E }\nshape Box { Err: E, Inner: Inner }\n"
+            + "pure GetBox(n: Integer): Box verify \"box\" { (7) == Box { Err: E.Bad, Inner: Inner { Err: E.Bad } } } { return Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }; }\n";
+        var signature = "pure F(n: Integer, b: Box): Integer rejects E.Bad\n";
+        var rows = "verify \"f\" { (1, Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }) == 1\n(7, Box { Err: E.Bad, Inner: Inner { Err: E.Bad } }) rejects E.Bad }\n";
+        var path = Write("Guard.trulic", declarations + signature + rows + "{\n" + (substituted ? "let local = " + value + ";\n" : "")
+            + "if (n == 7) { reject " + (substituted ? "local" : value) + "; }\nreturn n; }");
+        var expected = Trulic.Compiler.Formatting.Formatter.Format(declarations + signature + "check n != 7 rejects " + value + "\n" + rows + "{ return n; }").Output;
+        var first = RunFix();
+        Assert.True(first.ExitCode == 0, first.Output);
+        Assert.Equal(expected, File.ReadAllText(path));
+        Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(File.ReadAllText(path))]).Diagnostics);
+        var second = RunFix();
+        Assert.True(second.ExitCode == 0, second.Output);
+        Assert.Equal(expected, File.ReadAllText(path));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ParameterReject_PreservesTheGuard(bool substituted)
+    {
+        var source = "module Test.Guard\nerror E { Bad }\npure F(n: Integer, e: E): Integer rejects E\nverify \"f\" { (1, E.Bad) == 1\n(7, E.Bad) rejects E.Bad }\n{\n"
+            + (substituted ? "let local = e;\n" : "") + "if (n == 7) { reject " + (substituted ? "local" : "e") + "; }\nreturn n; }";
+        var path = Write("Guard.trulic", source);
+        var expected = Trulic.Compiler.Formatting.Formatter.Format(source).Output;
+        var first = RunFix();
+        Assert.True(first.ExitCode == 0, first.Output);
+        Assert.Equal(expected, File.ReadAllText(path));
+        var second = RunFix();
+        Assert.True(second.ExitCode == 0, second.Output);
+        Assert.Equal(expected, File.ReadAllText(path));
+    }
+
+    [Theory]
+    [InlineData(false, " {}")]
+    [InlineData(true, " {}")]
+    [InlineData(false, "(\"x\")")]
+    [InlineData(true, "(\"x\")")]
+    public void RefusedAliasApplications_ArePreservedByFix(bool imported, string application)
+    {
+        const string source = "module Test.Fix\ntype Code: Integer check value > 0 rejects Worse verify \"c\" { (1) == 1\n(0) rejects Worse }\n"
+            + "pure F(n: Integer): Integer rejects Code.Worse verify \"f\" { (1) == 1\n(7) rejects Code.Worse } "
+            + "{ if (n == 7) { reject Code.Worse {}; } return n; }";
+        var input = source;
+        if (imported)
+        {
+            Write("Library.trulic", "module Test.Library\ntype Code: Integer check value > 0 rejects Worse verify \"c\" { (1) == 1\n(0) rejects Worse }");
+            input = "module Test.Fix\nimport Test.Library\n" + source[source.IndexOf("pure F", StringComparison.Ordinal)..];
+        }
+        input = input.Replace("Code.Worse {}", "Code.Worse" + application, StringComparison.Ordinal);
+        var path = Write("Module.trulic", input);
+        var expected = Trulic.Compiler.Formatting.Formatter.Format(input).Output;
+        RunFix();
+        Assert.Equal(expected, File.ReadAllText(path));
+        RunFix();
+        Assert.Equal(expected, File.ReadAllText(path));
+    }
 
     [Fact]
     public void EncodingBudget_AddsNoRowAndRemovesNoOutcome()
@@ -143,10 +498,25 @@ public sealed class CompileFixCommandTests : IDisposable
             rejects MoneyError
         {
             if (a.Currency != b.Currency) {
-                reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+                reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };
             }
             return a;
         }
+        shape MoneyValue { Currency: String }
+        error MoneyError { CurrencyMismatch(Left: String, Right: String) }
+        """;
+
+    private const string ConvertedGuard = """
+        module M
+
+        pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
+            rejects MoneyError
+            check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency }
+        {
+            return a;
+        }
+        shape MoneyValue { Currency: String }
+        error MoneyError { CurrencyMismatch(Left: String, Right: String) }
         """;
 
     [Theory]
@@ -941,8 +1311,7 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(0, exit);
         Assert.Contains("fixed", output);
         var written = File.ReadAllText(path);
-        Assert.Contains("check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch(a.Currency, b.Currency)", written);
-        Assert.DoesNotContain("if (", written);
+        Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(ConvertedGuard).Output, written);
 
         // Re-running finds nothing to fix and leaves the file byte-identical.
         var (exit2, _) = RunFix();
@@ -953,19 +1322,9 @@ public sealed class CompileFixCommandTests : IDisposable
     [Fact]
     public void NoGuards_ExitsZero_AndDoesNotWrite()
     {
-        const string clean = """
-            module M
-
-            pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
-                rejects MoneyError
-                check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch(a.Currency, b.Currency)
-            {
-                return a;
-            }
-            """;
         // Formatted first, so the formatter half has nothing to do either.
         var formatted = Trulic.Compiler.Formatting.Formatter.Format(
-            clean, Trulic.Compiler.Formatting.FormattingOptions.Default).Output!;
+            ConvertedGuard, Trulic.Compiler.Formatting.FormattingOptions.Default).Output!;
         var path = Write("a.trulic", formatted);
         var (exit, output) = RunFix();
 
@@ -1215,10 +1574,12 @@ public sealed class CompileFixCommandTests : IDisposable
                 rejects MoneyError
             {
                 if (a.Currency != b.Currency) {
-                    reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+                    reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };
                 }
                 return a;
             }
+            shape MoneyValue { Currency: String }
+            error MoneyError { CurrencyMismatch(Left: String, Right: String) }
             """);
         var (exit, _) = RunFix();
 

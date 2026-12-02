@@ -58,7 +58,7 @@ public static class TypeEmitter
     private const string InlineRejectionType = "Rejection";
 
     /// <summary>The nested class that holds one record per inline rejection.</summary>
-    private const string InlineVariantsHolder = "Variants";
+    internal const string InlineVariantsHolder = "Variants";
 
     /// <summary>The union <c>Create</c> rejects with for checks of several owners.</summary>
     private const string CreateRejectionName = "CreateRejection";

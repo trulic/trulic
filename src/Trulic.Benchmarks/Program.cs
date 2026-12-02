@@ -14,6 +14,11 @@ if (args.Length > 0 && args[0] == "--smoke")
     return await BenchmarkSmoke.RunAsync().ConfigureAwait(false);
 }
 
+if (args.Length > 0 && args[0] == "--live-mutation-stages")
+{
+    return await LiveEditorMutationBenchmarks.PrintStageBreakdownAsync().ConfigureAwait(false);
+}
+
 
 BenchmarkSwitcher.FromAssembly(typeof(LexerBenchmarks).Assembly).Run(args);
 return 0;

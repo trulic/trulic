@@ -29,6 +29,7 @@ public sealed partial class TypeChecker
         new Dictionary<CallExpr, TemporalMembers.Member>();
     private readonly IReadOnlyDictionary<string, SymbolTable>? _symbolTables;
     private readonly List<Diagnostic> _diagnostics = new();
+    internal Dictionary<Diagnostic, AstNode> DeferredRejectionDiagnostics { get; } = new();
     private readonly HashSet<string> _typeParamsInScope = new();
     private readonly Dictionary<string, VariantDomainIndex> _domainsByModule = new(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
@@ -1548,10 +1549,11 @@ public sealed partial class TypeChecker
                     break;
             }
             foreach (var (head, refused) in heads.Select(h => (h, true)).Concat(rows.Select(h => (h, false))))
-                if (head is ConstructExpr braced
-                    && RejectionForms.Resolve(braced) is { } form
-                    && RejectionHeads.OwnedRejectionAt(braced, site, scope) is { } kind)
-                    found.Add((braced, form, kind, refused));
+                foreach (var leaf in declaration is FunctionDecl ? Binding.ResultFlow.Leaves(head) : [head])
+                    if (leaf is ConstructExpr braced
+                        && RejectionForms.Resolve(braced) is { } form
+                        && RejectionHeads.OwnedRejectionAt(braced, site, scope) is { } kind)
+                        found.Add((braced, form, kind, refused));
         }
         return _bracedOwnedHeads = found;
     }
@@ -1589,7 +1591,7 @@ public sealed partial class TypeChecker
     /// <summary>
     /// TRULIC2172 (#751): an alias's own rejection is named, never built. The
     /// text a check writes after the name is the check's message, so a verify
-    /// row or a match arm that writes <c>WireId.OutOfRange("…")</c> states a
+    /// row, a function check, a body reject or a match arm that writes <c>WireId.OutOfRange("…")</c> states a
     /// payload the rejection does not carry.
     /// </summary>
     private void CheckRejectionMessages(ModuleDecl module)
@@ -1608,12 +1610,43 @@ public sealed partial class TypeChecker
             var channels = decl is FunctionDecl function && _activeAnalysis is { } analysis
                 ? RejectionChannels.Of(function, analysis.RejectionDomains)
                 : null;
+            if (decl is FunctionDecl checkedFunction)
+                foreach (var check in checkedFunction.Checks)
+                    foreach (var head in Binding.ResultFlow.Leaves(check.RejectsExpr))
+                        if (head is CallExpr { Arguments.Count: > 0 }
+                            && _activeAnalysis is { } active && !RejectionHeads.ReadsValue(head, active)
+                            && RejectionHeads.OwnedRejectionAt(head,
+                                new RejectionHeadSite(Channels: channels, BareFunctions: active.BareFunctionNames),
+                                active.RejectionScope) is { } owned && !active.RejectionDomains.IsForeignPrivate(owned.Group))
+                            ReportMessageAsPayload(head, index, channels);
             foreach (var block in blocks)
                 foreach (var assertion in block.Assertions)
                     if (assertion.Expected.RejectsValue is { } value)
                         ReportMessageAsPayload(value, index, channels);
-            if (decl is FunctionDecl { Body: { } body })
+            if (decl is FunctionDecl { Body: { } body } bodyFunction)
+            {
+                if (_activeAnalysis is { } active && channels is { HasProblem: false })
+                {
+                    var site = new RejectionHeadSite(Channels: channels, BareFunctions: active.BareFunctionNames);
+                    foreach (var reject in RejectionSites.FindRejectStatements(body))
+                    {
+                        foreach (var head in Binding.ResultFlow.Leaves(reject.Error))
+                        {
+                            if (head is not CallExpr { Arguments.Count: > 0 } call
+                                || RejectionForms.Resolve(head) is not { } form
+                                || channels.IsEmpty && form.Owner is null
+                                || RejectionHeads.ReadsValue(head, active)
+                                || RejectionHeads.BareCallClash(head, bodyFunction, active) is not null
+                                || RejectionHeads.OwnedRejectionAt(head, site, active.RejectionScope) is not { } owned
+                                || active.RejectionDomains.IsForeignPrivate(owned.Group)
+                                || _diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error && d.Location == head.Location))
+                                continue;
+                            ReportMessageAsPayload(call, owned.Group.Name, owned.Variant.Name, form.Spelling);
+                        }
+                    }
+                }
                 WalkArms(body);
+            }
         }
 
         void WalkArms(AstNode node)
@@ -1662,6 +1695,10 @@ public sealed partial class TypeChecker
     {
         if (written is not CallExpr { Arguments.Count: > 0 } call)
             return;
+        if (channels is not null && _activeAnalysis is { } rowAnalysis
+            && RejectionHeads.RefusesForeignOwnedRow(
+                RejectionForms.ResolveTarget(written, channels, rowAnalysis.RejectionScope), true))
+            return;
         VariantDomain? owner = null;
         string? variant = null;
         if (channels is { IsEmpty: false } && _activeAnalysis is { } analysis
@@ -1685,17 +1722,8 @@ public sealed partial class TypeChecker
                 variant = id.Name;
                 break;
         }
-        if (owner is null || variant is null)
-            return;
-        _diagnostics.Add(new Diagnostic(
-            DiagnosticCodes.RejectionMessageAsPayload,
-            $"'{owner.Name}.{variant}' is named, not built: the text after it in the type's check is the "
-            + "check's message, not a payload.",
-            DiagnosticSeverity.Error,
-            call.Location)
-        {
-            Help = $"Write `{owner.Name}.{variant}` without the parentheses.",
-        });
+        if (owner is not null && variant is not null)
+            ReportMessageAsPayload(call, owner.Name, variant);
 
         // A match arm reaches this check after the rewriter has re-rooted it
         // at the owner's `Variants` holder (`WireId.Variants.OutOfRange`), and
@@ -1709,6 +1737,25 @@ public sealed partial class TypeChecker
             var emitted = path.Parts[^3];
             return emitted[(emitted.LastIndexOf('.') + 1)..];
         }
+    }
+
+    private void ReportMessageAsPayload(CallExpr call, string owner, string variant, string? bodySpelling = null)
+    {
+        var member = $"{owner}.{variant}";
+        var message = bodySpelling is null
+            ? $"'{member}' is named, not built: the text after it in the type's check is the check's message, not a payload."
+            : $"'{member}' gets its message from the check that declares it. Write the member alone, without arguments.";
+        var diagnostic = new Diagnostic(
+            DiagnosticCodes.RejectionMessageAsPayload,
+            message,
+            DiagnosticSeverity.Error,
+            call.Location)
+        {
+            Help = $"Write `{bodySpelling ?? member}` without the parentheses.",
+        };
+        _diagnostics.Add(diagnostic);
+        if (bodySpelling is not null)
+            DeferredRejectionDiagnostics[diagnostic] = call;
     }
 
     /// <summary>
@@ -2074,21 +2121,10 @@ public sealed partial class TypeChecker
     {
         if (_checkedModule is null || ExternContracts.GetEffectiveRejects(function) is null)
             return;
-        var heads = function.Checks.Select(check => check.RejectsExpr)
-            .Concat(function.Body is null ? [] : RejectionSites.FindRejectStatements(function.Body).Select(r => r.Error));
-        ChannelSet? channels = null;
-        foreach (var head in heads)
+        foreach (var head in RejectionSites.HeadsOf(function))
         {
             if (head is not CallExpr { Target: IdentifierExpr { Name: var name } }
-                || RejectionForms.Resolve(head) is not { Owner: null }
-                || !BareFunctionNames().Contains(name))
-                continue;
-            channels ??= RejectionChannels.Of(function, ChannelIndex());
-            // The head names a kind of the clause when the judgment of its
-            // name finds one, or several.
-            var judged = RejectionHeads.Judge(
-                new RejectionForm(name, null, null, null), channels, _activeAnalysis!.RejectionScope);
-            if ((judged.Kind ?? (judged.Candidates.Count > 0 ? judged.Candidates[0] : null)) is not { } kind)
+                || RejectionHeads.BareCallClash(head, function, _activeAnalysis!) is not { } kind)
                 continue;
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DuplicateDeclaration,
@@ -2111,9 +2147,10 @@ public sealed partial class TypeChecker
     /// </summary>
     private void CheckUnclosedHeads(FunctionDecl function)
     {
-        if (_checkedModule is null)
+        if (_checkedModule is null || _activeAnalysis is not { } analysis
+            || ExternContracts.GetEffectiveRejects(function) is not null)
             return;
-        var heads = RejectionHeads.UnclosedHeads(function, BareFunctionNames()).ToList();
+        var heads = RejectionHeads.UnclosedHeads(function, analysis).ToList();
         CheckWrittenOwners($"function '{function.Name}'", heads.Where(h => h.Form.Owner is not null).Select(h => h.Head));
         foreach (var (head, form) in heads.Where(h => h.Form.Owner is null))
         {
@@ -2175,6 +2212,26 @@ public sealed partial class TypeChecker
                     Help = $"declare '{form.Variant}' in an error, or declare a `rejects` clause",
                 });
         }
+
+        foreach (var head in function.Checks.SelectMany(check => Binding.ResultFlow.Leaves(check.RejectsExpr)))
+        {
+            var (_, judged) = analysis.ClauseFreeReject(head);
+            string? refusedType = judged switch
+            {
+                { Verdict: HeadVerdict.Resolved, Kind.Group: { IsError: false, IsAliasRejection: false } group } => group.Name,
+                null when analysis.Typed.TypeOf(head) is { } type
+                    && TransitionRejections.ValueError(type, analysis) is null => type.Type.Format(),
+                _ => null,
+            };
+            if (refusedType is null)
+                continue;
+            var diagnostic = new Diagnostic(
+                DiagnosticCodes.ClosedRejectionSetViolation,
+                $"Rejection in function '{function.Name}' has type '{refusedType}': a clause-free check requires a declared error or a declared alias or record rejection.",
+                DiagnosticSeverity.Error, head.Location);
+            _diagnostics.Add(diagnostic);
+            DeferredRejectionDiagnostics[diagnostic] = head;
+        }
     }
 
     /// <summary>The unions, errors, aliases and records of the import closure that declare
@@ -2216,9 +2273,7 @@ public sealed partial class TypeChecker
 
         foreach (var func in functions)
         {
-            if (func.Body is null) continue;
-
-            var unhandled = RejectionSites.Unhandled(func.Body, _conversions);
+            var unhandled = RejectionSites.UnhandledInFunction(func, _conversions);
             foreach (var site in unhandled.Calls)
             {
                 // Unresolved call target (e.g. a typo, or a variant
@@ -2235,7 +2290,7 @@ public sealed partial class TypeChecker
                 var written = site.Qualifier is null ? site.Name : site.Qualifier + "." + site.Name;
                 var calleeChannels = ChannelsOf(callee, calleeModule);
 
-                if (func.Rejects is null)
+                if (ExternContracts.GetEffectiveRejects(func) is null)
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.UnhandledRejection,
@@ -2273,7 +2328,7 @@ public sealed partial class TypeChecker
             foreach (var (call, member) in unhandled.Conversions)
             {
                 var written = TemporalRejection.Describe(member);
-                if (func.Rejects is null)
+                if (ExternContracts.GetEffectiveRejects(func) is null)
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.UnhandledRejection,
@@ -2281,15 +2336,18 @@ public sealed partial class TypeChecker
                         + $"'{member.Rejects}', but '{func.Name}' does not declare a rejects "
                         + "clause" + TemporalRejection.OrWriteTheTotalOne(member),
                         DiagnosticSeverity.Error,
-                        call.Location));
+                        call.Location)
+                    {
+                        Help = _activeAnalysis is { } analysis ? TemporalRejectionSites.Explain(call, member, analysis) : null,
+                    });
                 }
                 else if (!ChannelsOf(func, _checkedModule?.Name).Groups.Any(g =>
                              !g.IsAliasRejection && string.Equals(g.Name, member.Rejects, StringComparison.Ordinal))
-                         && !string.Equals(func.Rejects.Name, member.Rejects, StringComparison.Ordinal))
+                         && !string.Equals(ExternContracts.GetEffectiveRejects(func)!.Name, member.Rejects, StringComparison.Ordinal))
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IncompatibleRejection,
-                        $"Function '{func.Name}' rejects '{func.Rejects.Name}' but calls "
+                        $"Function '{func.Name}' rejects '{ExternContracts.GetEffectiveRejects(func)!.Name}' but calls "
                         + $"{written}, which rejects '{member.Rejects}'; use match to handle the "
                         + "rejection" + TemporalRejection.OrWriteTheTotalOne(member),
                         DiagnosticSeverity.Error,
@@ -2342,7 +2400,7 @@ public sealed partial class TypeChecker
         if (!resolved)
         {
             return func.MoreRejects.Count == 0 && callee.MoreRejects.Count == 0
-                   && IncompatibleChannel(func.Rejects!, ExternContracts.GetEffectiveRejects(callee)!, calleeModule)
+                   && IncompatibleChannel(ExternContracts.GetEffectiveRejects(func)!, ExternContracts.GetEffectiveRejects(callee)!, calleeModule)
                        is { } single
                 ? (single.Caller, single.Callee, null)
                 : null;

@@ -1,0 +1,15 @@
+module Review.NestedStored
+
+type Count: Integer
+
+union Box<T> {
+    Full(V: T)
+}
+
+pure F(m: Map<String, List<Count>>): Box<Map<String, List<Integer>>>
+    verify "values" {
+        (Map { "a": [3, 7], "b": [9] }) == Box.Full(Map { "a": [3, 7], "b": [9] })
+    }
+{
+    return Box.Full(m);
+}

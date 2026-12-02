@@ -58,8 +58,16 @@ public class ElseIfTests
     [Fact]
     public void ElseIf_RejectChainReports6004()
     {
-        var module = TrulicParser.Parse("module Test.Guard\npure Pick(n: Integer): Integer { "
-            + "if (n < 0) { reject E.A; } else if (n == 0) { reject E.B; } else { reject E.C; } }");
+        var module = TrulicParser.Parse("""
+            module Test.Guard
+            error E { A, B, C }
+
+            pure Pick(n: Integer): Integer
+              rejects E
+            {
+                if (n < 0) { reject E.A; } else if (n == 0) { reject E.B; } else { reject E.C; }
+            }
+            """);
         var finding = Assert.Single(IfRejectPreconditionAnalyzer.Collect(module));
         Assert.Equal("TRULIC6004", finding.Diagnostic.Code);
         Assert.Null(finding.Rewrite);

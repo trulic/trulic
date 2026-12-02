@@ -1,0 +1,179 @@
+module Trulic.Lsp.MutationFeedbackPolicy
+
+rationale {
+  Pure decision rules for live editor mutation evidence: admission into live
+  checks, scheduling priority (edited file first, host C# scopes last), hover
+  display precedence between build and live evidence, and publication freshness.
+}
+
+/// Live in-memory state of a declaration in the language server.
+union LiveEvidenceState {
+  Unmeasured
+  Pending
+  Checking
+  Current
+  UnavailableNoRoot
+  UnavailableFolderModuleNames
+  UnavailableClosureErrors
+  UnavailableOwnRowsFailed
+  UnavailableCheckFailed
+}
+
+/// What the editor hover renders for a declaration's mutation status.
+union FeedbackDisplay {
+  Absent
+  BuildCurrent
+  BuildMeasuring
+  LiveCurrent
+  Pending
+  Checking
+  UnavailableNoRoot
+  UnavailableFolderModuleNames
+  UnavailableClosureErrors
+  UnavailableOwnRowsFailed
+  UnavailableCheckFailed
+}
+
+/// Whether a declaration is admitted to live mutation or explicitly unavailable.
+union AdmissionKind {
+  Admit
+  UnavailableNoRoot
+  UnavailableFolderModuleNames
+  UnavailableClosureErrors
+  UnavailableOwnRowsFailed
+}
+
+/// Scheduling priority lane for admitted live mutation declarations.
+union SchedulePriority {
+  EditedPure
+  AffectedPure
+  EditedHost
+  AffectedHost
+}
+
+/// Precedence between build evidence and live editor evidence on hover.
+/// Current build evidence outranks live evidence because the build runs every
+/// tier. A running build measuring the declaration outranks every live state
+/// (current, checking, pending, and unavailable).
+pure ResolveFeedback(
+  hasBuildCurrent: Boolean,
+  buildMeasuringNow: Boolean,
+  hasBuildStale: Boolean,
+  liveState: LiveEvidenceState
+): FeedbackDisplay
+  verify "build and live precedence" {
+    (hasBuildCurrent: true, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured) == FeedbackDisplay.BuildCurrent
+    (hasBuildCurrent: true, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.Current) == FeedbackDisplay.BuildCurrent
+    (hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: true, liveState: LiveEvidenceState.Pending) == FeedbackDisplay.BuildMeasuring
+    (hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.Current) == FeedbackDisplay.BuildMeasuring
+    (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Current) == FeedbackDisplay.LiveCurrent
+    (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Current) == FeedbackDisplay.LiveCurrent
+    (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Checking) == FeedbackDisplay.Checking
+    (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Pending) == FeedbackDisplay.Pending
+    (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableNoRoot) == FeedbackDisplay.UnavailableNoRoot
+    (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableFolderModuleNames) == FeedbackDisplay.UnavailableFolderModuleNames
+    (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableClosureErrors) == FeedbackDisplay.UnavailableClosureErrors
+    (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableOwnRowsFailed) == FeedbackDisplay.UnavailableOwnRowsFailed
+    (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed) == FeedbackDisplay.UnavailableCheckFailed
+    (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.UnavailableCheckFailed) == FeedbackDisplay.UnavailableCheckFailed
+    (hasBuildCurrent: true, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed) == FeedbackDisplay.BuildCurrent
+    (hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed) == FeedbackDisplay.BuildMeasuring
+    (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Unmeasured) == FeedbackDisplay.Pending
+    (hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured) == FeedbackDisplay.Absent
+  }
+{
+  if (hasBuildCurrent) {
+    return FeedbackDisplay.BuildCurrent;
+  }
+  if (buildMeasuringNow) {
+    return FeedbackDisplay.BuildMeasuring;
+  }
+  return match liveState {
+    Current => FeedbackDisplay.LiveCurrent
+    Checking => FeedbackDisplay.Checking
+    Pending => FeedbackDisplay.Pending
+    UnavailableNoRoot => FeedbackDisplay.UnavailableNoRoot
+    UnavailableFolderModuleNames => FeedbackDisplay.UnavailableFolderModuleNames
+    UnavailableClosureErrors => FeedbackDisplay.UnavailableClosureErrors
+    UnavailableOwnRowsFailed => FeedbackDisplay.UnavailableOwnRowsFailed
+    UnavailableCheckFailed => FeedbackDisplay.UnavailableCheckFailed
+    Unmeasured => if (hasBuildStale) { FeedbackDisplay.Pending } else { FeedbackDisplay.Absent }
+  };
+}
+
+/// Admission check for a declaration before scheduling live mutation.
+/// Workspace-level blockers take precedence over closure and row blockers.
+pure DecideAdmission(
+  hasRoot: Boolean,
+  folderModuleNames: Boolean,
+  hasClosureErrors: Boolean,
+  ownRowsFailed: Boolean
+): AdmissionKind
+  verify "admission priority" {
+    (hasRoot: false, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false) == AdmissionKind.UnavailableNoRoot
+    (hasRoot: false, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true) == AdmissionKind.UnavailableNoRoot
+    (hasRoot: true, folderModuleNames: true, hasClosureErrors: false, ownRowsFailed: false) == AdmissionKind.UnavailableFolderModuleNames
+    (hasRoot: true, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true) == AdmissionKind.UnavailableFolderModuleNames
+    (hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: false) == AdmissionKind.UnavailableClosureErrors
+    (hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: true) == AdmissionKind.UnavailableClosureErrors
+    (hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: true) == AdmissionKind.UnavailableOwnRowsFailed
+    (hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false) == AdmissionKind.Admit
+  }
+{
+  if (!hasRoot) {
+    return AdmissionKind.UnavailableNoRoot;
+  }
+  if (folderModuleNames) {
+    return AdmissionKind.UnavailableFolderModuleNames;
+  }
+  if (hasClosureErrors) {
+    return AdmissionKind.UnavailableClosureErrors;
+  }
+  if (ownRowsFailed) {
+    return AdmissionKind.UnavailableOwnRowsFailed;
+  }
+  return AdmissionKind.Admit;
+}
+
+/// Priority lane for admitted declarations: pure declarations in the edited
+/// file run first, affected pure declarations next, and host C# scopes last
+/// because host scopes compile the whole system uncached.
+pure SchedulingLane(inEditedFile: Boolean, hasHostCode: Boolean): SchedulePriority
+  verify "all four lanes" {
+    (inEditedFile: true, hasHostCode: false) == SchedulePriority.EditedPure
+    (inEditedFile: false, hasHostCode: false) == SchedulePriority.AffectedPure
+    (inEditedFile: true, hasHostCode: true) == SchedulePriority.EditedHost
+    (inEditedFile: false, hasHostCode: true) == SchedulePriority.AffectedHost
+  }
+{
+  if (hasHostCode) {
+    if (inEditedFile) {
+      return SchedulePriority.EditedHost;
+    }
+    return SchedulePriority.AffectedHost;
+  }
+  if (inEditedFile) {
+    return SchedulePriority.EditedPure;
+  }
+  return SchedulePriority.AffectedPure;
+}
+
+/// Freshness gate before publishing a live mutation result: snapshot version,
+/// declaration logic hash, judging rows hash, and bound host C# stamps must all
+/// match the workspace as it stands now.
+pure IsFreshPublish(
+  sameSnapshot: Boolean,
+  sameLogicHash: Boolean,
+  sameRowsHash: Boolean,
+  sameHostStamp: Boolean
+): Boolean
+  verify "every freshness axis matters" {
+    (sameSnapshot: true, sameLogicHash: true, sameRowsHash: true, sameHostStamp: true) == true
+    (sameSnapshot: false, sameLogicHash: true, sameRowsHash: true, sameHostStamp: true) == false
+    (sameSnapshot: true, sameLogicHash: false, sameRowsHash: true, sameHostStamp: true) == false
+    (sameSnapshot: true, sameLogicHash: true, sameRowsHash: false, sameHostStamp: true) == false
+    (sameSnapshot: true, sameLogicHash: true, sameRowsHash: true, sameHostStamp: false) == false
+  }
+{
+  return sameSnapshot && sameLogicHash && sameRowsHash && sameHostStamp;
+}

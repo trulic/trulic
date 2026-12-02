@@ -18,8 +18,10 @@ pure Risky(n: Integer): Integer
 /// it, or importing the namesake, retires the probe. #704 has the mechanism.
 pure Bump(n: Integer): Integer
   rejects E
+  check n >= 0 rejects E.Bad("negative")
   verify "bumps a non-negative number" {
     (2) == 5
+    (-1) rejects E.Bad
   }
 {
   let safe = Risky(n);

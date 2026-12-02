@@ -483,7 +483,101 @@ public static class ConversionLatticePolicyFunctions
     }
 
     /// <summary>
-    /// Numeric comparison joins recurse through value containers, not Result contracts.
+    /// Whether a stored container&apos;s element enters a case of the slot&apos;s union by
+    /// the step it takes to the case&apos;s type (§3.5.3): as the case&apos;s own type, or
+    /// down its alias chain to it. A stored element enters a case by no other
+    /// step, so a case reached by widening, by entering an alias or through a
+    /// trait is no landing inside a container.
+    /// </summary>
+    public static bool EntersACaseAsAnElement(this Step step)
+    {
+        #line default
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement", 0, new object?[] { step }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Step>(0, "step", step);
+            #line default
+            __line = 244;
+            #line 244 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step @__trulic_match_subject3 = step;
+            {
+                if (@__trulic_match_subject3 is Step.Variants.Identity)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 0) ? true : default!));
+            }
+            {
+                if (@__trulic_match_subject3 is Step.Variants.ToBase)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 1) ? true : default!));
+            }
+            {
+                if (true)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 2) ? false : default!));
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Whether a type argument of a stored generic instance takes the step to
+    /// the slot instance&apos;s argument (§3.9): it stays, reads down its alias chain,
+    /// widens as a number, or enters the case of a union. A type argument never
+    /// narrows, so it enters no alias and no trait.
+    /// </summary>
+    public static bool WidensAsATypeArgument(this Step step)
+    {
+        #line default
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument", 0, new object?[] { step }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Step>(0, "step", step);
+            #line default
+            __line = 266;
+            #line 266 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step @__trulic_match_subject4 = step;
+            {
+                if (@__trulic_match_subject4 is Step.Variants.Identity)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 0) ? true : default!));
+            }
+            {
+                if (@__trulic_match_subject4 is Step.Variants.ToBase)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 1) ? true : default!));
+            }
+            {
+                if (@__trulic_match_subject4 is Step.Variants.Widen)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 2) ? true : default!));
+            }
+            {
+                if (@__trulic_match_subject4 is Step.Variants.ToCase)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 3) ? true : default!));
+            }
+            {
+                if (true)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 4) ? false : default!));
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Numeric comparison joins recurse through every container a stored value
+    /// converts in: a list, an option, a map and either arm of a result.
     /// </summary>
     public static bool ComparisonCarrier(string name)
     {
@@ -497,9 +591,9 @@ public static class ConversionLatticePolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
             #line default
-            __line = 242;
-            #line 242 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "List")) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Option"))) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Map"))));
+            __line = 290;
+            #line 290 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "List")) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Option"))) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Map"))) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Result"))));
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -525,9 +619,38 @@ public static class ConversionLatticePolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "right", right);
             #line default
-            __line = 261;
-            #line 261 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            __line = 309;
+            #line 309 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(left, right)) || ((RankOf(left) > 0) && (RankOf(right) > 0))));
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Which stored container a conversion walks. Generic payload admission uses
+    /// the List/Option/Map boundary; existing consumers also walk Result arms.
+    /// </summary>
+    public static bool StoredCarrier(string name, bool resultArms)
+    {
+        #line default
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier", 0, new object?[] { name, resultArms }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "resultArms", resultArms);
+            #line default
+            __line = 328;
+            #line 328 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "List")) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Option"))) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Map"))) || (resultArms && (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Result")))));
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

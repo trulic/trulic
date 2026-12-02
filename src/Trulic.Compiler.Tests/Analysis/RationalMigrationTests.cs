@@ -115,10 +115,15 @@ public class RationalMigrationTests
             { return {{call}}; }
             """);
         var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
-        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error
+            && diagnostic.Code != DiagnosticCodes.DeadContractMember);
         var unused = diagnostics.Where(diagnostic => diagnostic.Code == DiagnosticCodes.DeadContractMember).ToArray();
         Assert.Equal(unusedCount, unused.Length);
-        Assert.All(unused, diagnostic => Assert.Contains("B", diagnostic.Message, StringComparison.Ordinal));
+        Assert.All(unused, diagnostic =>
+        {
+            Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+            Assert.Contains("'B'", diagnostic.Message, StringComparison.Ordinal);
+        });
     }
 
     [Theory]

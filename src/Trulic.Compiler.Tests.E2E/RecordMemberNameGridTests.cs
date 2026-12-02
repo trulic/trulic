@@ -337,7 +337,7 @@ public sealed class RecordMemberNameGridTests
             + "    verify \"finish\" {\n      Finish(K.Open, 1) is K.Done\n    }\n  }\n}\n",
         ["error control"] =
             "error K {\n  Bad(K: Integer)\n  Worse\n}\n\n"
-            + "pure Make(a: Integer): Integer\n  rejects K\n  check a != 3 rejects K.Bad(a)\n"
+            + "pure Make(a: Integer): Integer\n  rejects K.Bad\n  check a != 3 rejects K.Bad(a)\n"
             + "  verify \"make\" {\n    (1) == 1\n    (3) rejects K.Bad\n  }\n{\n  return a;\n}\n",
     };
 

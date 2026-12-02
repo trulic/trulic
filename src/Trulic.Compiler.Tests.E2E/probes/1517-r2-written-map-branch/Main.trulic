@@ -1,0 +1,50 @@
+module Test.ListLanding
+
+error E {
+    Bad
+    Element
+}
+
+shape B {
+    N: Integer
+}
+
+type BA: B
+
+type Prices: Map<String, BA>
+    check value.Length > 1 && value.Values[0].N > 0 rejects E.Bad
+    verify "outer failure" {
+        (Map { "a": BA(B { N: 0 }), "b": BA(B { N: 7 }) }) rejects E.Bad
+    }
+    verify "outer short" {
+        (Map { "a": BA(B { N: 3 }) }) rejects E.Bad
+    }
+
+union Box<T> {
+    Full(V: T)
+}
+
+union Later<T> {
+    Full(Seed: T, V: T)
+}
+
+shape Holder<T> {
+    V: T
+}
+
+pure F(b: B, c: B, xs: List<B>, flag: Boolean): List<Integer>
+    verify "first result" {
+        (B { N: 3 }, B { N: 7 }, [B { N: 3 }, B { N: 7 }], true) == [3, 7]
+    }
+    verify "second result" {
+        (B { N: 3 }, B { N: 7 }, [B { N: 3 }, B { N: 7 }], false) == [7, 3]
+    }
+{
+    let h: Box<Prices> = Box.Full(if (flag) { Map<String, B> {
+        "a": b,
+        "b": c,
+    } } else { Map<String, B> { "a": c, "b": b } });
+    return match h {
+        Box.Full(v) => v.Values.map(x => x.N)
+    };
+}

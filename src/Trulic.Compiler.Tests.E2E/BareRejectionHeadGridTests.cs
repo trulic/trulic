@@ -107,8 +107,11 @@ public sealed class BareRejectionHeadGridTests : IDisposable
             var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
                 .Where(d => d.Severity == DiagnosticSeverity.Error)
                 .ToList();
-            var error = Assert.Single(errors);
+            var error = Assert.Single(errors, d => d.Code != DiagnosticCodes.DeadContractMember);
             Assert.Equal(code, error.Code);
+            var unusedKinds = shape.StartsWith("both of two", StringComparison.Ordinal) ? 2
+                : shape == "function of the same name" ? 1 : 0;
+            Assert.Equal(unusedKinds, errors.Count - 1);
             // A bare member outside the closed set is judged at the function,
             // a member of another error at the head; an ambiguous `reject`
             // is reported at the statement.

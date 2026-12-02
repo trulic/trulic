@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Xunit;
@@ -91,7 +92,19 @@ public class StoredContainerAliasLandingGridTests
             File.WriteAllText(Path.Combine(dir, "Grid.TypeCase.trulic"), TypeCaseModule);
             foreach (var (module, text) in VariantModules())
                 File.WriteAllText(Path.Combine(dir, module + ".trulic"), text);
-            return new Grid(VerifyRunner.Run(dir), cells, shapes, places);
+            var config = TrulicProjectConfig.Empty with
+            {
+                Diagnostics = new Dictionary<string, ConfigSeverityOverride>
+                {
+                    [DiagnosticCodes.DeadContractMember] = ConfigSeverityOverride.Warning,
+                },
+            };
+            var run = VerifyRunner.Run(dir, config: config);
+            return new Grid(run with
+            {
+                Diagnostics = TrulicProjectConfigLoader.ApplyOverrides(run.Diagnostics, config),
+                ModuleDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, config),
+            }, cells, shapes, places);
         }
         finally
         {
@@ -247,11 +260,42 @@ public class StoredContainerAliasLandingGridTests
                 (0) rejects E.Bad
               }
 
+            type Price: Decimal
+              check value > 0 rejects E.Bad
+              verify "price" {
+                (1.5) == 1.5
+                (0) rejects E.Bad
+              }
+
+            union Pick(Pos, String)
+
+            type Free: Integer
+
+            union Open(Free, String)
+
             type Rows: List<Gate>
 
             type Loose: List<B>
 
             type Other: List<BA>
+
+            type RA: List<RA>
+
+            type RB: List<RB>
+              check value.Length < 3 rejects E.Many
+              verify "rb" {
+                ([]) == RB([])
+                ([RB([]), RB([]), RB([])]) rejects E.Many
+              }
+
+            shape Held<T> { V: T }
+
+            type GoodHeld: Held<Integer>
+              check value.V > 0 rejects E.Bad
+              verify "good held" {
+                (Held { V: 1 }) == GoodHeld(Held { V: 1 })
+                (Held { V: 0 }) rejects E.Bad
+              }
 
             pure Count(g: Gate): Integer
               verify "count" { ([BA(B { N: 1 }), BA(B { N: 2 })]) == 2 }
@@ -283,6 +327,44 @@ public class StoredContainerAliasLandingGridTests
         Add("Lambda", "(ms: List<List<B>>): Integer", $"    ([{two}]) == 1",
             "return ms.map(m => Count(m)).Length;", "Count(m)");
         Add("RowInput", "(m: Gate): Integer", "    ([BA(B { N: 1 }), BA(B { N: 2 })]) == 2", "return m.Length;", "m.Length");
+        // A stored `Result` lands arm by arm, as a list lands element by
+        // element: an arm that enters an alias with a check owes the proof,
+        // in either arm and inside a map, as the list does.
+        Add("ResultSuccess", "(m: List<Result<Integer, String>>): List<Result<Pos, String>>",
+            "    ([]) == []", "return m;", "return m;");
+        Add("ResultError", "(m: List<Result<String, Integer>>): List<Result<String, Pos>>",
+            "    ([]) == []", "return m;", "return m;");
+        Add("ResultInMap", "(m: Map<String, Result<Integer, String>>): Map<String, Result<Pos, String>>",
+            "    (Map { }) == Map { }", "return m;", "return m;");
+        Add("ElementOfList", "(m: List<Integer>): List<Pos>", "    ([1]) == [1]", "return m;", "return m;");
+        // A stored list widens element by element (#1477): an element that
+        // widens into an alias with a check owes the proof, as an element
+        // that enters it unwidened does; widening into the bare number owes
+        // none, nor does an element that is already the type of a case.
+        Add("WidenedElement", "(m: List<Integer>): List<Price>", "    ([1]) == [1]", "return m;", "return m;");
+        Add("WidenedElementOpen", "(m: List<Integer>): List<Decimal>", "    ([1]) == [1]", "return m;", "return m;");
+        Add("CaseElement", "(m: List<Pos>): List<Pick>", "    ([1]) == [Pos(1)]", "return m;", "return m;");
+        // An option's scalar payload enters a case as a whole value does: a
+        // step into an alias with a check owes the proof, as an element
+        // that enters the alias does, and one into an alias with none owes
+        // nothing. So does a whole value that enters the case.
+        Add("PayloadCase", "(m: Option<Integer>): Option<Pick>", "    (None) == None", "return m;", "return m;");
+        Add("PayloadCaseOpen", "(m: Option<Integer>): Option<Open>", "    (None) == None", "return m;", "return m;");
+        Add("WholeCase", "(m: Integer): Pick", "    (1) == Pick.Pos(Pos(1))", "return m;", "return m;");
+        Add("WholeCaseOpen", "(m: Integer): Open", "    (1) == Open.Free(Free(1))", "return m;", "return m;");
+        // A case entry owes the proof at the case's type, as a landing at
+        // `Pos` itself does: a value the facts prove passes, wherever it
+        // lands at the union.
+        Add("WholeCaseLet", "(n: Integer): Pick", "    (1) == Pick.Pos(Pos(5))",
+            "let m = 5;\n  let x: Pick = m;\n  return x;", "Pick = m");
+        Add("WholeCaseBranch", "(m: Integer): Pick", "    (1) == Pick.Pos(Pos(1))\n    (0) == Pick.Pos(Pos(1))",
+            "return if (m > 0) { m } else { 1 };", "{ m } else");
+        Add("WholeCaseGuardClause", "(m: Integer): Pick", "    (1) == Pick.Pos(Pos(1))\n    (0) == Pick.Pos(Pos(1))",
+            "if (m <= 0) {\n    return 1;\n  }\n  return m;", "return m;");
+        Add("WholeCaseListLiteral", "(n: Integer): List<Pick>", "    (1) == [Pick.Pos(Pos(5))]",
+            "let m = 5;\n  return [m];", "[m]");
+        Add("WholeCaseSome", "(n: Integer): Option<Pick>", "    (1) == Some(Pick.Pos(Pos(5)))",
+            "let m = 5;\n  return Some(m);", "Some(m)");
         // A seed the slot builds takes the slot at the alias's base, so it is
         // no landing either; only the fold's result lands.
         Add("FoldSlotSeed", "(ms: List<B>): Gate\n  rejects E.Bad",
@@ -293,6 +375,23 @@ public class StoredContainerAliasLandingGridTests
         // landing; the result reaches `Option<Pos>` element by element.
         Add("ZeroSeed", "(ms: List<Integer>): Option<Pos>", "    ([1, 2]) == Some(2)",
             "return ms.fold(Some(0), acc => x => Some(x));", "return ms");
+        // A stored instance of a generic shape rebuilt at another instance
+        // (§3.9): a type argument that reads down to its base, enters a case
+        // or widens enters no alias with a check, and owes nothing; the
+        // rebuilt value at an alias with a check over the instance owes the
+        // proof, as the alias's own instance does, whole or as an element.
+        Add("InstanceAliasToBase", "(m: Held<Free>): Held<Integer>", "    (Held { V: 1 }) == Held { V: 1 }", "return m;", "return m;");
+        Add("InstanceCase", "(m: Held<Pos>): Held<Pick>", "    (Held { V: 1 }) == Held { V: Pos(1) }", "return m;", "return m;");
+        Add("InstanceWidenOpen", "(m: Held<Integer>): Held<Decimal>", "    (Held { V: 1 }) == Held { V: 1 }", "return m;", "return m;");
+        Add("InstanceAtCheckedAlias", "(m: Held<Free>): GoodHeld", "    (Held { V: 1 }) == GoodHeld(Held { V: 1 })", "return m;", "return m;");
+        Add("InstanceTwinAtCheckedAlias", "(m: Held<Integer>): GoodHeld", "    (Held { V: 1 }) == GoodHeld(Held { V: 1 })", "return m;", "return m;");
+        Add("InstanceElementAtCheckedAlias", "(m: List<Held<Free>>): List<GoodHeld>", "    ([Held { V: 1 }]) == [GoodHeld(Held { V: 1 })]", "return m;", "return m;");
+        Add("InstanceTwinElementAtCheckedAlias", "(m: List<Held<Integer>>): List<GoodHeld>", "    ([Held { V: 1 }]) == [GoodHeld(Held { V: 1 })]", "return m;", "return m;");
+        // A recursive alias with a check: the root landing is guarded, and
+        // each element of `m` lands at `RB` too, so the element proof is owed
+        // although the element pair is the root pair again (q10).
+        Add("RecursiveChecked", "(m: RA): RB", "    (RA([RA([])])) == RB([RB([])])\n    (RA([RA([]), RA([]), RA([])])) == RB([])",
+            "if (m.Length < 3) {\n    return m;\n  }\n  return RB([]);", "return m;");
         return w.ToString();
     }
 
@@ -1105,6 +1204,11 @@ public class StoredContainerAliasLandingGridTests
         Assert.Equal(States(grid, twin), States(grid, stored));
     }
 
+    // Z3 reads no check of an alias over a generic instance (`T` against `Integer`).
+    private const string HeldUnread =
+        "cannot prove that `m` is a valid GoodHeld: Z3 does not read the checks of GoodHeld (`>` compares `T` on one side "
+        + "and `Integer` on the other, and this tier encodes no common sort for the two).";
+
     public static TheoryData<string, string[]> ShapeCells => new()
     {
         { "ElementAlias", ["implicit stored-container landing into `Gate` requires an element proof the encoder cannot express"] },
@@ -1120,8 +1224,34 @@ public class StoredContainerAliasLandingGridTests
         { "Sibling", ["`m.Value` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad)."] },
         { "Lambda", ["`m` may not be a valid Gate: Z3 found it can be (as seq.empty (Seq __trulic_sort_ListElement)), which fails `value.Length > 1` (E.Bad)."] },
         { "RowInput", [] },
+        { "ResultSuccess", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
+        { "ResultError", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
+        { "ResultInMap", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
+        { "ElementOfList", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
+        { "WidenedElement", ["implicit stored-container landing into `Price` requires an element proof the encoder cannot express"] },
+        { "WidenedElementOpen", [] },
+        { "CaseElement", [] },
+        { "PayloadCase", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
+        { "PayloadCaseOpen", [] },
+        // Z3 reads the value before it enters the case, at the case's type.
+        { "WholeCase", ["`m` may not be a valid Pos: Z3 found it can be 0, which fails `value > 0` (E.Bad)."] },
+        { "WholeCaseOpen", [] },
+        { "WholeCaseLet", [] },
+        { "WholeCaseBranch", [] },
+        { "WholeCaseGuardClause", [] },
+        { "WholeCaseListLiteral", [] },
+        { "WholeCaseSome", [] },
         { "FoldSlotSeed", [] },
         { "ZeroSeed", ["implicit stored-container landing into `Pos` requires an element proof the encoder cannot express"] },
+        { "RecursiveChecked", ["implicit stored-container landing into `RB` requires an element proof the encoder cannot express"] },
+        { "InstanceAliasToBase", [] },
+        { "InstanceCase", [] },
+        { "InstanceWidenOpen", [] },
+        // The rebuilt instance owes what the alias's own instance owes.
+        { "InstanceAtCheckedAlias", [HeldUnread] },
+        { "InstanceTwinAtCheckedAlias", [HeldUnread] },
+        { "InstanceElementAtCheckedAlias", ["implicit stored-container landing into `GoodHeld` requires an element proof the encoder cannot express"] },
+        { "InstanceTwinElementAtCheckedAlias", ["implicit stored-container landing into `GoodHeld` requires an element proof the encoder cannot express"] },
         {
             "FoldSlotSeedOpen",
             [
@@ -1197,6 +1327,136 @@ public class StoredContainerAliasLandingGridTests
             "Remedies, in order: 1) take `m` as a `Gate` parameter, so the caller lands it; "
             + "2) guard the landing with `if (m.Length > 1) { … }`; 3) handle it with `match Gate(m) { E.Bad => …  w => … }`.",
             error.Help);
+    }
+
+    /// <summary>
+    /// A populated <c>List&lt;Result&lt;Integer, String&gt;&gt;</c> from an
+    /// extern, landed at <c>List&lt;Result&lt;UserId, String&gt;&gt;</c> over a
+    /// checked <c>UserId</c>, owes the landing proof as the
+    /// <c>List&lt;Integer&gt;</c> at <c>List&lt;UserId&gt;</c> beside it does:
+    /// a payload that fails the check is refused before it runs, not thrown
+    /// when it does.
+    /// </summary>
+    [Fact]
+    public void AnExternResultLanding_OwesTheProofAsAListLandingDoes()
+    {
+        var dir = Directory.CreateTempSubdirectory("trulic-result-landing-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), "{}");
+            File.WriteAllText(Path.Combine(dir, "Host.trulic"), """
+                extern module Lr.Host impl "Host.impl.cs"
+
+                /// Pairs a number with an error.
+                public extern Pairs(n: Integer): List<Result<Integer, String>>
+                  because "builds two results"
+
+                /// Lists a number.
+                public extern Numbers(n: Integer): List<Integer>
+                  because "builds one number"
+                """);
+            File.WriteAllText(Path.Combine(dir, "Host.impl.cs"), """
+                using Trulic.Runtime;
+                namespace Lr.Host;
+                public static partial class HostFunctions
+                {
+                    private static partial TrulicList<Result<long, string>> Pairs__Impl(long n) =>
+                        TrulicList.Of(Result.Ok<long, string>(n), Result.Error<long, string>("bad"));
+                    private static partial TrulicList<long> Numbers__Impl(long n) => TrulicList.Of(n);
+                }
+                """);
+            File.WriteAllText(Path.Combine(dir, "App.trulic"), """
+                module Lr.App
+
+                import Lr.Host
+
+                error IdError {
+                  NotPositive
+                }
+
+                type UserId: Integer
+                  check value > 0 rejects IdError.NotPositive
+                  verify "pos" { (1) == UserId(1) }
+                  verify "neg" { (0) rejects IdError.NotPositive }
+
+                private pure Landed(n: Integer): List<Result<UserId, String>>
+                  rejects ExternFault
+                {
+                  let xs = Pairs(n);
+                  return xs;
+                }
+
+                private pure LandedList(n: Integer): List<UserId>
+                  rejects ExternFault
+                {
+                  let xs = Numbers(n);
+                  return xs;
+                }
+
+                pure CountOk(n: Integer): Integer
+                  rejects ExternFault
+                  verify "ok" { (7) == 2 }
+                {
+                  return Landed(n).Length;
+                }
+
+                pure CountList(n: Integer): Integer
+                  rejects ExternFault
+                  verify "ok" { (7) == 1 }
+                {
+                  return LandedList(n).Length;
+                }
+                """);
+            var run = VerifyRunner.Run(dir);
+            var landings = run.ModuleDiagnostics
+                .Where(d => d.Diagnostic.Code == Unproven)
+                .Select(d => $"{d.ModuleName} {d.Diagnostic.Location.Line}:{d.Diagnostic.Location.Column} {d.Diagnostic.Message}")
+                .ToList();
+            Assert.Equal(
+            [
+                "Lr.App 18:10 implicit stored-container landing into `UserId` requires an element proof the encoder cannot express",
+                "Lr.App 25:10 implicit stored-container landing into `UserId` requires an element proof the encoder cannot express",
+            ], landings);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); }
+            catch (IOException) { /* best-effort */ }
+            catch (UnauthorizedAccessException) { /* best-effort */ }
+        }
+    }
+
+    /// <summary>
+    /// Two recursive aliases over one container land at each other with no
+    /// alias check to prove, and the landing walk ends where the pair recurs:
+    /// the rows run and pass.
+    /// </summary>
+    [Fact]
+    public void TwoRecursiveAliases_LandWithNoProofOwed()
+    {
+        var dir = Directory.CreateTempSubdirectory("trulic-recursive-landing-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), "{}");
+            File.WriteAllText(Path.Combine(dir, "R.trulic"), """
+                module R
+                type A: List<A>
+                type B: List<B>
+                pure F(x: List<A>): List<B>
+                  verify "row" { ([A([A([])])]) == [B([B([])])] }
+                { return x; }
+                """);
+            var run = VerifyRunner.Run(dir);
+            Assert.Empty(run.ModuleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Diagnostic.ToString()));
+            Assert.Contains(run.Results, r => r.EntryName == "F_row" && r.State == VerificationState.Verified);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); }
+            catch (IOException) { /* best-effort */ }
+            catch (UnauthorizedAccessException) { /* best-effort */ }
+        }
     }
 
     [Fact]

@@ -1,0 +1,12 @@
+module P.IntrinsicValid
+error E { Bad }
+pure F(s: String): String
+  rejects E
+  check s != "" rejects s.contains("a")
+  verify "f" {
+    ("b") == "b"
+  }
+{
+  if (s == "x") { reject s.startsWith("x"); }
+  return s;
+}

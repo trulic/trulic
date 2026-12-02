@@ -300,6 +300,8 @@ union RefusalCause {
   /// Another expression form the encoder has no case for. Closing it means a
   /// case for that form.
   UnencodedExpressionForm
+  /// An implicit stored conversion needs a proof for every element.
+  UnencodedStoredElementProof
   /// Equality over a type whose declared structure the encoder cannot expand.
   /// Collections, envelopes, unions, traits and bare type parameters remain
   /// opaque until the encoder gives them a declared equality model.
@@ -322,6 +324,8 @@ union RefusalCause {
   /// member table answers IS the member, and no imported function can be
   /// spelled to look like one.
   UnencodedCall
+  /// The solver cannot establish which rejection values a function can produce.
+  UnresolvedRejectionProducibility
   /// A member only a `String` carries. Closing it means the string theory, so
   /// the encoder can state length, prefix and slice rather than an opaque sort.
   UnencodedStringMember
@@ -370,8 +374,10 @@ pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
   verify "A missing expression case is the encoder's" {
     (RefusalCause.UnencodedMatchExpression) == RefusalOwnership.EncoderOwned
     (RefusalCause.UnencodedExpressionForm) == RefusalOwnership.EncoderOwned
+    (RefusalCause.UnencodedStoredElementProof) == RefusalOwnership.EncoderOwned
     (RefusalCause.UnencodedCall) == RefusalOwnership.EncoderOwned
     (RefusalCause.OpaqueEquality) == RefusalOwnership.EncoderOwned
+    (RefusalCause.UnresolvedRejectionProducibility) == RefusalOwnership.EncoderOwned
   }
   verify "A missing collection or string encoding is the encoder's" {
     (RefusalCause.UnencodedStringMember) == RefusalOwnership.EncoderOwned
@@ -392,8 +398,10 @@ pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
     DefectFreedomUnproven => RefusalOwnership.LanguageIntended
     UnencodedMatchExpression => RefusalOwnership.EncoderOwned
     UnencodedExpressionForm => RefusalOwnership.EncoderOwned
+    UnencodedStoredElementProof => RefusalOwnership.EncoderOwned
     OpaqueEquality => RefusalOwnership.EncoderOwned
     UnencodedCall => RefusalOwnership.EncoderOwned
+    UnresolvedRejectionProducibility => RefusalOwnership.EncoderOwned
     UnencodedStringMember => RefusalOwnership.EncoderOwned
     UnencodedListMember => RefusalOwnership.EncoderOwned
     UnencodedMapMember => RefusalOwnership.EncoderOwned

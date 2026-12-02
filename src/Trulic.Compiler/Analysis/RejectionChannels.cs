@@ -587,13 +587,14 @@ internal static class RejectionHeads
     /// declares one. A bare call whose name is also a function the module
     /// calls bare is that call.</summary>
     public static IEnumerable<(AstNode Head, RejectionForm Form)> UnclosedHeads(
-        FunctionDecl function, ISet<string> bareFunctionNames)
+        FunctionDecl function, ModuleAnalysis analysis)
     {
         if (ExternContracts.GetEffectiveRejects(function) is not null)
             yield break;
         foreach (var check in function.Checks)
-            if (UnclosedHead(check.RejectsExpr, bareFunctionNames) is { } form)
-                yield return (check.RejectsExpr, form);
+            foreach (var leaf in Binding.ResultFlow.Leaves(check.RejectsExpr))
+                if (analysis.ClauseFreeReject(leaf).Form is { } form)
+                    yield return (leaf, form);
     }
 
     /// <summary>
@@ -610,12 +611,152 @@ internal static class RejectionHeads
     /// </summary>
     public static ClauseFreeRejectReading ReadClauseFreeReject(AstNode head, ModuleAnalysis analysis)
     {
-        if (TransitionRejections.ReadsAValue(head, analysis.Typed)
-            || head is CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call
-               && analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration
+        if (ReadsValue(head, analysis)
             || UnclosedHead(head, analysis.BareFunctionNames) is not { } form)
             return ClauseFreeRejectReading.Value;
         return new ClauseFreeRejectReading(form, JudgeUnclosed(form, analysis.RejectionScope));
+    }
+
+    /// <summary>The kinds a verify row may observe from the function's own throwing checks.</summary>
+    internal static ChannelSet ThrowingCheckKinds(FunctionDecl function, ModuleAnalysis analysis)
+    {
+        if (ExternContracts.GetEffectiveRejects(function) is not null)
+            return ChannelSet.Empty;
+        var entries = new List<ChannelEntry>();
+        foreach (var head in function.Checks.SelectMany(check => Binding.ResultFlow.Leaves(check.RejectsExpr)))
+        {
+            if (analysis.ClauseFreeReject(head).Judged is
+                { Verdict: HeadVerdict.Resolved, Kind: { Group: { IsError: true } or { IsAliasRejection: true } } kind })
+                entries.Add(new ChannelEntry(TypeRef.Simple(kind.Spelling), kind.Group, kind.Variant, ChannelProblem.None, []));
+            else if (analysis.Typed.TypeOf(head) is { } type && TransitionRejections.ValueError(type, analysis) is { } error)
+                entries.Add(new ChannelEntry(TypeRef.Simple(error.Name), error, null, ChannelProblem.None, []));
+        }
+        return new ChannelSet(entries);
+    }
+
+    internal static bool RefusesForeignOwnedRow(RejectionTarget target, bool isFunction) =>
+        ObligationPolicy.ObligationPolicyFunctions.RefuseForeignOwnedRow(
+            isFunction, target.Kind == RejectionTargetKind.ForeignOwner, target.Domain?.IsAliasRejection == true);
+
+    internal static bool ReadsValue(AstNode head, ModuleAnalysis analysis) =>
+        TransitionRejections.ReadsAValue(head, analysis.Typed)
+        || analysis.Typed.SymbolOf(head) is Binding.Symbol.Example or Binding.Symbol.Member { ExampleOwner: not null }
+        || head is CallExpr call && analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration;
+
+    internal static bool HasBoundValueSource(AstNode head, ModuleAnalysis analysis) =>
+        ReadsValue(head, analysis)
+        && (head is not CallExpr call || analysis.Typed.SymbolOf(call.Target) is not null);
+
+    internal static bool RefusesParameterCheckHead(AstNode head, FunctionDecl function) =>
+        head is IdentifierExpr identifier && function.Params.Any(parameter => parameter.Name == identifier.Name);
+
+    /// <summary>Whether the existing bound results can move into a function check's rejection head.</summary>
+    internal static bool FitsCheckHead(AstNode head, FunctionDecl function, ModuleAnalysis analysis)
+    {
+        if (RefusesParameterCheckHead(head, function))
+            return false;
+        var channels = RejectionChannels.Of(function, analysis.RejectionDomains);
+        if (channels.IsEmpty || channels.HasProblem)
+            return false;
+
+        var hasResult = false;
+        foreach (var leaf in Binding.ResultFlow.Leaves(head))
+        {
+            hasResult = true;
+            if (!ReadsValue(leaf, analysis) && RejectionForms.Resolve(leaf) is { } member)
+            {
+                if (Judge(member, channels, analysis.RejectionScope) is not { Verdict: HeadVerdict.Resolved, Kind: { } kind }
+                    || kind.Group.IsAliasRejection && leaf is ConstructExpr or CallExpr { Arguments.Count: > 0 })
+                    return false;
+            }
+            else if (analysis.Typed.TypeOf(leaf) is null || UncarriedValueType(leaf, function, channels, analysis) is not null)
+                return false;
+        }
+        return hasResult;
+    }
+
+    internal static RejectionKind? BareCallClash(AstNode head, FunctionDecl function, ModuleAnalysis analysis)
+    {
+        if (head is not CallExpr { Target: IdentifierExpr { Name: var name } }
+            || !analysis.BareFunctionNames.Contains(name))
+            return null;
+        var judged = Judge(new RejectionForm(name, null, null, null),
+            RejectionChannels.Of(function, analysis.RejectionDomains), analysis.RejectionScope);
+        return judged.Kind ?? (judged.Candidates.Count > 0 ? judged.Candidates[0] : null);
+    }
+
+    /// <summary>The type of the first result that the function's channel cannot carry.</summary>
+    internal static string? UncarriedValueType(
+        AstNode head, FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis)
+    {
+        if (channels.IsEmpty || channels.HasProblem)
+            return null;
+        if (!Binding.ResultFlow.Branches(head))
+            return UncarriedType(head);
+
+        foreach (var leaf in Binding.ResultFlow.Leaves(head))
+        {
+            if (!ReadsValue(leaf, analysis) && RejectionForms.Resolve(leaf) is { } member)
+            {
+                if (Judge(member, channels, analysis.RejectionScope) is { Verdict: HeadVerdict.Outside, Kind: { } kind })
+                    return kind.Group.Name;
+            }
+            else if (UncarriedType(leaf) is { } type)
+                return type;
+        }
+        return null;
+
+        string? UncarriedType(AstNode value)
+        {
+            if (BareCallClash(value, function, analysis) is not null
+                || !ReadsValue(value, analysis)
+                    && (RejectionForms.Resolve(value) is not null || RejectionForms.IsMalformedApplication(value)))
+                return null;
+            if (analysis.Typed.TypeOf(value) is not { } type)
+                return value switch
+                {
+                    ListExpr { Elements.Count: 0 } => "List",
+                    NoneExpr or LiteralExpr { Kind: LiteralKind.None } => "Option",
+                    _ => null,
+                };
+            var kinds = ErrorKinds(type, analysis, out var error);
+            var carriesEveryMember = kinds.All(channels.Carries);
+            return ObligationPolicy.ObligationPolicyFunctions.CarriesRejectionValue(error is not null, carriesEveryMember)
+                ? null : type.Identity is BoundTypeIdentity.Case ? type.Type.Format() : error?.Name ?? type.Type.Format();
+        }
+    }
+
+    internal static bool ContainsLocation(AstNode head, SourceLocation location)
+    {
+        var at = (location.Line, location.Column);
+        return location == head.Location
+            || head.End is { } end && at.CompareTo((head.Location.Line, head.Location.Column)) >= 0
+                && at.CompareTo((end.Line, end.Column)) < 0;
+    }
+
+    /// <summary>The kinds a rejected value can hold, from its bound error
+    /// type. The obligation rules enumerate these for bound names and calls
+    /// with a bound target.</summary>
+    internal static IReadOnlyList<RejectionKind> ValueKinds(AstNode head, ModuleAnalysis analysis) =>
+        HasBoundValueSource(head, analysis) ? ComputedValueKinds(head, analysis) : [];
+
+    internal static IReadOnlyList<RejectionKind> ComputedValueKinds(AstNode head, ModuleAnalysis analysis)
+    {
+        if (analysis.Typed.TypeOf(head) is not { } type)
+            return [];
+        var kinds = ErrorKinds(type, analysis, out var error);
+        return error?.DeclaringModule is { } module && module != VariantDomains.BuiltInModule ? kinds : [];
+    }
+
+    private static List<RejectionKind> ErrorKinds(BoundType type, ModuleAnalysis analysis, out VariantDomain? domain)
+    {
+        domain = analysis.VariantDomainOf(analysis.UnionOfCase(type) ?? type, analysis.VariantInjectionScope())
+            is { IsError: true } error ? error : null;
+        if (domain is not { } owner)
+            return [];
+        if (type.Identity is BoundTypeIdentity.Case @case)
+            return owner.Variant(@case.CaseName) is { } member ? [new RejectionKind(owner, member)] : [];
+        return owner.EffectiveVariants.Select(member => new RejectionKind(owner, member)).ToList();
     }
 
     /// <summary>The form of one head that no clause closes, or null when it is

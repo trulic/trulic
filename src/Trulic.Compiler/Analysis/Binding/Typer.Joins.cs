@@ -128,6 +128,11 @@ internal sealed partial class Typer
         // tried before the results' own types.
         candidates.AddRange(typed.Select(type => ExpressionTypes.UnaliasedType(type, analysis)).OfType<BoundType>());
         candidates.AddRange(typed);
+        // Containers whose numbers widen in different directions join at
+        // the wider number at each layer: a `Map<Integer, Decimal>` beside
+        // a `Map<Decimal, Integer>` at `Map<Decimal, Decimal>`.
+        if (LayerJoin(typed, analysis) is { } layered)
+            candidates.Add(layered);
         // Shapes and entities with no common type join at the one trait they
         // all declare, or at the one union that lists each of their types as
         // a case (#1241, D4), after every type above. A trait and a union,
@@ -512,6 +517,25 @@ internal sealed partial class Typer
         return typeOf(node) is not { } type || ConversionLattice.StoredLands(type, join, analysis);
     }
 
+    /// <summary>The stored containers' join taken layer by layer, each
+    /// layer at the wider number (<see cref="ConversionLattice.ComparisonJoin"/>);
+    /// null where a result is no stored container or a layer has no
+    /// join.</summary>
+    private static BoundType? LayerJoin(IReadOnlyList<BoundType> types, ModuleAnalysis analysis)
+    {
+        BoundType? joined = null;
+        foreach (var type in types)
+        {
+            if (!ExpressionTypes.IsStoredContainer(type, analysis)
+                || ExpressionTypes.UnaliasedType(type, analysis) is not { } plain)
+                return null;
+            joined = joined is null ? plain : ConversionLattice.ComparisonJoin(joined, plain, analysis);
+            if (joined is null)
+                return null;
+        }
+        return joined;
+    }
+
     private static string? NumberName(BoundType type) =>
         type is { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 }
         && ConversionLattice.IsNumeric(name)
@@ -530,19 +554,18 @@ internal sealed partial class Typer
         {
             return null;
         }
-        var nested = false;
         while (ConversionLattice.IsStoredContainer(left) && ConversionLattice.IsStoredContainer(right)
                && string.Equals(ContainerName(left), ContainerName(right), StringComparison.Ordinal))
         {
-            // A map parts at its key where the keys differ, else at its value.
-            var at = left.TypeArguments.Count == 2 && !ModuleAnalysis.SameType(left.TypeArguments[0], right.TypeArguments[0]) ? 0
+            // A map parts at its key where the keys have no join, else at
+            // its value.
+            var at = left.TypeArguments.Count == 2
+                && ConversionLattice.ComparisonJoin(left.TypeArguments[0], right.TypeArguments[0], analysis) is null ? 0
                 : left.TypeArguments.Count - 1;
-            (left, right, nested) = (left.TypeArguments[at], right.TypeArguments[at], true);
+            (left, right) = (left.TypeArguments[at], right.TypeArguments[at]);
         }
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
         var numbers = ConversionLattice.IsNumeric(left.Type.Name) && ConversionLattice.IsNumeric(right.Type.Name);
-        if (nested && numbers)
-            return $"a container of `{leftText}` converts to no container of `{rightText}`, though the two numbers widen one at a time";
         // Two numbers as whole values are refused only where an alias keeps
         // them apart: it lands at its own base, and widens only at a slot.
         if (numbers && (Aliased(earlier, analysis) ?? Aliased(other, analysis)) is { } alias)

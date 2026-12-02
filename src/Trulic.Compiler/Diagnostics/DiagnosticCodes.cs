@@ -533,13 +533,9 @@ public static class DiagnosticCodes
     public const string ExamplesImportRestriction = "TRULIC2051";
 
     /// <summary>
-    /// A field, an alias base or a union's type case is typed as a generic
-    /// instantiation of a user shape/entity/union whose type argument is not
-    /// composable as a boundary-parser element parser — a container
-    /// (<c>List</c>/<c>Map</c>/<c>Option</c>), a type parameter, a trait or an
-    /// error, e.g. <c>Page&lt;List&lt;Order&gt;&gt;</c>. Caught here as a Trulic
-    /// error with a precise location rather than as an opaque downstream C#
-    /// <c>#error</c> from the generated parser.
+    /// A generic argument in a field, alias base or union type case has no
+    /// element parser. For example, the generated parser for
+    /// <c>Page&lt;List&lt;Order&gt;&gt;</c> cannot supply one for <c>List&lt;Order&gt;</c>.
     /// </summary>
     public const string BoundaryParserUnsupportedType = "TRULIC2052";
 
@@ -1628,9 +1624,8 @@ public static class DiagnosticCodes
     /// <c>Instant</c> as whole values; otherwise the results join only at a
     /// type every result lands at, layer by layer, as the emitter lands it
     /// (the typing pass's join, <c>TypedModule.JoinAt</c>, which both read): a builder lands
-    /// its parts, a stored option of a number widens its payload, and a
-    /// stored list converts only through aliases, so two stored containers of
-    /// different numbers do not join. An alias over a built-in joins its
+    /// its parts, and a stored container converts element by element, so two
+    /// stored containers of different numbers join at the wider. An alias over a built-in joins its
     /// base. The declared pairs are TRULIC2147 and TRULIC2146.
     /// </para>
     /// <para>
@@ -1645,8 +1640,9 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// <c>==</c> / <c>!=</c> over two different governed scalars (#789),
-    /// incompatible container elements, or <c>None</c> outside an
-    /// <c>Option</c> position. Scalar policy:
+    /// incompatible container elements or <c>Result</c> payloads, two
+    /// containers of different kinds at any depth (#1440), or <c>None</c>
+    /// outside an <c>Option</c> position. Scalar policy:
     /// <see cref="Analysis.Binding.ConversionLattice.EqualityAccepts"/> (identical bases
     /// only). Hard error, band-2 non-overridable.
     /// </summary>
@@ -1990,12 +1986,14 @@ public static class DiagnosticCodes
     public const string GenericTypeArgumentsNotSpelled = "TRULIC2145";
 
     /// <summary>
-    /// A value of one instantiation of a generic shape or entity at a slot of
-    /// another (#700): a <c>Box&lt;Integer&gt;</c> where a
-    /// <c>Box&lt;String&gt;</c> is required. A generic type is invariant in
-    /// the host, so the value reached it as CS1503. Two
-    /// results of one branch no slot types that are two such instantiations
-    /// are the same refusal (#1216).
+    /// A value of one instance of a generic shape, entity or union at a slot
+    /// of another (#700) whose type argument does not convert as a type
+    /// argument (#1480): a <c>Box&lt;Integer&gt;</c> where a
+    /// <c>Box&lt;String&gt;</c> or a <c>Box&lt;UserId&gt;</c> is required. A
+    /// generic type is invariant in the host, so the value reached it as
+    /// CS1503; one whose arguments widen is rebuilt at the slot's instance
+    /// instead. An equality of two instances, and two results of one branch
+    /// no slot types that are two instances, are the same refusal (#1216).
     /// </summary>
     public const string GenericTypeArgumentMismatch = "TRULIC2146";
 
@@ -2277,10 +2275,9 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A type's own rejection (an alias's, a shape's or an entity's) written
-    /// with a value where it is named (#751): <c>(-1) rejects WireId.OutOfRange("negative")</c> in a
-    /// verify row, or a match arm <c>WireId.OutOfRange("negative") =&gt; …</c>.
-    /// The text after a name in a check is the check's message, not a payload,
-    /// so a use names the rejection alone.
+    /// with arguments where a function check, a body reject, a verify row
+    /// or a match arm uses the member (#751, #1535). The declaring check
+    /// supplies the message. Write the member alone at a use.
     /// </summary>
     public const string RejectionMessageAsPayload = "TRULIC2172";
 

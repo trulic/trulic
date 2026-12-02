@@ -11,7 +11,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// them from its slot (#1241, D2). An unspelled example is
 /// <c>TRULIC2145</c>, a spelled example's fields are judged
 /// at the substituted types, and <c>Box.One</c> is the instantiation it spells,
-/// so a slot of another instantiation is <c>TRULIC2146</c>. A legal cell
+/// so a slot of another instantiation is <c>TRULIC2146</c> unless each type
+/// argument lands there (§3.9). A legal cell
 /// compiles and its rows pass; a refused cell pins the one Trulic diagnostic.
 /// </summary>
 public class GenericTypeArgumentSpellingE2ETests
@@ -188,8 +189,11 @@ public class GenericTypeArgumentSpellingE2ETests
 
     private const string MismatchedInstantiation =
         "A value of type `Box<Integer>` cannot fill the `Box<String>` slot required here by parameter 'b' of "
-        + "function 'Lab': its type arguments differ, and a generic type converts to no other instantiation of "
-        + "itself. Build the value as a `Box<String>`, or declare the slot as `Box<Integer>`.";
+        + "function 'Lab': the type argument `Integer` of `Box<Integer>` does not convert to `String`, " + ArgumentRule
+        + ". Build the value as a `Box<String>`, or declare the slot as `Box<Integer>`.";
+
+    private const string ArgumentRule =
+        "and a type argument converts only to its base, to a union it is a case of, or to a wider number";
 
     [Fact]
     public void TheExampleAtASlotOfAnotherInstantiationInAVerifyRow_IsRefused() =>
@@ -223,10 +227,12 @@ public class GenericTypeArgumentSpellingE2ETests
             DiagnosticCodes.GenericTypeArgumentMismatch, MismatchedInstantiation, (19, 14));
 
     /// <summary>Each <c>type X: Base</c> emits its own host type, so an alias
-    /// argument and its base are two instantiations, in both directions.</summary>
+    /// argument and its base are two instantiations; the example at its
+    /// base's instance is rebuilt there (§3.9), and the base's example at the
+    /// alias's instance is refused, since a type argument enters no alias.</summary>
     [Fact]
-    public void AnAliasArgumentExampleAtASlotOfItsBase_IsRefused() =>
-        AssertRefused("""
+    public void AnAliasArgumentExampleAtASlotOfItsBase_Runs() =>
+        AssertRowsPass("""
             module Test.Spelling
             type Qty: Integer
             shape Box<T> {
@@ -241,12 +247,7 @@ public class GenericTypeArgumentSpellingE2ETests
             {
               return b.Payload;
             }
-            """,
-            DiagnosticCodes.GenericTypeArgumentMismatch,
-            "A value of type `Box<Qty>` cannot fill the `Box<Integer>` slot required here by parameter 'b' of "
-            + "function 'Read': its type arguments differ, and a generic type converts to no other instantiation of "
-            + "itself. Build the value as a `Box<Integer>`, or declare the slot as `Box<Qty>`.",
-            (11, 21));
+            """);
 
     [Fact]
     public void ABaseArgumentExampleAtASlotOfAnAlias_IsRefused() =>
@@ -268,8 +269,8 @@ public class GenericTypeArgumentSpellingE2ETests
             """,
             DiagnosticCodes.GenericTypeArgumentMismatch,
             "A value of type `Box<Integer>` cannot fill the `Box<Qty>` slot required here by parameter 'b' of "
-            + "function 'Read': its type arguments differ, and a generic type converts to no other instantiation of "
-            + "itself. Build the value as a `Box<Qty>`, or declare the slot as `Box<Integer>`.",
+            + "function 'Read': the type argument `Integer` of `Box<Integer>` does not convert to `Qty`, " + ArgumentRule
+            + ". Build the value as a `Box<Qty>`, or declare the slot as `Box<Integer>`.",
             (11, 21));
 
     /// <summary>Distinct built-in arguments are two instantiations unless they
@@ -298,8 +299,8 @@ public class GenericTypeArgumentSpellingE2ETests
             """,
             DiagnosticCodes.GenericTypeArgumentMismatch,
             $"A value of type `Box<{value}>` cannot fill the `Box<{slot}>` slot required here by parameter 'b' of "
-            + "function 'Read': its type arguments differ, and a generic type converts to no other instantiation of "
-            + $"itself. Build the value as a `Box<{slot}>`, or declare the slot as `Box<{value}>`.",
+            + $"function 'Read': the type argument `{value}` of `Box<{value}>` does not convert to `{slot}`, " + ArgumentRule
+            + $". Build the value as a `Box<{slot}>`, or declare the slot as `Box<{value}>`.",
             (10, 21));
 
     /// <summary>A spelled example's literal is read at the substituted field
