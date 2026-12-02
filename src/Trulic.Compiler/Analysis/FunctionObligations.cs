@@ -18,6 +18,8 @@ public sealed record FunctionObligations(
     IReadOnlyList<string> Rejections,
     IReadOnlyList<string> Missing)
 {
+    internal IReadOnlyDictionary<string, string>? MissingHelp { get; init; }
+
     /// <summary>The happy paths a row covers, capped at the requirement.</summary>
     public int HappyPathsMet => Math.Min(HappyPathRows, RequiredHappyPaths);
 

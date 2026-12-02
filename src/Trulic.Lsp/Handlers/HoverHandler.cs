@@ -15,17 +15,29 @@ public record HoverResult(string Markdown);
 /// Produces hover documentation for the symbol at a given position: the
 /// signature, the <c>///</c> summary, and for a declaration with claims or
 /// measured mutants one status line from the live verification results and
-/// the last build's mutation results (#922). The module header
-/// shows the module's rationale; any other expression, its inferred type.
+/// mutation evidence (build result or live rows-only check, #922, #1463).
+/// The module header shows the module's rationale; any other expression, its
+/// inferred type.
 /// </summary>
 public static class HoverProvider
 {
     public static HoverResult? GetHover(
-        TrulicWorkspace workspace, string uri, int line, int column, VerificationStateStore? states = null)
+        TrulicWorkspace workspace, string uri, int line, int column, VerificationStateStore? states = null) =>
+        GetHover(workspace, uri, line, column, states, liveMutation: null);
+
+    internal static HoverResult? GetHover(
+        TrulicWorkspace workspace,
+        string uri,
+        int line,
+        int column,
+        VerificationStateStore? states,
+        LiveMutationCoordinator? liveMutation)
     {
         var module = workspace.GetDocumentModule(uri);
         if (module is not null && IsOnModuleName(workspace, uri, module, line, column))
             return new HoverResult(FormatModule(module).ReplaceLineEndings("\n"));
+        if (TemporalCallHover(workspace, uri, line, column) is { } timeCall)
+            return timeCall;
 
         // A name that declares nothing here is an expression: its hover is
         // the type the typing pass gives it (#1241, D5).
@@ -57,15 +69,53 @@ public static class HoverProvider
         var parts = states is not null && sourceUri is not null
             ? StatusParts(result.Symbol.Declaration, sourceUri, states)
             : [];
-        if (LogicHasher.DeclName(result.Symbol.Declaration) is { } name
-            && MutationStatus.Describe(
-                MutationStatus.Find(workspace, result.Symbol.ModuleName, name),
-                MutationProgressStatus.MeasuringNow(workspace, result.Symbol.ModuleName, name)) is { } mutation)
-            parts.Add(mutation);
+        if (LogicHasher.DeclName(result.Symbol.Declaration) is { } name)
+        {
+            var measured = MutationStatus.Find(workspace, result.Symbol.ModuleName, name);
+            var live = liveMutation?.GetLiveEvidence(workspace, result.Symbol.ModuleName, name, states);
+            if (measured is { Current: true }
+                && (live?.State is Trulic.Lsp.MutationFeedbackPolicy.LiveEvidenceState.Variants.UnavailableNoRoot
+                    or Trulic.Lsp.MutationFeedbackPolicy.LiveEvidenceState.Variants.UnavailableFolderModuleNames
+                    or Trulic.Lsp.MutationFeedbackPolicy.LiveEvidenceState.Variants.UnavailableClosureErrors
+                    or Trulic.Lsp.MutationFeedbackPolicy.LiveEvidenceState.Variants.UnavailableOwnRowsFailed
+                    || liveMutation?.IsBuildResultSuperseded(workspace, result.Symbol.ModuleName, name) == true))
+            {
+                measured = measured with { Current = false };
+            }
+
+            if (MutationStatus.Describe(
+                measured,
+                MutationProgressStatus.MeasuringNow(workspace, result.Symbol.ModuleName, name),
+                live) is { } mutation)
+            {
+                parts.Add(mutation);
+            }
+        }
         if (parts.Count > 0)
             markdown = AppendStatus(markdown, "**Status:** " + string.Join(" · ", parts));
 
         return new HoverResult(markdown.ReplaceLineEndings("\n"));
+    }
+
+    private static HoverResult? TemporalCallHover(TrulicWorkspace workspace, string uri, int line, int column)
+    {
+        var token = workspace.GetTokens(uri).FirstOrDefault(t => t.Line == line
+            && t.Column <= column && t.EndLine == line && column < t.EndColumn);
+        if (token is null || !TemporalMembers.CallNames.Contains(token.Value)) return null;
+
+        return workspace.ReadTyped(uri, (module, analysis) =>
+        {
+            foreach (var pair in TemporalRejectionSites.Collect(module, analysis).Decisions)
+            {
+                var member = pair.Value.Member;
+                if (member.Name != token.Value || pair.Key.Target.End is not { } end
+                    || end.Line != token.EndLine || end.Column != token.EndColumn)
+                    continue;
+                var description = TemporalRejectionSites.Explain(pair.Key, member, analysis);
+                return new HoverResult($"```trulic\n{member.Receiver}{TemporalMembers.Spelling(member)}: {member.Result}\n```\n\n{description}");
+            }
+            return null;
+        });
     }
 
     /// <summary>Whether the position is on the union name that heads one of

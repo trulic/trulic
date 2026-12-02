@@ -26,7 +26,7 @@ public class MutationAliasRejectionTests
           check value <= 1000 rejects TooLarge("a wire id is at most 1000")
 
         pure Qualified(i: Integer): Integer
-          rejects WireId.Negative | WireId.TooLarge
+          rejects WireId.Negative
           verify "qualified" {
             (1) == 1
             (-1) rejects WireId.Negative
@@ -39,7 +39,7 @@ public class MutationAliasRejectionTests
         }
 
         pure Bare(i: Integer): Integer
-          rejects WireId.Negative | WireId.TooLarge
+          rejects WireId.TooLarge
           verify "bare" {
             (1) == 1
             (2000) rejects WireId.TooLarge

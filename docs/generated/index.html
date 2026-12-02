@@ -72,7 +72,9 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.Compiler.Analysis.VisibilityPolicy">Trulic.Compiler.Analysis.VisibilityPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy">Trulic.Compiler.CodeGen.TypeMappingPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy">Trulic.Compiler.Config.ConfigSeverityPolicy</a></li>
+<li><a href="#m-Trulic.Compiler.TemporalRejectionPolicy">Trulic.Compiler.TemporalRejectionPolicy</a></li>
 <li><a href="#m-Trulic.Lsp.LspPolicy">Trulic.Lsp.LspPolicy</a></li>
+<li><a href="#m-Trulic.Lsp.MutationFeedbackPolicy">Trulic.Lsp.MutationFeedbackPolicy</a></li>
 <li><a href="#m-Trulic.Lsp.ProgressPolicy">Trulic.Lsp.ProgressPolicy</a></li>
 <li><a href="#m-Trulic.Verification.VerificationPolicy">Trulic.Verification.VerificationPolicy</a></li>
 <li><a href="#m-Trulic.Verification.CoveragePolicy">Trulic.Verification.CoveragePolicy</a></li>
@@ -137,6 +139,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <ul>
 <li><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy"><code>CodeGen.TypeMappingPolicy</code></a> <em>[verified]</em> — The ABI contract for scalar types: which C# type each Trulic scalar emits as.</li>
 <li><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy"><code>Config.ConfigSeverityPolicy</code></a> <em>[verified]</em> — Single source of truth for the trulic.json diagnostic-severity rules: which severity tokens are recognized, how an override renders as a diagnostic severity, which diagnostic codes may be overridden at all (band 1 syntax and band 2 semantic codes are locked, with documented exceptions), and what applying an override does to a diagnostic.</li>
+<li><a href="#m-Trulic.Compiler.TemporalRejectionPolicy"><code>TemporalRejectionPolicy</code></a> <em>[verified]</em></li>
 </ul>
 <h4><code>Trulic.Compiler.Analysis</code></h4>
 <ul>
@@ -154,6 +157,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <h3><code>Trulic.Lsp</code></h3>
 <ul>
 <li><a href="#m-Trulic.Lsp.LspPolicy"><code>LspPolicy</code></a> <em>[verified]</em> — Single source of truth for how Trulic's symbol vocabulary renders in the Language Server Protocol: which LSP completion-item kind each completion suggestion carries, and which LSP symbol kind each declaration gets in the document outline.</li>
+<li><a href="#m-Trulic.Lsp.MutationFeedbackPolicy"><code>MutationFeedbackPolicy</code></a> <em>[verified]</em> — Pure decision rules for live editor mutation evidence: admission into live checks, scheduling priority (edited file first, host C# scopes last), hover display precedence between build and live evidence, and publication freshness.</li>
 <li><a href="#m-Trulic.Lsp.ProgressPolicy"><code>ProgressPolicy</code></a> <em>[verified]</em> — When the language server trusts a running build's mutation progress snapshot.</li>
 </ul>
 <h3><code>Trulic.Verification</code></h3>
@@ -171,7 +175,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 833 outcomes · 830 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 835; mutation: 985 variants · 898 by rows · 7 by defect · 52 by analysis · 17 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 877 outcomes · 874 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 876; mutation: 1063 variants · 969 by rows · 7 by defect · 52 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -4541,11 +4545,85 @@ case is the value's own type.</p>
 <p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 4</p>
 <p><strong>Mutation:</strong> 11 variants · 11 by rows</p>
 </div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement" data-name="entersacaseasanelement">
+<p><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/456e7465727341436173654173416e456c656d656e74"></a></p>
+<h3><code>pure EntersACaseAsAnElement</code>(step: <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/union/53746570">Step</a>): <code>Boolean</code></h3>
+<p>Whether a stored container's element enters a case of the slot's union by
+the step it takes to the case's type (§3.5.3): as the case's own type, or
+down its alias chain to it. A stored element enters a case by no other
+step, so a case reached by widening, by entering an alias or through a
+trait is no landing inside a container.</p>
+<p><strong>Rule:</strong> cases of <code>step</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Identity</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/1">"case entries of an element", row 1</a></td></tr>
+<tr><td><code>ToBase</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/2">"case entries of an element", row 2</a></td></tr>
+<tr><td><code>_</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/3">"case entries of an element", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/4">"case entries of an element", row 4</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/5">"case entries of an element", row 5</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/6">"case entries of an element", row 6</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/7">"case entries of an element", row 7</a></td></tr>
+</tbody>
+</table>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>case entries of an element</strong> <em>[verified]</em>
+<ul>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/1"></a><code>Step.Identity</code> == true</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/2"></a><code>Step.ToBase</code> == true</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/3"></a><code>Step.Widen</code> == false</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/4"></a><code>Step.ToAlias</code> == false</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/5"></a><code>Step.ToTrait</code> == false</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/6"></a><code>Step.ToCase</code> == false</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/EntersACaseAsAnElement/verify/1/row/7"></a><code>Step.Refused</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 3 outcomes · 3 by rows · CC 3</p>
+<p><strong>Mutation:</strong> 3 variants · 3 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument" data-name="widensasatypeargument">
+<p><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/576964656e7341734154797065417267756d656e74"></a></p>
+<h3><code>pure WidensAsATypeArgument</code>(step: <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/union/53746570">Step</a>): <code>Boolean</code></h3>
+<p>Whether a type argument of a stored generic instance takes the step to
+the slot instance's argument (§3.9): it stays, reads down its alias chain,
+widens as a number, or enters the case of a union. A type argument never
+narrows, so it enters no alias and no trait.</p>
+<p><strong>Rule:</strong> cases of <code>step</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Identity</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/1">"type argument steps", row 1</a></td></tr>
+<tr><td><code>ToBase</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/2">"type argument steps", row 2</a></td></tr>
+<tr><td><code>Widen</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/3">"type argument steps", row 3</a></td></tr>
+<tr><td><code>ToCase</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/4">"type argument steps", row 4</a></td></tr>
+<tr><td><code>_</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/5">"type argument steps", row 5</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/6">"type argument steps", row 6</a>, <a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/7">"type argument steps", row 7</a></td></tr>
+</tbody>
+</table>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>type argument steps</strong> <em>[verified]</em>
+<ul>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/1"></a><code>Step.Identity</code> == true</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/2"></a><code>Step.ToBase</code> == true</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/3"></a><code>Step.Widen</code> == true</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/4"></a><code>Step.ToCase</code> == true</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/5"></a><code>Step.ToAlias</code> == false</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/6"></a><code>Step.ToTrait</code> == false</li>
+<li><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/functions/WidensAsATypeArgument/verify/1/row/7"></a><code>Step.Refused</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 5 outcomes · 5 by rows · CC 5</p>
+<p><strong>Mutation:</strong> 5 variants · 5 by rows</p>
+</div>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier" data-name="comparisoncarrier">
 <p><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/436f6d70617269736f6e43617272696572"></a></p>
 <h3><code>pure ComparisonCarrier</code>(name: <code>String</code>): <code>Boolean</code></h3>
-<p>Numeric comparison joins recurse through value containers, not Result contracts.</p>
-<p><strong>Rule:</strong> <code>name == "List" || name == "Option" || name == "Map"</code></p>
+<p>Numeric comparison joins recurse through every container a stored value
+converts in: a list, an option, a map and either arm of a result.</p>
+<p><strong>Rule:</strong> <code>name == "List" || name == "Option" || name == "Map" || name == "Result"</code></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>comparison carriers</strong> <em>[verified]</em>
@@ -4553,7 +4631,7 @@ case is the value's own type.</p>
 <li><code>"List"</code> == true</li>
 <li><code>"Option"</code> == true</li>
 <li><code>"Map"</code> == true</li>
-<li><code>"Result"</code> == false</li>
+<li><code>"Result"</code> == true</li>
 <li><code>"Integer"</code> == false</li>
 <li><code>"Decimal"</code> == false</li>
 <li><code>"Rational"</code> == false</li>
@@ -4563,7 +4641,7 @@ case is the value's own type.</p>
 </li>
 </ul>
 <p><strong>Evidence:</strong> no decision · CC 1</p>
-<p><strong>Mutation:</strong> 5 variants · 5 by rows</p>
+<p><strong>Mutation:</strong> 7 variants · 7 by rows</p>
 </div>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts" data-name="equalityaccepts" data-trust="sampledequivalence">
 <p><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/457175616c69747941636365707473"></a></p>
@@ -4591,6 +4669,32 @@ case is the value's own type.</p>
 </ul>
 <p><strong>Evidence:</strong> no decision · CC 1</p>
 <p><strong>Mutation:</strong> 6 variants · 5 by rows · 1 equivalent (Sampled)</p>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier" data-name="storedcarrier">
+<p><a id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy/declarations/function/53746f72656443617272696572"></a></p>
+<h3><code>pure StoredCarrier</code>(name: <code>String</code>, resultArms: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>Which stored container a conversion walks. Generic payload admission uses
+the List/Option/Map boundary; existing consumers also walk Result arms.</p>
+<p><strong>Rule:</strong> <code>name == "List" || name == "Option" || name == "Map" || resultArms &amp;&amp; name == "Result"</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>stored carriers</strong> <em>[verified]</em>
+<ul>
+<li><code>(name: "List", resultArms: false)</code> == true</li>
+<li><code>(name: "Option", resultArms: false)</code> == true</li>
+<li><code>(name: "Map", resultArms: false)</code> == true</li>
+<li><code>(name: "Result", resultArms: false)</code> == false</li>
+<li><code>(name: "String", resultArms: false)</code> == false</li>
+<li><code>(name: "List", resultArms: true)</code> == true</li>
+<li><code>(name: "Option", resultArms: true)</code> == true</li>
+<li><code>(name: "Map", resultArms: true)</code> == true</li>
+<li><code>(name: "Result", resultArms: true)</code> == true</li>
+<li><code>(name: "String", resultArms: true)</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> 8 variants · 8 by rows</p>
 </div>
 <h2>Unions</h2>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.Step" data-name="step">
@@ -4644,8 +4748,8 @@ positive statement that no step exists, not "unknown".</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 43 outcomes · 43 by rows · CC 32</p>
-<p><strong>Mutation:</strong> 60 variants · 56 by rows · 4 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 51 outcomes · 51 by rows · CC 41</p>
+<p><strong>Mutation:</strong> 78 variants · 74 by rows · 4 equivalent (Sampled)</p>
 <h2>Trust</h2>
 <table>
 <thead>
@@ -5725,7 +5829,8 @@ before any row runs, and the outcome-obligation rule after the rows ran,
 through the functions generated from this module and compiled into
 Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
 Which outcomes are untaken is measured in C# by source coverage; the
-judgement lives here.</p>
+judgement lives here. This module also judges whether a function's row
+names an alias or record rejection outside its clause.</p>
 </blockquote>
 <p><strong>Claims:</strong> verified</p>
 <h2>Functions</h2>
@@ -5809,6 +5914,67 @@ regardless of visibility or the number of rows that ran the body.</p>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · CC 2</p>
 <p><strong>Mutation:</strong> 3 variants · 3 by rows</p>
 </div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow" data-name="refuseforeignownedrow">
+<p><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/function/526566757365466f726569676e4f776e6564526f77"></a></p>
+<h3><code>pure RefuseForeignOwnedRow</code>(isFunction: <code>Boolean</code>, isForeign: <code>Boolean</code>, isOwned: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>An alias or record rejection outside a function's clause is not a false claim.</p>
+<p><strong>Rule:</strong> <code>isFunction &amp;&amp; isForeign &amp;&amp; isOwned</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Row owner boundary</strong> <em>[verified]</em>
+<ul>
+<li><code>(isFunction: false, isForeign: false, isOwned: false)</code> == false</li>
+<li><code>(isFunction: false, isForeign: false, isOwned: true)</code> == false</li>
+<li><code>(isFunction: false, isForeign: true, isOwned: false)</code> == false</li>
+<li><code>(isFunction: false, isForeign: true, isOwned: true)</code> == false</li>
+<li><code>(isFunction: true, isForeign: false, isOwned: false)</code> == false</li>
+<li><code>(isFunction: true, isForeign: false, isOwned: true)</code> == false</li>
+<li><code>(isFunction: true, isForeign: true, isOwned: false)</code> == false</li>
+<li><code>(isFunction: true, isForeign: true, isOwned: true)</code> == true</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> 4 variants · 2 by rows · 2 equivalent (Z3)</p>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue" data-name="carriesrejectionvalue">
+<p><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/function/4361727269657352656a656374696f6e56616c7565"></a></p>
+<h3><code>pure CarriesRejectionValue</code>(isError: <code>Boolean</code>, carriesEveryMember: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>A rejection value must be an error whose members the clause carries.</p>
+<p><strong>Rule:</strong> <code>isError &amp;&amp; carriesEveryMember</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Value rejection boundary</strong> <em>[verified]</em>
+<ul>
+<li><code>(isError: false, carriesEveryMember: false)</code> == false</li>
+<li><code>(isError: false, carriesEveryMember: true)</code> == false</li>
+<li><code>(isError: true, carriesEveryMember: false)</code> == false</li>
+<li><code>(isError: true, carriesEveryMember: true)</code> == true</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> 2 variants · 1 by rows · 1 equivalent (Z3)</p>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue" data-name="functioncheckreadsmembervalue">
+<p><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/function/46756e6374696f6e436865636b52656164734d656d62657256616c7565"></a></p>
+<h3><code>pure FunctionCheckReadsMemberValue</code>(isMemberAccess: <code>Boolean</code>, isBoundValuePath: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>Function checks read members of bound values without admitting bare parameter heads.</p>
+<p><strong>Rule:</strong> <code>isMemberAccess || isBoundValuePath</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Function check member values</strong> <em>[verified]</em>
+<ul>
+<li><code>(isMemberAccess: false, isBoundValuePath: false)</code> == false</li>
+<li><code>(isMemberAccess: false, isBoundValuePath: true)</code> == true</li>
+<li><code>(isMemberAccess: true, isBoundValuePath: false)</code> == true</li>
+<li><code>(isMemberAccess: true, isBoundValuePath: true)</code> == true</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> 2 variants · 1 by rows · 1 equivalent (Z3)</p>
+</div>
 <h2>Unions</h2>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation" data-name="happypathobligation">
 <p><a id="m-Trulic.Compiler.Analysis.ObligationPolicy/declarations/union/4861707079506174684f626c69676174696f6e"></a></p>
@@ -5821,8 +5987,8 @@ regardless of visibility or the number of rows that ran the body.</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 6</p>
-<p><strong>Mutation:</strong> 8 variants · 8 by rows</p>
+<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 9</p>
+<p><strong>Mutation:</strong> 16 variants · 12 by rows · 4 equivalent (Z3)</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>
@@ -7213,6 +7379,57 @@ anything else adjusts its severity.</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>
+<section id="m-Trulic.Compiler.TemporalRejectionPolicy" class="page module">
+<h1>Module: Trulic.Compiler.TemporalRejectionPolicy</h1>
+<p><strong>Claims:</strong> verified</p>
+<h2>Functions</h2>
+<div class="decl" id="d-Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection" data-name="rulesoutrejection">
+<p><a id="m-Trulic.Compiler.TemporalRejectionPolicy/declarations/function/52756c65734f757452656a656374696f6e"></a></p>
+<h3><code>pure RulesOutRejection</code>(channel: <code>String</code>, constructor: <code>String</code>, zeroMonthCounts: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>Whether a built-in constructor rules out all kinds of a temporal rejection.</p>
+<p><strong>Rule:</strong> decision table</p>
+<table>
+<thead>
+<tr><th><code>channel</code></th><th><code>constructor</code></th><th><code>zeroMonthCounts</code></th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>"CalendarShiftFault"</code></td><td><code>"CalendarDuration.Days"</code></td><td><code>_</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/1">"Constructors that rule out rejection", row 1</a></td></tr>
+<tr><td><code>"CalendarShiftFault"</code></td><td><code>"CalendarDuration.Of"</code></td><td><code>true</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/2">"Constructors that rule out rejection", row 2</a></td></tr>
+<tr><td><code>"DaylightSavingFault"</code></td><td><code>"Zone.Utc"</code></td><td><code>_</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/3">"Constructors that rule out rejection", row 3</a></td></tr>
+<tr><td><code>"DaylightSavingFault"</code></td><td><code>"Zone.FixedOffset"</code></td><td><code>_</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/4">"Constructors that rule out rejection", row 4</a></td></tr>
+<tr><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/1">"Arguments that keep the declared channel", row 1</a>, <a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/2">"Arguments that keep the declared channel", row 2</a>, <a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/3">"Arguments that keep the declared channel", row 3</a>, <a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/4">"Arguments that keep the declared channel", row 4</a>, <a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/5">"Arguments that keep the declared channel", row 5</a>, <a href="#m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/6">"Arguments that keep the declared channel", row 6</a></td></tr>
+</tbody>
+</table>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Constructors that rule out rejection</strong> <em>[verified]</em>
+<ul>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/1"></a><code>(channel: "CalendarShiftFault", constructor: "CalendarDuration.Days", zeroMonthCounts: false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/2"></a><code>(channel: "CalendarShiftFault", constructor: "CalendarDuration.Of", zeroMonthCounts: true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/3"></a><code>(channel: "DaylightSavingFault", constructor: "Zone.Utc", zeroMonthCounts: false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/1/row/4"></a><code>(channel: "DaylightSavingFault", constructor: "Zone.FixedOffset", zeroMonthCounts: false)</code> == true</li>
+</ul>
+</li>
+<li><strong>Arguments that keep the declared channel</strong> <em>[verified]</em>
+<ul>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/1"></a><code>(channel: "CalendarShiftFault", constructor: "CalendarDuration.Of", zeroMonthCounts: false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/2"></a><code>(channel: "CalendarShiftFault", constructor: "CalendarDuration.Months", zeroMonthCounts: true)</code> == false</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/3"></a><code>(channel: "CalendarShiftFault", constructor: "CalendarDuration.Years", zeroMonthCounts: true)</code> == false</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/4"></a><code>(channel: "DaylightSavingFault", constructor: "Zone.Of", zeroMonthCounts: false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/5"></a><code>(channel: "CalendarShiftFault", constructor: "Zone.Utc", zeroMonthCounts: false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.TemporalRejectionPolicy/functions/RulesOutRejection/verify/2/row/6"></a><code>(channel: "DaylightSavingFault", constructor: "CalendarDuration.Days", zeroMonthCounts: false)</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 5 outcomes · 5 by rows · CC 5</p>
+<p><strong>Mutation:</strong> 6 variants · 6 by rows</p>
+</div>
+<h2>Module evidence</h2>
+<p><strong>Evidence:</strong> 5 outcomes · 5 by rows · CC 5</p>
+<p><strong>Mutation:</strong> 6 variants · 6 by rows</p>
+<h2>Trust</h2>
+<p>No trust entries.</p>
+</section>
 <section id="m-Trulic.Lsp.LspPolicy" class="page module">
 <h1>Module: Trulic.Lsp.LspPolicy</h1>
 <h2>Rationale</h2>
@@ -7375,6 +7592,241 @@ closer kinds for those two.</p>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 18 outcomes · 18 by rows · CC 18</p>
 <p><strong>Mutation:</strong> 18 variants · 18 by rows</p>
+<h2>Trust</h2>
+<p>No trust entries.</p>
+</section>
+<section id="m-Trulic.Lsp.MutationFeedbackPolicy" class="page module">
+<h1>Module: Trulic.Lsp.MutationFeedbackPolicy</h1>
+<h2>Rationale</h2>
+<blockquote>
+<p>Pure decision rules for live editor mutation evidence: admission into live
+checks, scheduling priority (edited file first, host C# scopes last), hover
+display precedence between build and live evidence, and publication freshness.</p>
+</blockquote>
+<p><strong>Claims:</strong> verified</p>
+<h2>Functions</h2>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback" data-name="resolvefeedback">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/function/5265736f6c7665466565646261636b"></a></p>
+<h3><code>pure ResolveFeedback</code>(hasBuildCurrent: <code>Boolean</code>, buildMeasuringNow: <code>Boolean</code>, hasBuildStale: <code>Boolean</code>, liveState: <a href="#m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/4c69766545766964656e63655374617465">LiveEvidenceState</a>): <a href="#m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/466565646261636b446973706c6179">FeedbackDisplay</a></h3>
+<p>Precedence between build evidence and live editor evidence on hover.
+Current build evidence outranks live evidence because the build runs every
+tier. A running build measuring the declaration outranks every live state
+(current, checking, pending, and unavailable).</p>
+<p><strong>Rule:</strong></p>
+<details><summary>Source</summary>
+<pre class="code" data-lang="trulic">
+{
+    if (hasBuildCurrent) {
+        return FeedbackDisplay.BuildCurrent;
+    }
+    if (buildMeasuringNow) {
+        return FeedbackDisplay.BuildMeasuring;
+    }
+    return match liveState {
+        Current =&gt; FeedbackDisplay.LiveCurrent
+        Checking =&gt; FeedbackDisplay.Checking
+        Pending =&gt; FeedbackDisplay.Pending
+        UnavailableNoRoot =&gt; FeedbackDisplay.UnavailableNoRoot
+        UnavailableFolderModuleNames =&gt; FeedbackDisplay.UnavailableFolderModuleNames
+        UnavailableClosureErrors =&gt; FeedbackDisplay.UnavailableClosureErrors
+        UnavailableOwnRowsFailed =&gt; FeedbackDisplay.UnavailableOwnRowsFailed
+        UnavailableCheckFailed =&gt; FeedbackDisplay.UnavailableCheckFailed
+        Unmeasured =&gt; if (hasBuildStale) { FeedbackDisplay.Pending } else { FeedbackDisplay.Absent }
+    };
+}
+</pre>
+</details>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>build and live precedence</strong> <em>[verified]</em>
+<ul>
+<li><code>(hasBuildCurrent: true, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured)</code> == FeedbackDisplay.BuildCurrent</li>
+<li><code>(hasBuildCurrent: true, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.Current)</code> == FeedbackDisplay.BuildCurrent</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: true, liveState: LiveEvidenceState.Pending)</code> == FeedbackDisplay.BuildMeasuring</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.Current)</code> == FeedbackDisplay.BuildMeasuring</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Current)</code> == FeedbackDisplay.LiveCurrent</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Current)</code> == FeedbackDisplay.LiveCurrent</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Checking)</code> == FeedbackDisplay.Checking</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Pending)</code> == FeedbackDisplay.Pending</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableNoRoot)</code> == FeedbackDisplay.UnavailableNoRoot</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableFolderModuleNames)</code> == FeedbackDisplay.UnavailableFolderModuleNames</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableClosureErrors)</code> == FeedbackDisplay.UnavailableClosureErrors</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableOwnRowsFailed)</code> == FeedbackDisplay.UnavailableOwnRowsFailed</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed)</code> == FeedbackDisplay.UnavailableCheckFailed</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.UnavailableCheckFailed)</code> == FeedbackDisplay.UnavailableCheckFailed</li>
+<li><code>(hasBuildCurrent: true, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed)</code> == FeedbackDisplay.BuildCurrent</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.UnavailableCheckFailed)</code> == FeedbackDisplay.BuildMeasuring</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: true, liveState: LiveEvidenceState.Unmeasured)</code> == FeedbackDisplay.Pending</li>
+<li><code>(hasBuildCurrent: false, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured)</code> == FeedbackDisplay.Absent</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 15 outcomes · 15 by rows · CC 12</p>
+<p><strong>Mutation:</strong> 17 variants · 17 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.DecideAdmission" data-name="decideadmission">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/function/44656369646541646d697373696f6e"></a></p>
+<h3><code>pure DecideAdmission</code>(hasRoot: <code>Boolean</code>, folderModuleNames: <code>Boolean</code>, hasClosureErrors: <code>Boolean</code>, ownRowsFailed: <code>Boolean</code>): <a href="#m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/41646d697373696f6e4b696e64">AdmissionKind</a></h3>
+<p>Admission check for a declaration before scheduling live mutation.
+Workspace-level blockers take precedence over closure and row blockers.</p>
+<p><strong>Rule:</strong></p>
+<details><summary>Source</summary>
+<pre class="code" data-lang="trulic">
+{
+    if (!hasRoot) {
+        return AdmissionKind.UnavailableNoRoot;
+    }
+    if (folderModuleNames) {
+        return AdmissionKind.UnavailableFolderModuleNames;
+    }
+    if (hasClosureErrors) {
+        return AdmissionKind.UnavailableClosureErrors;
+    }
+    if (ownRowsFailed) {
+        return AdmissionKind.UnavailableOwnRowsFailed;
+    }
+    return AdmissionKind.Admit;
+}
+</pre>
+</details>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>admission priority</strong> <em>[verified]</em>
+<ul>
+<li><code>(hasRoot: false, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false)</code> == AdmissionKind.UnavailableNoRoot</li>
+<li><code>(hasRoot: false, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true)</code> == AdmissionKind.UnavailableNoRoot</li>
+<li><code>(hasRoot: true, folderModuleNames: true, hasClosureErrors: false, ownRowsFailed: false)</code> == AdmissionKind.UnavailableFolderModuleNames</li>
+<li><code>(hasRoot: true, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true)</code> == AdmissionKind.UnavailableFolderModuleNames</li>
+<li><code>(hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: false)</code> == AdmissionKind.UnavailableClosureErrors</li>
+<li><code>(hasRoot: true, folderModuleNames: false, hasClosureErrors: true, ownRowsFailed: true)</code> == AdmissionKind.UnavailableClosureErrors</li>
+<li><code>(hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: true)</code> == AdmissionKind.UnavailableOwnRowsFailed</li>
+<li><code>(hasRoot: true, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false)</code> == AdmissionKind.Admit</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 8 outcomes · 8 by rows · CC 5</p>
+<p><strong>Mutation:</strong> 13 variants · 13 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.SchedulingLane" data-name="schedulinglane">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/function/5363686564756c696e674c616e65"></a></p>
+<h3><code>pure SchedulingLane</code>(inEditedFile: <code>Boolean</code>, hasHostCode: <code>Boolean</code>): <a href="#m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/5363686564756c655072696f72697479">SchedulePriority</a></h3>
+<p>Priority lane for admitted declarations: pure declarations in the edited
+file run first, affected pure declarations next, and host C# scopes last
+because host scopes compile the whole system uncached.</p>
+<p><strong>Rule:</strong></p>
+<details><summary>Source</summary>
+<pre class="code" data-lang="trulic">
+{
+    if (hasHostCode) {
+        if (inEditedFile) {
+            return SchedulePriority.EditedHost;
+        }
+        return SchedulePriority.AffectedHost;
+    }
+    if (inEditedFile) {
+        return SchedulePriority.EditedPure;
+    }
+    return SchedulePriority.AffectedPure;
+}
+</pre>
+</details>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>all four lanes</strong> <em>[verified]</em>
+<ul>
+<li><code>(inEditedFile: true, hasHostCode: false)</code> == SchedulePriority.EditedPure</li>
+<li><code>(inEditedFile: false, hasHostCode: false)</code> == SchedulePriority.AffectedPure</li>
+<li><code>(inEditedFile: true, hasHostCode: true)</code> == SchedulePriority.EditedHost</li>
+<li><code>(inEditedFile: false, hasHostCode: true)</code> == SchedulePriority.AffectedHost</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 4</p>
+<p><strong>Mutation:</strong> 8 variants · 8 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.IsFreshPublish" data-name="isfreshpublish">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/function/497346726573685075626c697368"></a></p>
+<h3><code>pure IsFreshPublish</code>(sameSnapshot: <code>Boolean</code>, sameLogicHash: <code>Boolean</code>, sameRowsHash: <code>Boolean</code>, sameHostStamp: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>Freshness gate before publishing a live mutation result: snapshot version,
+declaration logic hash, judging rows hash, and bound host C# stamps must all
+match the workspace as it stands now.</p>
+<p><strong>Rule:</strong> <code>sameSnapshot &amp;&amp; sameLogicHash &amp;&amp; sameRowsHash &amp;&amp; sameHostStamp</code></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>every freshness axis matters</strong> <em>[verified]</em>
+<ul>
+<li><code>(sameSnapshot: true, sameLogicHash: true, sameRowsHash: true, sameHostStamp: true)</code> == true</li>
+<li><code>(sameSnapshot: false, sameLogicHash: true, sameRowsHash: true, sameHostStamp: true)</code> == false</li>
+<li><code>(sameSnapshot: true, sameLogicHash: false, sameRowsHash: true, sameHostStamp: true)</code> == false</li>
+<li><code>(sameSnapshot: true, sameLogicHash: true, sameRowsHash: false, sameHostStamp: true)</code> == false</li>
+<li><code>(sameSnapshot: true, sameLogicHash: true, sameRowsHash: true, sameHostStamp: false)</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Mutation:</strong> 6 variants · 3 by rows · 3 equivalent (Z3)</p>
+</div>
+<h2>Unions</h2>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.LiveEvidenceState" data-name="liveevidencestate">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/4c69766545766964656e63655374617465"></a></p>
+<h3><code>LiveEvidenceState</code></h3>
+<p>Live in-memory state of a declaration in the language server.</p>
+<ul>
+<li><strong><code>Unmeasured</code></strong></li>
+<li><strong><code>Pending</code></strong></li>
+<li><strong><code>Checking</code></strong></li>
+<li><strong><code>Current</code></strong></li>
+<li><strong><code>UnavailableNoRoot</code></strong></li>
+<li><strong><code>UnavailableFolderModuleNames</code></strong></li>
+<li><strong><code>UnavailableClosureErrors</code></strong></li>
+<li><strong><code>UnavailableOwnRowsFailed</code></strong></li>
+<li><strong><code>UnavailableCheckFailed</code></strong></li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.FeedbackDisplay" data-name="feedbackdisplay">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/466565646261636b446973706c6179"></a></p>
+<h3><code>FeedbackDisplay</code></h3>
+<p>What the editor hover renders for a declaration's mutation status.</p>
+<ul>
+<li><strong><code>Absent</code></strong></li>
+<li><strong><code>BuildCurrent</code></strong></li>
+<li><strong><code>BuildMeasuring</code></strong></li>
+<li><strong><code>LiveCurrent</code></strong></li>
+<li><strong><code>Pending</code></strong></li>
+<li><strong><code>Checking</code></strong></li>
+<li><strong><code>UnavailableNoRoot</code></strong></li>
+<li><strong><code>UnavailableFolderModuleNames</code></strong></li>
+<li><strong><code>UnavailableClosureErrors</code></strong></li>
+<li><strong><code>UnavailableOwnRowsFailed</code></strong></li>
+<li><strong><code>UnavailableCheckFailed</code></strong></li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.AdmissionKind" data-name="admissionkind">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/41646d697373696f6e4b696e64"></a></p>
+<h3><code>AdmissionKind</code></h3>
+<p>Whether a declaration is admitted to live mutation or explicitly unavailable.</p>
+<ul>
+<li><strong><code>Admit</code></strong></li>
+<li><strong><code>UnavailableNoRoot</code></strong></li>
+<li><strong><code>UnavailableFolderModuleNames</code></strong></li>
+<li><strong><code>UnavailableClosureErrors</code></strong></li>
+<li><strong><code>UnavailableOwnRowsFailed</code></strong></li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Lsp.MutationFeedbackPolicy.SchedulePriority" data-name="schedulepriority">
+<p><a id="m-Trulic.Lsp.MutationFeedbackPolicy/declarations/union/5363686564756c655072696f72697479"></a></p>
+<h3><code>SchedulePriority</code></h3>
+<p>Scheduling priority lane for admitted live mutation declarations.</p>
+<ul>
+<li><strong><code>EditedPure</code></strong></li>
+<li><strong><code>AffectedPure</code></strong></li>
+<li><strong><code>EditedHost</code></strong></li>
+<li><strong><code>AffectedHost</code></strong></li>
+</ul>
+</div>
+<h2>Module evidence</h2>
+<p><strong>Evidence:</strong> 29 outcomes · 29 by rows · CC 22</p>
+<p><strong>Mutation:</strong> 44 variants · 41 by rows · 3 equivalent (Z3)</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>
@@ -9582,8 +10034,10 @@ refusal; explicit conversions retain their representability obligations.</p>
 <tr><td><code>DefectFreedomUnproven</code></td><td><code>RefusalOwnership.LanguageIntended</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/3/row/2">"The language intends an answer a wider encoder would make wrong", row 2</a></td></tr>
 <tr><td><code>UnencodedMatchExpression</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/1">"A missing expression case is the encoder's", row 1</a></td></tr>
 <tr><td><code>UnencodedExpressionForm</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/2">"A missing expression case is the encoder's", row 2</a></td></tr>
-<tr><td><code>OpaqueEquality</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/4">"A missing expression case is the encoder's", row 4</a></td></tr>
-<tr><td><code>UnencodedCall</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/3">"A missing expression case is the encoder's", row 3</a></td></tr>
+<tr><td><code>UnencodedStoredElementProof</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/3">"A missing expression case is the encoder's", row 3</a></td></tr>
+<tr><td><code>OpaqueEquality</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/5">"A missing expression case is the encoder's", row 5</a></td></tr>
+<tr><td><code>UnencodedCall</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/4">"A missing expression case is the encoder's", row 4</a></td></tr>
+<tr><td><code>UnresolvedRejectionProducibility</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/6">"A missing expression case is the encoder's", row 6</a></td></tr>
 <tr><td><code>UnencodedStringMember</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/2/row/1">"A missing collection or string encoding is the encoder's", row 1</a></td></tr>
 <tr><td><code>UnencodedListMember</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/2/row/2">"A missing collection or string encoding is the encoder's", row 2</a></td></tr>
 <tr><td><code>UnencodedMapMember</code></td><td><code>RefusalOwnership.EncoderOwned</code></td><td><a href="#m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/2/row/3">"A missing collection or string encoding is the encoder's", row 3</a></td></tr>
@@ -9599,8 +10053,10 @@ refusal; explicit conversions retain their representability obligations.</p>
 <ul>
 <li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/1"></a><code>RefusalCause.UnencodedMatchExpression</code> == RefusalOwnership.EncoderOwned</li>
 <li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/2"></a><code>RefusalCause.UnencodedExpressionForm</code> == RefusalOwnership.EncoderOwned</li>
-<li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/3"></a><code>RefusalCause.UnencodedCall</code> == RefusalOwnership.EncoderOwned</li>
-<li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/4"></a><code>RefusalCause.OpaqueEquality</code> == RefusalOwnership.EncoderOwned</li>
+<li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/3"></a><code>RefusalCause.UnencodedStoredElementProof</code> == RefusalOwnership.EncoderOwned</li>
+<li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/4"></a><code>RefusalCause.UnencodedCall</code> == RefusalOwnership.EncoderOwned</li>
+<li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/5"></a><code>RefusalCause.OpaqueEquality</code> == RefusalOwnership.EncoderOwned</li>
+<li><a id="m-Trulic.Verification.SmtEncodingPolicy/functions/RefusalOwnershipOf/verify/1/row/6"></a><code>RefusalCause.UnresolvedRejectionProducibility</code> == RefusalOwnership.EncoderOwned</li>
 </ul>
 </li>
 <li><strong>A missing collection or string encoding is the encoder's</strong> <em>[verified]</em>
@@ -9621,8 +10077,8 @@ refusal; explicit conversions retain their representability obligations.</p>
 </ul>
 </li>
 </ul>
-<p><strong>Evidence:</strong> 13 outcomes · 13 by rows · CC 13</p>
-<p><strong>Mutation:</strong> 13 variants · 13 by rows</p>
+<p><strong>Evidence:</strong> 15 outcomes · 15 by rows · CC 15</p>
+<p><strong>Mutation:</strong> 15 variants · 15 by rows</p>
 </div>
 <div class="decl" id="d-Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain" data-name="hasdecimaldomain">
 <p><a id="m-Trulic.Verification.SmtEncodingPolicy/declarations/function/486173446563696d616c446f6d61696e"></a></p>
@@ -9734,8 +10190,10 @@ that kind rather than that the census cannot see it.</p>
 <ul>
 <li><strong><code>UnencodedMatchExpression</code></strong> — A <code>match</code> FORM the expression encoder still declines. The encoder lowers the arms to a chain of conditional terms, so a wildcard, a literal, a variant and a variant with payload bindings all encode. What remains is a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, a match over a rejecting call, and a union whose effective variant list the binder cannot pin. Closing one means a recogniser over the payload's own sort, or a lowering of a statement body to a value.</li>
 <li><strong><code>UnencodedExpressionForm</code></strong> — Another expression form the encoder has no case for. Closing it means a case for that form.</li>
+<li><strong><code>UnencodedStoredElementProof</code></strong> — An implicit stored conversion needs a proof for every element.</li>
 <li><strong><code>OpaqueEquality</code></strong> — Equality over a type whose declared structure the encoder cannot expand. Collections, envelopes, unions, traits and bare type parameters remain opaque until the encoder gives them a declared equality model.</li>
 <li><strong><code>UnencodedCall</code></strong> — A call the encoder cannot inline. A call to a visible same-module function IS inlined, on every tier, so what remains is a callee whose body this module cannot see — imported, or reached through an extern — a callee with no body at all, and a recursive one, which is a finite unfolding with no fixed point this tier builds. Closing the first means reading a body across the module boundary. A name no function of the module answers lands on the COLLECTION and string causes below rather than here, and the split is exact rather than a guess. After the UFCS rewrite an imported function and a collection intrinsic both arrive as a bare call, but the two name spaces cannot meet: a function name is a capitalised identifier — anything else is TRULIC1001 at the declaration, "expected a name after <code>pure</code> to name the function" — while every intrinsic member name is lower case (<code>IntrinsicMemberCalls.CollectionAndStringNames</code>). So a bare name the member table answers IS the member, and no imported function can be spelled to look like one.</li>
+<li><strong><code>UnresolvedRejectionProducibility</code></strong> — The solver cannot establish which rejection values a function can produce.</li>
 <li><strong><code>UnencodedStringMember</code></strong> — A member only a <code>String</code> carries. Closing it means the string theory, so the encoder can state length, prefix and slice rather than an opaque sort.</li>
 <li><strong><code>UnencodedListMember</code></strong> — A member only a <code>List</code> carries. Closing it means a sequence carrying its real element type, so the member has terms to work over.</li>
 <li><strong><code>UnencodedMapMember</code></strong> — A member only a <code>Map</code> carries. Closing it means a finite-set or map sort with membership, so a key question has an answer.</li>
@@ -9748,8 +10206,8 @@ that kind rather than that the census cannot see it.</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 50 outcomes · 50 by rows · CC 52</p>
-<p><strong>Mutation:</strong> 60 variants · 60 by rows</p>
+<p><strong>Evidence:</strong> 52 outcomes · 52 by rows · CC 54</p>
+<p><strong>Mutation:</strong> 62 variants · 62 by rows</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

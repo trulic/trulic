@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Xunit;
@@ -333,17 +334,26 @@ public class VerifyRowEffectfulCallGridTests
     {
         var source = Program(subject switch
         {
-            "one-owner" => FunctionHost("Integer\n  rejects E\n  check n != 0 rejects E.Zero",
-                "(2) == 2\n    (0) rejects E.Zero", row),
-            "two-owners" => FunctionHost("Integer\n  rejects E | Late\n  check n != 0 rejects E.Zero\n  check n < 100 rejects Late.Slow",
-                "(2) == 2\n    (0) rejects E.Zero\n    (100) rejects Late.Slow", row),
+            "one-owner" => FunctionHost("Integer\n  rejects E\n  check n != 0 rejects E.Zero\n  check n >= 0 rejects E.Bad(\"negative\")",
+                "(2) == 2\n    (0) rejects E.Zero\n    (-1) rejects E.Bad", row),
+            "two-owners" => FunctionHost("Integer\n  rejects E | Late\n  check n != 0 rejects E.Zero\n  check n >= 0 rejects E.Bad(\"negative\")\n  check n < 100 rejects Late.Slow",
+                "(2) == 2\n    (0) rejects E.Zero\n    (-1) rejects E.Bad\n    (100) rejects Late.Slow", row),
             "zero-arguments-rejects" => ZeroArgumentHost(
                 "rejects E", "() == 3", row, "return 3;"),
             _ => ZeroArgumentHost("", "() == 3 emits [Ping.Pinged { N: 3 }]", row, "emit Ping.Pinged { N: 3 };\n  return 3;"),
         });
+        // A zero-argument function has one input. Keep its hypothetical channel for the row test.
+        var config = subject == "zero-arguments-rejects"
+            ? TrulicProjectConfig.Empty with
+            {
+                Diagnostics = new Dictionary<string, ConfigSeverityOverride>
+                {
+                    [DiagnosticCodes.DeadContractMember] = ConfigSeverityOverride.Warning,
+                },
+            } : null;
         if (clean)
         {
-            VerifyPredicateEmitGridTests.AssertCleanAndEveryRowPasses(source);
+            VerifyPredicateEmitGridTests.AssertCleanAndEveryRowPasses(source, config);
             return;
         }
         var effect = subject switch
@@ -352,7 +362,7 @@ public class VerifyRowEffectfulCallGridTests
             "zero-arguments-emits" => "(which emits)",
             _ => "(which rejects 'E')",
         };
-        var refusal = Assert.Single(Errors(source));
+        var refusal = Assert.Single(Errors(source, config));
         Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
         Assert.Equal(
             $"A `verify` row of 'Host' calls 'it' {effect}; a row {NoChannel}"
@@ -617,8 +627,8 @@ public class VerifyRowEffectfulCallGridTests
     [Fact]
     public void TheSubjectCalledByItsName_GetsTheRejectsRowAdvice()
     {
-        var source = Program(FunctionHost("Integer\n  rejects E\n  check n != 0 rejects E.Zero",
-            "(2) == 2\n    (0) rejects E.Zero", "(6) == Host(6)"));
+        var source = Program(FunctionHost("Integer\n  rejects E\n  check n != 0 rejects E.Zero\n  check n >= 0 rejects E.Bad(\"negative\")",
+            "(2) == 2\n    (0) rejects E.Zero\n    (-1) rejects E.Bad", "(6) == Host(6)"));
         var refusal = Assert.Single(Errors(source));
         Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
         Assert.Equal(
@@ -665,8 +675,10 @@ public class VerifyRowEffectfulCallGridTests
 
     private static string Program(string host) => $"module Rows.App\n\n{Declarations}\n\n{host}\n";
 
-    private static List<Diagnostic> Errors(string source) =>
-        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+    private static List<Diagnostic> Errors(string source, TrulicProjectConfig? config = null) =>
+        TrulicProjectConfigLoader.ApplyOverrides(
+                SemanticAnalyzer.Analyze([TrulicParser.Parse(source)], config).Diagnostics,
+                config ?? TrulicProjectConfig.Empty)
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
 

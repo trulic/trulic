@@ -1,0 +1,20 @@
+module Crossing
+
+type Count: Integer
+
+type Name: String
+
+union Box<T> {
+    Full(V: T)
+}
+
+shape Holder<T> {
+    V: T
+}
+
+private pure F(
+    m: List<Result<Result<Count, String>, Name>>
+): Box<List<Result<Result<Integer, String>, String>>>
+{
+    return Box<List<Result<Result<Integer, String>, String>>>.Full(m);
+}

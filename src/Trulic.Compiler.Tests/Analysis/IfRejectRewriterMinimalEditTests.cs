@@ -15,6 +15,9 @@ public class IfRejectRewriterMinimalEditTests
 {
     private static readonly FormattingOptions Spaces2 = new(IndentStyle: IndentStyle.Spaces2);
 
+    private const string MoneyDeclarations = "shape MoneyValue { Currency: String, Amount: Rational }\n"
+        + "error MoneyError { CurrencyMismatch(Left: String, Right: String), NegativeAmount(Amount: Rational) }\n";
+
     [Fact]
     public void NonCanonicalBody_IsLeftUntouchedOutsideTheGuard()
     {
@@ -28,11 +31,11 @@ public class IfRejectRewriterMinimalEditTests
             "  rejects MoneyError\n" +
             "{\n" +
             "  if (a.Currency != b.Currency) {\n" +
-            "    reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);\n" +
+            "    reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };\n" +
             "  }\n" +
             "\n" +
             "  return    a;\n" +
-            "}\n";
+            "}\n" + MoneyDeclarations;
 
         var result = IfRejectRewriter.Rewrite(source, Spaces2);
 
@@ -43,11 +46,11 @@ public class IfRejectRewriterMinimalEditTests
             "\n" +
             "pure Add(a: MoneyValue, b: MoneyValue): MoneyValue\n" +
             "  rejects MoneyError\n" +
-            "  check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch(a.Currency, b.Currency)\n" +
+            "  check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency }\n" +
             "{\n" +
             "\n" +
             "  return    a;\n" +   // untouched: odd spacing and blank line survive
-            "}\n";
+            "}\n" + MoneyDeclarations;
         Assert.Equal(expected, result.Output);
     }
 
@@ -61,10 +64,10 @@ public class IfRejectRewriterMinimalEditTests
             "  rejects MoneyError\n" +
             "{\n" +
             "  if (a.Currency != b.Currency) {\n" +
-            "    reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);\n" +
+            "    reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };\n" +
             "  }\n" +
             "  return a;\n" +
-            "}\n";
+            "}\n" + MoneyDeclarations;
 
         var plan = IfRejectRewriter.PlanEdits(source, Spaces2);
 
@@ -92,10 +95,10 @@ public class IfRejectRewriterMinimalEditTests
             "{\n" +
             "  if (a.Currency != b.Currency) {\n" +
             "    // currencies must match\n" +
-            "    reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);\n" +
+            "    reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };\n" +
             "  }\n" +
             "  return a;\n" +
-            "}\n";
+            "}\n" + MoneyDeclarations;
 
         var plan = IfRejectRewriter.PlanEdits(source, Spaces2);
 
@@ -129,10 +132,10 @@ public class IfRejectRewriterMinimalEditTests
             "  if (a.Currency != b.Currency) {\n" +
             "    /* currencies\n" +
             "       must match */\n" +
-            "    reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);\n" +
+            "    reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };\n" +
             "  }\n" +
             "  return a;\n" +
-            "}\n";
+            "}\n" + MoneyDeclarations;
 
         var plan = IfRejectRewriter.PlanEdits(source, Spaces2);
 
@@ -164,7 +167,7 @@ public class IfRejectRewriterMinimalEditTests
             "    reject RangeError.TooHigh(value);\n" +
             "  }\n" +
             "  return value;\n" +
-            "}\n";
+            "}\n" + "error RangeError { TooLow(Value: Integer), TooHigh(Value: Integer) }\n";
 
         // Target only the second guard (its `if` starts on line 9).
         var result = IfRejectRewriter.Rewrite(source, Spaces2, onlyGuardLine: 9);
@@ -192,10 +195,10 @@ public class IfRejectRewriterMinimalEditTests
             "  rejects MoneyError\n" +
             "  check a.Amount >= 0.0 rejects MoneyError.NegativeAmount(a.Amount) {\n" +
             "  if (a.Currency != b.Currency) {\n" +
-            "    reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);\n" +
+            "    reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };\n" +
             "  }\n" +
             "  return a;\n" +
-            "}\n";
+            "}\n" + MoneyDeclarations;
 
         var plan = IfRejectRewriter.PlanEdits(source, Spaces2);
 

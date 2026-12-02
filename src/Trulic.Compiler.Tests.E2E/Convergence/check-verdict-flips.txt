@@ -67,8 +67,6 @@
 + probe:622-an-imported-union-typed-receiver	Error TRULIC2141 26:45 # the same, the second module
 + probe:622-an-imported-union-typed-receiver	Error TRULIC3001 26:1 # the same
 + probe:622-an-imported-union-typed-receiver	Error TRULIC3001 31:1 # the same
-+ probe:622-an-imported-union-typed-receiver	Warning TRULIC3003 26:1 # the same
-+ probe:622-an-imported-union-typed-receiver	Warning TRULIC3003 31:1 # the same
 + probe:694-a-fact-calls-an-emitting-function	Error TRULIC2141 28:44 # an emitting call in a fact is TRULIC2141 (#694, #744 PR 4); re-expressed from 694-a-projection-handler-calls-an-emitting-function (TRULIC2140, retired), whose baseline line went with it
 - probe:706-value-named-bytes-calls-a-member	Error TRULIC2002 23:10 # D16 (#1241): compile fix renamed the parameter Bytes to bytes, and the rationale grew by five lines; the member call is refused as before
 + probe:706-value-named-bytes-calls-a-member	Error TRULIC2002 28:10 # D16 (#1241): compile fix renamed the parameter Bytes to bytes, and the rationale grew by five lines; the member call is refused as before
@@ -128,13 +126,9 @@
 + probe:1247-private-landing-channel	Error TRULIC2177 4:41 # #1247: a function rejection channel cannot expose a private landing owner
 + probe:1247-private-check-channel	Error TRULIC2177 4:27 # #1247: a public alias Create channel cannot expose a private error
 + probe:1304-private-foreign-alias-channel	Error TRULIC2176 3:45 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
-+ probe:1304-private-foreign-alias-channel	Warning TRULIC3003 3:1 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
 + probe:1304-private-foreign-entity-channel	Error TRULIC2176 3:45 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
-+ probe:1304-private-foreign-entity-channel	Warning TRULIC3003 3:1 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
 + probe:1304-private-foreign-error-channel	Error TRULIC2176 3:45 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
-+ probe:1304-private-foreign-error-channel	Warning TRULIC3003 3:1 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
 + probe:1304-private-foreign-shape-channel	Error TRULIC2176 3:45 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
-+ probe:1304-private-foreign-shape-channel	Warning TRULIC3003 3:1 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
 // #748 adds the same-type positional-row advisory. These flips enumerate every corpus diagnostic the
 // independent current-verdict oracle adds; the frozen pre-typed-table baseline remains unchanged.
 + doc:docs/language-reference.md#block-bc4052bc	Warning TRULIC6006 5:6 # #748 advises the exact-type positional row input
@@ -337,9 +331,6 @@
 + probe:1436-context-free-scalar-join	Error TRULIC2093 7:36 # sibling isolation at the inferred join or declared slot (#1436)
 + probe:1436-context-free-shape-join	Error TRULIC2093 8:36 # sibling isolation at the inferred join or declared slot (#1436)
 + probe:1452-shape-alias-landing	Error TRULIC2147 9:22 # sibling isolation at the inferred join or declared slot (#1452)
-+ probe:1374-a-type-case-over-a-generic-shape-at-its-parameter	Error TRULIC2052 15:17 # a type case over a generic shape at the union's own parameter has no element parser; it passed analysis and stopped in the host at the parser's #error (#1374)
-+ probe:1374-an-imported-type-case-over-a-generic-shape	Error TRULIC2052 9:14 # the library's type case over a generic shape at its own parameter has no element parser; it passed analysis and stopped in the host at the parser's #error (#1374)
-+ probe:1374-reject-in-a-function-with-no-rejects-clause	Info TRULIC6001 12:3 # a new probe: a `reject` in a function with no `rejects` clause passes analysis (only the precondition suggestion) and stops in the host (CS0103) (#1374)
 + probe:1496-field-list-element-type	Error TRULIC2115 7:72 # a concrete field expectation refuses a numeric list element at a UUID alias slot (#1496)
 + probe:1496-field-scalar-value-type	Error TRULIC2115 7:30 # a concrete field expectation refuses a number for a UUID alias (#1496)
 + probe:1496-whole-list-option-payload-type	Error TRULIC2115 4:76 # a whole-result list expectation refuses a numeric option payload at a UUID alias slot (#1496)
@@ -349,8 +340,11 @@
 + probe:1496-option-inequality-payload-type	Error TRULIC2116 3:18 # inequality owns the refusal for an incompatible option payload (#1496)
 + probe:1496-option-boolean-payload-type	Error TRULIC2115 4:29 # the slot refuses an incompatible Boolean payload in an option comparison (#1496)
 + probe:1374-reject-in-a-function-with-no-rejects-clause	Error TRULIC3004 13:12 # a bare `reject` in a function with no `rejects` clause names a member no channel carries (§4.2) (#1374)
-+ probe:1374-a-qualified-message-reject-in-a-function-with-no-rejects-clause	Info TRULIC6001 15:3 # a new probe: a clause-free `reject Code.Worse("x");` builds and throws `Worse`, with only the precondition suggestion (#1374)
 + probe:1374-a-pattern-whose-middle-segment-names-nothing	Error TRULIC2157 16:5 # a pattern whose middle segment names nothing (`Color.Nope.Red`) is refused as the value is (plan item CE, CaseOwnerPathGridTests); the probe flips from invariant-violation CS0426
++ probe:1455-result-success-equality	Error TRULIC2116 2:102 # two `Result` operands whose success payloads have no equality are refused by the equality rule; the check passed and the host stopped at CS1503 (#1455)
++ probe:1455-result-error-equality	Error TRULIC2116 2:102 # two `Result` operands whose error payloads have no equality are refused by the equality rule; the check passed and the host stopped at CS1503 (#1455)
++ probe:1440-container-kind-equality	Error TRULIC2116 4:10 # a new probe: two values of different container kinds (`List` beside `Option`) have no equality; the same program passed the check and stopped in the host at CS0411 (#1440)
++ probe:1465-raw-container-join	Error TRULIC2115 6:38 # a stored `List<String>` on the expected side of a `List<Integer>` row is refused as a return of it is; the check passed and the host stopped at CS0029 (#1465)
 + probe:1473-sibling-lists-after-a-row-pin	Error TRULIC2093 25:31 # a stored list of a sibling alias after a row pin is generic evidence, not a host failure (#1473)
 + probe:1441-a-qualified-read-of-a-private-example	Error TRULIC2176 3:36 # a new probe: a private type's example read through a qualifier is refused in analysis, not CS0103 in the host (#1441)
 + probe:1441-a-qualified-read-of-a-private-example	Error TRULIC2176 4:41 # the same read bound by a `let` (#1441)
@@ -361,3 +355,114 @@
 + probe:1458-a-hiding-qualifier-names-no-check-owner	Error TRULIC2001 17:29 # a new probe: a fact's `check … rejects L.E.Low` under the same imports (#1458)
 + probe:1367-a-variant-pattern-that-leaves-a-field-out	Error TRULIC2070 15:5 # a new probe: a by-name variant pattern that leaves a field out names the pattern and the `H: _` spelling (#1367)
 + probe:1364-a-lowercase-arm-over-a-union	Warning TRULIC2190 14:5 # a new probe: a lowercase arm that spells a case of its subject warns (TRULIC2190) (#1364)
++ probe:1477-a-list-of-no-case-at-the-unions-list	Error TRULIC2147 8:10 # #1477: new probe refuses a stored list whose element enters no case of the union at the value
++ probe:1480-a-variant-whose-argument-narrows	Error TRULIC2146 8:65 # #1480: new probe refuses a stored instance whose type argument does not widen at the value
++ probe:1517-error-producing-head	Info TRULIC6001 11:3 # a legal error-producing call can become a check (#1517)
++ probe:1517-existing-rejection-message	Error TRULIC2172 9:24 # a function check cannot supply an alias message (#1517)
++ probe:1517-refused-guard-fix	Error TRULIC2172 13:24 # a braced alias rejection remains refused (#1517)
++ probe:1517-foreign-owned-row	Error TRULIC3004 14:17 # an alias rejection outside a function clause is refused (#1517)
++ probe:1517-r1-r3-members-ordinary-missing	Error TRULIC3002 3:1 # captured review reproduction for the repaired rejection boundary (#1517)
++ probe:1517-r1-r5-check-foreign	Error TRULIC2028 12:1 # captured review reproduction for the repaired rejection boundary (#1517)
++ probe:1517-r1-r5-body-same	Info TRULIC6001 18:3 # captured review reproduction for the repaired rejection boundary (#1517)
++ probe:1517-r1-r1-extern-ufcs-foreign-call	Error TRULIC3004 6:24 # captured review reproduction for the repaired rejection boundary (#1517)
++ probe:1517-r1-r3-members-stored-missing	Error TRULIC3002 9:1 # captured review reproduction for the repaired rejection boundary (#1517)
++ probe:1517-r1-r1-extern-nonerror-call	Error TRULIC3004 6:24 # captured review reproduction for the repaired rejection boundary (#1517)
++ probe:1517-r1-r5-body-foreign	Error TRULIC2028 12:1 # captured review reproduction for the repaired rejection boundary (#1517)
++ probe:1517-r1-r5-body-foreign	Info TRULIC6001 19:3 # captured review reproduction for the repaired rejection boundary (#1517)
++ probe:1517-r1-r3-whole-check-missing	Error TRULIC3002 9:1 # captured review reproduction for the repaired rejection boundary (#1517)
++ probe:1517-r1-r1-extern-foreign-call	Error TRULIC3004 6:24 # captured review reproduction for the repaired rejection boundary (#1517)
++ probe:1517-r1-r3-members-check-missing	Error TRULIC3002 9:1 # captured review reproduction for the repaired rejection boundary (#1517)
++ probe:1517-r1-r3-whole-ordinary-missing	Error TRULIC3002 3:1 # captured review reproduction for the repaired rejection boundary (#1517)
++ probe:1517-r2-r5-fix	Info TRULIC6001 25:3 # captured round2 rejection regression and unchanged advisory/unused-member controls (#1517)
++ probe:1517-r2-r9-ctrl-value-only	Info TRULIC6001 7:3 # captured round2 rejection regression and unchanged advisory/unused-member controls (#1517)
++ probe:1517-r2-r9-private-symbolic	Info TRULIC6001 8:3 # captured round2 rejection regression and unchanged advisory/unused-member controls (#1517)
++ probe:1517-r2-r7-fix	Info TRULIC6001 24:3 # captured round2 rejection regression and unchanged advisory/unused-member controls (#1517)
++ probe:1517-r3-clause-free-param-guard	Error TRULIC3004 10:12 # an explicit body reject requires a channel (#1520)
++ probe:1517-r3-r3-n2-clause-free-check-emitting	Error TRULIC2141 8:24 # the head of a clause-free check cannot emit (#1520)
++ probe:1517-r3-r3-n2-clause-free-imported	Error TRULIC2141 8:24 # the head of a clause-free check cannot emit (#1520)
++ probe:1517-r3-r3-n1-field-multimember-clause-fix	Info TRULIC6001 12:3 # captured round3 field-head and clause-free advisory controls (#1517)
++ probe:1517-r3-r3-n1-let-field-member-clause-fix	Info TRULIC6002 12:3 # captured round3 field-head and clause-free advisory controls (#1517)
++ probe:1517-r3-r3-n1-field-member-clause-fix	Info TRULIC6001 11:3 # captured round3 field-head and clause-free advisory controls (#1517)
++ probe:1517-r3-r3-n1-call-field-member-clause-fix	Info TRULIC6001 14:3 # captured round3 field-head and clause-free advisory controls (#1517)
++ probe:1517-r1-inferred-integer-range	Error TRULIC2054 26:20 # captured inferred Integer payload range refusal (#1517)
++ probe:1517-r1-qualified-carried	Warning TRULIC6006 14:23 # captured review program retains its positional same-type row-input warning (#1517)
++ probe:1517-r1-qualified-carried	Warning TRULIC6006 15:24 # captured review program retains its positional same-type row-input warning (#1517)
++ probe:1517-r1-qualified-carried	Warning TRULIC6006 16:25 # captured review program retains its positional same-type row-input warning (#1517)
++ probe:1517-r1-qualified-element	Warning TRULIC6006 11:23 # captured review program retains its positional same-type row-input warning (#1517)
++ probe:1517-r1-qualified-element	Warning TRULIC6006 12:24 # captured review program retains its positional same-type row-input warning (#1517)
++ probe:1517-r1-self-qualified-if	Warning TRULIC6006 13:23 # captured review program retains its positional same-type row-input warning (#1517)
++ probe:1517-r1-self-qualified-if	Warning TRULIC6006 14:24 # captured review program retains its positional same-type row-input warning (#1517)
++ probe:1517-r1-qualified-match	Warning TRULIC6006 13:23 # captured review program retains its positional same-type row-input warning (#1517)
++ probe:1517-r1-qualified-match	Warning TRULIC6006 14:24 # captured review program retains its positional same-type row-input warning (#1517)
++ probe:1517-r1-qualified-if	Warning TRULIC6006 13:23 # captured review program retains its positional same-type row-input warning (#1517)
++ probe:1517-r1-qualified-if	Warning TRULIC6006 14:24 # captured review program retains its positional same-type row-input warning (#1517)
++ probe:1517-q1-chained-elements	Warning TRULIC6006 42:10 # captured Q1 program retains its positional same-type row-input warning (#1517)
++ probe:1517-q1-chained-elements	Warning TRULIC6006 45:10 # captured Q1 program retains its positional same-type row-input warning (#1517)
++ probe:1517-q1-chained-elements	Warning TRULIC6006 48:10 # captured Q1 program retains its positional same-type row-input warning (#1517)
++ probe:1517-q1-chained-elements	Warning TRULIC6006 51:10 # captured Q1 program retains its positional same-type row-input warning (#1517)
++ probe:1517-q1-repeat	Warning TRULIC6006 38:10 # captured Q1 program retains its positional same-type row-input warning (#1517)
++ probe:1517-q1-repeat	Warning TRULIC6006 41:10 # captured Q1 program retains its positional same-type row-input warning (#1517)
++ probe:1517-q1-repeat	Warning TRULIC6006 44:10 # captured Q1 program retains its positional same-type row-input warning (#1517)
++ probe:1517-q1-mixed-receiver	Warning TRULIC6006 42:10 # captured Q1 program retains its positional same-type row-input warning (#1517)
++ probe:1517-q1-mixed-receiver	Warning TRULIC6006 45:10 # captured Q1 program retains its positional same-type row-input warning (#1517)
++ probe:1517-q1-mixed-receiver	Warning TRULIC6006 48:10 # captured Q1 program retains its positional same-type row-input warning (#1517)
++ probe:1517-q1-mixed-receiver	Warning TRULIC6006 51:10 # captured Q1 program retains its positional same-type row-input warning (#1517)
++ probe:1517-r2-exact-builder	Warning TRULIC6006 38:10 # captured exact-element builder retains its positional same-type row-input warning (#1517)
++ probe:1517-r2-exact-builder	Warning TRULIC6006 41:10 # captured exact-element builder retains its positional same-type row-input warning (#1517)
++ probe:1517-r2-exact-builder	Warning TRULIC6006 44:10 # captured exact-element builder retains its positional same-type row-input warning (#1517)
++ probe:1517-r2-written-empty-map	Warning TRULIC6006 41:10 # captured written constructor retains its positional same-type row-input warning (#1517)
++ probe:1517-r2-written-empty-map	Warning TRULIC6006 44:10 # captured written constructor retains its positional same-type row-input warning (#1517)
++ probe:1517-r2-written-empty-list	Warning TRULIC6006 41:10 # captured written constructor retains its positional same-type row-input warning (#1517)
++ probe:1517-r2-written-empty-list	Warning TRULIC6006 44:10 # captured written constructor retains its positional same-type row-input warning (#1517)
++ probe:1517-r2-written-map	Warning TRULIC6006 41:10 # captured written constructor retains its positional same-type row-input warning (#1517)
++ probe:1517-r2-written-map	Warning TRULIC6006 44:10 # captured written constructor retains its positional same-type row-input warning (#1517)
++ probe:1517-r2-written-map-branch	Warning TRULIC6006 37:10 # captured written constructor retains its positional same-type row-input warning (#1517)
++ probe:1517-r2-written-map-branch	Warning TRULIC6006 40:10 # captured written constructor retains its positional same-type row-input warning (#1517)
++ probe:1517-r2-written-map-nested	Warning TRULIC6006 37:10 # captured written constructor retains its positional same-type row-input warning (#1517)
++ probe:1517-r2-written-map-nested	Warning TRULIC6006 40:10 # captured written constructor retains its positional same-type row-input warning (#1517)
++ probe:1517-r3-map-set-if	Warning TRULIC6006 42:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
++ probe:1517-r3-map-set-if	Warning TRULIC6006 45:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
++ probe:1517-r3-map-set-if	Warning TRULIC6006 48:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
++ probe:1517-r3-map-set-single	Warning TRULIC6006 21:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
++ probe:1517-r3-map-set-both	Warning TRULIC6006 26:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
++ probe:1517-r3-map-set-carried	Warning TRULIC6006 25:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
++ probe:1517-r3-map-set-carried	Warning TRULIC6006 28:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
++ probe:1517-r3-map-set-chain-carried	Warning TRULIC6006 25:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
++ probe:1517-r3-map-set-chain-carried	Warning TRULIC6006 28:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
++ probe:1517-r3-map-set-mixed	Warning TRULIC6006 38:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
++ probe:1517-r3-map-set-mixed	Warning TRULIC6006 41:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
++ probe:1517-r3-map-set-mixed	Warning TRULIC6006 44:10 # the captured Map receiver program retains its positional same-type row-input warning (#1517)
++ probe:1517-r6-result-success	Error TRULIC2146 17:52 # the new capture retains the generic payload refusal when a stored List conversion needs a Result success-arm conversion (#1517)
++ probe:1517-r6-result-error	Error TRULIC2146 17:52 # the new capture retains the generic payload refusal when a stored List conversion needs a Result error-arm conversion (#1517)
++ probe:1517-r6-result-nested	Error TRULIC2146 19:68 # the new capture retains the generic payload refusal when a stored List conversion needs nested Result-arm conversion (#1517)
++ probe:1374-a-qualified-message-reject-in-a-function-with-no-rejects-clause	Error TRULIC2172 16:12 # a clause-free reject names the member alone (#1535)
++ probe:1517-r1-r5-fix-reject-stmt-alias-msg	Error TRULIC2172 18:16 # a body reject names the member alone (#1535)
++ probe:1535-owned-rejection-message	Error TRULIC2172 19:12 # the body cannot supply the declaring check's message (#1535)
++ probe:1535-computed-rejection	Error TRULIC3004 5:25 # the check reads a Boolean (#1535)
++ probe:1535-computed-rejection	Error TRULIC3004 10:26 # the body reject reads a Boolean (#1535)
++ probe:1535-r1-qualified-return	Error TRULIC3004 6:25 # the check calls a function that returns Boolean (#1535)
++ probe:1535-r1-qualified-return	Error TRULIC3004 11:26 # the body reject calls a function that returns Boolean (#1535)
++ probe:1535-r1-member-conditional	Info TRULIC6001 8:2 # the conditional body guard can move to a check (#1535)
++ probe:1304-private-foreign-shape-channel	Error TRULIC3003 3:1 # #863: dead contract members are errors by default
+- probe:860-a-conversion-in-a-zone-with-no-transitions	Error TRULIC3002 26:1 # #863: UTC rules out both daylight-saving kinds
+- probe:860-a-conversion-in-a-zone-with-no-transitions	Error TRULIC3002 26:1 # #863: UTC rules out both daylight-saving kinds
+- doc:docs/planning/unknown-unknowns-audit-2026-09.md#S2	Warning TRULIC3003 8:1 # #863: dead contract members are errors by default
++ doc:docs/planning/unknown-unknowns-audit-2026-09.md#S2	Error TRULIC3003 8:1 # #863: dead contract members are errors by default
+- probe:989-bare-head-in-a-generic-payload	Warning TRULIC3003 13:1 # #863: each fixture declares its one live kind
+- probe:989-bare-head-in-a-generic-payload	Warning TRULIC3003 25:1 # #863: each fixture declares its one live kind
++ probe:1535-r1-qualified-return	Error TRULIC3003 4:1 # #863: dead contract members are errors by default
++ probe:1304-private-foreign-alias-channel	Error TRULIC3003 3:1 # #863: dead contract members are errors by default
++ probe:1304-private-foreign-error-channel	Error TRULIC3003 3:1 # #863: dead contract members are errors by default
++ probe:622-an-imported-union-typed-receiver	Error TRULIC3003 26:1 # #863: dead contract members are errors by default
++ probe:622-an-imported-union-typed-receiver	Error TRULIC3003 31:1 # #863: dead contract members are errors by default
+- probe:704-bare-call-foreign-rejecting-namesake	Warning TRULIC3003 19:1 # #863: the fixture raises its declared kind
++ probe:1535-computed-rejection	Error TRULIC3003 3:1 # #863: dead contract members are errors by default
++ probe:1304-private-foreign-entity-channel	Error TRULIC3003 3:1 # #863: dead contract members are errors by default
++ probe:1535-w2-reraise-narrowed-case	Info TRULIC6001 10:3 # the case binding is narrowed to the carried member (#1535)
++ probe:1535-w2-reraise-narrowed-case	Info TRULIC6001 9:3 # the valid producer guard can move to a check (#1535)
++ probe:1535-w2-empty-list-head	Error TRULIC3004 5:24 # the check's empty list cannot raise an error value (#1535)
++ probe:1535-w2-empty-list-head	Error TRULIC3003 3:1 # no valid head produces E.Bad (#1535)
++ probe:1535-w2-applied-owned-result	Error TRULIC2172 10:38 # a result applies the alias's rejection message slot (#1535)
++ probe:1535-w2-branching-predicate	Error TRULIC2147 6:42 # the condition has incompatible result types (#1535)
+- probe:989-chained-application-at-a-producer	Info TRULIC6001 20:3 # the guard cannot form a valid function check (#1535)
+- probe:989-chained-producer-in-its-own-channel	Info TRULIC6001 16:3 # the guard cannot form a valid function check (#1535)

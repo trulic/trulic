@@ -1,0 +1,32 @@
+module Test.Q1
+
+error E {
+    Bad
+}
+
+shape B {
+    N: Integer
+}
+
+type BA: B
+
+type Prices: List<BA>
+    check value.Length > 1 && value[0].N > 0 rejects E.Bad
+    verify "alias" {
+        ([BA(B { N: 3 }), BA(B { N: 7 })]) == [BA(B { N: 3 }), BA(B { N: 7 })]
+        ([BA(B { N: 0 }), BA(B { N: 7 })]) rejects E.Bad
+        ([BA(B { N: 3 })]) rejects E.Bad
+    }
+
+shape Holder<T> {
+    V: T
+}
+
+pure F(b: B): List<Integer>
+    verify "ok" {
+        (B { N: 3 }) == [3, 3]
+    }
+{
+    let h = Holder<Prices> { V: [b, b] };
+    return h.V.map(x => x.N);
+}

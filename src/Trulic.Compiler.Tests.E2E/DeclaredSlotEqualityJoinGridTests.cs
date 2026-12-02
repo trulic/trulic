@@ -6,22 +6,36 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>The holder, branch and depth axes are hand-kept. A holder added to
 /// <see cref="Trulic.Compiler.Analysis.Binding.ResultFlow.Results"/> needs a cell here;
-/// the size assertion does not discover it.</summary>
+/// the size assertion does not discover it. The family axis crosses a declared
+/// value (<c>Point</c> beside <c>Lib.Point</c>) with a stored container
+/// (<c>List&lt;String&gt;</c> beside <c>List&lt;Integer&gt;</c>, #1465).</summary>
 public class DeclaredSlotEqualityJoinGridTests
 {
     private const string Library = "module Probe.Lib\nshape Point { X: Integer }\nshape Marker { N: Integer }";
     private const string Local = "Point { X: 1 }";
     private const string Foreign = "Lib.Point { X: 1 }";
 
+    /// <summary>Each family's element type, the value of that type, the value
+    /// of the other type, a second value of the element type, and the
+    /// functions the use module adds.</summary>
+    private static readonly Dictionary<string, (string Type, string Local, string Foreign, string Other, string Helpers)> Families =
+        new(StringComparer.Ordinal)
+        {
+            ["declared"] = ("Point", Local, Foreign, "Point { X: 2 }", ""),
+            ["raw"] = ("List<Integer>", "Valid()", "Other()", "[2]",
+                "private pure Other(): List<String> { return [\"a\"]; }\nprivate pure Valid(): List<Integer> { return [1]; }\n"),
+        };
+
     // Callback receiver kinds and path spellings are not crossed here.
-    private static readonly (string Name, string Value, string Type)[] Builders =
+    private static readonly (string Name, string Value, string Type, string Part)[] Builders =
     [
-        ("bare", "{v}", "Point"),
-        ("some", "Some({v})", "Option<Point>"),
-        ("list", "[{v}]", "List<Point>"),
-        ("repeat", "List.Repeat({v}, 1)", "List<Point>"),
-        ("add-receiver", "[{v}].add({item})", "List<Point>"),
-        ("map", "[1].map(x => {v})", "List<Point>"),
+        ("bare", "{v}", "{t}", "element"),
+        ("some", "Some({v})", "Option<{t}>", "payload"),
+        ("list", "[{v}]", "List<{t}>", "element"),
+        ("repeat", "List.Repeat({v}, 1)", "List<{t}>", "element"),
+        ("add-receiver", "[{v}].add({item})", "List<{t}>", "element"),
+        ("map", "[1].map(x => {v})", "List<{t}>", "element"),
+        ("map-literal", "Map { \"a\": {v} }", "Map<String, {t}>", "value"),
     ];
 
     // Each focal branch has two results; larger result sets are outside this grid.
@@ -32,32 +46,35 @@ public class DeclaredSlotEqualityJoinGridTests
     private static readonly bool[] Nested = [false, true];
 
     public static IEnumerable<object[]> Cells() =>
+        from family in Families.Keys
         from builder in Builders
         from branch in Branches
         from state in States
         from op in Operators
         from nested in Nested
-        select new object[] { builder.Name, branch, state, op, nested };
+        select new object[] { family, builder.Name, branch, state, op, nested };
 
     [Fact]
     public void EveryAxis_IsCrossedInFull()
     {
         var cells = Cells().ToArray();
-        Assert.Equal(288, cells.Length);
-        Assert.Equal(72, cells.Count(cell => (string)cell[2] == "matching"));
-        Assert.Equal(72, cells.Count(cell => (string)cell[2] == "foreign"));
-        Assert.Equal(144, cells.Count(cell => ((string)cell[2]).StartsWith("mixed-", StringComparison.Ordinal)));
+        Assert.Equal(672, cells.Length);
+        Assert.Equal(336, cells.Count(cell => (string)cell[0] == "raw"));
+        Assert.Equal(168, cells.Count(cell => (string)cell[3] == "matching"));
+        Assert.Equal(168, cells.Count(cell => (string)cell[3] == "foreign"));
+        Assert.Equal(336, cells.Count(cell => ((string)cell[3]).StartsWith("mixed-", StringComparison.Ordinal)));
         Assert.Equal(cells.Length, cells.Select(cell => string.Join("|", cell)).Distinct(StringComparer.Ordinal).Count());
     }
 
     [Theory]
     [MemberData(nameof(Cells))]
     public void Retraction_RequiresAJoinThroughEveryContainer(
-        string builderName, string branchKind, string state, string op, bool nested)
+        string familyName, string builderName, string branchKind, string state, string op, bool nested)
     {
+        var family = Families[familyName];
         var builder = Builders.Single(builder => builder.Name == builderName);
-        var first = state is "foreign" or "mixed-first" ? Foreign : Local;
-        var last = state is "foreign" or "mixed-last" ? Foreign : Local;
+        var first = state is "foreign" or "mixed-first" ? family.Foreign : family.Local;
+        var last = state is "foreign" or "mixed-last" ? family.Foreign : family.Local;
         var branch = branchKind switch
         {
             "if" => $"if (true) {{ {first} }} else {{ {last} }}",
@@ -66,11 +83,17 @@ public class DeclaredSlotEqualityJoinGridTests
             _ => throw new ArgumentOutOfRangeException(nameof(branchKind)),
         };
         string Wrap(string expression) => nested ? $"[Some({expression})]" : expression;
-        var expectation = Wrap(builder.Value.Replace("{v}", branch, StringComparison.Ordinal).Replace("{item}", state == "foreign" ? Foreign : Local, StringComparison.Ordinal));
-        var actual = Wrap(builder.Value.Replace("{v}", op == "==" ? Local : "Point { X: 2 }", StringComparison.Ordinal).Replace("{item}", Local, StringComparison.Ordinal));
-        var type = nested ? $"List<Option<{builder.Type}>>" : builder.Type;
+        string TypeOf(string element)
+        {
+            var holder = builder.Type.Replace("{t}", element, StringComparison.Ordinal);
+            return nested ? $"List<Option<{holder}>>" : holder;
+        }
+        var expectation = Wrap(builder.Value.Replace("{v}", branch, StringComparison.Ordinal).Replace("{item}", state == "foreign" ? family.Foreign : family.Local, StringComparison.Ordinal));
+        var actual = Wrap(builder.Value.Replace("{v}", op == "==" ? family.Local : family.Other, StringComparison.Ordinal).Replace("{item}", family.Local, StringComparison.Ordinal));
+        var type = TypeOf(family.Type);
         var source = $"module Probe.Use\nimport Probe.Lib {{ Marker }}\nshape Point {{ X: Integer }}\n"
-            + $"pure F(n: Integer): {type}\n  verify \"v\" {{ (1) {op} {expectation} }}\n{{ return {actual}; }}\n";
+            + $"pure F(n: Integer): {type}\n  verify \"v\" {{ (1) {op} {expectation} }}\n{{ return {actual}; }}\n"
+            + family.Helpers;
 
         if (state == "matching")
         {
@@ -80,25 +103,45 @@ public class DeclaredSlotEqualityJoinGridTests
 
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Library), TrulicParser.Parse(source)]).Diagnostics
             .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
-        var error = Assert.Single(errors);
-        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, error.Code);
-        if (state == "foreign")
+        var raw = familyName == "raw";
+        // A map literal is no holder the results join through, so each result
+        // of another type is refused where it stands.
+        if (state == "foreign" && builderName != "map-literal")
         {
-            Assert.Equal($"`{type} {op} {type}` is not an equality this language defines: "
-                + "`Probe.Use.Point` and `Probe.Lib.Point` are different declarations, and a declared type converts to no other. "
-                + "Compare two values of one type.", error.Message);
+            var error = Assert.Single(errors);
+            var part = nested ? "element" : builder.Part;
+            Assert.Equal(raw ? DiagnosticCodes.MismatchedScalarEquality : DiagnosticCodes.DeclaredTypeMismatch, error.Code);
+            Assert.Equal(raw
+                ? $"`{type} {op} {TypeOf("List<String>")}` is not an equality this language defines. "
+                    + $"Its {part} equality `Integer {op} String` is not defined. Bring both {part} values to one type first, then compare."
+                : $"`{type} {op} {type}` is not an equality this language defines: "
+                    + "`Probe.Use.Point` and `Probe.Lib.Point` are different declarations, and a declared type converts to no other. "
+                    + "Compare two values of one type.", error.Message);
             Assert.Equal(5, error.Location.Line);
             Assert.Equal(16, error.Location.Column);
+            return;
         }
-        else
+
+        var expected = new List<(string Code, int Line, int Column, string Message)>();
+        for (var at = source.IndexOf(family.Foreign, StringComparison.Ordinal);
+             at >= 0 && at < source.IndexOf("{ return", StringComparison.Ordinal);
+             at = source.IndexOf(family.Foreign, at + 1, StringComparison.Ordinal))
         {
-            Assert.Equal("A value of type `Probe.Lib.Point` cannot fill the `Probe.Use.Point` slot required here: "
-                + "`Probe.Lib.Point` and `Probe.Use.Point` are different declarations, and a declared type converts to no other. "
-                + "Pass a value of type `Probe.Use.Point`, or declare the slot as `Probe.Lib.Point`.", error.Message);
-            var at = source.IndexOf(Foreign, StringComparison.Ordinal);
-            Assert.Equal(source[..at].Count(c => c == '\n') + 1, error.Location.Line);
-            Assert.Equal(at - source.LastIndexOf('\n', at), error.Location.Column);
+            expected.Add((
+                raw ? DiagnosticCodes.ScalarSlotTypeMismatch : DiagnosticCodes.DeclaredTypeMismatch,
+                source[..at].Count(c => c == '\n') + 1,
+                at - source.LastIndexOf('\n', at),
+                raw
+                    ? "A value of type `List<String>` cannot fill the `List<Integer>` slot required here: a list converts its "
+                        + "elements one by one, and a `String` element does not convert to an `Integer` one. Declare the value as a `List<Integer>` "
+                        + "(a `let` takes an annotation), or declare the slot as a `List<String>`."
+                    : "A value of type `Probe.Lib.Point` cannot fill the `Probe.Use.Point` slot required here: "
+                        + "`Probe.Lib.Point` and `Probe.Use.Point` are different declarations, and a declared type converts to no other. "
+                        + "Pass a value of type `Probe.Use.Point`, or declare the slot as `Probe.Lib.Point`."));
         }
+        Assert.Equal(state == "foreign" ? 2 : 1, expected.Count);
+        Assert.Equal(expected, errors.Select(e => (e.Code, e.Location.Line, e.Location.Column, e.Message))
+            .OrderBy(e => e.Line).ThenBy(e => e.Column));
     }
 
     public static IEnumerable<object[]> Boundaries() =>

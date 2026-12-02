@@ -1,30 +1,12 @@
 module Probe
 
 rationale {
-  A conversion site owes a verify row for each daylight-saving kind it can
-  produce, and ContractValidator reads the SITE rather than the zone the site
-  names. `Zone.Utc` has no transitions, so neither kind is reachable here — but
-  both are owed, and since #859 the obligation is an error, so this rule no
-  longer compiles.
-
-  The contract cannot be dropped either: `local.at(zone)` carries the channel,
-  so a rule returning its value must declare one. So the two obligations
-  disagree — TRULIC3002 asks for rows that cannot pass, and the alternative the
-  reference offers ("remove the kind from the contract", §6.6.1) is not
-  available at this site.
-
-  Recorded rather than fixed: knowing a zone has no transitions is a value
-  question the analyzer does not ask anywhere today, and answering it means a
-  totality inference over the conversion intrinsics, not a change to the
-  obligation. #860 owns the site-versus-value disagreement this belongs to.
-
-  A rule that takes its zone as an argument has neither problem — see
-  `CivilConversionE2ETests.ConvertIn`.
+  Zone.Utc has no gap or overlap. A conversion at this site owes only
+  happy-path verification.
 }
 
 /// The conversion pinned to a zone that has no gap and no overlap.
 pure InUtc(local: LocalDateTime): Instant
-  rejects DaylightSavingFault
   verify "UTC names exactly one instant for every label" {
     (LocalDateTime("2026-03-29T02:30:00")) == Instant("2026-03-29T02:30:00Z")
     (LocalDateTime("2026-10-25T02:30:00")) == Instant("2026-10-25T02:30:00Z")

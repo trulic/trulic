@@ -63,7 +63,7 @@ public class MutationVariantGoldenTests
         }
 
         pure Split(total: Decimal, parts: Integer): Rational
-          rejects RoundError
+          rejects RoundError.BadParts
           check parts > 0 rejects RoundError.BadParts("parts must be positive")
           verify "splits" {
             (10.00, 4) == 2.50
@@ -93,7 +93,7 @@ public class MutationVariantGoldenTests
         }
 
         pure Take(amount: Decimal): Rational
-          rejects PayError
+          rejects PayError.Empty | PayError.Bad
           verify "taken" {
             (50.0) == 50.0
             (0.0) rejects PayError.Empty

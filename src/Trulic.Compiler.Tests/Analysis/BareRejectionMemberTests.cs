@@ -19,12 +19,13 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class BareRejectionMemberTests
 {
-    /// <summary>The errors, less the rows a position owes: each template's
-    /// rows name one member, whatever member the position writes.</summary>
+    /// <summary>The slot errors, excluding obligations from templates
+    /// that exercise one member of a whole error.</summary>
     private static List<Diagnostic> Errors(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error
-                && d.Code is not (DiagnosticCodes.MissingHappyPathVerification or DiagnosticCodes.MissingRejectionVerification))
+                && d.Code is not (DiagnosticCodes.MissingHappyPathVerification or DiagnosticCodes.MissingRejectionVerification
+                    or DiagnosticCodes.DeadContractMember))
             .ToList();
 
     public static TheoryData<string, string> Cells()

@@ -185,9 +185,8 @@ public sealed class PayloadCaseGridTests
         Assert.Equal(0, VerifyGrammarRewriter.Rewrite(fixedSource, [.. files.Select(f => TrulicParser.Parse(f.Source))]).Applied);
     }
 
-    /// <summary>A valid cell compiles and each row runs. A check no clause
-    /// closes owes a row for its false side that no row can state, so its
-    /// one error there is TRULIC3005.</summary>
+    /// <summary>A well-formed payload takes the slot's own contract rule.
+    /// A clause-free check accepts an error case as a throwing precondition.</summary>
     internal static void AValidCell_CompilesAndItsRowsRun(
         string dim, string spelling, string owners, string order, string slot, string payload, string kind)
     {
@@ -198,9 +197,19 @@ public sealed class PayloadCaseGridTests
         {
             File.WriteAllText(Path.Combine(root, "Left.trulic"), PayloadCaseGrid.Left(cell));
             File.WriteAllText(Path.Combine(root, "Right.trulic"), PayloadCaseGrid.Right(cell));
-            File.WriteAllText(Path.Combine(root, "Consumer.trulic"), PayloadCaseGrid.Consumer(cell).Source);
+            var (source, at) = PayloadCaseGrid.Consumer(cell);
+            File.WriteAllText(Path.Combine(root, "Consumer.trulic"), source);
 
             var run = VerifyRunner.Run(root);
+            if (cell is { Slot: "check unclosed", Union: true })
+            {
+                var refusal = Assert.Single(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+                Assert.Equal(("TRULIC3004", LocationOf(source, at)),
+                    (refusal.Code, $"({refusal.Location.Line},{refusal.Location.Column})"));
+                Assert.Contains("a clause-free check requires a declared error", refusal.Message, StringComparison.Ordinal);
+                Assert.Empty(run.Results);
+                return;
+            }
 
             Assert.Equal(
                 slot == "check unclosed" ? ["TRULIC3005 G"] : [],

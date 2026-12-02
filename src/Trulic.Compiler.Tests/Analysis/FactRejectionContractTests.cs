@@ -235,11 +235,57 @@ public class FactRejectionContractTests
             """);
 
         var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.DeadContractMember);
-        Assert.Equal(DiagnosticSeverity.Warning, d.Severity);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Equal(
             "Rejection variant 'Overflow' is declared in 'LedgerError' but never rejected by the facts of `LedgerEvent` in 'Ledger'",
             d.Message);
         // At the check that names the union: no group head declares it.
         Assert.Equal(17, d.Location.Line);
+    }
+
+    [Theory]
+    [InlineData("if (evt.Amount > 100) { LedgerError.Overflow } else { LedgerError.Negative }")]
+    [InlineData("match evt.Amount { > 100 => LedgerError.Overflow, _ => LedgerError.Negative }")]
+    [InlineData("match evt.Amount { amount => table (amount) { (> 100) => LedgerError.Overflow, (_) => LedgerError.Negative } }")]
+    public void FactPayloadBranches_CountTheKindsTheirResultsProduce(string payload)
+    {
+        foreach (var unused in new[] { "", ", Unused" })
+        {
+            var diagnostics = Analyze($$"""
+                module Test.P
+                error LedgerError { Negative, Overflow, Odd{{unused}} }
+                union LedgerEvent { Debited(Amount: Integer), Credited(Amount: Integer) }
+
+                shape Ledger {
+                  Balance: Integer
+                  transitions {
+                    init { Balance: 0 }
+                    LedgerEvent {
+                      Credited evt: _ => with { Balance: Balance + evt.Amount }
+                        check evt.Amount != 7 rejects LedgerError.Odd
+                      Debited evt: _ => with { Balance: Balance - evt.Amount }
+                        check evt.Amount <= Balance rejects {{payload}}
+                    }
+                    verify "rows" {
+                      [ LedgerEvent.Credited { Amount: 5 } ] is { Balance: 5 }
+                      [ LedgerEvent.Debited { Amount: 0 } ] is { Balance: 0 }
+                      [ LedgerEvent.Credited { Amount: 7 } ] rejects LedgerError.Odd
+                      [ LedgerEvent.Debited { Amount: 1 } ] rejects LedgerError.Negative
+                      [ LedgerEvent.Debited { Amount: 101 } ] rejects LedgerError.Overflow
+                    }
+                  }
+                }
+                """);
+            var errors = diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToList();
+            if (unused == "")
+                Assert.Empty(errors);
+            else
+            {
+                var dead = Assert.Single(errors);
+                Assert.Equal(DiagnosticCodes.DeadContractMember, dead.Code);
+                Assert.Equal("Rejection variant 'Unused' is declared in 'LedgerError' but never rejected by the facts of `LedgerEvent` in 'Ledger'", dead.Message);
+                Assert.Equal(11, dead.Location.Line);
+            }
+        }
     }
 }

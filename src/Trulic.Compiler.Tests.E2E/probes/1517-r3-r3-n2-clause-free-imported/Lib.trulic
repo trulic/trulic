@@ -1,0 +1,10 @@
+module P.Lib
+error E { Bad }
+union Ev { Done }
+pure Mk(n: Integer): E
+  verify "mk" { (7) == E.Bad emits [Ev.Done] }
+{ emit Ev.Done; return E.Bad; }
+pure F(n: Integer): Integer
+  check n != 7 rejects Mk(n)
+  verify "f" { (1) == 1 }
+{ return n; }

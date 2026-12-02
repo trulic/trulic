@@ -55,14 +55,20 @@ public class SiblingJoinCorrectionTests
     [InlineData(true, "==")]
     [InlineData(false, "!=")]
     [InlineData(true, "!=")]
-    public void DifferentBaseLandingExpectations_KeepMainsAnalysis(bool reverse, string op)
+    public void DifferentBaseLandingExpectations_RefuseTheStoredElementAsAReturnDoes(bool reverse, string op)
     {
         var expected = reverse ? "[Valid(), Other()]" : "[Other(), Valid()]";
         var source = "module Claim\ntype UserId: Integer\ntype OtherId: String\n"
             + "private pure Other(): List<OtherId> { return [\"a\"]; }\n"
             + "private pure Valid(): List<UserId> { return [1]; }\n"
             + $"pure Same(): List<List<UserId>> verify \"cell\" {{ () {op} {expected} }} {{ return [[1], [1]]; }}";
-        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        var at = source.LastIndexOf("Other()", StringComparison.Ordinal);
+        Assert.Equal([new Diagnostic(DiagnosticCodes.ScalarSlotTypeMismatch,
+            "A value of type `List<OtherId>` cannot fill the `List<UserId>` slot required here: a list converts its "
+            + "elements one by one, and a `String` element does not convert to an `Integer` one. Declare the value as a `List<UserId>` "
+            + "(a `let` takes an annotation), or declare the slot as a `List<OtherId>`.",
+            DiagnosticSeverity.Error, new(6, at - source.LastIndexOf('\n', at)))],
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
     }
 
     [Theory]

@@ -1,0 +1,7 @@
+extern module V.Ext impl "Ext.impl.cs"
+import V.Lib
+public extern F(n: Integer): Result<Integer, E>
+  because "probe"
+  check n == 1 rejects Mk(n)
+  verify "f" { (1) == 1
+    (7) rejects E.Bad }

@@ -225,13 +225,61 @@ pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit
   return CaseFit.Ambiguous;
 }
 
-/// Numeric comparison joins recurse through value containers, not Result contracts.
+/// Whether a stored container's element enters a case of the slot's union by
+/// the step it takes to the case's type (§3.5.3): as the case's own type, or
+/// down its alias chain to it. A stored element enters a case by no other
+/// step, so a case reached by widening, by entering an alias or through a
+/// trait is no landing inside a container.
+pure EntersACaseAsAnElement(step: Step): Boolean
+  verify "case entries of an element" {
+    (Step.Identity) == true
+    (Step.ToBase) == true
+    (Step.Widen) == false
+    (Step.ToAlias) == false
+    (Step.ToTrait) == false
+    (Step.ToCase) == false
+    (Step.Refused) == false
+  }
+{
+  return match step {
+    Identity => true
+    ToBase => true
+    _ => false
+  };
+}
+
+/// Whether a type argument of a stored generic instance takes the step to
+/// the slot instance's argument (§3.9): it stays, reads down its alias chain,
+/// widens as a number, or enters the case of a union. A type argument never
+/// narrows, so it enters no alias and no trait.
+pure WidensAsATypeArgument(step: Step): Boolean
+  verify "type argument steps" {
+    (Step.Identity) == true
+    (Step.ToBase) == true
+    (Step.Widen) == true
+    (Step.ToCase) == true
+    (Step.ToAlias) == false
+    (Step.ToTrait) == false
+    (Step.Refused) == false
+  }
+{
+  return match step {
+    Identity => true
+    ToBase => true
+    Widen => true
+    ToCase => true
+    _ => false
+  };
+}
+
+/// Numeric comparison joins recurse through every container a stored value
+/// converts in: a list, an option, a map and either arm of a result.
 pure ComparisonCarrier(name: String): Boolean
   verify "comparison carriers" {
     ("List") == true
     ("Option") == true
     ("Map") == true
-    ("Result") == false
+    ("Result") == true
     ("Integer") == false
     ("Decimal") == false
     ("Rational") == false
@@ -239,7 +287,7 @@ pure ComparisonCarrier(name: String): Boolean
     ("Scalar") == false
   }
 {
-  return name == "List" || name == "Option" || name == "Map";
+  return name == "List" || name == "Option" || name == "Map" || name == "Result";
 }
 
 /// Numeric equality compares exact values at their common numeric representation.
@@ -259,4 +307,23 @@ pure EqualityAccepts(left: String, right: String): Boolean
   }
 {
   return left == right || RankOf(left) > 0 && RankOf(right) > 0;
+}
+
+/// Which stored container a conversion walks. Generic payload admission uses
+/// the List/Option/Map boundary; existing consumers also walk Result arms.
+pure StoredCarrier(name: String, resultArms: Boolean): Boolean
+  verify "stored carriers" {
+    (name: "List", resultArms: false) == true
+    (name: "Option", resultArms: false) == true
+    (name: "Map", resultArms: false) == true
+    (name: "Result", resultArms: false) == false
+    (name: "String", resultArms: false) == false
+    (name: "List", resultArms: true) == true
+    (name: "Option", resultArms: true) == true
+    (name: "Map", resultArms: true) == true
+    (name: "Result", resultArms: true) == true
+    (name: "String", resultArms: true) == false
+  }
+{
+  return name == "List" || name == "Option" || name == "Map" || resultArms && name == "Result";
 }

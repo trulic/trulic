@@ -54,7 +54,7 @@ tree, the emitter and the docs, but no source could write it.
    generated type is TRULIC2003.
 3. **The text is a message, not a payload.** `("…")` stays the check's message.
    A row or an arm that writes it is TRULIC2172; a `rejects` clause that writes
-   it is a parse error.
+   it is a parse error. See the [language reference](../language-reference.md#33-constrained-aliases-validated-types).
 4. **A check that names a declared member rejects on that error's channel.**
    `check value >= 0 rejects MathError.Overflow` raises `MathError.Overflow`,
    which a function carries through `rejects MathError` or

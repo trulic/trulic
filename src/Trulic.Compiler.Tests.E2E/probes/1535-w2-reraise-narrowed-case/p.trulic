@@ -1,0 +1,24 @@
+module P.S36
+error E { Bad, Worse }
+pure G(n: Integer): Integer
+  rejects E
+  verify "g" { (1) == 1
+    (2) rejects E.Bad
+    (3) rejects E.Worse }
+{
+  if (n == 2) { reject E.Bad; }
+  if (n == 3) { reject E.Worse; }
+  return n;
+}
+pure F(n: Integer): Integer
+  rejects E.Bad
+  verify "f" { (1) == 1
+    (2) rejects E.Bad
+    (3) == 0 }
+{
+  match G(n) {
+    Bad failure => { reject failure; }
+    Worse => { return 0; }
+    v => { return v; }
+  };
+}

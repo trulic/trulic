@@ -420,8 +420,15 @@ public static partial class ExpressionEmitter
         _temporalMembers = shapesBySite;
 
     internal static void AddTemporalMemberShapes(
-        IReadOnlyDictionary<Analysis.TemporalMembers.Site, Analysis.TemporalMembers.Member> members) =>
-        _temporalMembers = Merged(_temporalMembers, members.Select(pair => (pair.Key, pair.Value.Shape)));
+        Analysis.Binding.ExpressionRoot root, Analysis.ModuleAnalysis analysis)
+    {
+        _temporalMembers = Merged(_temporalMembers,
+            Analysis.TemporalMembers.Collect(root, analysis).Select(pair => (pair.Key, pair.Value.Shape)));
+        _temporalMembers = Merged(_temporalMembers,
+            Analysis.TemporalRejectionSites.InRoot(root, analysis)
+                .Where(site => site.Decision.NarrowedBy is not null)
+                .Select(site => (Analysis.TemporalRejectionSites.LocationOf(site.Call), site.Decision.Shape)));
+    }
 
     /// <summary>A copy of <paramref name="current"/> with <paramref name="added"/>
     /// written over it, for a root the emitter builds after the module's maps
@@ -867,10 +874,15 @@ public static partial class ExpressionEmitter
     /// table holds no entry for, and a fragment emitted with no table at all.
     /// The no-inference gate refuses the spelling in every program of its
     /// corpus.</summary>
-    internal static string EmittedTypeOf(AstNode node) =>
-        (_typeAnalysis?.Typed.TypeOf(node) ?? SourceTypeOf(node)) is { } bound
-            ? CommonEmitter.ResolveType(bound)
-            : UntypedFragment;
+    internal static string EmittedTypeOf(AstNode node)
+    {
+        var bound = _typeAnalysis?.Typed.TypeOf(node) ?? SourceTypeOf(node);
+        // A branch returns its owner's member before a composite channel wraps it.
+        if (bound?.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: "ValidationError" }
+            && Analysis.Binding.ResultFlow.Branches(node) && _callerChannels is { IsEmpty: false } channels)
+            return channels.Groups is [{ IsAliasRejection: true } owner] ? GroupTypeName(owner) : "object";
+        return bound is not null ? CommonEmitter.ResolveType(bound) : UntypedFragment;
+    }
 
     /// <summary>The one spelling of a type the emitter could not read: the
     /// host infers it, which the no-inference gate refuses in any program
@@ -887,27 +899,16 @@ public static partial class ExpressionEmitter
             ? bound.TypeArguments.Select(CommonEmitter.ResolveType).ToList()
             : [];
 
-    /// <summary>
-    /// A generic union row's slot read at the instantiation the row's values
-    /// pin (#744, C5): <c>List&lt;T&gt;</c> at <c>Bag&lt;Integer&gt;</c> is
-    /// <c>List&lt;Integer&gt;</c>. A bare parameter, a slot over none, or a
-    /// row with no pinned instance keeps the slot as declared.
-    /// </summary>
-    internal static TypeRef? AtRowInstance(AstNode call, TypeRef? slot, IReadOnlyList<string> typeParameters)
+    /// <summary>The declared slot at the instance the binder pinned for the
+    /// row, or the declared slot when the row has no pinned instance.</summary>
+    internal static TypeRef? AtRowInstance(AstNode call, TypeRef? slot)
     {
-        if (slot is not { TypeArgs.Count: > 0 } || typeParameters.Count == 0
-            || _typeAnalysis?.Typed.TypeOf(call) is not { } bound
-            || bound.TypeArguments.Count != typeParameters.Count
-            || bound.TypeArguments.Any(a => a.Identity is Analysis.BoundTypeIdentity.TypeParameter))
+        if (slot is null || _typeAnalysis is not { } analysis
+            || analysis.Typed.TypeOf(call) is not { TypeArguments.Count: > 0 } instance
+            || instance.TypeArguments.Any(a => a.Identity is Analysis.BoundTypeIdentity.TypeParameter)
+            || analysis.BindType(slot) is not { } declared)
             return slot;
-        TypeRef Substitute(TypeRef type)
-        {
-            var index = type.TypeArgs.Count == 0 ? typeParameters.ToList().IndexOf(type.Name) : -1;
-            return index >= 0 ? bound.TypeArguments[index].Type
-                : type.TypeArgs.Count == 0 ? type
-                : type with { TypeArgs = [.. type.TypeArgs.Select(Substitute)] };
-        }
-        return Substitute(slot);
+        return analysis.Instantiated(declared, instance).Type;
     }
 
     /// <summary>Whether <paramref name="value"/>, from the table, is lowered
@@ -919,6 +920,7 @@ public static partial class ExpressionEmitter
         || analysis.Typed.TypeOf(value) is not { } type
         || analysis.BindType(target) is not { } slot
         || analysis.ValueFitsSlot(type, slot)
+        || InstancesOfOneDeclaration(type, slot, analysis) && Analysis.Binding.ConversionLattice.StoredLands(type, slot, analysis)
         || (analysis.ResolveBaseType(type)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var kind }
             && analysis.ResolveBaseType(slot)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var slotKind }
             && (string.Equals(kind, slotKind, StringComparison.Ordinal)
@@ -947,12 +949,24 @@ public static partial class ExpressionEmitter
                 && !Analysis.Binding.ConversionLattice.StoredLands(source, resolved.Base, _typeAnalysis))
                 widened = EmitComparisonValue(value, source, resolved.Base);
         }
+        // The value is built at the alias's base and the expectation wraps it
+        // in the alias, so the landing spelled is the one at the alias the
+        // typing pass checked, not a landing at the base of its own.
+        var node = value is ExprStatement { Expression: var statement } ? statement : value;
+        var spelled = SpelledConversions;
+        var before = spelled?.Count ?? 0;
+        var raw = widened ?? EmitCoerced(value, resolved.Base, typeUntypedNone: true);
+        if (spelled is not null && SourceTypeOf(value) is { } landed)
+        {
+            for (var i = spelled.Count - 1; i >= before; i--)
+                if (ReferenceEquals(spelled[i].Node, node)) spelled.RemoveAt(i);
+            var recorded = _typeAnalysis.Typed.ConversionChecked(node, landed, bound);
+            spelled.Add(new SpelledConversion(node, landed, bound,
+                recorded ?? Analysis.Binding.ConversionLattice.Between(landed, bound, _typeAnalysis),
+                recorded is not null, _typeAnalysis));
+        }
         return (
-            IsListBuilder(value) && EmitListAtSlot(value, resolved.Base) is { } list
-                ? list
-                : widened
-                    ?? EmitAliasedContainer(value, resolved.Base)
-                    ?? EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true),
+            raw,
             CommonEmitter.ResolveType(resolved.Base),
             CommonEmitter.SpellBoundType(bound, BoundTypeNamespace));
     }
@@ -2747,7 +2761,8 @@ public static partial class ExpressionEmitter
 
     /// <summary>The types one intrinsic call spells: its receiver's, the
     /// element of what it gives back, and the key its callback computes.</summary>
-    private sealed record IntrinsicTypes(CollectionTypes Receiver, string? Result, string? ResultElement, string? Key)
+    private sealed record IntrinsicTypes(
+        CollectionTypes Receiver, string? Result, string? ResultElement, string? Key, Analysis.BoundType? ResultType = null)
     {
         public static readonly IntrinsicTypes None = new(CollectionTypes.None, null, null, null);
 
@@ -2809,7 +2824,8 @@ public static partial class ExpressionEmitter
             CollectionTypes.Of(receiver),
             result is null ? null : CommonEmitter.ResolveType(result),
             resultElement,
-            key);
+            key,
+            result);
     }
 
     private static string EmitResolvedReceiver(AstNode receiver)
@@ -2842,14 +2858,14 @@ public static partial class ExpressionEmitter
     /// <see cref="CarriesTheCallersChannel"/>).</param>
     public static string EmitBlock(Block block, string indent = "        ",
         string? resultReturnType = null, string? resultErrorType = null,
-        IReadOnlyDictionary<string, string>? rejectingFunctions = null)
+        IReadOnlyDictionary<string, string>? rejectingFunctions = null, int firstTemp = 0)
     {
         // One temp counter per BODY, not per block: a nested block's temps
         // share the enclosing C# scope, so a counter restarted per block
         // names an outer temp again (CS0136).
         if (_blockDepth == 0)
         {
-            _tempCounter = 0;
+            _tempCounter = firstTemp;
         }
         _blockDepth++;
         try
@@ -2918,15 +2934,18 @@ public static partial class ExpressionEmitter
     /// <summary>Emits a single statement.</summary>
     public static string EmitStatement(AstNode node, string indent,
         string? resultReturnType, string? resultErrorType,
-        IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter)
+        IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter, bool mapSource = true)
     {
         var sb = new StringBuilder();
         // #344: map this statement back to its .trulic line. Injected
         // instrumentation (RecordBranch, below) re-asserts #line default, and
         // the next statement re-asserts its own #line, so synthetic code never
         // inherits a user location.
-        sb.Append(StatementLineStore(node.Location, indent));
-        sb.Append(LineDirective(node.Location, indent));
+        if (mapSource)
+        {
+            sb.Append(StatementLineStore(node.Location, indent));
+            sb.Append(LineDirective(node.Location, indent));
+        }
         // The hoist reads the statement's straight-line expression positions;
         // the blocks an `if` or a statement-shaped `match` carries hoist inside
         // themselves. The top-level value the statement rule propagates on its
@@ -2973,7 +2992,17 @@ public static partial class ExpressionEmitter
                     letType = EmittedTypeOf(let.Value);
                     sb.AppendLine($"{indent}{EmittedTypeNames.Result}<{letType}, {resultErrorType}> {temp} = {Emit(let.Value)};");
                     sb.AppendLine($"{indent}if ({temp}.IsError) return {ReturnOperand($"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({temp}.Error)")};");
-                    sb.AppendLine($"{indent}{letType} {letName} = {temp}.Value;");
+                    // The success value lands at a written type as any value
+                    // at an annotation does (§3.3.1).
+                    var held = $"{temp}.Value";
+                    if (let.TypeAnnotation is not null
+                        && _typeAnalysis?.BindType(let.TypeAnnotation) is { } annotated
+                        && LandPropagated(held, let.Value, annotated) is { } landed)
+                    {
+                        letType = CommonEmitter.ResolveType(let.TypeAnnotation);
+                        held = landed;
+                    }
+                    sb.AppendLine($"{indent}{letType} {letName} = {held};");
                 }
                 else
                 {
@@ -2988,7 +3017,10 @@ public static partial class ExpressionEmitter
                     // An annotated let is a typed context: coerce the value like
                     // a return value (#502), so a whole rounded result takes the
                     // annotated width (#359). An unannotated one is the binder's
-                    // `Integer` (#749, the typed table).
+                    // `Integer` (#749, the typed table), or the type a use gives
+                    // it, where a stored container it holds lands as at an annotation
+                    // (§3.15.3).
+                    var pin = let.TypeAnnotation is null ? _typeAnalysis?.Typed.PinOf(let) : null;
                     if (let.Value is MatchExpr letMatch)
                     {
                         var stagedName = $"@__trulic_m{tempCounter++}";
@@ -3020,7 +3052,10 @@ public static partial class ExpressionEmitter
                     }
                     else
                     {
-                        sb.AppendLine($"{indent}{letType} {letName} = {EmitCoerced(let.Value, let.TypeAnnotation)};");
+                        var held = pin is not null && HoldsStoredOfAnotherType(let.Value, pin)
+                            ? EmitCoerced(let.Value, pin)
+                            : EmitCoerced(let.Value, let.TypeAnnotation);
+                        sb.AppendLine($"{indent}{letType} {letName} = {held};");
                     }
                 }
                 // #344: capture the binding's value for the failure trace.
@@ -3048,8 +3083,22 @@ public static partial class ExpressionEmitter
                 }
                 else if (StatementRulePropagates(ret.Value, resultErrorType, rejectingFunctions))
                 {
-                    // Both return Result<T, E> — pass through directly
-                    sb.AppendLine($"{indent}return {ReturnOperand(Emit(ret.Value))};");
+                    var returned = $"@__trulic_r{tempCounter}";
+                    if (_successReturnType is not null
+                        && LandPropagated($"{returned}.Value", ret.Value, _typeAnalysis?.BindType(_successReturnType)) is { } landed)
+                    {
+                        // The success value lands at the return type as any
+                        // returned value does (§3.3.1); an error passes on.
+                        tempCounter++;
+                        sb.AppendLine($"{indent}{EmittedTypeNames.Result}<{EmittedTypeOf(ret.Value)}, {resultErrorType}> {returned} = {Emit(ret.Value)};");
+                        sb.AppendLine($"{indent}if ({returned}.IsError) return {ReturnOperand($"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({returned}.Error)")};");
+                        sb.AppendLine($"{indent}return {ReturnOperand($"{EmittedTypeNames.Result}.Ok<{resultReturnType}, {resultErrorType}>({landed})")};");
+                    }
+                    else
+                    {
+                        // Both return Result<T, E> — pass through directly
+                        sb.AppendLine($"{indent}return {ReturnOperand(Emit(ret.Value))};");
+                    }
                 }
                 else
                 {
@@ -3173,7 +3222,9 @@ public static partial class ExpressionEmitter
         if (value is CallExpr { Target: MemberAccessExpr } conversion
             && TemporalRejectsOf(conversion) is { } union)
         {
-            return string.Equals(union, currentErrorName, StringComparison.Ordinal);
+            return _callerChannels is { } channels
+                ? Analysis.TemporalRejection.IsCarriedBy(union, channels)
+                : string.Equals(union, currentErrorName, StringComparison.Ordinal);
         }
         if (rejectingFunctions is null)
             return false;
@@ -3318,18 +3369,69 @@ public static partial class ExpressionEmitter
 
     internal static string EmitResultError(AstNode errorExpr, string? resultReturnType, string? resultErrorType)
     {
-        var error = AliasRejectionValue(errorExpr) ?? Emit(errorExpr);
+        var error = (_callerIsUnion && resultErrorType is not null ? EmitMixedRejectionWithAliases(errorExpr) : null)
+            ?? AliasRejectionValue(errorExpr) ?? EmitResolvedReceiver(errorExpr);
+        error = PropagatedError(error, resultErrorType);
         if (resultReturnType is not null && resultErrorType is not null)
             return $"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({error})";
         // Without a Result context, as where codegen runs without analysis, the rejection is thrown.
         return Unexpected(error);
     }
 
-    /// <summary>The throw the check of a function with no <c>rejects</c>
-    /// clause runs when it fails: the head names an alias's or a record's
-    /// rejection under its owner (<see cref="UnclosedAliasRejectionValue"/>).</summary>
-    internal static string EmitUnclosedCheckRejection(AstNode head) =>
-        Unexpected(UnclosedAliasRejectionValue(head) ?? Emit(head));
+    private static string? EmitMixedRejectionWithAliases(AstNode head)
+    {
+        if (!Analysis.Binding.ResultFlow.Branches(head)
+            || SourceTypeOf(head)?.Identity is not Analysis.BoundTypeIdentity.BuiltIn { Name: "ValidationError" })
+            return null;
+
+        // From(object) needs the carried error type before the branch boxes its result.
+        foreach (var leaf in Analysis.Binding.ResultFlow.Leaves(head))
+            if (ErrorAliasOf(leaf) is not null)
+                return EmitRejectionResults(head, EmittedTypeOf(head), EmitResolvedReceiver);
+        return null;
+    }
+
+    /// <summary>The throw of a failed check in a function with no <c>rejects</c> clause.</summary>
+    internal static string EmitUnclosedCheckRejection(AstNode head)
+    {
+        var exception = Analysis.Binding.ResultFlow.Branches(head)
+            && Analysis.Binding.ResultFlow.Leaves(head).Any(leaf => UnclosedAliasRejectionValue(leaf) is not null)
+                ? EmitRejectionResults(head, EmittedFrameworkTypeNames.InvalidOperationException, EmitThrowingCheckException)
+                : EmitThrowingCheckException(head);
+        return $"throw {exception}";
+    }
+
+    private static string EmitRejectionResults(AstNode result, string resultType, Func<AstNode, string> emitLeaf)
+    {
+        string EmitBranch(AstNode branch) => EmitRejectionResults(branch, resultType, emitLeaf);
+
+        return result switch
+        {
+            IfExpr conditional => EmitIfExpr(conditional, EmitBranch),
+            MatchExpr match => EmitMatch(match, EmitBranch, orderedResultType: resultType),
+            TableExpr table => EmitTable(table, EmitBranch, orderedResultType: resultType),
+            ExprStatement statement => EmitRejectionResults(statement.Expression, resultType, emitLeaf),
+            Block { Statements.Count: 0, TrailingExpr: { } trailing } => EmitRejectionResults(trailing, resultType, emitLeaf),
+            _ => emitLeaf(result),
+        };
+    }
+
+    private static (Analysis.BoundType Source, int Hops)? ErrorAliasOf(AstNode node) =>
+        SourceTypeOf(node) is { } source && _typeAnalysis?.ResolveBaseType(source) is { AliasHops: > 0 } resolved
+            ? (source, resolved.AliasHops)
+            : null;
+
+    private static string EmitThrowingCheckException(AstNode result)
+    {
+        const string throwingCheck = EmittedTypeNames.VerificationContext + ".ThrowingCheck";
+        if (UnclosedAliasRejectionValue(result) is { } owned)
+            return $"{throwingCheck}(__checkSubject, {owned})";
+        var value = Emit(result);
+        if (ErrorAliasOf(result) is not { } alias)
+            return $"{throwingCheck}(__checkSubject, {value})";
+        var type = CommonEmitter.ResolveType(alias.Source);
+        return $"{throwingCheck}<{type}>(__checkSubject, {value}, ({type} __errorAlias) => {UnwrapAlias("__errorAlias", alias.Hops)})";
+    }
 
     private static string Unexpected(string error) =>
         $"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Unexpected rejection: \" + {error})";
@@ -3997,7 +4099,9 @@ public static partial class ExpressionEmitter
     /// (<see cref="ConvertContainerValue"/>). Null for a builder, a
     /// <c>Some</c>, a <c>None</c> or a branch, which land their parts at the slot
     /// themselves, for a <c>fold</c> whose seed takes the slot, and for any
-    /// other pair.
+    /// other pair, and for a <c>map</c> whose callback lands each element at
+    /// the slot's itself (<see cref="LandedStoredElement"/>) by widening it
+    /// or entering a case.
     /// </summary>
     private static string? EmitAliasedContainer(AstNode value, Analysis.BoundType target)
     {
@@ -4008,13 +4112,25 @@ public static partial class ExpressionEmitter
             || Analysis.Binding.ResultFlow.Branches(value)
             || SourceTypeOf(value) is not { } source
             || Analysis.ModuleAnalysis.SameType(source, target)
-            || !Analysis.Binding.ExpressionTypes.IsStoredContainer(source, analysis)
-            || !Analysis.Binding.ConversionLattice.StoredLands(source, target, analysis))
+            || !Analysis.Binding.ExpressionTypes.IsStoredContainer(source, analysis) && !InstancesOfOneDeclaration(source, target, analysis)
+            || !Analysis.Binding.ConversionLattice.StoredLands(source, target, analysis)
+            || value is CallExpr { Target: MemberAccessExpr { MemberName: var member } } call
+               && LandedStoredElement(member, call.Arguments, target) is not null
+               && !Analysis.Binding.ConversionLattice.StoredLandsThroughAliases(source, target, analysis))
         {
             return null;
         }
         return ConvertContainerValue(Emit(value), source, target, analysis, depth: 0);
     }
+
+    /// <summary>Whether two types, read through their aliases, are two
+    /// instances of one generic shape, entity or union, which the converter
+    /// rebuilds field by field (<see cref="RebuildInstance"/>).</summary>
+    private static bool InstancesOfOneDeclaration(
+        Analysis.BoundType source, Analysis.BoundType target, Analysis.ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(source)?.Base is { } sourceBase
+        && analysis.ResolveBaseType(target)?.Base is { } targetBase
+        && Analysis.Binding.ConversionLattice.IsGenericInstancePair(sourceBase, targetBase, analysis);
 
     /// <summary>A stored value that is not a container, read through its
     /// aliases to a branch slot on its alias path, as an alias over an
@@ -4101,27 +4217,132 @@ public static partial class ExpressionEmitter
         if (value is SomeExpr && slot is not null
             && Analysis.Binding.ConversionLattice.StoredLands(source, slot, analysis))
             return ConvertContainerValue(EmitCoerced(value, slot.Type, typeUntypedNone: true), slot, target, analysis, depth: 0);
+        var spelled = SpelledConversions;
+        var before = spelled?.Count ?? 0;
         var emitted = value is SomeExpr some ? EmitSomeAt(some, source, analysis)
             : IsListBuilder(value) ? EmitListAtSlot(value, source) : null;
+        // A list literal on a row's expected side at a list of an alias is
+        // built at the join and compared as written, so a checked alias does
+        // not refuse the expectation itself (the row rule). Its elements land
+        // at the alias's base where the typing pass checked them at the
+        // alias: that gap is the row rule's, and is recorded as such.
+        if (spelled is not null && slot is not null && IsListBuilder(value)
+            && !Analysis.ModuleAnalysis.SameType(slot, target))
+            MarkComparedAsWritten(spelled, before);
         return ConvertContainerValue(emitted ?? Emit(value), source, target, analysis, depth: 0);
     }
+
+    /// <summary>The conversions spelled from <paramref name="before"/> on
+    /// that land a value at the base of the alias the typing pass checked it
+    /// at, marked as the row rule's exemption: the expectation compares as
+    /// written (<see cref="SpelledConversion.ComparesAsWritten"/>). Any other
+    /// conversion, a disagreement of another kind included, is left as
+    /// spelled, for the gate to judge.</summary>
+    internal static void MarkComparedAsWritten(List<SpelledConversion> spelled, int before)
+    {
+        for (var i = before; i < spelled.Count; i++)
+            if (IsRowRuleGap(spelled[i]))
+                spelled[i] = spelled[i] with { ComparesAsWritten = true };
+    }
+
+    /// <summary>Whether a spelled conversion, not the table's, lands its value
+    /// at the base of the alias the typing pass checked it at: the gap the
+    /// row rule leaves.</summary>
+    internal static bool IsRowRuleGap(SpelledConversion entry) =>
+        !entry.FromTable
+        && entry.Analysis.Typed.SlotAt(entry.Node) is { } checkedAt
+        && !Analysis.ModuleAnalysis.SameType(checkedAt, entry.Target)
+        && entry.Analysis.Typed.TypeOf(entry.Node) is { } own
+        && Analysis.ModuleAnalysis.SameType(own, entry.Source)
+        && Analysis.Binding.ExpressionTypes.UnaliasedType(checkedAt, entry.Analysis) is { } bare
+        && Analysis.ModuleAnalysis.SameType(bare, entry.Target);
 
     internal static string? ConvertComparisonValue(string value, Analysis.BoundType source, Analysis.BoundType target) =>
         _typeAnalysis is { } analysis ? ConvertContainerValue(value, source, target, analysis, depth: 0) : null;
 
+    /// <summary>
+    /// A stored value at <paramref name="target"/>, converted layer by layer:
+    /// through aliases, element by element in a list, by payload in an option,
+    /// entry by entry in a map, in the active arm of a result, keeping the
+    /// arm, and field by field in an instance of a generic declaration,
+    /// keeping the variant (<see cref="RebuildInstance"/>). Null where a
+    /// layer does not convert. A pair met again further down is a recursive
+    /// alias or a recursive generic, which the conversion follows by calling
+    /// itself.
+    /// <see cref="Analysis.Binding.ConversionLattice.StoredLands"/> is the
+    /// other side.
+    /// </summary>
     private static string? ConvertContainerValue(
         string value,
         Analysis.BoundType source,
         Analysis.BoundType target,
         Analysis.ModuleAnalysis analysis,
-        int depth)
+        int depth,
+        Dictionary<string, Recursion>? converting = null)
     {
         if (Analysis.ModuleAnalysis.SameType(source, target) || SameHostType(source, target))
             return value;
+        converting ??= new Dictionary<string, Recursion>(StringComparer.Ordinal);
+        var pair = Analysis.Binding.ConversionLattice.Key(source) + " at " + Analysis.Binding.ConversionLattice.Key(target);
+        if (converting.TryGetValue(pair, out var again))
+        {
+            again.Used = true;
+            return $"{again.Name}[0]({value})";
+        }
+        var recursion = new Recursion($"__convert{converting.Count}");
+        converting[pair] = recursion;
+        try
+        {
+            var layer = ConvertContainerLayer(value, source, target, analysis, depth, converting);
+            if (!recursion.Used || layer is null)
+                return layer;
+            // The pair recurs below itself, through two recursive aliases
+            // over one container: the layer is a function that calls itself
+            // at the recurrence, tied through a one-slot array.
+            var parameter = recursion.Name + "_value";
+            var body = ConvertContainerLayer(parameter, source, target, analysis, depth, converting)!;
+            var from = CommonEmitter.ResolveType(source);
+            var function = $"{EmittedFrameworkTypeNames.Func}<{from}, {CommonEmitter.ResolveType(target)}>";
+            return $"(({EmittedFrameworkTypeNames.Func}<{function}[], {function}>)(({function}[] {recursion.Name}) => "
+                + $"{recursion.Name}[0] = ({from} {parameter}) => {body}))(new {function}[1])({value})";
+        }
+        finally
+        {
+            converting.Remove(pair);
+        }
+    }
+
+    /// <summary>A pair the converter is inside, the name its function takes
+    /// if the pair recurs, and whether it did.</summary>
+    private sealed class Recursion(string name)
+    {
+        public string Name { get; } = name;
+
+        public bool Used { get; set; }
+    }
+
+    private static string? ConvertContainerLayer(
+        string value,
+        Analysis.BoundType source,
+        Analysis.BoundType target,
+        Analysis.ModuleAnalysis analysis,
+        int depth,
+        Dictionary<string, Recursion> converting)
+    {
         var sourceResolution = analysis.ResolveBaseType(source);
         var targetResolution = analysis.ResolveBaseType(target);
         var sourceBase = sourceResolution?.Base;
         var targetBase = targetResolution?.Base;
+        // A value enters the case of a union whose type it is through the
+        // union's constructor, not the host's implicit operator: an element
+        // of a stored container (`UserId` at `Choice(UserId, Integer)`), or a
+        // container as a whole value (`List<Card>` at `Hand(List<Card>, …)`).
+        if ((depth > 0 || IsContainerType(sourceBase)) && TypeUnionAt(target) is { } at
+            && Analysis.Binding.ConversionLattice.ElementCase(source, target, analysis) is { } caseType
+            && ConvertContainerValue(value, source, caseType, analysis, depth, converting) is { } entered)
+        {
+            return LandUpThePath($"new {CommonEmitter.SpellBoundType(at.Union, BoundTypeNamespace)}({entered})", targetResolution!);
+        }
         if (!IsContainerType(sourceBase) && !IsContainerType(targetBase)
             && sourceResolution is not null && targetResolution is not null
             && ThroughAliases(value, sourceResolution, targetResolution) is { } aliased)
@@ -4151,6 +4372,18 @@ public static partial class ExpressionEmitter
         {
             return WidenedNumber(UnwrapAlias(value, sourceResolution.AliasHops), sourceBase, targetBase, 0);
         }
+        // An instance of a generic declaration at another instance of it,
+        // through the aliases over either, as a container's.
+        if (sourceBase is not null && targetBase is not null
+            && Analysis.Binding.ConversionLattice.IsGenericInstancePair(sourceBase, targetBase, analysis))
+        {
+            if (sourceResolution!.AliasHops == 0 && targetResolution!.AliasHops == 0)
+                return RebuildInstance(value, sourceBase, targetBase, analysis, depth, converting);
+            return ConvertContainerValue(UnwrapAlias(value, sourceResolution.AliasHops), sourceBase, targetBase, analysis, depth, converting)
+                is { } rebuilt
+                ? LandUpThePath(rebuilt, targetResolution!)
+                : null;
+        }
         if (sourceBase?.Identity is not Analysis.BoundTypeIdentity.BuiltIn { Name: var sourceName }
             || targetBase?.Identity is not Analysis.BoundTypeIdentity.BuiltIn { Name: var targetName }
             || sourceName != targetName
@@ -4163,7 +4396,7 @@ public static partial class ExpressionEmitter
         // each of the target's, as a scalar's does (#751).
         if (sourceResolution!.AliasHops > 0 || targetResolution!.AliasHops > 0)
         {
-            if (ConvertContainerValue(UnwrapAlias(value, sourceResolution.AliasHops), sourceBase, targetBase, analysis, depth)
+            if (ConvertContainerValue(UnwrapAlias(value, sourceResolution.AliasHops), sourceBase, targetBase, analysis, depth, converting)
                 is not { } inner)
             {
                 return null;
@@ -4173,7 +4406,7 @@ public static partial class ExpressionEmitter
         var item = $"__compare{depth}";
         if (sourceName == "List" && sourceBase.TypeArguments is [var sourceElement]
             && targetBase.TypeArguments is [var targetElement]
-            && ConvertContainerValue(item, sourceElement, targetElement, analysis, depth + 1) is { } element)
+            && ConvertContainerValue(item, sourceElement, targetElement, analysis, depth + 1, converting) is { } element)
         {
             var from = CommonEmitter.ResolveType(sourceElement);
             var to = CommonEmitter.ResolveType(targetElement);
@@ -4181,15 +4414,16 @@ public static partial class ExpressionEmitter
         }
         if (sourceName == "Option" && sourceBase.TypeArguments is [var sourcePayload]
             && targetBase.TypeArguments is [var targetPayload]
-            && ConvertContainerValue(item, sourcePayload, targetPayload, analysis, depth + 1) is { } payload)
+            && (EnterPayloadCase(item, sourcePayload, targetPayload, analysis, depth, converting)
+                ?? ConvertContainerValue(item, sourcePayload, targetPayload, analysis, depth + 1, converting)) is { } payload)
         {
             return $"({value}).Map<{CommonEmitter.ResolveType(targetPayload)}>(({CommonEmitter.ResolveType(sourcePayload)} {item}) => {payload})";
         }
         if (sourceName == "Map"
             && sourceBase.TypeArguments is [var sourceKey, var sourceValue]
             && targetBase.TypeArguments is [var targetKey, var targetValue]
-            && ConvertContainerValue($"{item}.Key", sourceKey, targetKey, analysis, depth + 1) is { } key
-            && ConvertContainerValue($"{item}.Value", sourceValue, targetValue, analysis, depth + 1) is { } mapped)
+            && ConvertContainerValue($"{item}.Key", sourceKey, targetKey, analysis, depth + 1, converting) is { } key
+            && ConvertContainerValue($"{item}.Value", sourceValue, targetValue, analysis, depth + 1, converting) is { } mapped)
         {
             var to = $"({CommonEmitter.ResolveType(targetKey)}, {CommonEmitter.ResolveType(targetValue)})";
             var entry = $"{EmittedFrameworkTypeNames.KeyValuePair}<{CommonEmitter.ResolveType(sourceKey)}, {CommonEmitter.ResolveType(sourceValue)}>";
@@ -4198,8 +4432,138 @@ public static partial class ExpressionEmitter
                 + $"{CommonEmitter.SpellBoundType(targetValue, BoundTypeNamespace)}>("
                 + $"({value}).Select<{entry}, {to}>(({entry} {item}) => ({key}, {mapped})).ToArray<{to}>())";
         }
+        if (sourceName == "Result"
+            && sourceBase.TypeArguments is [var sourceSuccess, var sourceError]
+            && targetBase.TypeArguments is [var targetSuccess, var targetError]
+            && ConvertContainerValue(item, sourceSuccess, targetSuccess, analysis, depth + 1, converting) is { } success
+            && ConvertContainerValue(item, sourceError, targetError, analysis, depth + 1, converting) is { } error)
+        {
+            var arms = $"{CommonEmitter.ResolveType(targetSuccess)}, {CommonEmitter.ResolveType(targetError)}";
+            return $"({value}).Match<{EmittedTypeNames.Result}<{arms}>>("
+                + $"({CommonEmitter.ResolveType(sourceSuccess)} {item}) => {EmittedTypeNames.Result}.Ok<{arms}>({success}), "
+                + $"({CommonEmitter.ResolveType(sourceError)} {item}) => {EmittedTypeNames.Result}.Error<{arms}>({error}))";
+        }
         return null;
     }
+
+    /// <summary>
+    /// A stored instance of a generic shape, entity or union rebuilt as
+    /// another instance of its declaration (§3.9): a record through its
+    /// constructor, each field converted from its type at the value's
+    /// arguments to its type at the target's; a union by its variant, each
+    /// variant through its factory with its payload so converted; a union
+    /// that lists types as its cases by the case it holds, read with its
+    /// <c>TryGet</c> and given, so converted, to the target's constructor,
+    /// or by the inline variant beside the cases, read so and built through
+    /// the target's factory. Null where a field or a case does not convert.
+    /// </summary>
+    private static string? RebuildInstance(
+        string value,
+        Analysis.BoundType source,
+        Analysis.BoundType target,
+        Analysis.ModuleAnalysis analysis,
+        int depth,
+        Dictionary<string, Recursion> converting)
+    {
+        var held = $"__instance{depth}";
+        var from = CommonEmitter.SpellBoundType(source, BoundTypeNamespace);
+        var to = CommonEmitter.SpellBoundType(target, BoundTypeNamespace);
+        string? Fields(string receiver, IReadOnlyList<FieldDecl> fields, Func<FieldDecl, Analysis.BoundType, Analysis.BoundType?> typeAt, bool named)
+        {
+            var parts = new List<string>(fields.Count);
+            foreach (var field in fields)
+            {
+                if (typeAt(field, source) is not { } from
+                    || typeAt(field, target) is not { } at
+                    || ConvertContainerValue($"{receiver}.{field.Name}", from, at, analysis, depth + 1, converting) is not { } part)
+                    return null;
+                parts.Add(named ? $"{field.Name}: {part}" : part);
+            }
+            return string.Join(", ", parts);
+        }
+        var declaration = analysis.DeclarationOf(target)?.Declaration;
+        if (declaration is ShapeDecl or EntityDecl)
+        {
+            var recordFields = declaration is ShapeDecl shape ? shape.Fields : ((EntityDecl)declaration).Fields;
+            var fields = Fields(held, recordFields, (field, instance) => analysis.MemberTypeOf(instance, field.Name), named: true);
+            return fields is null ? null : $"(({value}) switch {{ {from} {held} => new {to}({fields}) }})";
+        }
+        if (declaration is not UnionDecl union)
+            return null;
+        string? Payload(string receiver, UnionVariant variant) =>
+            Fields(receiver, variant.Fields, (field, instance) => analysis.BindType(field.Type) is { } declared
+                ? analysis.Instantiated(declared, instance) : null, named: false);
+        if (union.TypeCases.Count > 0)
+        {
+            // An inline variant beside the cases is read with its own
+            // `TryGet` and built through the target's factory.
+            var chain = $"throw new {EmittedFrameworkTypeNames.InvalidOperationException}()";
+            for (var i = union.Variants.Count - 1; i >= 0; i--)
+            {
+                var variant = union.Variants[i];
+                var record = $"{from}.{TypeEmitter.InlineVariantsHolder}.{variant.Name}";
+                var item = $"__variant{depth}_{i}";
+                if (variant.Fields.Count == 0)
+                {
+                    chain = $"{held}.TryGet(out {record} _) ? {to}.{variant.Name} : {chain}";
+                    continue;
+                }
+                if (Payload(item, variant) is not { } payload)
+                    return null;
+                chain = $"{held}.TryGet(out {record} {item}) ? {to}.{variant.Name}({payload}) : {chain}";
+            }
+            for (var i = union.TypeCases.Count - 1; i >= 0; i--)
+            {
+                var item = $"__case{depth}_{i}";
+                if (analysis.BindType(union.TypeCases[i]) is not { } declared
+                    || analysis.Instantiated(declared, source) is not { } fromCase
+                    || analysis.Instantiated(declared, target) is not { } toCase
+                    || ConvertContainerValue(item, fromCase, toCase, analysis, depth + 1, converting) is not { } entered)
+                    return null;
+                chain = $"{held}.TryGet(out {CommonEmitter.SpellBoundType(fromCase, BoundTypeNamespace)} {item}) ? new {to}({entered}) : {chain}";
+            }
+            return $"(({value}) switch {{ {from} {held} => {chain} }})";
+        }
+        var arms = new List<string>(union.Variants.Count + 1);
+        foreach (var variant in union.Variants)
+        {
+            var record = $"{from}.{TypeEmitter.InlineVariantsHolder}.{variant.Name}";
+            if (variant.Fields.Count == 0)
+            {
+                arms.Add($"{record} => {to}.{variant.Name}");
+                continue;
+            }
+            if (Payload(held, variant) is not { } payload)
+                return null;
+            arms.Add($"{record} {held} => {to}.{variant.Name}({payload})");
+        }
+        arms.Add($"_ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}()");
+        return $"(({value}) switch {{ {string.Join(", ", arms)} }})";
+    }
+
+    /// <summary>
+    /// The scalar payload of a stored option at a union with type cases,
+    /// entered as a whole value enters it (<see cref="Analysis.Binding.ConversionLattice.PayloadCase"/>):
+    /// converted to the case's type, then given to the union's constructor,
+    /// so an <c>Integer</c> enters the <c>Decimal</c> case of
+    /// <c>Amount(Decimal, String)</c> as <c>new Amount((decimal)x)</c>. Null
+    /// below the outermost option, for a container payload and for any
+    /// other slot.
+    /// </summary>
+    private static string? EnterPayloadCase(
+        string item,
+        Analysis.BoundType source,
+        Analysis.BoundType target,
+        Analysis.ModuleAnalysis analysis,
+        int depth,
+        Dictionary<string, Recursion> converting) =>
+        depth == 0
+        && Analysis.Binding.ConversionLattice.PayloadConvertsWhole(source, analysis)
+        && TypeUnionAt(target) is { } at
+        && Analysis.Binding.ConversionLattice.PayloadCase(source, target, analysis) is { } caseType
+        && ConvertContainerValue(item, source, caseType, analysis, depth + 1, converting) is { } entered
+            ? $"new {CommonEmitter.SpellBoundType(at.Union, BoundTypeNamespace)}({entered})"
+            : null;
 
     /// <summary>
     /// The ONE list type both operands of an equality take when one of them is
@@ -4807,7 +5171,17 @@ public static partial class ExpressionEmitter
         // decoding stays Standard.Encoding.FromHex → Result). Dispatched through
         // the shared table so the propagation guard reads the same answer.
         if (IntrinsicConstructorFor(call) is { } intrinsic)
+        {
+            // A `List.Repeat` no slot types is spelled at the list the typing
+            // pass gives it, so the host infers no type argument.
+            if (IsListRepeat(call)
+                && ListElementOf(_typeAnalysis?.Typed.TypeOf(call)) is { } item)
+            {
+                return $"{EmittedTypeNames.TrulicList}.Repeat<{CommonEmitter.SpellBoundType(item, BoundTypeNamespace)}>("
+                    + $"{Emit(call.Arguments[0])}, {Emit(call.Arguments[1])})";
+            }
             return intrinsic.Lower([.. call.Arguments.Select(Emit)]);
+        }
 
         // The literal spellings — `Instant("…")`, `Date("…")`, `Time("…")`,
         // `LocalDateTime("…")`, `Duration("…")`, `Uuid("…")` (ADR-0029). Lowered
@@ -4960,7 +5334,7 @@ public static partial class ExpressionEmitter
                 case MemberLoweringRoute.Scalar:
                 {
                     var scalarArgs = lowering.HostMember == ".Aggregate"
-                        ? EmitAggregateArgs(arguments, slots)
+                        ? EmitAggregateArgs(arguments, slots, types.ResultType)
                         : args;
                     return string.IsNullOrEmpty(scalarArgs)
                         ? $"{obj}{lowering.HostMember}{typeArguments}()"
@@ -5037,7 +5411,9 @@ public static partial class ExpressionEmitter
             throw new InvalidOperationException(
                 $"Intrinsic '{operation.Name}' has no complete conversion plan.");
         var value = UnwrapAlias(emittedReceiver ?? EmitReceiver(receiver), operation.AliasHops);
-        var types = IntrinsicTypesOf(site, operation.Receiver?.Base ?? operation.CollectionReceiver?.Base, arguments);
+        var types = LandedElementTypes(
+            operation.Name, arguments, slots,
+            IntrinsicTypesOf(site, operation.Receiver?.Base ?? operation.CollectionReceiver?.Base, arguments));
         if (operation.Signature is null)
         {
             var target = value + "." + operation.Name;
@@ -5118,11 +5494,7 @@ public static partial class ExpressionEmitter
     {
         if (EmitConstantCallback(argument, resultSlot) is { } constant)
             return constant;
-        if (argument is LambdaExpr callback
-            && ListElementOf(resultSlot) is { } element
-            && (Analysis.NumericNarrowingAnalyzer.IsTargetTypedBody(callback.Body)
-                || ListElementOf(element) is not null
-                || IsOptionElement(element)))
+        if (argument is LambdaExpr callback && LandedCallbackElement(callback, resultSlot) is { } element)
         {
             var body = callback.Body is ExprStatement { Expression: var inner } ? inner : callback.Body;
             var landed = EmitCoerced(body, element, typeUntypedNone: true);
@@ -5137,6 +5509,49 @@ public static partial class ExpressionEmitter
         }
         return null;
     }
+
+    /// <summary>The element of <paramref name="resultSlot"/> that
+    /// <see cref="EmitElementCallback"/> lands a non-constant callback's body
+    /// at, or null when the callback emits as written.</summary>
+    private static Analysis.BoundType? LandedCallbackElement(LambdaExpr callback, Analysis.BoundType? resultSlot) =>
+        ListElementOf(resultSlot) is { } element
+        && (Analysis.NumericNarrowingAnalyzer.IsTargetTypedBody(callback.Body)
+            || ListElementOf(element) is not null
+            || IsOptionElement(element))
+            ? element
+            : null;
+
+    /// <summary>
+    /// The types of an intrinsic call whose element callback lands a stored
+    /// container of another type at the slot's element (§3.3.1): the call
+    /// gives that element, not the one its callback's own body has, so the
+    /// host sequence it builds holds what the callback now returns
+    /// (<c>[1].map(i =&gt; o)</c> with <c>o: Option&lt;Integer&gt;</c> at a
+    /// <c>List&lt;Option&lt;Decimal&gt;&gt;</c>). Every other call keeps
+    /// <paramref name="types"/>.
+    /// </summary>
+    private static IntrinsicTypes LandedElementTypes(
+        string member, IReadOnlyList<AstNode> arguments, IntrinsicCallSlots slots, IntrinsicTypes types) =>
+        LandedStoredElement(member, arguments, slots.ResultSlot) is { } element
+            ? types with { ResultElement = CommonEmitter.ResolveType(element) }
+            : types;
+
+    /// <summary>The element of <paramref name="resultSlot"/> at which the
+    /// element callback of an intrinsic call lands a stored container of
+    /// another type, or null. The call then builds the slot's list itself,
+    /// so no conversion of its result follows (<see cref="EmitAliasedContainer"/>).</summary>
+    private static Analysis.BoundType? LandedStoredElement(
+        string member, IReadOnlyList<AstNode> arguments, Analysis.BoundType? resultSlot) =>
+        _typeAnalysis is { } analysis
+        && arguments.Count > 0
+        && GivesEveryElement(member, arguments.Count - 1)
+        && arguments[^1] is LambdaExpr callback
+        && LandedCallbackElement(callback, resultSlot) is { } element
+        && SourceTypeOf(callback.Body is ExprStatement { Expression: var body } ? body : callback.Body) is { } own
+        && Analysis.Binding.ExpressionTypes.IsStoredContainer(own, analysis)
+        && !Analysis.ModuleAnalysis.SameType(own, element)
+            ? element
+            : null;
 
     /// <summary>Whether a list's element is an <c>Option</c> through any alias.</summary>
     private static bool IsOptionElement(Analysis.BoundType element) =>
@@ -5210,6 +5625,109 @@ public static partial class ExpressionEmitter
             .All(leaf => Analysis.Binding.WholeNumberConstants.Fold(leaf) is not null)
             ? analysis.BuiltInType("Integer", body.Location)
             : null;
+
+    /// <summary>The success value <paramref name="value"/> of the rejecting
+    /// call <paramref name="call"/>, landed at <paramref name="slot"/> as any
+    /// value of another type lands there: a stored container by the converter
+    /// every stored landing takes, and a scalar by the conversion the typed
+    /// table records (<see cref="LandingAt"/>), read through the value's
+    /// aliases, widened, and linked into the slot's. Null where the host
+    /// spells the two types alike, so the value passes as written.</summary>
+    private static string? LandPropagated(string value, AstNode call, Analysis.BoundType? slot)
+    {
+        if (_typeAnalysis is not { } analysis || slot is null
+            || SourceTypeOf(call) is not { } own
+            || Analysis.ModuleAnalysis.SameType(own, slot)
+            || string.Equals(CommonEmitter.SpellBoundType(own, BoundTypeNamespace),
+                CommonEmitter.SpellBoundType(slot, BoundTypeNamespace), StringComparison.Ordinal))
+        {
+            return null;
+        }
+        if (Analysis.Binding.ExpressionTypes.IsStoredContainer(own, analysis))
+            return ConvertContainerValue(value, own, slot, analysis, depth: 0);
+        if (LandingAt(call, own, slot, analysis) is not { } conversion)
+            return null;
+        var read = conversion.SourceResolution.AliasPath[conversion.SourceUnwrapHops];
+        var linkFrom = conversion.TargetResolution.AliasPath[conversion.TargetLandings.Count];
+        var landed = UnwrapAlias(value, conversion.SourceUnwrapHops);
+        if (!Analysis.ModuleAnalysis.SameType(read, linkFrom)
+            && NumericPayloadConversion(landed, read, linkFrom) is { } widened)
+            landed = widened;
+        foreach (var landing in conversion.TargetLandings)
+            landed = LandAt(landing, landed);
+        return landed;
+    }
+
+    /// <summary>Whether <paramref name="value"/> is a container that does not
+    /// already have <paramref name="slot"/>'s type: a value the typing pass
+    /// gives another container type, or a list literal, a <c>Some</c> or a
+    /// <c>List.Repeat</c> that builds another type (<see cref="BuildsAnotherType"/>).
+    /// A builder at the slot's own type is no landing and emits as written.</summary>
+    private static bool IsContainerOfAnotherType(AstNode value, Analysis.BoundType slot) =>
+        _typeAnalysis is { } analysis
+        && (value is SomeExpr or ListExpr || Analysis.Binding.ListBuilders.IsRepeat(value)
+            ? BuildsAnotherType(value, slot, depth: 0)
+            : analysis.Typed.TypeOf(value) is { } own
+               && Analysis.Binding.ExpressionTypes.IsStoredContainer(own, analysis)
+               && !Analysis.ModuleAnalysis.SameType(own, slot));
+
+    /// <summary>Whether the builder <paramref name="value"/> (a list literal,
+    /// a <c>Some</c> or a <c>List.Repeat</c>) holds an item that is not
+    /// already <paramref name="slot"/>'s element: a literal, which takes its
+    /// type where it lands, a builder that builds another type, or a value of
+    /// another type. The builder's own type is read from its items, since the
+    /// typing pass gives a builder the type of where it lands.</summary>
+    private static bool BuildsAnotherType(AstNode value, Analysis.BoundType slot, int depth)
+    {
+        if (depth > 16 || _typeAnalysis is not { } analysis
+            || analysis.ResolveBaseType(slot)?.Base is not { } resolved)
+            return true;
+        var element = ListElementOf(slot) ?? OptionPayloadOf(resolved);
+        IReadOnlyList<AstNode> items = value switch
+        {
+            ListExpr list => list.Elements,
+            SomeExpr some => [some.Value],
+            CallExpr { Arguments: [var repeated, _] } => [repeated],
+            _ => [],
+        };
+        return element is null || items.Any(item => item switch
+        {
+            LiteralExpr or UnaryExpr { Operand: LiteralExpr } => true,
+            SomeExpr or ListExpr => BuildsAnotherType(item, element, depth + 1),
+            _ when Analysis.Binding.ListBuilders.IsRepeat(item) => BuildsAnotherType(item, element, depth + 1),
+            _ => SourceTypeOf(item) is not { } own || !Analysis.ModuleAnalysis.SameType(own, element),
+        });
+    }
+
+    /// <summary>
+    /// Whether <paramref name="value"/> holds a stored container, or a stored
+    /// instance of a generic declaration, whose type is
+    /// not that of the layer of <paramref name="slot"/> it fills: a result of
+    /// the value itself, an element of a list literal at a list, or the
+    /// payload of a <c>Some</c> at an option. Only such a value converts
+    /// where it lands (§3.3.1); every other value at a pinned <c>let</c> or a
+    /// <c>fold</c> accumulator emits as it did.
+    /// </summary>
+    private static bool HoldsStoredOfAnotherType(AstNode value, Analysis.BoundType slot, int depth = 0)
+    {
+        if (depth > 16 || _typeAnalysis is not { } analysis) return false;
+        foreach (var leaf in Analysis.Binding.ResultFlow.Leaves(value))
+        {
+            var held = leaf switch
+            {
+                ListExpr list when ListElementOf(slot) is { } element =>
+                    list.Elements.Any(item => HoldsStoredOfAnotherType(item, element, depth + 1)),
+                SomeExpr some when analysis.ResolveBaseType(slot)?.Base is { } resolved
+                    && OptionPayloadOf(resolved) is { } payload =>
+                    HoldsStoredOfAnotherType(some.Value, payload, depth + 1),
+                _ => SourceTypeOf(leaf) is { } own
+                    && (Analysis.Binding.ExpressionTypes.IsStoredContainer(own, analysis) || InstancesOfOneDeclaration(own, slot, analysis))
+                    && !Analysis.ModuleAnalysis.SameType(own, slot),
+            };
+            if (held) return true;
+        }
+        return false;
+    }
 
     /// <summary>The element of a list slot, through any alias over the list,
     /// as bound; null where the slot is not a list.</summary>
@@ -5360,7 +5878,14 @@ public static partial class ExpressionEmitter
     /// gave it (<see cref="LandingAt"/>).</summary>
     internal sealed record SpelledConversion(
         AstNode Node, Analysis.BoundType Source, Analysis.BoundType Target,
-        Analysis.Binding.Conversion? Conversion, bool FromTable, Analysis.ModuleAnalysis Analysis);
+        Analysis.Binding.Conversion? Conversion, bool FromTable, Analysis.ModuleAnalysis Analysis)
+    {
+        /// <summary>The row rule's exemption: a row's expectation compares
+        /// as written, so a value the typing pass checked at an alias is
+        /// built at the alias's base (<see cref="MarkComparedAsWritten"/>).
+        /// The gate accepts it only for that gap.</summary>
+        public bool ComparesAsWritten { get; init; }
+    }
 
     /// <summary>The conversions spelled while set, for a gate that compares
     /// them with the typed table; null otherwise.</summary>
@@ -5564,7 +6089,8 @@ public static partial class ExpressionEmitter
     /// decimal literal already carries the <c>m</c> suffix, and a non-literal
     /// seed carries its own declared type.
     /// </summary>
-    private static string EmitAggregateArgs(IReadOnlyList<AstNode> arguments, IntrinsicCallSlots slots)
+    private static string EmitAggregateArgs(
+        IReadOnlyList<AstNode> arguments, IntrinsicCallSlots slots, Analysis.BoundType? accumulator)
     {
         // Each argument is emitted exactly once: the seed's emitter is chosen
         // before anything is written, because every emission of a branchy
@@ -5579,10 +6105,21 @@ public static partial class ExpressionEmitter
                 { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" } } option
                 ? option
                 : null;
+        // The step's result is the next accumulator, so a result of another
+        // type lands there as a value at a slot does (#1467): a stored
+        // container, or a builder of one, whose own type is not the
+        // accumulator's. A step of the accumulator's type emits as written.
+        var stepSlot = noneSeedSlot
+            ?? (accumulator is not null && arguments.Count == 2
+                && arguments[1] is LambdaExpr { Body: LambdaExpr step }
+                && (HoldsStoredOfAnotherType(step.Body, accumulator)
+                    || Analysis.Binding.ResultFlow.Leaves(step.Body).Any(result => IsContainerOfAnotherType(result, accumulator)))
+                    ? accumulator
+                    : null);
         for (var i = 0; i < arguments.Count; i++)
         {
             parts[i] = i == arguments.Count - 1 && arguments[i] is LambdaExpr lam
-                ? EmitUncurriedBinaryLambda(lam, noneSeedSlot)
+                ? EmitUncurriedBinaryLambda(lam, stepSlot)
                 : i == 0 && noneSeedSlot is not null
                     ? TypedNone(arguments[0], CommonEmitter.SpellBoundType(noneSeedSlot, BoundTypeNamespace))
                 : i == 0 && arguments.Count == 2 && slots.ResultSlot is { } resultSlot
@@ -6393,7 +6930,10 @@ public static partial class ExpressionEmitter
             return null;
         // The table types the branch at its slot, or at the join of its
         // results (#1241); a result of another type lands there.
-        if (SourceTypeOf(branching) is { } recorded
+        var recorded = SourceTypeOf(branching);
+        if (recorded?.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: "ValidationError" })
+            return null;
+        if (recorded is not null
             && Analysis.Binding.ResultFlow.Leaves(branching).Any(result =>
                 result is not (ReturnStatement or RejectStatement)
                 && (SourceTypeOf(result) is not { } own
@@ -6496,7 +7036,8 @@ public static partial class ExpressionEmitter
         return $"({condition} ? {thenValue} : {elseValue})";
     }
 
-    private static string EmitMatch(MatchExpr match, Func<AstNode, string>? emitArm = null)
+    private static string EmitMatch(MatchExpr match, Func<AstNode, string>? emitArm = null,
+        string? orderedResultType = null)
     {
         var slot = TakeBranchSlot() ?? (emitArm is null ? UntargetedJoinOf(match) : null);
         if (emitArm is null && slot is not null)
@@ -6513,9 +7054,9 @@ public static partial class ExpressionEmitter
                 match, liveArms, subject, matchBranchId, emitArm);
 
         var subjectName = NextMatchTemp("subject");
-        var resultType = slot is { } target
+        var resultType = orderedResultType ?? (slot is { } target
             ? CommonEmitter.SpellBoundType(MatchLocalResultType(target), BoundTypeNamespace)
-            : BranchResultType(match, [.. liveArms.Select(live => live.Arm.Body)]);
+            : BranchResultType(match, [.. liveArms.Select(live => live.Arm.Body)]));
         return EmitOrderedValue(
             [new OrderedSubject(MatchSubjectType(match), subjectName, subject)],
             MatchArms(match, liveArms, subjectName), resultType, matchBranchId, emitArm);
@@ -6529,6 +7070,8 @@ public static partial class ExpressionEmitter
         if (_typeAnalysis is not { } analysis)
             return EmittedTypeOf(branching);
         var contextual = analysis.Typed.TypeOf(branching);
+        if (contextual?.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: "ValidationError" })
+            return EmittedTypeOf(branching);
         if (analysis.Typed.JoinAt(branching) is { Agrees: true, Unknown: false, Type: { } joined })
             return CommonEmitter.SpellBoundType(MatchLocalResultType(joined), BoundTypeNamespace);
         var armTypes = bodies
@@ -6735,6 +7278,18 @@ public static partial class ExpressionEmitter
         var spelled = SpelledConversions;
         var before = spelled?.Count ?? 0;
         var inner = EmitCoerced(value, chosen.Type, typeUntypedNone);
+        // A whole-number literal is a host `int`, which converts to a number
+        // case and to an alias over one alike, so where another case that
+        // takes the value is an alias over a number the host overload is
+        // ambiguous: the cast names the case (#1479). Two cases at the host's
+        // own number types resolve to `long` already. Constant arithmetic is
+        // already a host `long`.
+        if (fit.Cases.Any(c => !Analysis.ModuleAnalysis.SameType(c.Type, chosen.Type)
+                && c.Type.Identity is Analysis.BoundTypeIdentity.Declared
+                && analysis.ResolveBaseType(c.Type)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn)
+            && Analysis.Binding.WholeNumberConstants.TryLiteral(value, out _)
+            && chosen.Type.Identity is Analysis.BoundTypeIdentity.BuiltIn)
+            inner = $"({CommonEmitter.ResolveType(chosen.Type)})({inner})";
         if (spelled is not null)
         {
             for (var i = spelled.Count - 1; i >= before; i--)
