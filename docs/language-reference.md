@@ -2743,15 +2743,24 @@ does not report the control's TRULIC2157 at `WL`, nor does a field at a list,
 `Option` or map of `T` that holds a merge of such values in that container,
 alone or first, as `WL { L: [if (b) { [R] } else { [RF] }], X: [OK] }`. A
 field at a list, `Option` or map of `T` that is a branch of values outside
-that container gives the TRULIC2093s alone, where the control reports
-TRULIC2147 at each result: `WL { L: if (b) { R } else { RF }, X: OK }`,
+that container joins as before and gives the TRULIC2093s alone, where the
+control reports TRULIC2147 at each result. Each result counts by its type,
+so a `let` name, a method result or a member read of that container counts
+as one: with `let a = [OK];`, `WL { L: if (b) { a } else { [RF] }, X: OK }`
+reports the control's TRULIC2157 at `WL`, and a result of another type, as in
+`WL { L: if (b) { if (b) { R } else { R } } else { [RF] }, X: OK }`, makes
+the field one of these: `WL { L: if (b) { R } else { RF }, X: OK }`,
 `WL { X: OK, L: if (b) { R } else { RF } }`, and a brace variant's such field
 in either order, as `U3.Three { X: OK, L: if (b) { R } else { RF } }` over
 `union U3<T> { Three(X: T, L: List<T>), None3 }`. A brace variant around a
-merge, as a field before the one that pins the instance, reports the control's
-TRULIC2157 at the variant where the control reports it at the construction:
+merge, as a field before the one that pins the instance, reports TRULIC2157
+at the merge ("the branches of this `if` share no type"), where the control
+reports it at the construction:
 `WU { U: U5.Five { L: if (b) { [R] } else { [RF] } }, X: OK }` over
 `shape WU<T> { X: T, U: U5<T> }` and `union U5<T> { Five(L: List<T>), None5 }`.
+That `WU` declaration also reports TRULIC2052 at `U` on its own, since no
+boundary parser is generated for a field at `U5<T>`; the limit is the
+TRULIC2157.
 A merge whose results are generic constructions around refused ones, as
 `if (b) { W { X: R } } else { W { X: RF } }`, `[W { X: R }, W { X: RF }]` or
 `Map { "a": W { X: R }, "b": W { X: RF } }`, reports the TRULIC2093s alone,
@@ -2769,7 +2778,19 @@ a list of two disagreeing refused constructions or a map of them:
 `W { X: if (b) { if (b) { [R] } else { [RF] } } else { [] } }` reports
 TRULIC2157 at `[]` alone, and `W { X: [R, RF] }` and
 `W { X: if (b) { Map { "a": R, "b": RF } } else { Map { } } }` report the
-TRULIC2093s alone. A member read
+TRULIC2093s alone. A construction with such a field, or with any field that
+has no type for a sibling refusal in it, joins as before also beside a field
+whose join its control refuses, where the control reports TRULIC2157 at the
+construction or TRULIC2121 at the list: with `IL` for
+`if (b) { [R] } else { [RF] }` and `NL` for
+`if (b) { [if (b) { R } else { RF }] } else { [] }`, `W2 { X: NL, Y: IL }`
+reports TRULIC2157 at `[]`, `W2 { X: IL, Y: NL }` and
+`W2 { X: IL, Y: if (b) { [R, RF] } else { [] } }` report the TRULIC2093s
+alone, and `W2 { X: if (b) { [R, RF] } else { [] }, Y: IL }` reports
+TRULIC2157 at `[]`. Other merges in the statement still give their control's
+output: `Map { "a": if (b) { R } else { RF }, "b": if (b) { W { X: if (b) { R } else { RF } } } else { W { X: R } } }`
+reports the control's TRULIC2157 at the first `if` and misses the one at the
+nested merge's `W`. A member read
 straight off a merge, or off a construction or a map that holds one in a field
 or an entry, bare or in a list, a `Some`, a map or another construction, takes
 the merge, and its results and what they hold, as read, and so does one off a
@@ -2782,7 +2803,10 @@ the refusal of an empty result: `(match n { 1 => [R], 2 => [RF], _ => [] }).Leng
 reports the TRULIC2146 alone, where the control also reports TRULIC2157 at
 `[]`. A map's own type also stands where a callback over it reads its parts:
 `Map { "a": if (b) { R } else { RF } }.filter(kv => true)` reports TRULIC2157
-at the `if` and misses the control's TRULIC2157 at `kv`. A holder in a list,
+at the `if` and misses the control's TRULIC2157 at `kv`, and so does a list
+callback over a merge of lists that holds a refused merge beside an empty
+result: `(NL).map(x => 1)` and `[NL].map(x => 1)` report the control's
+TRULIC2157 at the inner `if` and at `[]`, and miss its TRULIC2157 at `x`. A holder in a list,
 in a callback or at a method's receiver is not read straight off and reports
 what its control reports: `[W { X: if (b) { R } else { RF } }].Length` reports
 TRULIC2157 at `W`.

@@ -2410,49 +2410,90 @@ internal sealed partial class Typer
             _ => false,
         };
 
-        /// <summary>Whether a field of <paramref name="construct"/> holds a join its
-        /// control refuses; a field that is such a branch is recorded here.</summary>
-        private bool JoinsAsItsControl(ConstructExpr construct)
+        /// <summary>Whether a field of <paramref name="construct"/> holds a join its control
+        /// refuses; a field that is such a branch is recorded here. Where a field, or a value
+        /// anywhere in it, has no type for a sibling refusal below it, or a shape's field that is
+        /// such a branch has a result outside the list, <c>Option</c> or map it declares
+        /// (<paramref name="declared"/>), the construction joins as before (§3.3.1): no field is
+        /// recorded, and a refusal of such a branch from <paramref name="start"/> on follows.</summary>
+        private bool JoinsAsItsControl(ConstructExpr construct, int start, Func<FieldAssignment, BoundType?>? declared = null)
         {
+            var recorded = new List<AstNode>();
             foreach (var assignment in construct.Assignments)
                 if (JoinRefusedAtItsInstance(assignment.Value, beside: true))
+                {
                     _ownJoinRefusals.Add(Unwrap(assignment.Value));
-            return construct.Assignments.Any(assignment => HoldsAnOwnJoinRefusal(assignment.Value));
+                    recorded.Add(Unwrap(assignment.Value));
+                }
+            if (!construct.Assignments.Any(assignment => HoldsAnOwnJoinRefusal(assignment.Value))) return false;
+            if (!construct.Assignments.Any(assignment => Typeless(assignment.Value)
+                    || declared?.Invoke(assignment) is { } type && recorded.Contains(Unwrap(assignment.Value)) && !Fits(assignment.Value, type)))
+                return true;
+            _ownJoinRefusals.ExceptWith(recorded);
+            for (var i = start; i < _holes.Count; i++)
+                if (_holes[i].Message is not null && Follows(_holes[i].Node) && JoinRefusedAtItsInstance(_holes[i].Node))
+                    _followers.Add((_holes[i] = (_holes[i].Node, null, _holes[i].Code)).Node);
+            return false;
+        }
+
+        /// <summary>Whether <paramref name="value"/>, or a value anywhere in it, has no type, or one
+        /// that names a type parameter, for a sibling refusal below it.</summary>
+        private bool Typeless(AstNode value) => !HoldsAnOwnJoinRefusal(value) && _typed.RefusedInstance(value) is null
+            && ((_typed.TypeOf(value) is not { } type || MentionsAParameter(type)) && _typed.HasSiblingRefusalBelow(value, _analysis)
+                || AstWalk.Children(value).Any(Typeless));
+
+        /// <summary>Whether each result of <paramref name="value"/> has a type of the list,
+        /// <c>Option</c> or map that <paramref name="declared"/> is, where it is one.</summary>
+        private bool Fits(AstNode value, BoundType declared)
+        {
+            var container = _analysis.ResolveBaseType(declared)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var name } } && name is "List" or "Option" or "Map" ? name : null;
+            bool Each(AstNode result) => ResultFlow.Branches(Unwrap(result)) ? BranchResults(result).All(Each)
+                : container is null || _typed.TypeOf(result) is { } type
+                    && _analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var held } } && held == container;
+            return Each(value);
         }
 
         /// <summary>The evidence a field gives: its type. Where a field holds a join its
         /// control refuses (<paramref name="asControl"/>), it gives none, but a shape's
-        /// field that is that branch gives its <paramref name="declared"/> type where each
-        /// result is of the list, <c>Option</c> or map it declares, and a refused
+        /// field that is that branch gives its <paramref name="declared"/> type, and a refused
         /// construction gives its first evidence, as in the control (§3.3.1).</summary>
-        private BoundType? FieldEvidence(AstNode value, BoundType declared, bool asControl, bool shape = false)
-        {
-            var container = _analysis.ResolveBaseType(declared)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var name } } && name is "List" or "Option" or "Map" ? name : null;
-            bool Fits(AstNode result) => ResultFlow.Branches(Unwrap(result)) ? BranchResults(result).All(Fits) : (container, Unwrap(result)) switch
-            {
-                (null, _) or ("List", ListExpr) or ("Option", SomeExpr or IdentifierExpr { Name: "None" }) => true,
-                ("Map", ConstructExpr map) => OpenMap(map),
-                _ => false,
-            };
-            return !asControl ? _typed.TypeOf(value)
-                : HoldsAnOwnJoinRefusal(value) ? (shape && ResultFlow.Branches(Unwrap(value)) && Fits(value) ? declared : null)
+        private BoundType? FieldEvidence(AstNode value, BoundType declared, bool asControl, bool shape = false) =>
+            !asControl ? _typed.TypeOf(value) ?? (_instancesAsBefore.TryGetValue(Unwrap(value), out var before) ? before : null)
+                : HoldsAnOwnJoinRefusal(value) ? (shape && ResultFlow.Branches(Unwrap(value)) && Fits(value, declared) ? declared : null)
                 : _typed.TypeOf(value) ?? (_typed.RefusedInstance(value) is var (_, first) && !MentionsAParameter(first) ? first : null);
+
+        /// <summary>The instances that constructions joined as their control would take where
+        /// they join as before, as a field of a construction that does (§3.3.1).</summary>
+        private readonly Dictionary<AstNode, BoundType> _instancesAsBefore = new(ByReference.Instance);
+
+        /// <summary>The instance <paramref name="construct"/> takes from its fields' own types,
+        /// as before: none where a parameter is left unpinned, pinned only by evidence that names
+        /// a parameter, or pinned by two types.</summary>
+        private BoundType? InstanceAsBefore(ConstructExpr construct, IReadOnlyList<FieldDecl>? fields,
+            (string Module, string Name, IReadOnlyList<string> Parameters, BoundType Owner) generic)
+        {
+            var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
+            var agrees = true;
+            foreach (var assignment in construct.Assignments)
+                if (assignment.Path.Count == 1
+                    && fields?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
+                    && _analysis.BindType(field.Type) is { } fieldType
+                    && (_typed.TypeOf(assignment.Value) ?? (_instancesAsBefore.TryGetValue(Unwrap(assignment.Value), out var held) ? held : null)) is { } value)
+                    ModuleAnalysis.BindTypeParameters(fieldType, value, generic.Module, generic.Name, bindings, (_, _) => { agrees = false; return false; });
+            return agrees && generic.Parameters.All(parameter => bindings.TryGetValue(parameter, out var types) && !MentionsAParameter(types[0])
+                    && types.All(type => ModuleAnalysis.SameType(type, types[0])))
+                ? _analysis.Relocate(generic.Owner with { TypeArguments = [.. generic.Parameters.Select(parameter => bindings[parameter][0])] }, construct.Location)
+                : null;
         }
 
         /// <summary>Where <paramref name="asControl"/>, every refusal from <paramref name="start"/> on,
         /// but a sibling pair's or a slot's, follows, and the unpinned <paramref name="note"/> stands as
-        /// in the control unless a field, or a value anywhere in it, has no type for a sibling
-        /// refusal (§3.3.1).</summary>
+        /// in the control (§3.3.1).</summary>
         private void UnpinnedAsItsControl(ConstructExpr construct, int start, bool asControl, Func<string> note)
         {
             if (!asControl) return;
-            bool Typeless(AstNode value) => !HoldsAnOwnJoinRefusal(value) && _typed.RefusedInstance(value) is null
-                && (_typed.TypeOf(value) is null && _typed.HasSiblingRefusalBelow(value, _analysis) || AstWalk.Children(value).Any(Typeless));
-            if (!construct.Assignments.Any(assignment => Typeless(assignment.Value)))
-            {
-                _unpinnedVariants[construct] = note();
-                _ownJoinRefusals.Add(construct);
-            }
+            _unpinnedVariants[construct] = note();
+            _ownJoinRefusals.Add(construct);
             for (var i = start; i < _holes.Count; i++)
                 if (_holes[i].Code != DiagnosticCodes.DistinctAliasMixing && !_slotRefusals.Contains(_holes[i].Node))
                     _followers.Add((_holes[i] = (_holes[i].Node, null, _holes[i].Code)).Node);
@@ -3303,7 +3344,8 @@ internal sealed partial class Typer
             Children(construct, env, null, expected);
             var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
             var refused = false;
-            var asControl = JoinsAsItsControl(construct);
+            var asControl = JoinsAsItsControl(construct, start, assignment => assignment.Path.Count == 1
+                && fields?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field ? _analysis.BindType(field.Type) : null);
             foreach (var assignment in construct.Assignments)
             {
                 if (assignment.Path.Count == 1
@@ -3354,6 +3396,7 @@ internal sealed partial class Typer
             if (!generic.Parameters.All(bindings.ContainsKey) && siblingRefusal)
             {
                 UnpinnedNotesFollow(start);
+                if (asControl && InstanceAsBefore(construct, fields, generic) is { } before) _instancesAsBefore[construct] = before;
                 UnpinnedAsItsControl(construct, start, asControl, Unpinned);
                 return null;
             }
@@ -3526,7 +3569,7 @@ internal sealed partial class Typer
                 BraceVariantFields(construct, env, payload, null);
                 var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
                 var refused = false;
-                var asControl = JoinsAsItsControl(construct);
+                var asControl = JoinsAsItsControl(construct, start);
                 foreach (var assignment in construct.Assignments)
                     if (assignment.Path.Count == 1
                         && payload?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
