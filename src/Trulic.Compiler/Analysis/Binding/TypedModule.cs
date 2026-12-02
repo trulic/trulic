@@ -622,6 +622,7 @@ internal sealed class TypedModule
         _usedAtTwoTypes.Remove(node);
         if (node is not LetStatement let) return;
         _pins.Remove(let);
+        _pinsAt.Remove(SiteKey.Of(let));
         _pinnedValues.Remove(let.Value);
     }
 
