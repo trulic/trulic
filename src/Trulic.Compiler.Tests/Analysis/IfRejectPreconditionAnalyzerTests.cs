@@ -12,6 +12,25 @@ namespace Trulic.Compiler.Tests.Analysis;
 public class IfRejectPreconditionAnalyzerTests
 {
     [Fact]
+    public void RefusedGuardPopulation() => Assert.Equal(9, PreconditionRefusalCases.Cases().Count());
+
+    [Theory]
+    [MemberData(nameof(PreconditionRefusalCases.Cases), MemberType = typeof(PreconditionRefusalCases))]
+    public void RefusedGuardHasNoPreconditionAdvice(string source, string expectedErrors, string oldSpelling, string newSpelling)
+    {
+        _ = (oldSpelling, newSpelling);
+        var module = TrulicParser.Parse(source);
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        Assert.DoesNotContain(diagnostics, d => d.Code is DiagnosticCodes.IfRejectShouldBePrecondition
+            or DiagnosticCodes.LetBoundIfRejectShouldBePrecondition);
+        Assert.Empty(Collect(source));
+        Assert.Equal(0, IfRejectRewriter.PlanEdits(source).Applied);
+        Assert.Equal(expectedErrors.ReplaceLineEndings("\n").Split('\n'),
+            diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
+    [Fact]
     public void LetInitializerCanProduceOnlyMembersTheClauseCarries()
     {
         const string source = """
@@ -107,6 +126,9 @@ public class IfRejectPreconditionAnalyzerTests
 
     // --- Fire: top-of-function single guard, parameters only (TRULIC6001) ---
 
+    private const string OrderTypes = "\nshape Order { Items: List<Integer>, Total: Rational }\n"
+        + "error OrderError { TooManyItems(Count: Integer, Limit: Integer), TooMany(Count: Option<Integer>), NegativeTotal(Total: Rational) }";
+
     [Fact]
     public void SingleParamGuard_SuggestsPrecondition_WithNegatedCondition()
     {
@@ -117,51 +139,39 @@ public class IfRejectPreconditionAnalyzerTests
               rejects OrderError
             {
               if (order.Items.Length >= 10) {
-                reject OrderError.TooManyItems(order.Items.Length + 1, 10);
+                reject OrderError.TooManyItems { Count: order.Items.Length + 1, Limit: 10 };
               }
               return order;
             }
-            """);
+            """ + OrderTypes);
 
         var d = Assert.Single(diags);
         Assert.Equal(DiagnosticCodes.IfRejectShouldBePrecondition, d.Code);
         Assert.Equal(DiagnosticSeverity.Info, d.Severity);
-        Assert.Contains("check order.Items.Length < 10 rejects OrderError.TooManyItems(order.Items.Length + 1, 10)", d.Message);
+        Assert.Contains("check order.Items.Length < 10 rejects OrderError.TooManyItems { Count: order.Items.Length + 1, Limit: 10 }", d.Message);
         Assert.Equal(6, d.Location.Line);
     }
 
     [Fact]
     public void SingleParamGuard_CarriesAutoApplicableRewrite()
     {
-        var rewrite = Assert.Single(Collect("""
+        var finding = Assert.Single(Collect("""
             module Test.Guards
 
             pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
               rejects MoneyError
             {
               if (a.Currency != b.Currency) {
-                reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+                reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };
               }
               return a;
             }
-            """)).Rewrite;
+            shape MoneyValue { Currency: String }
+            error MoneyError { CurrencyMismatch(Left: String, Right: String) }
+            """));
 
-        Assert.NotNull(rewrite);
-        Assert.Equal("Add", rewrite!.Function.Name);
-        // The guard and nothing else is removed; the new check negates `!=` to `==`.
-        Assert.Equal(DiagnosticCodes.IfRejectShouldBePrecondition,
-            Collect("""
-                module Test.Guards
-
-                pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
-                  rejects MoneyError
-                {
-                  if (a.Currency != b.Currency) {
-                    reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
-                  }
-                  return a;
-                }
-                """)[0].Diagnostic.Code);
+        Assert.Equal("Add", Assert.IsType<PreconditionRewrite>(finding.Rewrite).Function.Name);
+        Assert.Equal(DiagnosticCodes.IfRejectShouldBePrecondition, finding.Diagnostic.Code);
     }
 
     [Fact]
@@ -177,6 +187,7 @@ public class IfRejectPreconditionAnalyzerTests
               }
               return value;
             }
+            error EmailError { InvalidEmail(Reason: String) }
             """);
 
         var d = Assert.Single(diags);
@@ -200,6 +211,7 @@ public class IfRejectPreconditionAnalyzerTests
               }
               return value;
             }
+            error RangeError { TooLow(Value: Integer), TooHigh(Value: Integer) }
             """);
 
         Assert.Equal(2, diags.Count);
@@ -220,15 +232,15 @@ public class IfRejectPreconditionAnalyzerTests
             {
               let n = order.Items.Length;
               if (n >= 10) {
-                reject OrderError.TooManyItems(n, 10);
+                reject OrderError.TooManyItems { Count: n, Limit: 10 };
               }
               return order;
             }
-            """);
+            """ + OrderTypes);
 
         var d = Assert.Single(diags);
         Assert.Equal(DiagnosticCodes.LetBoundIfRejectShouldBePrecondition, d.Code);
-        Assert.Contains("check order.Items.Length < 10 rejects OrderError.TooManyItems(order.Items.Length, 10)", d.Message);
+        Assert.Contains("check order.Items.Length < 10 rejects OrderError.TooManyItems { Count: order.Items.Length, Limit: 10 }", d.Message);
     }
 
     [Fact]
@@ -247,7 +259,7 @@ public class IfRejectPreconditionAnalyzerTests
               }
               return order;
             }
-            """);
+            """ + OrderTypes);
 
         var d = Assert.Single(diags);
         Assert.Equal(DiagnosticCodes.LetBoundIfRejectShouldBePrecondition, d.Code);
@@ -267,7 +279,7 @@ public class IfRejectPreconditionAnalyzerTests
               let n = order.Items.Length;
               let n = order.Total;
               if (n >= 10) {
-                reject OrderError.TooManyItems(n, 10);
+                reject OrderError.TooManyItems { Count: n, Limit: 10 };
               }
               return order;
             }
@@ -291,6 +303,7 @@ public class IfRejectPreconditionAnalyzerTests
               }
               return value;
             }
+            error RateError { InvalidRate(Reason: String) }
             """);
 
         var f = Assert.Single(findings);
@@ -315,6 +328,7 @@ public class IfRejectPreconditionAnalyzerTests
                 reject E.NonNegative(value);
               }
             }
+            error E { Negative(Value: Integer), NonNegative(Value: Integer) }
             """);
 
         var f = Assert.Single(findings);
@@ -334,7 +348,7 @@ public class IfRejectPreconditionAnalyzerTests
             {
               let n = order.Items.Length;
               if (n >= 10) {
-                reject OrderError.TooManyItems(n, 10);
+                reject OrderError.TooManyItems { Count: n, Limit: 10 };
               }
               return order with { Count: n };
             }
@@ -351,7 +365,7 @@ public class IfRejectPreconditionAnalyzerTests
             {
               if (order.Items.Length >= 10) {
                 emit OrderEvent.Rejected(order.Id);
-                reject OrderError.TooManyItems(order.Items.Length, 10);
+                reject OrderError.TooManyItems { Count: order.Items.Length, Limit: 10 };
               }
               return order;
             }
@@ -385,7 +399,7 @@ public class IfRejectPreconditionAnalyzerTests
             pure Do(order: Order): Order rejects OrderError
             {
               if (order.Items.Length >= 10) {
-                reject OrderError.TooManyItems(order.Items.Length, 10);
+                reject OrderError.TooManyItems { Count: order.Items.Length, Limit: 10 };
               }
               let total = order.Total;
               if (total < 0.0) {
@@ -393,7 +407,7 @@ public class IfRejectPreconditionAnalyzerTests
               }
               return order with { Total: total };
             }
-            """);
+            """ + OrderTypes);
 
         var d = Assert.Single(diags);
         Assert.Equal(5, d.Location.Line);

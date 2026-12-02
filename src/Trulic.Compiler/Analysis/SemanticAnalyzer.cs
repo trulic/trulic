@@ -22,6 +22,8 @@ public record AnalysisResult(
     /// <summary>The analysis of each rewritten module, the tree every
     /// analyzer reads, with its typed table (<see cref="Binding.Typer"/>).</summary>
     internal ModuleAnalysisSet? Analyses { get; init; }
+
+    internal IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? PreconditionRewrites { get; init; }
 }
 
 /// <summary>A semantic diagnostic with the module that produced it, when known.</summary>
@@ -47,7 +49,15 @@ public sealed class SemanticAnalyzer
         IReadOnlyList<ModuleDecl> modules,
         Config.TrulicProjectConfig? config = null,
         IReadOnlyList<string>? modulePaths = null,
-        string? configDirectory = null)
+        string? configDirectory = null) =>
+        AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: true);
+
+    internal static AnalysisResult AnalyzeWithoutPreconditionAdvice(IReadOnlyList<ModuleDecl> modules) =>
+        AnalyzeCore(modules, null, null, null, preconditionAdvice: false);
+
+    private static AnalysisResult AnalyzeCore(
+        IReadOnlyList<ModuleDecl> modules, Config.TrulicProjectConfig? config,
+        IReadOnlyList<string>? modulePaths, string? configDirectory, bool preconditionAdvice)
     {
         var moduleDiagnostics = new List<ModuleDiagnostic>();
         var deferredRejectionErrors = new List<(int Index, ModuleDiagnostic Report, AstNode Head)>();
@@ -630,13 +640,6 @@ public sealed class SemanticAnalyzer
                 module, rewrittenAnalysis.Typed));
         }
 
-        // Phase 13: advisory `if`-reject → `check` precondition suggestions
-        // (#209). Runs on the original AST — the suggested rewrite mirrors the
-        // author's surface syntax (e.g. `order.Items.Length`), which UFCS
-        // lowering would have rewritten into a static call.
-        foreach (var module in modules)
-            AddModuleDiagnostics(module.Name, IfRejectPreconditionAnalyzer.Analyze(module, modules));
-
         // Phase 14: reject matches used in expression position with a
         // non-expression (block / statement) arm body — code generation cannot
         // lower them, so fail with a located diagnostic rather than a codegen
@@ -967,8 +970,32 @@ public sealed class SemanticAnalyzer
                     AddModuleDiagnostics(module.Name, ComplexityCeilingAnalyzer.Analyze(
                         rewrittenModules[i], maximum, analyses.For(rewrittenModules[i])));
             }
+        // Advice reads final refusals and renders the author's syntax before UFCS rewriting.
+        IReadOnlyList<PreconditionRewrite>[]? preconditionRewrites = null;
+        if (preconditionAdvice)
+        {
+            var names = modules.ToLookup(module => module.Name);
+            var errors = moduleDiagnostics.Where(report => report.Diagnostic.Severity == DiagnosticSeverity.Error)
+                .ToLookup(report => report.ModuleName, report => report.Diagnostic);
+            preconditionRewrites = new IReadOnlyList<PreconditionRewrite>[modules.Count];
+            for (var i = 0; i < modules.Count; i++)
+            {
+                var module = modules[i];
+                if (names[module.Name].Skip(1).Any())
+                {
+                    preconditionRewrites[i] = [];
+                    continue;
+                }
+
+                var findings = IfRejectPreconditionAnalyzer.CollectFile(
+                    module, analyses.For(rewrittenModules[i]), analyses, errors[module.Name].ToList());
+                AddModuleDiagnostics(module.Name, findings.Select(finding => finding.Diagnostic));
+                preconditionRewrites[i] = findings.Select(finding => finding.Rewrite).OfType<PreconditionRewrite>().ToList();
+            }
+        }
+
         return new AnalysisResult(primaryTable, moduleDiagnostics.Select(d => d.Diagnostic).ToList(),
-            moduleDiagnostics, annotated) { Analyses = analyses };
+            moduleDiagnostics, annotated) { Analyses = analyses, PreconditionRewrites = preconditionRewrites };
     }
 
     /// <summary>

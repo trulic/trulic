@@ -2165,13 +2165,21 @@ fields (§5.6 states both rules for every list of field names).
 An alias over a `trait` is `TRULIC2154`: a trait has no values of its own to
 wrap.
 
-**Alias rejections** (ADR-0041). Each check names the rejection it raises. An
-inline name, such as `OutOfRange("a wire id is not negative")`, declares a
+**Alias rejections** (ADR-0041). A check can name the rejection it raises. A
+message expression can read `value`. An unnamed check such as
+`rejects "empty"` uses its `String` message directly as the rejection value.
+A row can expect that text with
+`("") rejects "empty"` ([§6.1.4](#614-alias-construction-verification)).
+A non-text scalar in the message slot
+gets **`TRULIC2115`**. An inline name, such as
+`OutOfRange("a wire id is not negative")`, declares a
 member of the alias's own closed rejection set, and its scoped name is
 `WireId.OutOfRange`. Its declaring check supplies the message in parentheses.
 A function check, a body `reject`, a verify row or a match arm that writes
-positional arguments on the member gets **`TRULIC2172`**. Write the member
-alone. A `rejects` clause takes the member name without parentheses.
+positional arguments on the member gets **`TRULIC2172`**, including when
+that application is one result of an `if`, `match` or `table` rejection
+expression. Write the member alone. A `rejects` clause takes the member name
+without parentheses.
 A check that names a declared error member, such as
 `rejects OrderError.InvalidMoney`, raises that member, and so does a check
 that names another alias's or record's rejection, such as
@@ -6112,13 +6120,13 @@ reads a value, such as a field's member, names no owner ("Qualified names"):
 in a transition the value's type is the error it raises.
 
 In a function with a rejection channel, a head that reads a value, such as a
-call or a comparison, must produce a value of an error type. When a head
-reads a stored or returned value of an error type, the channel must carry
-every member of that type. An `if`, `match` or `table` can name a different
-carried member in each result. The channel must carry the rejection each
-result can produce. A head that fails this rule gets
-**`TRULIC3004`** at the expression. This rule covers function checks,
-body `reject` statements and checks of an extern that declares `Result<T, E>`.
+call or a comparison, must produce an error value whose possible members the
+channel carries. An `if`, `match` or `table` can produce a different carried
+member in each result. A binding narrowed by a handling arm can raise the
+member that arm matches. Analysis reports **`TRULIC3004`** at a head that
+violates this rule.
+In a function check with a resolved rejection channel, this also covers `[]`
+and `None`. Extern checks use the channel declared by `Result<T, E>`.
 
 **The rejection channel is a declaration, not a name.** A caller may propagate a
 callee's rejection only when each rejection the callee's clause carries is also
@@ -6146,7 +6154,9 @@ four kinds:
   (`MathError.DivideByZero`, `WireId.OutOfRange`), with a payload (`Bad(why)`,
   `Bad { Why: why }`) or followed by a name (`Bad failure`). An alias rejection
   has no payload, so its arm names it without parentheses (**`TRULIC2172`**).
-  The arm runs when the call rejects with that kind. A qualified kind can name
+  The arm runs when the call rejects with that kind. In `Bad failure`,
+  `reject failure` requires a channel that carries `Bad`.
+  A qualified kind can name
   the union through any import of the module that declares it, also an import
   that does not name the union: `L.MathError.Bad(why)` under
   `import Hf.Lib as L { Risky }`.
@@ -6282,6 +6292,9 @@ an `else` block. The formatter preserves either spelling. The `{` or `if` after 
 
 A statement chain can omit its final `else`. An expression chain must end
 in `else { … }` so that every path produces a value.
+When a branching expression is the condition of an `if`, each of its results
+can fill the `Boolean` slot. This includes results of different aliases of
+`Boolean`.
 
 ```trulic emit
 module Docs.IfChains
@@ -8109,8 +8122,8 @@ applications. An alias block carries `fulfills` as a function's does (§6.8),
 but not `forall`.
 An alias rejection is a function's `rejects` channel only where the function's
 clause names it (§3.3). A function with no rejection channel still cannot carry
-a rejection row merely because a parameter has an alias type. A rejection
-row names the member of the alias, as in `(-1) rejects WireId.OutOfRange`
+a rejection row merely because a parameter has an alias type. For a named
+rejection, the row can name the member as in `(-1) rejects WireId.OutOfRange`
 ([§3.3](#33-constrained-aliases-validated-types)).
 
 Correct equality and rejection rows are `Verified`. An unexpected construction
@@ -8296,6 +8309,12 @@ so the undemonstrated contract does not ship. It is one of the five `TRULIC3xxx`
 cross-check's `TRULIC3024`, §6.9.7): an
 obligation a project config can switch off is a report, not a gate. Every other
 surface that describes this obligation points here rather than restating it.
+
+Only reachable results of a branching rejection expression contribute kinds.
+A computed value of a declared error contributes the kinds its type can hold.
+A binding narrowed to one case contributes that case. A `fold` contributes
+the kinds of its accumulator type. A verify row demonstrates a kind when it
+runs and observes that rejection.
 
 The rule below declares a rejection kind and produces no row for it, so it does
 not build:

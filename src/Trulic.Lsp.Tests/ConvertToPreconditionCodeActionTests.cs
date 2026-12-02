@@ -17,6 +17,18 @@ public class ConvertToPreconditionCodeActionTests
 {
     private const string Uri = "file:///guards.trulic";
 
+    [Theory]
+    [MemberData(nameof(Trulic.Testing.PreconditionRefusalCases.Cases), MemberType = typeof(Trulic.Testing.PreconditionRefusalCases))]
+    public async Task RefusedGuardOffersNoPreconditionAction(string source, string expectedErrors, string oldSpelling, string newSpelling)
+    {
+        _ = (expectedErrors, oldSpelling, newSpelling);
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+        var line = source[..source.IndexOf("if (", StringComparison.Ordinal)].Count(c => c == '\n');
+        Assert.DoesNotContain("Convert to precondition check", await ActionTitlesAtAsync(workspace, line));
+        Assert.Empty(IfRejectRewriter.PlanEdits(source, onlyGuardLine: line + 1).Edits!);
+    }
+
     [Fact]
     public async Task InvalidComputedGuardOffersNoConversion()
     {
@@ -121,10 +133,12 @@ public class ConvertToPreconditionCodeActionTests
             rejects MoneyError
         {
             if (a.Currency != b.Currency) {
-                reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+                reject MoneyError.CurrencyMismatch { Left: a.Currency, Right: b.Currency };
             }
             return a;
         }
+        shape MoneyValue { Currency: String }
+        error MoneyError { CurrencyMismatch(Left: String, Right: String) }
         """;
 
     private static TrulicWorkspace OpenGuarded()
@@ -134,25 +148,23 @@ public class ConvertToPreconditionCodeActionTests
         return ws;
     }
 
-    private static async Task<IReadOnlyList<string>> ActionTitlesAtAsync(TrulicWorkspace ws, int lspLine)
+    private static async Task<IReadOnlyList<string>> ActionTitlesAtAsync(TrulicWorkspace ws, int lspLine, string uri = Uri) =>
+        (await ActionsAtAsync(ws, lspLine, uri)).Select(action => action.Title).ToList();
+
+    private static async Task<IReadOnlyList<CodeAction>> ActionsAtAsync(TrulicWorkspace ws, int lspLine, string uri)
     {
         var handler = new TrulicCodeActionHandler(ws);
         var result = await handler.Handle(
             new CodeActionParams
             {
-                TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(Uri) },
+                TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(uri) },
                 Range = new LspRange(new Position(lspLine, 4), new Position(lspLine, 4)),
                 Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>() },
             },
             CancellationToken.None);
 
-        var titles = new List<string>();
-        foreach (var item in result ?? new CommandOrCodeActionContainer())
-        {
-            if (item.IsCodeAction && item.CodeAction is { } action)
-                titles.Add(action.Title);
-        }
-        return titles;
+        return (result ?? new CommandOrCodeActionContainer()).Where(item => item.IsCodeAction)
+            .Select(item => item.CodeAction!).ToList();
     }
 
     [Theory]
@@ -176,6 +188,78 @@ public class ConvertToPreconditionCodeActionTests
     {
         var titles = await ActionTitlesAtAsync(OpenGuarded(), lspLine: 5);
         Assert.Contains("Convert to precondition check", titles);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GuardActionsStayWithTheirOwnDocument(bool reverse)
+    {
+        const string first = """
+            module Test.Dup
+            error E { Bad }
+            pure F(n: Integer): Integer rejects E
+              verify "f" { (1) == 1
+                (2) rejects E.Bad }
+            {
+              if (n == 2) { reject E.Bad; }
+              return n;
+            }
+            error W { Worse }
+            """;
+        const string secondUri = "file:///second.trulic";
+        const string uniqueUri = "file:///unique.trulic";
+        const string second = """
+            module Test.Dup
+            error W { Worse }
+            pure G(n: Integer, k: Integer): Integer rejects W
+              verify "g" { (1, 1) == 1
+                (1, 9) rejects W.Worse }
+            {
+              let m = k; if (m == 9) { reject W.Worse; }
+              return n;
+            }
+            error E { Bad }
+            """;
+        var unique = first.Replace("module Test.Dup", "module Test.Unique", StringComparison.Ordinal);
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(reverse ? secondUri : Uri, reverse ? second : first);
+        workspace.OpenDocument(reverse ? Uri : secondUri, reverse ? first : second);
+        workspace.OpenDocument(uniqueUri, unique);
+
+        foreach (var (uri, source) in new[] { (secondUri, second), (Uri, first) })
+        {
+            Assert.DoesNotContain("Convert to precondition check", await ActionTitlesAtAsync(workspace, 6, uri));
+            var state = workspace.PreconditionsOf(uri)!.Value;
+            Assert.Equal(source, state.Source);
+            Assert.Empty(state.Rewrites);
+        }
+
+        var action = Assert.Single(await ActionsAtAsync(workspace, 6, uniqueUri),
+            item => item.Title == "Convert to precondition check");
+        Assert.Equal("trulic.convertToPrecondition", action.Command!.Name);
+        Assert.Equal(uniqueUri, action.Command.Arguments![0]!.ToString());
+        Assert.Equal(6, action.Command.Arguments![1]!.ToObject<int>());
+        var uniqueState = workspace.PreconditionsOf(uniqueUri)!.Value;
+        Assert.Equal(unique, uniqueState.Source);
+        var rewrite = Assert.Single(uniqueState.Rewrites);
+        Assert.Equal("n != 2", Trulic.Compiler.Formatting.Formatter.FormatExpression(rewrite.NewCheck.Condition));
+        Assert.Equal("E.Bad", Trulic.Compiler.Formatting.Formatter.FormatExpression(rewrite.NewCheck.RejectsExpr));
+    }
+
+    [Fact]
+    public async Task SilencedGuardAdviceStillOffersConversion()
+    {
+        var workspace = OpenGuarded();
+        workspace.ProjectConfig = Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+            {
+                ["TRULIC6001"] = Trulic.Compiler.Config.ConfigSeverityOverride.None,
+                ["TRULIC6002"] = Trulic.Compiler.Config.ConfigSeverityOverride.None,
+            },
+        };
+        Assert.Contains("Convert to precondition check", await ActionTitlesAtAsync(workspace, 5));
     }
 
     [Fact]
@@ -203,6 +287,7 @@ public class ConvertToPreconditionCodeActionTests
                 }
                 return value;
             }
+            error RangeError { TooLow(Value: Integer), TooHigh(Value: Integer) }
             """;
 
         // The second guard's `if` is on 1-based line 9.

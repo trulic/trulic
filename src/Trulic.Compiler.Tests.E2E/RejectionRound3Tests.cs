@@ -552,5 +552,12 @@ public sealed class RejectionRound3Tests : IDisposable
         var rewrite = IfRejectRewriter.Rewrite(source);
         Assert.Equal(0, rewrite.Applied);
         Assert.Equal(source, rewrite.Output);
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+        Assert.Equal(new[]
+        {
+            ("TRULIC3001", DiagnosticSeverity.Error, new SourceLocation(3, 1), "Function 'F' has no happy-path verification"),
+            ("TRULIC3004", DiagnosticSeverity.Error, new SourceLocation(3, substituted ? 73 : 58),
+                $"Rejection '{(substituted ? "local" : "e")}' in function 'F' is carried by no channel: the function declares no `rejects` clause"),
+        }, diagnostics.Select(d => (d.Code, d.Severity, d.Location, d.Message)));
     }
 }

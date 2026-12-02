@@ -491,10 +491,12 @@ public class MessageSnapshotTests
                   rejects OrderError
                 {
                   if (order.Items.Length >= 10) {
-                    reject OrderError.TooManyItems(order.Items.Length + 1, 10);
+                    reject OrderError.TooManyItems { Count: order.Items.Length + 1, Limit: 10 };
                   }
                   return order;
                 }
+                shape Order { Items: List<Integer> }
+                error OrderError { TooManyItems(Count: Integer, Limit: Integer) }
                 """,
 
             ["refactor-if-reject-let-bound"] = """
@@ -505,10 +507,12 @@ public class MessageSnapshotTests
                 {
                   let n = order.Items.Length;
                   if (n >= 10) {
-                    reject OrderError.TooManyItems(n, 10);
+                    reject OrderError.TooManyItems { Count: n, Limit: 10 };
                   }
                   return order;
                 }
+                shape Order { Items: List<Integer> }
+                error OrderError { TooManyItems(Count: Integer, Limit: Integer) }
                 """,
 
             ["refactor-if-reject-compound"] = """
@@ -522,6 +526,7 @@ public class MessageSnapshotTests
                   }
                   return value;
                 }
+                error RateError { InvalidRate(Reason: String) }
                 """,
         };
 
