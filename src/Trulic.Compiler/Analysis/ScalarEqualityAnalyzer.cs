@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
@@ -76,7 +77,7 @@ public static class ScalarEqualityAnalyzer
             foreach (var block in fn.VerifyBlocks)
                 CheckAssertions(
                     block.Assertions, ClaimRowComparison.Scope(success, [], fn, forall: false), forall: false,
-                    analysis, diagnostics, subject);
+                    analysis, diagnostics, subject, functionResult: true);
             foreach (var block in fn.ForallBlocks)
                 CheckAssertions(
                     block.Assertions,
@@ -121,7 +122,8 @@ public static class ScalarEqualityAnalyzer
         bool forall,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
-        ExpressionTypes.SiteTypes subject)
+        ExpressionTypes.SiteTypes subject,
+        bool functionResult = false)
     {
         foreach (var assertion in assertions)
         {
@@ -130,10 +132,14 @@ public static class ScalarEqualityAnalyzer
                 continue;
             if (expected.EqualityValue is null)
                 continue;
+            if (functionResult && expected.ComparisonOp == "=="
+                && analysis.Typed.ConversionAt(expected.EqualityValue) is
+                    Conversion.ToCase or Conversion.Path(_, Conversion.ToCase))
+                continue;
             CheckBinary(
                 ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics, subject,
                 checkAliasOwner: ClaimRowComparison.DispatchesAliasOwner(
-                    assertion, analysis), landing: !forall);
+                    assertion, analysis), landing: !forall, row: true);
         }
     }
 
@@ -175,7 +181,8 @@ public static class ScalarEqualityAnalyzer
         List<Diagnostic> diagnostics,
         ExpressionTypes.SiteTypes site,
         bool checkAliasOwner = false,
-        bool landing = false)
+        bool landing = false,
+        bool row = false)
     {
         if (analysis.Typed.HasChildSiblingRefusal(node.Left, analysis) || analysis.Typed.HasChildSiblingRefusal(node.Right, analysis)) return;
         if (analysis.Typed.JoinAt(node.Left)?.RefusedSiblings == true
@@ -235,9 +242,9 @@ public static class ScalarEqualityAnalyzer
             left, right, node.Operator, node.Location,
             leftDeclared, rightDeclared, analysis, diagnostics);
         if (diagnostics.Count == before)
-            CheckContainerPair(node, scope, site, analysis, diagnostics);
+            CheckContainerPair(node, scope, site, analysis, diagnostics, row);
         if (diagnostics.Count == before)
-            CheckDeclaredPair(node, scope, site, analysis, diagnostics);
+            CheckDeclaredPair(node, scope, site, analysis, diagnostics, row);
     }
 
     /// <summary>
@@ -257,7 +264,8 @@ public static class ScalarEqualityAnalyzer
         IReadOnlyDictionary<string, string> scope,
         ExpressionTypes.SiteTypes site,
         ModuleAnalysis analysis,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        bool row)
     {
         var left = ExpressionTypes.Read(
             node.Left, scope, site.Types, site.BoundTypes, analysis, site.Binders);
@@ -265,8 +273,11 @@ public static class ScalarEqualityAnalyzer
             node.Right, scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (left is not null && right is not null)
         {
+            if (row && ReportIfExpectedInstanceDoesNotLand(left, right, node.Right, analysis, diagnostics))
+                return;
             if (!ForeignBareVariant(node.Left, right, analysis) && !ForeignBareVariant(node.Right, left, analysis))
-                ReportIfDeclarationsDiffer(left, right, node.Operator, node.Location, analysis, diagnostics);
+                ReportIfDeclarationsDiffer(left, right, node.Operator, node.Location, analysis, diagnostics,
+                    built: Builds(node.Left) || Builds(node.Right));
             return;
         }
         if ((left ?? right) is not { } typed)
@@ -344,12 +355,45 @@ public static class ScalarEqualityAnalyzer
         && analysis.VariantDomainOf(other, analysis.VariantInjectionScope()) is { } domain
         && !domain.Declares(variant.Name);
 
+    /// <summary>Whether an operand is a builder the emitter builds at the
+    /// other operand's type (<c>Some(3)</c>, a list or map literal,
+    /// <c>None</c>), so it lands there as a value at a slot does.</summary>
+    private static bool Builds(AstNode operand) =>
+        operand is SomeExpr or NoneExpr || ListBuilders.Builds(operand)
+        || operand is ConstructExpr { Type.Name: "Map" or "Set" or "List" };
+
     private static void ReportIfDeclarationsDiffer(
         BoundType left, BoundType right, string op, SourceLocation location,
-        ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+        ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool built = false)
     {
+        // A builder lands at the other operand's type as at a slot, an
+        // instance in it at no other instance of its declaration
+        // (ConversionLattice.BuiltLands); two stored values compare as they
+        // are (ConversionLattice.StoredCompares).
+        Func<BoundType, BoundType, ModuleAnalysis, bool> compares =
+            built ? ConversionLattice.BuiltLands : ConversionLattice.StoredCompares;
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
-        if (ConversionLattice.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch)
+        // A case written before its union fills it only at a slot; an
+        // equality converts neither operand, so where the host cannot
+        // compare the two (a trait case, or two cases) it is refused. The
+        // union written first is another declaration (Judge, below).
+        if (CaseNotCompared(left, right, analysis) is { } uncompared)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DeclaredTypeMismatch,
+                $"`{leftText} {op} {rightText}` is not an equality this language defines: {uncompared}. "
+                + "Compare two values of one type.",
+                DiagnosticSeverity.Error,
+                location));
+            return;
+        }
+        // Two stored containers are judged both ways: a stored element that
+        // enters a case of the other side's union disagrees in neither
+        // (ConversionLattice.ElementCase). Outside a container a union
+        // beside one of its cases is judged as written.
+        if (ConversionLattice.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch
+            || ExpressionTypes.IsStoredContainer(left, analysis) && ExpressionTypes.IsStoredContainer(right, analysis)
+               && compares(right, left, analysis))
         {
             // A declared value beside a built-in one (#1241): the host's
             // equality helper takes one type, and neither converts.
@@ -359,6 +403,21 @@ public static class ScalarEqualityAnalyzer
                     DiagnosticCodes.DeclaredTypeMismatch,
                     $"`{leftText} {op} {rightText}` is not an equality this language defines: one is a declared "
                     + "type and the other is built in, and neither converts to the other. Compare two values of one type.",
+                    DiagnosticSeverity.Error,
+                    location));
+            }
+            // The same one element down, where neither stored container
+            // lands at the other (ConversionLattice.ElementClash).
+            else if (ConversionLattice.ElementClash(left, right, analysis) is { } leftClash
+                && ConversionLattice.ElementClash(right, left, analysis) is { } rightClash
+                && !compares(left, right, analysis)
+                && !compares(right, left, analysis))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DeclaredTypeMismatch,
+                    $"`{leftText} {op} {rightText}` is not an equality this language defines: one holds "
+                    + $"`{leftClash.Value.Type.Format()}` where the other holds `{leftClash.Slot.Type.Format()}`, and "
+                    + TypeProse.ElementReason(rightClash.Union ? rightClash : leftClash, analysis) + ". Compare two values of one type.",
                     DiagnosticSeverity.Error,
                     location));
             }
@@ -373,6 +432,56 @@ public static class ScalarEqualityAnalyzer
             + TypeProse.Reason(mismatch, "their") + ". " + remedy,
             DiagnosticSeverity.Error,
             location));
+    }
+
+    /// <summary>
+    /// A row's expected value is written at the function's result type, so a
+    /// stored instance of another instance of the result's declaration, bare
+    /// or in a container, lands there as a returned one does (§3.9), and the
+    /// manifest converts it; one that does not land is refused at the
+    /// expected value as a returned one is. Whether the pair is such an
+    /// instance pair, judged here; false for any other pair, which the
+    /// equality rule judges.
+    /// </summary>
+    private static bool ReportIfExpectedInstanceDoesNotLand(
+        BoundType result, BoundType expected, AstNode value, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        if (ConversionLattice.Judge(expected, result, analysis) is not { Kind: ConversionLattice.Misfit.TypeArguments } mismatch)
+            return false;
+        if (ConversionLattice.StoredLands(expected, result, analysis))
+            return true;
+        var (valueName, slotName) = TypeProse.Spellings(expected, result);
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.GenericTypeArgumentMismatch,
+            $"A value of type `{valueName}` cannot fill the `{slotName}` slot required here: "
+            + $"{TypeProse.ArgumentReason(mismatch, expected, result, analysis)}. "
+            + $"Build the value as a `{slotName}`, or declare the slot as `{valueName}`.",
+            DiagnosticSeverity.Error,
+            value.Location));
+        return true;
+    }
+
+    /// <summary>Why a value that fills a case of <paramref name="union"/>
+    /// at a slot is still no operand beside it: it fills the case only
+    /// through a trait, or converts to two cases. Null for any other
+    /// pair.</summary>
+    private static string? CaseNotCompared(BoundType value, BoundType union, ModuleAnalysis analysis)
+    {
+        if (ModuleAnalysis.SameType(value, union)
+            || ConversionLattice.TypeCaseFit(value, union, analysis) is not { } fit)
+            return null;
+        var unionName = (analysis.ResolveBaseType(union)?.Base ?? union).Type.Name;
+        if (fit.Fit is ConversionLatticePolicy.CaseFit.Variants.Ambiguous)
+        {
+            var names = fit.Cases.Select(c => $"`{c.Case}`").ToList();
+            return $"`{value.Type.Format()}` converts to {names.Count} cases of `{unionName}`, "
+                + $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}, and is the type of none of them, "
+                + "so nothing picks one";
+        }
+        return fit is { Fit: ConversionLatticePolicy.CaseFit.Variants.Converted, Cases: [{ Step: Conversion.ToTrait } traitCase] }
+            ? $"`{value.Type.Format()}` fills the `{traitCase.Case}` case of `{unionName}` only through its trait, "
+                + "and an equality converts neither operand"
+            : null;
     }
 
     /// <summary>A declared value beside a built-in one; a trait value is
@@ -488,7 +597,8 @@ public static class ScalarEqualityAnalyzer
         IReadOnlyDictionary<string, string> scope,
         ExpressionTypes.SiteTypes site,
         ModuleAnalysis analysis,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        bool row)
     {
         BoundType? TypeOf(AstNode operand) => ExpressionTypes.Read(
             operand, scope, site.Types, site.BoundTypes, analysis, site.Binders);
@@ -507,10 +617,15 @@ public static class ScalarEqualityAnalyzer
             AddNone(rightNone);
             return;
         }
-        if (IsComparisonConstant(node.Left) != IsComparisonConstant(node.Right))
+        // A constant takes the other operand's element type, so only a pair of
+        // two container kinds is judged beside one (#1440). A row's constant
+        // expectation of another kind is not judged: the row compares unequal
+        // at run time, so an `==` row fails and a `!=` row passes.
+        var constant = IsComparisonConstant(node.Left) != IsComparisonConstant(node.Right);
+        if (constant && (row || left is null || right is null))
             return;
         var mismatch = left is not null && right is not null
-            ? ContainerMismatch(left, right, analysis)
+            ? ContainerMismatch(left, right, analysis, kindsOnly: constant)
             : SyntacticMismatch(node.Left, node.Right, TypeOf, position: null);
         if (mismatch is null)
         {
@@ -521,7 +636,10 @@ public static class ScalarEqualityAnalyzer
         var leftText = left?.Type.Format() ?? DisplayType(node.Left, TypeOf) ?? found.Left;
         var rightText = right?.Type.Format() ?? DisplayType(node.Right, TypeOf) ?? found.Right;
         var position = found.Position is null ? "contained types" : found.Position + " types";
-        var detail = ConversionLattice.Governs(found.Left, found.Right)
+        var detail = found.Kinds
+            ? $"`{found.Left}` and `{found.Right}` are different containers, and neither converts to the other. "
+              + "Compare two values of one type."
+            : ConversionLattice.Governs(found.Left, found.Right)
             ? $"Its {found.Position} equality `{found.Left} {node.Operator} {found.Right}` is not defined. "
               + $"Bring both {found.Position} values to one type first, then compare."
             : $"Its {position} `{found.Left}` and `{found.Right}` do not have one equality. "
@@ -678,7 +796,8 @@ public static class ScalarEqualityAnalyzer
     }
 
     private static ContainerTypeMismatch? ContainerMismatch(
-        BoundType left, BoundType right, ModuleAnalysis analysis, string? position = null)
+        BoundType left, BoundType right, ModuleAnalysis analysis, string? position = null,
+        List<(BoundType Left, BoundType Right)>? seen = null, bool kindsOnly = false)
     {
         // One type has one equality; this also ends the walk through a
         // recursive alias (`type A: Option<A>`).
@@ -686,6 +805,12 @@ public static class ScalarEqualityAnalyzer
             return null;
         if (ConversionLattice.Siblings(left, right, analysis) is not null)
             return null;
+        // A pair met again below itself ends the walk through two recursive
+        // aliases (`type Pile: List<Result<Account, Pile>>`).
+        seen ??= [];
+        if (seen.Any(pair => ModuleAnalysis.SameType(pair.Left, left) && ModuleAnalysis.SameType(pair.Right, right)))
+            return null;
+        seen.Add((left, right));
         var l = analysis.ResolveBaseType(left)?.Base;
         var r = analysis.ResolveBaseType(right)?.Base;
         if (l is null || r is null)
@@ -695,30 +820,36 @@ public static class ScalarEqualityAnalyzer
         {
             if (leftName == rightName && l.TypeArguments.Count == r.TypeArguments.Count)
             {
-                if (leftName == "List" && l.TypeArguments.Count == 1)
-                    return ContainerMismatch(
-                        l.TypeArguments[0], r.TypeArguments[0], analysis,
-                        position ?? "element");
-                if (leftName == "Option" && l.TypeArguments.Count == 1)
-                    return ContainerMismatch(
-                        l.TypeArguments[0], r.TypeArguments[0], analysis,
-                        position ?? "payload");
-                if (leftName == "Map" && l.TypeArguments.Count == 2)
-                    return ContainerMismatch(l.TypeArguments[0], r.TypeArguments[0], analysis, position ?? "key")
-                        ?? ContainerMismatch(l.TypeArguments[1], r.TypeArguments[1], analysis, position ?? "value");
-                return null;
+                ContainerTypeMismatch? At(int argument, string part) => ContainerMismatch(
+                    l.TypeArguments[argument], r.TypeArguments[argument], analysis, position ?? part, seen, kindsOnly);
+                return (leftName, l.TypeArguments.Count) switch
+                {
+                    ("List", 1) => At(0, "element"),
+                    ("Option", 1) => At(0, "payload"),
+                    ("Map", 2) => At(0, "key") ?? At(1, "value"),
+                    ("Result", 2) => At(0, "success") ?? At(1, "error"),
+                    _ => null,
+                };
             }
+            // Two built-in containers of different kinds have no equality at
+            // any depth: the host converts none to another (#1440).
+            var kinds = leftName is "List" or "Option" or "Map" or "Result"
+                && rightName is "List" or "Option" or "Map" or "Result";
+            if (kindsOnly && !kinds)
+                return null;
             if (ConversionLattice.Governs(leftName, rightName))
                 return ConversionLattice.EqualityAccepts(leftName, rightName)
                     ? null
                     : new ContainerTypeMismatch(leftName, rightName, position);
             if (position is not null)
                 return new ContainerTypeMismatch(l.Type.Format(), r.Type.Format(), position);
+            if (kinds)
+                return new ContainerTypeMismatch(leftName, rightName, null, Kinds: true);
         }
         return null;
     }
 
-    private readonly record struct ContainerTypeMismatch(string Left, string Right, string? Position);
+    private readonly record struct ContainerTypeMismatch(string Left, string Right, string? Position, bool Kinds = false);
 
     private static void CheckPair(
         string? left,

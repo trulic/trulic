@@ -117,7 +117,7 @@ internal static class PreRewriteCache
         return new PreRewriteResolutions(bareVariants, bareConstructs, guarded);
     }
 
-    private static SymbolTable BuildSymbolTable(
+    internal static SymbolTable BuildSymbolTable(
         ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? lookup)
     {
         var table = new SymbolTable(module.Name);

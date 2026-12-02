@@ -11,7 +11,7 @@ error E {
 }
 
 pure G(n: Integer): Integer
-  rejects E
+  rejects E.Opt
   verify "a bare head inside an Option payload" {
     (0) == 0
     (9) == 9
@@ -23,7 +23,7 @@ pure G(n: Integer): Integer
 }
 
 pure H(n: Integer): Integer
-  rejects E
+  rejects E.Many
   verify "a bare head inside a List payload" {
     (0) == 0
     (9) == 9

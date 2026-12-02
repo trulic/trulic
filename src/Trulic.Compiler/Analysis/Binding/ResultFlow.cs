@@ -34,16 +34,74 @@ internal static class ResultFlow
     /// that does not branch is its own leaf; a block with no trailing
     /// expression has none.
     /// </summary>
-    public static IEnumerable<AstNode> Leaves(AstNode value) => value switch
+    public static IEnumerable<AstNode> Leaves(AstNode value) => Leaves(value, null);
+
+    /// <summary>Result leaves of arms and rows the emitter can reach.</summary>
+    public static IEnumerable<AstNode> LiveLeaves(AstNode value, ModuleAnalysis analysis) => Leaves(value, analysis);
+
+    private static IEnumerable<AstNode> Leaves(AstNode value, ModuleAnalysis? analysis)
     {
-        ExprStatement statement => Leaves(statement.Expression),
-        IfExpr conditional => Leaves(conditional.ThenBranch).Concat(Leaves(conditional.ElseBranch)),
-        MatchExpr match => match.Arms.SelectMany(arm => Leaves(arm.Body)),
-        TableExpr table => table.Rows.SelectMany(row => Leaves(row.Result)),
-        Block { TrailingExpr: { } trailing } => Leaves(trailing),
+        var children = ResultChildren(value, analysis);
+        if (children is null)
+        {
+            yield return value;
+            yield break;
+        }
+
+        foreach (var child in children)
+            foreach (var leaf in Leaves(child, analysis))
+                yield return leaf;
+    }
+
+    /// <summary>Whether <paramref name="node"/> lies on the walk from
+    /// <paramref name="value"/> to its result leaves.</summary>
+    public static bool Reaches(AstNode value, AstNode node)
+    {
+        if (ReferenceEquals(value, node))
+            return true;
+        if (ResultChildren(value) is not { } children)
+            return false;
+
+        foreach (var child in children)
+            if (Reaches(child, node))
+                return true;
+        return false;
+    }
+
+    internal static IEnumerable<AstNode>? ResultChildren(AstNode value, ModuleAnalysis? analysis = null) => value switch
+    {
+        ExprStatement statement => [statement.Expression],
+        IfExpr conditional => [conditional.ThenBranch, conditional.ElseBranch],
+        MatchExpr match => ArmBodies(match, analysis),
+        TableExpr table => RowResults(table, analysis),
+        Block { TrailingExpr: { } trailing } => [trailing],
         Block => [],
-        _ => [value],
+        _ => null,
     };
+
+    private static IEnumerable<AstNode> ArmBodies(MatchExpr match, ModuleAnalysis? analysis)
+    {
+        if (analysis is not null)
+        {
+            foreach (var (arm, _) in MatchArmSubsumption.LiveArms(match, analysis))
+                yield return arm.Body;
+            yield break;
+        }
+        foreach (var arm in match.Arms)
+            yield return arm.Body;
+    }
+
+    private static IEnumerable<AstNode> RowResults(TableExpr table, ModuleAnalysis? analysis)
+    {
+        if (analysis is not null)
+        {
+            foreach (var (row, _) in MatchArmSubsumption.LiveRows(table, analysis))
+                yield return row.Result;
+            yield break;
+        }
+        foreach (var row in table.Rows)
+            yield return row.Result;
+    }
 
     /// <summary>A result of a value read through its branches and the
     /// builders that hold them: the node, the containers it sits in from the

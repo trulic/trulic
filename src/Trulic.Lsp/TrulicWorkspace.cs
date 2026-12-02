@@ -321,6 +321,16 @@ public sealed class TrulicWorkspace
         }
     }
 
+    internal (string Source, ModuleDecl Module, IReadOnlyList<PreconditionRewrite> Rewrites)? PreconditionsOf(string uri)
+    {
+        lock (_gate)
+        {
+            return _documents.TryGetValue(uri, out var state) && state.Module is { } module
+                ? (state.Content, module, state.PreconditionRewrites)
+                : null;
+        }
+    }
+
     public SymbolTable? GetSymbolTable(string uri)
     {
         lock (_gate)
@@ -387,6 +397,35 @@ public sealed class TrulicWorkspace
     }
 
     private IReadOnlyList<ModuleDecl> _analyzedModules = [];
+    private IReadOnlyList<string> _analyzedUris = [];
+
+    /// <summary>
+    /// Atomic snapshot of the workspace's analyzed modules, aligned URIs,
+    /// configuration, and per-document diagnostics for background consumers
+    /// such as live mutation feedback.
+    /// </summary>
+    internal sealed record WorkspaceAnalysisSnapshot(
+        string? RootPath,
+        Trulic.Compiler.Config.TrulicProjectConfig? ProjectConfig,
+        IReadOnlyList<ModuleDecl> AnalyzedModules,
+        IReadOnlyList<string> ModuleUris,
+        IReadOnlyDictionary<string, IReadOnlyList<Diagnostic>> DiagnosticsByUri);
+
+    internal WorkspaceAnalysisSnapshot CaptureAnalysisSnapshot()
+    {
+        lock (_gate)
+        {
+            var diags = new Dictionary<string, IReadOnlyList<Diagnostic>>(_documents.Count, StringComparer.Ordinal);
+            foreach (var (uri, state) in _documents)
+                diags[uri] = state.Diagnostics;
+            return new WorkspaceAnalysisSnapshot(
+                RootPath,
+                _projectConfig,
+                _analyzedModules,
+                _analyzedUris,
+                diags);
+        }
+    }
 
     /// <summary>
     /// Reads the typed table of a document's module, as the last analysis
@@ -445,6 +484,7 @@ public sealed class TrulicWorkspace
         if (modules.Count == 0)
         {
             _analyzedModules = [];
+            _analyzedUris = [];
             return;
         }
         var moduleUris = _documents.Where(d => d.Value.Module is not null).Select(d => d.Key).ToList();
@@ -478,10 +518,16 @@ public sealed class TrulicWorkspace
         // just in CI.
         var analysisResult = SemanticAnalyzer.Analyze(modules, _projectConfig);
         _analyzedModules = analysisResult.Modules;
+        _analyzedUris = moduleUris;
         var typedByUri = new Dictionary<string, (ModuleDecl, ModuleAnalysis)>(StringComparer.Ordinal);
         if (analysisResult.Analyses is { } analyses && analyses.Modules.Count == moduleUris.Count)
             for (var i = 0; i < moduleUris.Count; i++)
                 typedByUri[moduleUris[i]] = (analyses.Modules[i], analyses.For(analyses.Modules[i]));
+
+        var rewritesByUri = new Dictionary<string, IReadOnlyList<PreconditionRewrite>>(StringComparer.Ordinal);
+        if (analysisResult.PreconditionRewrites is { } rewrites)
+            for (var i = 0; i < moduleUris.Count; i++)
+                rewritesByUri[moduleUris[i]] = rewrites[i];
 
         // Attribute diagnostics to the module identity carried by semantic
         // analysis. File-local line numbers overlap across open documents, so
@@ -535,6 +581,7 @@ public sealed class TrulicWorkspace
                 Diagnostics = combinedDiags,
                 SymbolTable = symbolTable,
                 Typed = typedByUri.TryGetValue(uri, out var typed) ? typed : null,
+                PreconditionRewrites = rewritesByUri.GetValueOrDefault(uri) ?? [],
             };
         }
     }
@@ -562,5 +609,6 @@ public sealed class TrulicWorkspace
         /// <summary>The module as the analysis rewrote it, with its analysis
         /// and typed table.</summary>
         public (ModuleDecl Module, ModuleAnalysis Analysis)? Typed { get; init; }
+        public IReadOnlyList<PreconditionRewrite> PreconditionRewrites { get; init; } = [];
     }
 }

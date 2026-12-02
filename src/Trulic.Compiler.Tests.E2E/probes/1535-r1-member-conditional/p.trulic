@@ -1,0 +1,10 @@
+module P.V1
+error E { A, B, C }
+pure F(n: Integer): Integer rejects E.A | E.B
+ verify "f" { (1) == 1
+ (2) rejects E.A
+ (3) rejects E.B }
+{
+ if (n != 1) { reject if (n == 2) { E.A } else { E.B }; }
+ return n;
+}

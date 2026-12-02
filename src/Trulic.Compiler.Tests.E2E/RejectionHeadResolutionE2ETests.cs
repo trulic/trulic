@@ -56,9 +56,11 @@ public class RejectionHeadResolutionE2ETests
             (9) == 9
             (1) rejects Bad(1)
             (1) rejects Other(1)
+            (2) rejects Other(2)
           }
         {
           if (n == 1) { reject E.Bad { X: 1 }; }
+          if (n == 2) { reject E.Other { Y: 2 }; }
           return n;
         }
         """;
@@ -74,7 +76,7 @@ public class RejectionHeadResolutionE2ETests
     {
         var entries = CompileManifest(LibSource, ConsumerSource);
 
-        Assert.Equal(4, entries.Count);
+        Assert.Equal(5, entries.Count);
 
         var right = new RecordingRunContext();
         entries[2].Run(right);

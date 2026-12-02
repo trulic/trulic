@@ -100,11 +100,12 @@ public class ReviewSemanticIdentityE2ETests
             _ => throw new ArgumentOutOfRangeException(nameof(channel)),
         };
         var declaration = channel == "LocalFault" ? "error LocalFault { Bad }\n" : string.Empty;
+        var clause = channel == "DaylightSavingFault" ? variant : channel;
         IReadOnlyList<(string Name, string Source)> sources = route == "bare"
             ? [("Probe.trulic", $$"""
                 module Probe.Bare{{channel}}
                 {{declaration}}
-                pure Risky(n: Integer): Integer rejects {{channel}}
+                pure Risky(n: Integer): Integer rejects {{clause}}
                   verify "risk" {
                     (1) == 1
                     (-1) rejects {{variant}}
@@ -113,7 +114,7 @@ public class ReviewSemanticIdentityE2ETests
                   if (n < 0) { reject {{variant}}; }
                   return n;
                 }
-                pure Again(n: Integer): Integer rejects {{channel}}
+                pure Again(n: Integer): Integer rejects {{clause}}
                   verify "again" {
                     (1) == 1
                     (-1) rejects {{variant}}
@@ -125,7 +126,7 @@ public class ReviewSemanticIdentityE2ETests
             : [("Lib.trulic", $$"""
                 module Probe.Lib
                 {{declaration}}
-                pure Risky(n: Integer): Integer rejects {{channel}}
+                pure Risky(n: Integer): Integer rejects {{clause}}
                   verify "risk" {
                     (1) == 1
                     (-1) rejects {{variant}}
@@ -138,7 +139,7 @@ public class ReviewSemanticIdentityE2ETests
                ("App.trulic", $$"""
                 module Probe.App
                 import Probe.Lib
-                pure Again(n: Integer): Integer rejects {{channel}}
+                pure Again(n: Integer): Integer rejects {{clause}}
                   verify "again" {
                     (1) == 1
                     (-1) rejects {{variant}}

@@ -102,7 +102,7 @@ public class UnionTextRenderingE2ETests
         { return Fault.Blocked(reason); }
 
         pure Gate(reason: String): Integer
-          rejects Fault
+          rejects Fault.Blocked
           verify "an empty reason passes" { ("") == 0 }
           verify "a reason rejects" { ("b") rejects Fault.Blocked("b") }
           verify "a rejection where a value was expected" { ("a") == 1 }

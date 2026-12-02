@@ -65,6 +65,7 @@ remediation guidance below is where it is named.
 
 | Class | Parse sites | Analysis | Risk | Note |
 |---|---|---|---|---|
+| `RefusalCensusTests` | 1 | named | low | The rejection cause controls assert analysis admission before real-engine results; the corpus and cause fixtures run through `VerifyRunner` |
 | `RunnerHistoryRootTests` | 1 | named | low | Gates legal fixtures with `SemanticAnalyzer.Analyze` before the runner; the error fixture checks the analysis exit without discharge, and query controls recheck actual SMT queries |
 | `PrivateRejectionEvidenceTests` | 1 | named | low | Scaling fixtures assert clean semantic analysis before the obligation and documentation owners run; the subject-evidence matrix tests their recorded-call predicate directly |
 | `DocEvidenceIdentityTests` | 4 | named | low | Direct projections require clean analysis; claim references use real verification results, and unsupported syntax has explicit rejection assertions |
@@ -77,6 +78,7 @@ remediation guidance below is where it is named.
 | `EncoderTermKeyTests` | 1 | named | low | The one parse feeds the payload case, which asserts the fixture analyses clean before it encodes the alias `check` directly; the test reads the encoder's own axioms after a collection, which no outcome shows |
 | `MatchEncodingTests` | 1 | named | low | Every pipeline case runs `VerifyRunner` and asserts the fixture is analysis-clean first; the one parse feeds the soundness pin, which reads the encoder's own axioms rather than an outcome |
 | `MutationBatchTests` | 1 | none | low | The one parse feeds the scope cases, which read module names, imports, error names and extern signatures to compute a variant's scope and assert no verdict; every verdict case builds its baseline through `MutationBaseline.Run`, a green verify run (#1014) |
+| `WarmBaselineReuseTests` | 1 | named | low | Gates every fixture with `SemanticAnalyzer.Analyze` before exercising `IncrementalDriver.CaptureMutationBaseline`, `LiveMutationPlanner`, and `HostSourceStamps` (#1463) |
 | `TransitionChainGeneratorTests` | 1 | named | low | Every case parses once and asserts the fixture analyses clean, rows included, before generating the guarded-chain claims (#744); a shadowed arrow and an `otherwise` no input reaches are both programs analysis admits, so the defects it pins are ones a build reaches |
 | `TransitionClaimTests` | 1 | named | low | Every case parses once and asserts the fixture analyses clean before it discharges a transitions block's claims (#744, §6.9.6), so a proven, failed or refused claim is one a build reaches |
 | `TransitionOutcomeReachabilityTests` | 2 | named | low | A shared helper asserts clean analysis before the complete pipeline; exact dead/live outcomes cover command/fact and delegated entry domains; emitted fact identity distinguishes shadowed, resolved and qualified heads |
@@ -89,7 +91,9 @@ remediation guidance below is where it is named.
 | `RefinedAliasConstraintTests` | 11 | none | high | Alias-chain fixtures are easy to write in shapes analysis would refuse (broken chains, conflicting checks), and none of the eleven is gated |
 | `RejectionProducibilityTests` | 4 | none | high | Rejection contracts are easy to declare in analysis-refused shapes; the effective sets come from the generator's own helper, so the exposure is the gate, not a different AST |
 | `RejectionWitnessIndexTests` | 6 | none | high | Same exposure as the row above, over the witness index |
-| `RejectionCompletenessOwnerTests` | 1 | named | low | Every fixture analyses clean through one helper before completeness runs over imported, qualified and own-name whole errors, so each obligation is one a build reaches |
+| `RejectionCompletenessOwnerTests` | 2 | named | low | Analysis admits the imported clauses and diagnoses the unused local kind. The local spelling test then compares completeness below the analysis gate. |
+| `RejectionValueCompletenessTests` | 1 | named | low | Analysis admits each private function before the VC checks potential value kinds; `RejectionValueEvidenceTests` executes the public and private caller controls |
+| `RejectionEvidenceOrderTests` | 1 | named | low | Analysis admits each crossed explicit/value fixture before the VC checks SAT, UNSAT and unresolved evidence; `RejectionRound2Tests` executes the saved private caller regression |
 | `LandingGateTextTests` | 1 | named | low | Parses and analyzes the real landing policy corpus before checking diagnostic text |
 | `RationalEvidenceConsumerGridTests` | 3 | named | low | Real Rational consumer questions use analyzed source and admitted witness evidence |
 | `RationalMutationTests` | 2 | named | low | Mutants are generated, retyped and executed through the production pipeline |
@@ -150,7 +154,10 @@ remediation guidance below is where it is named.
 | `ModuleAnalysisTests` | 59 | none | low | `ModuleAnalysis` *is* the resolution layer, so the parsed shape is its subject |
 | `ClaimEntryNamingOwnershipTests` | 1 | named | low | Gates its fixtures with `SemanticAnalyzer.Analyze` before the assertion |
 | `SlotObligationTests` | 1 | named | low | Same, naming the abort in `VerifyRunner` as the reason |
+| `ListBuilderProofTests` | 1 | named | low | Each generated fixture asserts its complete semantic error set before the production verification runner. |
+| `GenericPayloadReviewTests` | 2 | named | low | Pipeline fixtures assert the complete analysis error set; recorded slot fixtures inspect the binder independently. |
 | `StoredContainerAliasLandingGridTests` | 1 | named | low | Proof fixtures pass semantic analysis; separate diagnostics pin the refusal of implicit sibling sources. |
+| `GenericPayloadProofTests` | 2 | named | low | The constructed-`Some` fixtures assert clean semantic analysis before the production verification runner reads them from disk; the earlier cases run `VerifyRunner` alone. |
 | `ProofRowTypeTests` | 1 | named | low | Gates its fixtures, and runs `VerifyRunner.Run` over a directory for the pipeline tier |
 | `PurityGateTests` | 1 | named | low | Parses only to READ a stdlib module's import list, so the copy step names the files the run needs; every assertion goes through `VerifyRunner.Run` over real stdlib sources and refuses any analysis error |
 | `UnorderableSortRefusalTests` | 1 | named | low | Runs `VerifyRunner.Run` over a directory for every cell, and gates the one below-analysis fixture — the exit it measures is one the language now answers first (#908) |

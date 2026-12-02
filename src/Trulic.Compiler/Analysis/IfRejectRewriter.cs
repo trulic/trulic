@@ -68,11 +68,18 @@ public static class IfRejectRewriter
     /// action uses to scope a single-guard fix. When null, every auto-applicable
     /// guard in the file is rewritten (the <c>compile fix</c> path).
     /// </summary>
-    public static RewriteResult Rewrite(string source, FormattingOptions? options = null, int? onlyGuardLine = null)
+    public static RewriteResult Rewrite(string source, FormattingOptions? options = null, int? onlyGuardLine = null, IReadOnlyList<ModuleDecl>? scopeModules = null)
     {
         if (source == null) throw new ArgumentNullException(nameof(source));
 
-        var plan = PlanEdits(source, options, onlyGuardLine);
+        return ApplyPlan(source, PlanEdits(source, options, onlyGuardLine, scopeModules));
+    }
+
+    internal static RewriteResult Rewrite(string source, ModuleDecl module, IReadOnlyList<PreconditionRewrite> rewrites, FormattingOptions options) =>
+        ApplyPlan(source, PlanEdits(source, module, rewrites, options));
+
+    private static RewriteResult ApplyPlan(string source, EditResult plan)
+    {
         if (plan.Edits is null)
             return new RewriteResult(null, 0, plan.Diagnostics);
         if (plan.Applied == 0)
@@ -86,7 +93,7 @@ public static class IfRejectRewriter
     /// returns them as positioned <see cref="SourceEdit"/>s so a caller (the LSP)
     /// can emit scoped <c>TextEdit</c>s instead of replacing the whole document.
     /// </summary>
-    public static EditResult PlanEdits(string source, FormattingOptions? options = null, int? onlyGuardLine = null)
+    public static EditResult PlanEdits(string source, FormattingOptions? options = null, int? onlyGuardLine = null, IReadOnlyList<ModuleDecl>? scopeModules = null)
     {
         if (source == null) throw new ArgumentNullException(nameof(source));
         options ??= FormattingOptions.Default;
@@ -99,14 +106,21 @@ public static class IfRejectRewriter
         if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
             return new EditResult(null, 0, parseDiagnostics, false);
 
-        var rewrites = IfRejectPreconditionAnalyzer.Collect(module)
+        var rewrites = IfRejectPreconditionAnalyzer.Collect(module, scopeModules)
             .Where(f => f.Rewrite is not null)
             .Select(f => f.Rewrite!)
             .Where(r => onlyGuardLine is null || r.Guard.Location.Line == onlyGuardLine)
             .ToList();
 
+        return PlanEdits(source, module, rewrites, options, lex);
+    }
+
+    internal static EditResult PlanEdits(
+        string source, ModuleDecl module, IReadOnlyList<PreconditionRewrite> rewrites, FormattingOptions options, LexResult? lex = null)
+    {
         if (rewrites.Count == 0)
             return new EditResult(Array.Empty<SourceEdit>(), 0, Array.Empty<Diagnostic>(), false);
+        lex ??= Lexer.Tokenize(source);
 
         // Preferred path: surgical, comment-safe minimal edits.
         if (TryPlanMinimal(source, lex, rewrites, options, out var edits))

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Coverage;
@@ -105,7 +106,7 @@ public static class RowSuggestion
                     continue;
                 }
                 foreach (var (key, values) in found)
-                    if (Spell(fn, analysis, values) is var (inputs, row))
+                    if (Spell(fn, analysis, key, values) is var (inputs, row))
                         rows[(target, key)] = new Suggested(target, key, inputs, row, i);
             }
         }
@@ -114,7 +115,8 @@ public static class RowSuggestion
 
     /// <summary>The inputs and the row, or null when an input has no literal.</summary>
     private static (string Inputs, string Row)? Spell(
-        FunctionDecl fn, ModuleAnalysis analysis, IReadOnlyDictionary<string, OutcomeReachability.ModelInput> values)
+        FunctionDecl fn, ModuleAnalysis analysis, OutcomeKey key,
+        IReadOnlyDictionary<string, OutcomeReachability.ModelInput> values)
     {
         var literals = new List<string>();
         foreach (var parameter in fn.Params)
@@ -141,7 +143,13 @@ public static class RowSuggestion
             literals.Add(literal);
         }
         var inputs = string.Join(", ", fn.Params.Select((p, i) => $"{p.Name} = {literals[i]}"));
-        return (inputs, $"({string.Join(", ", literals)}) == {TrulicIdentifier.RowBlank}");
+        var assertion = key is { Kind: BranchSiteKind.Check, OutcomeId: 0 }
+            && !fn.IsCheckOwnerProjection && ExternContracts.GetEffectiveRejects(fn) is null
+            && fn.Checks.Any(check => check.Condition.Location == new SourceLocation(key.Line, key.Column)
+                && ExpressionEmitter.GuardLeaves(check.Condition).Count == 1)
+            ? "rejects"
+            : "==";
+        return (inputs, $"({string.Join(", ", literals)}) {assertion} {TrulicIdentifier.RowBlank}");
     }
 
     /// <summary>The message's second sentence for an untaken outcome:

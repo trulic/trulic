@@ -721,10 +721,8 @@ public class VariantsHolderGridTests
     /// A module qualifier named like a local error reads its own <c>Variants</c>
     /// type: <c>L.Variants.Empty</c> over a library's <c>type Variants: Status</c>,
     /// beside a local <c>error L</c>, is a case of the success value in a
-    /// handling form, as <c>Status.Empty</c> is: both owe an arm that binds
-    /// that value (TRULIC2077), and neither is a kind of <c>L</c> (TRULIC2098).
-    /// The same arm with a binding arm fails in the host as <c>Status.Empty</c>
-    /// does (`probes/1374-a-handling-arm-names-a-success-case`).
+    /// handling form. Both spellings close the success side together with a
+    /// <c>Full</c> arm, while <c>L.Bad</c> covers the rejection.
     /// </summary>
     [Fact]
     public void AHandlingArm_ThroughAModuleQualifierNamedLikeALocalError_IsASuccessCase()
@@ -766,10 +764,8 @@ public class VariantsHolderGridTests
               };
             }
             """;
-        const string owed = "refused TRULIC2077@30:10: Match on 'Risky(s)' does not cover its success value: add an arm "
-                            + "that binds it (`v => …`) or an unguarded wildcard (_) ()";
-        Assert.Equal(owed, Outcome(Holders, Handling("Status.Empty", "Status.Full(v)")));
-        Assert.Equal(owed, Outcome(Holders, Handling("L.Variants.Empty", "L.Variants.Full(v)")));
+        Assert.Equal("run 12", Outcome(Holders, Handling("Status.Empty", "Status.Full(v)")));
+        Assert.Equal("run 12", Outcome(Holders, Handling("L.Variants.Empty", "L.Variants.Full(v)")));
     }
 
     /// <summary>A transition target <c>L.Variants.Active</c> beside a local

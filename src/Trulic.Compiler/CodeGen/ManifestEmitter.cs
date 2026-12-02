@@ -432,7 +432,8 @@ public static class ManifestEmitter
 
         foreach (var func in functions)
         {
-            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, inferredEmits, siblingCalls);
+            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, inferredEmits,
+                siblingCalls, sourceAnalysis);
         }
 
         foreach (var alias in aliases)
@@ -440,9 +441,9 @@ public static class ManifestEmitter
             EmitAliasEntries(sb, alias, module, sourceFile, targetHashes, siblingCalls);
         }
 
-        foreach (var (declName, transitions, unionParameters) in transitionsWithVerify)
+        foreach (var (declName, transitions) in transitionsWithVerify)
         {
-            EmitTransitionEntries(sb, declName, transitions, unionParameters, module, importedModules, sourceFile, targetHashes, siblingCalls);
+            EmitTransitionEntries(sb, declName, transitions, module, importedModules, sourceFile, targetHashes, siblingCalls);
         }
 
         foreach (var judged in judgedValues)
@@ -559,23 +560,20 @@ public static class ManifestEmitter
             });
     }
 
-    /// <summary>The declarations whose transitions block holds verify rows,
-    /// with a union's own type parameters (#744, C5): a generic union's row
-    /// lowers a slot built over them at the instantiation its values pin.</summary>
-    private static IEnumerable<(string Name, TransitionsBlock Transitions, IReadOnlyList<string> UnionParameters)> TransitionDeclsWithVerify(
+    private static IEnumerable<(string Name, TransitionsBlock Transitions)> TransitionDeclsWithVerify(
         ModuleDecl module)
     {
         foreach (var decl in module.Declarations)
         {
-            var (name, transitions, unionParameters) = decl switch
+            var (name, transitions) = decl switch
             {
-                ShapeDecl s => (s.Name, s.Transitions, (IReadOnlyList<string>)[]),
-                EntityDecl e => (e.Name, e.Transitions, []),
-                UnionDecl u => (u.Name, u.Transitions, u.TypeParams),
-                _ => (null, null, []),
+                ShapeDecl s => (s.Name, s.Transitions),
+                EntityDecl e => (e.Name, e.Transitions),
+                UnionDecl u => (u.Name, u.Transitions),
+                _ => (null, null),
             };
             if (name is not null && transitions is { VerifyBlocks.Count: > 0 })
-                yield return (name, transitions, unionParameters);
+                yield return (name, transitions);
         }
     }
 
@@ -611,11 +609,17 @@ public static class ManifestEmitter
         IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
         IReadOnlyDictionary<string, string> inferredEmits,
-        SiblingCallQualifier.Context siblingCalls)
+        SiblingCallQualifier.Context siblingCalls, ModuleAnalysis sourceAnalysis)
     {
         var targetFunction = $"{module.Name}.{func.Name}";
         var logicHash = HashFor(targetHashes, targetFunction);
         var emits = inferredEmits.ContainsKey(func.Name);
+        // Emitted host qualifications on a rewritten call do not name a Trulic declaration.
+        var throwingChecks = func.Checks.Count > 0 && ExternContracts.GetEffectiveRejects(func) is null
+            && func.VerifyBlocks.Any(block => block.Assertions.Any(assertion => assertion.Expected.RejectsValue is not null))
+            && sourceAnalysis.FunctionsByName.TryGetValue(func.Name, out var authored)
+                ? RejectionHeads.ThrowingCheckKinds(authored, sourceAnalysis)
+                : null;
 
         foreach (var block in func.VerifyBlocks)
         {
@@ -639,13 +643,13 @@ public static class ManifestEmitter
                     // same in different modules don't collide.
                     targetFunction,
                     logicHash,
-                    () => EmitFunctionRunBody(sb, func, assertion, module, importedModules, functionsClass, emits));
+                    () => EmitFunctionRunBody(sb, func, assertion, module, importedModules, functionsClass, emits, throwingChecks));
             }
         }
     }
 
     private static void EmitTransitionEntries(
-        StringBuilder sb, string declName, TransitionsBlock transitions, IReadOnlyList<string> unionParameters, ModuleDecl module,
+        StringBuilder sb, string declName, TransitionsBlock transitions, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
         SiblingCallQualifier.Context siblingCalls)
@@ -677,7 +681,7 @@ public static class ManifestEmitter
                         if (sequence)
                             EmitFactSequenceRunBody(sb, declName, transitions, assertion, module, importedModules);
                         else
-                            EmitTransitionRunBody(sb, declName, transitions, unionParameters, assertion, module, importedModules);
+                            EmitTransitionRunBody(sb, declName, transitions, assertion, module, importedModules);
                     });
             }
         }
@@ -919,16 +923,22 @@ public static class ManifestEmitter
     private static void EmitFunctionRunBody(
         StringBuilder sb, FunctionDecl func, VerifyAssertion assertion,
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
-        bool emits)
+        bool emits, ChannelSet? throwingChecks)
     {
-        var call = SubjectCall(new RowCall(
-            BuildFunctionCall(sb, assertion, func, functionsClass),
-            FunctionEmitter.ReturnTypeOf(func, emits, context: null, Domains(), module.Name)),
+        var expected = assertion.Expected;
+        var channels = expected.RejectsValue is null ? null : FunctionEmitter.ChannelsOf(func, Domains());
+        var returnType = FunctionEmitter.ReturnTypeOf(func, emits, context: null, Domains(), module.Name);
+        if (expected.RejectsValue is { } thrown && throwingChecks is not null)
+        {
+            var subject = new RowCall(BuildFunctionCall(sb, assertion, func, functionsClass, prepareInputs: true), returnType);
+            EmitThrowingCheckRow(sb, subject, func, thrown, module, throwingChecks);
+            return;
+        }
+
+        var call = SubjectCall(new RowCall(BuildFunctionCall(sb, assertion, func, functionsClass), returnType),
             $"{module.Name}.{func.Name}");
         var (returnsResult, successType) = ResolveResultShape(func);
-        var expected = assertion.Expected;
 
-        var channels = expected.RejectsValue is null ? null : FunctionEmitter.ChannelsOf(func, Domains());
         if (expected.RejectsValue is not null && channels is not null && NeedsChannelRow(channels))
         {
             EmitChannelRejectsCheck(sb, call, expected.RejectsValue, channels, module, importedModules);
@@ -1348,7 +1358,7 @@ public static class ManifestEmitter
         && module.Declarations.OfType<UnionDecl>().Any(u => u.Name == declName && u.TypeCases.Count > 0);
 
     private static void EmitTransitionRunBody(
-        StringBuilder sb, string declName, TransitionsBlock transitions, IReadOnlyList<string> unionParameters,
+        StringBuilder sb, string declName, TransitionsBlock transitions,
         VerifyAssertion assertion, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         // A transition verify case is a call to {Decl}Transitions.{Name}(args)
@@ -1361,9 +1371,6 @@ public static class ManifestEmitter
         var entry = transitions.EntryCalledBy(call)
             ?? transitions.Entries.FirstOrDefault(e => e.Name == transitionName);
         var emittedArgs = new List<string>();
-        // A generic union's row lowers a slot built over the union's
-        // parameters (`xs: List<T>`) at the instantiation its values pin
-        // (#744, C5): the declared `List<T>` names no C# type at the call.
         var providedCapabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var positionalIndex = 0;
         var ownedCapabilityIndex = 0;
@@ -1387,7 +1394,7 @@ public static class ManifestEmitter
                 positionalIndex++;
                 emittedArgs.Add(slot is { Kind: RowSlotKind.Capability }
                     ? CoerceOwnedCapabilityValue(sb, arg, slot.Value.Type, ref ownedCapabilityIndex)
-                    : CoerceValue(arg, ExpressionEmitter.AtRowInstance(call, slot?.Type, unionParameters)));
+                    : CoerceValue(arg, ExpressionEmitter.AtRowInstance(call, slot?.Type)));
                 // A positional past the entity and the declared params consumes
                 // a capability — track it so it is not double-forwarded from
                 // ctx below.
@@ -1507,24 +1514,36 @@ public static class ManifestEmitter
         }).FirstOrDefault(fields => fields is not null) ?? [];
 
     private static string BuildFunctionCall(
-        StringBuilder sb, VerifyAssertion assertion, FunctionDecl func, string functionsClass)
+        StringBuilder sb, VerifyAssertion assertion, FunctionDecl func, string functionsClass, bool prepareInputs = false)
     {
         var args = new List<string>();
         var capabilityArgs = new List<(string Name, string Value)>();
         var providedCapabilities = new HashSet<string>(StringComparer.Ordinal);
         var ownedCapabilityIndex = 0;
+        var argumentLocals = prepareInputs ? new List<string>() : null;
+        var capabilityLocals = prepareInputs ? new List<string>() : null;
+        var nextArgument = 0;
+        string Prepare(string expression, TypeRef? type, List<string>? locals)
+        {
+            if (locals is null) return expression;
+            var name = $"__argument{nextArgument++}";
+            var declared = type is null ? "var" : CommonEmitter.ResolveType(type);
+            locals.Add($"                    {declared} {name} = {expression};");
+            return name;
+        }
+
         var slots = _aliases?.Typed.WrittenRowSlotsOf(assertion) ?? [];
         foreach (var slot in slots)
         {
             switch (slot.Kind)
             {
                 case RowSlotKind.Capability:
-                    capabilityArgs.Add((slot.Name, CoerceOwnedCapabilityValue(
-                        sb, slot.Input, slot.Declared, ref ownedCapabilityIndex)));
+                    capabilityArgs.Add((slot.Name, Prepare(CoerceOwnedCapabilityValue(
+                        sb, slot.Input, slot.Declared, ref ownedCapabilityIndex), slot.Declared, capabilityLocals)));
                     providedCapabilities.Add(slot.Name);
                     break;
                 case RowSlotKind.Parameter:
-                    args.Add(CoerceValue(slot.Input, slot.Declared));
+                    args.Add(Prepare(CoerceValue(slot.Input, slot.Declared), slot.Declared, argumentLocals));
                     break;
             }
         }
@@ -1542,7 +1561,7 @@ public static class ManifestEmitter
                     continue;
                 var ctxAccess = CapabilityContextAccess(cap);
                 if (ctxAccess is null) continue;
-                capabilityArgs.Add((cap, ctxAccess));
+                capabilityArgs.Add((cap, Prepare(ctxAccess, Analysis.Capabilities.DeclaredType(cap), capabilityLocals)));
             }
         }
 
@@ -1550,6 +1569,9 @@ public static class ManifestEmitter
         foreach (var (name, value) in capabilityArgs)
             allArgs.Add($"{CapabilityArgumentName(name)}: {value}");
 
+        if (argumentLocals is not null && capabilityLocals is not null)
+            foreach (var local in argumentLocals.Concat(capabilityLocals))
+                sb.AppendLine(local);
         var emittedFunctions = CommonEmitter.ResolveDeclaredTypeName(_aliases!.Module.Name, functionsClass);
         return $"{emittedFunctions}.{func.Name}({string.Join(", ", allArgs)})";
     }
@@ -1877,6 +1899,31 @@ public static class ManifestEmitter
             return;
         }
 
+        EmitResolvedRejectionCheck(sb, form, kind, module, errorAccess);
+    }
+
+    private static void EmitThrowingCheckRow(
+        StringBuilder sb, RowCall call, FunctionDecl func, AstNode expected, ModuleDecl module, ChannelSet channels)
+    {
+        var target = RejectionForms.ResolveTarget(expected, channels, Names());
+        var function = Escape($"{module.Name}.{func.Name}");
+        sb.AppendLine($"                    object? __thrown = {EmittedTypeNames.VerificationContext}.CaptureThrowingCheck<{call.Type}>(\"{function}\", () => {call.Expression});");
+        sb.AppendLine("                    if (__thrown is null)");
+        sb.AppendLine("                    {");
+        sb.AppendLine("                        ctx.Fail(\"<ok>\", \"<rejection>\");");
+        sb.AppendLine("                        return;");
+        sb.AppendLine("                    }");
+        if (target is not { IsResolved: true, Domain: { } domain, Member: { } member })
+        {
+            sb.AppendLine($"                    ctx.Fail(__thrown.GetType().Name, \"{Escape(target.Form.Spelling)}\");");
+            return;
+        }
+        EmitResolvedRejectionCheck(sb, target.Form, new RejectionKind(domain, member), module, "__thrown");
+    }
+
+    private static void EmitResolvedRejectionCheck(
+        StringBuilder sb, RejectionForm form, RejectionKind kind, ModuleDecl module, string errorAccess)
+    {
         var payload = PayloadItems(form, kind.Group);
         var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
         sb.AppendLine($"                    if ({errorAccess} is not {ExpressionEmitter.KindPatternType(kind)}{binding})");
@@ -2097,8 +2144,7 @@ public static class ManifestEmitter
                     rooted, rootedScope, rootedTypes);
                 ExpressionEmitter.AddExpressionTypes(
                     Analysis.Binding.ExpressionTypes.ForEmission(rootedExpression, analysis));
-                ExpressionEmitter.AddTemporalMemberShapes(
-                    Analysis.TemporalMembers.Collect(rootedExpression, analysis));
+                ExpressionEmitter.AddTemporalMemberShapes(rootedExpression, analysis);
                 // A member read off the subject itself (`Distinct.Length`
                 // over a list result, #1353) is a member access only once
                 // rooted, so the module's maps hold none of its operations.
@@ -2687,7 +2733,7 @@ public static class ManifestEmitter
             });
         ExpressionEmitter.AddExpressionTypes(
             Analysis.Binding.ExpressionTypes.ForEmission(root, analysis));
-        ExpressionEmitter.AddTemporalMemberShapes(Analysis.TemporalMembers.Collect(root, analysis));
+        ExpressionEmitter.AddTemporalMemberShapes(root, analysis);
         ExpressionEmitter.AddBytesMemberShapes(Analysis.BytesMembers.Collect(root, analysis));
         // The head is the subject's value, so each segment after it is a
         // member of that value: a built-in result reads `Length`, `Text` and

@@ -211,8 +211,10 @@ public class MapCallbackVariantPatternTests
               rejects E
               verify "returns" {
                 (1) == [Status.Online]
+                (-1) rejects E.Bad
               }
             {
+              if (n < 0) { reject E.Bad; }
               return [Status.Online];
             }
 

@@ -1170,6 +1170,28 @@ public sealed class LiveVerificationCoordinator : IDisposable
         }
     }
 
+    /// <summary>
+    /// Reuse a warm shard's instrumented execution stage to capture a mutation
+    /// baseline covering <paramref name="runModuleNames"/> without a second
+    /// baseline compile. Returns null when no warm shard covers the scope.
+    /// </summary>
+    internal Task<Trulic.Verification.Mutation.WarmMutationBaseline?> TryCaptureMutationBaselineAsync(
+        IReadOnlySet<string> runModuleNames,
+        string? configDirectory,
+        CancellationToken cancellationToken = default)
+    {
+        DriverPool? pool;
+        lock (_gate)
+        {
+            if (_disposed != 0)
+                return Task.FromResult<Trulic.Verification.Mutation.WarmMutationBaseline?>(null);
+            pool = _pool;
+        }
+        return pool is null
+            ? Task.FromResult<Trulic.Verification.Mutation.WarmMutationBaseline?>(null)
+            : pool.TryCaptureMutationBaselineAsync(runModuleNames, configDirectory, cancellationToken);
+    }
+
     /// <inheritdoc/>
     public void Dispose()
     {

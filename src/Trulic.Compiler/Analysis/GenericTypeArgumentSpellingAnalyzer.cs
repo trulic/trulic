@@ -99,16 +99,17 @@ internal static class GenericTypeArgumentSpellingAnalyzer
 
     /// <summary>
     /// Whether a value of <paramref name="value"/> positively cannot fill a
-    /// <paramref name="slot"/> of the same generic shape or entity because a
-    /// type argument differs (TRULIC2146). Built-in arguments that emit one C#
-    /// type agree, an alias argument agrees only with itself, and a type
-    /// parameter declines.
+    /// <paramref name="slot"/> of the same generic shape, entity or union as
+    /// it is, because a type argument differs (TRULIC2146). Built-in arguments
+    /// that emit one C# type agree, an alias argument agrees only with
+    /// itself, and a type parameter declines. A stored instance that lands at
+    /// the slot's is converted there (<see cref="Binding.ConversionLattice.StoredLands"/>).
     /// </summary>
     internal static bool InstantiationsDisagree(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
         value.TypeArguments.Count > 0
         && Equals(value.Identity, slot.Identity)
         && value.TypeArguments.Count == slot.TypeArguments.Count
-        && analysis.DeclarationOf(slot)?.Declaration is ShapeDecl or EntityDecl
+        && analysis.DeclarationOf(slot)?.Declaration is ShapeDecl or EntityDecl or UnionDecl
         && ArgumentsDisagree(value, slot);
 
     private static bool ArgumentsDisagree(BoundType value, BoundType slot)
@@ -127,8 +128,8 @@ internal static class GenericTypeArgumentSpellingAnalyzer
         // `Box<Qty>` is no `Box<Integer>` in C# and the identities decide.
         if (value.Identity is BoundTypeIdentity.TypeParameter || slot.Identity is BoundTypeIdentity.TypeParameter)
             return false;
-        // Two built-ins agree only when they emit one C# type; a generic type converts to no other
-        // instantiation of itself, so slot acceptance does not reach here.
+        // Two built-ins agree only when they emit one C# type; an instance converts to another
+        // only where the slot rule lands it, so slot acceptance does not reach here.
         if (value.Identity is BoundTypeIdentity.BuiltIn { Name: var valueName }
             && slot.Identity is BoundTypeIdentity.BuiltIn { Name: var slotName })
         {

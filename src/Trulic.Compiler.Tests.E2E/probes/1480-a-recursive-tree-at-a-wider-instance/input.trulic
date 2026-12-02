@@ -1,0 +1,8 @@
+module VT
+type UserId: Integer
+union Tree<T> {
+  Node(V: T, Kids: List<Tree<T>>)
+  Leaf
+}
+private pure Stored(): Tree<UserId> { return Tree.Node { V: 1, Kids: [Tree.Leaf] }; }
+pure Same(): Tree<Integer> verify "c" { () == Tree.Node { V: 1, Kids: [Tree.Leaf] } } { return Stored(); }

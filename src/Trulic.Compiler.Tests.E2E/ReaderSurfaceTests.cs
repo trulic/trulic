@@ -104,6 +104,12 @@ public class ReaderSurfaceTests
                 + "one would name itself. Each axis is crossed with a derived owner where one "
                 + "exists (TheWrittenTables_CoverTheDerivedAxes), and each clean cell runs; a "
                 + "member pin is the wrong instrument here",
+            ["StoredInstanceGridTests"] =
+                "a test class rather than a helper, and its tables are GRID axes: a declaration, a "
+                + "type-argument relation, a holder and a position beside the text each renders and "
+                + "the source the refusal names. Its MEMBERS are its own tests; each refused cell's "
+                + "diagnostic is asserted whole and each clean cell compiles and runs, so a member "
+                + "pin is the wrong instrument here",
             ["VerifyRowEffectfulCallGridTests"] =
                 "a test class rather than a helper, and its tables are GRID axes: a callee kind "
                 + "or a row position beside the host text and the refusal it renders. Its MEMBERS "

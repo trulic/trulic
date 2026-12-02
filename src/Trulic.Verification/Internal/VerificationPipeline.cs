@@ -63,6 +63,18 @@ internal static class VerificationPipeline
     }
 
     /// <summary>
+    /// Normalize a module path — either a local filesystem path or a
+    /// <c>file://</c> URI from the LSP — to an absolute filesystem path.
+    /// </summary>
+    public static string ResolveSourcePath(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (Uri.TryCreate(path, UriKind.Absolute, out var uri) && uri.IsFile)
+            return Path.GetFullPath(uri.LocalPath);
+        return Path.GetFullPath(path);
+    }
+
+    /// <summary>
     /// Read the host C# implementation file(s) bound to every <c>extern
     /// module</c> via its <c>impl "…"</c> clause (ADR-0005), resolved relative
     /// to the declaring <c>.trulic</c>. The returned sources are appended to
@@ -75,18 +87,27 @@ internal static class VerificationPipeline
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         out IReadOnlyList<CompilerDiagnostic> diagnostics,
-        out IReadOnlySet<string> implHintNames)
+        out IReadOnlySet<string> implHintNames) =>
+        CollectExternImplSources(modules, modulePaths, out diagnostics, out implHintNames, out _);
+
+    public static List<(string HintName, string SourceText)> CollectExternImplSources(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        out IReadOnlyList<CompilerDiagnostic> diagnostics,
+        out IReadOnlySet<string> implHintNames,
+        out IReadOnlyDictionary<string, string> implStamps)
     {
         var sources = new List<(string, string)>();
         var diags = new List<CompilerDiagnostic>();
         var hints = new HashSet<string>(StringComparer.Ordinal);
+        var stamps = new Dictionary<string, string>(StringComparer.Ordinal);
 
         for (int i = 0; i < modules.Count; i++)
         {
             var module = modules[i];
             if (module.ImplPaths.Count == 0) continue;
 
-            var baseDir = Path.GetDirectoryName(Path.GetFullPath(modulePaths[i])) ?? ".";
+            var baseDir = Path.GetDirectoryName(ResolveSourcePath(modulePaths[i])) ?? ".";
             foreach (var rel in module.ImplPaths)
             {
                 // The impl path must be relative and stay under the declaring
@@ -155,7 +176,13 @@ internal static class VerificationPipeline
                 if (!hints.Add(full)) continue;
                 try
                 {
-                    sources.Add((full, File.ReadAllText(full)));
+                    var bytes = File.ReadAllBytes(full);
+                    stamps[full] = Trulic.Verification.Mutation.HostSourceStamps.HashBytes(bytes);
+                    using var reader = new StreamReader(
+                        new MemoryStream(bytes),
+                        System.Text.Encoding.UTF8,
+                        detectEncodingFromByteOrderMarks: true);
+                    sources.Add((full, reader.ReadToEnd()));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -171,6 +198,7 @@ internal static class VerificationPipeline
 
         diagnostics = diags;
         implHintNames = hints;
+        implStamps = stamps;
         return sources;
     }
 

@@ -170,8 +170,8 @@ public class BuiltInImportLocationGridTests
     private static string Use(DeclarationKind kind, string name) => kind.Name switch
     {
         "shape" or "entity" or "union" or "enum" or "alias" => $"shape Holder {{ Value: {name} }}",
-        "error" => $"pure Keep(value: String): String\n  rejects {name}\n"
-            + "  verify \"keeps the value\" { (\"x\") == \"x\" }\n"
+        "error" => $"pure Keep(value: String): String\n  rejects {name}\n  check value != \"\" rejects {name}.Bad\n"
+            + $"  verify \"keeps the value\" {{ (\"x\") == \"x\"\n    (\"\") rejects {name}.Bad }}\n"
             + "{ return value; }",
         "trait" => $"shape Holder : {name} {{ Value: String }}",
         "tag" => $"shape Holder {{ @{name}\n  Value: String }}",

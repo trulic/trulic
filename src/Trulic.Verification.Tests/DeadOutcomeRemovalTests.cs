@@ -639,6 +639,32 @@ public sealed class DeadOutcomeRemovalTests
         """;
 
     [Fact]
+    public void GuardAdvicePromotedToErrorStillStopsRemoval()
+    {
+        const string source = """
+            module Test.Guard
+            error E { Bad }
+            pure F(n: Integer): Integer rejects E
+              verify "f" { (1) == 1
+                (2) rejects E.Bad }
+            {
+              if (n == 2) { reject E.Bad; }
+              return n;
+            }
+            """;
+        var promoted = Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new System.Collections.Generic.Dictionary<string, Compiler.Config.ConfigSeverityOverride>(
+                System.StringComparer.OrdinalIgnoreCase)
+            {
+                ["trulic6001"] = Compiler.Config.ConfigSeverityOverride.Error,
+            },
+        };
+        Assert.True(DeadOutcomeRemoval.KeepsAnalysis(source, source, [], config: null));
+        Assert.False(DeadOutcomeRemoval.KeepsAnalysis(source, source, [], promoted));
+    }
+
+    [Fact]
     public void ASystemTheBuildRejectsForARaisedWarning_IsLeftAsWritten()
     {
         // Pass-8 N17: `compile` fails on a warning trulic.json raises to an
