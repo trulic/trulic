@@ -38,6 +38,63 @@ public class IntegerJsonWriteTests
     [Fact]
     public void TheRecordGrid_IncludesEachTestedDepthAndOwner() => Assert.Equal(36, RecordPositions().Count());
 
+    private static readonly string[] GenericArguments = ["Integer", "Line"];
+
+    public static IEnumerable<object[]> GenericPositions() =>
+        from owner in Owners
+        from index in Enumerable.Range(0, GenericArguments.Length)
+        from policy in new[] { "global", "long", "list", "custom" }
+        from global in new[] { JsonNumberHandling.Strict, JsonNumberHandling.WriteAsString }
+        select new object[] { owner, index, policy, global };
+
+    [Fact]
+    public void TheGenericGrid_IncludesEachArgumentAndOwner() => Assert.Equal(32, GenericPositions().Count());
+
+    [Theory]
+    [MemberData(nameof(GenericPositions))]
+    public void ListedGenericRecords_ApplyNumericMetadataAtTheArgumentBoundary(string owner, int index, string policy, JsonNumberHandling global)
+    {
+        var type = Named(Name(owner, index) + "GenericRows");
+        var local = global == JsonNumberHandling.Strict ? JsonNumberHandling.WriteAsString : JsonNumberHandling.Strict;
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            if ((policy == "long" && info.Type == typeof(long)) || (policy == "list" && info.Type == typeof(TrulicList<long>)))
+                info.NumberHandling = local;
+        });
+        var options = new JsonSerializerOptions
+        {
+            TypeInfoResolver = resolver,
+            NumberHandling = global,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        };
+        if (policy == "custom")
+            options.Converters.Add(new HexWriter());
+
+        const string integer = "9007199254740993";
+        var scalar = IntegerToken(integer, policy == "long" ? local : global);
+        var list = IntegerToken(integer, policy == "list" ? local : global);
+        var id = owner == "entity" ? Id : "";
+        string Box(string scalarToken, string listToken)
+        {
+            var argument = GenericArguments[index] switch
+            {
+                "Integer" => scalarToken,
+                _ => $$"""{"Qty":{{scalarToken}},"Values":[{{listToken}}]}""",
+            };
+            return $"{{{id}\"Item\":{argument},\"Items\":[{argument}],\"Deep\":[[{argument}]],\"Concrete\":[{listToken}],\"Grid\":[[{listToken}]]}}";
+        }
+        var canonical = Box(integer, integer);
+        string Wrapper(string box) => $$$"""{"rows":[{"Ordinary":[{{{box}}}],"ByKey":{"a":{{{canonical}}}}}]}""";
+        var value = JsonSerializer.Deserialize(Wrapper(canonical), type, options);
+        Assert.NotNull(value);
+        var expected = Wrapper(Box(scalar, list));
+        Assert.Equal(expected, JsonSerializer.Serialize(value, type, options));
+        var roundTrip = JsonSerializer.Deserialize(expected, type, options);
+        Assert.Equal(value, roundTrip);
+        Assert.Equal(expected, JsonSerializer.Serialize(roundTrip, type, options));
+    }
+
     [Theory]
     [MemberData(nameof(RecordPositions))]
     public void ListedRecords_UseDeclaredFieldFormattingAndNames(string owner, int depth, string policy, JsonNumberHandling global)
@@ -265,6 +322,11 @@ public class IntegerJsonWriteTests
           Rows: List<CanonicalFields>
         }
 
+        shape Line {
+          Qty: Integer
+          Values: List<Integer>
+        }
+
         type Amount: Integer
           check value > 0 rejects NonPositive("must be above zero")
 
@@ -299,6 +361,27 @@ public class IntegerJsonWriteTests
                 {{string.Join("\n\n", Depths.Skip(1).Select(depth => $$"""
                     shape {{Name(owner, depth)}}Records {
                       Payload: {{Nest(row, "List<", ">", depth)}}
+                    }
+                    """))}}
+                """) + "\n\n" + string.Join("\n\n", from owner in Owners
+            let box = owner == "entity" ? "SavedBox" : "HeldBox"
+            select $$"""
+                {{owner}} {{box}}<T> {
+                  {{(owner == "entity" ? "Id: Uuid\n  " : "")}}Item: T
+                  Items: List<T>
+                  Deep: List<List<T>>
+                  Concrete: List<Integer>
+                  Grid: List<List<Integer>>
+                }
+
+                {{string.Join("\n\n", GenericArguments.Select((argument, index) => $$"""
+                    shape {{Name(owner, index)}}GenericPair {
+                      Ordinary: List<{{box}}<{{argument}}>>
+                      ByKey: Map<String, {{box}}<{{argument}}>>
+                    }
+
+                    shape {{Name(owner, index)}}GenericRows {
+                      Rows: List<{{Name(owner, index)}}GenericPair>
                     }
                     """))}}
                 """);

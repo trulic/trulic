@@ -143,6 +143,17 @@ internal static class WireFormWriter
     private static IntegerFormatting DeclaredFieldFormatting(BoundType type, ModuleAnalysis analysis) =>
         ReadingOf(type, analysis).TakesFieldConverter ? IntegerFormatting.Canonical : IntegerFormatting.Field;
 
+    private static int? ListDepthToArgument(BoundType declaredType)
+    {
+        var depth = 0;
+        while (declaredType.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && declaredType.TypeArguments.Count == 1)
+        {
+            depth++;
+            declaredType = declaredType.TypeArguments[0];
+        }
+        return declaredType.Identity is BoundTypeIdentity.TypeParameter ? depth : null;
+    }
+
     /// <summary>
     /// The JSON converters for a family of nested records (inline union cases,
     /// error cases, or transition commands), on each field that holds a time
@@ -509,15 +520,15 @@ internal static class WireFormWriter
         private string Render(BoundType type) => registry.Render(type, substitute);
 
         private readonly ModuleAnalysis _analysis = registry.Analysis;
-        private readonly Dictionary<(string Type, bool Key, bool DeclaredFields), string> _names = [];
-        private readonly List<(string Name, BoundType Type, bool Key, bool DeclaredFields)> _pending = [];
+        private readonly Dictionary<(string Type, bool Key, bool DeclaredFields, int? ListsToArgument), string> _names = [];
+        private readonly List<(string Name, BoundType Type, bool Key, bool DeclaredFields, int? ListsToArgument)> _pending = [];
         private int _locals;
 
         public void EmitMethods(StringBuilder sb)
         {
             for (var i = 0; i < _pending.Count; i++)
             {
-                var (name, type, key, declaredFields) = _pending[i];
+                var (name, type, key, declaredFields, listsToArgument) = _pending[i];
                 sb.AppendLine();
                 if (key)
                 {
@@ -533,15 +544,22 @@ internal static class WireFormWriter
                 }
                 sb.AppendLine($"    private static void {name}({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {Render(type)} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
                 sb.AppendLine("    {");
-                Body(sb, "        ", type, declaredFields);
+                Body(sb, "        ", type, declaredFields, listsToArgument);
                 sb.AppendLine("    }");
             }
         }
 
         /// <summary>The statement that writes <paramref name="expr"/>, a
         /// value of <paramref name="type"/>.</summary>
-        public string Write(BoundType type, string expr, IntegerFormatting formatting = IntegerFormatting.Canonical)
+        public string Write(BoundType type, string expr, IntegerFormatting formatting = IntegerFormatting.Canonical,
+            int? listsToArgument = null)
         {
+            if (listsToArgument == 0)
+            {
+                // A substituted argument starts its own field policy even when a declared list holds it.
+                formatting = DeclaredFieldFormatting(type, _analysis);
+                listsToArgument = null;
+            }
             if (type.Identity is BoundTypeIdentity.BuiltIn { Name: var scalar } && type.TypeArguments.Count == 0)
             {
                 switch (scalar)
@@ -559,24 +577,24 @@ internal static class WireFormWriter
                 if (ScalarText(scalar, expr) is { } text)
                     return $"writer.WriteStringValue({text});";
             }
-            return $"{Method(type, key: false, declaredFields: formatting != IntegerFormatting.Canonical)}(writer, {expr}, options);";
+            return $"{Method(type, key: false, declaredFields: formatting != IntegerFormatting.Canonical, listsToArgument: listsToArgument)}(writer, {expr}, options);";
         }
 
         /// <summary>The generated method that writes a value of
         /// <paramref name="type"/>, or its text as a map key.</summary>
-        private string Method(BoundType type, bool key, bool declaredFields = false)
+        private string Method(BoundType type, bool key, bool declaredFields = false, int? listsToArgument = null)
         {
-            var rendered = (Render(type), key, declaredFields);
+            var rendered = (Render(type), key, declaredFields, listsToArgument);
             if (!_names.TryGetValue(rendered, out var name))
             {
                 name = (key ? "__Key" : "__Write") + _names.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 _names[rendered] = name;
-                _pending.Add((name, type, key, declaredFields));
+                _pending.Add((name, type, key, declaredFields, listsToArgument));
             }
             return name;
         }
 
-        private void Body(StringBuilder sb, string ind, BoundType type, bool declaredFields)
+        private void Body(StringBuilder sb, string ind, BoundType type, bool declaredFields, int? listsToArgument)
         {
             if (type.Identity is BoundTypeIdentity.BuiltIn builtIn)
             {
@@ -592,7 +610,7 @@ internal static class WireFormWriter
                         var element = Local();
                         var formatting = declaredFields ? IntegerFormatting.ListElement : IntegerFormatting.Canonical;
                         sb.AppendLine($"{ind}writer.WriteStartArray();");
-                        sb.AppendLine($"{ind}foreach ({Render(type.TypeArguments[0])} {element} in value) {{ {Write(type.TypeArguments[0], element, formatting)} }}");
+                        sb.AppendLine($"{ind}foreach ({Render(type.TypeArguments[0])} {element} in value) {{ {Write(type.TypeArguments[0], element, formatting, listsToArgument - 1)} }}");
                         sb.AppendLine($"{ind}writer.WriteEndArray();");
                         return;
                     }
@@ -745,11 +763,13 @@ internal static class WireFormWriter
             {
                 var member = $"value.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}";
                 sb.AppendLine($"{ind}writer.WritePropertyName({Quote(field.Name)});");
-                var formatting = declaredFields && _analysis.BindTypeIn(field.Type, module) is { } declaredType
-                    ? DeclaredFieldFormatting(declaredType, _analysis)
-                    : IntegerFormatting.Canonical;
+                var declaredType = declaredFields ? _analysis.BindTypeIn(field.Type, module) : null;
+                var listsToArgument = declaredType is not null ? ListDepthToArgument(declaredType) : null;
+                var formatting = declaredType is null ? IntegerFormatting.Canonical
+                    : listsToArgument.HasValue ? IntegerFormatting.Field
+                    : DeclaredFieldFormatting(declaredType, _analysis);
                 sb.AppendLine(_analysis.MemberTypeOf(type, field.Name) is { } fieldType
-                    ? $"{ind}{Write(fieldType, member, formatting)}"
+                    ? $"{ind}{Write(fieldType, member, formatting, listsToArgument)}"
                     : $"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, {member}, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
             }
             sb.AppendLine($"{ind}writer.WriteEndObject();");
