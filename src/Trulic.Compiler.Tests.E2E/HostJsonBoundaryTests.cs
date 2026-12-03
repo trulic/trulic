@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -21,6 +22,12 @@ public class HostJsonBoundaryTests
         shape Numbers {
           Count: Integer
           Amount: Decimal
+        }
+
+        shape GenericNumbers<T> {
+          Quoted: Integer
+          Plain: Integer
+          V: T
         }
 
         shape Values {
@@ -163,6 +170,59 @@ public class HostJsonBoundaryTests
         var options = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.WriteAsString };
         Assert.Equal(quoted, JsonSerializer.Serialize(value, type, options));
         Assert.Equal(value, JsonSerializer.Deserialize(quoted, type, options));
+    }
+
+    [Theory]
+    [InlineData(JsonNumberHandling.Strict, JsonNumberHandling.WriteAsString, "\"42\"")]
+    [InlineData(JsonNumberHandling.WriteAsString, JsonNumberHandling.Strict, "42")]
+    public void IntegerFields_UseTheNumericTypeSettingBeforeTheGlobalSetting(
+        JsonNumberHandling global, JsonNumberHandling numeric, string count)
+    {
+        var type = Named("Numbers");
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            if (info.Type == typeof(long))
+                info.NumberHandling = numeric;
+        });
+        var options = new JsonSerializerOptions { NumberHandling = global, TypeInfoResolver = resolver };
+        var value = JsonSerializer.Deserialize("""{"Count":42.0,"Amount":1.25}""", type, options);
+        var expected = $$"""{"Count":{{count}},"Amount":1.25}""";
+        Assert.Equal(expected, JsonSerializer.Serialize(value, type, options));
+        Assert.Equal(value, JsonSerializer.Deserialize(expected, type, options));
+    }
+
+    [Fact]
+    public void IntegerFields_APropertyConverterCanKeepParseReadsAndWriteQuoted()
+    {
+        var type = Named("GenericNumbers`1").MakeGenericType(typeof(bool));
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            if (info.Type != type)
+                return;
+            var property = info.Properties.Single(candidate => candidate.Name == "Quoted");
+            property.Name = "quoted";
+            property.CustomConverter = new QuotedIntegerConverter(
+                Assert.IsAssignableFrom<JsonConverter<long>>(property.CustomConverter));
+        });
+        var options = new JsonSerializerOptions { TypeInfoResolver = resolver };
+        const string input = """{"quoted":42.0,"Plain":42,"V":true}""";
+        const string quoted = """{"quoted":"42","Plain":42,"V":true}""";
+        var value = JsonSerializer.Deserialize(input, type, options);
+        Assert.Equal(quoted, JsonSerializer.Serialize(value, type, options));
+        Assert.Equal(value, JsonSerializer.Deserialize(quoted, type, options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"quoted":"bad","Plain":42,"V":true}""", type, options));
+    }
+
+    private sealed class QuotedIntegerConverter(JsonConverter<long> original) : JsonConverter<long>
+    {
+        public override long Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            original.Read(ref reader, typeToConvert, options);
+
+        public override void Write(Utf8JsonWriter writer, long value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.ToString(CultureInfo.InvariantCulture));
     }
 
     [Fact]

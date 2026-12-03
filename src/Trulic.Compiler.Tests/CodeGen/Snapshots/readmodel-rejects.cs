@@ -355,7 +355,7 @@ internal sealed class __Trulic6Ledger7BalanceForm : global::System.Text.Json.Ser
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
+        global::System.Text.Json.JsonSerializer.Serialize(writer, value, options);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)

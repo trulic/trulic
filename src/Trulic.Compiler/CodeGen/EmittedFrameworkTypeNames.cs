@@ -52,7 +52,6 @@ internal static class EmittedFrameworkTypeNames
     internal const string JsonConverterFactory = "global::System.Text.Json.Serialization.JsonConverterFactory";
     internal const string JsonDocument = "global::System.Text.Json.JsonDocument";
     internal const string JsonException = "global::System.Text.Json.JsonException";
-    internal const string JsonNumberHandling = "global::System.Text.Json.Serialization.JsonNumberHandling";
     internal const string JsonSerializer = "global::System.Text.Json.JsonSerializer";
     internal const string JsonSerializerOptions = "global::System.Text.Json.JsonSerializerOptions";
     internal const string Utf8JsonReader = "global::System.Text.Json.Utf8JsonReader";
@@ -112,7 +111,6 @@ internal static class EmittedFrameworkTypeNames
         JsonConverterFactory,
         JsonDocument,
         JsonException,
-        JsonNumberHandling,
         JsonSerializer,
         JsonSerializerOptions,
         Utf8JsonReader,

@@ -588,7 +588,7 @@ internal sealed class __Trulic5Point1XForm : global::System.Text.Json.Serializat
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
+        global::System.Text.Json.JsonSerializer.Serialize(writer, value, options);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -619,7 +619,7 @@ internal sealed class __Trulic5Point1YForm : global::System.Text.Json.Serializat
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
+        global::System.Text.Json.JsonSerializer.Serialize(writer, value, options);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -811,7 +811,7 @@ internal sealed class __Trulic6Amount1VForm : global::System.Text.Json.Serializa
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
+        global::System.Text.Json.JsonSerializer.Serialize(writer, value, options);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -956,7 +956,7 @@ internal sealed class __Trulic5Crate1VForm : global::System.Text.Json.Serializat
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
+        global::System.Text.Json.JsonSerializer.Serialize(writer, value, options);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -1096,7 +1096,7 @@ internal sealed class __Trulic7Counter5TotalForm : global::System.Text.Json.Seri
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
+        global::System.Text.Json.JsonSerializer.Serialize(writer, value, options);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)

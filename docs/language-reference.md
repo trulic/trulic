@@ -4493,6 +4493,14 @@ case also uses these forms and the map form below for container fields
 that use a type parameter. When `Parse` refuses a container or its element,
 the field converter raises `JsonException`.
 
+A direct `Integer` field uses the CLR numeric type's `NumberHandling`
+setting when it has one. Otherwise, it uses the host options. Set
+`JsonPropertyInfo.CustomConverter` for each affected property when you
+need a distinct write policy for a field or its declaring record. In the
+resolver, wrap the property's generated converter before you replace it.
+Delegate reads to the generated converter to keep the boundary's integer
+rules. For example, it reads both `"42"` and `42.0` as `42`.
+
 A field whose parser reads a time value uses the same text rule in
 `JsonSerializer`. This applies in a shape, an entity, an inline case, an
 error case or a transition's `Command` record. An alias whose parser reads

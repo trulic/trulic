@@ -113,7 +113,7 @@ internal static class WireFormWriter
             var argumentParsers = string.Concat(arguments.Values.Select(emitted =>
                 $", (object? __raw, string __path, bool __draft) => ReadArgument<{emitted}>(__raw, __path, options)"));
             var write = type.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" }
-                ? $"if ((options.NumberHandling & {EmittedFrameworkTypeNames.JsonNumberHandling}.WriteAsString) != 0) writer.WriteStringValue(value.ToString({EmittedFrameworkTypeNames.InvariantCulture})); else writer.WriteNumberValue(value);"
+                ? $"{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value, options);"
                 : writers.Write(type, "value");
             EmitConverterClass(
                 classes,
