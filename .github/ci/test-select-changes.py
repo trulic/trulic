@@ -148,6 +148,27 @@ class TestSelection(unittest.TestCase):
                                check=True, capture_output=True)
                 self.assertEqual("net=false\ndocs=true\nextension=true\nrun=false\n", output.read_text())
 
+    def test_force_push_runs_all_lanes_when_previous_tip_is_missing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=root).decode().strip()
+
+            git("init", "-q")
+            git("-c", "user.name=CI test", "-c", "user.email=ci-test@example.invalid",
+                "commit", "-qm", "rewritten tip", "--allow-empty")
+            event = root / "event.json"
+            event.write_text(json.dumps({
+                "before": "1" * 40, "after": git("rev-parse", "HEAD"), "forced": True,
+            }))
+            output = root / "output"
+            env = dict(os.environ, GITHUB_EVENT_NAME="push", GITHUB_EVENT_PATH=str(event),
+                       GITHUB_OUTPUT=str(output), CI_LANE="net")
+            subprocess.run([sys.executable, str(Path(selection.__file__).resolve())],
+                           cwd=root, env=env, check=True, capture_output=True)
+            self.assertEqual("net=true\ndocs=true\nextension=true\nrun=true\n", output.read_text())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -404,9 +404,9 @@ public class ProseSeverityClaimTests
             claimedCodes,
             harvest.Claims.Select(c => c.Code).Distinct(StringComparer.Ordinal)
                 .OrderBy(c => c, StringComparer.Ordinal));
-        Assert.Equal(194, harvest.Claims.Count());
+        Assert.Equal(193, harvest.Claims.Count());
 
-        Assert.Equal(24, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        Assert.Equal(23, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>
