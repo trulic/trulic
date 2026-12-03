@@ -28,6 +28,51 @@ public sealed class ContainerKindEqualityGridTests
 
     private static readonly string[] Operators = ["==", "!="];
 
+    public static IEnumerable<object[]> TraitContainerCells() =>
+        from kind in new[] { "List", "Map", "Option" }
+        from op in Operators
+        from left in new[] { "Bill", "Totalled" }
+        from right in new[] { "Bill", "Totalled" }
+        select new object[] { kind, op, left, right };
+
+    [Theory]
+    [MemberData(nameof(TraitContainerCells))]
+    public void StoredShapeAndTraitContainersHaveNoEquality(string kind, string op, string left, string right)
+    {
+        var leftType = string.Format(Kinds[kind], left);
+        var rightType = string.Format(Kinds[kind], right);
+        var value = string.Format(Builders[kind], "Bill { Total: 1 }");
+        var declarations = """
+            module Aj.App
+            trait Totalled { Total: Integer }
+            shape Bill : Totalled { Total: Integer }
+            """;
+
+        if (left == right)
+        {
+            var runs = declarations + $$"""
+
+                pure Eq(a: {{leftType}}, b: {{rightType}}): Boolean
+                  verify "same" { ({{value}}, {{value}}) == {{(op == "==" ? "true" : "false")}} }
+                { return a {{op}} b; }
+                """;
+            Assert.Equal(["same: Pass"], ListSlotElementGridTests.RunRows([runs], withActual: true));
+            return;
+        }
+
+        var (a, b) = left == "Totalled" ? ("@a", "b") : ("a", "@b");
+        var (at, _, source) = StoredContainerScalarGridTests.Unmark(declarations + $$"""
+
+            private pure Eq(a: {{leftType}}, b: {{rightType}}): Boolean { return {{a}} {{op}} {{b}}; }
+            """);
+        var error = Assert.Single(Errors(source));
+        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, error.Code);
+        Assert.Equal(at, (error.Location.Line, error.Location.Column));
+        Assert.Equal($"`{leftType} {op} {rightType}` is not an equality this language defines: "
+            + "a stored container of a shape and one of its trait have different element types. "
+            + "Compare two values of one type.", error.Message);
+    }
+
     /// <summary>Where <c>type Focal</c> stands: nowhere, or around the left or
     /// the right focal container.</summary>
     private static readonly string[] Aliases = ["none", "left", "right"];
@@ -55,6 +100,9 @@ public sealed class ContainerKindEqualityGridTests
     [Fact]
     public void EveryAxis_IsCrossedInFull()
     {
+        var traitCells = TraitContainerCells().ToArray();
+        Assert.Equal(24, traitCells.Select(cell => string.Join("|", cell)).Distinct().Count());
+        Assert.Equal(12, traitCells.Count(cell => Equals(cell[2], cell[3])));
         var cells = Cells().ToArray();
         Assert.Equal(576, cells.Length);
         Assert.Equal(48, cells.Count(cell => Outcome(cell) == "runs"));

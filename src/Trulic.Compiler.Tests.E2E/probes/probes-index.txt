@@ -197,6 +197,7 @@
 1496-whole-list-option-payload-type
 1511-a-nested-case-in-a-generic-payload
 1511-qualified-shape-rational-field
+1512-container-builder-diagnostics
 1517-checked-map-generic-payload
 1517-error-producing-head
 1517-existing-rejection-message

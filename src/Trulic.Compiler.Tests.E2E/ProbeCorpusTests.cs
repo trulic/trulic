@@ -82,6 +82,25 @@ public class ProbeCorpusTests : IDisposable
             $"Detail:\n{actual.Detail}");
     }
 
+    [Fact]
+    public void ContainerBuildersReportOnlyThePayloadSlot()
+    {
+        var source = File.ReadAllText(Path.Combine(ProbesDir, "1512-container-builder-diagnostics", "input.trulic"));
+        var errors = Analysis.SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line, d.Location.Column, d.Message));
+        Assert.Equal(
+            [
+                (Diagnostics.DiagnosticCodes.ScalarSlotTypeMismatch, 3, 71,
+                    "An `Integer` cannot fill the `List<Integer>` slot required here: an `Integer` is not a list, "
+                    + "and this language defines no conversion between them. Write a list, or declare the slot as an `Integer`."),
+                (Diagnostics.DiagnosticCodes.ScalarSlotTypeMismatch, 4, 67,
+                    "A value of type `Integer` cannot fill the `Option<Integer>` slot required here: "
+                    + "`Integer` is not an option, and nothing wraps a value in `Some`. Write `Some(…)` around it."),
+            ],
+            errors);
+    }
+
     [Theory]
     [MemberData(nameof(ProbeDirectories))]
     public void Probe_ManifestNamesAnIssue(string probeName)

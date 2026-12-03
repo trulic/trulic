@@ -60,6 +60,45 @@ internal static partial class ConversionLattice
     internal static bool StoredCompares(BoundType type, BoundType join, ModuleAnalysis analysis) =>
         StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false, converts: true, wholePayload: false);
 
+    internal static bool IsStoredTraitBesideItsShape(BoundType trait, BoundType shape, ModuleAnalysis analysis) =>
+        ExpressionTypes.IsStoredContainer(trait, analysis)
+        && ExpressionTypes.IsStoredContainer(shape, analysis)
+        && Judge(trait, shape, analysis) is { ValueIsATrait: true, Slot.Declaration: ShapeDecl }
+        && StoredCompares(shape, trait, analysis);
+
+    /// <summary>The first incompatible container kind at a slot, including
+    /// inside matching List, Map or Option layers.</summary>
+    internal static (BoundType Value, BoundType Slot)? ContainerKindClash(
+        BoundType value, BoundType slot, ModuleAnalysis analysis)
+    {
+        var clash = Find(value, slot, 0);
+        return clash is not null && Between(value, slot, analysis) is null && !StoredLands(value, slot, analysis)
+            ? clash
+            : null;
+
+        (BoundType Value, BoundType Slot)? Find(BoundType from, BoundType to, int depth)
+        {
+            if (depth > 16 || ModuleAnalysis.SameType(from, to)
+                || analysis.ResolveBaseType(from)?.Base is not { Identity: BoundTypeIdentity.BuiltIn fromKind } fromBase
+                || analysis.ResolveBaseType(to)?.Base is not { Identity: BoundTypeIdentity.BuiltIn toKind } toBase)
+                return null;
+            var fromContainer = IsStoredContainer(fromBase) && fromKind.Name != "Result";
+            var toContainer = IsStoredContainer(toBase) && toKind.Name != "Result";
+            if (fromContainer && toContainer)
+            {
+                if (fromKind != toKind)
+                    return (from, to);
+                for (var i = 0; i < fromBase.TypeArguments.Count; i++)
+                    if (Find(fromBase.TypeArguments[i], toBase.TypeArguments[i], depth + 1) is { } part)
+                        return part;
+            }
+            else if (depth > 0 && fromContainer && toBase.TypeArguments.Count == 0 && Governs(toKind.Name, toKind.Name)
+                     || toContainer && fromBase.TypeArguments.Count == 0 && Governs(fromKind.Name, fromKind.Name))
+                return (from, to);
+            return null;
+        }
+    }
+
     /// <summary>Whether a stored container lands at <paramref name="join"/>
     /// with no element that widens or enters a case (<see cref="StoredLands"/>):
     /// through aliases and traits alone, which only a conversion of the whole

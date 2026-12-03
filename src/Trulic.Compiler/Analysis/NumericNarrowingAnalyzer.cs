@@ -900,13 +900,11 @@ public static class NumericNarrowingAnalyzer
                                     && (ListElementTarget(containerPayload, ctx) is not null
                                         || IsOptionSlot(containerPayload, ctx)
                                         || IsBytesSlot(containerPayload, ctx)
+                                        || ctx.Analysis?.BindType(containerPayload) is { } bound
+                                            && ctx.Analysis.DeclarationOf(bound)?.Declaration is UnionDecl { TypeCases.Count: > 0 }
                                         || ResultFlow.Branches(some.Value)):
-                // A `Some` at an `Option` of a list, of an `Option` or of a
-                // `Bytes` lowers its payload at the payload type (EmitSomeAt),
-                // so the payload takes that type as a bare value does: a fold's
-                // seed, a callback's body, a list builder's elements, a byte
-                // string's elements (#1246) and each result of a branching
-                // payload are judged there, and an inner `Some` a layer down.
+                // EmitSomeAt lowers the written payload as a bare value at its
+                // slot. The stored Option conversion has its own payload rule.
                 CheckValue(some.Value, containerPayload, ctx, source);
                 return;
             case var unwrapped:
@@ -1527,8 +1525,10 @@ public static class NumericNarrowingAnalyzer
                 // construction field does (#1147).
                 foreach (var assignment in with.Assignments.OfType<FieldAssignment>())
                 {
-                    if (assignment.Path.Count == 1
-                        && withFields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field)
+                    if (assignment.Path.Count > 1)
+                        CheckStoredContainerAtBoundSlot(assignment.Value, ctx);
+                    else if (assignment.Path.Count == 1
+                             && withFields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field)
                     {
                         if (InstantiatedFieldSlot(assignment.Value, field, TypeParamsOf(ctx.Symbols.ResolveType(baseName)?.Declaration),
                                 withAnalysis.Typed.TypeOf(with.Base), ctx) is { } instantiated)
@@ -1541,6 +1541,13 @@ public static class NumericNarrowingAnalyzer
                 }
                 break;
             }
+            case ConstructExpr { Type: { Name: "Map", TypeArgs.Count: 2 } } map:
+                foreach (var entry in map.Assignments.Where(assignment => assignment.IsMapEntry))
+                {
+                    CheckStoredContainerAtBoundSlot(entry.Key!, ctx);
+                    CheckStoredContainerAtBoundSlot(entry.Value, ctx);
+                }
+                break;
             case ConstructExpr construct:
             {
                 var typeName = construct.Type.Name;
@@ -1701,6 +1708,17 @@ public static class NumericNarrowingAnalyzer
 
         foreach (var child in AstWalk.EvaluatedChildren(node))
             WalkValueSites(child, ctx);
+    }
+
+    private static void CheckStoredContainerAtBoundSlot(AstNode value, Context ctx)
+    {
+        if (ctx.Analysis is { } analysis
+            && analysis.Typed.MisfitSlotAt(value) is { } slot
+            && analysis.ResolveBaseType(slot)?.Base.Identity is
+                BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Option" } container
+            && analysis.Typed.TypeOf(value) is { } type
+            && analysis.ResolveBaseType(type)?.Base.Identity == container)
+            CheckValue(value, slot.Type, ctx);
     }
 
     /// <summary>Whether a <c>fold</c> seed takes the list slot the fold
@@ -3117,14 +3135,13 @@ public static class NumericNarrowingAnalyzer
                 value.Location));
             return;
         }
-        if (valuePayload is not { Identity: BoundTypeIdentity.BuiltIn { Name: var valueBase }, TypeArguments.Count: 0 }
-            || slotPayload is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotBase }, TypeArguments.Count: 0 }
-            || !IsTheBuiltInItself(valueBase, ctx)
-            || !IsTheBuiltInItself(slotBase, ctx)
-            || ConversionLattice.Accepts(valueBase, slotBase))
-        {
+        // A stored payload can read through its alias at a built-in slot.
+        // A written Some takes its payload type from the slot.
+        if (slotPayload is not { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 }
+            || Unwrap(value) is SomeExpr && valuePayload.Identity is not BoundTypeIdentity.BuiltIn
+            || ctx.Analysis.ResolveBaseType(valuePayload)?.Base.TypeArguments.Count != 0
+            || DifferingScalars(valuePayload, slotPayload, ctx) is not (var valueBase, var slotBase, false))
             return;
-        }
 
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ScalarSlotTypeMismatch,

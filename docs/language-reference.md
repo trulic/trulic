@@ -1237,9 +1237,10 @@ does, so one alias does not fill another: a `List<Count>` at a
 `List<Money>`, with `type Money: Decimal`, is **`TRULIC2147`**, as `Count`
 at `Money` is, though an `Integer` element widens into `Money`. A list literal, a
 `List.Repeat`, a constant `map` callback and a `fold` seed take the slot's
-element instead, and an untyped map literal gives each key the slot's key
-and each value its value, so `Map { "a": m }` with `m: Map<String, Decimal>` is
-`TRULIC2115` at a `Map<String, Map<String, Integer>>`. A field of a generic
+element instead. A map literal gives each key and value its own slot. A
+typed map literal declares these slots, and an untyped map literal can take
+them from its enclosing slot. A nested `with` update uses the slot of the
+field at the end of its path. A field of a generic
 record takes the slot its instance gives it: `Box { V: m }` at a
 `Box<Map<String, Decimal>>` is judged at `Map<String, Decimal>`. A scalar fills
 no `List` or `Map` slot and a list literal fills no scalar slot, so
@@ -1266,8 +1267,11 @@ passes unchanged. A `Decimal` payload at an `Integer` payload slot is
 constant is judged as the bare constant is, so `Some(1.5)` at an
 `Option<Integer>` slot is `TRULIC2115`. An `example` value builds when the
 shape is first read, so a failure there fails every row that reads the shape. A
-nested `Option` is judged layer by layer, and any other payload pair of
-built-in scalars is `TRULIC2115` as the bare pair is.
+nested `Option` is judged layer by layer. Incompatible scalar payloads
+receive `TRULIC2115`, including a stored scalar alias at a built-in payload slot.
+A `List`, `Map` or `Option` cannot fill a slot of one of the other two
+kinds. `TRULIC2115` points at the value, including at a slot of
+`Option` of a checked alias.
 
 ```trulic emit
 module Docs.OptionPayload
@@ -3013,7 +3017,9 @@ element that enters no case, such as a `String` at a `Tally`, is
 two cases, reaches its case by another step, or meets an alias over the union.
 The scalar payload of a stored `Option` converts as a whole value does
 (§3.15.1), so with `union Amount(Decimal, String)` an `Option<Integer>` fills an
-`Option<Amount>` as the `Decimal` case. A value that enters a case through an
+`Option<Amount>` as the `Decimal` case. A written `Some(c)` checks `c` as a
+bare value at the union slot, including under checked aliases over the
+`Option`. If the union refuses `c`, the diagnostic points at `c`. A value that enters a case through an
 alias with a check, as an `Integer` enters `Qty` in `union Pick(Qty, String)`,
 is a landing of that alias (§3.3): it rejects on a clause that carries the
 check's rejection, and otherwise owes the proof (**`TRULIC3020`**), as a whole
@@ -3021,7 +3027,9 @@ value and as an option's payload. A stored container of a case and one of its
 union compare the same way, in either order: `cards == payments` compares each `Card` as the `Card` case.
 An equality converts neither operand, so an option's payload compares only
 as an element does: `Option<Integer> == Option<Amount>` is **`TRULIC2147`**,
-as `Integer == Amount` is. Outside a container a union written before a value of one of its cases (`payment == card`) is
+as `Integer == Amount` is. A stored `List`, `Map` or `Option` of a shape
+and one of its trait are also **`TRULIC2147`**, at the trait container in
+either operand order. Outside a container a union written before a value of one of its cases (`payment == card`) is
 **`TRULIC2147`**, as two declarations are, and so is a value written before a
 union it fills only through a trait case, or that converts to two of its
 cases. A slot whose type is an alias
