@@ -34,6 +34,130 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public sealed class StoredContainerScalarGridTests
 {
+    public static IEnumerable<object[]> DifferentKindLandings() =>
+        from pair in new (string Value, string Slot, string Input, string Expected)[]
+        {
+            ("List<Integer>", "Map<String, Integer>", "[1]", "Map { \"a\": 1 }"),
+            ("Map<String, List<Integer>>", "Map<String, Integer>", "Map { \"a\": [1] }", "Map { \"a\": 1 }"),
+            ("Option<Integer>", "Map<String, Integer>", "Some(1)", "Map { \"a\": 1 }"),
+            ("Option<Integer>", "List<Integer>", "Some(1)", "[1]"),
+            ("Map<String, Integer>", "List<Integer>", "Map { \"a\": 1 }", "[1]"),
+            ("List<Integer>", "Option<Integer>", "[1]", "Some(1)"),
+            ("Integer", "Option<List<Integer>>", "1", "Some([1])"),
+            ("Integer", "Option<Map<String, Integer>>", "1", "Some(Map { \"a\": 1 })"),
+            ("Option<Count>", "Option<String>", "Some(1)", "Some(\"1\")"),
+        }
+        from position in new[] { "return", "argument", "field", "case-payload", "typed-let", "row-input" }
+        select new object[] { pair.Value, pair.Slot, pair.Input, pair.Expected, position };
+
+    [Theory]
+    [MemberData(nameof(DifferentKindLandings))]
+    public void IncompatibleContainerLandingsAreRefusedAtTheSlot(
+        string value, string slot, string input, string expected, string position)
+    {
+        var (at, _, module) = Unmark(Marked(value, slot, input, expected, position, "none"));
+        AssertSlotRefusal(module, at, value, slot);
+    }
+
+    [Theory]
+    [InlineData("List<Integer>", "Map<String, Integer>", "[n]", "Map { \"a\": 1 }")]
+    [InlineData("Integer", "Option<Integer>", "n", "Some(1)")]
+    public void ContainerBuildersKeepTheirSlotRefusals(string value, string slot, string expression, string expected)
+    {
+        var (at, _, module) = Unmark($$"""
+            module Grid.ContainerKinds
+            pure F(n: Integer): {{slot}}
+              verify "cell" { (1) == {{expected}} }
+            { return @{{expression}}; }
+            """);
+        AssertSlotRefusal(module, at, value, slot);
+    }
+
+    [Fact]
+    public void TypedMapEntriesAndNestedUpdatesWidenStoredMaps()
+    {
+        const string module = """
+            module Probe.Test
+            shape Inner { V: Map<String, Decimal> }
+            shape Outer { I: Inner }
+
+            pure F(m: Map<String, Integer>): Map<String, Map<String, Decimal>>
+              verify "one" { (Map { "a": 1 }) == Map { "a": Map { "a": 1 } } }
+            { return Map<String, Map<String, Decimal>> { "a": m }; }
+
+            pure G(m: Map<String, Integer>, b: Outer): Outer
+              verify "one" { (Map { "a": 1 }, Outer { I: Inner { V: Map { "a": 1 } } }) == Outer { I: Inner { V: Map { "a": 1 } } } }
+            { return b with { I.V: m }; }
+            """;
+        Assert.Equal(["one: Pass", "one: Pass"], ListSlotElementGridTests.RunRows([module], withActual: true));
+    }
+
+    [Theory]
+    [InlineData("Map<String, Map<String, Decimal>>", "Map<String, Map<String, Decimal>> { \"a\": @m }")]
+    [InlineData("Outer", "b with { I.V: @m }")]
+    public void TypedMapEntriesAndNestedUpdatesRefuseIncompatibleMaps(string result, string expression)
+    {
+        var (at, _, module) = Unmark($$"""
+            module Probe.Test
+            shape Inner { V: Map<String, Decimal> }
+            shape Outer { I: Inner }
+            private pure F(m: Map<String, String>, b: Outer): {{result}} { return {{expression}}; }
+            """);
+        AssertSlotRefusal(module, at, "Map<String, String>", "Map<String, Decimal>");
+    }
+
+    [Theory]
+    [InlineData("let b = Box<Option<Integer>>.Full(@m);")]
+    [InlineData("let b: Box<Option<Integer>> = Box.Full(@m);")]
+    [InlineData("let b: Box<Option<Integer>> = Box.Full { V: @m };")]
+    [InlineData("let h = Holder<Option<Integer>> { V: @m };")]
+    public void InstantiatedOptionSlotsRefuseStoredLists(string statement)
+    {
+        var (at, _, module) = Unmark($$"""
+            module Probe.OptionSlotKinds
+            type Plain: Integer
+            union Box<T> { Full(V: T) }
+            shape Holder<T> { V: T }
+            pure F(m: List<Plain>): Integer
+              verify "ok" { ([3]) == 0 }
+            { {{statement}} return 0; }
+            """);
+        AssertSlotRefusal(module, at, "List<Plain>", "Option<Integer>");
+    }
+
+    [Theory]
+    [InlineData("let o: Option<Prices> = @m;")]
+    [InlineData("let o: Option<Prices> = @Map<String, B> { \"a\": b };")]
+    [InlineData("let h = Holder<Option<Prices>> { V: @m };")]
+    [InlineData("let h = Holder<Option<Prices>> { V: @Map<String, B> { \"a\": b } };")]
+    public void CheckedOptionSlotsRefuseStoredAndWrittenMaps(string statement)
+    {
+        var (at, _, module) = Unmark($$"""
+            module Probe.OptionSlotKinds
+            shape Holder<T> { V: T }
+            error E { Bad }
+            shape B { N: Integer }
+            type BA: B
+            type Prices: Map<String, BA>
+              check value.Length > 1 rejects E.Bad
+              verify "short" { (Map { "a": BA(B { N: 3 }) }) rejects E.Bad }
+            pure F(m: Map<String, B>, b: B): Integer
+              verify "ok" { (Map { "a": B { N: 3 } }, B { N: 3 }) == 0 }
+            { {{statement}} return 0; }
+            """);
+        AssertSlotRefusal(module, at, "Map<String, B>", "Option<Prices>");
+    }
+
+    private static void AssertSlotRefusal(string module, (int Line, int Column) at, string value, string slot)
+    {
+        var error = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
+        Assert.Equal(at, (error.Location.Line, error.Location.Column));
+        Assert.Contains($"`{value}`", error.Message);
+        Assert.Contains($"`{slot}`", error.Message);
+    }
+
     /// <summary>The containers: the type over a scalar <c>{0}</c>, a value of
     /// it over a scalar literal <c>{0}</c>, the part a slot refusal names (of
     /// the outer list or map, inside any <c>Option</c>), and the part a row
@@ -302,6 +426,7 @@ public sealed class StoredContainerScalarGridTests
     [Fact]
     public void TheGrid_CrossesEveryAxis()
     {
+        Assert.Equal(54, DifferentKindLandings().Select(cell => string.Join("|", cell)).Distinct().Count());
         Assert.Equal(8, Containers.Count);
         Assert.Equal(12, Pairs.Length);
         Assert.Equal(20, Positions.Count);

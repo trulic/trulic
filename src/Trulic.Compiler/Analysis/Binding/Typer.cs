@@ -2345,6 +2345,8 @@ internal sealed partial class Typer
                     DeclarationHole(node, declared);
                 else if (type is not null && expected is not null && PayloadSlotMisfit(type, expected, node) is { } payloadMisfit)
                     Hole(node, payloadMisfit.Message, payloadMisfit.Code);
+                else if (type is not null && expected is not null && ContainerSlotMisfit(type, expected, node) is { } containerMisfit)
+                    Hole(node, containerMisfit, DiagnosticCodes.ScalarSlotTypeMismatch);
                 else if (type is null)
                 {
                     if (foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
@@ -5377,6 +5379,18 @@ internal sealed partial class Typer
         /// one by one, so its own type is neither a misfit nor evidence.</summary>
         private static bool LandsPartByPart(AstNode node) =>
             node is SomeExpr or IfExpr or MatchExpr or TableExpr or Block || ListBuilders.Builds(node);
+
+        private string? ContainerSlotMisfit(BoundType type, BoundType slot, AstNode node)
+        {
+            if (_typed.IsOperand(node) || typer._rowComparisons.Contains(node)
+                || typer._rejectionTargets.Contains(node) || ResultFlow.Branches(node)
+                || ConversionLattice.ContainerKindClash(type, slot, _analysis) is not { } clash)
+                return null;
+            var where = typer.SourceOf(node) is { } source ? $"here by {source}" : "here";
+            return $"A value of type `{type.Type.Format()}` cannot fill the `{slot.Type.Format()}` slot required {where}: "
+                + $"`{clash.Value.Type.Format()}` and `{clash.Slot.Type.Format()}` have incompatible kinds. "
+                + $"Pass a value of type `{slot.Type.Format()}`.";
+        }
 
         private (string Code, string Message)? ScalarSlotMisfit(BoundType type, BoundType slot, AstNode node)
         {

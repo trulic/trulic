@@ -760,7 +760,8 @@ internal static class GateProvenanceAudit
             ["StoredContainerScalarGridTests"] = new(
                 StatedUnowned, "TheGrid_CrossesEveryAxis",
                 "the container, scalar pair, position and alias axes are hand-kept, and the class "
-                + "states that a member the language adds is not crossed until an axis names it"),
+                + "states that a member the language adds is not crossed until an axis names it. "
+                + "The incompatible kind pairs from #1512 cross the six reported positions"),
             ["StoredInstanceGridTests"] = new(
                 StatedUnowned, "TheGrid_CrossesEveryAxis",
                 "the declaration, relation, holder and position axes are hand-kept, and the class "
@@ -1339,7 +1340,8 @@ internal static class GateProvenanceAudit
                 "the kind, operator, alias and nesting axes, and the constant builder and nesting "
                 + "axes, are hand-kept, as the class states; EveryAxis_IsCrossedInFull and "
                 + "EveryConstantAxis_IsCrossedInFull pin each size, so a container kind the language "
-                + "adds is not crossed until an axis names it"),
+                + "adds is not crossed until an axis names it. Shape and trait operands cross both "
+                + "orders and both operators for List, Map and Option"),
             ["ContainerRowExpectationTests"] = new(
                 NoClaim, "",
                 "named cells for #1465 and the Result payload rule: each branch and builder form on "
@@ -1412,7 +1414,8 @@ internal static class GateProvenanceAudit
                 + "return, an argument, a field and a row expectation, the issue programs, the "
                 + "widening forms, and the refusals of a container of no case, each compiled and "
                 + "its rows run. The position and pair product is crossed in "
-                + "StoredContainerScalarGridTests, not here"),
+                + "StoredContainerScalarGridTests, not here. #1512 compares bare, written Some, "
+                + "and stored Option payloads"),
             ["StoredInstanceLandingE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1480: each instance form the criteria name at a return, an "
