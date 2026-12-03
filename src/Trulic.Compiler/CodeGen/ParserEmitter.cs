@@ -1347,7 +1347,7 @@ public static class ParserEmitter
                 if (raw is {{EmittedFrameworkTypeNames.DateOnly}} d) { value = d; return true; }
                 if (raw is {{EmittedFrameworkTypeNames.DateTime}} dt) { value = {{EmittedFrameworkTypeNames.DateOnly}}.FromDateTime(dt); return true; }
                 if (raw is {{EmittedFrameworkTypeNames.DateTimeOffset}} dto) { value = {{EmittedFrameworkTypeNames.DateOnly}}.FromDateTime(dto.UtcDateTime); return true; }
-                if (raw is string s) return {{EmittedTypeNames.TrulicJson}}.TryCivilTime(s, out value);
+                if (raw is string s) return {{EmittedTypeNames.TrulicJson}}.TryCivilTime<{{EmittedFrameworkTypeNames.DateOnly}}>(s, out value);
                 value = default; return false;
             }
 
@@ -1357,7 +1357,7 @@ public static class ParserEmitter
                 if (raw is {{EmittedFrameworkTypeNames.TimeOnly}} t) { value = t; return true; }
                 if (raw is {{EmittedFrameworkTypeNames.DateTime}} dt) { value = {{EmittedFrameworkTypeNames.TimeOnly}}.FromDateTime(dt); return true; }
                 if (raw is {{EmittedFrameworkTypeNames.DateTimeOffset}} dto) { value = {{EmittedFrameworkTypeNames.TimeOnly}}.FromDateTime(dto.UtcDateTime); return true; }
-                if (raw is string s) return {{EmittedTypeNames.TrulicJson}}.TryCivilTime(s, out value);
+                if (raw is string s) return {{EmittedTypeNames.TrulicJson}}.TryCivilTime<{{EmittedFrameworkTypeNames.TimeOnly}}>(s, out value);
                 value = default; return false;
             }
 

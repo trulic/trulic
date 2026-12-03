@@ -318,7 +318,7 @@ internal static class __TrulicParseSupport
         if (raw is global::System.DateOnly d) { value = d; return true; }
         if (raw is global::System.DateTime dt) { value = global::System.DateOnly.FromDateTime(dt); return true; }
         if (raw is global::System.DateTimeOffset dto) { value = global::System.DateOnly.FromDateTime(dto.UtcDateTime); return true; }
-        if (raw is string s) return global::Trulic.Runtime.TrulicJson.TryCivilTime(s, out value);
+        if (raw is string s) return global::Trulic.Runtime.TrulicJson.TryCivilTime<global::System.DateOnly>(s, out value);
         value = default; return false;
     }
 
@@ -328,7 +328,7 @@ internal static class __TrulicParseSupport
         if (raw is global::System.TimeOnly t) { value = t; return true; }
         if (raw is global::System.DateTime dt) { value = global::System.TimeOnly.FromDateTime(dt); return true; }
         if (raw is global::System.DateTimeOffset dto) { value = global::System.TimeOnly.FromDateTime(dto.UtcDateTime); return true; }
-        if (raw is string s) return global::Trulic.Runtime.TrulicJson.TryCivilTime(s, out value);
+        if (raw is string s) return global::Trulic.Runtime.TrulicJson.TryCivilTime<global::System.TimeOnly>(s, out value);
         value = default; return false;
     }
 #endif
@@ -673,7 +673,7 @@ internal static class __TrulicParseSupport
         if (raw is global::System.DateOnly d) { value = d; return true; }
         if (raw is global::System.DateTime dt) { value = global::System.DateOnly.FromDateTime(dt); return true; }
         if (raw is global::System.DateTimeOffset dto) { value = global::System.DateOnly.FromDateTime(dto.UtcDateTime); return true; }
-        if (raw is string s) return global::Trulic.Runtime.TrulicJson.TryCivilTime(s, out value);
+        if (raw is string s) return global::Trulic.Runtime.TrulicJson.TryCivilTime<global::System.DateOnly>(s, out value);
         value = default; return false;
     }
 
@@ -683,7 +683,7 @@ internal static class __TrulicParseSupport
         if (raw is global::System.TimeOnly t) { value = t; return true; }
         if (raw is global::System.DateTime dt) { value = global::System.TimeOnly.FromDateTime(dt); return true; }
         if (raw is global::System.DateTimeOffset dto) { value = global::System.TimeOnly.FromDateTime(dto.UtcDateTime); return true; }
-        if (raw is string s) return global::Trulic.Runtime.TrulicJson.TryCivilTime(s, out value);
+        if (raw is string s) return global::Trulic.Runtime.TrulicJson.TryCivilTime<global::System.TimeOnly>(s, out value);
         value = default; return false;
     }
 #endif
@@ -1002,7 +1002,7 @@ internal static class __TrulicParseSupport
         if (raw is global::System.DateOnly d) { value = d; return true; }
         if (raw is global::System.DateTime dt) { value = global::System.DateOnly.FromDateTime(dt); return true; }
         if (raw is global::System.DateTimeOffset dto) { value = global::System.DateOnly.FromDateTime(dto.UtcDateTime); return true; }
-        if (raw is string s) return global::Trulic.Runtime.TrulicJson.TryCivilTime(s, out value);
+        if (raw is string s) return global::Trulic.Runtime.TrulicJson.TryCivilTime<global::System.DateOnly>(s, out value);
         value = default; return false;
     }
 
@@ -1012,7 +1012,7 @@ internal static class __TrulicParseSupport
         if (raw is global::System.TimeOnly t) { value = t; return true; }
         if (raw is global::System.DateTime dt) { value = global::System.TimeOnly.FromDateTime(dt); return true; }
         if (raw is global::System.DateTimeOffset dto) { value = global::System.TimeOnly.FromDateTime(dto.UtcDateTime); return true; }
-        if (raw is string s) return global::Trulic.Runtime.TrulicJson.TryCivilTime(s, out value);
+        if (raw is string s) return global::Trulic.Runtime.TrulicJson.TryCivilTime<global::System.TimeOnly>(s, out value);
         value = default; return false;
     }
 #endif
