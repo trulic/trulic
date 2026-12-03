@@ -133,8 +133,8 @@ public static class TransitionEmitter
             : null;
     }
 
-    /// <summary>The arguments of an entry whose values can hold a record
-    /// with checks, each with whether its walk is known only at run time: a
+    /// <summary>The arguments of an entry whose values can hold checks,
+    /// each with whether its walk needs the type at run time: a
     /// type parameter of the owner (<c>v: T</c>, <c>xs: List&lt;T&gt;</c>)
     /// is the host's instantiation (Codex P2 on #1286).</summary>
     private static List<(ParamDecl Param, BoundType Type, bool AtRunTime)> CheckedParams(IReadOnlyList<ParamDecl> parameters)
@@ -146,10 +146,10 @@ public static class TransitionEmitter
         {
             if (analysis.BindType(parameter.Type) is not { } type)
                 continue;
-            if (ExpressionEmitter.CarriesChecks(type))
-                found.Add((parameter, type, false));
-            else if (ExpressionEmitter.CarriesChecks(type, typeParametersCarry: true))
+            if (ExpressionEmitter.CarriesRuntimeChecks(type))
                 found.Add((parameter, type, true));
+            else if (ExpressionEmitter.CarriesChecks(type))
+                found.Add((parameter, type, false));
         }
         return found;
     }
@@ -982,13 +982,15 @@ public static class TransitionEmitter
     {
         sb.AppendLine($"    private static void __VerifyCommand({commandType} command)");
         sb.AppendLine("    {");
-        foreach (var entry in commands)
+        for (var index = 0; index < commands.Count; index++)
         {
+            var entry = commands[index];
+            var command = $"__command{index}";
             var walks = string.Concat(ExpressionEmitter.EntryCheckedParams(entry.Params).Select(checkedParam =>
-                ExpressionEmitter.EntryWalk(checkedParam.Type, $"__command.{CommandField(entry, checkedParam.Param)}", "            ")));
+                ExpressionEmitter.EntryWalk(checkedParam.Type, $"{command}.{CommandField(entry, checkedParam.Param)}", "            ")));
             if (walks.Length == 0)
                 continue;
-            sb.AppendLine($"        if (command is {commandType}.{entry.Name} __command)");
+            sb.AppendLine($"        if (command is {commandType}.{entry.Name} {command})");
             sb.AppendLine("        {");
             sb.Append(walks);
             sb.AppendLine("        }");

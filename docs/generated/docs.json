@@ -1613,6 +1613,11 @@
           },
           {
             "target": "Examples.EventsAndProjections.PaymentLedger",
+            "entry": "PaymentLedger_a_capture_before_submission_aborts_the_replay_the_later_submission_never_rescues_it",
+            "kind": "row"
+          },
+          {
+            "target": "Examples.EventsAndProjections.PaymentLedger",
             "entry": "PaymentLedger_accumulates_captures_made_after_submission",
             "kind": "row"
           },
@@ -59718,6 +59723,13 @@
                         "column": 15,
                         "kind": "Check",
                         "ordinal": 0
+                      },
+                      {
+                        "owner": "check:Examples.Shared.Money",
+                        "line": 9,
+                        "column": 9,
+                        "kind": "Check",
+                        "ordinal": 1
                       }
                     ]
                   }
@@ -69861,6 +69873,11 @@
               },
               {
                 "target": "Examples.EventsAndProjections.PaymentLedger",
+                "entry": "PaymentLedger_a_capture_before_submission_aborts_the_replay_the_later_submission_never_rescues_it",
+                "kind": "row"
+              },
+              {
+                "target": "Examples.EventsAndProjections.PaymentLedger",
                 "entry": "PaymentLedger_accumulates_captures_made_after_submission",
                 "kind": "row"
               },
@@ -71016,6 +71033,11 @@
                   {
                     "target": "Examples.EventsAndProjections.DiscountedTotal",
                     "entry": "DiscountedTotal__10_off_a_draft_order",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Examples.EventsAndProjections.PaymentLedger",
+                    "entry": "PaymentLedger_a_capture_before_submission_aborts_the_replay_the_later_submission_never_rescues_it",
                     "kind": "row"
                   },
                   {

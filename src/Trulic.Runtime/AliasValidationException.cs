@@ -1,6 +1,6 @@
 namespace Trulic.Runtime;
 
-/// <summary>A structured failure from a refined alias's fail-fast construction path.</summary>
+/// <summary>A structured failure from a constrained alias's check.</summary>
 public sealed class AliasValidationException : ArgumentException
 {
     public AliasValidationException(

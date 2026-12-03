@@ -825,6 +825,10 @@ internal static class GateProvenanceAudit
                 + "case, a generic shape, a self-naming alias and a transitions block; each test "
                 + "hands one entry a value a host copy broke and asserts the exact throw or Result, "
                 + "or reads the emitted calls"),
+            ["ConstrainedAliasHostBoundaryTests"] = new(
+                NoClaim, "",
+                "compiled fixtures for direct, nested and chained aliases; the tests pass checked "
+                + "values or CLR defaults to functions and transitions and assert their exact outcomes"),
             ["LiteralLandingE2ETests"] = new(
                 NoClaim, "",
                 "the literal forms and the landing positions are hand-kept lists (#751); each "

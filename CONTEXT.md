@@ -393,7 +393,7 @@ ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794
 >
 > **A:** Verify block — one happy path is enough? There's one `if`.
 >
-> **B:** Enough rows to take both its sides, or `TRULIC3005` names the one you missed. And you'll need a verification per declared rejection kind on the function, or the contract obligation fails. Exact entitlement and grid settlement can be proven with `forall`. A proof still owes definedness, domain landings and valid Rational evidence. A worked verify example pins the policy.
+> **B:** Enough rows to take both its sides, or `TRULIC3005` names the one you missed. The [contract evidence rule](docs/language-reference.md#661-contract-verification-obligations) tells you which rejections need a row here. Exact entitlement and grid settlement can be proven with `forall`. A proof still owes definedness, domain landings and valid Rational evidence. A worked verify example pins the policy.
 >
 > **A:** Got it. I'll tag `RefundedAmount` `@PII` too — it propagates into the `CustomerLedger` read model.
 

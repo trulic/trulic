@@ -12,6 +12,7 @@ namespace Trulic.Verification.Smt;
 /// For each <c>pure</c> / <c>contextual</c> function whose
 /// <c>rejects</c> clause names a whole error or union (on any channel), emits one
 /// existential VC per variant asserting an input exists that produces it.
+/// A kind that only an alias check at the host entry can return owes no VC.
 ///
 /// <para>Discharged witness-first, then symbolically (ADR-0010), never by a
 /// bare syntactic match:</para>
@@ -130,10 +131,14 @@ internal static class RejectionCompletenessGenerator
             CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed);
         }
 
+        var hostOnly = ContractValidator.AliasEntryOnlyRejections(fn, constructions.Channels, analysis);
+
         var target = $"{module.Name}.{fn.Name}";
         foreach (var variant in variants)
         {
             var kind = new RejectionKind(error, variant);
+            if (hostOnly.Any(entry => entry.SameAs(kind)))
+                continue;
             var hasSite = constructed.Contains(kind.Identity);
 
             subjects.Add(new ModuleVcSubject(

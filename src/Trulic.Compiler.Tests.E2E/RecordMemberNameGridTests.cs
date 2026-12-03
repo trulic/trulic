@@ -100,7 +100,7 @@ public sealed class RecordMemberNameGridTests
         ["example"] = (53, 13),
         ["generic example"] = (57, 6),
         ["shape inline rejection"] = (59, 17),
-        ["alias inline rejection"] = (61, 21),
+        ["alias inline rejection"] = (62, 21),
         ["generic shape inline rejection"] = (62, 11),
     };
 

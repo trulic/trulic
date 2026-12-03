@@ -9,7 +9,7 @@ using Trulic.Runtime;
 namespace Snapshot.Parsers;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Code : global::System.IComparable<Code>, global::Trulic.Runtime.IStringAlias
+public readonly record struct Code : global::System.IComparable<Code>, global::Trulic.Runtime.IRechecked, global::Trulic.Runtime.IStringAlias
 {
     private static bool __Check0(string value)
     {
@@ -36,6 +36,13 @@ public readonly record struct Code : global::System.IComparable<Code>, global::T
     public void Deconstruct(out string Value) => Value = __value;
 
     string global::Trulic.Runtime.IStringAlias.Text => this.Value;
+
+    internal static void __Verify(Code alias)
+    {
+        _ = __Check(alias.Value);
+    }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
 
     /// <summary>The rejections Code's checks name.</summary>
     public abstract record Rejection : global::System.IComparable<Rejection>
@@ -75,7 +82,9 @@ public readonly record struct Code : global::System.IComparable<Code>, global::T
         return global::Trulic.Runtime.Result.Ok<Code, Rejection>(new Code(value, __checked: true));
     }
 
-    private static Code Checked(string value)
+    private static Code Checked(string value) => new(__Check(value), __checked: true);
+
+    private static string __Check(string value)
     {
         if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
@@ -83,7 +92,7 @@ public readonly record struct Code : global::System.IComparable<Code>, global::T
                 "Snapshot.Parsers.Code.InvalidCode", null, nameof(value),
                 $"Value '{value}' is not a valid Code: Code must be 3 characters",
                 rejection: Code.InvalidCode);
-        return new Code(value, __checked: true);
+        return value;
     }
 
     [global::Trulic.Runtime.TrulicAliasValidatorAttribute]
@@ -264,7 +273,7 @@ namespace Snapshot.Parsers;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Line(
     Code Code,
-    long Qty) : global::System.IComparable<Line>
+    long Qty) : global::System.IComparable<Line>, global::Trulic.Runtime.IRechecked
 {
     public bool Equals(Line? other)
     {
@@ -299,6 +308,16 @@ public sealed record Line(
         if (comparison1 != 0) return comparison1;
         return 0;
     }
+
+    /// <summary>Re-runs every check this value holds, at any depth, fail-fast (§3.6).</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    internal static void __Verify(Line value)
+    {
+        if (value is null) return;
+        global::Snapshot.Parsers.Code.__Verify(value.Code);
+    }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
 
     public static global::Trulic.Runtime.ParseResult<Line> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Line>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => global::Trulic.Runtime.Draft.Parse<Line>(input, ParseAt);
@@ -555,6 +574,10 @@ public sealed record Basket(
     {
         if (value is null) return;
         value.__Rechecked();
+        foreach (global::Snapshot.Parsers.Line __item0 in value.Lines)
+        {
+            global::Snapshot.Parsers.Line.__Verify(__item0);
+        }
     }
 
     void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);

@@ -9,7 +9,7 @@ using Trulic.Runtime;
 namespace Snapshot.EmitOutcomes;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Quantity : global::System.IComparable<Quantity>
+public readonly record struct Quantity : global::System.IComparable<Quantity>, global::Trulic.Runtime.IRechecked
 {
     private static bool __Check0(long value)
     {
@@ -34,6 +34,13 @@ public readonly record struct Quantity : global::System.IComparable<Quantity>
     public long Value { get => __value; init => __value = Checked(value).__value; }
 
     public void Deconstruct(out long Value) => Value = __value;
+
+    internal static void __Verify(Quantity alias)
+    {
+        _ = __Check(alias.Value);
+    }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
 
     /// <summary>The rejections Quantity's checks name.</summary>
     public abstract record Rejection : global::System.IComparable<Rejection>
@@ -73,7 +80,9 @@ public readonly record struct Quantity : global::System.IComparable<Quantity>
         return global::Trulic.Runtime.Result.Ok<Quantity, Rejection>(new Quantity(value, __checked: true));
     }
 
-    private static Quantity Checked(long value)
+    private static Quantity Checked(long value) => new(__Check(value), __checked: true);
+
+    private static long __Check(long value)
     {
         if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
@@ -81,7 +90,7 @@ public readonly record struct Quantity : global::System.IComparable<Quantity>
                 "Snapshot.EmitOutcomes.Quantity.InvalidQuantity", null, nameof(value),
                 $"Value '{value}' is not a valid Quantity: must be positive",
                 rejection: Quantity.InvalidQuantity);
-        return new Quantity(value, __checked: true);
+        return value;
     }
 
     [global::Trulic.Runtime.TrulicAliasValidatorAttribute]
@@ -553,6 +562,12 @@ public static class EmitOutcomesFunctions
     }
 
     public static global::Trulic.Runtime.DomainOutcome<string> Reserve(string orderId, Quantity qty)
+    {
+        global::Snapshot.EmitOutcomes.Quantity.__Verify(qty);
+        return Reserve__Body(orderId, qty);
+    }
+
+    internal static global::Trulic.Runtime.DomainOutcome<string> Reserve__Body(string orderId, Quantity qty)
     {
         long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Reserve", 0, new object?[] { orderId, qty }) : -1;
         long __stage = 0;

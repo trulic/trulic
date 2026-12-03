@@ -13,7 +13,7 @@ namespace Test.UfcsEmitTarget;
 /// subject <c>value</c>.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct PositivePoint : global::System.IComparable<PositivePoint>
+public readonly record struct PositivePoint : global::System.IComparable<PositivePoint>, global::Trulic.Runtime.IRechecked
 {
     private static bool __Check0(Point value)
     {
@@ -39,6 +39,13 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
 
     public void Deconstruct(out Point Value) => Value = __value;
 
+    internal static void __Verify(PositivePoint alias)
+    {
+        _ = __Check(alias.Value);
+    }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
+
     /// <summary>The value as a PositivePoint, or the rejection of the first check it fails.</summary>
     public static global::Trulic.Runtime.Result<PositivePoint, global::Test.UfcsEmitTarget.CrateError> Create(Point value)
     {
@@ -47,7 +54,9 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
         return global::Trulic.Runtime.Result.Ok<PositivePoint, global::Test.UfcsEmitTarget.CrateError>(new PositivePoint(value, __checked: true));
     }
 
-    private static PositivePoint Checked(Point value)
+    private static PositivePoint Checked(Point value) => new(__Check(value), __checked: true);
+
+    private static Point __Check(Point value)
     {
         if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
@@ -55,7 +64,7 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
                 "Test.UfcsEmitTarget.CrateError.Invalid", null, nameof(value),
                 $"Value '{value}' is not a valid PositivePoint: not in the positive quadrant",
                 rejection: CrateError.Invalid("not in the positive quadrant"));
-        return new PositivePoint(value, __checked: true);
+        return value;
     }
 
     [global::Trulic.Runtime.TrulicAliasValidatorAttribute]
