@@ -204,37 +204,49 @@ public sealed class HandlingFormSuccessArmGridTests
         Assert.Equal(Expected(spelling, success, error, order), Outcome(library, app));
     }
 
-    [Theory]
-    [InlineData(false, "Pair")]
-    [InlineData(false, "L.Pair")]
-    [InlineData(false, "Gq.Lib.Pair")]
-    [InlineData(true, "Pair")]
-    [InlineData(true, "L.Pair")]
-    [InlineData(true, "Gq.Lib.Pair")]
-    public void ASuccessShapePattern_RunsMatchingAndFallbackRows(bool handling, string head)
+    public static IEnumerable<object[]> SuccessShapeCases() =>
+        from handling in new[] { false, true }
+        from head in new[] { "Pair", "L.Pair", "Gq.Lib.Pair" }
+        from field in new[] { "Integer", "Rational" }
+        from subject in new[] { "Pair", "Copy" }
+        select new object[] { handling, head, field, subject };
+
+    [Theory, MemberData(nameof(SuccessShapeCases))]
+    public void ASuccessShapePattern_RunsMatchingAndFallbackRows(bool handling, string head, string field, string subject)
     {
-        const string library = """
+        var (match, fallback) = field == "Rational" ? ("0.5", "1.5") : ("2", "3");
+        string PairValue(string number, string value)
+        {
+            var pair = $"Pair {{ A: {number}, B: {value} }}";
+            return subject == "Copy" ? $"Copy({pair})" : pair;
+        }
+
+        var library = $$"""
             module Gq.Lib
 
-            /// A pair of a count and text.
+            /// A pair of a number and text.
             shape Pair {
-              A: Integer
+              A: {{field}}
               B: String
             }
+
+            type Copy: Pair
 
             /// A refusal for empty text.
             error Fault { Bad }
 
-            /// Pairs text with its length.
-            pure Paired(s: String): Pair
+            /// Pairs text with a number.
+            pure Paired(s: String): {{subject}}
               rejects Fault
               check s != "" rejects Fault.Bad
               verify "pair" {
-                ("ab") == Pair { A: 2, B: "ab" }
+                ("ab") == {{PairValue(match, "\"ab\"")}}
+                ("abc") == {{PairValue(fallback, "\"abc\"")}}
                 ("") rejects Fault.Bad
               }
             {
-              return Pair { A: s.Length, B: s };
+              if (s == "ab") { return {{PairValue(match, "s")}}; }
+              return {{PairValue(fallback, "s")}};
             }
             """;
         var host = handling
@@ -246,27 +258,27 @@ public sealed class HandlingFormSuccessArmGridTests
                   ("") == "bad"
                 }
               """
-            : """
-              pure Host(p: Pair): String
+            : $$"""
+              pure Host(p: {{subject}}): String
                 verify "matches" {
-                  (Pair { A: 2, B: "ab" }) == "ab"
-                  (Pair { A: 3, B: "abc" }) == "other"
+                  ({{PairValue(match, "\"ab\"")}}) == "ab"
+                  ({{PairValue(fallback, "\"abc\"")}}) == "other"
                 }
               """;
         var app = $$"""
             module Gq.App
 
-            import Gq.Lib as L { Pair, Paired }
+            import Gq.Lib as L { Pair, Copy, Paired }
 
             {{host}}
             {
               return match {{(handling ? "Paired(s)" : "p")}} {
-                {{head}} { A: 2, B: b } => b{{(handling ? "\n    Bad => \"bad\"" : "")}}
+                {{head}} { A: {{match}}, B: b } => b{{(handling ? "\n    Bad => \"bad\"" : "")}}
                 _ => "other"
               };
             }
             """;
-        Assert.Equal(handling ? "run 5" : "run 4", Outcome(library, app));
+        Assert.Equal(handling ? "run 6" : "run 5", Outcome(library, app));
     }
 
     public static IEnumerable<object[]> NestedAliasCases() =>

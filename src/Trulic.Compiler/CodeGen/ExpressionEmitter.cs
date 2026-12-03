@@ -7768,6 +7768,15 @@ public static partial class ExpressionEmitter
                 && _constructFieldTypes.TryGetValue(ctor.Type.Name, out var aggregateFields)
                     ? aggregateFields
                     : Array.Empty<FieldDecl>());
+        // The subject can be an alias of the aggregate. A synthesized alias
+        // wrapper has its own head and already reads through Value.
+        var boundAggregate = variant is null
+            && _typeAnalysis?.Typed.TypeOf(ctor) is { } owner
+            && _typeAnalysis.ResolveBaseType(owner)?.Base is
+                { Identity: Analysis.BoundTypeIdentity.Declared declaration } aggregate
+            && _typeAnalysis.DeclarationOf(aggregate)?.Declaration is ShapeDecl or EntityDecl
+            && string.Equals(ctor.Type.Name,
+                CommonEmitter.ResolveDeclaredTypeName(declaration.ModuleName, declaration.Name), StringComparison.Ordinal);
         return EmitPropertyPattern(
             typeName,
             ctor.Assignments.Select(a =>
@@ -7777,7 +7786,8 @@ public static partial class ExpressionEmitter
                 if (fieldType is not null)
                     fieldType = FieldTypeAt(ctor, name, fieldType);
                 return (name, fieldType, a.Value);
-            }));
+            }),
+            useBoundSlots: boundAggregate);
     }
 
     /// <summary>
@@ -7788,12 +7798,15 @@ public static partial class ExpressionEmitter
     /// sub-pattern. Emitting <c>var 3</c> for a literal would be uncompilable.
     /// </summary>
     private static string EmitPropertyPattern(
-        string typeName, IEnumerable<(string Field, TypeRef? Type, AstNode Pattern)> fields)
+        string typeName, IEnumerable<(string Field, TypeRef? Type, AstNode Pattern)> fields,
+        bool useBoundSlots = false)
     {
         var parts = fields.Select(f =>
         {
             var field = f.Field;
-            var target = f.Type is null ? null : _typeAnalysis?.BindType(f.Type);
+            var target = f.Type is not null ? _typeAnalysis?.BindType(f.Type)
+                : useBoundSlots ? _typeAnalysis?.Typed.PatternSlotOf(f.Pattern)
+                : null;
             if (PatternNeedsPrimitive(f.Pattern) && target is not null
                 && _typeAnalysis?.ResolveBaseType(target) is { AliasHops: > 0 } resolved)
             {
