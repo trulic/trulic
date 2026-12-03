@@ -474,3 +474,7 @@ static Trulic.Runtime.TrulicJson.TryDecimal(object? raw, out decimal value) -> b
 static Trulic.Runtime.TrulicJson.TryInstant(object? raw, out System.DateTimeOffset value, out string! code) -> bool
 static Trulic.Runtime.TrulicJson.TryLocalDateTime(object? raw, out System.DateTime value) -> bool
 static Trulic.Runtime.TrulicJson.TryRational(object? raw, out Trulic.Runtime.Rational value) -> bool
+Trulic.Runtime.TrulicJson.CivilTimeOperation
+Trulic.Runtime.TrulicJson.CivilTimeOperation.Dispose() -> void
+static Trulic.Runtime.TrulicJson.BeginOperation(bool civilTime) -> Trulic.Runtime.TrulicJson.CivilTimeOperation
+Trulic.Runtime.TrulicJson.CivilTimeOperation.CivilTimeOperation() -> void

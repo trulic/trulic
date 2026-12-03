@@ -1,5 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Trulic.Runtime;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -16,6 +18,11 @@ public class HostJsonBoundaryTests
           Valid: Boolean
         }
 
+        shape Numbers {
+          Count: Integer
+          Amount: Decimal
+        }
+
         shape Values {
           Maybe: Option<Integer>
           Names: List<String>
@@ -30,6 +37,10 @@ public class HostJsonBoundaryTests
         union Dir {
           North
           Ahead(Steps: Integer)
+        }
+
+        shape Directions {
+          V: Option<Dir>
         }
 
         union Group<T> {
@@ -117,13 +128,88 @@ public class HostJsonBoundaryTests
     [InlineData("""{"$type":"West"}""", null)]
     [InlineData("""{"$type":"Ahead"}""", null)]
     [InlineData("""{"$type":"Ahead","Steps":"bad"}""", null)]
-    [InlineData("null", null)]
+    [InlineData("""{"$type":"Ahead","Steps":null}""", null)]
     public void InlineUnion_UsesItsTaggedForm(string json, string? canonical)
     {
         if (canonical is null)
             Refused(Named("Dir"), json);
         else
             RoundTrip(Named("Dir"), json, canonical);
+    }
+
+    [Fact]
+    public void InlineUnion_KeepsHostNullsAndOptionalFields()
+    {
+        var type = Named("Dir");
+        var dto = typeof(NullableUnion<>).MakeGenericType(type);
+        const string nullMember = """{"V":null}""";
+        Assert.Null(JsonSerializer.Deserialize("null", type));
+        Assert.Equal("null", JsonSerializer.Serialize((object?)null, type));
+        Assert.Equal(nullMember, JsonSerializer.Serialize(Activator.CreateInstance(dto), dto));
+        Assert.Null(dto.GetProperty("V")!.GetValue(JsonSerializer.Deserialize(nullMember, dto)));
+        var directions = Named("Directions");
+        var value = RoundTrip(directions, nullMember, nullMember);
+        Assert.False((bool)directions.GetProperty("V")!.PropertyType.GetProperty("IsSome")!
+            .GetValue(directions.GetProperty("V")!.GetValue(value))!);
+    }
+
+    [Fact]
+    public void IntegerFields_KeepTheHostsWriteAsStringSetting()
+    {
+        var type = Named("Numbers");
+        const string ordinary = """{"Count":42,"Amount":1.25}""";
+        const string quoted = """{"Count":"42","Amount":1.25}""";
+        var value = RoundTrip(type, quoted, ordinary);
+        var options = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.WriteAsString };
+        Assert.Equal(quoted, JsonSerializer.Serialize(value, type, options));
+        Assert.Equal(value, JsonSerializer.Deserialize(quoted, type, options));
+    }
+
+    [Fact]
+    public void InlineUnion_HostCanMoveItsCustomFormFromResolverToConverter()
+    {
+        var type = Named("Dir");
+        var north = type.GetField("North", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        const string custom = """{"kind":"north"}""";
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            if (info.Type == type)
+                info.PolymorphismOptions = new JsonPolymorphismOptions
+                {
+                    TypeDiscriminatorPropertyName = "kind",
+                    DerivedTypes = { new JsonDerivedType(north.GetType(), "north") },
+                };
+        });
+        var previous = new JsonSerializerOptions { TypeInfoResolver = resolver };
+        Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(north, type, previous));
+        Assert.Throws<InvalidOperationException>(() => JsonSerializer.Deserialize(custom, type, previous));
+
+        var migrated = new JsonSerializerOptions();
+        migrated.Converters.Add((JsonConverter)Activator.CreateInstance(typeof(NorthConverter<>).MakeGenericType(type), north)!);
+        Assert.Equal(custom, JsonSerializer.Serialize(north, type, migrated));
+        Assert.Equal(north, JsonSerializer.Deserialize(custom, type, migrated));
+    }
+
+    public sealed class NullableUnion<T> where T : class
+    {
+        public T? V { get; set; }
+    }
+
+    private sealed class NorthConverter<T>(T north) : JsonConverter<T> where T : class
+    {
+        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            using var document = JsonDocument.ParseValue(ref reader);
+            return document.RootElement.GetProperty("kind").GetString() == "north" ? north : throw new JsonException();
+        }
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("kind", "north");
+            writer.WriteEndObject();
+        }
     }
 
     [Theory]

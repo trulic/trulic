@@ -131,7 +131,6 @@ public abstract record ArithmeticResult : global::System.IComparable<ArithmeticR
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic16ArithmeticResultWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>
 {
-    public override bool HandleNull => true;
     public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
@@ -142,7 +141,6 @@ internal sealed class __Trulic16ArithmeticResultWireForm : global::System.Text.J
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a ArithmeticResult");
         __Write0(writer, value, options);
     }
 

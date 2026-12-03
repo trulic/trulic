@@ -933,6 +933,9 @@ public static class ParserEmitter
             internal static {{EmittedFrameworkTypeNames.JsonSerializerOptions}} ArgumentOptions({{EmittedFrameworkTypeNames.JsonSerializerOptions}} options, {{EmittedFrameworkTypeNames.Type}} type) =>
                 {{EmittedTypeNames.TrulicJson}}.ArgumentOptions(options, type, ReadCivilTime);
 
+            internal static {{EmittedTypeNames.TrulicJson}}.CivilTimeOperation BeginJsonOperation() =>
+                {{EmittedTypeNames.TrulicJson}}.BeginOperation(ReadCivilTime);
+
         """;
     }
 

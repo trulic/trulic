@@ -141,7 +141,7 @@ internal sealed class __Trulic27CollectionOperationContract5ArityForm : global::
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        writer.WriteNumberValue(value);
+        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)

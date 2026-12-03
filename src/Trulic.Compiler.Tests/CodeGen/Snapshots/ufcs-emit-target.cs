@@ -222,7 +222,6 @@ public abstract record Phase : global::System.IComparable<Phase>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic5PhaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.UfcsEmitTarget.Phase>
 {
-    public override bool HandleNull => true;
     public override global::Test.UfcsEmitTarget.Phase Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
@@ -233,7 +232,6 @@ internal sealed class __Trulic5PhaseWireForm : global::System.Text.Json.Serializ
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.UfcsEmitTarget.Phase value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a Phase");
         __Write0(writer, value, options);
     }
 
@@ -368,7 +366,6 @@ public abstract record Ev : global::System.IComparable<Ev>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic2EvWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.UfcsEmitTarget.Ev>
 {
-    public override bool HandleNull => true;
     public override global::Test.UfcsEmitTarget.Ev Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
@@ -379,7 +376,6 @@ internal sealed class __Trulic2EvWireForm : global::System.Text.Json.Serializati
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.UfcsEmitTarget.Ev value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a Ev");
         __Write0(writer, value, options);
     }
 
@@ -592,7 +588,7 @@ internal sealed class __Trulic5Point1XForm : global::System.Text.Json.Serializat
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        writer.WriteNumberValue(value);
+        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -623,7 +619,7 @@ internal sealed class __Trulic5Point1YForm : global::System.Text.Json.Serializat
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        writer.WriteNumberValue(value);
+        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -815,7 +811,7 @@ internal sealed class __Trulic6Amount1VForm : global::System.Text.Json.Serializa
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        writer.WriteNumberValue(value);
+        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -960,7 +956,7 @@ internal sealed class __Trulic5Crate1VForm : global::System.Text.Json.Serializat
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        writer.WriteNumberValue(value);
+        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -1100,7 +1096,7 @@ internal sealed class __Trulic7Counter5TotalForm : global::System.Text.Json.Seri
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        writer.WriteNumberValue(value);
+        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -1514,6 +1510,9 @@ internal static class __TrulicParseSupport
 
     internal static global::System.Text.Json.JsonSerializerOptions ArgumentOptions(global::System.Text.Json.JsonSerializerOptions options, global::System.Type type) =>
         global::Trulic.Runtime.TrulicJson.ArgumentOptions(options, type, ReadCivilTime);
+
+    internal static global::Trulic.Runtime.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
+        global::Trulic.Runtime.TrulicJson.BeginOperation(ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {

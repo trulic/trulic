@@ -51,7 +51,7 @@ internal static class WireFormWriter
         var classes = new StringBuilder();
         EmitConverterClass(classes, name, self,
             $"{self}.ParseAt(document.RootElement, \"\", false)", decl.Name,
-            writers.Write(union, "value"), writers, handleNull: true);
+            writers.Write(union, "value"), writers);
         return ($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}))]", classes.ToString());
     }
 
@@ -112,13 +112,16 @@ internal static class WireFormWriter
             var redact = field.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
             var argumentParsers = string.Concat(arguments.Values.Select(emitted =>
                 $", (object? __raw, string __path, bool __draft) => ReadArgument<{emitted}>(__raw, __path, options)"));
+            var write = type.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" }
+                ? $"if ((options.NumberHandling & {EmittedFrameworkTypeNames.JsonNumberHandling}.WriteAsString) != 0) writer.WriteStringValue(value.ToString({EmittedFrameworkTypeNames.InvariantCulture})); else writer.WriteNumberValue(value);"
+                : writers.Write(type, "value");
             EmitConverterClass(
                 classes,
                 $"{name}{generic}",
                 self,
                 $"ParseValue({EmittedTypeNames.ParseSupportClass}.Unwrap(document.RootElement.Clone()), \"\", false{argumentParsers})",
                 $"{label ?? string.Join(".", declaration)}.{fieldName}",
-                writers.Write(type, "value"),
+                write,
                 writers,
                 sb =>
                 {
@@ -218,11 +221,17 @@ internal static class WireFormWriter
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"internal sealed class {name}<__T0> : {EmittedFrameworkTypeNames.JsonConverterOf}<__T0>");
         sb.AppendLine("{");
-        sb.AppendLine($"    public override __T0 Read(ref {EmittedFrameworkTypeNames.Utf8JsonReader} reader, {EmittedFrameworkTypeNames.Type} typeToConvert, {EmittedFrameworkTypeNames.JsonSerializerOptions} options) =>");
-        sb.AppendLine($"        {EmittedFrameworkTypeNames.JsonSerializer}.Deserialize<__T0>(ref reader, {options})!;");
+        sb.AppendLine($"    public override __T0 Read(ref {EmittedFrameworkTypeNames.Utf8JsonReader} reader, {EmittedFrameworkTypeNames.Type} typeToConvert, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        using var __civilTime = {EmittedTypeNames.ParseSupportClass}.BeginJsonOperation();");
+        sb.AppendLine($"        return {EmittedFrameworkTypeNames.JsonSerializer}.Deserialize<__T0>(ref reader, {options})!;");
+        sb.AppendLine("    }");
         sb.AppendLine();
-        sb.AppendLine($"    public override void Write({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, __T0 value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options) =>");
+        sb.AppendLine($"    public override void Write({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, __T0 value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        using var __civilTime = {EmittedTypeNames.ParseSupportClass}.BeginJsonOperation();");
         sb.AppendLine($"        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize<__T0>(writer, value, {options});");
+        sb.AppendLine("    }");
         sb.AppendLine("}");
     }
 
@@ -394,6 +403,7 @@ internal static class WireFormWriter
         sb.AppendLine("    {");
         sb.AppendLine("        try");
         sb.AppendLine("        {");
+        sb.AppendLine($"            using var __civilTime = {EmittedTypeNames.ParseSupportClass}.BeginJsonOperation();");
         sb.AppendLine($"            {EmittedFrameworkTypeNames.JsonSerializerOptions} exact = {EmittedTypeNames.ParseSupportClass}.OptionsFor(options, typeof(__TArgument));");
         sb.AppendLine($"            byte[] json = raw is {EmittedFrameworkTypeNames.JsonElement} element");
         sb.AppendLine($"                ? {EmittedFrameworkTypeNames.Encoding}.UTF8.GetBytes(element.GetRawText())");
@@ -762,8 +772,11 @@ internal static class WireFormWriter
             return $"{Method(type, key: true)}({expr}, options)";
         }
 
-        private void HostForm(StringBuilder sb, string ind, BoundType type) =>
+        private void HostForm(StringBuilder sb, string ind, BoundType type)
+        {
+            sb.AppendLine($"{ind}using var __civilTime = {EmittedTypeNames.ParseSupportClass}.BeginJsonOperation();");
             sb.AppendLine($"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize<{Render(type)}>(writer, value, {EmittedTypeNames.ParseSupportClass}.OptionsFor(options, typeof({Render(type)})));");
+        }
 
         private string Local() => "__w" + (_locals++).ToString(System.Globalization.CultureInfo.InvariantCulture);
 

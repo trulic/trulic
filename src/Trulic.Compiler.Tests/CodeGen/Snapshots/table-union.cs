@@ -115,7 +115,6 @@ public abstract record Signal : global::System.IComparable<Signal>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic6SignalWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.TableUnion.Signal>
 {
-    public override bool HandleNull => true;
     public override global::Snapshot.TableUnion.Signal Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
@@ -126,7 +125,6 @@ internal sealed class __Trulic6SignalWireForm : global::System.Text.Json.Seriali
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.TableUnion.Signal value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a Signal");
         __Write0(writer, value, options);
     }
 
@@ -416,6 +414,9 @@ internal static class __TrulicParseSupport
 
     internal static global::System.Text.Json.JsonSerializerOptions ArgumentOptions(global::System.Text.Json.JsonSerializerOptions options, global::System.Type type) =>
         global::Trulic.Runtime.TrulicJson.ArgumentOptions(options, type, ReadCivilTime);
+
+    internal static global::Trulic.Runtime.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
+        global::Trulic.Runtime.TrulicJson.BeginOperation(ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {

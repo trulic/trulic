@@ -3229,6 +3229,10 @@ reads and writes its `$type` tag beside the payload fields. For example,
 one field. The host's `JsonSerializer` raises `JsonException` if
 `Parse` refuses the tag or payload.
 
+When a resolver sets `PolymorphismOptions` for the union, the serializer
+raises `InvalidOperationException`. To keep a custom wire form, remove that assignment.
+Register a `JsonConverter<TUnion>` in `JsonSerializerOptions.Converters`.
+
 A union with a type case emits as a
 `readonly struct` that holds the case's value: an implicit conversion and a
 constructor per type case, `TryGet(out T)` for each, `Value` and `Case`,
@@ -4499,7 +4503,8 @@ members follow the host's JSON rules. A host argument of `DateOnly` reads
 `"01/20/2026"` on a modern target, even when the module names no `Date`.
 The legacy path without the civil-time readers uses the host's date rule,
 which rejects `"01/20/2026"` with the default host converter. The host
-accepts `"2026-01-20"` in both paths.
+accepts `"2026-01-20"` in both paths. A legacy argument that holds a
+civil time and an `Instant` still requires an offset for the instant.
 
 Generated JSON support requires System.Text.Json 9.0.4 or later.
 `Trulic.Runtime` owns the shared converters and stores up to two frozen

@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Linq;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Trulic.Runtime;
 
@@ -65,6 +69,70 @@ public static partial class TrulicJson
     {
         private static bool ReadCivilTime(object? raw, out T value) =>
             TryCivilTime(raw as string, out value);
+
+        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            _useHostCivilTime ? JsonSerializer.Deserialize(ref reader, HostTypes(options).Value)
+            : base.Read(ref reader, typeToConvert, options);
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
+        {
+            if (_useHostCivilTime)
+                JsonSerializer.Serialize(writer, value, HostTypes(options).Value);
+            else
+                base.Write(writer, value, options);
+        }
+
+        public override T ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (!_useHostCivilTime)
+                return base.ReadAsPropertyName(ref reader, typeToConvert, options);
+
+            using var input = new MemoryStream();
+            using (var buffer = new Utf8JsonWriter(input))
+            {
+                buffer.WriteStartObject();
+                buffer.WriteNumber(reader.GetString()!, 0);
+                buffer.WriteEndObject();
+            }
+            input.Position = 0;
+            return JsonSerializer.Deserialize(input, HostTypes(options).Keys)!.Keys.Single();
+        }
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
+        {
+            if (!_useHostCivilTime)
+            {
+                base.WriteAsPropertyName(writer, value, options);
+                return;
+            }
+            var entry = JsonSerializer.SerializeToElement(new Dictionary<T, byte> { [value] = 0 }, HostTypes(options).Keys);
+            writer.WritePropertyName(entry.EnumerateObject().Last().Name);
+        }
+
+        private static readonly ConditionalWeakTable<JsonSerializerOptions, HostCivilTypes> HostMetadata = new();
+
+        private static HostCivilTypes HostTypes(JsonSerializerOptions options) =>
+            HostMetadata.GetValue(options, static time => new HostCivilTypes(time));
+
+        private sealed class HostCivilTypes
+        {
+            public JsonTypeInfo<T> Value { get; }
+            public JsonTypeInfo<Dictionary<T, byte>> Keys { get; }
+
+            public HostCivilTypes(JsonSerializerOptions time)
+            {
+                var hostConverter = ExactOptions(time).GetTypeInfo(typeof(T)).Converter;
+                Value = JsonMetadataServices.CreateValueInfo<T>(time, hostConverter);
+
+                // Built-in civil converters implement their key behavior inside the serializer.
+                Keys = JsonMetadataServices.CreateDictionaryInfo<Dictionary<T, byte>, T, byte>(time, new()
+                {
+                    ObjectCreator = static () => new Dictionary<T, byte>(),
+                    KeyInfo = Value,
+                    ElementInfo = JsonMetadataServices.CreateValueInfo<byte>(time, JsonMetadataServices.ByteConverter),
+                });
+            }
+        }
     }
 
     private sealed class ExactBigInteger() : ScalarConverter<BigInteger>(ReadInteger,

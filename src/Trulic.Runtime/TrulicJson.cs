@@ -20,6 +20,31 @@ public static partial class TrulicJson
     ];
     private static readonly JsonConverter[] TimeConverters = CreateTimeConverters();
     private static readonly ConditionalWeakTable<JsonSerializerOptions, Profiles> Options = new();
+    [ThreadStatic]
+    private static bool _useHostCivilTime;
+
+    /// <summary>Apply a generated module's civil-time rule for a synchronous JSON operation.</summary>
+    public static CivilTimeOperation BeginOperation(bool civilTime)
+    {
+        var scope = new CivilTimeOperation(_useHostCivilTime);
+        _useHostCivilTime = !civilTime;
+        return scope;
+    }
+
+    /// <summary>Restores the enclosing civil-time rule when a JSON operation ends.</summary>
+    public readonly struct CivilTimeOperation : IDisposable
+    {
+        private readonly bool? _previous;
+
+        internal CivilTimeOperation(bool previous) => _previous = previous;
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            if (_previous is bool previous)
+                _useHostCivilTime = previous;
+        }
+    }
 
     /// <summary>Get the shared options for exact numeric JSON.</summary>
     public static JsonSerializerOptions ExactOptions(JsonSerializerOptions options) =>

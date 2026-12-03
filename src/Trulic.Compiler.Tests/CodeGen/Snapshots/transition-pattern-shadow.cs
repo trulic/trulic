@@ -114,7 +114,6 @@ public abstract record Phase : global::System.IComparable<Phase>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic5PhaseWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionPatternShadow.Phase>
 {
-    public override bool HandleNull => true;
     public override global::Test.TransitionPatternShadow.Phase Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
@@ -125,7 +124,6 @@ internal sealed class __Trulic5PhaseWireForm : global::System.Text.Json.Serializ
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionPatternShadow.Phase value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a Phase");
         __Write0(writer, value, options);
     }
 
@@ -277,7 +275,6 @@ public abstract record Payload : global::System.IComparable<Payload>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic7PayloadWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionPatternShadow.Payload>
 {
-    public override bool HandleNull => true;
     public override global::Test.TransitionPatternShadow.Payload Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
@@ -288,7 +285,6 @@ internal sealed class __Trulic7PayloadWireForm : global::System.Text.Json.Serial
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionPatternShadow.Payload value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a Payload");
         __Write0(writer, value, options);
     }
 
@@ -536,7 +532,7 @@ internal sealed class __Trulic3Box1VForm : global::System.Text.Json.Serializatio
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        writer.WriteNumberValue(value);
+        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -885,6 +881,9 @@ internal static class __TrulicParseSupport
 
     internal static global::System.Text.Json.JsonSerializerOptions ArgumentOptions(global::System.Text.Json.JsonSerializerOptions options, global::System.Type type) =>
         global::Trulic.Runtime.TrulicJson.ArgumentOptions(options, type, ReadCivilTime);
+
+    internal static global::Trulic.Runtime.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
+        global::Trulic.Runtime.TrulicJson.BeginOperation(ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {

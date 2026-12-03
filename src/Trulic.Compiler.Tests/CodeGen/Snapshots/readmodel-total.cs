@@ -130,7 +130,6 @@ public abstract record CounterEvent : global::System.IComparable<CounterEvent>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic12CounterEventWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.ReadModels.CounterEvent>
 {
-    public override bool HandleNull => true;
     public override global::Snapshot.ReadModels.CounterEvent Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
@@ -141,7 +140,6 @@ internal sealed class __Trulic12CounterEventWireForm : global::System.Text.Json.
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.ReadModels.CounterEvent value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a CounterEvent");
         __Write0(writer, value, options);
     }
 
@@ -242,7 +240,7 @@ internal sealed class __Trulic7Counter5TotalForm : global::System.Text.Json.Seri
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        writer.WriteNumberValue(value);
+        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -542,6 +540,9 @@ internal static class __TrulicParseSupport
 
     internal static global::System.Text.Json.JsonSerializerOptions ArgumentOptions(global::System.Text.Json.JsonSerializerOptions options, global::System.Type type) =>
         global::Trulic.Runtime.TrulicJson.ArgumentOptions(options, type, ReadCivilTime);
+
+    internal static global::Trulic.Runtime.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
+        global::Trulic.Runtime.TrulicJson.BeginOperation(ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {

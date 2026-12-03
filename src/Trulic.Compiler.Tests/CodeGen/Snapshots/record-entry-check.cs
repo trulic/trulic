@@ -252,7 +252,6 @@ public abstract record Slot : global::System.IComparable<Slot>, global::Trulic.R
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic4SlotWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.EntryCheck.Slot>
 {
-    public override bool HandleNull => true;
     public override global::Snapshot.EntryCheck.Slot Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
@@ -263,7 +262,6 @@ internal sealed class __Trulic4SlotWireForm : global::System.Text.Json.Serializa
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.EntryCheck.Slot value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a Slot");
         __Write0(writer, value, options);
     }
 
@@ -620,7 +618,7 @@ internal sealed class __Trulic7Account7BalanceForm : global::System.Text.Json.Se
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        writer.WriteNumberValue(value);
+        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -651,7 +649,7 @@ internal sealed class __Trulic7Account5LimitForm : global::System.Text.Json.Seri
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        writer.WriteNumberValue(value);
+        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -849,7 +847,7 @@ internal sealed class __Trulic6Holder5PlainForm : global::System.Text.Json.Seria
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        writer.WriteNumberValue(value);
+        if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0) writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture)); else writer.WriteNumberValue(value);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -1018,6 +1016,7 @@ internal sealed class __Trulic3Box5ItemsForm<__T0> : global::System.Text.Json.Se
     {
         try
         {
+            using var __civilTime = __TrulicParseSupport.BeginJsonOperation();
             global::System.Text.Json.JsonSerializerOptions exact = __TrulicParseSupport.OptionsFor(options, typeof(__TArgument));
             byte[] json = raw is global::System.Text.Json.JsonElement element
                 ? global::System.Text.Encoding.UTF8.GetBytes(element.GetRawText())
@@ -1043,6 +1042,7 @@ internal sealed class __Trulic3Box5ItemsForm<__T0> : global::System.Text.Json.Se
 
     private static void __Write1(global::System.Text.Json.Utf8JsonWriter writer, __T0 value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        using var __civilTime = __TrulicParseSupport.BeginJsonOperation();
         global::System.Text.Json.JsonSerializer.Serialize<__T0>(writer, value, __TrulicParseSupport.OptionsFor(options, typeof(__T0)));
     }
 }
@@ -1500,6 +1500,9 @@ internal static class __TrulicParseSupport
 
     internal static global::System.Text.Json.JsonSerializerOptions ArgumentOptions(global::System.Text.Json.JsonSerializerOptions options, global::System.Type type) =>
         global::Trulic.Runtime.TrulicJson.ArgumentOptions(options, type, ReadCivilTime);
+
+    internal static global::Trulic.Runtime.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
+        global::Trulic.Runtime.TrulicJson.BeginOperation(ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {
