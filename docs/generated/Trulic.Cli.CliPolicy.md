@@ -22,7 +22,7 @@ Select the build before parsing its options; help remains on the branch.
 
 **Verified behaviors:**
 
-- **default build routing** _[verified]_
+- **default build routing** _[verified]_ — listed examples checked
   - `(command: "compile", buildInvocation: true, requestsHelp: false)` == true
   - `(command: "compile", buildInvocation: true, requestsHelp: true)` == false
   - `(command: "compile", buildInvocation: false, requestsHelp: false)` == false
@@ -54,7 +54,7 @@ The report kind a `--report` name selects. Names are case-sensitive.
 
 **Verified behaviors:**
 
-- **Report kind names** _[verified]_
+- **Report kind names** _[verified]_ — listed examples checked
   - <a id="/functions/ReportKindOf/verify/1/row/1"></a>`"junit"` == ReportKind.Junit
   - <a id="/functions/ReportKindOf/verify/1/row/2"></a>`"trx"` == ReportKind.Trx
   - <a id="/functions/ReportKindOf/verify/1/row/3"></a>`"cobertura"` == ReportKind.Cobertura
@@ -82,7 +82,7 @@ the Z3 proof checker. Generation alone cannot satisfy the request.
 
 **Verified behaviors:**
 
-- **Artifact result mapping** _[verified]_
+- **Artifact result mapping** _[verified]_ — listed examples checked
   - <a id="/functions/ProofArtifactIsChecked/verify/1/row/1"></a>`ProofArtifactStatus.Generated` == false
   - <a id="/functions/ProofArtifactIsChecked/verify/1/row/2"></a>`ProofArtifactStatus.GeneratedAndChecked` == true
   - <a id="/functions/ProofArtifactIsChecked/verify/1/row/3"></a>`ProofArtifactStatus.ArtifactPathCollision` == false

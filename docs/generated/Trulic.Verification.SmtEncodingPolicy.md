@@ -67,7 +67,7 @@ encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
 
 **Verified behaviors:**
 
-- **Sort classification** _[verified]_
+- **Sort classification** _[verified]_ — listed examples checked
   - <a id="/functions/SortFamily/verify/1/row/1"></a>`"Integer"` == SmtSort.IntSort
   - <a id="/functions/SortFamily/verify/1/row/2"></a>`"Boolean"` == SmtSort.BoolSort
   - <a id="/functions/SortFamily/verify/1/row/3"></a>`"Decimal"` == SmtSort.RealSort
@@ -76,12 +76,12 @@ encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
   - <a id="/functions/SortFamily/verify/1/row/6"></a>`"Invoice"` == SmtSort.Uninterpreted
   - <a id="/functions/SortFamily/verify/1/row/7"></a>`"List"` == SmtSort.SeqSort
   - <a id="/functions/SortFamily/verify/1/row/8"></a>`"Map"` == SmtSort.Uninterpreted
-- **The timeline names count, so they reach the Int sort** _[verified]_
+- **The timeline names count, so they reach the Int sort** _[verified]_ — listed examples checked
   - <a id="/functions/SortFamily/verify/2/row/1"></a>`"Instant"` == SmtSort.IntSort
   - <a id="/functions/SortFamily/verify/2/row/2"></a>`"Duration"` == SmtSort.IntSort
   - <a id="/functions/SortFamily/verify/2/row/3"></a>`"Date"` == SmtSort.IntSort
   - <a id="/functions/SortFamily/verify/2/row/4"></a>`"Time"` == SmtSort.IntSort
-- **Calendar, zone and datetime work is not linear, so it refuses** _[verified]_
+- **Calendar, zone and datetime work is not linear, so it refuses** _[verified]_ — listed examples checked
   - <a id="/functions/SortFamily/verify/3/row/1"></a>`"CalendarShiftFault"` == SmtSort.Uninterpreted
   - <a id="/functions/SortFamily/verify/3/row/2"></a>`"CalendarDuration"` == SmtSort.Uninterpreted
   - <a id="/functions/SortFamily/verify/3/row/3"></a>`"Zone"` == SmtSort.Uninterpreted
@@ -118,13 +118,13 @@ same-named built-in.
 
 **Verified behaviors:**
 
-- **Declared equality by declaration kind** _[verified]_
+- **Declared equality by declaration kind** _[verified]_ — listed examples checked
   - <a id="/functions/EqualityEncodingFor/verify/1/row/1"></a>`("Order", TypeDeclKind.ShapeType)` == EqualityEncoding.ByFields
   - <a id="/functions/EqualityEncodingFor/verify/1/row/2"></a>`("Customer", TypeDeclKind.EntityType)` == EqualityEncoding.ByIdentity
   - <a id="/functions/EqualityEncodingFor/verify/1/row/3"></a>`("Order", TypeDeclKind.Ambiguous)` == EqualityEncoding.Inexpressible
   - <a id="/functions/EqualityEncodingFor/verify/1/row/4"></a>`("String", TypeDeclKind.Undeclared)` == EqualityEncoding.ByValue
   - <a id="/functions/EqualityEncodingFor/verify/1/row/5"></a>`("List", TypeDeclKind.Undeclared)` == EqualityEncoding.Inexpressible
-- **A declared name never reaches the built-in scalar table** _[verified]_
+- **A declared name never reaches the built-in scalar table** _[verified]_ — listed examples checked
   - <a id="/functions/EqualityEncodingFor/verify/2/row/1"></a>`("Email", TypeDeclKind.NonAggregate)` == EqualityEncoding.Inexpressible
   - <a id="/functions/EqualityEncodingFor/verify/2/row/2"></a>`("Sku", TypeDeclKind.Hidden)` == EqualityEncoding.Inexpressible
 
@@ -162,7 +162,7 @@ else falls to its sort family.
 
 **Verified behaviors:**
 
-- **Opaque scalars compare by value** _[verified]_
+- **Opaque scalars compare by value** _[verified]_ — listed examples checked
   - <a id="/functions/UndeclaredEquality/verify/1/row/1"></a>`"String"` == EqualityEncoding.ByValue
   - <a id="/functions/UndeclaredEquality/verify/1/row/2"></a>`"Uuid"` == EqualityEncoding.ByValue
   - <a id="/functions/UndeclaredEquality/verify/1/row/3"></a>`"Date"` == EqualityEncoding.ByValue
@@ -173,11 +173,11 @@ else falls to its sort family.
   - <a id="/functions/UndeclaredEquality/verify/1/row/8"></a>`"Bytes"` == EqualityEncoding.ByValue
   - <a id="/functions/UndeclaredEquality/verify/1/row/9"></a>`"Zone"` == EqualityEncoding.ByValue
   - <a id="/functions/UndeclaredEquality/verify/1/row/10"></a>`"CalendarDuration"` == EqualityEncoding.ByValue
-- **Numeric and boolean names reach a primitive sort** _[verified]_
+- **Numeric and boolean names reach a primitive sort** _[verified]_ — listed examples checked
   - <a id="/functions/UndeclaredEquality/verify/2/row/1"></a>`"Integer"` == EqualityEncoding.ByValue
   - <a id="/functions/UndeclaredEquality/verify/2/row/2"></a>`"Decimal"` == EqualityEncoding.ByValue
   - <a id="/functions/UndeclaredEquality/verify/2/row/3"></a>`"Boolean"` == EqualityEncoding.ByValue
-- **Containers, envelopes, unions and type parameters refuse** _[verified]_
+- **Containers, envelopes, unions and type parameters refuse** _[verified]_ — listed examples checked
   - <a id="/functions/UndeclaredEquality/verify/3/row/1"></a>`"List"` == EqualityEncoding.Inexpressible
   - <a id="/functions/UndeclaredEquality/verify/3/row/2"></a>`"Map"` == EqualityEncoding.Inexpressible
   - <a id="/functions/UndeclaredEquality/verify/3/row/3"></a>`"Option"` == EqualityEncoding.Inexpressible
@@ -220,7 +220,7 @@ was made for (#729, ADR-0028).
 
 **Verified behaviors:**
 
-- **Primitive sorts compare by value** _[verified]_
+- **Primitive sorts compare by value** _[verified]_ — listed examples checked
   - <a id="/functions/PrimitiveEquality/verify/1/row/1"></a>`SmtSort.IntSort` == EqualityEncoding.ByValue
   - <a id="/functions/PrimitiveEquality/verify/1/row/2"></a>`SmtSort.RealSort` == EqualityEncoding.ByValue
   - <a id="/functions/PrimitiveEquality/verify/1/row/3"></a>`SmtSort.BoolSort` == EqualityEncoding.ByValue
@@ -258,10 +258,10 @@ from the RESULT's sort without asking here (#910).
 
 **Verified behaviors:**
 
-- **An integer slot records its obligation only against a whole number** _[verified]_
+- **An integer slot records its obligation only against a whole number** _[verified]_ — listed examples checked
   - <a id="/functions/CanCarrySlotObligation/verify/1/row/1"></a>`(SmtSort.IntSort, true)` == true
   - <a id="/functions/CanCarrySlotObligation/verify/1/row/2"></a>`(SmtSort.IntSort, false)` == false
-- **Every other slot family carries no width obligation to lose** _[verified]_
+- **Every other slot family carries no width obligation to lose** _[verified]_ — listed examples checked
   - <a id="/functions/CanCarrySlotObligation/verify/2/row/1"></a>`(SmtSort.RealSort, false)` == true
   - <a id="/functions/CanCarrySlotObligation/verify/2/row/2"></a>`(SmtSort.RealSort, true)` == true
   - <a id="/functions/CanCarrySlotObligation/verify/2/row/3"></a>`(SmtSort.BoolSort, false)` == true
@@ -309,14 +309,14 @@ refusal; explicit conversions retain their representability obligations.
 
 **Verified behaviors:**
 
-- **A missing expression case is the encoder's** _[verified]_
+- **A missing expression case is the encoder's** _[verified]_ — listed examples checked
   - <a id="/functions/RefusalOwnershipOf/verify/1/row/1"></a>`RefusalCause.UnencodedMatchExpression` == RefusalOwnership.EncoderOwned
   - <a id="/functions/RefusalOwnershipOf/verify/1/row/2"></a>`RefusalCause.UnencodedExpressionForm` == RefusalOwnership.EncoderOwned
   - <a id="/functions/RefusalOwnershipOf/verify/1/row/3"></a>`RefusalCause.UnencodedStoredElementProof` == RefusalOwnership.EncoderOwned
   - <a id="/functions/RefusalOwnershipOf/verify/1/row/4"></a>`RefusalCause.UnencodedCall` == RefusalOwnership.EncoderOwned
   - <a id="/functions/RefusalOwnershipOf/verify/1/row/5"></a>`RefusalCause.OpaqueEquality` == RefusalOwnership.EncoderOwned
   - <a id="/functions/RefusalOwnershipOf/verify/1/row/6"></a>`RefusalCause.UnresolvedRejectionProducibility` == RefusalOwnership.EncoderOwned
-- **A missing collection or string encoding is the encoder's** _[verified]_
+- **A missing collection or string encoding is the encoder's** _[verified]_ — listed examples checked
   - <a id="/functions/RefusalOwnershipOf/verify/2/row/1"></a>`RefusalCause.UnencodedStringMember` == RefusalOwnership.EncoderOwned
   - <a id="/functions/RefusalOwnershipOf/verify/2/row/2"></a>`RefusalCause.UnencodedListMember` == RefusalOwnership.EncoderOwned
   - <a id="/functions/RefusalOwnershipOf/verify/2/row/3"></a>`RefusalCause.UnencodedMapMember` == RefusalOwnership.EncoderOwned
@@ -324,7 +324,7 @@ refusal; explicit conversions retain their representability obligations.
   - <a id="/functions/RefusalOwnershipOf/verify/2/row/5"></a>`RefusalCause.UnencodedCapabilityInput` == RefusalOwnership.EncoderOwned
   - <a id="/functions/RefusalOwnershipOf/verify/2/row/6"></a>`RefusalCause.UnencodableTableColumn` == RefusalOwnership.EncoderOwned
   - <a id="/functions/RefusalOwnershipOf/verify/2/row/7"></a>`RefusalCause.StringRefinementBeyondEquality` == RefusalOwnership.EncoderOwned
-- **The language intends an answer a wider encoder would make wrong** _[verified]_
+- **The language intends an answer a wider encoder would make wrong** _[verified]_ — listed examples checked
   - <a id="/functions/RefusalOwnershipOf/verify/3/row/1"></a>`RefusalCause.CivilConversion` == RefusalOwnership.LanguageIntended
   - <a id="/functions/RefusalOwnershipOf/verify/3/row/2"></a>`RefusalCause.DefectFreedomUnproven` == RefusalOwnership.LanguageIntended
 
@@ -342,7 +342,7 @@ A runtime Decimal representation carries bounds; Rational arithmetic does not.
 
 **Verified behaviors:**
 
-- **representation bounds** _[verified]_
+- **representation bounds** _[verified]_ — listed examples checked
   - `"Decimal"` == true
   - `"Rational"` == false
   - `"Integer"` == false
@@ -361,7 +361,7 @@ Supplied host collections and text expose a signed 32-bit length.
 
 **Verified behaviors:**
 
-- **size projection ownership** _[verified]_
+- **size projection ownership** _[verified]_ — listed examples checked
   - `(receiver: "String", member: "Length")` == true
   - `(receiver: "Bytes", member: "Length")` == true
   - `(receiver: "List", member: "Length")` == true

@@ -30,7 +30,7 @@ The exact entitlement remains available for accounting and audit.
 
 **Verified behaviors:**
 
-- **exact variable divisor** _[verified]_
+- **exact variable divisor** _[verified]_ — listed examples checked
   - `(10.0, weight: 1.0, totalWeight: 3.0)` == 10.0 / 3.0 — inferred: `10.0 / 3.0: Rational`
   - `(0.0, weight: 1.0, totalWeight: 1000003.0)` == 0.0
   - `(10.0, weight: 0.0, totalWeight: 3.0)` == 0.0
@@ -76,7 +76,7 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 **Verified behaviors:**
 
-- **weighted settlement and final balance** _[verified]_
+- **weighted settlement and final balance** _[verified]_ — listed examples checked
   - `(10.0, firstWeight: 1.0, secondWeight: 2.0)` is { First: 3.33, Second: 6.67, ExactFirst: 10.0 / 3.0 }
   - `(0.01, firstWeight: 1.0, secondWeight: 1.0)` is { First: 0.0, Second: 0.01, ExactFirst: 0.005 }
   - `(0.0, firstWeight: 1.0, secondWeight: 1.0)` is { First: 0.0, Second: 0.0, ExactFirst: 0.0 }
@@ -113,7 +113,7 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 **Verified behaviors:**
 
-- **remainder preserves the total** _[verified]_
+- **remainder preserves the total** _[verified]_ — listed examples checked
   - `(10.0, firstWeight: 1.0, secondWeight: 2.0)` == true
   - `(0.01, firstWeight: 1.0, secondWeight: 1.0)` == true
   - `(10.0, firstWeight: -1.0, secondWeight: 1.0)` rejects AllocationError.NegativeWeight("1st")
@@ -121,7 +121,7 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 **Forall claims:**
 
-- **conservation** _[proven]_ — `forall (total, firstWeight, secondWeight)`
+- **conservation** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, firstWeight, secondWeight)`
   - `(total, firstWeight, secondWeight)` == true — inferred: `total: Money`, `firstWeight: Rational`, `secondWeight: Rational`
 
 **Evidence:** no decision · CC 1
@@ -140,14 +140,14 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 **Verified behaviors:**
 
-- **weighted numerator** _[verified]_
+- **weighted numerator** _[verified]_ — listed examples checked
   - `(10.0, weight: 1.0, totalWeight: 3.0)` == true
   - `(10.0, weight: -1.0, totalWeight: 3.0)` rejects AllocationError.NegativeWeight("weight")
   - `(10.0, weight: 1.0, totalWeight: 0.0)` rejects AllocationError.ZeroWeight
 
 **Forall claims:**
 
-- **variable divisor** _[proven]_ — `forall (total, weight, totalWeight)`
+- **variable divisor** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, weight, totalWeight)`
   - `(total, weight, totalWeight)` == true — inferred: `total: Money`, `weight: Rational`, `totalWeight: Rational`
 
 **Evidence:** no decision · CC 1
@@ -166,12 +166,12 @@ Storage conversion checks the representation after the domain has settled its am
 
 **Verified behaviors:**
 
-- **exact stored cents** _[verified]_
+- **exact stored cents** _[verified]_ — listed examples checked
   - `0.33` == 0.33
 
 **Forall claims:**
 
-- **storage preserves value** _[proven]_ — `forall (amount)`
+- **storage preserves value** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (amount)`
   - `amount` == amount.Value — inferred: `amount: Money`, `amount.Value: Rational`
 
 **Evidence:** no decision · CC 1
@@ -205,7 +205,7 @@ Storage conversion checks the representation after the domain has settled its am
 
 **Verified behaviors:**
 
-- **storage boundary** _[verified]_
+- **storage boundary** _[verified]_ — listed examples checked
   - `AllocationRequest { Total: 10.0, FirstWeight: 0.1, SecondWeight: 0.2 }` is { First: 3.33, Second: 6.67, ExactFirst: 10.0 / 3.0 }
   - `AllocationRequest { Total: 10.0, FirstWeight: -1.0, SecondWeight: 2.0 }` rejects AllocationError.NegativeWeight("1st")
   - `AllocationRequest { Total: 10.0, FirstWeight: 0.0, SecondWeight: 0.0 }` rejects AllocationError.ZeroWeight
@@ -229,7 +229,7 @@ Storage conversion checks the representation after the domain has settled its am
 
 **Verified construction:**
 
-- **money** _[verified]_
+- **money** _[verified]_ — listed examples checked
   - `0.0` == 0.0
   - `10.0` == 10.0
   - `1000000.0` == 1000000.0

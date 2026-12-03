@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Docs.ClaimScopePolicy;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -1067,8 +1068,13 @@ public static class DocumentationMarkdownEmitter
 
     /// <summary>A claim's badge (<c> _[verified]_</c>, <c> _[sampled(40)]_</c>,
     /// <c> _[not run]_</c>): every claim has one (#407, #1392).</summary>
-    private static void AppendResult(StringBuilder sb, ClaimResult result) =>
+    private static void AppendResult(StringBuilder sb, ClaimResult result)
+    {
         sb.Append(" _[").Append(result.Label()).Append("]_");
+        var scope = ClaimScopePolicyFunctions.Describe(result is ClaimResult.Sampled ? "sampled" : result.Label());
+        if (scope.Length > 0)
+            sb.Append(" — ").Append(scope);
+    }
 
     /// <summary>What a page shows for a value: its text, or the redaction marker (ADR-0017).</summary>
     private static string ValueText(DocValue value) => value switch
@@ -1248,7 +1254,15 @@ public static class DocumentationMarkdownEmitter
     }
 
     private static string CheckSpans(IReadOnlyList<DocCheck> checks) =>
-        string.Concat(checks.Select(check => $" `check {EscapePipe(check.Condition)} rejects {EscapePipe(check.Rejects)}`"));
+        string.Concat(checks.Select(check => " " + CheckCode(check)));
+
+    private static string CheckCode(DocCheck check)
+    {
+        var text = $"check {EscapePipe(check.Condition)} rejects {EscapePipe(check.Rejects)}";
+        var longest = Regex.Matches(text, "`+").Cast<Match>().Select(run => run.Length).DefaultIfEmpty(0).Max();
+        var delimiter = new string('`', longest + 1);
+        return delimiter + text + delimiter;
+    }
 
     /// <summary>
     /// A whole record's commands (#744), one row per arrow as written: the
@@ -1310,6 +1324,7 @@ public static class DocumentationMarkdownEmitter
                         (step.Pattern is { } pattern ? $"`{EscapePipe(pattern)}` " : "")
                         + (step.Unchanged ? $"keeps `{step.To}`" : $"→ `{step.To}`")
                         + (step.When is { } when ? $" when `{EscapePipe(when)}`" : "")
+                        + CheckSpans(step.Checks)
                         + (step.RequiresEvidence ? "" : " (plain arrow; no row owed)")
                         + (step.References.Count == 0 ? "" : " \\[" + string.Join(", ", step.References.Select(reference => EvidenceReference(page, reference))) + "\\]"));
                     if (cell.Otherwise is { } rejects)

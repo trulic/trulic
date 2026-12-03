@@ -17,13 +17,13 @@
 
 **Verified behaviors:**
 
-- **discount applies to the total** _[verified]_
+- **discount applies to the total** _[verified]_ — listed examples checked
   - `(Order.Draft, 0.10)` == 18.00
   - `(Order.Draft, 0.00)` == 20.00
 
 **Forall claims:**
 
-- **no discount leaves the total unchanged** _[proven]_ — `forall (order)`
+- **no discount leaves the total unchanged** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (order)`
   - `(order, 0.0)` == order.Total — inferred: `order: Order`, `order.Total: Money`
 
 **Evidence:** no decision · CC 1
@@ -40,7 +40,7 @@
 
 **Verified behaviors:**
 
-- **overdue is judged against the supplied clock** _[verified]_
+- **overdue is judged against the supplied clock** _[verified]_ — listed examples checked
   - `(Order.Draft, Moment: "2026-03-02T00:00:00Z")` == true
   - `(Order.Draft, Moment: "2026-03-01T00:00:00Z")` == false
   - `(Order.Draft, Moment: "2026-02-01T00:00:00Z")` == false
@@ -64,7 +64,7 @@
 
 **Verified construction:**
 
-- **zero is money** _[verified]_
+- **zero is money** _[verified]_ — listed examples checked
   - `-0.01` rejects OrderError.InvalidMoney
   - `0.00` == 0.00
 
@@ -84,7 +84,7 @@
 
 **Verified construction:**
 
-- **a rate is a share of the whole** _[verified]_
+- **a rate is a share of the whole** _[verified]_ — listed examples checked
   - `-0.01` rejects OrderError.InvalidRate
   - `1.01` rejects OrderError.InvalidRate
   - `1.00` == 1.00
@@ -142,7 +142,7 @@ Status: OrderStatus.Draft
 
 | State | `Pay` | `Ship` | `Cancel` |
 | --- | --- | --- | --- |
-| `Draft` | → `Paid` \[["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1), ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2)\] | not allowed | → `Cancelled` \[["lifecycle", row 5](Commerce.Orders.md#/entities/Order/verify/1/row/5)\] |
+| `Draft` | → `Paid` `check amount == Total rejects OrderError.InvalidPayment { Expected: Total, Received: amount }` \[["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1), ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2)\] | not allowed | → `Cancelled` \[["lifecycle", row 5](Commerce.Orders.md#/entities/Order/verify/1/row/5)\] |
 | `Paid` | not allowed | → `Shipped` (plain arrow; no row owed) \[["lifecycle", row 3](Commerce.Orders.md#/entities/Order/verify/1/row/3)\] | → `Cancelled` \[["lifecycle", row 5](Commerce.Orders.md#/entities/Order/verify/1/row/5)\] |
 | `Shipped` | not allowed | not allowed | not allowed |
 | `Cancelled` | not allowed | not allowed | not allowed |
@@ -171,7 +171,7 @@ flowchart LR
 
 **Verified transitions:**
 
-- **lifecycle** _[verified]_
+- **lifecycle** _[verified]_ — listed examples checked
   - <a id="/entities/Order/verify/1/row/1"></a>`Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Draft, 20.00): Order`
   - <a id="/entities/Order/verify/1/row/2"></a>`Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Draft, 19.99): Order`
   - <a id="/entities/Order/verify/1/row/3"></a>`Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Draft with { Status: OrderStatus.Paid }): Order`

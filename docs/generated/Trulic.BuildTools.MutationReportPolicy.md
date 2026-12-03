@@ -16,7 +16,7 @@ Whether a status contributes to the detected count.
 
 **Verified behaviors:**
 
-- **Detection vocabulary** _[verified]_
+- **Detection vocabulary** _[verified]_ — listed examples checked
   - `"Killed"` == true
   - `"Timeout"` == true
   - `"Survived"` == false
@@ -43,7 +43,7 @@ Whether a status contributes to the score denominator.
 
 **Verified behaviors:**
 
-- **Score vocabulary** _[verified]_
+- **Score vocabulary** _[verified]_ — listed examples checked
   - `"Killed"` == true
   - `"Timeout"` == true
   - `"Survived"` == true
@@ -66,7 +66,7 @@ The matrix result must positively establish success.
 
 **Verified behaviors:**
 
-- **Matrix vocabulary** _[verified]_
+- **Matrix vocabulary** _[verified]_ — listed examples checked
   - `"success"` == true
   - `"failure"` == false
   - `"cancelled"` == false
@@ -87,7 +87,7 @@ The floor applies only after all completeness faults have been collected.
 
 **Verified behaviors:**
 
-- **Floor precedence** _[verified]_
+- **Floor precedence** _[verified]_ — listed examples checked
   - `(0, score: 64.0, floor: 65.0)` == true
   - `(0, score: 65.0, floor: 65.0)` == false
   - `(0, score: 66.0, floor: 65.0)` == false
@@ -107,7 +107,7 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Verified behaviors:**
 
-- **Publication permission** _[verified]_
+- **Publication permission** _[verified]_ — listed examples checked
   - `0` == true
   - `1` == false
   - `4` == false
@@ -126,7 +126,7 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Verified behaviors:**
 
-- **Completed vocabulary** _[verified]_
+- **Completed vocabulary** _[verified]_ — listed examples checked
   - `"Killed"` == true
   - `"Timeout"` == true
   - `"Survived"` == true
@@ -150,7 +150,7 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Verified behaviors:**
 
-- **Report precedence** _[verified]_
+- **Report precedence** _[verified]_ — listed examples checked
   - `(true, mutants: 0, scored: 0)` == "empty"
   - `(false, mutants: 1, scored: 0)` == "incomplete"
   - `(false, mutants: 2, scored: 1)` == "incomplete"
@@ -173,7 +173,7 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Verified behaviors:**
 
-- **Shared completeness** _[verified]_
+- **Shared completeness** _[verified]_ — listed examples checked
   - `(true, 1)` == true
   - `(false, 1)` == false
   - `(true, 0)` == false
@@ -190,7 +190,7 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Verified behaviors:**
 
-- **Marker halves** _[verified]_
+- **Marker halves** _[verified]_ — listed examples checked
   - `(true, starts: 1, ends: 1)` == true
   - `(false, starts: 1, ends: 1)` == false
   - `(true, starts: 2, ends: 1)` == false
@@ -208,7 +208,7 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Verified behaviors:**
 
-- **Shard population** _[verified]_
+- **Shard population** _[verified]_ — listed examples checked
   - `(actual: 20, expected: 20, reports: 20, namesMatch: true)` == true
   - `(actual: 20, expected: 20, reports: 20, namesMatch: false)` == false
   - `(actual: 19, expected: 20, reports: 20, namesMatch: true)` == false
@@ -230,7 +230,7 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Verified behaviors:**
 
-- **Score population** _[verified]_
+- **Score population** _[verified]_ — listed examples checked
   - `0` == false
   - `1` == true
 
@@ -246,7 +246,7 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Verified behaviors:**
 
-- **Marker population** _[verified]_
+- **Marker population** _[verified]_ — listed examples checked
   - `0` == true
   - `1` == false
 
@@ -262,7 +262,7 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Verified behaviors:**
 
-- **Badge boundaries** _[verified]_
+- **Badge boundaries** _[verified]_ — listed examples checked
   - `49.0` == "red"
   - `50.0` == "orange"
   - `60.0` == "yellow"
@@ -281,7 +281,7 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Verified behaviors:**
 
-- **Marker overlap** _[verified]_
+- **Marker overlap** _[verified]_ — listed examples checked
   - `(start: 0, end: 1, otherStart: 0, otherEnd: 0)` == false
   - `(start: 0, end: 4, otherStart: 3, otherEnd: 7)` == true
   - `(start: 0, end: 4, otherStart: 4, otherEnd: 7)` == false
@@ -300,7 +300,7 @@ Only an aggregate without faults may rewrite the publication surface.
 
 **Verified behaviors:**
 
-- **Shard target** _[verified]_
+- **Shard target** _[verified]_ — listed examples checked
   - `(score: 89.0, target: 90.0)` == false
   - `(score: 90.0, target: 90.0)` == true
   - `(score: 91.0, target: 90.0)` == true
@@ -319,7 +319,7 @@ An absent denominator is missing evidence, distinct from a measured zero score.
 
 **Verified behaviors:**
 
-- **exact ratios and absence** _[verified]_
+- **exact ratios and absence** _[verified]_ — listed examples checked
   - `(detected: 2, scored: 3)` == Some(200.0 / 3.0) — inferred: `Some(200.0 / 3.0): Option<Rational>`
   - `(detected: 0, scored: 3)` == Some(0.0)
   - `(detected: 13, scored: 20)` == Some(65.0)
@@ -338,7 +338,7 @@ An absent denominator is missing evidence, distinct from a measured zero score.
 
 **Verified behaviors:**
 
-- **two display places** _[verified]_
+- **two display places** _[verified]_ — listed examples checked
   - `65.445` == 65.44
   - `65.455` == 65.46
   - `100.0` == 100.0
@@ -355,7 +355,7 @@ An absent denominator is missing evidence, distinct from a measured zero score.
 
 **Verified behaviors:**
 
-- **one display place** _[verified]_
+- **one display place** _[verified]_ — listed examples checked
   - `65.45` == 65.4
   - `65.55` == 65.6
   - `66.45` == 66.4
@@ -374,7 +374,7 @@ An absent denominator is missing evidence, distinct from a measured zero score.
 
 **Verified behaviors:**
 
-- **whole display point** _[verified]_
+- **whole display point** _[verified]_ — listed examples checked
   - `64.5` == 64.0
   - `65.5` == 66.0
   - `100.0` == 100.0

@@ -34,7 +34,7 @@ for a name that is not a number.
 
 **Verified behaviors:**
 
-- **numeric ranks** _[verified]_
+- **numeric ranks** _[verified]_ — listed examples checked
   - <a id="/functions/RankOf/verify/1/row/1"></a>`"Integer"` == 1
   - <a id="/functions/RankOf/verify/1/row/2"></a>`"Decimal"` == 2
   - <a id="/functions/RankOf/verify/1/row/3"></a>`"Rational"` == 3
@@ -80,7 +80,7 @@ widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs 
 
 **Verified behaviors:**
 
-- **scalar steps** _[verified]_
+- **scalar steps** _[verified]_ — listed examples checked
   - `(value: "Integer", slot: "Integer")` == Step.Identity
   - `(value: "String", slot: "String")` == Step.Identity
   - <a id="/functions/ScalarStep/verify/1/row/3"></a>`(value: "Integer", slot: "Decimal")` == Step.Widen
@@ -116,7 +116,7 @@ The step a value takes to fill a slot, by how the two relate.
 
 **Verified behaviors:**
 
-- **steps** _[verified]_
+- **steps** _[verified]_ — listed examples checked
   - <a id="/functions/StepOf/verify/1/row/1"></a>`Relation.SameType` == Step.Identity
   - <a id="/functions/StepOf/verify/1/row/2"></a>`Relation.Scalars { Value: "Integer", Slot: "Decimal" }` == Step.Widen
   - <a id="/functions/StepOf/verify/1/row/3"></a>`Relation.Scalars { Value: "Decimal", Slot: "Integer" }` == Step.Refused
@@ -145,7 +145,7 @@ Whether a step lets the value fill the slot.
 
 **Verified behaviors:**
 
-- **filling steps** _[verified]_
+- **filling steps** _[verified]_ — listed examples checked
   - <a id="/functions/Fills/verify/1/row/1"></a>`Step.Identity` == true
   - <a id="/functions/Fills/verify/1/row/2"></a>`Step.Widen` == true
   - <a id="/functions/Fills/verify/1/row/3"></a>`Step.ToBase` == true
@@ -192,7 +192,7 @@ it is on (#1120). An empty name is no join.
 
 **Verified behaviors:**
 
-- **numeric joins** _[verified]_
+- **numeric joins** _[verified]_ — listed examples checked
   - `(left: "Integer", right: "Integer")` == "Integer"
   - <a id="/functions/NumericJoin/verify/1/row/2"></a>`(left: "Integer", right: "Decimal")` == "Decimal"
   - <a id="/functions/NumericJoin/verify/1/row/3"></a>`(left: "Decimal", right: "Integer")` == "Decimal"
@@ -232,7 +232,7 @@ that names each candidate.
 
 **Verified behaviors:**
 
-- **join outcomes** _[verified]_
+- **join outcomes** _[verified]_ — listed examples checked
   - `0` == JoinOutcome.NoCandidate
   - `1` == JoinOutcome.Joined
   - `2` == JoinOutcome.Ambiguous
@@ -276,7 +276,7 @@ case is the value's own type.
 
 **Verified behaviors:**
 
-- **case fits** _[verified]_
+- **case fits** _[verified]_ — listed examples checked
   - `(ownType: 1, converting: 0)` == CaseFit.OwnType
   - `(ownType: 1, converting: 2)` == CaseFit.OwnType
   - `(ownType: 0, converting: 1)` == CaseFit.Converted
@@ -307,7 +307,7 @@ trait is no landing inside a container.
 
 **Verified behaviors:**
 
-- **case entries of an element** _[verified]_
+- **case entries of an element** _[verified]_ — listed examples checked
   - <a id="/functions/EntersACaseAsAnElement/verify/1/row/1"></a>`Step.Identity` == true
   - <a id="/functions/EntersACaseAsAnElement/verify/1/row/2"></a>`Step.ToBase` == true
   - <a id="/functions/EntersACaseAsAnElement/verify/1/row/3"></a>`Step.Widen` == false
@@ -341,7 +341,7 @@ narrows, so it enters no alias and no trait.
 
 **Verified behaviors:**
 
-- **type argument steps** _[verified]_
+- **type argument steps** _[verified]_ — listed examples checked
   - <a id="/functions/WidensAsATypeArgument/verify/1/row/1"></a>`Step.Identity` == true
   - <a id="/functions/WidensAsATypeArgument/verify/1/row/2"></a>`Step.ToBase` == true
   - <a id="/functions/WidensAsATypeArgument/verify/1/row/3"></a>`Step.Widen` == true
@@ -365,7 +365,7 @@ converts in: a list, an option, a map and either arm of a result.
 
 **Verified behaviors:**
 
-- **comparison carriers** _[verified]_
+- **comparison carriers** _[verified]_ — listed examples checked
   - `"List"` == true
   - `"Option"` == true
   - `"Map"` == true
@@ -392,7 +392,7 @@ Numeric equality compares exact values at their common numeric representation.
 
 **Verified behaviors:**
 
-- **equality domains** _[verified]_
+- **equality domains** _[verified]_ — listed examples checked
   - `(left: "Integer", right: "Integer")` == true
   - <a id="/functions/EqualityAccepts/verify/1/row/2"></a>`(left: "Integer", right: "Decimal")` == true
   - <a id="/functions/EqualityAccepts/verify/1/row/3"></a>`(left: "Decimal", right: "Rational")` == true
@@ -420,7 +420,7 @@ the List/Option/Map boundary; existing consumers also walk Result arms.
 
 **Verified behaviors:**
 
-- **stored carriers** _[verified]_
+- **stored carriers** _[verified]_ — listed examples checked
   - `(name: "List", resultArms: false)` == true
   - `(name: "Option", resultArms: false)` == true
   - `(name: "Map", resultArms: false)` == true

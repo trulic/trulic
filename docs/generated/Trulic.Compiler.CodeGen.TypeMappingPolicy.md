@@ -52,7 +52,7 @@ The C# type a Trulic scalar type name emits as.
 
 **Verified behaviors:**
 
-- **Scalar ABI mapping** _[verified]_
+- **Scalar ABI mapping** _[verified]_ — listed examples checked
   - <a id="/functions/CsType/verify/1/row/1"></a>`"Integer"` == "long"
   - <a id="/functions/CsType/verify/1/row/2"></a>`"Decimal"` == "decimal"
   - <a id="/functions/CsType/verify/1/row/3"></a>`"Rational"` == "Trulic.Runtime.Rational"
@@ -102,7 +102,7 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
 
 **Verified behaviors:**
 
-- **orderable runtime scalars** _[verified]_
+- **orderable runtime scalars** _[verified]_ — listed examples checked
   - <a id="/functions/IsOrderable/verify/1/row/1"></a>`"Integer"` == true
   - <a id="/functions/IsOrderable/verify/1/row/2"></a>`"Decimal"` == true
   - <a id="/functions/IsOrderable/verify/1/row/3"></a>`"Rational"` == true
@@ -146,7 +146,7 @@ the boundary text rule of a time scalar (IsTimeScalar).
 
 **Verified behaviors:**
 
-- **wire forms** _[verified]_
+- **wire forms** _[verified]_ — listed examples checked
   - <a id="/functions/NeedsFieldConverter/verify/1/row/1"></a>`("Map", false)` == true
   - <a id="/functions/NeedsFieldConverter/verify/1/row/2"></a>`("Rational", false)` == true
   - <a id="/functions/NeedsFieldConverter/verify/1/row/3"></a>`("Decimal", false)` == true
@@ -192,7 +192,7 @@ host's own JSON converter does not follow.
 
 **Verified behaviors:**
 
-- **time scalars** _[verified]_
+- **time scalars** _[verified]_ — listed examples checked
   - <a id="/functions/IsTimeScalar/verify/1/row/1"></a>`"Instant"` == true
   - <a id="/functions/IsTimeScalar/verify/1/row/2"></a>`"LocalDateTime"` == true
   - <a id="/functions/IsTimeScalar/verify/1/row/3"></a>`"Duration"` == true

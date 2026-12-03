@@ -37,12 +37,12 @@ Bounding the domain proves both the identity and that no defect is reachable.
 
 **Verified behaviors:**
 
-- **concrete case** _[verified]_
+- **concrete case** _[verified]_ — listed examples checked
   - `3` == 6
 
 **Forall claims:**
 
-- **doubling equals self addition** _[proven]_ — `forall (n) where n >= -1000000000 && n <= 1000000000`
+- **doubling equals self addition** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (n) where n >= -1000000000 && n <= 1000000000`
   - `n` == n + n — inferred: `n: Integer`, `n + n: Integer`
 
 **Evidence:** no decision · CC 1
@@ -60,14 +60,14 @@ The result remains Rational until an explicit representation conversion.
 
 **Verified behaviors:**
 
-- **concrete case** _[verified]_
+- **concrete case** _[verified]_ — listed examples checked
   - `(a: 1.50, b: 2.50)` == 4.00
 
 **Forall claims:**
 
-- **addition commutes** _[proven]_ — `forall (a, b)`
+- **addition commutes** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (a, b)`
   - `(a, b)` == it(b, a) — inferred: `a: Amount`, `b: Amount`, `it(b, a): Rational`
-- **adding zero reaches no defect** _[proven]_ — `forall (a)`
+- **adding zero reaches no defect** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (a)`
   - `(a, 0.0)` == a + 0.0 — inferred: `a: Amount`, `a + 0.0: Rational`
 
 **Evidence:** no decision · CC 1
@@ -101,12 +101,12 @@ quantify over a type that isn't a parameter of the function.
 
 **Verified behaviors:**
 
-- **negative input flips sign** _[verified]_
+- **negative input flips sign** _[verified]_ — listed examples checked
   - `-5` == 5
 
 **Forall claims:**
 
-- **non-negative input passes through unchanged** _[proven]_ — `forall (n: Integer) where n >= 0`
+- **non-negative input passes through unchanged** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (n: Integer) where n >= 0`
   - `n` == n — inferred: `n: Integer`
 
 **Evidence:** 2 outcomes · 1 by rows · 1 by proof · CC 2
@@ -127,14 +127,14 @@ surfaces on reruns.
 
 **Verified behaviors:**
 
-- **10% off 100** _[verified]_
+- **10% off 100** _[verified]_ — listed examples checked
   - `(amount: 100.00, rate: 0.10)` == 90.00
 
 **Forall claims:**
 
-- **zero rate is the identity** _[proven]_ — `forall (amount)`
+- **zero rate is the identity** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (amount)`
   - `(amount, 0.0)` == amount — inferred: `amount: Decimal`
-- **non-negative rate never inflates a non-negative amount** _[proven]_ — `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
+- **non-negative rate never inflates a non-negative amount** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
   - `(amount, rate)` <= amount — inferred: `amount: Decimal`, `rate: Decimal`
 
 **Evidence:** no decision · CC 1
@@ -159,7 +159,7 @@ domain check before it can become another Amount.
 
 **Verified construction:**
 
-- **both bounds belong to the range** _[verified]_
+- **both bounds belong to the range** _[verified]_ — listed examples checked
   - `-1000000.1` rejects AmountError.OutOfRange
   - `-1000000.0` == -1000000.0
   - `1000000.0` == 1000000.0
