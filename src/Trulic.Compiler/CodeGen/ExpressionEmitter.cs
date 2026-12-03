@@ -6078,8 +6078,8 @@ public static partial class ExpressionEmitter
 
     /// <summary>
     /// Emits <c>Aggregate</c> arguments and uncurries the trailing lambda.
-    /// A fold emits a numeric literal or list builder at the accumulator's
-    /// type, including when a destination alias wraps the completed fold.
+    /// A fold emits a literal seed or step result at the accumulator's type,
+    /// including when a destination alias wraps the completed fold.
     /// </summary>
     private static string EmitAggregateArgs(
         IReadOnlyList<AstNode> arguments, IntrinsicCallSlots slots, Analysis.BoundType? accumulator)
@@ -6097,15 +6097,16 @@ public static partial class ExpressionEmitter
                 { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" } } option
                 ? option
                 : null;
-        // The step's result is the next accumulator, so a result of another
-        // type lands there as a value at a slot does (#1467): a stored
-        // container, or a builder of one, whose own type is not the
-        // accumulator's. A step of the accumulator's type emits as written.
+        // A decimal literal emits as Rational without a Decimal slot.
+        var decimalAccumulator = accumulator is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Decimal" } }
+            ? accumulator : null;
         var stepSlot = noneSeedSlot
             ?? (accumulator is not null && arguments.Count == 2
                 && arguments[1] is LambdaExpr { Body: LambdaExpr step }
                 && (HoldsStoredOfAnotherType(step.Body, accumulator)
-                    || Analysis.Binding.ResultFlow.Leaves(step.Body).Any(result => IsContainerOfAnotherType(result, accumulator)))
+                    || Analysis.Binding.ResultFlow.Leaves(step.Body).Any(result =>
+                        (decimalAccumulator is not null && ExactLiteralText(result) is not null)
+                        || IsContainerOfAnotherType(result, accumulator)))
                     ? accumulator
                     : null);
         var listSeedSlot = slots.ResultSlot ?? (ListElementOf(accumulator) is not null ? accumulator : null);
@@ -6118,10 +6119,9 @@ public static partial class ExpressionEmitter
                 : i == 0 && arguments.Count == 2 && listSeedSlot is not null
                    && EmitSeedAtListSlot(arguments[0], listSeedSlot) is { } seed
                     ? seed
-                    : i == 0 && arguments.Count == 2
-                        && accumulator is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Decimal" } }
+                    : i == 0 && arguments.Count == 2 && decimalAccumulator is not null
                         && ExactLiteralText(arguments[0]) is not null
-                        ? EmitCoerced(arguments[0], accumulator)
+                        ? EmitCoerced(arguments[0], decimalAccumulator)
                         : Emit(arguments[i]);
         }
         if (slots.FoldSeedWidth is { } seedWidth && arguments.Count == 2 && IsIntegerLiteralShaped(arguments[0]))

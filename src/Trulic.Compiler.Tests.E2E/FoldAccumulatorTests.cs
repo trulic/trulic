@@ -39,6 +39,8 @@ public sealed class FoldAccumulatorTests : IDisposable
         "return xs.fold(0, acc => x => if (x > 1) { x } else { acc });")]
     [InlineData("xs: List<Decimal>", "Decimal", "([0.5, 2.0]) == 2.0",
         "return xs.fold(0.0, acc => x => if (x > 1.0) { x } else { acc });")]
+    [InlineData("xs: List<Decimal>", "Decimal", "([0.5, 3.0]) == 2.0",
+        "return xs.fold(0.0, acc => x => if (x > 1.0) { 2.0 } else { acc });")]
     // An Integer list at a Decimal slot, and with no slot.
     [InlineData("xs: List<Integer>", "Decimal", "([1, 2]) == 3", "return xs.fold(0, acc => x => acc + x);")]
     [InlineData("xs: List<Integer>", "Integer", "([1, 2]) == 3", "let n = xs.fold(0, acc => x => acc + x);\n  return n;")]
