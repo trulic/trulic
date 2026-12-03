@@ -108,7 +108,7 @@ internal static class WireFormWriter
                 continue;
             }
             var self = registry.Render(type, Substitute);
-            var writers = new Writers(registry, Substitute, UsesHostIntegerFormatting(type));
+            var writers = new Writers(registry, Substitute, GetIntegerFormatting(type));
             var redact = field.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
             var argumentParsers = string.Concat(arguments.Values.Select(emitted =>
                 $", (object? __raw, string __path, bool __draft) => ReadArgument<{emitted}>(__raw, __path, options)"));
@@ -137,11 +137,16 @@ internal static class WireFormWriter
         return (attributes, classes.ToString());
     }
 
-    private static bool UsesHostIntegerFormatting(BoundType type)
+    private enum IntegerFormatting { Canonical, Scalar, ListElement }
+
+    private static IntegerFormatting GetIntegerFormatting(BoundType type)
     {
+        var direct = type.TypeArguments.Count == 0;
         while (type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1)
             type = type.TypeArguments[0];
-        return type.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" };
+        if (type.Identity is not BoundTypeIdentity.BuiltIn { Name: "Integer" })
+            return IntegerFormatting.Canonical;
+        return direct ? IntegerFormatting.Scalar : IntegerFormatting.ListElement;
     }
 
     /// <summary>
@@ -506,7 +511,8 @@ internal static class WireFormWriter
     };
 
     private sealed class Writers(
-        ParserEmitter.Registry registry, Func<string, string?>? substitute = null, bool hostIntegerFormatting = false)
+        ParserEmitter.Registry registry, Func<string, string?>? substitute = null,
+        IntegerFormatting integerFormatting = IntegerFormatting.Canonical)
     {
         private string Render(BoundType type) => registry.Render(type, substitute);
 
@@ -548,7 +554,9 @@ internal static class WireFormWriter
             {
                 switch (scalar)
                 {
-                    case "Integer" when hostIntegerFormatting:
+                    case "Integer" when integerFormatting == IntegerFormatting.ListElement:
+                        return $"{EmittedTypeNames.TrulicJson}.WriteInteger(writer, {expr}, options, listElement: true);";
+                    case "Integer" when integerFormatting == IntegerFormatting.Scalar:
                         return $"{EmittedTypeNames.TrulicJson}.WriteInteger(writer, {expr}, options);";
                     case "Integer":
                     case "Decimal":

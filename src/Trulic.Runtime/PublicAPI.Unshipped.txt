@@ -478,4 +478,4 @@ Trulic.Runtime.TrulicJson.CivilTimeOperation
 Trulic.Runtime.TrulicJson.CivilTimeOperation.Dispose() -> void
 static Trulic.Runtime.TrulicJson.BeginOperation(bool civilTime) -> Trulic.Runtime.TrulicJson.CivilTimeOperation
 Trulic.Runtime.TrulicJson.CivilTimeOperation.CivilTimeOperation() -> void
-static Trulic.Runtime.TrulicJson.WriteInteger(System.Text.Json.Utf8JsonWriter! writer, long value, System.Text.Json.JsonSerializerOptions! options) -> void
+static Trulic.Runtime.TrulicJson.WriteInteger(System.Text.Json.Utf8JsonWriter! writer, long value, System.Text.Json.JsonSerializerOptions! options, bool listElement = false) -> void

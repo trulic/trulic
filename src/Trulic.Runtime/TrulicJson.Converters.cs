@@ -34,30 +34,36 @@ public static partial class TrulicJson
         value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", CultureInfo.InvariantCulture);
 
     /// <summary>Write a canonical integer using the host's numeric quoting preference.</summary>
-    public static void WriteInteger(Utf8JsonWriter writer, long value, JsonSerializerOptions options)
+    /// <param name="writer">The JSON writer.</param>
+    /// <param name="value">The integer to write.</param>
+    /// <param name="options">The host serializer options.</param>
+    /// <param name="listElement">Use the list's numeric metadata for an element of an integer list.</param>
+    public static void WriteInteger(Utf8JsonWriter writer, long value, JsonSerializerOptions options, bool listElement = false)
     {
-        var quote = options.IsReadOnly
-            ? IntegerPolicies.GetValue(options, static host => new IntegerPolicy(QuotesInteger(host))).Quote
-            : QuotesInteger(options);
+        var quote = listElement ? IntegerPolicy<TrulicList<long>>.Quotes(options) : IntegerPolicy<long>.Quotes(options);
         if (quote)
             writer.WriteStringValue(value.ToString(CultureInfo.InvariantCulture));
         else
             writer.WriteNumberValue(value);
     }
 
-    private static readonly ConditionalWeakTable<JsonSerializerOptions, IntegerPolicy> IntegerPolicies = new();
-
-    private sealed class IntegerPolicy(bool quote)
+    private sealed class IntegerPolicy<T>(bool quote)
     {
-        public bool Quote { get; } = quote;
-    }
+        private static readonly ConditionalWeakTable<JsonSerializerOptions, IntegerPolicy<T>> Policies = new();
 
-    private static bool QuotesInteger(JsonSerializerOptions options)
-    {
-        // Inspect the policy before the serializer configures the host's long converter.
-        var numeric = options.TypeInfoResolver?.GetTypeInfo(typeof(long), options);
-        var handling = numeric?.NumberHandling ?? options.NumberHandling;
-        return (handling & JsonNumberHandling.WriteAsString) != 0;
+        private bool Quote { get; } = quote;
+
+        public static bool Quotes(JsonSerializerOptions options) => options.IsReadOnly
+            ? Policies.GetValue(options, static host => new IntegerPolicy<T>(Resolve(host))).Quote
+            : Resolve(options);
+
+        private static bool Resolve(JsonSerializerOptions options)
+        {
+            // Read the policy before the serializer configures the host's converters.
+            var numeric = options.TypeInfoResolver?.GetTypeInfo(typeof(T), options);
+            var handling = numeric?.NumberHandling ?? options.NumberHandling;
+            return (handling & JsonNumberHandling.WriteAsString) != 0;
+        }
     }
 
     private static ScalarConverter<T> Text<T>(ReadScalar<T> read, Func<T, string> format, string refusal)

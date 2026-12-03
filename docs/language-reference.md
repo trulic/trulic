@@ -4493,17 +4493,24 @@ case also uses these forms and the map form below for container fields
 that use a type parameter. When `Parse` refuses a container or its element,
 the field converter raises `JsonException`.
 
-When the serializer writes a direct `Integer` field or a field of lists
-nested over `Integer`, the CLR `long` type's `NumberHandling` setting
-takes precedence over the host options. `WriteAsString` quotes the
-decimal digits. Integer values in map wire forms remain JSON numbers.
+For a direct `Integer` field, the CLR `long` type's `NumberHandling`
+setting takes precedence over the host options. For a `List<Integer>`
+field or a field of nested lists over `Integer`, the innermost
+`TrulicList<long>` type's setting takes precedence over the host options.
+`WriteAsString` quotes the decimal digits. Integer values in map wire
+forms remain JSON numbers.
 
 Generated converters supply the read and write forms of these Integer
 fields and of direct `String`, `Uuid` and `Boolean` fields.
 For a custom field form, set `JsonPropertyInfo.CustomConverter` in the
-resolver. For an Integer field that only needs a distinct write policy,
-wrap the property's generated converter before you replace it. Delegate
-reads to the generated converter to keep inputs such as `"42"` and `42.0`.
+resolver. For a distinct write policy on an `Integer` or `List<Integer>`
+field, wrap the property's generated converter and delegate `Read` to it.
+This keeps inputs such as `"42"` and `42.0`, including as list elements.
+Clear the property's `JsonPropertyInfo.NumberHandling` before you assign
+the replacement. A non-default property setting can raise
+`InvalidOperationException` when the serializer configures the converter.
+For a declaring-record policy, assign the replacement on each affected
+property.
 
 A field whose parser reads a time value uses the same text rule in
 `JsonSerializer`. This applies in a shape, an entity, an inline case, an

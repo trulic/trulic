@@ -20,36 +20,38 @@ public class IntegerJsonWriteTests
     public static IEnumerable<object[]> Positions() =>
         from owner in Owners
         from depth in Depths
-        from mode in new[] { "default", "options", "typeQuotes", "typeStrict" }
-        select new object[] { owner, depth, mode };
+        from policy in new[] { "global", "long", "list", "outer" }
+        where policy != "outer" || depth > 1
+        from global in new[] { JsonNumberHandling.Strict, JsonNumberHandling.WriteAsString }
+        select new object[] { owner, depth, policy, global };
 
     [Fact]
-    public void ThePositionGrid_IncludesEachTestedDepthAndOwner() => Assert.Equal(32, Positions().Count());
+    public void ThePositionGrid_IncludesEachTestedDepthAndOwner() => Assert.Equal(56, Positions().Count());
 
     [Theory]
     [MemberData(nameof(Positions))]
-    public void IntegerPositions_FollowNumericMetadata(string owner, int depth, string mode)
+    public void IntegerPositions_FollowNumericMetadata(string owner, int depth, string policy, JsonNumberHandling global)
     {
         var type = Named(Name(owner, depth));
         var prefix = owner == "entity" ? Id : "";
+        var local = global == JsonNumberHandling.Strict ? JsonNumberHandling.WriteAsString : JsonNumberHandling.Strict;
         var resolver = new DefaultJsonTypeInfoResolver();
         resolver.Modifiers.Add(info =>
         {
-            if (info.Type == typeof(long))
-                info.NumberHandling = mode switch
-                {
-                    "typeQuotes" => JsonNumberHandling.WriteAsString,
-                    "typeStrict" => JsonNumberHandling.Strict,
-                    _ => null,
-                };
+            if ((policy == "long" && info.Type == typeof(long)) ||
+                (policy == "list" && info.Type == typeof(TrulicList<long>)) ||
+                (policy == "outer" && (info.Type == typeof(TrulicList<TrulicList<long>>) ||
+                                       info.Type == typeof(TrulicList<TrulicList<TrulicList<long>>>))))
+                info.NumberHandling = local;
         });
         var options = new JsonSerializerOptions
         {
             TypeInfoResolver = resolver,
-            NumberHandling = mode is "options" or "typeStrict" ? JsonNumberHandling.WriteAsString : JsonNumberHandling.Strict,
+            NumberHandling = global,
         };
         const string integer = "9007199254740993";
-        var expected = mode is "options" or "typeQuotes" ? $"\"{integer}\"" : integer;
+        var handling = policy == (depth == 0 ? "long" : "list") ? local : global;
+        var expected = handling == JsonNumberHandling.WriteAsString ? $"\"{integer}\"" : integer;
         var value = JsonSerializer.Deserialize($"{{{prefix}\"V\":{Nest(integer, "[", "]", depth)}}}", type, options);
         Assert.NotNull(value);
         var written = $"{{{prefix}\"V\":{Nest(expected, "[", "]", depth)}}}";
@@ -99,6 +101,55 @@ public class IntegerJsonWriteTests
         Assert.Equal(expected, Encoding.UTF8.GetString(output.WrittenSpan));
     }
 
+    [Fact]
+    public void IntegerLists_RejectAnExplicitQuotingPolicyOnTheGeneratedProperty()
+    {
+        var type = Named("LocalLists");
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            if (info.Type == type)
+                info.Properties.Single(property => property.Name == "First").NumberHandling = JsonNumberHandling.WriteAsString;
+        });
+        var options = new JsonSerializerOptions { TypeInfoResolver = resolver };
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            JsonSerializer.Deserialize("""{"First":[42],"Second":[44]}""", type, options));
+        Assert.Contains(nameof(JsonNumberHandling), error.Message, StringComparison.Ordinal);
+        Assert.Contains("'First'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, """{"First":["42","43"],"Second":[44,45]}""")]
+    [InlineData(true, """{"First":["42","43"],"Second":["44","45"]}""")]
+    public void IntegerLists_PropertyConvertersKeepParseReadsAndWriteTheWholeArray(bool recordPolicy, string expected)
+    {
+        var type = Named("LocalLists");
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            if (info.Type != type)
+                return;
+            if (recordPolicy)
+                info.NumberHandling = JsonNumberHandling.WriteAsString;
+            else
+                info.Properties.Single(property => property.Name == "First").NumberHandling = JsonNumberHandling.WriteAsString;
+
+            foreach (var property in info.Properties.Where(property => recordPolicy || property.Name == "First"))
+            {
+                var original = Assert.IsAssignableFrom<JsonConverter<TrulicList<long>>>(property.CustomConverter);
+                property.NumberHandling = null;
+                property.CustomConverter = new QuotedIntegerList(original);
+            }
+        });
+        var options = new JsonSerializerOptions { TypeInfoResolver = resolver };
+        var value = JsonSerializer.Deserialize("""{"First":[42.0,"43"],"Second":[44.0,45]}""", type, options);
+        Assert.NotNull(value);
+        Assert.Equal(expected, JsonSerializer.Serialize(value, type, options));
+        Assert.Equal(value, JsonSerializer.Deserialize(expected, type, options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"First":[42.0,"bad"],"Second":[44,45]}""", type, options));
+    }
+
     [Theory]
     [InlineData("Containers", """{"ByName":{"a":42},"Maps":[{"a":42}],"Rows":{"a":[42]},"Maybe":[42]}""")]
     [InlineData("Amount", "42")]
@@ -121,6 +172,11 @@ public class IntegerJsonWriteTests
           Maps: List<Map<String, Integer>>
           Rows: Map<String, List<Integer>>
           Maybe: Option<List<Integer>>
+        }
+
+        shape LocalLists {
+          First: List<Integer>
+          Second: List<Integer>
         }
 
         type Amount: Integer
@@ -148,6 +204,20 @@ public class IntegerJsonWriteTests
 
     private static string Nest(string value, string open, string close, int depth) =>
         string.Concat(Enumerable.Repeat(open, depth)) + value + string.Concat(Enumerable.Repeat(close, depth));
+
+    private sealed class QuotedIntegerList(JsonConverter<TrulicList<long>> original) : JsonConverter<TrulicList<long>>
+    {
+        public override TrulicList<long> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            original.Read(ref reader, typeToConvert, options);
+
+        public override void Write(Utf8JsonWriter writer, TrulicList<long> value, JsonSerializerOptions options)
+        {
+            writer.WriteStartArray();
+            foreach (var item in value)
+                writer.WriteStringValue(item.ToString(CultureInfo.InvariantCulture));
+            writer.WriteEndArray();
+        }
+    }
 
     private sealed class HexWriter : JsonConverter<long>
     {
