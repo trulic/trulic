@@ -1664,10 +1664,8 @@ public static class TransitionAnalyzer
         for (var row = 0; row < table.Rows.Count; row++)
         {
             var patterns = table.Rows[row].Patterns;
-            // A row whose width differs from the column list carries no column
-            // for its extra cells, and no rule owns that arity today; the cells
-            // that DO have a column are still typed. Same bound as the
-            // foreign-variant rule and the binder's own row walk.
+            // TableRowWidthAnalyzer reports any difference in width. Only
+            // cells with a column have a type to check here.
             var width = System.Math.Min(patterns.Count, columns.Length);
             for (var col = 0; col < width; col++)
                 ReportLiteralPatternTyping(
