@@ -72,6 +72,78 @@ public class RejectionCompletenessOwnerTests
             .ToList();
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACallDoesNotHandOnItsCalleesHostEntryRejection(bool imported)
+    {
+        const string library = """
+            module Test.AliasLibrary
+
+            error E { NotPositive }
+
+            type Positive: Integer
+              check value > 0 rejects E.NotPositive
+              verify "boundary" {
+                (0) rejects E.NotPositive
+                (1) == 1
+              }
+
+            pure Read(p: Positive): Integer
+              rejects E
+              verify "read" { (1) == 1 }
+            {
+              return p;
+            }
+            """;
+        const string forward = """
+            pure Forward(p: Positive): Integer
+              rejects E
+              verify "forward" { (1) == 1 }
+            {
+              return Read(p);
+            }
+
+            pure ForwardAgain(p: Positive): Integer
+              rejects E
+              verify "forward again" { (1) == 1 }
+            {
+              return Forward(p);
+            }
+            """;
+        var modules = imported
+            ? Clean(library, "module Test.Consumer\n\nimport Test.AliasLibrary\n\n" + forward)
+            : Clean(library + "\n\n" + forward);
+
+        Assert.Empty(Completeness(modules));
+    }
+
+    [Fact]
+    public void AReturnedErrorValueDoesNotTurnAHostEntryRejectionIntoABodyRejection()
+    {
+        var modules = Clean("""
+            module Test.ReturnedErrorValue
+
+            error E { Bad }
+
+            type Positive: Integer
+              check value > 0 rejects E.Bad
+              verify "boundary" {
+                (0) rejects E.Bad
+                (1) == 1
+              }
+
+            pure Read(p: Positive): E
+              rejects E
+              verify "read" { (1) == E.Bad }
+            {
+              return E.Bad;
+            }
+            """);
+
+        Assert.Empty(Completeness(modules));
+    }
+
+    [Theory]
     [InlineData("TooHigh", 24)]
     [InlineData("NotPositive", 11)]
     public void AWholeError_OwesBodyRejectionsIncludingKindsTheHostEntryCanReturn(string bodyKind, int column)

@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.VerificationPolicy;
 
@@ -132,23 +131,15 @@ internal static class RejectionCompletenessGenerator
             CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed);
         }
 
-        var aliasEntryKinds = ExpressionEmitter.EntryRejections(fn, constructions.Channels, analysis,
-            includeRecordChecks: false);
-        IReadOnlyList<RejectionKind> trulicKinds = [];
-        if (aliasEntryKinds.Count > 0)
-        {
-            var conversions = TemporalRejectionSites.Collect(module, analysis).ByNode;
-            trulicKinds = ContractValidator.RejectionsRequiringEvidence(fn, analysis, conversions);
-        }
+        var hostOnly = ContractValidator.AliasEntryOnlyRejections(fn, constructions.Channels, analysis);
 
         var target = $"{module.Name}.{fn.Name}";
         foreach (var variant in variants)
         {
             var kind = new RejectionKind(error, variant);
-            var hasSite = constructed.Contains(kind.Identity);
-            if (!hasSite && aliasEntryKinds.Any(entry => entry.SameAs(kind))
-                && !trulicKinds.Any(rejection => rejection.SameAs(kind)))
+            if (hostOnly.Any(entry => entry.SameAs(kind)))
                 continue;
+            var hasSite = constructed.Contains(kind.Identity);
 
             subjects.Add(new ModuleVcSubject(
                 EntryName: $"vc.reject.{fn.Name}.{variant.Name}",

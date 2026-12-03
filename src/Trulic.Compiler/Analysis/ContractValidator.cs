@@ -573,7 +573,8 @@ public sealed class ContractValidator
     /// </summary>
     private static ChannelObligations? ChannelObligationsOf(
         FunctionDecl func, ModuleAnalysis analysis,
-        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, bool includeSingleOwner = false)
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, bool includeSingleOwner = false,
+        Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>>? aliasEntryOnly = null)
     {
         if (ExternContracts.GetEffectiveRejects(func) is null)
             return null;
@@ -638,9 +639,22 @@ public sealed class ContractValidator
             var calleeIndex = ReferenceEquals(calleeModule, analysis.Module)
                 ? index
                 : VariantDomains.BuildIndex(calleeModule, analysis.VisibleModules.ToList());
-            foreach (var kind in RejectionChannels.Of(callee, calleeIndex).Kinds)
-                if (channels.Kinds.FirstOrDefault(k => k.SameAs(kind)) is { } carried)
-                    AddKind(handedOn, carried);
+            var calleeChannels = RejectionChannels.Of(callee, calleeIndex);
+            var carried = calleeChannels.Kinds.Select(kind => channels.Kinds.FirstOrDefault(k => k.SameAs(kind)))
+                .OfType<RejectionKind>().ToList();
+            if (carried.Count == 0)
+                continue;
+            IReadOnlyList<RejectionKind> hostOnly = [];
+            if (callee.Body is not null && callee.Params.Count > 0)
+            {
+                var calleeAnalysis = analysis.InModule(calleeModule);
+                hostOnly = AliasEntryOnlyRejections(callee, calleeChannels, calleeAnalysis,
+                    ReferenceEquals(calleeAnalysis, analysis) ? conversions : null,
+                    aliasEntryOnly ??= new(RejectionSites.ReferenceComparer<FunctionDecl>.Instance));
+            }
+            foreach (var kind in carried)
+                if (!hostOnly.Any(hostKind => hostKind.SameAs(kind)))
+                    AddKind(handedOn, kind);
         }
 
         var demonstrated = new List<RejectionKind>();
@@ -673,6 +687,32 @@ public sealed class ContractValidator
         return judged is null ? [] : judged.Raised.Concat(judged.HandedOn)
             .GroupBy(kind => kind.Identity, StringComparer.Ordinal)
             .Select(group => group.First()).ToList();
+    }
+
+    internal static IReadOnlyList<RejectionKind> AliasEntryOnlyRejections(
+        FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis) =>
+        AliasEntryOnlyRejections(function, channels, analysis, conversions: null,
+            new Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>>(RejectionSites.ReferenceComparer<FunctionDecl>.Instance));
+
+    private static IReadOnlyList<RejectionKind> AliasEntryOnlyRejections(
+        FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis,
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member>? conversions,
+        Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>> cache)
+    {
+        if (cache.TryGetValue(function, out var known))
+            return known;
+        // Preserve the channel on a cycle until semantic analysis reports it.
+        cache.Add(function, []);
+        var entry = CodeGen.ExpressionEmitter.EntryRejections(function, channels, analysis, includeRecordChecks: false);
+        if (entry.Count == 0)
+            return entry;
+
+        conversions ??= TemporalRejectionSites.Collect(analysis.Module, analysis).ByNode;
+        var judged = ChannelObligationsOf(function, analysis, conversions, includeSingleOwner: true, aliasEntryOnly: cache);
+        if (judged is null)
+            return [];
+        var body = judged.Raised.Concat(judged.HandedOn).ToList();
+        return cache[function] = entry.Where(kind => !body.Any(bodyKind => bodyKind.SameAs(kind))).ToList();
     }
 
     /// <summary>The judgment of a written rejection against a clause's
