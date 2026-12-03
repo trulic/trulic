@@ -87,6 +87,12 @@ public class ConstrainedAliasHostBoundaryTests
           Disabled
         }
 
+        shape MeteredBox {
+          Amount: Positive
+          Total: Integer
+          check Total < Amount.Value * 10 rejects TooBig("total exceeds ten amounts")
+        }
+
         pure Read(amount: Positive): Integer
           rejects Positive.NonPositive
           verify "reads" { (1) == 1 }
@@ -103,6 +109,13 @@ public class ConstrainedAliasHostBoundaryTests
           }
         {
           return amount.Value;
+        }
+
+        pure ReadMetered(box: MeteredBox): Integer
+          rejects Positive.NonPositive
+          verify "reads" { (MeteredBox { Amount: 1, Total: 5 }) == 1 }
+        {
+          return box.Amount.Value;
         }
         """));
 
@@ -171,6 +184,32 @@ public class ConstrainedAliasHostBoundaryTests
             apply.Invoke(null, [open, Activator.CreateInstance(command, invalid)]));
         Assert.Equal("Sample.Boundary.Positive.NonPositive", Assert.IsType<AliasValidationException>(namedFailure.InnerException).RejectionKind);
         Assert.Equal("Sample.Boundary.Positive.NonPositive", Assert.IsType<AliasValidationException>(applyFailure.InnerException).RejectionKind);
+    }
+
+    [Fact]
+    public void Entry_returns_the_alias_rejection_after_the_record_check_passes()
+    {
+        var functions = Rejecting.Value.GetType("Sample.EntryRejections.EntryRejectionsFunctions")!;
+        var box = Rejecting.Value.GetType("Sample.EntryRejections.MeteredBox")!;
+        var positive = Rejecting.Value.GetType("Sample.EntryRejections.Positive")!;
+        var valid = Activator.CreateInstance(positive, 1L);
+        var amount = box.GetProperty("Amount")!;
+        var read = functions.GetMethod("ReadMetered")!;
+
+        object UncheckedAmount(long total)
+        {
+            var value = Activator.CreateInstance(box, valid, total)!;
+            amount.SetValue(value, Activator.CreateInstance(positive));
+            return value;
+        }
+
+        var rejection = AliasLandingE2ETests.Outcome(read.Invoke(null, [UncheckedAmount(-1)]));
+        Assert.False(rejection.IsOk);
+        Assert.Equal("NonPositive", rejection.Payload!.GetType().Name);
+
+        var failed = Assert.Throws<TargetInvocationException>(() => read.Invoke(null, [UncheckedAmount(5)]));
+        Assert.Equal("Sample.EntryRejections.MeteredBox.TooBig",
+            Assert.IsType<RecordValidationException>(failed.InnerException).RejectionKind);
     }
 
     private static object Default(string name) =>

@@ -63,7 +63,6 @@ public class ExternRecordResultE2ETests
 
         /// Counts in the host.
         public extern Count(id: Integer): Integer
-
         """;
 
     /// <summary>The host builds each account with C# <c>with</c>, which runs
@@ -90,7 +89,6 @@ public class ExternRecordResultE2ETests
                 Result.Ok<Xr.Types.Positive, FetchError>(Positive(id));
 
             private static partial long Count__Impl(long id) => id;
-
         }
         """;
 
@@ -109,7 +107,6 @@ public class ExternRecordResultE2ETests
           let a = Fetch(id);
           return a.Limit - a.Balance;
         }
-
         """;
 
     private static readonly Lazy<Assembly> Loaded = new(Load);
