@@ -6077,17 +6077,9 @@ public static partial class ExpressionEmitter
     private static (FieldAssignment Node, string Name)? _ownedArgument;
 
     /// <summary>
-    /// Emits <c>Aggregate</c> arguments, uncurrying the trailing lambda.
-    /// When a targeted position determined the accumulator width
-    /// (<see cref="IntrinsicCallSlots.FoldSeedWidth"/>, set by <see cref="EmitCoerced"/> for the
-    /// built-in numeric scalars), a seeded fold's integer-literal seed —
-    /// negation included, the same shapes
-    /// <c>ManifestEmitter.LiteralCastType</c> coerces (322cbf0) and
-    /// <see cref="EmitList"/> pins for list elements — is cast to that width,
-    /// so the bare-<c>int</c> seed cannot fix TAccumulate against
-    /// <c>long</c>/<c>decimal</c> elements. Any other seed declines: a
-    /// decimal literal already carries the <c>m</c> suffix, and a non-literal
-    /// seed carries its own declared type.
+    /// Emits <c>Aggregate</c> arguments and uncurries the trailing lambda.
+    /// A fold emits a literal seed or step result at the accumulator's type,
+    /// including when a destination alias wraps the completed fold.
     /// </summary>
     private static string EmitAggregateArgs(
         IReadOnlyList<AstNode> arguments, IntrinsicCallSlots slots, Analysis.BoundType? accumulator)
@@ -6105,27 +6097,32 @@ public static partial class ExpressionEmitter
                 { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" } } option
                 ? option
                 : null;
-        // The step's result is the next accumulator, so a result of another
-        // type lands there as a value at a slot does (#1467): a stored
-        // container, or a builder of one, whose own type is not the
-        // accumulator's. A step of the accumulator's type emits as written.
+        // A decimal literal emits as Rational without a Decimal slot.
+        var decimalAccumulator = accumulator is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Decimal" } }
+            ? accumulator : null;
         var stepSlot = noneSeedSlot
             ?? (accumulator is not null && arguments.Count == 2
                 && arguments[1] is LambdaExpr { Body: LambdaExpr step }
                 && (HoldsStoredOfAnotherType(step.Body, accumulator)
-                    || Analysis.Binding.ResultFlow.Leaves(step.Body).Any(result => IsContainerOfAnotherType(result, accumulator)))
+                    || Analysis.Binding.ResultFlow.Leaves(step.Body).Any(result =>
+                        (decimalAccumulator is not null && ExactLiteralText(result) is not null)
+                        || IsContainerOfAnotherType(result, accumulator)))
                     ? accumulator
                     : null);
+        var listSeedSlot = slots.ResultSlot ?? (ListElementOf(accumulator) is not null ? accumulator : null);
         for (var i = 0; i < arguments.Count; i++)
         {
             parts[i] = i == arguments.Count - 1 && arguments[i] is LambdaExpr lam
                 ? EmitUncurriedBinaryLambda(lam, stepSlot)
                 : i == 0 && noneSeedSlot is not null
                     ? TypedNone(arguments[0], CommonEmitter.SpellBoundType(noneSeedSlot, BoundTypeNamespace))
-                : i == 0 && arguments.Count == 2 && slots.ResultSlot is { } resultSlot
-                   && EmitSeedAtListSlot(arguments[0], resultSlot) is { } seed
+                : i == 0 && arguments.Count == 2 && listSeedSlot is not null
+                   && EmitSeedAtListSlot(arguments[0], listSeedSlot) is { } seed
                     ? seed
-                    : Emit(arguments[i]);
+                    : i == 0 && arguments.Count == 2 && decimalAccumulator is not null
+                        && ExactLiteralText(arguments[0]) is not null
+                        ? EmitCoerced(arguments[0], decimalAccumulator)
+                        : Emit(arguments[i]);
         }
         if (slots.FoldSeedWidth is { } seedWidth && arguments.Count == 2 && IsIntegerLiteralShaped(arguments[0]))
             parts[0] = $"({seedWidth})({parts[0]})";
