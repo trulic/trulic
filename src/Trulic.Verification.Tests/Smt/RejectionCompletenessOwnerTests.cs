@@ -72,6 +72,42 @@ public class RejectionCompletenessOwnerTests
             .ToList();
 
     [Theory]
+    [InlineData("TooHigh", 24)]
+    [InlineData("NotPositive", 11)]
+    public void AWholeError_OwesBodyRejectionsIncludingKindsTheHostEntryCanReturn(string bodyKind, int column)
+    {
+        var variants = bodyKind == "TooHigh" ? "NotPositive, TooHigh" : "NotPositive";
+        var modules = Clean($$"""
+            module Test.AliasEntry
+
+            error E { {{variants}} }
+
+            type Positive: Integer
+              check value > 0 rejects E.NotPositive
+              verify "boundary" {
+                (0) rejects E.NotPositive
+                (1) == 1
+              }
+
+            pure Read(q: Positive, n: Integer): Integer
+              rejects E
+              check n < 10 rejects E.{{bodyKind}}
+              verify "read" {
+                (1, 0) == 1
+                (1, 10) rejects E.{{bodyKind}}
+              }
+            {
+              return q;
+            }
+            """);
+
+        Assert.Equal(
+            [($"vc.reject.Read.{bodyKind}", VerificationState.Verified, null, 3, column,
+                $"rejection variant `{bodyKind}` is producible: its reject path condition is satisfiable (symbolic)")],
+            Completeness(modules));
+    }
+
+    [Theory]
     [InlineData("import P.Lib", "E")]
     [InlineData("import P.Lib as L", "L.E")]
     [InlineData("import P.Lib as L", "Lib.E")]

@@ -205,10 +205,17 @@ public static class OrdersFunctions
 }
 ```
 
-The bodies are plain C#. This is `Pay` exactly as emitted:
+The generated `Pay` entry checks the state and amount before it calls the transition body. Both methods appear below as emitted.
 
 ```csharp
 public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>> Pay(Order self, Money amount)
+{
+    global::Commerce.Orders.Order.__Verify(self);
+    global::Commerce.Orders.Money.__Verify(amount);
+    return Pay__Body(self, amount);
+}
+
+internal static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>> Pay__Body(Order self, Money amount)
 {
     global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
     long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Commerce.Orders.Order.Pay", 0, new object?[] { self, amount }) : -1;

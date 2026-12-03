@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.VerificationPolicy;
 
@@ -12,6 +13,7 @@ namespace Trulic.Verification.Smt;
 /// For each <c>pure</c> / <c>contextual</c> function whose
 /// <c>rejects</c> clause names a whole error or union (on any channel), emits one
 /// existential VC per variant asserting an input exists that produces it.
+/// A kind that only an alias check at the host entry can return owes no VC.
 ///
 /// <para>Discharged witness-first, then symbolically (ADR-0010), never by a
 /// bare syntactic match:</para>
@@ -130,11 +132,23 @@ internal static class RejectionCompletenessGenerator
             CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed);
         }
 
+        var aliasEntryKinds = ExpressionEmitter.EntryRejections(fn, constructions.Channels, analysis,
+            includeRecordChecks: false);
+        IReadOnlyList<RejectionKind> trulicKinds = [];
+        if (aliasEntryKinds.Count > 0)
+        {
+            var conversions = TemporalRejectionSites.Collect(module, analysis).ByNode;
+            trulicKinds = ContractValidator.RejectionsRequiringEvidence(fn, analysis, conversions);
+        }
+
         var target = $"{module.Name}.{fn.Name}";
         foreach (var variant in variants)
         {
             var kind = new RejectionKind(error, variant);
             var hasSite = constructed.Contains(kind.Identity);
+            if (!hasSite && aliasEntryKinds.Any(entry => entry.SameAs(kind))
+                && !trulicKinds.Any(rejection => rejection.SameAs(kind)))
+                continue;
 
             subjects.Add(new ModuleVcSubject(
                 EntryName: $"vc.reject.{fn.Name}.{variant.Name}",

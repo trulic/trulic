@@ -20,6 +20,11 @@ syntactic presence.
 
 ## Decision
 
+An alias check at the host entry can be the sole producer of a declared kind.
+The alias owes the verification row for that check. Function claims take valid
+Trulic inputs, so they omit that kind unless the function also produces it in
+Trulic. See [§6.6.1](../language-reference.md#661-contract-verification-obligations).
+
 Rejection-completeness is discharged in tiers, and a syntactic match is never a
 `Verified`:
 

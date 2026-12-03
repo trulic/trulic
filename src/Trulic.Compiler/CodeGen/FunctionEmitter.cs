@@ -67,7 +67,7 @@ public static class FunctionEmitter
             ExpressionEmitter.SetCallerChannels(ChannelsOf(decl), isUnion: false);
             ExpressionEmitter.SetOwnEmits(inferredEmits);
             ExpressionEmitter.SetIntentsBagInScope(true);
-            try { EmitExternWrapperBody(sb, decl, implName, "        ", context, moduleName, rejectingFunctions); }
+            try { EmitExternWrapperBody(sb, decl, implName, implReturnType, "        ", context, moduleName, rejectingFunctions); }
             finally
             {
                 ExpressionEmitter.SetRejectsSourceName(null);
@@ -329,6 +329,7 @@ public static class FunctionEmitter
         StringBuilder sb,
         FunctionDecl decl,
         string implName,
+        string implReturnType,
         string indent,
         EmitContext? context,
         string? moduleName,
@@ -369,7 +370,7 @@ public static class FunctionEmitter
             }
             else
             {
-                sb.AppendLine($"{indent}    var __result = {implName}({args});");
+                sb.AppendLine($"{indent}    {implReturnType} __result = {implName}({args});");
                 sb.Append(resultWalk);
                 sb.AppendLine($"{indent}    return __result;");
             }
@@ -381,23 +382,22 @@ public static class FunctionEmitter
             return;
         }
 
-        var bareSuccessType = CommonEmitter.ResolveType(decl.ReturnType, context);
         sb.AppendLine($"{indent}try");
         sb.AppendLine($"{indent}{{");
         if (resultWalk.Length == 0)
         {
-            sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{bareSuccessType}, {EmittedTypeNames.ExternFault}>({implName}({args}));");
+            sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{implReturnType}, {EmittedTypeNames.ExternFault}>({implName}({args}));");
         }
         else
         {
-            sb.AppendLine($"{indent}    var __result = {implName}({args});");
+            sb.AppendLine($"{indent}    {implReturnType} __result = {implName}({args});");
             sb.Append(resultWalk);
-            sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{bareSuccessType}, {EmittedTypeNames.ExternFault}>(__result);");
+            sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{implReturnType}, {EmittedTypeNames.ExternFault}>(__result);");
         }
         sb.AppendLine($"{indent}}}");
         sb.AppendLine($"{indent}catch ({EmittedFrameworkTypeNames.Exception} __ex)");
         sb.AppendLine($"{indent}{{");
-        sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Error<{bareSuccessType}, {EmittedTypeNames.ExternFault}>({EmittedTypeNames.ExternFault}.Unexpected(\"{externName}\", __ex.GetType().FullName ?? __ex.GetType().Name, __ex.Message));");
+        sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Error<{implReturnType}, {EmittedTypeNames.ExternFault}>({EmittedTypeNames.ExternFault}.Unexpected(\"{externName}\", __ex.GetType().FullName ?? __ex.GetType().Name, __ex.Message));");
         sb.AppendLine($"{indent}}}");
     }
 

@@ -85,14 +85,16 @@ public static partial class ExpressionEmitter
 
     /// <summary>Kinds a host-supplied argument can raise at the public entry.
     /// A Trulic call reaches the body directly, so it owes no row for these.</summary>
-    internal static IReadOnlyList<RejectionKind> EntryRejections(FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis)
+    internal static IReadOnlyList<RejectionKind> EntryRejections(
+        FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis, bool includeRecordChecks = true)
     {
         if (function.Body is null || channels.IsEmpty)
             return [];
         var types = function.Params.Select(parameter => analysis.BindType(parameter.Type)).OfType<BoundType>().ToList();
         return channels.Kinds.Where(kind => types.Any(type => Carries(type, analysis, typeParametersCarry: false,
             new HashSet<string>(StringComparer.Ordinal), (owner, module) =>
-                RejectionChannels.AcceptedAt(channels, owner, module, analysis).Any(candidate => candidate.SameAs(kind)))))
+                (includeRecordChecks || owner.Alias is not null)
+                && RejectionChannels.AcceptedAt(channels, owner, module, analysis).Any(candidate => candidate.SameAs(kind)))))
             .ToList();
     }
 

@@ -57,7 +57,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Logic Completeness via Contract-Based Scenario Obligations**: Tooling enforces complete specification of public contracts through deterministic, contract-driven obligations.
   - **Contract Verification Obligations**: Visibility sets the own-row requirement; rejection evidence follows the contract (§6.6.1).
   - **Outcome Obligation**: The [owner and entry-domain rule](#outcome-owners-and-entry-domains) defines the coverage obligation (§6.6.1). [Cyclomatic complexity](#662-cyclomatic-complexity-cc) defines the source measure and optional ceiling (§6.6.2).
-  - **No Dead Contract Members**: Every declared rejection kind must be demonstrated by at least one verification. No `unreachable` loopholes.
+  - **No Dead Contract Members**: Declared rejection kinds must meet the producer and evidence rules in [§6.6.1](#661-contract-verification-obligations).
   - **Closed Rejection Set**: Functions cannot reject with kinds not declared in their contract.
   - **Build Enforcement**: Missing verification obligations or undeclared rejections cause the build to fail.
 - **Safe Semantics (No Partial Operations)**: The standard library avoids partial operations. Arithmetic, indexing, and conversions are defined through checked or total operations that make failure explicit in the type system.
@@ -2145,7 +2145,8 @@ A default value that passes the checks can enter Trulic.
 If an alias check evaluates to false, a public function returns its typed
 rejection when the `rejects` clause carries it. A transition entry or a public
 function without a matching clause throws `AliasValidationException` for that
-failure. An extern reports its `Unexpected` fault (§4.1).
+failure. An extern reports its `Unexpected` fault (§4.1). Rejections that only
+the host entry can return follow the evidence rule in §6.6.1.
 
 Trulic exposes that boundary as `Alias(value)`. The call accepts exactly one
 value of the alias's direct base type and is a landing (below). As the subject
@@ -8303,14 +8304,14 @@ check these boundaries.
    - A public function with a body requires one successful row of its own (`TRULIC3001`). A private function requires zero own rows.
    - The [owner and entry-domain rule](#outcome-owners-and-entry-domains) defines the remaining outcome obligations.
 2. **Contract Rejection Obligations**
-   - For each declared rejection kind in the function's signature/contract, at least one verification must exist where the function returns that specific rejection kind.
-   - All rejection kinds declared in the contract must be provably reachable.
+   - Each kind the function can reject with in Trulic owes a verification that returns that kind.
+   - If only an alias check at the host entry can return the kind, the alias owes the row. The function owes neither a row nor a rejection-completeness claim for that kind.
 
 **Contract Enforcement**:
 
 - **Closed Rejection Set**: It is a compile/verifier error if a function rejects with a kind not declared in its contract.
-- **No Dead Contract Members**: Every declared rejection kind must be demonstrated by at least one verification. If a rejection kind cannot be proven, it must be removed from the contract.
-- **No Unreachable Annotations**: The `unreachable` mechanism is not supported. All declared rejection kinds must be reachable and demonstrable.
+- **No Dead Contract Members**: Each declared kind must have a producer and satisfy its evidence obligation. Remove a kind that cannot meet those conditions.
+- **No Unreachable Annotations**: Trulic has no `unreachable` annotation for a declared kind.
 
 **What the toolchain does**: a rejection kind a rule can produce and has no
 verification for is `TRULIC3002`, naming the kind. It is an ERROR, so
