@@ -77,3 +77,11 @@ ScalarArithmeticAnalyzer | ExpressionEmitter.EmitStatementCore | EmitStatement R
 ScalarLiteralSpellingAnalyzer | ExpressionEmitter.EmitStatementCore | EmitStatement RejectStatement | a reject wrapper adds no rule; EveryPassThroughExemption_StillReachesTheUnhandledSibling tests the rejected child and its clean twin
 TemporalArithmeticAnalyzer | ExpressionEmitter.EmitStatementCore | EmitStatement RejectStatement | a reject wrapper adds no rule; EveryPassThroughExemption_StillReachesTheUnhandledSibling tests the rejected child and its clean twin
 TemporalMemberAnalyzer | ExpressionEmitter.EmitStatementCore | EmitStatement RejectStatement | a reject wrapper adds no rule; EveryPassThroughExemption_StillReachesTheUnhandledSibling tests the rejected child and its clean twin
+TableRowWidthAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr TableExpr | only a table has row widths, and the walk enters if branches and match arms
+TableRowWidthAnalyzer | ExpressionEmitter.Emit | MatchExpr TableExpr | the walk enters match arms to check any tables they hold
+TableRowWidthAnalyzer | ExpressionEmitter.EmitRejectionResults | IfExpr MatchExpr TableExpr | only a table has row widths, and the walk enters if branches and match arms
+TableRowWidthAnalyzer | ExpressionEmitter.EmitRejectionResults | MatchExpr TableExpr | the walk enters match arms to check any tables they hold
+TableRowWidthAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement TableExpr | the walk enters statement expressions and match arms to check any tables they hold
+TableRowWidthAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement TableExpr | the walk enters match arms and return values to check any tables they hold
+TableRowWidthAnalyzer | ExpressionEmitter.EmitStatementCore | ReturnStatement TableExpr | the walk enters return values to check any tables they hold
+TableRowWidthAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | the walk enters match arms to check any tables they hold
