@@ -6169,9 +6169,9 @@ four kinds:
   value as it would over a subject of the success type. A case takes the
   spellings it takes there: bare, qualified by its union or an alias of it,
   under a module qualifier, through the `Variants` holder, nested in a payload,
-  as a record pattern, or a type case. A case nested in the payload of a
-  generic union still fails in the host, in any `match`
-  (`probes/1508-a-nested-case-in-a-generic-payload`). Where the error union declares a kind
+  as a record pattern, or a type case. A case in a generic union's payload
+  matches the instantiated field type (`probes/1511-a-nested-case-in-a-generic-payload`).
+  Where the error union declares a kind
   of the same name, the bare name is that kind, and the case qualified by the
   success type is refused (**`TRULIC2098`**); a decision on whether the
   qualifier should win is prepared. A success type that renames an error holds
@@ -6240,6 +6240,9 @@ written qualified by the success type it is **`TRULIC2098`** as well. A qualifie
 **`TRULIC2100`** too. A `Some` or `None` arm is a case of the success value: over
 an `Option` success type it tests the success value, as `Some(x) => x` does
 above, and over any other success type it is **`TRULIC2100`**.
+Over a scalar or `Option` success type, a qualified rejection kind that
+the match does not handle is **`TRULIC2098`**. This applies to a qualified
+rejection kind over a plain `Option` subject too.
 `RejectingCallHandlingFormE2ETests` crosses the subject, the arm shape and the
 host, and runs the emitted program.
 
