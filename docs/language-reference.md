@@ -8426,9 +8426,10 @@ and leave the expected side blank; shapes and entities gain no verify syntax
 (`RowSuggestionTests.AliasCheck_SuggestsItsMissingSide_WithABlankExpectedValue`).
 
 **Total required verifications.** A public function owes at least one happy
-path of its own (`TRULIC3001`), one row per declared rejection kind
-(`TRULIC3002`), and evidence for each of its reported outcomes
+path of its own (`TRULIC3001`) and evidence for each of its reported outcomes
 (`TRULIC3005`, [owner and entry-domain rule](#outcome-owners-and-entry-domains)).
+The [contract evidence rule](#661-contract-verification-obligations) sets its
+rejection obligations (`TRULIC3002`).
 
 #### Caller diagnostic history
 
