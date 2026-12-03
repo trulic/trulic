@@ -3554,17 +3554,7 @@ internal static class UfcsRewriter
         };
         // The `Value` wrap is the shape of the emitted alias record, so only the
         // C# path writes it; analysis reads the payload as the author wrote it.
-        if (!_csharpEmissionPath)
-            return qualified;
-        var overOption = resolved.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
-        for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
-        {
-            qualified = new ConstructExpr(
-                resolved.AliasPath[i].Type,
-                [new FieldAssignment(["Value"], qualified, subPattern.Location)],
-                subPattern.Location) { End = subPattern.End, OptionAliasWrap = overOption };
-        }
-        return qualified;
+        return _csharpEmissionPath ? ThroughAliasValue(qualified, resolved, subPattern) : qualified;
     }
 
     /// <summary>
@@ -3991,19 +3981,24 @@ internal static class UfcsRewriter
     /// the emitted alias record, as a payload field typed by an alias reads
     /// (<see cref="QualifySubPattern(AstNode, BoundType)"/>).
     /// </summary>
-    private static AstNode ThroughAliasValue(AstNode pattern, ResolvedBoundType subject)
+    private static AstNode ThroughAliasValue(AstNode pattern, ResolvedBoundType subject, AstNode? source = null)
     {
+        source ??= pattern;
         if (_moduleAnalysis is { } analysis
-            && analysis.Typed.ScalarPatternOf(pattern) is not null)
+            && analysis.Typed.ScalarPatternOf(source) is not null)
             return pattern;
         var overOption = subject.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
         var wrapped = pattern;
         for (var i = subject.AliasPath.Count - 2; i >= 0; i--)
         {
+            var alias = subject.AliasPath[i];
+            var type = _csharpEmissionPath && alias.Identity is BoundTypeIdentity.Declared declared
+                ? alias.Type with { Name = EmittedUnionName(declared.Name, declared.ModuleName) }
+                : alias.Type;
             wrapped = new ConstructExpr(
-                subject.AliasPath[i].Type,
-                [new FieldAssignment(["Value"], wrapped, pattern.Location)],
-                pattern.Location) { End = pattern.End, OptionAliasWrap = overOption };
+                type,
+                [new FieldAssignment(["Value"], wrapped, source.Location)],
+                source.Location) { End = source.End, OptionAliasWrap = overOption };
         }
         return wrapped;
     }

@@ -269,6 +269,77 @@ public sealed class HandlingFormSuccessArmGridTests
         Assert.Equal(handling ? "run 5" : "run 4", Outcome(library, app));
     }
 
+    public static IEnumerable<object[]> NestedAliasCases() =>
+        from handling in new[] { false, true }
+        from pattern in new[] { "Full(Tone.Loud)", "Full { V: Tone.Loud }" }
+        from visibility in new[] { "imported", "hidden", "namesake" }
+        select new object[] { handling, pattern, visibility };
+
+    [Theory, MemberData(nameof(NestedAliasCases))]
+    public void ANestedCase_MatchesTheAliasInTheInstantiatedPayload(
+        bool handling, string pattern, string visibility)
+    {
+        const string library = """
+            module Gq.Lib
+
+            union Tone {
+              Loud
+              Soft
+            }
+
+            type Voice: Tone
+
+            union Box<T> {
+              Full(V: T)
+              Empty
+            }
+
+            error Fault { Bad }
+
+            pure Make(s: String): Box<Voice>
+              verify "makes" {
+                ("l") == Box.Full(Voice(Tone.Loud))
+                ("s") == Box.Full(Voice(Tone.Soft))
+              }
+            {
+              if (s == "l") { return Box.Full(Voice(Tone.Loud)); }
+              return Box.Full(Voice(Tone.Soft));
+            }
+
+            pure Risky(s: String): Box<Voice>
+              rejects Fault
+              check s != "x" rejects Fault.Bad
+              verify "rejects x" {
+                ("l") == Make("l")
+                ("x") rejects Fault.Bad
+              }
+            {
+              return Make(s);
+            }
+            """;
+        var import = visibility == "imported" ? ", Voice" : "";
+        var local = visibility == "namesake" ? "type Voice: String\n" : "";
+        var app = $$"""
+            module Gq.App
+
+            import Gq.Lib as L { Box, Tone, Make, Risky{{import}} }
+
+            {{local}}
+            pure Host(s: String): String
+              verify "matches" {
+                ("l") == "loud"
+                ("s") == "other"{{(handling ? "\n    (\"x\") == \"bad\"" : "")}}
+              }
+            {
+              return match {{(handling ? "Risky(s)" : "Make(s)")}} {
+                {{pattern}} => "loud"{{(handling ? "\n    Bad => \"bad\"" : "")}}
+                _ => "other"
+              };
+            }
+            """;
+        Assert.Equal(handling ? "run 7" : "run 6", Outcome(library, app));
+    }
+
     [Theory]
     [InlineData(false, "Code.Low")]
     [InlineData(false, "MathError.Bad")]
