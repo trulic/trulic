@@ -2005,6 +2005,11 @@ internal static class UfcsRewriter
                 var emittedSubjectType = bindsAlias
                     ? declaredSubject
                     : emittedSubjectResolution?.Base ?? declaredSubject;
+                var aggregateAliasHops = _codeGenPath && handling is null && !bindsAlias
+                    && emittedSubjectResolution is { AliasHops: > 0, Base: var aggregate }
+                    && _moduleAnalysis?.IsRecord(aggregate) == true
+                    && arms.Any(arm => ExpressionTypes.CaseOf(arm.Pattern) is ConstructExpr)
+                        ? emittedSubjectResolution.AliasHops : 0;
                 if (subject is CallExpr && emittedSubjectType is
                     {
                         Identity: BoundTypeIdentity.BuiltIn { Name: "Result" },
@@ -2034,19 +2039,21 @@ internal static class UfcsRewriter
                             ? TransitionAnalyzer.CoverageDomainOf(coverageBase, coverageAnalysis)
                             : null,
                     EmissionSubjectType = handling is null ? emittedSubjectType : null,
+                    EmissionSubjectAliasHops = aggregateAliasHops,
                     Handling = handling,
-                    Subject = handling is not null || bindsAlias ? subject : MaybeUnwrapMatchSubject(
-                        match, subject, subjectType, subjectAlias.Entry,
-                        subjectResolution, domain, arms,
-                        optionAliasHops: subjectResolution is
-                        {
-                            AliasHops: > 0 and var optionHops,
-                            Base.Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
-                        }
-                            ? optionHops
-                            : subjectAlias.Entry is { UltimateBase.Name: "Option" } optionEntry
-                                ? optionEntry.Depth
-                                : 0),
+                    Subject = handling is not null || bindsAlias || aggregateAliasHops > 0
+                        ? subject : MaybeUnwrapMatchSubject(
+                            match, subject, subjectType, subjectAlias.Entry,
+                            subjectResolution?.AliasHops, domain, arms,
+                            optionAliasHops: subjectResolution is
+                            {
+                                AliasHops: > 0 and var optionHops,
+                                Base.Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                            }
+                                ? optionHops
+                                : subjectAlias.Entry is { UltimateBase.Name: "Option" } optionEntry
+                                    ? optionEntry.Depth
+                                    : 0),
                     Arms = arms,
                 };
             }
@@ -3898,7 +3905,8 @@ internal static class UfcsRewriter
 
     /// <summary>
     /// Adds the alias <c>.Value</c> unwraps an already-lowered match subject
-    /// needs for its arms' patterns to apply:
+    /// needs for its arms' patterns to apply, in the three cases the emitted C#
+    /// needs them:
     /// <list type="bullet">
     ///   <item>any arm uses a comparison or literal pattern (#289) — C# permits
     ///   relational and constant patterns only over primitives, so a
@@ -3912,8 +3920,7 @@ internal static class UfcsRewriter
     ///   bare for want of a resolved union) CS0103 for a nullary one.</item>
     ///   <item>the subject is an alias over an <c>Option</c> and an arm is a
     ///   <c>Some</c> or <c>None</c> pattern (#1146), which tests the
-    ///   <c>Option</c> the record wraps;</item>
-    ///   <item>a record pattern tests the shape or entity an alias wraps.</item>
+    ///   <c>Option</c> the record wraps.</item>
     /// </list>
     /// The first two are disjoint: an alias whose chain ends in a union carries no
     /// primitive to compare against, and one ending in a primitive names no
@@ -3931,7 +3938,7 @@ internal static class UfcsRewriter
         AstNode loweredSubject,
         TypeRef? subjectType,
         AliasEntry? subjectAlias,
-        ResolvedBoundType? subjectResolution,
+        int? ownedAliasHops,
         VariantSubjectDomain? domain,
         IReadOnlyList<MatchArm> qualifiedArms,
         int optionAliasHops)
@@ -3950,15 +3957,10 @@ internal static class UfcsRewriter
             return UnwrapAlias(loweredSubject, aliased.AliasHops, match.Subject.Location);
         }
 
-        if (subjectResolution is { AliasHops: > 0, Base: var aggregate }
-            && _moduleAnalysis?.IsRecord(aggregate) == true
-            && qualifiedArms.Any(a => ExpressionTypes.CaseOf(a.Pattern) is ConstructExpr))
-            return UnwrapAlias(loweredSubject, subjectResolution.AliasHops, match.Subject.Location);
-
         // The DEPTH comes from the entry the subject actually resolved through —
         // the field-keyed one when the subject is a member access, so a field
         // typed by an alias the consumer cannot name still unwraps (#602).
-        var primitiveAliasHops = subjectResolution?.AliasHops ?? subjectAlias?.Depth ?? 0;
+        var primitiveAliasHops = ownedAliasHops ?? subjectAlias?.Depth ?? 0;
         if (subjectType is not null && primitiveAliasHops > 0
             && match.Arms.Any(a => PatternNeedsPrimitiveSubject(a.Pattern)))
         {
