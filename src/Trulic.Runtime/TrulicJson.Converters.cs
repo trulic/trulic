@@ -36,10 +36,13 @@ public static partial class TrulicJson
     /// <summary>Write a canonical integer using the host's numeric quoting preference.</summary>
     /// <param name="writer">The JSON writer.</param>
     /// <param name="value">The integer to write.</param>
-    /// <param name="options">The host serializer options.</param>
+    /// <param name="options">The read-only host serializer options.</param>
     /// <param name="listElement">Use the list's numeric metadata for an element of an integer list.</param>
+    /// <exception cref="ArgumentException"><paramref name="options"/> is mutable.</exception>
     public static void WriteInteger(Utf8JsonWriter writer, long value, JsonSerializerOptions options, bool listElement = false)
     {
+        if (!options.IsReadOnly)
+            throw new ArgumentException("Serializer options must be read-only.", nameof(options));
         var quote = listElement ? IntegerPolicy<TrulicList<long>>.Quotes(options) : IntegerPolicy<long>.Quotes(options);
         if (quote)
             writer.WriteStringValue(value.ToString(CultureInfo.InvariantCulture));
@@ -53,9 +56,8 @@ public static partial class TrulicJson
 
         private bool Quote { get; } = quote;
 
-        public static bool Quotes(JsonSerializerOptions options) => options.IsReadOnly
-            ? Policies.GetValue(options, static host => new IntegerPolicy<T>(Resolve(host))).Quote
-            : Resolve(options);
+        public static bool Quotes(JsonSerializerOptions options) =>
+            Policies.GetValue(options, static host => new IntegerPolicy<T>(Resolve(host))).Quote;
 
         private static bool Resolve(JsonSerializerOptions options)
         {

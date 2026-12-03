@@ -28,6 +28,65 @@ public class IntegerJsonWriteTests
     [Fact]
     public void ThePositionGrid_IncludesEachTestedDepthAndOwner() => Assert.Equal(56, Positions().Count());
 
+    public static IEnumerable<object[]> RecordPositions() =>
+        from owner in Owners
+        from depth in Depths.Skip(1)
+        from policy in new[] { "global", "long", "list" }
+        from global in new[] { JsonNumberHandling.Strict, JsonNumberHandling.WriteAsString }
+        select new object[] { owner, depth, policy, global };
+
+    [Fact]
+    public void TheRecordGrid_IncludesEachTestedDepthAndOwner() => Assert.Equal(36, RecordPositions().Count());
+
+    [Theory]
+    [MemberData(nameof(RecordPositions))]
+    public void ListedRecords_UseDeclaredFieldFormattingAndNames(string owner, int depth, string policy, JsonNumberHandling global)
+    {
+        var type = Named(Name(owner, depth) + "Records");
+        var local = global == JsonNumberHandling.Strict ? JsonNumberHandling.WriteAsString : JsonNumberHandling.Strict;
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            if ((policy == "long" && info.Type == typeof(long)) || (policy == "list" && info.Type == typeof(TrulicList<long>)))
+                info.NumberHandling = local;
+        });
+        var options = new JsonSerializerOptions
+        {
+            TypeInfoResolver = resolver,
+            NumberHandling = global,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        };
+        var id = owner == "entity" ? Id : "";
+        const string integer = "9007199254740993";
+        var count = IntegerToken(integer, policy == "long" ? local : global);
+        var listPolicy = policy == "list" ? local : global;
+        var canonical = $"{{{id}\"Count\":{integer},\"Items\":[{integer},42]}}";
+        var formatted = $"{{{id}\"Count\":{count},\"Items\":[{IntegerToken(integer, listPolicy)},{IntegerToken("42", listPolicy)}]}}";
+        string Wrapper(string detail)
+        {
+            var row = $$"""{"Ordinary":{{detail}},"ByKey":{"a":{{canonical}}},"Maybe":{{canonical}}}""";
+            return $$"""{"payload":{{Nest(row, "[", "]", depth)}}}""";
+        }
+        var value = JsonSerializer.Deserialize(Wrapper(canonical), type, options);
+        Assert.NotNull(value);
+        var expected = Wrapper(formatted);
+        Assert.Equal(expected, JsonSerializer.Serialize(value, type, options));
+        var roundTrip = JsonSerializer.Deserialize(expected, type, options);
+        Assert.Equal(value, roundTrip);
+        Assert.Equal(expected, JsonSerializer.Serialize(roundTrip, type, options));
+    }
+
+    [Fact]
+    public void ListedRecords_KeepTimeAndExactNumberRoutesCanonical()
+    {
+        var type = Named("CanonicalRoot");
+        var options = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.WriteAsString };
+        const string json = """{"Rows":[{"Timed":[{"Count":42,"At":"2026-01-20T08:00:00Z"}],"Exact":[{"Count":42,"At":1.25}]}]}""";
+        var value = JsonSerializer.Deserialize(json, type, options);
+        Assert.NotNull(value);
+        Assert.Equal(json, JsonSerializer.Serialize(value, type, options));
+    }
+
     [Theory]
     [MemberData(nameof(Positions))]
     public void IntegerPositions_FollowNumericMetadata(string owner, int depth, string policy, JsonNumberHandling global)
@@ -99,6 +158,19 @@ public class IntegerJsonWriteTests
         using (var writer = new Utf8JsonWriter(output))
             TrulicJson.WriteInteger(writer, 42, options);
         Assert.Equal(expected, Encoding.UTF8.GetString(output.WrittenSpan));
+    }
+
+    [Fact]
+    public void IntegerWriter_RejectsMutableOptionsWithoutSealingTheirResolver()
+    {
+        var resolver = new DefaultJsonTypeInfoResolver();
+        var options = new JsonSerializerOptions { TypeInfoResolver = resolver };
+        var output = new ArrayBufferWriter<byte>();
+        using var writer = new Utf8JsonWriter(output);
+        Assert.Throws<ArgumentException>("options", () => TrulicJson.WriteInteger(writer, 42, options));
+        resolver.Modifiers.Add(_ => { });
+        Assert.False(options.IsReadOnly);
+        Assert.Equal(0, writer.BytesPending);
     }
 
     [Fact]
@@ -179,6 +251,20 @@ public class IntegerJsonWriteTests
           Second: List<Integer>
         }
 
+        shape Sample<T> {
+          Count: Integer
+          At: T
+        }
+
+        shape CanonicalFields {
+          Timed: List<Sample<Instant>>
+          Exact: List<Sample<Decimal>>
+        }
+
+        shape CanonicalRoot {
+          Rows: List<CanonicalFields>
+        }
+
         type Amount: Integer
           check value > 0 rejects NonPositive("must be above zero")
 
@@ -195,6 +281,26 @@ public class IntegerJsonWriteTests
                 {{owner}} {{Name(owner, depth)}} {
                   {{(owner == "entity" ? "Id: Uuid\n  " : "")}}V: {{Nest("Integer", "List<", ">", depth)}}
                 }
+                """) + "\n\n" + string.Join("\n\n", from owner in Owners
+            let detail = owner == "entity" ? "SavedDetail" : "HeldDetail"
+            let row = detail + "Row"
+            select $$"""
+                {{owner}} {{detail}} {
+                  {{(owner == "entity" ? "Id: Uuid\n  " : "")}}Count: Integer
+                  Items: List<Integer>
+                }
+
+                shape {{row}} {
+                  Ordinary: {{detail}}
+                  ByKey: Map<String, {{detail}}>
+                  Maybe: Option<{{detail}}>
+                }
+
+                {{string.Join("\n\n", Depths.Skip(1).Select(depth => $$"""
+                    shape {{Name(owner, depth)}}Records {
+                      Payload: {{Nest(row, "List<", ">", depth)}}
+                    }
+                    """))}}
                 """);
 
     private static Type Named(string name) => Fixture.Value.GetType("Test.IntegerJson." + name, throwOnError: true)!;
@@ -204,6 +310,9 @@ public class IntegerJsonWriteTests
 
     private static string Nest(string value, string open, string close, int depth) =>
         string.Concat(Enumerable.Repeat(open, depth)) + value + string.Concat(Enumerable.Repeat(close, depth));
+
+    private static string IntegerToken(string value, JsonNumberHandling handling) =>
+        handling == JsonNumberHandling.WriteAsString ? $"\"{value}\"" : value;
 
     private sealed class QuotedIntegerList(JsonConverter<TrulicList<long>> original) : JsonConverter<TrulicList<long>>
     {

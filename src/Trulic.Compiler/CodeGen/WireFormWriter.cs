@@ -108,7 +108,7 @@ internal static class WireFormWriter
                 continue;
             }
             var self = registry.Render(type, Substitute);
-            var writers = new Writers(registry, Substitute, GetIntegerFormatting(type));
+            var writers = new Writers(registry, Substitute);
             var redact = field.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
             var argumentParsers = string.Concat(arguments.Values.Select(emitted =>
                 $", (object? __raw, string __path, bool __draft) => ReadArgument<{emitted}>(__raw, __path, options)"));
@@ -118,7 +118,7 @@ internal static class WireFormWriter
                 self,
                 $"ParseValue({EmittedTypeNames.ParseSupportClass}.Unwrap(document.RootElement.Clone()), \"\", false{argumentParsers})",
                 $"{label ?? string.Join(".", declaration)}.{fieldName}",
-                writers.Write(type, "value"),
+                writers.Write(type, "value", timeOnly ? IntegerFormatting.Canonical : DeclaredFieldFormatting(type, registry.Analysis)),
                 writers,
                 sb =>
                 {
@@ -137,17 +137,11 @@ internal static class WireFormWriter
         return (attributes, classes.ToString());
     }
 
-    private enum IntegerFormatting { Canonical, Scalar, ListElement }
+    private enum IntegerFormatting { Canonical, Field, ListElement }
 
-    private static IntegerFormatting GetIntegerFormatting(BoundType type)
-    {
-        var direct = type.TypeArguments.Count == 0;
-        while (type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1)
-            type = type.TypeArguments[0];
-        if (type.Identity is not BoundTypeIdentity.BuiltIn { Name: "Integer" })
-            return IntegerFormatting.Canonical;
-        return direct ? IntegerFormatting.Scalar : IntegerFormatting.ListElement;
-    }
+    // Keep the canonical writer on paths that already used it before boundary field converters.
+    private static IntegerFormatting DeclaredFieldFormatting(BoundType type, ModuleAnalysis analysis) =>
+        ReadingOf(type, analysis).TakesFieldConverter ? IntegerFormatting.Canonical : IntegerFormatting.Field;
 
     /// <summary>
     /// The JSON converters for a family of nested records (inline union cases,
@@ -510,22 +504,20 @@ internal static class WireFormWriter
         ["Bytes"] = expr => $"{EmittedFrameworkTypeNames.Convert}.ToBase64String({expr}.ToArray())",
     };
 
-    private sealed class Writers(
-        ParserEmitter.Registry registry, Func<string, string?>? substitute = null,
-        IntegerFormatting integerFormatting = IntegerFormatting.Canonical)
+    private sealed class Writers(ParserEmitter.Registry registry, Func<string, string?>? substitute = null)
     {
         private string Render(BoundType type) => registry.Render(type, substitute);
 
         private readonly ModuleAnalysis _analysis = registry.Analysis;
-        private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
-        private readonly List<(string Name, BoundType Type, bool Key)> _pending = [];
+        private readonly Dictionary<(string Type, bool Key, bool DeclaredFields), string> _names = [];
+        private readonly List<(string Name, BoundType Type, bool Key, bool DeclaredFields)> _pending = [];
         private int _locals;
 
         public void EmitMethods(StringBuilder sb)
         {
             for (var i = 0; i < _pending.Count; i++)
             {
-                var (name, type, key) = _pending[i];
+                var (name, type, key, declaredFields) = _pending[i];
                 sb.AppendLine();
                 if (key)
                 {
@@ -541,22 +533,22 @@ internal static class WireFormWriter
                 }
                 sb.AppendLine($"    private static void {name}({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {Render(type)} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
                 sb.AppendLine("    {");
-                Body(sb, "        ", type);
+                Body(sb, "        ", type, declaredFields);
                 sb.AppendLine("    }");
             }
         }
 
         /// <summary>The statement that writes <paramref name="expr"/>, a
         /// value of <paramref name="type"/>.</summary>
-        public string Write(BoundType type, string expr)
+        public string Write(BoundType type, string expr, IntegerFormatting formatting = IntegerFormatting.Canonical)
         {
             if (type.Identity is BoundTypeIdentity.BuiltIn { Name: var scalar } && type.TypeArguments.Count == 0)
             {
                 switch (scalar)
                 {
-                    case "Integer" when integerFormatting == IntegerFormatting.ListElement:
+                    case "Integer" when formatting == IntegerFormatting.ListElement:
                         return $"{EmittedTypeNames.TrulicJson}.WriteInteger(writer, {expr}, options, listElement: true);";
-                    case "Integer" when integerFormatting == IntegerFormatting.Scalar:
+                    case "Integer" when formatting == IntegerFormatting.Field:
                         return $"{EmittedTypeNames.TrulicJson}.WriteInteger(writer, {expr}, options);";
                     case "Integer":
                     case "Decimal":
@@ -567,24 +559,24 @@ internal static class WireFormWriter
                 if (ScalarText(scalar, expr) is { } text)
                     return $"writer.WriteStringValue({text});";
             }
-            return $"{Method(type, key: false)}(writer, {expr}, options);";
+            return $"{Method(type, key: false, declaredFields: formatting != IntegerFormatting.Canonical)}(writer, {expr}, options);";
         }
 
         /// <summary>The generated method that writes a value of
         /// <paramref name="type"/>, or its text as a map key.</summary>
-        private string Method(BoundType type, bool key)
+        private string Method(BoundType type, bool key, bool declaredFields = false)
         {
-            var rendered = (key ? "key " : "") + Render(type);
+            var rendered = (Render(type), key, declaredFields);
             if (!_names.TryGetValue(rendered, out var name))
             {
                 name = (key ? "__Key" : "__Write") + _names.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 _names[rendered] = name;
-                _pending.Add((name, type, key));
+                _pending.Add((name, type, key, declaredFields));
             }
             return name;
         }
 
-        private void Body(StringBuilder sb, string ind, BoundType type)
+        private void Body(StringBuilder sb, string ind, BoundType type, bool declaredFields)
         {
             if (type.Identity is BoundTypeIdentity.BuiltIn builtIn)
             {
@@ -598,8 +590,9 @@ internal static class WireFormWriter
                     case "List" when type.TypeArguments.Count == 1:
                     {
                         var element = Local();
+                        var formatting = declaredFields ? IntegerFormatting.ListElement : IntegerFormatting.Canonical;
                         sb.AppendLine($"{ind}writer.WriteStartArray();");
-                        sb.AppendLine($"{ind}foreach ({Render(type.TypeArguments[0])} {element} in value) {{ {Write(type.TypeArguments[0], element)} }}");
+                        sb.AppendLine($"{ind}foreach ({Render(type.TypeArguments[0])} {element} in value) {{ {Write(type.TypeArguments[0], element, formatting)} }}");
                         sb.AppendLine($"{ind}writer.WriteEndArray();");
                         return;
                     }
@@ -628,7 +621,7 @@ internal static class WireFormWriter
                     sb.AppendLine($"{ind}{Write(aliasBase, "value.Value")}");
                     return;
                 case Kind.Record:
-                    Fields(sb, ind, type, FieldsOf(node!));
+                    Fields(sb, ind, type, FieldsOf(node!), declaration!.Module.Name, declaredFields);
                     return;
                 case Kind.Enum:
                     sb.AppendLine($"{ind}writer.WriteStringValue({EmittedTypeNames.ForEnumBoundary(Render(type))}.Format(value));");
@@ -745,15 +738,18 @@ internal static class WireFormWriter
             }
         }
 
-        private void Fields(StringBuilder sb, string ind, BoundType type, IReadOnlyList<FieldDecl> fields)
+        private void Fields(StringBuilder sb, string ind, BoundType type, IReadOnlyList<FieldDecl> fields, string module, bool declaredFields)
         {
             sb.AppendLine($"{ind}writer.WriteStartObject();");
             foreach (var field in fields)
             {
                 var member = $"value.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}";
                 sb.AppendLine($"{ind}writer.WritePropertyName({Quote(field.Name)});");
+                var formatting = declaredFields && _analysis.BindTypeIn(field.Type, module) is { } declaredType
+                    ? DeclaredFieldFormatting(declaredType, _analysis)
+                    : IntegerFormatting.Canonical;
                 sb.AppendLine(_analysis.MemberTypeOf(type, field.Name) is { } fieldType
-                    ? $"{ind}{Write(fieldType, member)}"
+                    ? $"{ind}{Write(fieldType, member, formatting)}"
                     : $"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, {member}, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
             }
             sb.AppendLine($"{ind}writer.WriteEndObject();");
