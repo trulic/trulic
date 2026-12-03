@@ -4619,8 +4619,10 @@ not by method-style factories:
   `if (c) { xs } else { [] }` at a `List<Integer>` return compiles.
   When neither operand of `==` gives a type, §3.7.5 gives the rule.
   So `[None]` is a `List<Option<Integer>>` in such a slot, and
-  `List.Repeat(0, 4)` is a `List<Integer>`. The seed of a `fold` fills the
-  slot the fold fills, so `xs.fold([], acc => x => acc.add(x))` at a
+  `List.Repeat(0, 4)` is a `List<Integer>`. A list literal or `List.Repeat`
+  seed takes the destination's list type. If the destination is a checked
+  alias over that list, the outer alias checks the completed fold.
+  Thus `xs.fold([], acc => x => acc.add(x))` at a
   `List<Integer>` return seeds a `List<Integer>`, and an item the step adds
   takes the slot's element, so over a `List<Decimal>` the same fold at a
   `List<Integer>` return is `TRULIC2115`. The empty literal `[]` in a

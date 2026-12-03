@@ -35,6 +35,10 @@ public sealed class FoldAccumulatorTests : IDisposable
     [Theory]
     // An Integer list at an Integer slot: the seed takes the slot (Copilot r4177796815).
     [InlineData("xs: List<Integer>", "Integer", "([1, 2]) == 3", "return xs.fold(0, acc => x => acc + x);")]
+    [InlineData("xs: List<Integer>", "Integer", "([0, 2]) == 2",
+        "return xs.fold(0, acc => x => if (x > 1) { x } else { acc });")]
+    [InlineData("xs: List<Decimal>", "Decimal", "([0.5, 2.0]) == 2.0",
+        "return xs.fold(0.0, acc => x => if (x > 1.0) { x } else { acc });")]
     // An Integer list at a Decimal slot, and with no slot.
     [InlineData("xs: List<Integer>", "Decimal", "([1, 2]) == 3", "return xs.fold(0, acc => x => acc + x);")]
     [InlineData("xs: List<Integer>", "Integer", "([1, 2]) == 3", "let n = xs.fold(0, acc => x => acc + x);\n  return n;")]
@@ -76,9 +80,104 @@ public sealed class FoldAccumulatorTests : IDisposable
             diagnostic.Message);
     }
 
-    private VerifyRun Run(string parameter, string returns, string row, string body)
+    [Theory]
+    [InlineData("[b]", false, 3)]
+    [InlineData("List.Repeat(b, 1)", false, 3)]
+    [InlineData("[b, b]", true, 4)]
+    [InlineData("List.Repeat(b, 2)", true, 4)]
+    public void AListFold_LandsAtACheckedAlias(string seed, bool payload, int length)
     {
-        File.WriteAllText(Path.Combine(_root, "M.trulic"), $$"""
+        var fold = $"xs.fold({seed}, acc => x => acc.add(x))";
+        var body = payload
+            ? $"let h = Box<Prices>.Full({fold}); return match h {{ Box.Full(v) => v.Length }};"
+            : $"let p: Prices = {fold}; return p.Length;";
+        var run = RunSource($$"""
+            module Test.Fold
+            error E { Bad }
+            shape B { N: Integer }
+            type BA: B
+            type Prices: List<BA>
+              check value.Length > {{length - 2}} rejects E.Bad
+            union Box<T> { Full(V: T) }
+            pure F(xs: List<B>, b: B): Integer
+              rejects E.Bad
+              verify "ok" { ([B { N: 3 }, B { N: 3 }], B { N: 3 }) == {{length}} }
+              verify "bad" { ([], B { N: 3 }) rejects E.Bad }
+            { {{body}} }
+            """);
+
+        Assert.False(run.StoppedBeforeRunning, string.Join("\n", run.Diagnostics));
+        Assert.Equal(
+            [
+                ("F_bad", VerificationState.Verified),
+                ("F_ok", VerificationState.Verified),
+                (payload ? "vc.landing.F.Prices.12.28" : "vc.landing.F.Prices.12.19", VerificationState.Verified),
+            ],
+            run.Results.Where(r => r.TargetFunction == "Test.Fold.F")
+                .Select(r => (r.EntryName, r.State)).OrderBy(r => r.EntryName, StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("String", "[b]", "[\"a\", \"b\"]", 52)]
+    [InlineData("B", "[\"bad\"]", "[B { N: 3 }, B { N: 3 }]", 28)]
+    public void AnIncompatibleListFold_IsRefusedAtItsSeedOrStep(
+        string element, string seed, string input, int column)
+    {
+        var run = RunSource($$"""
+            module Test.Fold
+            error E { Bad }
+            shape B { N: Integer }
+            type BA: B
+            type Prices: List<BA>
+              check value.Length > 1 rejects E.Bad
+            pure F(xs: List<{{element}}>, b: B): Integer
+              verify "ok" { ({{input}}, B { N: 3 }) == 3 }
+            { let p: Prices = xs.fold({{seed}}, acc => x => acc.add(x)); return p.Length; }
+            """);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, diagnostic.Code);
+        Assert.Equal((9, column), (diagnostic.Location.Line, diagnostic.Location.Column));
+        Assert.Empty(run.Results);
+    }
+
+    [Fact]
+    public void AGuardedSomeFold_KeepsItsRowsAndLandingProofOutcome()
+    {
+        var run = RunSource("""
+            module Fo.App
+            error E { Bad }
+            shape B { N: Integer }
+            type BA: B
+            type Gate: List<BA>
+              check value.Length > 1 rejects E.Bad
+            pure G(m: List<BA>, ms: List<B>): Option<Gate>
+              verify "g" {
+                ([B { N: 1 }, B { N: 2 }], [B { N: 3 }]) == Some([B { N: 3 }, B { N: 3 }])
+                ([], []) == None
+              }
+            {
+              if (m.Length > 1) {
+                return ms.fold(Some(m), acc => x => Some([x, x]));
+              }
+              return None;
+            }
+            """);
+
+        Assert.Equal([DiagnosticCodes.UntakenOutcome, DiagnosticCodes.UnprovenLanding],
+            run.Diagnostics.Select(d => d.Code).Order());
+        Assert.Equal(
+            [
+                ("G_g_Case1", VerificationState.Verified),
+                ("G_g_Case2", VerificationState.Verified),
+                ("vc.check.Gate", VerificationState.Verified),
+                ("vc.landing.G.Gate.14.12.container", VerificationState.Refused),
+            ],
+            run.Results.Select(r => (r.EntryName, r.State)).OrderBy(r => r.EntryName, StringComparer.Ordinal));
+    }
+
+    private VerifyRun Run(string parameter, string returns, string row, string body) =>
+        RunSource($$"""
             module Test.Fold
 
             pure F({{parameter}}): {{returns}}
@@ -88,7 +187,11 @@ public sealed class FoldAccumulatorTests : IDisposable
             {
               {{body}}
             }
-            """.ReplaceLineEndings("\n"));
+            """);
+
+    private VerifyRun RunSource(string source)
+    {
+        File.WriteAllText(Path.Combine(_root, "M.trulic"), source.ReplaceLineEndings("\n"));
         return VerifyRunner.Run(_root);
     }
 }
