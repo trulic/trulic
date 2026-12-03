@@ -545,18 +545,20 @@ public static class ProofConjectureDispatcher
         else if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified)
         {
             var (check, sample) = ClaimCrossCheck.SampleProof(block, fn, module, analysis, seed);
-            // No sample ran in the domain, because none reached it or
-            // the sampler cannot draw a binding: Z3 supplies an input to
-            // run, or finds none, and the claim holds vacuously (D5).
+            var unevaluatedPatternClaim = sample.Outcome == ConjectureSampler.Outcome.Unverified
+                && block.Assertions.Any(assertion => assertion.Expected.PatternItems is { Count: > 0 });
             if (sample.Reason == VerificationFailureReason.OperationalResourceFailure)
             {
                 crossCheckLoss = sample.Reason;
                 crossCheck = check;
             }
-            else if (sample.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.BindingDomain)
+            else if (unevaluatedPatternClaim
+                || sample.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.BindingDomain)
             {
                 var domain = ProofDischargeEngine.FindDomainInput(block, fn, module, analysis);
-                (crossCheck, crossCheckLoss) = ClaimCrossCheck.CheckDomain(block, fn, analysis, domain, sample.Detail);
+                (crossCheck, crossCheckLoss) = unevaluatedPatternClaim && domain.Answer == ProofDischargeEngine.DomainAnswer.Input
+                    ? (check, null)
+                    : ClaimCrossCheck.CheckDomain(block, fn, analysis, domain, sample.Detail);
             }
             else
             {

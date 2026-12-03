@@ -77,7 +77,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var subject = Assert.Single(run.Results, r => r.EntryName == "forall_Div_subject");
         Assert.Equal(VerificationState.Verified, subject.State);
-        Assert.NotNull(subject.CrossCheck);
+        Assert.Equal(CrossCheckKind.NotRun, subject.CrossCheck?.Kind);
         Assert.Equal(9, run.Results.Count);
         Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ForallSamplingRefused);
@@ -119,6 +119,44 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.Contains("arithmetic overflow is reachable", diagnostic.Message, StringComparison.Ordinal);
         Assert.Contains("argument can overflow", diagnostic.Message, StringComparison.Ordinal);
         Assert.Equal((12, 3), (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    [Fact]
+    public void ForallPredicate_ReportsAnEmptyDomainWhenEveryCallRejects()
+    {
+        WriteSource("empty-predicate-domain.trulic", """
+            module Test.EmptyPredicateDomain
+
+            error RangeError { Outside }
+
+            pure Bounded(n: Integer): Integer
+              rejects RangeError
+              check n > 0 rejects RangeError.Outside
+              check n <= 10 rejects RangeError.Outside
+              verify "rows" {
+                (1) == 1
+                (0) rejects RangeError.Outside
+                (11) rejects RangeError.Outside
+              }
+              verify "no call succeeds" forall (n) {
+                (n) is { it(n + 10) == 12345 }
+              }
+            {
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Bounded_no_call_succeeds");
+        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.Equal(CrossCheckKind.EmptyDomain, claim.CrossCheck?.Kind);
+        var diagnostic = Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.EmptyClaimDomain);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Contains("no call succeeds", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal((14, 3), (diagnostic.Location.Line, diagnostic.Location.Column));
     }
 
     [Fact]
