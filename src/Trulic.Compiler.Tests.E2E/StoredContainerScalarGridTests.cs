@@ -56,7 +56,17 @@ public sealed class StoredContainerScalarGridTests
         string value, string slot, string input, string expected, string position)
     {
         var (at, _, module) = Unmark(Marked(value, slot, input, expected, position, "none"));
-        AssertSlotRefusal(module, at, value, slot);
+        var source = Positions[position].Source;
+        var message = value switch
+        {
+            "Map<String, List<Integer>>" => SlotLead(value, slot, source)
+                + "a map converts its values one by one, and `List<Integer>` values do not fill `Integer` values: "
+                + "one is a container and the other is not. Declare the value as a `Map<String, Integer>` "
+                + "(a `let` takes an annotation), or declare the slot as a `Map<String, List<Integer>>`.",
+            "Option<Count>" => Message("option", "payload", value, slot, slot, "Count", "String", source),
+            _ => KindRefusal(value, slot, source),
+        };
+        AssertSlotRefusal(module, at, message);
     }
 
     [Theory]
@@ -70,7 +80,10 @@ public sealed class StoredContainerScalarGridTests
               verify "cell" { (1) == {{expected}} }
             { return @{{expression}}; }
             """);
-        AssertSlotRefusal(module, at, value, slot);
+        var message = value == "Integer"
+            ? SlotLead(value, slot, "") + "`Integer` is not an option, and nothing wraps a value in `Some`. Write `Some(…)` around it."
+            : KindRefusal(value, slot);
+        AssertSlotRefusal(module, at, message);
     }
 
     [Fact]
@@ -103,15 +116,16 @@ public sealed class StoredContainerScalarGridTests
             shape Outer { I: Inner }
             private pure F(m: Map<String, String>, b: Outer): {{result}} { return {{expression}}; }
             """);
-        AssertSlotRefusal(module, at, "Map<String, String>", "Map<String, Decimal>");
+        AssertSlotRefusal(module, at, Message("map-value", "value", "Map<String, String>", "Map<String, Decimal>",
+            "Map<String, Decimal>", "String", "Decimal", ""));
     }
 
     [Theory]
-    [InlineData("let b = Box<Option<Integer>>.Full(@m);")]
-    [InlineData("let b: Box<Option<Integer>> = Box.Full(@m);")]
-    [InlineData("let b: Box<Option<Integer>> = Box.Full { V: @m };")]
-    [InlineData("let h = Holder<Option<Integer>> { V: @m };")]
-    public void InstantiatedOptionSlotsRefuseStoredLists(string statement)
+    [InlineData("let b = Box<Option<Integer>>.Full(@m);", " by payload 1 of variant 'Box.Full'")]
+    [InlineData("let b: Box<Option<Integer>> = Box.Full(@m);", " by payload 1 of variant 'Box.Full'")]
+    [InlineData("let b: Box<Option<Integer>> = Box.Full { V: @m };", "")]
+    [InlineData("let h = Holder<Option<Integer>> { V: @m };", " by field 'V' of 'Holder'")]
+    public void InstantiatedOptionSlotsRefuseStoredLists(string statement, string source)
     {
         var (at, _, module) = Unmark($$"""
             module Probe.OptionSlotKinds
@@ -122,15 +136,15 @@ public sealed class StoredContainerScalarGridTests
               verify "ok" { ([3]) == 0 }
             { {{statement}} return 0; }
             """);
-        AssertSlotRefusal(module, at, "List<Plain>", "Option<Integer>");
+        AssertSlotRefusal(module, at, KindRefusal("List<Plain>", "Option<Integer>", source));
     }
 
     [Theory]
-    [InlineData("let o: Option<Prices> = @m;")]
-    [InlineData("let o: Option<Prices> = @Map<String, B> { \"a\": b };")]
-    [InlineData("let h = Holder<Option<Prices>> { V: @m };")]
-    [InlineData("let h = Holder<Option<Prices>> { V: @Map<String, B> { \"a\": b } };")]
-    public void CheckedOptionSlotsRefuseStoredAndWrittenMaps(string statement)
+    [InlineData("let o: Option<Prices> = @m;", "")]
+    [InlineData("let o: Option<Prices> = @Map<String, B> { \"a\": b };", "")]
+    [InlineData("let h = Holder<Option<Prices>> { V: @m };", " by field 'V' of 'Holder'")]
+    [InlineData("let h = Holder<Option<Prices>> { V: @Map<String, B> { \"a\": b } };", " by field 'V' of 'Holder'")]
+    public void CheckedOptionSlotsRefuseStoredAndWrittenMaps(string statement, string source)
     {
         var (at, _, module) = Unmark($$"""
             module Probe.OptionSlotKinds
@@ -145,17 +159,22 @@ public sealed class StoredContainerScalarGridTests
               verify "ok" { (Map { "a": B { N: 3 } }, B { N: 3 }) == 0 }
             { {{statement}} return 0; }
             """);
-        AssertSlotRefusal(module, at, "Map<String, B>", "Option<Prices>");
+        AssertSlotRefusal(module, at, KindRefusal("Map<String, B>", "Option<Prices>", source));
     }
 
-    private static void AssertSlotRefusal(string module, (int Line, int Column) at, string value, string slot)
+    private static string SlotLead(string value, string slot, string source) =>
+        $"A value of type `{value}` cannot fill the `{slot}` slot required here{source}: ";
+
+    private static string KindRefusal(string value, string slot, string source = "") =>
+        SlotLead(value, slot, source) + $"`{value}` and `{slot}` have incompatible kinds. Pass a value of type `{slot}`.";
+
+    private static void AssertSlotRefusal(string module, (int Line, int Column) at, string message)
     {
         var error = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
         Assert.Equal(at, (error.Location.Line, error.Location.Column));
-        Assert.Contains($"`{value}`", error.Message);
-        Assert.Contains($"`{slot}`", error.Message);
+        Assert.Equal(message, error.Message);
     }
 
     /// <summary>The containers: the type over a scalar <c>{0}</c>, a value of
@@ -646,7 +665,7 @@ public sealed class StoredContainerScalarGridTests
         string value, string slot, string source)
     {
         var (valueBase, slotBase) = (Bases[value], Bases[slot]);
-        var head = $"A value of type `{valueSpelled}` cannot fill the `{slotSpelled}` slot required here{source}: ";
+        var head = SlotLead(valueSpelled, slotSpelled, source);
         var aliases = slot == "Money";
         string Element(string named) =>
             aliases
