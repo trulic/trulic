@@ -46,7 +46,7 @@ The facade exists to spare host code from constructing validated Trulic types wh
 
 Trulic treats serialization as a high-risk boundary. Tooling could generate artifacts to ensure data integrity at rest.
 
-- **JsonConverters**: Custom `System.Text.Json` converters could be generated for all Aliases and Shapes. They enforce validation during deserialization, throwing standard `JsonException` if invariants are violated.
+- **JSON converters**: Generated converters apply the boundary rules in [§3.9.6](language-reference.md#396-working-with-generic-types). `Trulic.Runtime` owns the shared number and time converters.
 - **Persistence Hooks**: For document stores (e.g., RavenDB), tooling could generate validation extensions for `OnLoad` lifecycle events. Loaded objects are validated immediately to prevent invalid data from persisting unchecked within application memory.
 
 ## 6. Runtime ABI

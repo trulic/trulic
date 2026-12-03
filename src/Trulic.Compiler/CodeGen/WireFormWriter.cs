@@ -213,7 +213,7 @@ internal static class WireFormWriter
     /// </summary>
     private static void EmitArgumentPassthrough(StringBuilder sb, string name)
     {
-        var options = $"{EmittedTypeNames.ParseSupportClass}.IsTimeValue(typeof(__T0)) ? {EmittedTypeNames.ParseSupportClass}.OptionsFor(options, typeof(__T0)) : options";
+        var options = $"{EmittedTypeNames.ParseSupportClass}.ArgumentOptions(options, typeof(__T0))";
         sb.AppendLine();
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"internal sealed class {name}<__T0> : {EmittedFrameworkTypeNames.JsonConverterOf}<__T0>");
@@ -471,7 +471,7 @@ internal static class WireFormWriter
     /// <summary>A scalar written as a JSON string, as its parser reads
     /// it; null for a scalar that is no string. <c>OptionsFor</c> writes a
     /// time value of a type parameter in the same text.</summary>
-    internal static string? ScalarText(string scalar, string expr) =>
+    private static string? ScalarText(string scalar, string expr) =>
         ScalarTexts.TryGetValue(scalar, out var text) ? text(expr) : null;
 
     /// <summary>Each scalar its parser reads from a JSON string, with the
@@ -483,11 +483,11 @@ internal static class WireFormWriter
         ["String"] = expr => expr,
         ["Rational"] = expr => $"{expr}.ToString()",
         ["Uuid"] = expr => $"{expr}.ToString()",
-        ["Instant"] = expr => $"{expr}.ToUniversalTime().ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'\", {EmittedFrameworkTypeNames.InvariantCulture})",
-        ["LocalDateTime"] = expr => $"{expr}.ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF\", {EmittedFrameworkTypeNames.InvariantCulture})",
-        ["Date"] = expr => $"{expr}.ToString(\"yyyy-MM-dd\", {EmittedFrameworkTypeNames.InvariantCulture})",
-        ["Time"] = expr => $"{expr}.ToString(\"HH:mm:ss.FFFFFFF\", {EmittedFrameworkTypeNames.InvariantCulture})",
-        ["Duration"] = expr => $"{expr}.ToString(\"c\", {EmittedFrameworkTypeNames.InvariantCulture})",
+        ["Instant"] = expr => $"{EmittedTypeNames.TrulicJson}.FormatInstant({expr})",
+        ["LocalDateTime"] = expr => $"{EmittedTypeNames.TrulicText}.Of({expr})",
+        ["Date"] = expr => $"{EmittedTypeNames.TrulicText}.Of({expr})",
+        ["Time"] = expr => $"{EmittedTypeNames.TrulicText}.Of({expr})",
+        ["Duration"] = expr => $"{EmittedTypeNames.TrulicText}.Of({expr})",
         ["Bytes"] = expr => $"{EmittedFrameworkTypeNames.Convert}.ToBase64String({expr}.ToArray())",
     };
 

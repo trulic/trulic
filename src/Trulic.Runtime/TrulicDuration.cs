@@ -7,7 +7,7 @@ namespace Trulic.Runtime;
 /// <summary>
 /// The closed format set that decides whether a text names a <c>Duration</c>.
 /// It is the single owner for both sides of the rule.
-/// <c>HostInstantFormats</c> owns the <c>LocalDateTime</c> sets the same way.
+/// <see cref="TrulicJson.TryLocalDateTime"/> owns the <c>LocalDateTime</c> rule.
 /// <para>
 /// The compiler matches this table at compile time. The generated boundary
 /// parser calls the SAME methods at run time. One table and one

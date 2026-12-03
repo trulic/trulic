@@ -171,6 +171,115 @@ public class HostJsonBoundaryTests
             RoundTrip(Named(name), json, canonical);
     }
 
+    [Fact]
+    public void IndependentModules_ShareTwoOptionsPerHost()
+    {
+        static Func<JsonSerializerOptions, Type, JsonSerializerOptions> OptionsFor(string module)
+        {
+            var assembly = TimeTextJsonBoundaryGridTests.Compile($"module {module}\n\nshape Box<T> {{\n V: T\n}}\n",
+                ["NET6_0_OR_GREATER", "NET8_0_OR_GREATER"]);
+            return assembly.GetType(module + ".__TrulicParseSupport", throwOnError: true)!
+                .GetMethod("OptionsFor", BindingFlags.Static | BindingFlags.NonPublic)!
+                .CreateDelegate<Func<JsonSerializerOptions, Type, JsonSerializerOptions>>();
+        }
+
+        var modules = new[] { OptionsFor("Cache.First"), OptionsFor("Cache.Second") };
+        var hosts = new[] { new JsonSerializerOptions(), new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase } };
+        foreach (var host in hosts)
+        {
+            host.MakeReadOnly(populateMissingResolver: true);
+            var returned = new JsonSerializerOptions[32];
+            Parallel.For(0, returned.Length, i =>
+            {
+                var optionsFor = modules[i % modules.Length];
+                var type = (i / modules.Length) % 2 == 0 ? typeof(decimal) : typeof(DateTimeOffset);
+                returned[i] = optionsFor(host, type);
+            });
+            var exact = returned[0];
+            var time = returned[modules.Length];
+            Assert.NotSame(host, exact);
+            Assert.NotSame(host, time);
+            Assert.Equal(2, returned.Distinct(ReferenceEqualityComparer.Instance).Count());
+            foreach (var optionsFor in modules)
+            {
+                Assert.Same(exact, optionsFor(time, typeof(decimal)));
+                Assert.Same(time, optionsFor(exact, typeof(DateTimeOffset)));
+                Assert.Same(host.PropertyNamingPolicy, exact.PropertyNamingPolicy);
+                Assert.Same(host.PropertyNamingPolicy, time.PropertyNamingPolicy);
+            }
+        }
+        Assert.NotSame(modules[0](hosts[0], typeof(decimal)), modules[1](hosts[1], typeof(decimal)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MixedTargets_ShareOptionsAndKeepTheirDateRules(bool modernFirst)
+    {
+        static (Type Box, Type Case, Func<JsonSerializerOptions, Type, JsonSerializerOptions> OptionsFor) Module(string name, bool modern)
+        {
+            var source = $$"""
+                module {{name}}
+
+                shape Box<T> {
+                  V: T
+                }
+
+                union Group<T> {
+                  Item(V: T)
+                }
+                """;
+            var assembly = TimeTextJsonBoundaryGridTests.Compile(source, modern ? ["NET6_0_OR_GREATER"] : []);
+            var support = assembly.GetType(name + ".__TrulicParseSupport", throwOnError: true)!;
+            return (assembly.GetType(name + ".Box`1", throwOnError: true)!.MakeGenericType(typeof(DateOnly)),
+                assembly.GetType(name + ".Group`1+Variants+Item", throwOnError: true)!.MakeGenericType(typeof(DateOnly)),
+                support.GetMethod("OptionsFor", BindingFlags.Static | BindingFlags.NonPublic)!
+                    .CreateDelegate<Func<JsonSerializerOptions, Type, JsonSerializerOptions>>());
+        }
+
+        var modern = Module("Cache.Modern", modern: true);
+        var legacy = Module("Cache.Legacy", modern: false);
+        var host = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        host.MakeReadOnly(populateMissingResolver: true);
+        var modules = modernFirst ? new[] { modern, legacy } : new[] { legacy, modern };
+        var returned = new List<JsonSerializerOptions>();
+        foreach (var (box, item, optionsFor) in modules)
+        {
+            returned.Add(optionsFor(host, typeof(DateTimeOffset)));
+            returned.Add(optionsFor(host, typeof(decimal)));
+            returned.Add(optionsFor(host, typeof(DateOnly)));
+            var iso = JsonSerializer.Deserialize("""{"v":"2026-01-20"}""", box, host);
+            Assert.Equal(new DateOnly(2026, 1, 20), box.GetProperty("V")!.GetValue(iso));
+            const string cultureDate = """{"v":"01/20/2026"}""";
+            var time = optionsFor(host, typeof(DateTimeOffset));
+            var exact = optionsFor(host, typeof(decimal));
+            if (box == legacy.Box)
+            {
+                Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(cultureDate, box, host));
+                Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(cultureDate, box, time));
+                Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(cultureDate, item, time));
+            }
+            else
+            {
+                Assert.Equal(iso, JsonSerializer.Deserialize(cultureDate, box, host));
+                Assert.Equal(iso, JsonSerializer.Deserialize(cultureDate, box, exact));
+                Assert.Equal(new DateOnly(2026, 1, 20), item.GetProperty("V")!.GetValue(JsonSerializer.Deserialize(cultureDate, item, exact)));
+            }
+        }
+        Assert.Equal(2, returned.Distinct(ReferenceEqualityComparer.Instance).Count());
+        foreach (var (_, _, optionsFor) in modules)
+        {
+            var time = optionsFor(host, typeof(DateTimeOffset));
+            var exact = optionsFor(host, typeof(decimal));
+            Assert.Same(time, optionsFor(exact, typeof(DateTimeOffset)));
+            Assert.Same(exact, optionsFor(time, typeof(decimal)));
+        }
+        Assert.Same(modern.OptionsFor(host, typeof(DateTimeOffset)), modern.OptionsFor(host, typeof(DateOnly)));
+        Assert.Same(legacy.OptionsFor(host, typeof(decimal)), legacy.OptionsFor(host, typeof(DateOnly)));
+        Assert.Same(legacy.OptionsFor(host, typeof(DateTimeOffset)),
+            legacy.OptionsFor(host, typeof(TrulicMap<DateOnly, DateTimeOffset>)));
+    }
+
     private static Type Named(string name) => Fixture.Value.GetType("Test.HostBoundary." + name, throwOnError: true)!;
 
     private static object RoundTrip(Type type, string json, string canonical)

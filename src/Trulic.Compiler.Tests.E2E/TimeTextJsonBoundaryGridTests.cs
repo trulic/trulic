@@ -782,14 +782,12 @@ public class TimeTextJsonBoundaryGridTests
     }
 
     /// <summary>
-    /// The derived options are frozen on a target whose serializer can freeze
-    /// them (<c>NET8_0_OR_GREATER</c>), and left as the copy constructor makes
-    /// them elsewhere, where the support class names no newer API.
+    /// Runtime freezes its derived options for each generated target.
     /// </summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void TheDerivedOptions_AreFrozen_WhereTheApiExists(bool net8)
+    public void TheDerivedOptions_AreFrozen_ForEitherTarget(bool net8)
     {
         var assembly = Compile("module Test.Frozen\n\nshape Box<T> {\n  V: T\n}\n", net8 ? ["NET8_0_OR_GREATER"] : []);
         var support = assembly.GetType("Test.Frozen.__TrulicParseSupport", throwOnError: true)!;
@@ -797,24 +795,7 @@ public class TimeTextJsonBoundaryGridTests
             .CreateDelegate<Func<JsonSerializerOptions, JsonSerializerOptions>>();
         var host = new JsonSerializerOptions { TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver() };
         host.MakeReadOnly();
-        Assert.Equal(net8, exact(host).IsReadOnly);
-    }
-
-    /// <summary>The support class compiles against System.Text.Json 7:
-    /// outside its <c>NET8_0_OR_GREATER</c> block it names none of the
-    /// members System.Text.Json 8 added to the options.</summary>
-    [Fact]
-    public void TheSupportClass_NamesNoSystemTextJson8Member_OutsideItsGuard()
-    {
-        foreach (var dateAndTime in new[] { true, false })
-        {
-            var text = ParserEmitter.EmitSupportClass(dateAndTime);
-            var unguarded = System.Text.RegularExpressions.Regex.Replace(
-                text, @"#if NET8_0_OR_GREATER.*?#endif", "", System.Text.RegularExpressions.RegexOptions.Singleline);
-            Assert.Contains("MakeReadOnly", text, StringComparison.Ordinal);
-            foreach (var member in new[] { "IsReadOnly", "MakeReadOnly", "TypeInfoResolver", "TypeInfoResolverChain" })
-                Assert.DoesNotContain(member, unguarded, StringComparison.Ordinal);
-        }
+        Assert.True(exact(host).IsReadOnly);
     }
 
     /// <summary>
@@ -846,6 +827,8 @@ public class TimeTextJsonBoundaryGridTests
         Type[] times = [typeof(DateTimeOffset), typeof(System.DateTime), typeof(TimeSpan), typeof(DateOnly), typeof(TimeOnly)];
         Assert.Empty(Converted(first));
         Assert.Equal(times, Converted(fromThreads[0]));
+        Assert.All(fromThreads[0].Converters, converter =>
+            Assert.Same(typeof(Trulic.Runtime.TrulicJson).Assembly, converter.GetType().Assembly));
         Assert.Equal(times, Converted(optionsFor(host, typeof(Trulic.Runtime.Option<Trulic.Runtime.TrulicList<TimeSpan>>))));
         Assert.Equal(times, Converted(optionsFor(host, typeof(DateOnly?))));
         Assert.Empty(Converted(optionsFor(host, typeof(HostDto))));

@@ -9,6 +9,7 @@
   <ItemGroup>
     <PackageReference Include="PolySharp" PrivateAssets="all" />
     <PackageReference Include="System.Collections.Immutable" />
+    <PackageReference Include="System.Text.Json" />
     <!-- Pins the public ABI: every public member must be listed in
          PublicAPI.{Shipped,Unshipped}.txt or the build fails. See
          docs/architecture.md "Runtime ABI". -->

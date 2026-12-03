@@ -2117,13 +2117,7 @@ Aliases impart semantic meaning to primitives and enforce validation logic. All 
 
 - **Syntax**: `type <Name>: <BaseType> check <Condition> rejects <Error>`
 - **Condition**: a `Boolean`, or an alias of one. A condition of another type is `TRULIC2004` at the condition, here and in a function's or an arrow's `check`, and so is an `if` condition (`if (n)` over an `Integer`) or an operand of `&&`, `||` or `!` (`n && true`), at that operand.
-- **Host Mapping**: Shapes and entities emit as host records. The host's
-  `JsonSerializer` reads `String`, `Uuid`, `Integer` and `Boolean` fields
-  by the boundary rules of `Parse`. It normalizes text to NFC and accepts
-  compact UUIDs and string forms of integers and Booleans. A constrained
-  scalar alias uses its base value as JSON, at its own root and as a field.
-  Invalid input to these converters raises `JsonException`. See §3.9.6 for
-  containers, time values and generic arguments.
+- **Host Mapping (Proposed)**: Map to a host-language value type that wraps the validated value.
   - **Host Boundary**: At the boundary between host code and Trulic, tooling can provide an implicit input-binding phase that validates primitives before the Trulic function executes.
   - **Internal Invariant**: Once created, a constrained alias always holds a valid value. The type system guarantees validity.
 
@@ -3282,7 +3276,14 @@ The typing pass ([§3.15](#315-type-inference)) types every shape value; a shape
 - **Equality**: Structural — two shapes are equal when all fields are equal, each field compared by its own declared equality (an entity-typed field by identity; see §3.7.5 for the full composition algebra).
 - **Fail-Fast Validation**: Checks execute in order and stop at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
 - **Naming**: Shape property names are PascalCase (C#-style properties). A shape may not take the name of a member of the record it emits as (`Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Create`), nor may one of its fields (whose whole rule is in §2.3), nor a field the shape's own name, nor `Command` when its `transitions` block generates the nested `Command` union; each is `TRULIC2169` (§2.3). The same holds for an entity (§3.7).
-- **Host Mapping (Proposed)**: Map to host-language record/struct types. A field whose type holds a `Map` carries a JSON converter, so the host's `JsonSerializer` writes and reads it in the form `Parse` reads (§3.9.6) rather than as the host's array of `{ "Key": …, "Value": … }` objects. So does a field whose type holds a time value (`Instant`, `LocalDateTime`, `Duration`, `Date`, `Time`): in a shape or an entity, and in an inline case, an error case or a transition's `Command` record where the field's parser reads the time and can be built (any other field of those records keeps the host's form, and a generic union's case field of type `T` reads a time argument by the rule of `Parse` and any other with the host's own options). An alias whose base holds a time value its parser reads carries one on its own struct. Three limits: an alias over an `Option`, reached directly, through an alias, a container or a type argument, gets no converter for its time and keeps the form it had, since its parser takes only a host value (a converter a field had for a map or an exact number stays); a generic union's case field of `Option<T>`, `List<T>` or `Map<K, T>` is left as it was, and the host cannot read it (`JsonException`, `NotSupportedException`); and a field holding a generic record instantiated at a time type, where the record holds such an alias directly or through another record (`W: WithMaybe<Instant>`, `F: Two<Instant, Holder>`), gets a converter that writes that alias and cannot read it back, as it does at a number. `JsonSerializer` reads the text by the rule `Parse` applies, so an `Instant` without an offset is refused rather than given the machine's (§3.1, host instants), reads and writes such an alias as its base value, and writes an `Instant` in UTC. A known limit: each module's support class keeps the options it derives for each options instance the serializer hands it, up to two per module, for as long as that instance lives, and System.Text.Json shares metadata across options through 64 process-wide slots, so a host that loads more than about 32 modules against one long-lived options instance fills them.
+- **Host Mapping**: Shapes and entities emit as host records. The host's
+  `JsonSerializer` reads `String`, `Uuid`, `Integer` and `Boolean` fields
+  by the boundary rules of `Parse`. It normalizes text to NFC and accepts
+  compact UUIDs and string forms of integers and Booleans. A constrained
+  scalar alias with a boundary reader uses its base value as JSON, at its
+  own root and as a field.
+  Invalid input to these converters raises `JsonException`. See §3.9.6 for
+  containers, time values and generic arguments.
 - **Validation**: Tooling is expected to provide deep recursive validation and optional accumulated validation helpers for host UX.
 - **The run-time guard**: The record a shape or an entity with checks emits as runs them, fail-fast. Its positional constructor throws `Trulic.Runtime.RecordValidationException` naming the first check that fails, with that check's typed rejection (`Rejection`) and identity (`RejectionKind`), so a Trulic record literal, an example, a host `new` and System.Text.Json each build only a valid value. `Create` takes the same fields and returns the record or the first failing check's rejection, as an alias's `Create` does. A Trulic `with`, in a body or in a `transitions` arrow, re-runs every check. `Parse` still reports every failure, and `ParseDraft` still builds a draft whose cross-field checks have not run. A host C# `with` copies the record without running a check, so every generated entry re-checks the records it receives: each public function and each transition entry (`Name`, `Can<Name>`, `Apply`, `Replay`, `IsTerminal`) runs the checks of every record argument, the state included, before it runs, fail-fast and deep (a field's record, an `Option`, a `Result`, each item of a `List`, a `Set` or a `Map`, a union case's payload, a generic record's type argument). A generic owner's entries (`BoxTransitions.Clear<Account>`) walk what its type argument holds as the host's instantiation has it: each generated value whose type holds a record with checks implements `Trulic.Runtime.IRechecked`, and the entry walks the state and each argument of the type parameter through it at run time. A function whose `rejects` clause carries the failing check's rejection returns it; any other entry throws `RecordValidationException`. An extern's result is a host entry too: the host body may build it with a C# `with`, so the extern's wrapper re-checks every record the result holds, as deep, before Trulic reads it, and a failed check becomes the extern's `Unexpected` fault (§4.1). A record runs its own checks before the walk reaches its fields. The same walk re-checks [constrained aliases](#33-constrained-aliases-validated-types). A call from Trulic skips the re-check because Trulic uses checked construction. The record has no `Validate()`.
 - **Valid by Construction**: Shapes represent canonical domain states. When multiple lifecycle states are needed, model them explicitly (distinct shapes or a state union field with `transitions`).
@@ -4480,12 +4481,13 @@ require proof or a clause that carries their rejection. Stored declared
 instances follow [their type-argument rules](#398-constructing-generic-values).
 `GenericStoredPayloadTests` and `GenericPayloadProofTests` check these landings.
 
-**Host JSON.** A shape or entity reads an `Option` field as its value, or
-as `None` if the field is absent or `null`. It writes `None` as `null`.
-A `List` field reads and writes a JSON array, including `[]`. A concrete
-record of a generic union case also uses these forms and the map form
-below. When `Parse` refuses a container or its element, the field converter
-raises `JsonException`.
+**Host JSON.** When a shape or entity has a boundary reader for the
+element, it reads an `Option` field as its value or as `None` if the field
+is absent or `null`. It writes `None` as `null`. A `List` field reads and
+writes a JSON array, including `[]`. A concrete record of a generic union
+case also uses these forms and the map form below for container fields
+that use a type parameter. When `Parse` refuses a container or its element,
+the field converter raises `JsonException`.
 
 A field whose parser reads a time value uses the same text rule in
 `JsonSerializer`. This applies in a shape, an entity, an inline case, an
@@ -4499,8 +4501,12 @@ The legacy path without the civil-time readers uses the host's date rule,
 which rejects `"01/20/2026"` with the default host converter. The host
 accepts `"2026-01-20"` in both paths.
 
-Each generated module keeps up to two derived options for each host
-`JsonSerializerOptions` instance.
+Generated JSON support requires System.Text.Json 9.0.4 or later.
+`Trulic.Runtime` owns the shared converters and stores up to two frozen
+copies of each host `JsonSerializerOptions` instance. The copies preserve
+host settings and share across generated modules. One adds exact number
+converters. The other also adds time converters for arguments that use
+the boundary's time rules.
 
 An alias over an `Option`, such as `type MaybeAt: Option<Instant>`, takes
 a host value in `Parse`. On the host JSON path a standalone `Some` writes
