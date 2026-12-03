@@ -618,7 +618,7 @@ internal sealed class __Trulic7Account7BalanceForm : global::System.Text.Json.Se
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        global::System.Text.Json.JsonSerializer.Serialize(writer, value, options);
+        global::Trulic.Runtime.TrulicJson.WriteInteger(writer, value, options);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -649,7 +649,7 @@ internal sealed class __Trulic7Account5LimitForm : global::System.Text.Json.Seri
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        global::System.Text.Json.JsonSerializer.Serialize(writer, value, options);
+        global::Trulic.Runtime.TrulicJson.WriteInteger(writer, value, options);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -847,7 +847,7 @@ internal sealed class __Trulic6Holder5PlainForm : global::System.Text.Json.Seria
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        global::System.Text.Json.JsonSerializer.Serialize(writer, value, options);
+        global::Trulic.Runtime.TrulicJson.WriteInteger(writer, value, options);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)

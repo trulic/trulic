@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Trulic.Runtime;
@@ -92,6 +93,64 @@ public class CivilTimeJsonOperationTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(innerJson, outer, options));
         Assert.Equal(Day, JsonSerializer.Deserialize<DateOnly>("\"01/20/2026\"", retained));
         Assert.Equal(item, JsonSerializer.Deserialize(outerJson, outer, options));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void JoinedHostWork_UsesTheOperationRule_UntilItEnds(bool modern)
+    {
+        var type = MixedType<DateOnly>(modern, useCase: false);
+        var json = modern ? Json("2026-01-20", "2026-01-20") : Json("host-value", "host-key");
+        var seen = new HashSet<JsonSerializerOptions>(ReferenceEqualityComparer.Instance);
+        ExecutionContext? captured = null;
+        JsonSerializerOptions? retained = null;
+        var options = new JsonSerializerOptions
+        {
+            Converters =
+            {
+                new MixedConverter<DateOnly>(nested =>
+                {
+                    retained = nested;
+                    captured = ExecutionContext.Capture();
+                    OnJoinedThread(() =>
+                    {
+                        seen.Add(nested);
+                        seen.Add(TrulicJson.ExactOptions(nested));
+                        var text = modern ? "\"01/20/2026\"" : "\"host-value\"";
+                        Assert.Equal(Day, JsonSerializer.Deserialize<DateOnly>(text, nested));
+                        Assert.Equal(modern ? "\"2026-01-20\"" : text, JsonSerializer.Serialize(Day, nested));
+                        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DateTimeOffset>(
+                            "\"2026-01-20T08:00:00\"", nested));
+                    });
+                }),
+                new HostDateConverter(),
+            },
+        };
+        var item = JsonSerializer.Deserialize(json, type, options);
+        Assert.NotNull(item);
+        Assert.Equal(json, JsonSerializer.Serialize(item, type, options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            modern ? Json("host-value", "host-key") : Json("2026-01-20", "2026-01-20"), type, options));
+        Assert.Equal(2, seen.Count);
+
+        Assert.NotNull(captured);
+        ExecutionContext.Run(captured, _ =>
+            Assert.Equal(Day, JsonSerializer.Deserialize<DateOnly>("\"01/20/2026\"", retained)), state: null);
+        Assert.Equal(item, JsonSerializer.Deserialize(json, type, options));
+    }
+
+    private static void OnJoinedThread(Action run)
+    {
+        ExceptionDispatchInfo? failure = null;
+        var worker = new Thread(() =>
+        {
+            try { run(); }
+            catch (Exception exception) { failure = ExceptionDispatchInfo.Capture(exception); }
+        });
+        worker.Start();
+        worker.Join();
+        failure?.Throw();
     }
 
     private static string Json(string value, string key, string instant = Instant) =>

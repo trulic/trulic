@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 
 namespace Trulic.Runtime;
 
@@ -20,30 +21,41 @@ public static partial class TrulicJson
     ];
     private static readonly JsonConverter[] TimeConverters = CreateTimeConverters();
     private static readonly ConditionalWeakTable<JsonSerializerOptions, Profiles> Options = new();
-    [ThreadStatic]
-    private static bool _useHostCivilTime;
+    private static readonly AsyncLocal<CivilTimeRule?> CurrentCivilTime = new();
+    private static bool UseHostCivilTime => CurrentCivilTime.Value?.UseHostCivilTime == true;
 
     /// <summary>Apply a generated module's civil-time rule for a synchronous JSON operation.</summary>
-    public static CivilTimeOperation BeginOperation(bool civilTime)
-    {
-        var scope = new CivilTimeOperation(_useHostCivilTime);
-        _useHostCivilTime = !civilTime;
-        return scope;
-    }
+    public static CivilTimeOperation BeginOperation(bool civilTime) => new(civilTime);
 
     /// <summary>Restores the enclosing civil-time rule when a JSON operation ends.</summary>
     public readonly struct CivilTimeOperation : IDisposable
     {
-        private readonly bool? _previous;
+        private readonly CivilTimeRule? _current;
+        private readonly CivilTimeRule? _previous;
 
-        internal CivilTimeOperation(bool previous) => _previous = previous;
+        internal CivilTimeOperation(bool civilTime)
+        {
+            _previous = CurrentCivilTime.Value;
+            _current = new CivilTimeRule(civilTime);
+            CurrentCivilTime.Value = _current;
+        }
 
         /// <inheritdoc />
         public void Dispose()
         {
-            if (_previous is bool previous)
-                _useHostCivilTime = previous;
+            if (_current is null)
+                return;
+            _current.Expire();
+            CurrentCivilTime.Value = _previous;
         }
+    }
+
+    private sealed class CivilTimeRule(bool civilTime)
+    {
+        // A captured execution context observes expiration through the same rule.
+        private volatile bool _active = true;
+        public bool UseHostCivilTime => _active && !civilTime;
+        public void Expire() => _active = false;
     }
 
     /// <summary>Get the shared options for exact numeric JSON.</summary>

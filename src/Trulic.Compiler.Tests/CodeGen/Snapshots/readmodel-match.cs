@@ -739,7 +739,7 @@ internal sealed class __Trulic5Tally6PassedForm : global::System.Text.Json.Seria
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        global::System.Text.Json.JsonSerializer.Serialize(writer, value, options);
+        global::Trulic.Runtime.TrulicJson.WriteInteger(writer, value, options);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -770,7 +770,7 @@ internal sealed class __Trulic5Tally6FailedForm : global::System.Text.Json.Seria
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        global::System.Text.Json.JsonSerializer.Serialize(writer, value, options);
+        global::Trulic.Runtime.TrulicJson.WriteInteger(writer, value, options);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)

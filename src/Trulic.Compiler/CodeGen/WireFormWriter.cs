@@ -108,20 +108,17 @@ internal static class WireFormWriter
                 continue;
             }
             var self = registry.Render(type, Substitute);
-            var writers = new Writers(registry, Substitute);
+            var writers = new Writers(registry, Substitute, UsesHostIntegerFormatting(type));
             var redact = field.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
             var argumentParsers = string.Concat(arguments.Values.Select(emitted =>
                 $", (object? __raw, string __path, bool __draft) => ReadArgument<{emitted}>(__raw, __path, options)"));
-            var write = type.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" }
-                ? $"{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value, options);"
-                : writers.Write(type, "value");
             EmitConverterClass(
                 classes,
                 $"{name}{generic}",
                 self,
                 $"ParseValue({EmittedTypeNames.ParseSupportClass}.Unwrap(document.RootElement.Clone()), \"\", false{argumentParsers})",
                 $"{label ?? string.Join(".", declaration)}.{fieldName}",
-                write,
+                writers.Write(type, "value"),
                 writers,
                 sb =>
                 {
@@ -138,6 +135,13 @@ internal static class WireFormWriter
             attributes[field.Name] = $"[property: {EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}))] ";
         }
         return (attributes, classes.ToString());
+    }
+
+    private static bool UsesHostIntegerFormatting(BoundType type)
+    {
+        while (type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1)
+            type = type.TypeArguments[0];
+        return type.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" };
     }
 
     /// <summary>
@@ -501,7 +505,8 @@ internal static class WireFormWriter
         ["Bytes"] = expr => $"{EmittedFrameworkTypeNames.Convert}.ToBase64String({expr}.ToArray())",
     };
 
-    private sealed class Writers(ParserEmitter.Registry registry, Func<string, string?>? substitute = null)
+    private sealed class Writers(
+        ParserEmitter.Registry registry, Func<string, string?>? substitute = null, bool hostIntegerFormatting = false)
     {
         private string Render(BoundType type) => registry.Render(type, substitute);
 
@@ -543,6 +548,8 @@ internal static class WireFormWriter
             {
                 switch (scalar)
                 {
+                    case "Integer" when hostIntegerFormatting:
+                        return $"{EmittedTypeNames.TrulicJson}.WriteInteger(writer, {expr}, options);";
                     case "Integer":
                     case "Decimal":
                         return $"writer.WriteNumberValue({expr});";

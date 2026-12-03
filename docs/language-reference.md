@@ -4493,13 +4493,17 @@ case also uses these forms and the map form below for container fields
 that use a type parameter. When `Parse` refuses a container or its element,
 the field converter raises `JsonException`.
 
-A direct `Integer` field uses the CLR numeric type's `NumberHandling`
-setting when it has one. Otherwise, it uses the host options. Set
-`JsonPropertyInfo.CustomConverter` for each affected property when you
-need a distinct write policy for a field or its declaring record. In the
-resolver, wrap the property's generated converter before you replace it.
-Delegate reads to the generated converter to keep the boundary's integer
-rules. For example, it reads both `"42"` and `42.0` as `42`.
+When the serializer writes a direct `Integer` field or a field of lists
+nested over `Integer`, the CLR `long` type's `NumberHandling` setting
+takes precedence over the host options. `WriteAsString` quotes the
+decimal digits. Integer values in map wire forms remain JSON numbers.
+
+Generated converters supply the read and write forms of these Integer
+fields and of direct `String`, `Uuid` and `Boolean` fields.
+For a custom field form, set `JsonPropertyInfo.CustomConverter` in the
+resolver. For an Integer field that only needs a distinct write policy,
+wrap the property's generated converter before you replace it. Delegate
+reads to the generated converter to keep inputs such as `"42"` and `42.0`.
 
 A field whose parser reads a time value uses the same text rule in
 `JsonSerializer`. This applies in a shape, an entity, an inline case, an
@@ -4513,6 +4517,8 @@ The legacy path without the civil-time readers uses the host's date rule,
 which rejects `"01/20/2026"` with the default host converter. The host
 accepts `"2026-01-20"` in both paths. A legacy argument that holds a
 civil time and an `Instant` still requires an offset for the instant.
+Joined host work that inherits the generated JSON operation's context
+uses the same civil-time rule until that operation returns.
 
 Generated JSON support requires System.Text.Json 9.0.4 or later.
 `Trulic.Runtime` owns the shared converters and stores up to two frozen

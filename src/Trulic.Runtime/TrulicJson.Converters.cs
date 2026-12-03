@@ -33,6 +33,33 @@ public static partial class TrulicJson
     public static string FormatInstant(DateTimeOffset value) =>
         value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", CultureInfo.InvariantCulture);
 
+    /// <summary>Write a canonical integer using the host's numeric quoting preference.</summary>
+    public static void WriteInteger(Utf8JsonWriter writer, long value, JsonSerializerOptions options)
+    {
+        var quote = options.IsReadOnly
+            ? IntegerPolicies.GetValue(options, static host => new IntegerPolicy(QuotesInteger(host))).Quote
+            : QuotesInteger(options);
+        if (quote)
+            writer.WriteStringValue(value.ToString(CultureInfo.InvariantCulture));
+        else
+            writer.WriteNumberValue(value);
+    }
+
+    private static readonly ConditionalWeakTable<JsonSerializerOptions, IntegerPolicy> IntegerPolicies = new();
+
+    private sealed class IntegerPolicy(bool quote)
+    {
+        public bool Quote { get; } = quote;
+    }
+
+    private static bool QuotesInteger(JsonSerializerOptions options)
+    {
+        // Inspect the policy before the serializer configures the host's long converter.
+        var numeric = options.TypeInfoResolver?.GetTypeInfo(typeof(long), options);
+        var handling = numeric?.NumberHandling ?? options.NumberHandling;
+        return (handling & JsonNumberHandling.WriteAsString) != 0;
+    }
+
     private static ScalarConverter<T> Text<T>(ReadScalar<T> read, Func<T, string> format, string refusal)
         where T : struct =>
         new(read, (writer, value) => writer.WriteStringValue(format(value)), refusal, format);
@@ -71,12 +98,12 @@ public static partial class TrulicJson
             TryCivilTime(raw as string, out value);
 
         public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            _useHostCivilTime ? JsonSerializer.Deserialize(ref reader, HostTypes(options).Value)
+            UseHostCivilTime ? JsonSerializer.Deserialize(ref reader, HostTypes(options).Value)
             : base.Read(ref reader, typeToConvert, options);
 
         public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
         {
-            if (_useHostCivilTime)
+            if (UseHostCivilTime)
                 JsonSerializer.Serialize(writer, value, HostTypes(options).Value);
             else
                 base.Write(writer, value, options);
@@ -84,7 +111,7 @@ public static partial class TrulicJson
 
         public override T ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
-            if (!_useHostCivilTime)
+            if (!UseHostCivilTime)
                 return base.ReadAsPropertyName(ref reader, typeToConvert, options);
 
             using var input = new MemoryStream();
@@ -100,7 +127,7 @@ public static partial class TrulicJson
 
         public override void WriteAsPropertyName(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
         {
-            if (!_useHostCivilTime)
+            if (!UseHostCivilTime)
             {
                 base.WriteAsPropertyName(writer, value, options);
                 return;

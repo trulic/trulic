@@ -425,7 +425,7 @@ internal sealed class __Trulic3Foo1NForm : global::System.Text.Json.Serializatio
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        global::System.Text.Json.JsonSerializer.Serialize(writer, value, options);
+        global::Trulic.Runtime.TrulicJson.WriteInteger(writer, value, options);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
