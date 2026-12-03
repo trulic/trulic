@@ -133,7 +133,7 @@ public static partial class DocSystemBuilder
                         Docs(entry.Doc),
                         arrow.StatedRationale,
                         entry.StatedRationale,
-                        Checks(arrow.Checks, $"{anchorBase}/transitions/{entry.Name}/{source}-{to}", aliasName: null),
+                        Checks(arrow.Checks, $"{anchorBase}/{CheckAnchor.TransitionScope(drawn, entry, arrow, source, to)}", aliasName: null),
                         arrow.Fulfills.ToList()));
                 }
             }
@@ -338,7 +338,7 @@ public static partial class DocSystemBuilder
                 cell.Allowed,
                 [.. cell.Steps.Select(step => new DocCoverageArrow(
                     step.Target, !step.Plain, step.References, step.Unchanged, step.Pattern, step.When,
-                    Checks(step.Checks, $"{anchorBase}/transitions/{cell.Command}/{cell.State}-{step.Target}", aliasName: null)))],
+                    Checks(step.Checks, $"{anchorBase}/{step.CheckScope}", aliasName: null)))],
                 cell.Otherwise,
                 cell.Uncertified))
             .ToList();

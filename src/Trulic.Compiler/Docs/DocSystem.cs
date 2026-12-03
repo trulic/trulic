@@ -174,7 +174,7 @@ public sealed record DocCheck(
     [property: DocOptional]
     [property: Description("The author's label, written between `check` and the condition.")]
     string? Label,
-    [property: Description("Stable anchor fragment: the label when the check has one (`#/types/Age/check/at-least-18`), else its position (`#/types/Age/check/0`).")]
+    [property: Description("Stable anchor fragment: the label when the check has one (`#/types/Age/check/at-least-18`), else its position (`#/types/Age/check/0`). Repeated transition routes add `/arrow/N` before `/check`, in source order. Graph and coverage use the same fragment.")]
     string Anchor,
     [property: Description("The guard, as written.")]
     string Condition,

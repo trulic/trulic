@@ -948,12 +948,12 @@ flowchart LR
 </ul>
 <p><strong>Forall claims:</strong></p>
 <ul>
-<li><a id="m-Examples.Core/unions/DeletionStatus/forall/1"></a><strong>a permanent failure needs a person</strong> <em>[proven]</em> — proved for every input in the stated scope — <code>forall (state, attempts)</code>
+<li><a id="m-Examples.Core/unions/DeletionStatus/forall/1"></a><strong>a permanent failure needs a person</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (state, attempts)</code>
 <ul>
 <li><code>Fail(state, FailureReason.Permanent, attempts)</code> == NeedsManualDeletion — inferred: <code>Fail(state, FailureReason.Permanent, attempts): DeletionStatus</code>, <code>NeedsManualDeletion: DeletionStatus</code></li>
 </ul>
 </li>
-<li><a id="m-Examples.Core/unions/DeletionStatus/forall/2"></a><strong>a retry returns to review</strong> <em>[proven]</em> — proved for every input in the stated scope — <code>forall (state, attempts)</code>
+<li><a id="m-Examples.Core/unions/DeletionStatus/forall/2"></a><strong>a retry returns to review</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (state, attempts)</code>
 <ul>
 <li><code>Retry(state, attempts)</code> == DeletionCandidate — inferred: <code>Retry(state, attempts): DeletionStatus</code>, <code>DeletionCandidate: DeletionStatus</code></li>
 </ul>
@@ -2189,7 +2189,7 @@ is overdue once the supplied clock passes its due date.</p>
 </ul>
 <p><strong>Forall claims:</strong></p>
 <ul>
-<li><strong>no discount leaves the total unchanged</strong> <em>[proven]</em> — proved for every input in the stated scope — <code>forall (order)</code>
+<li><strong>no discount leaves the total unchanged</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (order)</code>
 <ul>
 <li><code>(order, 0.0)</code> == order.Total — inferred: <code>order: Order</code>, <code>order.Total: Money</code></li>
 </ul>
@@ -2405,7 +2405,7 @@ Bounding the domain proves both the identity and that no defect is reachable.</p
 </ul>
 <p><strong>Forall claims:</strong></p>
 <ul>
-<li><strong>doubling equals self addition</strong> <em>[proven]</em> — proved for every input in the stated scope — <code>forall (n) where n &gt;= -1000000000 &amp;&amp; n &lt;= 1000000000</code>
+<li><strong>doubling equals self addition</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (n) where n &gt;= -1000000000 &amp;&amp; n &lt;= 1000000000</code>
 <ul>
 <li><code>n</code> == n + n — inferred: <code>n: Integer</code>, <code>n + n: Integer</code></li>
 </ul>
@@ -2430,12 +2430,12 @@ The result remains Rational until an explicit representation conversion.</p>
 </ul>
 <p><strong>Forall claims:</strong></p>
 <ul>
-<li><strong>addition commutes</strong> <em>[proven]</em> — proved for every input in the stated scope — <code>forall (a, b)</code>
+<li><strong>addition commutes</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (a, b)</code>
 <ul>
 <li><code>(a, b)</code> == it(b, a) — inferred: <code>a: Amount</code>, <code>b: Amount</code>, <code>it(b, a): Rational</code></li>
 </ul>
 </li>
-<li><strong>adding zero reaches no defect</strong> <em>[proven]</em> — proved for every input in the stated scope — <code>forall (a)</code>
+<li><strong>adding zero reaches no defect</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (a)</code>
 <ul>
 <li><code>(a, 0.0)</code> == a + 0.0 — inferred: <code>a: Amount</code>, <code>a + 0.0: Rational</code></li>
 </ul>
@@ -2473,7 +2473,7 @@ quantify over a type that isn't a parameter of the function.</p>
 </ul>
 <p><strong>Forall claims:</strong></p>
 <ul>
-<li><strong>non-negative input passes through unchanged</strong> <em>[proven]</em> — proved for every input in the stated scope — <code>forall (n: Integer) where n &gt;= 0</code>
+<li><strong>non-negative input passes through unchanged</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (n: Integer) where n &gt;= 0</code>
 <ul>
 <li><code>n</code> == n — inferred: <code>n: Integer</code></li>
 </ul>
@@ -2501,12 +2501,12 @@ surfaces on reruns.</p>
 </ul>
 <p><strong>Forall claims:</strong></p>
 <ul>
-<li><strong>zero rate is the identity</strong> <em>[proven]</em> — proved for every input in the stated scope — <code>forall (amount)</code>
+<li><strong>zero rate is the identity</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (amount)</code>
 <ul>
 <li><code>(amount, 0.0)</code> == amount — inferred: <code>amount: Decimal</code></li>
 </ul>
 </li>
-<li><strong>non-negative rate never inflates a non-negative amount</strong> <em>[proven]</em> — proved for every input in the stated scope — <code>forall (amount, rate) where amount &gt;= 0.0 &amp;&amp; rate &gt;= 0.0 &amp;&amp; rate &lt;= 1.0</code>
+<li><strong>non-negative rate never inflates a non-negative amount</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (amount, rate) where amount &gt;= 0.0 &amp;&amp; rate &gt;= 0.0 &amp;&amp; rate &lt;= 1.0</code>
 <ul>
 <li><code>(amount, rate)</code> &lt;= amount — inferred: <code>amount: Decimal</code>, <code>rate: Decimal</code></li>
 </ul>
@@ -2934,7 +2934,7 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 </ul>
 <p><strong>Forall claims:</strong></p>
 <ul>
-<li><strong>conservation</strong> <em>[proven]</em> — proved for every input in the stated scope — <code>forall (total, firstWeight, secondWeight)</code>
+<li><strong>conservation</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (total, firstWeight, secondWeight)</code>
 <ul>
 <li><code>(total, firstWeight, secondWeight)</code> == true — inferred: <code>total: Money</code>, <code>firstWeight: Rational</code>, <code>secondWeight: Rational</code></li>
 </ul>
@@ -2961,7 +2961,7 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 </ul>
 <p><strong>Forall claims:</strong></p>
 <ul>
-<li><strong>variable divisor</strong> <em>[proven]</em> — proved for every input in the stated scope — <code>forall (total, weight, totalWeight)</code>
+<li><strong>variable divisor</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (total, weight, totalWeight)</code>
 <ul>
 <li><code>(total, weight, totalWeight)</code> == true — inferred: <code>total: Money</code>, <code>weight: Rational</code>, <code>totalWeight: Rational</code></li>
 </ul>
@@ -2986,7 +2986,7 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 </ul>
 <p><strong>Forall claims:</strong></p>
 <ul>
-<li><strong>storage preserves value</strong> <em>[proven]</em> — proved for every input in the stated scope — <code>forall (amount)</code>
+<li><strong>storage preserves value</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (amount)</code>
 <ul>
 <li><code>amount</code> == amount.Value — inferred: <code>amount: Money</code>, <code>amount.Value: Rational</code></li>
 </ul>
@@ -7400,7 +7400,7 @@ The bindings and where condition state the scope beside the result.</p>
 </thead>
 <tbody>
 <tr><td><code>"verified"</code></td><td><code>"listed examples checked"</code></td><td><a href="#m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/1">"Recorded evidence", row 1</a></td></tr>
-<tr><td><code>"proven"</code></td><td><code>"proved for every input in the stated scope"</code></td><td><a href="#m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/2">"Recorded evidence", row 2</a></td></tr>
+<tr><td><code>"proven"</code></td><td><code>"proved for every input in the stated scope; value comparisons assume applicable preconditions"</code></td><td><a href="#m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/2">"Recorded evidence", row 2</a></td></tr>
 <tr><td><code>"sampled"</code></td><td><code>"random samples checked; not a proof"</code></td><td><a href="#m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/3">"Recorded evidence", row 3</a></td></tr>
 <tr><td><code>_</code></td><td><code>""</code></td><td><a href="#m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/10">"Recorded evidence", row 10</a>, <a href="#m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/4">"Recorded evidence", row 4</a>, <a href="#m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/5">"Recorded evidence", row 5</a>, <a href="#m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/6">"Recorded evidence", row 6</a>, <a href="#m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/7">"Recorded evidence", row 7</a>, <a href="#m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/8">"Recorded evidence", row 8</a>, <a href="#m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/9">"Recorded evidence", row 9</a></td></tr>
 </tbody>
@@ -7410,7 +7410,7 @@ The bindings and where condition state the scope beside the result.</p>
 <li><strong>Recorded evidence</strong> <em>[verified]</em> — listed examples checked
 <ul>
 <li><a id="m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/1"></a><code>"verified"</code> == "listed examples checked"</li>
-<li><a id="m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/2"></a><code>"proven"</code> == "proved for every input in the stated scope"</li>
+<li><a id="m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/2"></a><code>"proven"</code> == "proved for every input in the stated scope; value comparisons assume applicable preconditions"</li>
 <li><a id="m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/3"></a><code>"sampled"</code> == "random samples checked; not a proof"</li>
 <li><a id="m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/4"></a><code>"not run"</code> == ""</li>
 <li><a id="m-Trulic.Compiler.Docs.ClaimScopePolicy/functions/Describe/verify/1/row/5"></a><code>"no result"</code> == ""</li>

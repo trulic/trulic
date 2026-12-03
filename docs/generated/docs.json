@@ -181010,7 +181010,7 @@
                 },
                 "result": {
                   "kind": "shown",
-                  "text": "\"proved for every input in the stated scope\""
+                  "text": "\"proved for every input in the stated scope; value comparisons assume applicable preconditions\""
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
@@ -181113,7 +181113,7 @@
                     "op": "==",
                     "value": {
                       "kind": "shown",
-                      "text": "\"proved for every input in the stated scope\"",
+                      "text": "\"proved for every input in the stated scope; value comparisons assume applicable preconditions\"",
                       "type": "String"
                     }
                   },

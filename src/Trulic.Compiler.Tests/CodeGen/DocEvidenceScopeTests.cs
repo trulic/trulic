@@ -13,7 +13,7 @@ public class DocEvidenceScopeTests
         { new ClaimResult.NotRun(), "not run", "" },
         { new ClaimResult.NoResult(), "no result", "" },
         { new ClaimResult.Verified(), "verified", "listed examples checked" },
-        { new ClaimResult.Proven(null), "proven", "proved for every input in the stated scope" },
+        { new ClaimResult.Proven(null), "proven", "proved for every input in the stated scope; value comparisons assume applicable preconditions" },
         { new ClaimResult.Sampled(40), "sampled(40)", "random samples checked; not a proof" },
         { new ClaimResult.Refused(), "refused", "" },
         { new ClaimResult.Unverified(), "unverified", "" },
@@ -61,7 +61,7 @@ public class DocEvidenceScopeTests
         var md = DocRender.Markdown(module, null, out _, DocRender.Claims(results));
         Assert.Equal("| `Draft` | → `Paid` `check amount == Total rejects OrderError.InvalidPayment { Expected: Total, Received: amount }` | not allowed | → `Cancelled` |", md.Split('\n').Single(l => l.StartsWith("| `Draft` |", StringComparison.Ordinal)));
         Assert.Equal("- **discount applies to the total** _[verified]_ — listed examples checked", md.Split('\n').Single(l => l.Contains("**discount applies to the total**", StringComparison.Ordinal)));
-        Assert.EndsWith("**no discount leaves the total unchanged** _[proven]_ — proved for every input in the stated scope — `forall (order)`", md.Split('\n').Single(l => l.Contains("**no discount leaves the total unchanged**", StringComparison.Ordinal)));
+        Assert.EndsWith("**no discount leaves the total unchanged** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (order)`", md.Split('\n').Single(l => l.Contains("**no discount leaves the total unchanged**", StringComparison.Ordinal)));
         Assert.Equal("  - `(order, 0.0)` == order.Total", md.Split('\n').Single(l => l.Contains("`(order, 0.0)`", StringComparison.Ordinal)));
     }
 

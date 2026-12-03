@@ -21,6 +21,7 @@ When the shape changes:
 ## 0.43 — Checks beside coverage arrows
 
 - Add `checks` to each coverage arrow so a state table can show the conditions beside the arrow they govern.
+- Disambiguate repeated transition routes with `/arrow/N` before `/check`. Graph and coverage use the same check fragment.
 
 ## 0.42 — Declaration links, imports and direct calls (#1385)
 

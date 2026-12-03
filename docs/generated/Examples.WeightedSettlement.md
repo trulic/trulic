@@ -121,7 +121,7 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 **Forall claims:**
 
-- **conservation** _[proven]_ — proved for every input in the stated scope — `forall (total, firstWeight, secondWeight)`
+- **conservation** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, firstWeight, secondWeight)`
   - `(total, firstWeight, secondWeight)` == true — inferred: `total: Money`, `firstWeight: Rational`, `secondWeight: Rational`
 
 **Evidence:** no decision · CC 1
@@ -147,7 +147,7 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 **Forall claims:**
 
-- **variable divisor** _[proven]_ — proved for every input in the stated scope — `forall (total, weight, totalWeight)`
+- **variable divisor** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, weight, totalWeight)`
   - `(total, weight, totalWeight)` == true — inferred: `total: Money`, `weight: Rational`, `totalWeight: Rational`
 
 **Evidence:** no decision · CC 1
@@ -171,7 +171,7 @@ Storage conversion checks the representation after the domain has settled its am
 
 **Forall claims:**
 
-- **storage preserves value** _[proven]_ — proved for every input in the stated scope — `forall (amount)`
+- **storage preserves value** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (amount)`
   - `amount` == amount.Value — inferred: `amount: Money`, `amount.Value: Rational`
 
 **Evidence:** no decision · CC 1

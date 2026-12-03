@@ -23,7 +23,7 @@
 
 **Forall claims:**
 
-- **no discount leaves the total unchanged** _[proven]_ — proved for every input in the stated scope — `forall (order)`
+- **no discount leaves the total unchanged** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (order)`
   - `(order, 0.0)` == order.Total — inferred: `order: Order`, `order.Total: Money`
 
 **Evidence:** no decision · CC 1

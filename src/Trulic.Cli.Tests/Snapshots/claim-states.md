@@ -25,7 +25,7 @@
 
 **Forall claims:**
 
-- **proven claim** _[proven]_ — proved for every input in the stated scope — `forall (n)`
+- **proven claim** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (n)`
   - Assumption evidence: assumptions of the proven claim
   - `n` == n — inferred: `n: Integer`
 - **sampled claim** _[sampled(40)]_ — random samples checked; not a proof — `forall (n) where n > 1`

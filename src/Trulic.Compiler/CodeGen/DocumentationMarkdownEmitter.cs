@@ -1254,7 +1254,15 @@ public static class DocumentationMarkdownEmitter
     }
 
     private static string CheckSpans(IReadOnlyList<DocCheck> checks) =>
-        string.Concat(checks.Select(check => $" `check {EscapePipe(check.Condition)} rejects {EscapePipe(check.Rejects)}`"));
+        string.Concat(checks.Select(check => " " + CheckCode(check)));
+
+    private static string CheckCode(DocCheck check)
+    {
+        var text = $"check {EscapePipe(check.Condition)} rejects {EscapePipe(check.Rejects)}";
+        var longest = Regex.Matches(text, "`+").Cast<Match>().Select(run => run.Length).DefaultIfEmpty(0).Max();
+        var delimiter = new string('`', longest + 1);
+        return delimiter + text + delimiter;
+    }
 
     /// <summary>
     /// A whole record's commands (#744), one row per arrow as written: the

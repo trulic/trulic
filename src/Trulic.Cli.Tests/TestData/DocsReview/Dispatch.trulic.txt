@@ -1,0 +1,16 @@
+module Review.Dispatch
+
+error Fault { Wrong }
+
+union State {
+  Draft
+  Sent
+  transitions {
+    Send(label: String): Draft => Sent
+      check label == "`priority`" rejects Fault.Wrong
+    verify "dispatch" {
+      Send(State.Draft, "`priority`") is Sent
+      Send(State.Draft, "priority") rejects Fault.Wrong
+    }
+  }
+}

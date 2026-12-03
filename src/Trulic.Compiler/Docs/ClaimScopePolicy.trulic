@@ -8,7 +8,7 @@ rationale {
 pure Describe(result: String): String
   verify "Recorded evidence" {
     ("verified") == "listed examples checked"
-    ("proven") == "proved for every input in the stated scope"
+    ("proven") == "proved for every input in the stated scope; value comparisons assume applicable preconditions"
     ("sampled") == "random samples checked; not a proof"
     ("not run") == ""
     ("no result") == ""
@@ -21,7 +21,7 @@ pure Describe(result: String): String
 {
   return match result {
     "verified" => "listed examples checked"
-    "proven" => "proved for every input in the stated scope"
+    "proven" => "proved for every input in the stated scope; value comparisons assume applicable preconditions"
     "sampled" => "random samples checked; not a proof"
     _ => ""
   };

@@ -21,7 +21,7 @@ internal static class __TrulicVerificationManifest
             Line: 10,
             Column: 5,
             Block: "Recorded evidence",
-            LogicHash: 3562467359448613479UL,
+            LogicHash: 12764970297245361936UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -51,7 +51,7 @@ internal static class __TrulicVerificationManifest
             Line: 11,
             Column: 5,
             Block: "Recorded evidence",
-            LogicHash: 3562467359448613479UL,
+            LogicHash: 12764970297245361936UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -59,7 +59,7 @@ internal static class __TrulicVerificationManifest
                 {
                     string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Docs.ClaimScopePolicy.Describe"), global::Trulic.Compiler.Docs.ClaimScopePolicy.ClaimScopePolicyFunctions.Describe("proven"));
                     string __actual = __result;
-                    string __expected = "proved for every input in the stated scope";
+                    string __expected = "proved for every input in the stated scope; value comparisons assume applicable preconditions";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -81,7 +81,7 @@ internal static class __TrulicVerificationManifest
             Line: 12,
             Column: 5,
             Block: "Recorded evidence",
-            LogicHash: 3562467359448613479UL,
+            LogicHash: 12764970297245361936UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -111,7 +111,7 @@ internal static class __TrulicVerificationManifest
             Line: 13,
             Column: 5,
             Block: "Recorded evidence",
-            LogicHash: 3562467359448613479UL,
+            LogicHash: 12764970297245361936UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -141,7 +141,7 @@ internal static class __TrulicVerificationManifest
             Line: 14,
             Column: 5,
             Block: "Recorded evidence",
-            LogicHash: 3562467359448613479UL,
+            LogicHash: 12764970297245361936UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -171,7 +171,7 @@ internal static class __TrulicVerificationManifest
             Line: 15,
             Column: 5,
             Block: "Recorded evidence",
-            LogicHash: 3562467359448613479UL,
+            LogicHash: 12764970297245361936UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -201,7 +201,7 @@ internal static class __TrulicVerificationManifest
             Line: 16,
             Column: 5,
             Block: "Recorded evidence",
-            LogicHash: 3562467359448613479UL,
+            LogicHash: 12764970297245361936UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -231,7 +231,7 @@ internal static class __TrulicVerificationManifest
             Line: 17,
             Column: 5,
             Block: "Recorded evidence",
-            LogicHash: 3562467359448613479UL,
+            LogicHash: 12764970297245361936UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -261,7 +261,7 @@ internal static class __TrulicVerificationManifest
             Line: 18,
             Column: 5,
             Block: "Recorded evidence",
-            LogicHash: 3562467359448613479UL,
+            LogicHash: 12764970297245361936UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -291,7 +291,7 @@ internal static class __TrulicVerificationManifest
             Line: 19,
             Column: 5,
             Block: "Recorded evidence",
-            LogicHash: 3562467359448613479UL,
+            LogicHash: 12764970297245361936UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);

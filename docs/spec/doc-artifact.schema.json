@@ -168,7 +168,7 @@
         },
         "anchor": {
           "type": "string",
-          "description": "Stable anchor fragment: the label when the check has one (`#/types/Age/check/at-least-18`), else its position (`#/types/Age/check/0`)."
+          "description": "Stable anchor fragment: the label when the check has one (`#/types/Age/check/at-least-18`), else its position (`#/types/Age/check/0`). Repeated transition routes add `/arrow/N` before `/check`, in source order. Graph and coverage use the same fragment."
         },
         "condition": {
           "type": "string",

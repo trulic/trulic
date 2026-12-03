@@ -34,7 +34,7 @@ public static class ClaimScopePolicyFunctions
             }
             {
                 if (@__trulic_match_subject0 is "proven")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(67, 1) ? "proved for every input in the stated scope" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(67, 1) ? "proved for every input in the stated scope; value comparisons assume applicable preconditions" : default!));
             }
             {
                 if (@__trulic_match_subject0 is "sampled")
