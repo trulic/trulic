@@ -50,6 +50,59 @@ public class IntegerJsonWriteTests
     [Fact]
     public void TheGenericGrid_IncludesEachArgumentAndOwner() => Assert.Equal(32, GenericPositions().Count());
 
+    public static IEnumerable<object[]> ForwardedPolicies() =>
+        from route in new[] { "global", "long", "list", "both", "split" }
+        from global in new[] { JsonNumberHandling.Strict, JsonNumberHandling.WriteAsString }
+        select new object[] { route, global };
+
+    [Theory]
+    [MemberData(nameof(ForwardedPolicies))]
+    public void ListedGenericRecords_KeepThePolicyAtEachForwardedArgument(string route, JsonNumberHandling global)
+    {
+        var type = Named("ForwardedRows");
+        var opposite = global == JsonNumberHandling.Strict ? JsonNumberHandling.WriteAsString : JsonNumberHandling.Strict;
+        JsonNumberHandling? scalarPolicy = route is "long" or "both" or "split" ? opposite : null;
+        JsonNumberHandling? listPolicy = route switch { "list" or "both" => opposite, "split" => global, _ => null };
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            if (info.Type == typeof(long))
+                info.NumberHandling = scalarPolicy;
+            if (info.Type == typeof(TrulicList<long>))
+                info.NumberHandling = listPolicy;
+        });
+        var options = new JsonSerializerOptions
+        {
+            TypeInfoResolver = resolver,
+            NumberHandling = global,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        };
+        var argument = IntegerToken("5", scalarPolicy ?? global);
+        var listItem = IntegerToken("5", listPolicy ?? global);
+        var count = IntegerToken("8", scalarPolicy ?? global);
+        static string Sample(string count, string at) => $$"""{"Count":{{count}},"At":{{at}}}""";
+        static string Wide(string argument, string listItem, string inner, string concrete) =>
+            $$$"""{"Maybe":{{{argument}}},"ByParam":{"a":{{{argument}}}},"Slots":[{{{argument}}},null],"Held":[{{{argument}}}],"Inner":{{{inner}}},"Inners":[{{{inner}}}],"Concrete":{{{concrete}}},"Items":[{{{argument}}}],"Numbers":[{{{listItem}}}],"PlainOption":5,"PlainMap":{"a":5}}""";
+        var canonical = Wide("5", "5", Sample("8", "5"), Sample("8", "5"));
+        var ordinary = Wide(argument, listItem, Sample("8", argument), Sample(count, argument));
+        string Wrapper(string wide, string value, string number)
+        {
+            var leaf = $$"""{"Value":{{value}},"Kids":[],"Count":8}""";
+            var branch = $$"""{"Value":{{value}},"Kids":[{{leaf}}],"Count":{{number}}}""";
+            return $$$"""{"rows":[{"Ordinary":[{{{wide}}}],"Branches":[{{{branch}}}],"ByKey":{"a":{{{canonical}}}}}]}""";
+        }
+        var input = Wrapper(canonical, "5", "8");
+        var value = JsonSerializer.Deserialize(input, type, options);
+        Assert.NotNull(value);
+        var expected = Wrapper(ordinary, argument, count);
+        Assert.Equal(expected, JsonSerializer.Serialize(value, type, options));
+        var roundTrip = JsonSerializer.Deserialize(expected, type, options);
+        Assert.Equal(value, roundTrip);
+        Assert.Equal(expected, JsonSerializer.Serialize(roundTrip, type, options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            input.Replace("\"Maybe\":5", "\"Maybe\":\"bad\"", StringComparison.Ordinal), type, options));
+    }
+
     [Theory]
     [MemberData(nameof(GenericPositions))]
     public void ListedGenericRecords_ApplyNumericMetadataAtTheArgumentBoundary(string owner, int index, string policy, JsonNumberHandling global)
@@ -320,6 +373,41 @@ public class IntegerJsonWriteTests
 
         shape CanonicalRoot {
           Rows: List<CanonicalFields>
+        }
+
+        shape ForwardedSample<T> {
+          Count: Integer
+          At: T
+        }
+
+        shape Wide<T> {
+          Maybe: Option<T>
+          ByParam: Map<String, T>
+          Slots: List<Option<T>>
+          Held: Option<List<T>>
+          Inner: ForwardedSample<T>
+          Inners: List<ForwardedSample<T>>
+          Concrete: ForwardedSample<Integer>
+          Items: List<T>
+          Numbers: List<Integer>
+          PlainOption: Option<Integer>
+          PlainMap: Map<String, Integer>
+        }
+
+        shape Branch<T> {
+          Value: T
+          Kids: List<Branch<T>>
+          Count: Integer
+        }
+
+        shape ForwardedRow {
+          Ordinary: List<Wide<Integer>>
+          Branches: List<Branch<Integer>>
+          ByKey: Map<String, Wide<Integer>>
+        }
+
+        shape ForwardedRows {
+          Rows: List<ForwardedRow>
         }
 
         shape Line {
