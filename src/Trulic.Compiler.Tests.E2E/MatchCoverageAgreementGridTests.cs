@@ -180,9 +180,7 @@ public class MatchCoverageAgreementGridTests
         var emitted = CSharpEmitter.Emit(module).ToList();
         var compilation = RoslynReferences.CreateCompilation(
             emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
-        Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
-            diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
-                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+        Assert.DoesNotContain(compilation.GetDiagnostics(), RoslynReferences.IsUnexpectedDiagnostic);
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "scalar-member coverage grid");
         var functions = Assembly.Load(pe.ToArray()).GetType(
@@ -262,9 +260,7 @@ public class MatchCoverageAgreementGridTests
         var emitted = CSharpEmitter.Emit(matchingAnalysis.Modules.Single()).ToList();
         var compilation = RoslynReferences.CreateCompilation(
             emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
-        Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
-            diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
-                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+        Assert.DoesNotContain(compilation.GetDiagnostics(), RoslynReferences.IsUnexpectedDiagnostic);
 
         foreach (var axes in modules.Keys)
         {
@@ -334,9 +330,7 @@ public class MatchCoverageAgreementGridTests
         var emitted = CSharpEmitter.Emit(analysis.Modules.Single()).ToList();
         var compilation = RoslynReferences.CreateCompilation(
             emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
-        Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
-            diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
-                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+        Assert.DoesNotContain(compilation.GetDiagnostics(), RoslynReferences.IsUnexpectedDiagnostic);
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "alias generic nested-pattern grid");
         var assembly = Assembly.Load(pe.ToArray());
@@ -1738,12 +1732,10 @@ public class MatchCoverageAgreementGridTests
 
         using var peStream = new MemoryStream();
         var result = compilation.Emit(peStream);
-        if (!result.Success || result.Diagnostics.Any(d =>
-                d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Warning))
+        if (!result.Success || result.Diagnostics.Any(RoslynReferences.IsUnexpectedDiagnostic))
         {
             var ids = result.Diagnostics
-                .Where(d => d.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Error
-                    or Microsoft.CodeAnalysis.DiagnosticSeverity.Warning)
+                .Where(RoslynReferences.IsUnexpectedDiagnostic)
                 .Select(d => d.Id).Distinct().OrderBy(i => i, StringComparer.Ordinal);
             return new Measurement(Verdict.EmitRefused, nonExhaustive,
                 "Roslyn refused: " + string.Join(" ", ids));

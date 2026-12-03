@@ -177,7 +177,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 881 outcomes · 878 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 880; mutation: 1063 variants · 969 by rows · 7 by defect · 52 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 889 outcomes · 886 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 888; mutation: 1070 variants · 976 by rows · 7 by defect · 52 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -7085,6 +7085,53 @@ the boundary text rule of a time scalar (IsTimeScalar).</p>
 <p><strong>Evidence:</strong> 4 outcomes · 4 by rows · CC 4</p>
 <p><strong>Mutation:</strong> 4 variants · 4 by rows</p>
 </div>
+<div class="decl" id="d-Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter" data-name="needsboundaryfieldconverter">
+<p><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/declarations/function/4e65656473426f756e646172794669656c64436f6e766572746572"></a></p>
+<h3><code>pure NeedsBoundaryFieldConverter</code>(name: <code>String</code>, genericCase: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>Fields whose wire form needs the boundary parser in a shape or entity,
+or in a generic union case.</p>
+<p><strong>Rule:</strong> cases of <code>name</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>"Option"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/1">"host fields", row 1</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/9">"host fields", row 9</a></td></tr>
+<tr><td><code>"List"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/10">"host fields", row 10</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/2">"host fields", row 2</a></td></tr>
+<tr><td><code>"Map"</code></td><td><code>genericCase</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/11">"host fields", row 11</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/7">"host fields", row 7</a></td></tr>
+<tr><td><code>"String"</code></td><td><code>!genericCase</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/12">"host fields", row 12</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/3">"host fields", row 3</a></td></tr>
+<tr><td><code>"Integer"</code></td><td><code>!genericCase</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/13">"host fields", row 13</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/4">"host fields", row 4</a></td></tr>
+<tr><td><code>"Boolean"</code></td><td><code>!genericCase</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/14">"host fields", row 14</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/5">"host fields", row 5</a></td></tr>
+<tr><td><code>"Uuid"</code></td><td><code>!genericCase</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/15">"host fields", row 15</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/6">"host fields", row 6</a></td></tr>
+<tr><td><code>_</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/16">"host fields", row 16</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/8">"host fields", row 8</a></td></tr>
+</tbody>
+</table>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>host fields</strong> <em>[verified]</em> — listed examples checked
+<ul>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/1"></a><code>("Option", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/2"></a><code>("List", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/3"></a><code>("String", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/4"></a><code>("Integer", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/5"></a><code>("Boolean", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/6"></a><code>("Uuid", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/7"></a><code>("Map", false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/8"></a><code>("Zone", false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/9"></a><code>("Option", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/10"></a><code>("List", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/11"></a><code>("Map", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/12"></a><code>("String", true)</code> == false</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/13"></a><code>("Integer", true)</code> == false</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/14"></a><code>("Boolean", true)</code> == false</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/15"></a><code>("Uuid", true)</code> == false</li>
+<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/16"></a><code>("Zone", true)</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 8 outcomes · 8 by rows · CC 8</p>
+<p><strong>Mutation:</strong> 7 variants · 7 by rows</p>
+</div>
 <div class="decl" id="d-Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar" data-name="istimescalar">
 <p><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/declarations/function/497354696d655363616c6172"></a></p>
 <h3><code>pure IsTimeScalar</code>(name: <code>String</code>): <code>Boolean</code></h3>
@@ -7125,8 +7172,8 @@ host's own JSON converter does not follow.</p>
 <p><strong>Mutation:</strong> 6 variants · 6 by rows</p>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 40 outcomes · 40 by rows · CC 40</p>
-<p><strong>Mutation:</strong> 22 variants · 22 by rows</p>
+<p><strong>Evidence:</strong> 48 outcomes · 48 by rows · CC 48</p>
+<p><strong>Mutation:</strong> 29 variants · 29 by rows</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

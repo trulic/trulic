@@ -10,6 +10,7 @@ namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 /// statement that no value of any type is denoted, not &quot;unknown&quot;.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16ArithmeticResultWireForm))]
 public abstract record ArithmeticResult : global::System.IComparable<ArithmeticResult>
 {
     private ArithmeticResult() { }
@@ -124,5 +125,39 @@ public abstract record ArithmeticResult : global::System.IComparable<ArithmeticR
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Denotes, Refused" }));
                 return global::Trulic.Runtime.ParseResult.Failure<ArithmeticResult>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic16ArithmeticResultWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>
+{
+    public override global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult> parsed = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a ArithmeticResult");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Denotes __w0:
+                writer.WriteString("$type", "Denotes");
+                writer.WritePropertyName("TypeName");
+                writer.WriteStringValue(__w0.TypeName);
+                break;
+            case global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Variants.Refused __w1:
+                writer.WriteString("$type", "Refused");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

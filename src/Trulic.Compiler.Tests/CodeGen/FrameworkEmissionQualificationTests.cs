@@ -67,7 +67,6 @@ public class FrameworkEmissionQualificationTests
         new("ParserEmitter.cs", "EmitScalarCoercion", "List", 1),
         new("ParserEmitter.cs", "SupportClassBody", "Array", 1),
         new("ParserEmitter.cs", "SupportClassBody", "DateOnly", 1),
-        new("ParserEmitter.cs", "SupportClassBody", "Decimal", 1),
         new("ParserEmitter.cs", "SupportClassBody", "Index", 1),
         new("ParserEmitter.cs", "SupportClassBody", "Object", 1),
         new("ParserEmitter.cs", "SupportClassBody", "Path", 1),
@@ -82,6 +81,7 @@ public class FrameworkEmissionQualificationTests
         // Trulic built-in names the wire-form writer reads a type by
         // (#1241, review S1), not C# it writes.
         new("WireFormWriter.cs", "Body", "List", 1),
+        new("WireFormWriter.cs", "FieldConverters", "String", 1),
         new("WireFormWriter.cs", "KeyText", "Boolean", 1),
         new("WireFormWriter.cs", "KeyText", "Decimal", 1),
         new("WireFormWriter.cs", "ReadingOf", "List", 1),
@@ -98,7 +98,7 @@ public class FrameworkEmissionQualificationTests
             .Where(field => field.IsLiteral && field.FieldType == typeof(string))
             .OrderBy(field => field.Name, StringComparer.Ordinal)
             .ToList();
-        Assert.Equal(64, fields.Count);
+        Assert.Equal(56, fields.Count);
 
         var values = fields
             .Select(field => Assert.IsType<string>(field.GetRawConstantValue()))

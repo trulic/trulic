@@ -9,6 +9,7 @@ namespace Trulic.Compiler.Analysis.ConversionLatticePolicy;
 /// How the adapter relates a value&apos;s type to a slot&apos;s type.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic8RelationWireForm))]
 public abstract record Relation : global::System.IComparable<Relation>
 {
     private Relation() { }
@@ -243,5 +244,56 @@ public abstract record Relation : global::System.IComparable<Relation>
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "SameType, Scalars, AlongAliasChain, IntoAliasChain, DeclaredTrait, CaseOfUnion, Unrelated" }));
                 return global::Trulic.Runtime.ParseResult.Failure<Relation>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic8RelationWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation>
+{
+    public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation> parsed = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Relation");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.SameType __w0:
+                writer.WriteString("$type", "SameType");
+                break;
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Scalars __w1:
+                writer.WriteString("$type", "Scalars");
+                writer.WritePropertyName("Value");
+                writer.WriteStringValue(__w1.Value);
+                writer.WritePropertyName("Slot");
+                writer.WriteStringValue(__w1.Slot);
+                break;
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.AlongAliasChain __w2:
+                writer.WriteString("$type", "AlongAliasChain");
+                break;
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.IntoAliasChain __w3:
+                writer.WriteString("$type", "IntoAliasChain");
+                break;
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.DeclaredTrait __w4:
+                writer.WriteString("$type", "DeclaredTrait");
+                break;
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.CaseOfUnion __w5:
+                writer.WriteString("$type", "CaseOfUnion");
+                break;
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Variants.Unrelated __w6:
+                writer.WriteString("$type", "Unrelated");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

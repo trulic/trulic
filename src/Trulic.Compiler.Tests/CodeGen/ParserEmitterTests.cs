@@ -314,9 +314,8 @@ public class ParserEmitterTests
     /// <summary>
     /// The scalar → code mapping is total and has exactly one non-InvalidFormat
     /// arm. Counting both sides catches a second coercion silently acquiring the
-    /// two-code shape, which a per-field assertion cannot see. A field that is
-    /// an exact number or a time value carries a JSON converter that reads it
-    /// as the record's parser does, so each converter repeats its field's code.
+    /// two-code shape, which a per-field assertion cannot see. A scalar field
+    /// with a JSON converter repeats its field's refusal code.
     /// </summary>
     [Fact]
     public void ExactlyOneScalarCoercion_ChoosesItsOwnRefusalCode()
@@ -329,7 +328,7 @@ public class ParserEmitterTests
         var converters = syntax.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax>()
             .Where(node => node.BaseList?.Types.Any(type => type.Type.ToString().StartsWith(
                 "global::System.Text.Json.Serialization.JsonConverter<", StringComparison.Ordinal)) == true).ToArray();
-        var expectedConverters = Scalars.Where(scalar => scalar.Type is "Decimal" or "Rational"
+        var expectedConverters = Scalars.Where(scalar => scalar.Type is "String" or "Integer" or "Boolean" or "Uuid" or "Decimal" or "Rational"
                 or "Instant" or "LocalDateTime" or "Duration" or "Date" or "Time")
             .Select(scalar => $"__Trulic5Every{scalar.Field.Length}{scalar.Field}Form").Order().ToArray();
         Assert.Equal(expectedConverters, converters.Select(node => node.Identifier.Text).Order().ToArray());
