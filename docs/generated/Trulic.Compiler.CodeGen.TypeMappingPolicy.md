@@ -191,7 +191,7 @@ or in a generic union case.
 
 **Verified behaviors:**
 
-- **host fields** _[verified]_
+- **host fields** _[verified]_ — listed examples checked
   - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/1"></a>`("Option", false)` == true
   - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/2"></a>`("List", false)` == true
   - <a id="/functions/NeedsBoundaryFieldConverter/verify/1/row/3"></a>`("String", false)` == true

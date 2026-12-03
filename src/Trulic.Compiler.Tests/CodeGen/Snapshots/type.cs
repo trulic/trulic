@@ -78,6 +78,7 @@ using Trulic.Runtime;
 namespace Snapshot.Types;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5MoneyWireForm))]
 public readonly record struct Money : global::System.IComparable<Money>, global::Trulic.Runtime.IRechecked
 {
     private static bool __Check0(decimal value)
@@ -196,6 +197,23 @@ public readonly record struct Money : global::System.IComparable<Money>, global:
         if (!__TrulicParseSupport.TryDecimal(input, out decimal value)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Money>(errors); }
         if (!(__Check0(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidMoney", "must be non-negative"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Money>(new Money(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Money>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic5MoneyWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.Types.Money>
+{
+    public override global::Snapshot.Types.Money Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.Types.Money> parsed = global::Snapshot.Types.Money.ParseAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Money");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Types.Money value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteNumberValue(value.Value);
     }
 }
 

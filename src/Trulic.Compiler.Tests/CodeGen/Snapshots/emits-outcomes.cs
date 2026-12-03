@@ -9,6 +9,7 @@ using Trulic.Runtime;
 namespace Snapshot.EmitOutcomes;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic8QuantityWireForm))]
 public readonly record struct Quantity : global::System.IComparable<Quantity>, global::Trulic.Runtime.IRechecked
 {
     private static bool __Check0(long value)
@@ -130,6 +131,23 @@ public readonly record struct Quantity : global::System.IComparable<Quantity>, g
     }
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic8QuantityWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.EmitOutcomes.Quantity>
+{
+    public override global::Snapshot.EmitOutcomes.Quantity Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.EmitOutcomes.Quantity> parsed = global::Snapshot.EmitOutcomes.Quantity.ParseAt(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Quantity");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.EmitOutcomes.Quantity value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteNumberValue(value.Value);
+    }
+}
+
 // ==========================================================================
 // OrderEvent.g.cs
 // ==========================================================================
@@ -141,6 +159,7 @@ using Trulic.Runtime;
 namespace Snapshot.EmitOutcomes;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic10OrderEventWireForm))]
 public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::System.IComparable<OrderEvent>
 {
     private OrderEvent() { }
@@ -303,6 +322,44 @@ public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global:
     }
 }
 
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic10OrderEventWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.EmitOutcomes.OrderEvent>
+{
+    public override global::Snapshot.EmitOutcomes.OrderEvent Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.EmitOutcomes.OrderEvent> parsed = global::Snapshot.EmitOutcomes.OrderEvent.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a OrderEvent");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.EmitOutcomes.OrderEvent value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.EmitOutcomes.OrderEvent value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Snapshot.EmitOutcomes.OrderEvent.Variants.Submitted __w0:
+                writer.WriteString("$type", "Submitted");
+                writer.WritePropertyName("OrderId");
+                writer.WriteStringValue(__w0.OrderId);
+                writer.WritePropertyName("Total");
+                writer.WriteNumberValue(__w0.Total);
+                break;
+            case global::Snapshot.EmitOutcomes.OrderEvent.Variants.Reserved __w1:
+                writer.WriteString("$type", "Reserved");
+                writer.WritePropertyName("OrderId");
+                writer.WriteStringValue(__w1.OrderId);
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
 // ==========================================================================
 // OrderError.g.cs
 // ==========================================================================
@@ -373,8 +430,8 @@ namespace Snapshot.EmitOutcomes;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Receipt(
-    string OrderId,
-    long Total) : global::System.IComparable<Receipt>
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Receipt7OrderIdForm))] string OrderId,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7Receipt5TotalForm))] long Total) : global::System.IComparable<Receipt>
 {
     public bool Equals(Receipt? other)
     {
@@ -440,6 +497,70 @@ public sealed record Receipt(
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Total"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Total)));
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Receipt>(new Receipt(OrderId, Total)) : global::Trulic.Runtime.ParseResult.Failure<Receipt>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic7Receipt7OrderIdForm : global::System.Text.Json.Serialization.JsonConverter<string>
+{
+    public override bool HandleNull => true;
+    public override string Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<string> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Receipt.OrderId");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, string value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a Receipt.OrderId");
+        writer.WriteStringValue(value);
+    }
+
+    internal static global::Trulic.Runtime.ParseResult<string> ParseValue(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        string value = default!;
+        bool ok = false;
+        if (__TrulicParseSupport.IsNull(input)) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
+        else
+        {
+            if (__TrulicParseSupport.TryString(input, out string __v_0)) { value = __v_0; ok = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
+        }
+        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<string>(value) : global::Trulic.Runtime.ParseResult.Failure<string>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic7Receipt5TotalForm : global::System.Text.Json.Serialization.JsonConverter<long>
+{
+    public override long Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<long> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Receipt.Total");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        global::Trulic.Runtime.TrulicJson.WriteInteger(writer, value, options);
+    }
+
+    internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        long value = default!;
+        bool ok = false;
+        if (__TrulicParseSupport.IsNull(input)) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
+        else
+        {
+            if (__TrulicParseSupport.TryLong(input, out long __v_0)) { value = __v_0; ok = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
+        }
+        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<long>(value) : global::Trulic.Runtime.ParseResult.Failure<long>(errors);
     }
 }
 
@@ -841,6 +962,9 @@ internal static class __TrulicParseSupport
 
     internal static global::System.Text.Json.JsonSerializerOptions ArgumentOptions(global::System.Text.Json.JsonSerializerOptions options, global::System.Type type) =>
         global::Trulic.Runtime.TrulicJson.ArgumentOptions(options, type, ReadCivilTime);
+
+    internal static global::Trulic.Runtime.TrulicJson.CivilTimeOperation BeginJsonOperation() =>
+        global::Trulic.Runtime.TrulicJson.BeginOperation(ReadCivilTime);
 #if NET6_0_OR_GREATER
     internal static bool TryDateOnly(object? raw, out global::System.DateOnly value)
     {
