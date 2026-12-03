@@ -149,6 +149,8 @@ Earlier numeric entries record intermediate behavior. [ADR-0044](docs/adr/0044-e
 
 - **Qualified match patterns compile and run (#1511).** A nested case in an instantiated generic payload and a module-qualified shape pattern work in plain matches and in handling forms. A foreign rejection kind in a scalar handling form or an Option match gets a diagnostic at its arm.
 
+- **A state-taking transition reserves `self` for its state (#994).** `TRULIC2192` points to a parameter named `self` and asks the author to rename it. See [§3.6.1](docs/language-reference.md#361-declarative-state-transitions-transitions-block).
+
 - **Whole-result verify rows accept values of a union's type cases (#1520).** A function's executable `==` and value-form `is` rows use the same case conversion as its return slot. See [§3.5.3](docs/language-reference.md#353-cases-named-by-a-type).
 
 - **A handling form can cover a union's success cases without a wildcard (#1520).** The success arms follow the plain union match rule. The rejection kinds retain their own coverage check. See [§4.2](docs/language-reference.md#42-signature--return-types).

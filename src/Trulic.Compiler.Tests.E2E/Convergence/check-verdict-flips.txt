@@ -468,3 +468,4 @@
 - probe:989-chained-producer-in-its-own-channel	Info TRULIC6001 16:3 # the guard cannot form a valid function check (#1535)
 + probe:1023-table-row-wider-than-its-columns	Error TRULIC2191 10:5 # the row has more cells than the table has columns (#1023)
 + probe:1567-table-row-width-in-transition-clause	Error TRULIC2191 32:9 # a table in a written transition clause must match its column count (#1567)
++ probe:994-transition-parameter-named-self	Error TRULIC2192 24:12 # a state-taking transition reserves self for its receiver (#994)

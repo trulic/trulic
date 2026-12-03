@@ -520,6 +520,8 @@ public static class TransitionEmitter
         return members;
     }
 
+    internal const string StateParameterName = "self";
+
     /// <summary>What one argument of the static method an entry emits is.</summary>
     internal enum EntryArgumentKind { State, Parameter, Capability }
 
@@ -546,7 +548,7 @@ public static class TransitionEmitter
         TransitionEntry entry, IReadOnlyList<string> capabilities, (EntryArgumentKind Kind, int Index) argument) =>
         argument.Kind switch
         {
-            EntryArgumentKind.State => "self",
+            EntryArgumentKind.State => StateParameterName,
             EntryArgumentKind.Parameter => CommonEmitter.EscapeCSharpIdentifier(entry.Params[argument.Index].Name),
             _ => CommonEmitter.CapabilityReference(capabilities[argument.Index]),
         };
@@ -1324,7 +1326,7 @@ public static class TransitionEmitter
         }
         var parameters = arguments.Select(argument => argument.Kind switch
         {
-            EntryArgumentKind.State => $"{selfType} self",
+            EntryArgumentKind.State => $"{selfType} {StateParameterName}",
             EntryArgumentKind.Parameter => Parameter(entry.Params[argument.Index]),
             _ => CommonEmitter.CapabilityParameter(capabilities[argument.Index]),
         }).ToList();
