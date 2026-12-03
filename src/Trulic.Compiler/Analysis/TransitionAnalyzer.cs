@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
@@ -396,6 +397,24 @@ public static class TransitionAnalyzer
                     + "or import the module that declares it",
                 DiagnosticSeverity.Error,
                 payload.Location);
+        }
+    }
+
+    internal static IEnumerable<Diagnostic> CheckWrittenReceiverParameters(ModuleDecl module)
+    {
+        foreach (var block in module.Declarations.Select(TransitionOwnership.BlockOf).OfType<TransitionsBlock>())
+        foreach (var entry in block.Entries)
+        {
+            if (!TransitionEmitter.EntryArguments(entry, block.Capabilities)
+                .Any(argument => argument.Kind == TransitionEmitter.EntryArgumentKind.State))
+                continue;
+
+            foreach (var parameter in entry.Params.Where(p => p.Name == TransitionEmitter.StateParameterName))
+                yield return new Diagnostic(
+                    DiagnosticCodes.ReservedTransitionReceiverParameter,
+                    $"Transition '{entry.Name}' already takes its state as '{parameter.Name}'. Rename this parameter.",
+                    DiagnosticSeverity.Error,
+                    parameter.Location);
         }
     }
 

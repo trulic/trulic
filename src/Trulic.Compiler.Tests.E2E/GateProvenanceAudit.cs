@@ -928,6 +928,10 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "one union machine, run through its entries and its verify rows, with one wrong "
                 + "row as the control"),
+            ["TransitionReceiverParameterTests"] = new(
+                NoClaim, "",
+                "named entries pin the receiver diagnostic and its source location, including a copied entry. "
+                + "The host field read, ordinary function parameter and creation parameter run through verify rows"),
             ["GuardedArrowsExecutionTests"] = new(
                 NoClaim, "",
                 "one guarded union machine and one guarded field machine, run through their "

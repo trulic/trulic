@@ -124,6 +124,8 @@ public sealed class SemanticAnalyzer
         // clauses only; what it may not hold is reported on the blocks as
         // written, and every later pass reads the field machine the union's
         // graph and those clauses make.
+        foreach (var module in modules)
+            AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckWrittenReceiverParameters(module));
         moduleDiagnostics.AddRange(TransitionDecoration.Check(modules));
         modules = TransitionDecoration.Expand(modules);
 
