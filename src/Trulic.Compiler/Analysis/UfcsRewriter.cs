@@ -2005,6 +2005,11 @@ internal static class UfcsRewriter
                 var emittedSubjectType = bindsAlias
                     ? declaredSubject
                     : emittedSubjectResolution?.Base ?? declaredSubject;
+                var aggregateAliasHops = _codeGenPath && handling is null && !bindsAlias
+                    && emittedSubjectResolution is { AliasHops: > 0, Base: var aggregate }
+                    && _moduleAnalysis?.IsRecord(aggregate) == true
+                    && arms.Any(arm => ExpressionTypes.CaseOf(arm.Pattern) is ConstructExpr)
+                        ? emittedSubjectResolution.AliasHops : 0;
                 if (subject is CallExpr && emittedSubjectType is
                     {
                         Identity: BoundTypeIdentity.BuiltIn { Name: "Result" },
@@ -2034,19 +2039,21 @@ internal static class UfcsRewriter
                             ? TransitionAnalyzer.CoverageDomainOf(coverageBase, coverageAnalysis)
                             : null,
                     EmissionSubjectType = handling is null ? emittedSubjectType : null,
+                    EmissionSubjectAliasHops = aggregateAliasHops,
                     Handling = handling,
-                    Subject = handling is not null || bindsAlias ? subject : MaybeUnwrapMatchSubject(
-                        match, subject, subjectType, subjectAlias.Entry,
-                        subjectResolution?.AliasHops, domain, arms,
-                        optionAliasHops: subjectResolution is
-                        {
-                            AliasHops: > 0 and var optionHops,
-                            Base.Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
-                        }
-                            ? optionHops
-                            : subjectAlias.Entry is { UltimateBase.Name: "Option" } optionEntry
-                                ? optionEntry.Depth
-                                : 0),
+                    Subject = handling is not null || bindsAlias || aggregateAliasHops > 0
+                        ? subject : MaybeUnwrapMatchSubject(
+                            match, subject, subjectType, subjectAlias.Entry,
+                            subjectResolution?.AliasHops, domain, arms,
+                            optionAliasHops: subjectResolution is
+                            {
+                                AliasHops: > 0 and var optionHops,
+                                Base.Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                            }
+                                ? optionHops
+                                : subjectAlias.Entry is { UltimateBase.Name: "Option" } optionEntry
+                                    ? optionEntry.Depth
+                                    : 0),
                     Arms = arms,
                 };
             }
@@ -3442,7 +3449,7 @@ internal static class UfcsRewriter
         if (ctor is { Bare: true, Type.Name.Length: 0 } && scalar is not null)
             ctor = ctor with { Type = ctor.Type with { Name = scalar } };
         var headless = ctor is { Bare: true, Type.Name.Length: 0 };
-        var written = headless ? null : analysis.BindType(ctor.Type);
+        var written = headless ? null : analysis.ConstructType(ctor.Type);
         var namesAggregate = headless || (written is not null
             ? analysis.ResolveBaseType(written)?.Base is { } writtenBase
               && ModuleAnalysis.SameType(writtenBase, aggregate)
@@ -3512,7 +3519,7 @@ internal static class UfcsRewriter
             return subPattern;
         return (subPattern is ConstructExpr or CallExpr or SomeExpr or NoneExpr or QualifiedIdentifierExpr
                    or BindingPattern || IsCaseName(subPattern))
-               && _moduleAnalysis.BindType(fieldType) is { } bound
+               && (_moduleAnalysis.Typed.PatternSlotOf(subPattern) ?? _moduleAnalysis.BindType(fieldType)) is { } bound
             ? QualifySubPattern(subPattern, bound)
             : subPattern;
     }
@@ -3554,17 +3561,7 @@ internal static class UfcsRewriter
         };
         // The `Value` wrap is the shape of the emitted alias record, so only the
         // C# path writes it; analysis reads the payload as the author wrote it.
-        if (!_csharpEmissionPath)
-            return qualified;
-        var overOption = resolved.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
-        for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
-        {
-            qualified = new ConstructExpr(
-                resolved.AliasPath[i].Type,
-                [new FieldAssignment(["Value"], qualified, subPattern.Location)],
-                subPattern.Location) { End = subPattern.End, OptionAliasWrap = overOption };
-        }
-        return qualified;
+        return _csharpEmissionPath ? ThroughAliasValue(qualified, resolved, subPattern) : qualified;
     }
 
     /// <summary>
@@ -3991,19 +3988,24 @@ internal static class UfcsRewriter
     /// the emitted alias record, as a payload field typed by an alias reads
     /// (<see cref="QualifySubPattern(AstNode, BoundType)"/>).
     /// </summary>
-    private static AstNode ThroughAliasValue(AstNode pattern, ResolvedBoundType subject)
+    private static AstNode ThroughAliasValue(AstNode pattern, ResolvedBoundType subject, AstNode? source = null)
     {
+        source ??= pattern;
         if (_moduleAnalysis is { } analysis
-            && analysis.Typed.ScalarPatternOf(pattern) is not null)
+            && analysis.Typed.ScalarPatternOf(source) is not null)
             return pattern;
         var overOption = subject.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
         var wrapped = pattern;
         for (var i = subject.AliasPath.Count - 2; i >= 0; i--)
         {
+            var alias = subject.AliasPath[i];
+            var type = _csharpEmissionPath && alias.Identity is BoundTypeIdentity.Declared declared
+                ? alias.Type with { Name = EmittedUnionName(declared.Name, declared.ModuleName) }
+                : alias.Type;
             wrapped = new ConstructExpr(
-                subject.AliasPath[i].Type,
-                [new FieldAssignment(["Value"], wrapped, pattern.Location)],
-                pattern.Location) { End = pattern.End, OptionAliasWrap = overOption };
+                type,
+                [new FieldAssignment(["Value"], wrapped, source.Location)],
+                source.Location) { End = source.End, OptionAliasWrap = overOption };
         }
         return wrapped;
     }
