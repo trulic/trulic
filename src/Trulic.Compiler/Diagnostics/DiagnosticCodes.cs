@@ -2416,6 +2416,9 @@ public static class DiagnosticCodes
     /// </summary>
     public const string BinderSpellsCase = "TRULIC2190";
 
+    /// <summary>A decision-table row has a different number of cells than the table has columns.</summary>
+    public const string TableRowWidthMismatch = "TRULIC2191";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

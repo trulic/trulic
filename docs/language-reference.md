@@ -6613,6 +6613,8 @@ The operand is a postfix expression and **not** an arithmetic one. An infix oper
 
 A comparison operand is a constant: a literal, a named constant, or arithmetic over them. Any other operand is `TRULIC2158` in a cell, as in a `match` arm (§3.15.2). Subject typing is enforced separately: a comparison predicate over a resolved nonnumeric subject, including `String`, stops at `TRULIC2101` as §4.7.6 states.
 
+**Each row has one cell per column.** If the counts differ, `TRULIC2191` points to the row and reports both counts. A table with no input columns uses `()` for its row.
+
 **Input cells are typed against their column.** A cell is a pattern and is tested exactly as a `match` arm's pattern is (§4.7.3, "How a table runs"), so it answers to the declared type of the column it sits under. Two faults are refused with **`TRULIC2101`** (error, non-overridable): a cell whose literal class the column cannot admit, and an integral cell outside the range of the column host type. It is the same code, the same class table and the same range test §4.7.6's "Literal arms are typed against the subject" states for a `match` arm, with the column in the subject's place. The message names the row, the column and both types:
 
 ```trulic ignore
