@@ -17,6 +17,84 @@ public class LiveVerificationCoordinatorTests
         public void Publish(LiveDecorationsParams payload) => Notifications.Enqueue(payload);
     }
 
+    [Theory]
+    [InlineData("none", 0)]
+    [InlineData("edited", 2)]
+    [InlineData("other", 2)]
+    [InlineData("closed", 1)]
+    [InlineData("invalidated", 0)]
+    public async Task OnDocumentChanged_PreEditCoverage_RequiresStoredReports(string reports, int expectedPasses)
+    {
+        const string source = """
+            module Coord.Edited
+            pure F(n: Integer): Integer
+              verify "identity" { (2) == 2 }
+            { return n; }
+            """;
+        var original = Parse(source);
+        var other = Parse(source.Replace("Coord.Edited", "Coord.Other", StringComparison.Ordinal));
+        var publisher = new RecordingPublisher();
+        var refreshed = new ConcurrentQueue<string>();
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null,
+            onResultsChanged: refreshed.Enqueue);
+        coordinator.Initialize([("edited.trulic", original), ("other.trulic", other)]);
+        if (reports != "none")
+        {
+            var edited = reports == "edited";
+            await coordinator.OnDocumentChangedAsync(edited ? "edited.trulic" : "other.trulic", edited ? original : other);
+            await coordinator.WorkIdle;
+            Assert.Empty(coordinator.DeadOutcomeDiagnosticsForFile(edited ? "edited.trulic" : "other.trulic"));
+            if (reports == "closed") await coordinator.OnDocumentClosedAsync("other.trulic");
+            if (reports == "invalidated") await coordinator.InvalidateFileAsync("other.trulic");
+        }
+        var passes = 0;
+        coordinator.BeforeOutcomeCoverage = closure =>
+        {
+            if (closure.Any(module => ReferenceEquals(module, original)))
+                System.Threading.Interlocked.Increment(ref passes);
+        };
+
+        await coordinator.OnDocumentChangedAsync("edited.trulic", Parse(source + "\n// comment"));
+        await coordinator.WorkIdle;
+
+        Assert.Equal(expectedPasses, passes);
+        var result = Assert.Single(coordinator.States.SnapshotForFile("edited.trulic"));
+        Assert.Equal("F_identity", result.EntryName);
+        Assert.Equal(VerificationState.Verified, result.State);
+        var notification = publisher.Notifications.Last(n => n.Uri == "edited.trulic");
+        Assert.Equal(LiveDecorationState.Verified, Assert.Single(notification.Decorations).State);
+        Assert.Empty(coordinator.ExtraDiagnosticsForFile("edited.trulic"));
+        Assert.Empty(coordinator.RunDiagnosticsForFile("edited.trulic"));
+        Assert.Contains("edited.trulic", refreshed);
+    }
+
+    [Fact]
+    public async Task OnDocumentChanged_CommentOnlyEdit_PreservesResultsDiagnosticsAndDecorations()
+    {
+        const string source = """
+            module Coord.Comment
+            pure F(n: Integer): Integer
+              verify "identity" { (2) == 2 }
+            { return n; }
+            """;
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
+        await coordinator.OnDocumentChangedAsync("comment.trulic", Parse(source));
+        await coordinator.WorkIdle;
+        var results = coordinator.States.SnapshotForFile("comment.trulic").ToArray();
+        var diagnostics = coordinator.ExtraDiagnosticsForFile("comment.trulic").ToArray();
+        var decorations = publisher.Notifications.Last().Decorations.ToArray();
+        Assert.Equal(VerificationState.Verified, Assert.Single(results).State);
+
+        await coordinator.OnDocumentChangedAsync("comment.trulic", Parse(source + "\n// comment"));
+        await coordinator.WorkIdle;
+
+        Assert.Equal(results, coordinator.States.SnapshotForFile("comment.trulic"));
+        Assert.Equal(diagnostics, coordinator.ExtraDiagnosticsForFile("comment.trulic"));
+        Assert.Equal(decorations, publisher.Notifications.Last().Decorations);
+        Assert.Empty(coordinator.RunDiagnosticsForFile("comment.trulic"));
+    }
+
     [Fact]
     public async Task OnDocumentChangedAsync_PublishesNotification_ForChangedFile()
     {
@@ -386,6 +464,7 @@ public class LiveVerificationCoordinatorTests
         await coordinator.OnDocumentChangedAsync("repo.trulic", v1);
 
         var before = Assert.Single(coordinator.States.SnapshotForFile("repo.trulic"));
+        var beforeDecoration = Assert.Single(publisher.Notifications.Last().Decorations);
 
         // Prepend a comment line: identical Logic Hash (no re-dispatch), but the
         // verify shifts down one line. The stored result — which diagnostics are
@@ -396,6 +475,8 @@ public class LiveVerificationCoordinatorTests
         var after = Assert.Single(coordinator.States.SnapshotForFile("repo.trulic"));
         Assert.Equal(before.EntryName, after.EntryName);
         Assert.Equal(before.Line + 1, after.Line);
+        Assert.Equal(beforeDecoration with { Line = beforeDecoration.Line + 1 },
+            Assert.Single(publisher.Notifications.Last().Decorations));
     }
 
     [Fact]
