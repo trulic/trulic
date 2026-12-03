@@ -87,10 +87,10 @@ public static partial class TrulicJson
             case DateTimeOffset instant:
                 value = instant.ToUniversalTime();
                 return true;
-            case DateTime { Kind: DateTimeKind.Utc } utc:
+            case System.DateTime { Kind: DateTimeKind.Utc } utc:
                 value = new DateTimeOffset(utc, TimeSpan.Zero);
                 return true;
-            case DateTime:
+            case System.DateTime:
                 code = "MissingTimeZone";
                 break;
             case string text:
@@ -105,15 +105,15 @@ public static partial class TrulicJson
     }
 
     /// <summary>Read a date-time without a time zone.</summary>
-    public static bool TryLocalDateTime(object? raw, out DateTime value)
+    public static bool TryLocalDateTime(object? raw, out System.DateTime value)
     {
-        if (raw is DateTime local)
+        if (raw is System.DateTime local)
         {
-            value = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+            value = System.DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
             return true;
         }
         if (raw is string text)
-            return DateTime.TryParseExact(text, Zoneless, CultureInfo.InvariantCulture, DateTimeStyles.None, out value);
+            return System.DateTime.TryParseExact(text, Zoneless, CultureInfo.InvariantCulture, DateTimeStyles.None, out value);
         value = default;
         return false;
     }

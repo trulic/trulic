@@ -290,8 +290,7 @@ public class MatchEmissionLoweringGridTests
         using var pe = new MemoryStream();
         var result = compilation.Emit(pe);
         var diagnostics = result.Diagnostics
-            .Where(d => d.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
-                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .Where(RoslynReferences.IsUnexpectedDiagnostic)
             .ToList();
         Assert.True(diagnostics.Count == 0,
             "Generated C# diagnostics:\n" + string.Join(

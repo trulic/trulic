@@ -85,23 +85,23 @@ public sealed class RecordMemberNameGridTests
     /// an emitter adds or drops changes a count here.</summary>
     private static readonly Dictionary<string, (int Names, int Refused)> Counts = new(StringComparer.Ordinal)
     {
-        ["union case"] = (55, 11),
-        ["union case without a payload"] = (54, 13),
+        ["union case"] = (45, 11),
+        ["union case without a payload"] = (44, 13),
         ["error case"] = (14, 11),
         ["error case without a payload"] = (13, 10),
-        ["type union case"] = (59, 12),
-        ["type union case without a payload"] = (59, 15),
-        ["transition with a parameter"] = (59, 13),
-        ["transition without a parameter"] = (61, 12),
-        ["shape field"] = (53, 13),
-        ["generic shape field"] = (57, 13),
-        ["case field"] = (55, 10),
-        ["transition parameter"] = (59, 10),
-        ["example"] = (53, 13),
-        ["generic example"] = (57, 6),
-        ["shape inline rejection"] = (59, 17),
-        ["alias inline rejection"] = (62, 21),
-        ["generic shape inline rejection"] = (62, 11),
+        ["type union case"] = (50, 12),
+        ["type union case without a payload"] = (50, 15),
+        ["transition with a parameter"] = (50, 13),
+        ["transition without a parameter"] = (51, 12),
+        ["shape field"] = (44, 13),
+        ["generic shape field"] = (50, 13),
+        ["case field"] = (45, 10),
+        ["transition parameter"] = (50, 10),
+        ["example"] = (44, 13),
+        ["generic example"] = (50, 6),
+        ["shape inline rejection"] = (50, 17),
+        ["alias inline rejection"] = (52, 21),
+        ["generic shape inline rejection"] = (55, 11),
     };
 
     public static TheoryData<string> PositionIds() => new(Positions.Select(p => p.Id));

@@ -302,7 +302,7 @@ public static class UnionEmitter
         sb.AppendLine("        writer.WriteStartObject();");
         sb.AppendLine("        writer.WriteString(\"case\", value.Case);");
         sb.AppendLine("        writer.WritePropertyName(\"value\");");
-        sb.AppendLine($"        using var __civilTime = {EmittedTypeNames.ParseSupportClass}.BeginJsonOperation();");
+        sb.AppendLine($"        using {EmittedTypeNames.TrulicJson}.CivilTimeOperation __civilTime = {EmittedTypeNames.ParseSupportClass}.BeginJsonOperation();");
         sb.AppendLine($"        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value.Value, value.Value?.GetType() ?? typeof(object), {EmittedTypeNames.ParseSupportClass}.OptionsFor(options, value.Value?.GetType() ?? typeof(object)));");
         sb.AppendLine("        writer.WriteEndObject();");
         sb.AppendLine("    }");

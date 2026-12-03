@@ -1016,7 +1016,7 @@ internal sealed class __Trulic3Box5ItemsForm<__T0> : global::System.Text.Json.Se
     {
         try
         {
-            using var __civilTime = __TrulicParseSupport.BeginJsonOperation();
+            using global::Trulic.Runtime.TrulicJson.CivilTimeOperation __civilTime = __TrulicParseSupport.BeginJsonOperation();
             global::System.Text.Json.JsonSerializerOptions exact = __TrulicParseSupport.OptionsFor(options, typeof(__TArgument));
             byte[] json = raw is global::System.Text.Json.JsonElement element
                 ? global::System.Text.Encoding.UTF8.GetBytes(element.GetRawText())
@@ -1042,7 +1042,7 @@ internal sealed class __Trulic3Box5ItemsForm<__T0> : global::System.Text.Json.Se
 
     private static void __Write1(global::System.Text.Json.Utf8JsonWriter writer, __T0 value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        using var __civilTime = __TrulicParseSupport.BeginJsonOperation();
+        using global::Trulic.Runtime.TrulicJson.CivilTimeOperation __civilTime = __TrulicParseSupport.BeginJsonOperation();
         global::System.Text.Json.JsonSerializer.Serialize<__T0>(writer, value, __TrulicParseSupport.OptionsFor(options, typeof(__T0)));
     }
 }

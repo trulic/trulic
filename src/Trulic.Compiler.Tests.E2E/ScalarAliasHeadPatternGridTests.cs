@@ -122,9 +122,7 @@ public class ScalarAliasHeadPatternGridTests
             analysis.Modules, ["AliasScalarHeads.trulic"], null, out var branchTables);
         var compilation = RoslynReferences.CreateCompilation(
             emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
-        Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
-            diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
-                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+        Assert.DoesNotContain(compilation.GetDiagnostics(), RoslynReferences.IsUnexpectedDiagnostic);
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "alias-written scalar-pattern grid");
         var functions = Assembly.Load(pe.ToArray()).GetType(

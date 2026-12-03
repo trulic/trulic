@@ -10,8 +10,8 @@ namespace Trulic.Runtime;
 /// <summary>JSON support shared by generated boundary converters.</summary>
 public static partial class TrulicJson
 {
-    private static readonly Type? DateOnlyType = typeof(DateTime).Assembly.GetType("System.DateOnly");
-    private static readonly Type? TimeOnlyType = typeof(DateTime).Assembly.GetType("System.TimeOnly");
+    private static readonly Type? DateOnlyType = typeof(System.DateTime).Assembly.GetType("System.DateOnly");
+    private static readonly Type? TimeOnlyType = typeof(System.DateTime).Assembly.GetType("System.TimeOnly");
     private static readonly JsonConverter[] ExactConverters =
     [
         new UnsupportedNumberFactory(), new ExactBigInteger(),
@@ -75,7 +75,7 @@ public static partial class TrulicJson
     private static bool IsTimeValue(Type type, bool civilTime)
     {
         type = Nullable.GetUnderlyingType(type) ?? type;
-        if (type == typeof(DateTimeOffset) || type == typeof(DateTime) || type == typeof(TimeSpan))
+        if (type == typeof(DateTimeOffset) || type == typeof(System.DateTime) || type == typeof(TimeSpan))
             return true;
         if (civilTime && IsCivilTime(type))
             return true;

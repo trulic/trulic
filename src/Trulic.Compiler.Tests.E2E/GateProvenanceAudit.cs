@@ -1371,9 +1371,12 @@ internal static class GateProvenanceAudit
             ["HiddenBaseUnionChainE2ETests"] = new(
                 NoClaim, "",
                 "one module shape, and what it does downstream"),
+            ["HostJsonBoundaryTests"] = new(
+                NoClaim, "",
+                "fixtures for the agreed host boundary forms, including the shared options across two modules"),
             ["HostInstantAcceptanceTests"] = new(
                 Derived, "EmittedSupportClass_CallsNothingThatReadsTheMachineZone",
-                "the calls come from the emitted support class's own IL, and the host-kind axis "
+                "the calls come from the emitted support class and the shared Runtime class in IL, and the host-kind axis "
                 + "from DateTimeKind, which the BCL owns",
                 Owner.Resolving("Trulic.Compiler.Tests.E2E.IlProbe", "DeclaredMethodsDeep")),
             ["HostInstantEmitRuleTests"] = new(
@@ -1738,6 +1741,13 @@ internal static class GateProvenanceAudit
                 "the time-type, position and text axes are hand-kept, and the class names them "
                 + "beside the grid; the expected side is Parse on the same text, and the machine "
                 + "zone is the CI timezone job's axis, not an in-process one"),
+            ["CivilTimeJsonOperationTests"] = new(
+                NoClaim, "",
+                "named legacy and modern scope cases, including joined work and expiration"),
+            ["IntegerJsonWriteTests"] = new(
+                StatedUnowned, "ThePositionGrid_IncludesEachTestedDepthAndOwner",
+                "the axes name tested depths, owners, and metadata positions. The grid crosses the listed values "
+                + "and does not enumerate every possible nesting"),
             ["GenericTypeCaseBoundaryGridTests"] = new(
                 StatedUnowned, "TheGrid_HasEveryCell",
                 "the payload, union and module axes are hand-kept, and the class says so beside "

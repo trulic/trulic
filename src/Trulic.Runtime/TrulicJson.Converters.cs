@@ -19,7 +19,7 @@ public static partial class TrulicJson
         {
             Text<DateTimeOffset>(static (object? raw, out DateTimeOffset value) => TryInstant(raw, out value, out _),
                 FormatInstant, "not an Instant"),
-            Text<DateTime>(TryLocalDateTime, value => TrulicText.Of(value), "not a date-time without a zone"),
+            Text<System.DateTime>(TryLocalDateTime, value => TrulicText.Of(value), "not a date-time without a zone"),
             Text<TimeSpan>(static (object? raw, out TimeSpan value) => TrulicDuration.TryParse(raw as string, out value),
                 value => TrulicText.Of(value), "not a Duration"),
         };
