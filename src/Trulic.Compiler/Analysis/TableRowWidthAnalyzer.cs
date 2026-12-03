@@ -10,8 +10,8 @@ internal static class TableRowWidthAnalyzer
     public static IEnumerable<Diagnostic> Analyze(ModuleDecl module)
     {
         var seen = new HashSet<TableExpr>(RejectionSites.ReferenceComparer<TableExpr>.Instance);
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
-            foreach (var table in Tables(root.Node))
+        foreach (var root in ExpressionRootEnumerator.WrittenNodes(module))
+            foreach (var table in Tables(root))
             {
                 if (!seen.Add(table))
                     continue;
