@@ -177,7 +177,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 889 outcomes · 886 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 888; mutation: 1070 variants · 976 by rows · 7 by defect · 52 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 889 outcomes · 886 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 886; mutation: 1061 variants · 969 by rows · 7 by defect · 50 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -2849,7 +2849,7 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 <li><code>totalWeight &gt; 0.0</code> rejects <code>AllocationError.ZeroWeight</code></li>
 </ul>
 <p><strong>Rule:</strong> <code>total * weight / totalWeight</code></p>
-<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.WeightedSettlement/declarations/function/416c6c6f63617465">Examples.WeightedSettlement.Allocate</a>, <a href="#m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74436f6e736572766573">Examples.WeightedSettlement.EntitlementConserves</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.WeightedSettlement/declarations/function/416c6c6f63617465">Examples.WeightedSettlement.Allocate</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>exact variable divisor</strong> <em>[verified]</em> — listed examples checked
@@ -2859,6 +2859,14 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 <li><code>(10.0, weight: 0.0, totalWeight: 3.0)</code> == 0.0</li>
 <li><code>(10.0, weight: -1.0, totalWeight: 3.0)</code> rejects AllocationError.NegativeWeight("weight")</li>
 <li><code>(10.0, weight: 1.0, totalWeight: 0.0)</code> rejects AllocationError.ZeroWeight</li>
+</ul>
+</li>
+</ul>
+<p><strong>Forall claims:</strong></p>
+<ul>
+<li><strong>variable divisor</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (total, weight, totalWeight)</code>
+<ul>
+<li><code>(total, weight, totalWeight)</code> is { it(total, weight, totalWeight) * totalWeight == total * weight } — inferred: <code>total: Money</code>, <code>weight: Rational</code>, <code>totalWeight: Rational</code></li>
 </ul>
 </li>
 </ul>
@@ -2888,7 +2896,7 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 </pre>
 </details>
 <p><strong>Calls:</strong> <a href="#m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74">Examples.WeightedSettlement.Entitlement</a></p>
-<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.WeightedSettlement/declarations/function/416c6c6f6361746553746f726564">Examples.WeightedSettlement.AllocateStored</a>, <a href="#m-Examples.WeightedSettlement/declarations/function/436f6e736572766573">Examples.WeightedSettlement.Conserves</a></p>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Examples.WeightedSettlement/declarations/function/416c6c6f6361746553746f726564">Examples.WeightedSettlement.AllocateStored</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>weighted settlement and final balance</strong> <em>[verified]</em> — listed examples checked
@@ -2904,71 +2912,16 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 </ul>
 </li>
 </ul>
-<p><strong>Evidence:</strong> 4 outcomes · 4 by rows · CC 3</p>
-<p><strong>Mutation:</strong> 11 variants · 5 by rows · 6 by analysis</p>
-</div>
-<div class="decl" id="d-Examples.WeightedSettlement.Conserves" data-name="conserves">
-<p><a id="m-Examples.WeightedSettlement/declarations/function/436f6e736572766573"></a></p>
-<h3><code>pure Conserves</code>(total: <a href="#m-Examples.WeightedSettlement/declarations/alias/4d6f6e6579">Money</a>, firstWeight: <code>Rational</code>, secondWeight: <code>Rational</code>): <code>Boolean</code></h3>
-<p><strong>Rejects:</strong> <a href="#m-Examples.WeightedSettlement/declarations/error/416c6c6f636174696f6e4572726f72">AllocationError</a></p>
-<p><strong>Rule:</strong></p>
-<details><summary>Source</summary>
-<pre class="code" data-lang="trulic">
-{
-    let result = Allocate(total, firstWeight, secondWeight);
-    return result.First + result.Second == total.Value;
-}
-</pre>
-</details>
-<p><strong>Calls:</strong> <a href="#m-Examples.WeightedSettlement/declarations/function/416c6c6f63617465">Examples.WeightedSettlement.Allocate</a></p>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>remainder preserves the total</strong> <em>[verified]</em> — listed examples checked
-<ul>
-<li><code>(10.0, firstWeight: 1.0, secondWeight: 2.0)</code> == true</li>
-<li><code>(0.01, firstWeight: 1.0, secondWeight: 1.0)</code> == true</li>
-<li><code>(10.0, firstWeight: -1.0, secondWeight: 1.0)</code> rejects AllocationError.NegativeWeight("1st")</li>
-<li><code>(10.0, firstWeight: 0.0, secondWeight: 0.0)</code> rejects AllocationError.ZeroWeight</li>
-</ul>
-</li>
-</ul>
 <p><strong>Forall claims:</strong></p>
 <ul>
 <li><strong>conservation</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (total, firstWeight, secondWeight)</code>
 <ul>
-<li><code>(total, firstWeight, secondWeight)</code> == true — inferred: <code>total: Money</code>, <code>firstWeight: Rational</code>, <code>secondWeight: Rational</code></li>
+<li><code>(total, firstWeight, secondWeight)</code> is { First + Second == total.Value } — inferred: <code>total: Money</code>, <code>firstWeight: Rational</code>, <code>secondWeight: Rational</code></li>
 </ul>
 </li>
 </ul>
-<p><strong>Evidence:</strong> no decision · CC 1</p>
-<p><strong>Mutation:</strong> 4 variants · 4 by rows</p>
-</div>
-<div class="decl" id="d-Examples.WeightedSettlement.EntitlementConserves" data-name="entitlementconserves">
-<p><a id="m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74436f6e736572766573"></a></p>
-<h3><code>pure EntitlementConserves</code>(total: <a href="#m-Examples.WeightedSettlement/declarations/alias/4d6f6e6579">Money</a>, weight: <code>Rational</code>, totalWeight: <code>Rational</code>): <code>Boolean</code></h3>
-<p><strong>Rejects:</strong> <a href="#m-Examples.WeightedSettlement/declarations/error/416c6c6f636174696f6e4572726f72">AllocationError</a></p>
-<p><strong>Rule:</strong> <code>Entitlement(total, weight, totalWeight) * totalWeight == total * weight</code></p>
-<p><strong>Calls:</strong> <a href="#m-Examples.WeightedSettlement/declarations/function/456e7469746c656d656e74">Examples.WeightedSettlement.Entitlement</a></p>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>weighted numerator</strong> <em>[verified]</em> — listed examples checked
-<ul>
-<li><code>(10.0, weight: 1.0, totalWeight: 3.0)</code> == true</li>
-<li><code>(10.0, weight: -1.0, totalWeight: 3.0)</code> rejects AllocationError.NegativeWeight("weight")</li>
-<li><code>(10.0, weight: 1.0, totalWeight: 0.0)</code> rejects AllocationError.ZeroWeight</li>
-</ul>
-</li>
-</ul>
-<p><strong>Forall claims:</strong></p>
-<ul>
-<li><strong>variable divisor</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (total, weight, totalWeight)</code>
-<ul>
-<li><code>(total, weight, totalWeight)</code> == true — inferred: <code>total: Money</code>, <code>weight: Rational</code>, <code>totalWeight: Rational</code></li>
-</ul>
-</li>
-</ul>
-<p><strong>Evidence:</strong> no decision · CC 1</p>
-<p><strong>Mutation:</strong> 5 variants · 3 by rows · 2 by analysis</p>
+<p><strong>Evidence:</strong> 4 outcomes · 4 by rows · CC 3</p>
+<p><strong>Mutation:</strong> 11 variants · 5 by rows · 6 by analysis</p>
 </div>
 <div class="decl" id="d-Examples.WeightedSettlement.ToStorage" data-name="tostorage">
 <p><a id="m-Examples.WeightedSettlement/declarations/function/546f53746f72616765"></a></p>
@@ -3107,8 +3060,8 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
 </table>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 14 outcomes · 14 by rows · CC 14</p>
-<p><strong>Mutation:</strong> 39 variants · 20 by rows · 1 by defect · 17 by analysis · 1 equivalent (Z3)</p>
+<p><strong>Evidence:</strong> 14 outcomes · 14 by rows · CC 12</p>
+<p><strong>Mutation:</strong> 30 variants · 13 by rows · 1 by defect · 15 by analysis · 1 equivalent (Z3)</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

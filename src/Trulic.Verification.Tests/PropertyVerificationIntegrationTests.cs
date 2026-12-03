@@ -34,6 +34,197 @@ public class PropertyVerificationIntegrationTests : IDisposable
     private void WriteSource(string fileName, string content) =>
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 
+    [Theory]
+    [InlineData("First + Second == total", VerificationState.Verified, CrossCheckKind.Confirmed)]
+    [InlineData("First + Second != total", VerificationState.Failed, CrossCheckKind.Confirmed)]
+    [InlineData("First + Second == total, First < total", VerificationState.Verified, CrossCheckKind.Confirmed)]
+    [InlineData("First + Second == total, First >= total", VerificationState.Failed, CrossCheckKind.Confirmed)]
+    [InlineData("First: total - 1, First + Second == total", VerificationState.Verified, CrossCheckKind.NotRun)]
+    public void ForallPredicate_CrossChecksTheResult(string pattern, VerificationState expected, CrossCheckKind expectedCheck)
+    {
+        WriteSource("split.trulic", $$"""
+            module Test.Split
+
+            shape Pair {
+              First: Integer
+              Second: Integer
+            }
+
+            pure Split(total: Integer): Pair
+              verify "one case" { (10) == Pair { First: 9, Second: 1 } }
+              verify "the parts add up" forall (total) where total >= 0 && total <= 1000 {
+                (total) is { {{pattern}} }
+              }
+            {
+              return Pair { First: total - 1, Second: 1 };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(2, run.Results.Count);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Split_the_parts_add_up");
+        var concrete = Assert.Single(run.Results, r => r.EntryName != claim.EntryName);
+        Assert.Equal(VerificationState.Verified, concrete.State);
+        Assert.Equal(expected, claim.State);
+        Assert.Null(claim.SampledCases);
+        var crossCheck = Assert.IsType<CrossCheck>(claim.CrossCheck);
+        Assert.Equal(expectedCheck, crossCheck.Kind);
+        if (expectedCheck == CrossCheckKind.NotRun)
+        {
+            Assert.Null(crossCheck.Cases);
+            Assert.Null(claim.Witness);
+        }
+        else if (expected == VerificationState.Verified)
+        {
+            Assert.True(crossCheck.Cases > 0);
+            Assert.Null(claim.Witness);
+        }
+        else
+        {
+            Assert.Equal(VerificationFailureReason.ProofDisproven, claim.Reason);
+            Assert.NotNull(claim.Witness);
+            Assert.Equal(1, crossCheck.Cases);
+        }
+    }
+
+    [Fact]
+    public void ForallPredicate_ReadsAnAliasValueThroughAResultMember()
+    {
+        WriteSource("member-scope.trulic", """
+            module Test.MemberScope
+
+            type Count: Integer
+            shape Pair {
+              First: Count
+              Second: Integer
+            }
+
+            pure Parts(first: Integer): Pair
+              verify "one case" { (5) == Pair { First: 4, Second: 1 } }
+              verify "result member" forall (first) where first == 5 {
+                (first) is { First.Value == 4 }
+              }
+            {
+              return Pair { First: first - 1, Second: 1 };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(2, run.Results.Count);
+        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Parts_result_member");
+        Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind);
+        Assert.True(claim.CrossCheck?.Cases > 0);
+    }
+
+    [Theory]
+    [InlineData(0, 1, "", VerificationState.Verified, CrossCheckKind.Confirmed)]
+    [InlineData(0, 1, " ", VerificationState.Verified, CrossCheckKind.Confirmed)]
+    [InlineData(1, 0, "", VerificationState.Failed, CrossCheckKind.Disputed)]
+    [InlineData(1, 0, " ", VerificationState.Failed, CrossCheckKind.Disputed)]
+    public void ForallPredicate_AnImportedRecordCheckReadsItsOwnFields(
+        int returned, int constructed, string offset, VerificationState state, CrossCheckKind check)
+    {
+        // The aligned cases put both reads of First at line 10, column 9.
+        WriteSource("record.trulic", """
+            module Test.ForeignRecord
+
+            shape Positive {
+              First: Integer
+
+
+
+
+
+              check First > 0 rejects NonPositive
+            }
+
+            pure Make(first: Integer): Positive
+              rejects Positive.NonPositive
+              verify "construction" {
+                (1) == Positive { First: 1 }
+                (0) rejects Positive.NonPositive
+              }
+            { return Positive { First: first }; }
+            """);
+        WriteSource("predicate.trulic", $$"""
+            module Test.ForeignPredicate
+            import Test.ForeignRecord
+
+            shape Output { First: Integer }
+
+            pure Run(n: Integer): Output
+              verify "concrete" { (0) == Output { First: {{returned}} } }
+              verify "construction" forall (n) where n == 0 {
+                (n) is {
+                    {{offset}}First == {{returned}} && Consume(Positive { First: {{constructed}} }) == {{constructed}}
+                }
+              }
+            { return Output { First: {{returned}} }; }
+
+            pure Consume(p: Positive): Integer
+              verify "concrete" { (Positive { First: 1 }) == 1 }
+            { return p.First; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Run_construction");
+        Assert.Equal(state, claim.State);
+        Assert.Null(claim.SampledCases);
+        var crossCheck = Assert.IsType<CrossCheck>(claim.CrossCheck);
+        Assert.Equal(check, crossCheck.Kind);
+        if (state == VerificationState.Verified)
+        {
+            Assert.True(crossCheck.Cases > 0);
+            Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
+        }
+        else
+        {
+            Assert.Null(crossCheck.Cases);
+            Assert.Equal(VerificationFailureReason.ToolchainDisagreement, claim.Reason);
+            Assert.Equal("every row rejects Z3's domain input when run: n = 0", crossCheck.Detail);
+            Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
+        }
+    }
+
+    [Fact]
+    public void ForallPredicate_WithoutAUnionGenerator_StaysUnconfirmed()
+    {
+        WriteSource("union-binding.trulic", """
+            module Test.UnionBinding
+
+            union State { Open, Closed }
+
+            pure Echo(n: Integer): Integer
+              verify "one case" { (1) == 1 }
+              verify "under open state" forall (n, state: State) where state == State.Open {
+                (n) is { it(n) == n }
+              }
+            {
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(2, run.Results.Count);
+        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Echo_under_open_state");
+        Assert.Equal(new CrossCheck(CrossCheckKind.NotRun,
+            "Z3's domain input holds a value the interpreter cannot build"), claim.CrossCheck);
+    }
+
     [Fact]
     public void ForallPredicate_ReappliesItsCheckedSubject()
     {
@@ -77,7 +268,8 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var subject = Assert.Single(run.Results, r => r.EntryName == "forall_Div_subject");
         Assert.Equal(VerificationState.Verified, subject.State);
-        Assert.Equal(CrossCheckKind.NotRun, subject.CrossCheck?.Kind);
+        Assert.Equal(CrossCheckKind.Confirmed, subject.CrossCheck?.Kind);
+        Assert.True(subject.CrossCheck?.Cases > 0);
         Assert.Equal(9, run.Results.Count);
         Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ForallSamplingRefused);
@@ -117,9 +309,11 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var positive = Assert.Single(run.Results, r => r.EntryName == "forall_NearMax_shifted_law");
         Assert.Equal(VerificationState.Verified, positive.State);
+        Assert.Equal(CrossCheckKind.Confirmed, positive.CrossCheck?.Kind);
         var negative = Assert.Single(run.Results, r => r.EntryName == "forall_NearMax_false_shifted_law");
         Assert.Equal(VerificationState.Failed, negative.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, negative.Reason);
+        Assert.Equal(CrossCheckKind.Confirmed, negative.CrossCheck?.Kind);
         Assert.Equal(6, run.Results.Count);
         Assert.Equal(5, run.Results.Count(r => r.State == VerificationState.Verified));
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ForallSamplingRefused);
@@ -153,14 +347,18 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.NotNull(run.Analysis);
         Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Guarded_argument_can_overflow");
-        Assert.Equal(VerificationState.Refused, claim.State);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, claim.Reason);
+        Assert.Equal(VerificationState.Failed, claim.State);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, claim.Reason);
+        Assert.Null(claim.SampledCases);
+        Assert.NotNull(claim.Witness);
+        Assert.Equal(
+            new CrossCheck(CrossCheckKind.Confirmed,
+                "Z3's counterexample fails when run: defect (arithmetic overflow): result 9223372036854775808 exceeds the Integer range; n = 1", 1),
+            claim.CrossCheck);
+        Assert.Contains("arithmetic overflow is reachable", claim.Message, StringComparison.Ordinal);
         Assert.Equal(3, run.Results.Count(r => r.State == VerificationState.Verified));
         Assert.Equal(4, run.Results.Count);
-        var diagnostic = Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.ForallSamplingRefused);
-        Assert.Contains("arithmetic overflow is reachable", diagnostic.Message, StringComparison.Ordinal);
-        Assert.Contains("argument can overflow", diagnostic.Message, StringComparison.Ordinal);
-        Assert.Equal((12, 3), (diagnostic.Location.Line, diagnostic.Location.Column));
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ForallSamplingRefused);
     }
 
     [Fact]
@@ -331,10 +529,12 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.Equal(VerificationState.Failed, claim.State);
     }
 
-    [Fact]
-    public void ARoundedDivisionUnderARefusedDomain_TheSamplerFindsTheCounterexample()
+    [Theory]
+    [InlineData("(x, 1.0) == x")]
+    [InlineData("(x, 1.0) is { it(x, 1.0) == x }")]
+    public void ARoundedDivisionUnderARefusedDomain_TheSamplerFindsTheCounterexample(string assertion)
     {
-        WriteSource("test.trulic", """
+        WriteSource("test.trulic", $$"""
             module Test.PR
 
             error MathError { DivideByZero }
@@ -347,7 +547,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (10.0, 0.0) rejects MathError.DivideByZero
               }
               verify "rounded identity" forall (x, scope: SampleScope) where scope.Values == scope.Values {
-                (x, 1.0) == x
+                {{assertion}}
               }
             {
               return x / n rounded HalfUp to 2;
@@ -372,16 +572,18 @@ public class PropertyVerificationIntegrationTests : IDisposable
     /// because a sample is not a proof. The diagnostic is what trulic.json
     /// severity overrides (#194) and LSP consumers key off.
     /// </summary>
-    [Fact]
-    public void AClaimZ3Refuses_IsSampled_AndStillEmitsTRULIC3006()
+    [Theory]
+    [InlineData("(n) == n / 2.0")]
+    [InlineData("(n) is { it(n) == n / 2.0 }")]
+    public void AClaimZ3Refuses_IsSampled_AndStillEmitsTRULIC3006(string assertion)
     {
-        WriteSource("test.trulic", """
+        WriteSource("test.trulic", $$"""
             module Test.PR
 
             pure Halve(n: Decimal): Rational
               verify "concrete" { (4.0) == 2.0 }
               verify "halve identity" forall (n, scope: SampleScope) where scope.Values == scope.Values {
-                (n) == n / 2.0
+                {{assertion}}
               }
             { return n / 2.0; }
             shape SampleScope { Values: List<Integer> }
