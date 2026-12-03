@@ -84,6 +84,48 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void ForallPredicate_ShiftedCallUsesItsOwnChecks()
+    {
+        WriteSource("shifted-call.trulic", """
+            module Test.ShiftedCall
+
+            error RangeError { Outside }
+
+            pure NearMax(n: Integer): Integer
+              rejects RangeError
+              check n > 0 rejects RangeError.Outside
+              check n <= 10 rejects RangeError.Outside
+              verify "rows" {
+                (1) == 9223372036854775798
+                (10) == 9223372036854775807
+                (11) rejects RangeError.Outside
+              }
+              verify "shifted law" forall (n) {
+                (n) is { it(n + 5) == n + 9223372036854775802 }
+              }
+              verify "false shifted law" forall (n) {
+                (n) is { it(n + 5) < 9223372036854775803 }
+              }
+            {
+              return n + 9223372036854775797;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var positive = Assert.Single(run.Results, r => r.EntryName == "forall_NearMax_shifted_law");
+        Assert.Equal(VerificationState.Verified, positive.State);
+        var negative = Assert.Single(run.Results, r => r.EntryName == "forall_NearMax_false_shifted_law");
+        Assert.Equal(VerificationState.Failed, negative.State);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, negative.Reason);
+        Assert.Equal(6, run.Results.Count);
+        Assert.Equal(5, run.Results.Count(r => r.State == VerificationState.Verified));
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ForallSamplingRefused);
+    }
+
+    [Fact]
     public void ForallPredicate_CheckDoesNotExcuseAnOverflowInItsCallArgument()
     {
         WriteSource("unsafe-argument.trulic", """
