@@ -123,6 +123,79 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.True(claim.CrossCheck?.Cases > 0);
     }
 
+    [Theory]
+    [InlineData(0, 1, "", VerificationState.Verified, CrossCheckKind.Confirmed)]
+    [InlineData(0, 1, " ", VerificationState.Verified, CrossCheckKind.Confirmed)]
+    [InlineData(1, 0, "", VerificationState.Failed, CrossCheckKind.Disputed)]
+    [InlineData(1, 0, " ", VerificationState.Failed, CrossCheckKind.Disputed)]
+    public void ForallPredicate_AnImportedRecordCheckReadsItsOwnFields(
+        int returned, int constructed, string offset, VerificationState state, CrossCheckKind check)
+    {
+        // The aligned cases put both reads of First at line 10, column 9.
+        WriteSource("record.trulic", """
+            module Test.ForeignRecord
+
+            shape Positive {
+              First: Integer
+
+
+
+
+
+              check First > 0 rejects NonPositive
+            }
+
+            pure Make(first: Integer): Positive
+              rejects Positive.NonPositive
+              verify "construction" {
+                (1) == Positive { First: 1 }
+                (0) rejects Positive.NonPositive
+              }
+            { return Positive { First: first }; }
+            """);
+        WriteSource("predicate.trulic", $$"""
+            module Test.ForeignPredicate
+            import Test.ForeignRecord
+
+            shape Output { First: Integer }
+
+            pure Run(n: Integer): Output
+              verify "concrete" { (0) == Output { First: {{returned}} } }
+              verify "construction" forall (n) where n == 0 {
+                (n) is {
+                    {{offset}}First == {{returned}} && Consume(Positive { First: {{constructed}} }) == {{constructed}}
+                }
+              }
+            { return Output { First: {{returned}} }; }
+
+            pure Consume(p: Positive): Integer
+              verify "concrete" { (Positive { First: 1 }) == 1 }
+            { return p.First; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Run_construction");
+        Assert.Equal(state, claim.State);
+        Assert.Null(claim.SampledCases);
+        var crossCheck = Assert.IsType<CrossCheck>(claim.CrossCheck);
+        Assert.Equal(check, crossCheck.Kind);
+        if (state == VerificationState.Verified)
+        {
+            Assert.True(crossCheck.Cases > 0);
+            Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
+        }
+        else
+        {
+            Assert.Null(crossCheck.Cases);
+            Assert.Equal(VerificationFailureReason.ToolchainDisagreement, claim.Reason);
+            Assert.Equal("every row rejects Z3's domain input when run: n = 0", crossCheck.Detail);
+            Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
+        }
+    }
+
     [Fact]
     public void ForallPredicate_WithoutAUnionGenerator_StaysUnconfirmed()
     {
