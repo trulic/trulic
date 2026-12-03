@@ -6,16 +6,16 @@ using System.ComponentModel;
 namespace Trulic.Runtime;
 
 /// <summary>
-/// A generated value whose type holds a record with checks: a shape, an
-/// entity, a union or an alias. <see cref="Recheck"/> re-runs every check the
+/// A generated shape, entity, union or alias that can hold checks.
+/// <see cref="Recheck"/> re-runs every check the
 /// value holds, at any depth, fail-fast (§3.6). Generated code implements it;
 /// a host does not.
 /// </summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public interface IRechecked
 {
-    /// <summary>Re-runs every check this value holds; throws
-    /// <see cref="RecordValidationException"/> on the first that fails.</summary>
+    /// <summary>Re-runs each check this value holds. The first failure throws
+    /// <see cref="RecordValidationException"/> or <see cref="AliasValidationException"/>.</summary>
     void Recheck();
 }
 
@@ -37,7 +37,7 @@ public static class EntryVerify
     private static readonly ConcurrentDictionary<Type, bool> MayHoldCache = new();
 
     /// <summary>The walk of a value of <typeparamref name="T"/>, or null where
-    /// no value of it can hold a record with checks.</summary>
+    /// no value of it can hold checks.</summary>
     public static Action<T>? For<T>() => Walker<T>.Walk;
 
     /// <summary>Re-runs every check <paramref name="value"/> holds, at any

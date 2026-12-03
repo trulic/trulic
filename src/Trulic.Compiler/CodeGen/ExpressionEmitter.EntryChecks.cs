@@ -13,6 +13,8 @@ namespace Trulic.Compiler.CodeGen;
 /// entry point may hold a record whose checks fail, at any depth: a field, an
 /// item of a list, the payload of a union case. Each entry walks its record
 /// arguments before it runs and re-runs every check it reaches, fail-fast.
+/// A default C# alias can also bypass its constructor. The same walk runs
+/// each alias's checks after it walks its base.
 /// Inside Trulic every value was built by a guarded constructor or re-checked
 /// by <c>with</c>, so a call from Trulic does not walk again.
 /// <para>
@@ -33,13 +35,23 @@ public static partial class ExpressionEmitter
     internal static int? StringAliasHops(TypeRef type) => _typeAnalysis?.StringAliasHops(type);
 
     /// <summary>
-    /// Whether a value of <paramref name="type"/> can hold a shape or an
-    /// entity with checks. With <paramref name="typeParametersCarry"/>, a type
+    /// Whether a value of <paramref name="type"/> can hold an alias or
+    /// record with checks. With <paramref name="typeParametersCarry"/>, a type
     /// parameter counts as one that can (a generic declaration's own walk).
     /// </summary>
     internal static bool CarriesChecks(BoundType type, bool typeParametersCarry = false) =>
         _typeAnalysis is { } analysis
         && Carries(type, analysis, typeParametersCarry, new HashSet<string>(StringComparer.Ordinal));
+
+    internal static bool CarriesAliasChecks(BoundType type) =>
+        _typeAnalysis is { } analysis
+        && Carries(type, analysis, typeParametersCarry: false, new HashSet<string>(StringComparer.Ordinal),
+            static (owner, _) => owner.Alias is not null);
+
+    internal static bool CarriesRuntimeChecks(BoundType type) =>
+        _typeAnalysis is { } analysis
+        && Carries(type, analysis, typeParametersCarry: true, new HashSet<string>(StringComparer.Ordinal),
+            static (_, _) => false);
 
     /// <summary>Whether the declaration <paramref name="declaration"/> of
     /// <paramref name="module"/> carries a <c>__Verify</c>: its checks, or a
@@ -79,22 +91,22 @@ public static partial class ExpressionEmitter
             return [];
         var types = function.Params.Select(parameter => analysis.BindType(parameter.Type)).OfType<BoundType>().ToList();
         return channels.Kinds.Where(kind => types.Any(type => Carries(type, analysis, typeParametersCarry: false,
-            new HashSet<string>(StringComparer.Ordinal), (record, module) =>
-                RejectionChannels.AcceptedAt(channels, record, module, analysis).Any(candidate => candidate.SameAs(kind)))))
+            new HashSet<string>(StringComparer.Ordinal), (owner, module) =>
+                RejectionChannels.AcceptedAt(channels, owner, module, analysis).Any(candidate => candidate.SameAs(kind)))))
             .ToList();
     }
 
     private static bool Carries(BoundType type, ModuleAnalysis analysis, bool typeParametersCarry, HashSet<string> visiting,
-        Func<CheckedType, ModuleDecl, bool>? matchesRecord = null)
+        Func<CheckedType, ModuleDecl, bool>? matches = null)
     {
         switch (type.Identity)
         {
             case BoundTypeIdentity.TypeParameter:
                 return typeParametersCarry;
             case BoundTypeIdentity.BuiltIn:
-                return type.TypeArguments.Any(argument => Carries(argument, analysis, typeParametersCarry, visiting, matchesRecord));
+                return type.TypeArguments.Any(argument => Carries(argument, analysis, typeParametersCarry, visiting, matches));
             case BoundTypeIdentity.Case:
-                return analysis.UnionOfCase(type) is { } union && Carries(union, analysis, typeParametersCarry, visiting, matchesRecord);
+                return analysis.UnionOfCase(type) is { } union && Carries(union, analysis, typeParametersCarry, visiting, matches);
         }
         if (analysis.ResolveBaseType(type) is not { } resolved)
             return false;
@@ -107,21 +119,24 @@ public static partial class ExpressionEmitter
             return false;
         try
         {
-            if (resolved.AliasHops > 0)
-                return Carries(resolved.Base, analysis, typeParametersCarry, visiting, matchesRecord);
             if (analysis.DeclarationOf(type) is not { } declaration)
                 return false;
+            if (resolved.AliasHops > 0)
+                return resolved.AliasPath.Take(resolved.AliasHops).Any(step =>
+                    analysis.DeclarationOf(step) is { Declaration: TypeAliasDecl { Checks.Count: > 0 } alias } owner
+                    && (matches is null || matches(CheckedType.Of(alias), owner.Module)))
+                    || Carries(resolved.Base, analysis, typeParametersCarry, visiting, matches);
             if (CheckedType.OfRecord(declaration.Declaration) is { } record
-                && (matchesRecord is null || matchesRecord(record, declaration.Module)))
+                && (matches is null || matches(record, declaration.Module)))
                 return true;
             return declaration.Declaration switch
             {
                 ShapeDecl shape => shape.Fields.Any(field => analysis.MemberTypeOf(type, field.Name) is { } fieldType
-                        && Carries(fieldType, analysis, typeParametersCarry, visiting, matchesRecord)),
+                        && Carries(fieldType, analysis, typeParametersCarry, visiting, matches)),
                 EntityDecl entity => entity.Fields.Any(field => analysis.MemberTypeOf(type, field.Name) is { } fieldType
-                        && Carries(fieldType, analysis, typeParametersCarry, visiting, matchesRecord)),
+                        && Carries(fieldType, analysis, typeParametersCarry, visiting, matches)),
                 UnionDecl union => CasesOf(type, union, analysis).Any(@case => @case.Payload.Any(
-                    payload => Carries(payload.Type, analysis, typeParametersCarry, visiting, matchesRecord))),
+                    payload => Carries(payload.Type, analysis, typeParametersCarry, visiting, matches))),
                 _ => false,
             };
         }
@@ -132,32 +147,6 @@ public static partial class ExpressionEmitter
     }
 
     private const int MaxCarriesDepth = 64;
-
-    /// <summary>The aliases whose walk is open, each with the local function
-    /// that walks it, so a value of an alias that names itself is walked by a
-    /// call rather than by an ever deeper copy of its walk.</summary>
-    [ThreadStatic] private static Dictionary<string, string>? _openAliasWalks;
-
-    /// <summary>Whether the walk of <paramref name="node"/>, the base of the
-    /// alias keyed <paramref name="aliasKey"/>, reaches that alias again
-    /// through containers and aliases only (a declared type is walked by its
-    /// own <c>__Verify</c>).</summary>
-    private static bool AliasRecurs(string aliasKey, BoundType node, ModuleAnalysis analysis, HashSet<string> seen)
-    {
-        switch (node.Identity)
-        {
-            case BoundTypeIdentity.TypeParameter or BoundTypeIdentity.Case:
-                return false;
-            case BoundTypeIdentity.BuiltIn:
-                return node.TypeArguments.Any(argument => AliasRecurs(aliasKey, argument, analysis, seen));
-        }
-        if (analysis.ResolveBaseType(node) is not { AliasHops: > 0 } resolved)
-            return false;
-        var key = Key(node);
-        if (string.Equals(key, aliasKey, StringComparison.Ordinal))
-            return true;
-        return seen.Add(key) && AliasRecurs(aliasKey, resolved.Base, analysis, seen);
-    }
 
     /// <summary>A stable key for one instance of a type, for the cycle guard.</summary>
     private static string Key(BoundType type) => type.Identity switch
@@ -298,47 +287,6 @@ public static partial class ExpressionEmitter
                 return;
         }
 
-        if (analysis.ResolveBaseType(type) is not { } resolved)
-            return;
-        if (resolved.AliasHops > 0)
-        {
-            var aliasKey = Key(type);
-            if (_openAliasWalks is { } open && open.TryGetValue(aliasKey, out var openWalk))
-            {
-                sb.AppendLine($"{indent}{openWalk}({value});");
-                return;
-            }
-            if (!AliasRecurs(aliasKey, resolved.Base, analysis, new HashSet<string>(StringComparer.Ordinal)))
-            {
-                Walk(sb, resolved.Base, UnwrapAlias(value, resolved.AliasHops), indent, analysis, verifierOf, ref counter);
-                return;
-            }
-            // An alias that names itself: a local function in a block of its
-            // own walks one level and calls itself for the next.
-            var walker = $"__walk{counter++}";
-            var parameter = $"__alias{counter++}";
-            var inner = indent + "    ";
-            _openAliasWalks ??= new Dictionary<string, string>(StringComparer.Ordinal);
-            _openAliasWalks[aliasKey] = walker;
-            try
-            {
-                sb.AppendLine($"{indent}{{");
-                sb.AppendLine($"{inner}void {walker}({Spell(type)} {parameter})");
-                sb.AppendLine($"{inner}{{");
-                Walk(sb, resolved.Base, UnwrapAlias(parameter, resolved.AliasHops), inner + "    ", analysis, verifierOf, ref counter);
-                sb.AppendLine($"{inner}}}");
-                sb.AppendLine($"{inner}{walker}({value});");
-                sb.AppendLine($"{indent}}}");
-            }
-            finally
-            {
-                _openAliasWalks.Remove(aliasKey);
-                if (_openAliasWalks.Count == 0)
-                    _openAliasWalks = null;
-            }
-            return;
-        }
-
         var verifiers = new List<string>();
         foreach (var argument in type.TypeArguments)
         {
@@ -455,37 +403,31 @@ public static partial class ExpressionEmitter
         sb.AppendLine($"    void {RecheckedInterface}.Recheck() => __Verify(this{runtimeVerifiers});");
     }
 
-    /// <summary>The runtime walk of an alias whose values can hold a record
-    /// with checks: <c>Trulic.Runtime.IRechecked</c>, through its value.
-    /// Nothing for any other alias.</summary>
-    internal static void EmitAliasRecheck(StringBuilder sb, TypeAliasDecl alias)
+    /// <summary>An alias's static and runtime entry walks share one verifier.</summary>
+    internal static string EmitAliasRecheck(TypeAliasDecl alias)
     {
         if (_typeAnalysis is not { } analysis
             || analysis.BindType(TypeRef.Simple(alias.Name)) is not { } type
+            || analysis.ResolveBaseType(type) is not { AliasHops: > 0 } resolved
             || !CarriesChecks(type))
-            return;
-        var walk = EntryWalk(type, "this", "        ");
-        if (walk.Length == 0)
-            return;
-        sb.AppendLine($"    void {RecheckedInterface}.Recheck()");
+            return string.Empty;
+        var sb = new StringBuilder();
+        sb.AppendLine($"    internal static void __Verify({alias.Name} alias)");
         sb.AppendLine("    {");
-        sb.Append(walk);
+        sb.Append(EntryWalk(resolved.AliasPath[1], "alias.Value", "        "));
+        if (alias.Checks.Count > 0)
+            sb.AppendLine("        _ = __Check(alias.Value);");
         sb.AppendLine("    }");
         sb.AppendLine();
+        sb.AppendLine($"    void {RecheckedInterface}.Recheck() => __Verify(this);");
+        sb.AppendLine();
+        return sb.ToString();
     }
-
-    /// <summary>Whether <paramref name="alias"/> implements
-    /// <c>Trulic.Runtime.IRechecked</c> (<see cref="EmitAliasRecheck"/>).</summary>
-    internal static bool AliasRechecks(TypeAliasDecl alias) =>
-        _typeAnalysis is { } analysis
-        && analysis.BindType(TypeRef.Simple(alias.Name)) is { } type
-        && CarriesChecks(type)
-        && EntryWalk(type, "this", "") is { Length: > 0 };
 }
 
 public static partial class ExpressionEmitter
 {
-    /// <summary>The parameters of a function whose values can hold a record
+    /// <summary>The parameters of a function whose values can hold an alias or record
     /// with checks, with their types: the arguments its public entry walks.</summary>
     internal static IReadOnlyList<(ParamDecl Param, BoundType Type)> EntryCheckedParams(IReadOnlyList<ParamDecl> parameters)
     {

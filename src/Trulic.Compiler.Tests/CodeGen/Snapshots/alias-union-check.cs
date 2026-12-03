@@ -16,7 +16,7 @@ namespace Test.AliasUnionCheck;
 /// unqualified names and the generated <c>Create</c> / <c>Validate</c> did not compile.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Accepted : global::System.IComparable<Accepted>
+public readonly record struct Accepted : global::System.IComparable<Accepted>, global::Trulic.Runtime.IRechecked
 {
     private static bool __Check0(Grade value)
     {
@@ -64,6 +64,13 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>
 
     public void Deconstruct(out Grade Value) => Value = __value;
 
+    internal static void __Verify(Accepted alias)
+    {
+        _ = __Check(alias.Value);
+    }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
+
     /// <summary>The value as a Accepted, or the rejection of the first check it fails.</summary>
     public static global::Trulic.Runtime.Result<Accepted, global::Test.AliasUnionCheck.GradeError> Create(Grade value)
     {
@@ -72,7 +79,9 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>
         return global::Trulic.Runtime.Result.Ok<Accepted, global::Test.AliasUnionCheck.GradeError>(new Accepted(value, __checked: true));
     }
 
-    private static Accepted Checked(Grade value)
+    private static Accepted Checked(Grade value) => new(__Check(value), __checked: true);
+
+    private static Grade __Check(Grade value)
     {
         if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
@@ -80,7 +89,7 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>
                 "Test.AliasUnionCheck.GradeError.NotAccepted", null, nameof(value),
                 $"Value '{value}' is not a valid Accepted: a failing grade is not accepted",
                 rejection: GradeError.NotAccepted("a failing grade is not accepted"));
-        return new Accepted(value, __checked: true);
+        return value;
     }
 
     [global::Trulic.Runtime.TrulicAliasValidatorAttribute]

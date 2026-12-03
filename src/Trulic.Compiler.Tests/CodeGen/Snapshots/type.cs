@@ -78,7 +78,7 @@ using Trulic.Runtime;
 namespace Snapshot.Types;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Money : global::System.IComparable<Money>
+public readonly record struct Money : global::System.IComparable<Money>, global::Trulic.Runtime.IRechecked
 {
     private static bool __Check0(decimal value)
     {
@@ -103,6 +103,13 @@ public readonly record struct Money : global::System.IComparable<Money>
     public decimal Value { get => __value; init => __value = Checked(value).__value; }
 
     public void Deconstruct(out decimal Value) => Value = __value;
+
+    internal static void __Verify(Money alias)
+    {
+        _ = __Check(alias.Value);
+    }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
 
     /// <summary>The rejections Money's checks name.</summary>
     public abstract record Rejection : global::System.IComparable<Rejection>
@@ -142,7 +149,9 @@ public readonly record struct Money : global::System.IComparable<Money>
         return global::Trulic.Runtime.Result.Ok<Money, Rejection>(new Money(value, __checked: true));
     }
 
-    private static Money Checked(decimal value)
+    private static Money Checked(decimal value) => new(__Check(value), __checked: true);
+
+    private static decimal __Check(decimal value)
     {
         if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
@@ -150,7 +159,7 @@ public readonly record struct Money : global::System.IComparable<Money>
                 "Snapshot.Types.Money.InvalidMoney", null, nameof(value),
                 $"Value '{value}' is not a valid Money: must be non-negative",
                 rejection: Money.InvalidMoney);
-        return new Money(value, __checked: true);
+        return value;
     }
 
     [global::Trulic.Runtime.TrulicAliasValidatorAttribute]

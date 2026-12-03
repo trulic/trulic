@@ -27,6 +27,14 @@ public class GenericEntryCheckE2ETests
           check Balance <= Limit rejects Over("a balance stays under its limit")
         }
 
+        type Positive: Integer
+          check value > 0 rejects NonPositive("must be positive")
+
+        shape Mixed<T> {
+          Known: Positive
+          Item: T
+        }
+
         union Box<T> {
           Empty
           Full(V: T)
@@ -34,6 +42,7 @@ public class GenericEntryCheckE2ETests
           transitions {
             Make: init => Empty
             Fill(v: T): Empty => Full(v)
+            FillMixed(v: Mixed<T>): Empty => Full(v.Item)
             Clear: Full => Empty
           }
         }
@@ -118,6 +127,23 @@ public class GenericEntryCheckE2ETests
         Assert.True(IsOk(Entry("BoxTransitions", "Fill", account, Empty(account), Account(1, 10))));
         Assert.Throws<RecordValidationException>(() =>
             Entry("BoxTransitions", "Fill", account, Empty(account), Broken()));
+    }
+
+    [Fact]
+    public void ACheckedAliasBesideATypeParameter_PreservesBothChecks()
+    {
+        var account = TypeNamed("Account");
+        var positive = TypeNamed("Positive");
+        var mixed = TypeNamed("Mixed`1").MakeGenericType(account);
+        var valid = Activator.CreateInstance(positive, 1L);
+        var invalid = Activator.CreateInstance(positive);
+        object Apply(object? known, object item) =>
+            Entry("BoxTransitions", "FillMixed", account, Empty(account), Activator.CreateInstance(mixed, known, item));
+
+        Assert.True(IsOk(Apply(valid, Account(1, 10))));
+        Assert.Equal("Ge.Run.Account.Over", Assert.Throws<RecordValidationException>(() => Apply(valid, Broken())).RejectionKind);
+        Assert.Equal("Ge.Run.Positive.NonPositive",
+            Assert.Throws<AliasValidationException>(() => Apply(invalid, Account(1, 10))).RejectionKind);
     }
 
     [Fact]

@@ -34,6 +34,9 @@ public class ExternRecordResultE2ETests
 
           check Balance <= Limit rejects Over("a balance stays under its limit")
         }
+
+        type Positive: Integer
+          check value > 0 rejects NonPositive("must be positive")
         """;
 
     private const string Host = """
@@ -54,8 +57,13 @@ public class ExternRecordResultE2ETests
         /// Looks an account up.
         public extern Lookup(id: Integer): Result<Account, FetchError>
 
+        public extern FetchPositive(id: Integer): Positive
+
+        public extern LookupPositive(id: Integer): Result<Positive, FetchError>
+
         /// Counts in the host.
         public extern Count(id: Integer): Integer
+
         """;
 
     /// <summary>The host builds each account with C# <c>with</c>, which runs
@@ -74,7 +82,15 @@ public class ExternRecordResultE2ETests
             private static partial Result<Xr.Types.Account, FetchError> Lookup__Impl(long id) =>
                 Result.Ok<Xr.Types.Account, FetchError>(Make(id));
 
+            private static Xr.Types.Positive Positive(long id) => id == 0 ? default : new Xr.Types.Positive(id);
+
+            private static partial Xr.Types.Positive FetchPositive__Impl(long id) => Positive(id);
+
+            private static partial Result<Xr.Types.Positive, FetchError> LookupPositive__Impl(long id) =>
+                Result.Ok<Xr.Types.Positive, FetchError>(Positive(id));
+
             private static partial long Count__Impl(long id) => id;
+
         }
         """;
 
@@ -93,6 +109,7 @@ public class ExternRecordResultE2ETests
           let a = Fetch(id);
           return a.Limit - a.Balance;
         }
+
         """;
 
     private static readonly Lazy<Assembly> Loaded = new(Load);
@@ -158,6 +175,21 @@ public class ExternRecordResultE2ETests
     {
         var result = Call("Xr.Host.HostFunctions", name, 3);
         Assert.True((bool)Read(result, "IsOk"), $"{name}(3) is not Ok");
+    }
+
+    [Theory]
+    [InlineData("FetchPositive")]
+    [InlineData("LookupPositive")]
+    public void AnUncheckedAliasTheHostReturns_UsesTheExternsFaultChannel(string name)
+    {
+        var passed = Call("Xr.Host.HostFunctions", name, 1);
+        Assert.True((bool)Read(passed, "IsOk"));
+        Assert.Equal(1L, Read(Read(passed, "Value"), "Value"));
+
+        var (externName, kind, detail) = Unexpected(Call("Xr.Host.HostFunctions", name, 0));
+        Assert.Equal($"Xr.Host.{name}", externName);
+        Assert.Equal("Trulic.Runtime.AliasValidationException", kind);
+        Assert.Contains("must be positive", detail, StringComparison.Ordinal);
     }
 
     [Fact]

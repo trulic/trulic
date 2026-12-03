@@ -9,7 +9,7 @@ using Trulic.Runtime;
 namespace Test.EntitySnapshot;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Money : global::System.IComparable<Money>
+public readonly record struct Money : global::System.IComparable<Money>, global::Trulic.Runtime.IRechecked
 {
     private static bool __Check0(decimal value)
     {
@@ -34,6 +34,13 @@ public readonly record struct Money : global::System.IComparable<Money>
     public decimal Value { get => __value; init => __value = Checked(value).__value; }
 
     public void Deconstruct(out decimal Value) => Value = __value;
+
+    internal static void __Verify(Money alias)
+    {
+        _ = __Check(alias.Value);
+    }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
 
     /// <summary>The rejections Money's checks name.</summary>
     public abstract record Rejection : global::System.IComparable<Rejection>
@@ -73,7 +80,9 @@ public readonly record struct Money : global::System.IComparable<Money>
         return global::Trulic.Runtime.Result.Ok<Money, Rejection>(new Money(value, __checked: true));
     }
 
-    private static Money Checked(decimal value)
+    private static Money Checked(decimal value) => new(__Check(value), __checked: true);
+
+    private static decimal __Check(decimal value)
     {
         if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
@@ -81,7 +90,7 @@ public readonly record struct Money : global::System.IComparable<Money>
                 "Test.EntitySnapshot.Money.InvalidMoney", null, nameof(value),
                 $"Value '{value}' is not a valid Money: must be non-negative",
                 rejection: Money.InvalidMoney);
-        return new Money(value, __checked: true);
+        return value;
     }
 
     [global::Trulic.Runtime.TrulicAliasValidatorAttribute]
@@ -281,7 +290,7 @@ namespace Test.EntitySnapshot;
 public sealed record Order(
     global::System.Guid Id,
     OrderStatus Status,
-    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Order5TotalForm))] Money Total) : IBillable
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic5Order5TotalForm))] Money Total) : IBillable, global::Trulic.Runtime.IRechecked
 {
     public bool Equals(Order? other)
     {
@@ -305,6 +314,16 @@ public sealed record Order(
         return true;
     }
 
+
+    /// <summary>Re-runs every check this value holds, at any depth, fail-fast (§3.6).</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    internal static void __Verify(Order value)
+    {
+        if (value is null) return;
+        global::Test.EntitySnapshot.Money.__Verify(value.Total);
+    }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
     /// <summary>
     /// Example: Draft
     /// </summary>
@@ -415,6 +434,12 @@ public static class OrderTransitions
 {
     public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Confirm(Order self)
     {
+        global::Test.EntitySnapshot.Order.__Verify(self);
+        return Confirm__Body(self);
+    }
+
+    internal static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Confirm__Body(Order self)
+    {
         global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
         long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.EntitySnapshot.Order.Confirm", 0, new object?[] { self }) : -1;
         long __line = 0;
@@ -439,6 +464,12 @@ public static class OrderTransitions
 
     public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Pay(Order self)
     {
+        global::Test.EntitySnapshot.Order.__Verify(self);
+        return Pay__Body(self);
+    }
+
+    internal static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Pay__Body(Order self)
+    {
         global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
         long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.EntitySnapshot.Order.Pay", 0, new object?[] { self }) : -1;
         long __line = 0;
@@ -461,13 +492,23 @@ public static class OrderTransitions
 
     public static bool CanPay(Order self) => Pay(self).IsOk;
 
-    public static bool IsTerminal(Order self) => self.Status is OrderStatus.Variants.Paid;
+    public static bool IsTerminal(Order self)
+    {
+        global::Test.EntitySnapshot.Order.__Verify(self);
+        return self.Status is OrderStatus.Variants.Paid;
+    }
 
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Apply(Order self, Order.Command command) => command switch
+    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Apply(Order self, Order.Command command)
     {
-        Order.Command.Confirm _ => Confirm(self),
-        Order.Command.Pay _ => Pay(self),
+        global::Test.EntitySnapshot.Order.__Verify(self);
+        return Apply__Body(self, command);
+    }
+
+    internal static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Apply__Body(Order self, Order.Command command) => command switch
+    {
+        Order.Command.Confirm _ => Confirm__Body(self),
+        Order.Command.Pay _ => Pay__Body(self),
         _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
     };
 

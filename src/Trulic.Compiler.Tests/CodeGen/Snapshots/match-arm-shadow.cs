@@ -15,7 +15,7 @@ namespace Test.MatchArmShadow;
 /// all three scopes.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Rating : global::System.IComparable<Rating>
+public readonly record struct Rating : global::System.IComparable<Rating>, global::Trulic.Runtime.IRechecked
 {
     private static bool __Check0(Shape value)
     {
@@ -57,6 +57,13 @@ public readonly record struct Rating : global::System.IComparable<Rating>
 
     public void Deconstruct(out Shape Value) => Value = __value;
 
+    internal static void __Verify(Rating alias)
+    {
+        _ = __Check(alias.Value);
+    }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
+
     /// <summary>The value as a Rating, or the rejection of the first check it fails.</summary>
     public static global::Trulic.Runtime.Result<Rating, string> Create(Shape value)
     {
@@ -65,7 +72,9 @@ public readonly record struct Rating : global::System.IComparable<Rating>
         return global::Trulic.Runtime.Result.Ok<Rating, string>(new Rating(value, __checked: true));
     }
 
-    private static Rating Checked(Shape value)
+    private static Rating Checked(Shape value) => new(__Check(value), __checked: true);
+
+    private static Shape __Check(Shape value)
     {
         if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
@@ -73,7 +82,7 @@ public readonly record struct Rating : global::System.IComparable<Rating>
                 "Unknown", null, nameof(value),
                 $"Value '{value}' is not a valid Rating",
                 rejection: null);
-        return new Rating(value, __checked: true);
+        return value;
     }
 
     [global::Trulic.Runtime.TrulicAliasValidatorAttribute]

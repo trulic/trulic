@@ -25,20 +25,16 @@ public readonly record struct Pile : global::System.IComparable<Pile>, global::T
 
     public void Deconstruct(out global::Trulic.Runtime.TrulicMap<Account, Pile> Value) => Value = __value;
 
-    void global::Trulic.Runtime.IRechecked.Recheck()
+    internal static void __Verify(Pile alias)
     {
+        foreach (global::System.Collections.Generic.KeyValuePair<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile> __entry0 in alias.Value)
         {
-            void __walk0(global::Snapshot.EntryCheck.Pile __alias1)
-            {
-                foreach (global::System.Collections.Generic.KeyValuePair<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile> __entry2 in (__alias1).Value)
-                {
-                    global::Snapshot.EntryCheck.Account.__Verify(__entry2.Key);
-                    __walk0(__entry2.Value);
-                }
-            }
-            __walk0(this);
+            global::Snapshot.EntryCheck.Account.__Verify(__entry0.Key);
+            global::Snapshot.EntryCheck.Pile.__Verify(__entry0.Value);
         }
     }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
 
     public static Pile Create(global::Trulic.Runtime.TrulicMap<Account, Pile> value)
     {
@@ -1030,17 +1026,7 @@ public static class EntryCheckFunctions
 
     public static long Depth(this Pile p)
     {
-        {
-            void __walk0(global::Snapshot.EntryCheck.Pile __alias1)
-            {
-                foreach (global::System.Collections.Generic.KeyValuePair<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile> __entry2 in (__alias1).Value)
-                {
-                    global::Snapshot.EntryCheck.Account.__Verify(__entry2.Key);
-                    __walk0(__entry2.Value);
-                }
-            }
-            __walk0(p);
-        }
+        global::Snapshot.EntryCheck.Pile.__Verify(p);
         return Depth__Body(p);
     }
 
