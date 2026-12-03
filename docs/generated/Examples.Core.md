@@ -34,7 +34,7 @@ A label per channel. `.Text` renders the alias where one is declared.
 
 **Verified behaviors:**
 
-- **every channel has a label** _[verified]_
+- **every channel has a label** _[verified]_ — listed examples checked
   - <a id="/functions/ChannelLabel/verify/1/row/1"></a>`Channel.Web` == "online"
   - <a id="/functions/ChannelLabel/verify/1/row/2"></a>`Channel.Store` == "in store"
   - <a id="/functions/ChannelLabel/verify/1/row/3"></a>`Channel.Phone` == "call_center"
@@ -71,9 +71,9 @@ A label per channel. `.Text` renders the alias where one is declared.
 
 **Verified behaviors:**
 
-- **Add Item** _[verified]_
+- **Add Item** _[verified]_ — listed examples checked
   - `(Order.Draft, LineItem.Standard)` is { Items.Length: 2, Total > 30.00, Items.contains(LineItem.Standard) }
-- **Item limit rejects** _[verified]_
+- **Item limit rejects** _[verified]_ — listed examples checked
   - `(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard)` rejects ItemLimitError.TooManyItems { Current: 11, Max: 10 }
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
@@ -94,7 +94,7 @@ order with {
 
 **Verified behaviors:**
 
-- **Mark Priority via Deep Path** _[verified]_
+- **Mark Priority via Deep Path** _[verified]_ — listed examples checked
   - `Order.Draft` is { Flags.Priority: true, Flags.GiftWrap: false }
 
 **Evidence:** no decision · CC 1
@@ -113,7 +113,7 @@ order with {
 
 **Verified behaviors:**
 
-- **10% off an Order** _[verified]_
+- **10% off an Order** _[verified]_ — listed examples checked
   - `(Order.Draft, 0.10)` == 18.00
 
 **Evidence:** no decision · CC 1
@@ -132,7 +132,7 @@ and a positive count is never negative, and Z3 proves that it lands as
 
 **Verified behaviors:**
 
-- **Exact division** _[verified]_
+- **Exact division** _[verified]_ — listed examples checked
   - `(20.00, 2)` == 10.00
   - `(20.00, 4)` == 5.00
 
@@ -159,7 +159,7 @@ carries the author's chosen error.
 
 **Verified behaviors:**
 
-- **Integer division returns Rational** _[verified]_
+- **Integer division returns Rational** _[verified]_ — listed examples checked
   - `(1, 4)` == 0.25
   - `(1, 0)` rejects MathError.DivideByZero
 
@@ -181,7 +181,7 @@ carries the author's chosen error.
 
 **Verified behaviors:**
 
-- **Decorated division with Ceiling** _[verified]_
+- **Decorated division with Ceiling** _[verified]_ — listed examples checked
   - `(105, 10)` == 11
   - `(100, 10)` == 10
   - `(100, 0)` rejects MathError.DivideByZero
@@ -198,7 +198,7 @@ carries the author's chosen error.
 
 **Verified behaviors:**
 
-- **Decorated division with HalfUp** _[verified]_
+- **Decorated division with HalfUp** _[verified]_ — listed examples checked
   - `(10.00, 3)` == 3.33
   - `(0.05, 2)` == 0.03
 
@@ -221,7 +221,7 @@ carries the author's chosen error.
 
 **Verified behaviors:**
 
-- **Shipping Fee Grid** _[verified]_
+- **Shipping Fee Grid** _[verified]_ — listed examples checked
   - <a id="/functions/ShippingFee/verify/1/row/1"></a>`("90210", 20.00)` == 15.00
   - <a id="/functions/ShippingFee/verify/1/row/2"></a>`("10001", 120.00)` == 0.00
   - <a id="/functions/ShippingFee/verify/1/row/3"></a>`("10001", 100.00)` == 0.00
@@ -323,25 +323,25 @@ flowchart LR
 
 **Verified transitions:**
 
-- **review** _[verified]_
+- **review** _[verified]_ — listed examples checked
   - <a id="/unions/DeletionStatus/verify/1/row/1"></a>`MarkForReview(NotAttempted)` == DeletionCandidate — inferred: `MarkForReview(NotAttempted): DeletionStatus`, `DeletionCandidate: DeletionStatus`
   - <a id="/unions/DeletionStatus/verify/1/row/2"></a>`Succeed(DeletionCandidate)` == Deleted — inferred: `Succeed(DeletionCandidate): DeletionStatus`, `Deleted: DeletionStatus`
   - `Succeed` is not allowed while `NotAttempted`
-- **failures** _[verified]_
+- **failures** _[verified]_ — listed examples checked
   - <a id="/unions/DeletionStatus/verify/2/row/1"></a>`Fail(DeletionCandidate, FailureReason.Permanent, 1)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Permanent, 1): DeletionStatus`, `NeedsManualDeletion: DeletionStatus`
   - <a id="/unions/DeletionStatus/verify/2/row/2"></a>`Fail(DeletionCandidate, FailureReason.Transient, 3)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 3): DeletionStatus`, `NeedsManualDeletion: DeletionStatus`
   - <a id="/unions/DeletionStatus/verify/2/row/3"></a>`Fail(DeletionCandidate, FailureReason.Transient, 2)` == Failed — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 2): DeletionStatus`, `Failed: DeletionStatus`
   - `Fail` is not allowed while `Deleted`
-- **retries** _[verified]_
+- **retries** _[verified]_ — listed examples checked
   - <a id="/unions/DeletionStatus/verify/3/row/1"></a>`Retry(Failed, 2)` == DeletionCandidate — inferred: `Retry(Failed, 2): DeletionStatus`, `DeletionCandidate: DeletionStatus`
   - `Retry(Failed, 3)` rejects DeletionError.GaveUp — inferred: `Retry(Failed, 3): DeletionStatus`
   - `Retry` is not allowed while `DeletionCandidate`
 
 **Forall claims:**
 
-- <a id="/unions/DeletionStatus/forall/1"></a>**a permanent failure needs a person** _[proven]_ — `forall (state, attempts)`
+- <a id="/unions/DeletionStatus/forall/1"></a>**a permanent failure needs a person** _[proven]_ — proved for every input in the stated scope — `forall (state, attempts)`
   - `Fail(state, FailureReason.Permanent, attempts)` == NeedsManualDeletion — inferred: `Fail(state, FailureReason.Permanent, attempts): DeletionStatus`, `NeedsManualDeletion: DeletionStatus`
-- <a id="/unions/DeletionStatus/forall/2"></a>**a retry returns to review** _[proven]_ — `forall (state, attempts)`
+- <a id="/unions/DeletionStatus/forall/2"></a>**a retry returns to review** _[proven]_ — proved for every input in the stated scope — `forall (state, attempts)`
   - `Retry(state, attempts)` == DeletionCandidate — inferred: `Retry(state, attempts): DeletionStatus`, `DeletionCandidate: DeletionStatus`
 
 **Evidence:**
@@ -519,7 +519,7 @@ Audit: Audit.Initial
 | State | `Confirm` | `Pay` | `Ship` | `Cancel` |
 | --- | --- | --- | --- | --- |
 | `Draft` | → `Confirmed` (plain arrow; no row owed) \[["lifecycle transitions", row 1](Examples.Core.md#/entities/Order/verify/1/row/1)\] | not allowed | not allowed | → `Cancelled` \[["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)\] |
-| `Confirmed` | not allowed | → `Paid` \[["lifecycle transitions", row 2](Examples.Core.md#/entities/Order/verify/1/row/2), ["lifecycle transitions", row 3](Examples.Core.md#/entities/Order/verify/1/row/3)\] | not allowed | → `Cancelled` \[["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)\] |
+| `Confirmed` | not allowed | → `Paid` `check amount == Total rejects OrderError.InvalidPayment { Expected: Total, Received: amount }` \[["lifecycle transitions", row 2](Examples.Core.md#/entities/Order/verify/1/row/2), ["lifecycle transitions", row 3](Examples.Core.md#/entities/Order/verify/1/row/3)\] | not allowed | → `Cancelled` \[["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)\] |
 | `Paid` | not allowed | not allowed | → `Shipped` \[["lifecycle transitions", row 4](Examples.Core.md#/entities/Order/verify/1/row/4)\] | → `Cancelled` \[["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)\] |
 | `Shipped` | not allowed | not allowed | not allowed | not allowed |
 | `Cancelled` | not allowed | not allowed | not allowed | not allowed |
@@ -555,7 +555,7 @@ flowchart LR
 
 **Verified transitions:**
 
-- **lifecycle transitions** _[verified]_
+- **lifecycle transitions** _[verified]_ — listed examples checked
   - <a id="/entities/Order/verify/1/row/1"></a>`Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed } — inferred: `Confirm(Order.Draft): Order`
   - <a id="/entities/Order/verify/1/row/2"></a>`Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Confirmed, 20.00): Order`
   - <a id="/entities/Order/verify/1/row/3"></a>`Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Confirmed, 19.99): Order`

@@ -32,6 +32,7 @@ internal static class TransitionCoverage
     internal sealed record Step(string Target, bool Unchanged, string? When, string? Pattern = null, bool Plain = false)
     {
         public IReadOnlyList<DocEvidenceReference> References { get; init; } = [];
+        public IReadOnlyList<CheckClause> Checks { get; init; } = [];
     }
 
     /// <summary>What <see cref="Command"/> does from <see cref="State"/>.</summary>
@@ -101,6 +102,7 @@ internal static class TransitionCoverage
                     fromInit ? null : SourcePattern(arrow, state), TransitionChains.IsPlain(arrow))
                 {
                     References = evidence?.At(owner, arrow.Location.Line, arrow.Location.Column) ?? [],
+                    Checks = arrow.Checks,
                 });
                 uncertified |= uncertifiedArrows is not null
                     && uncertifiedArrows.Contains(DocVerificationStatus.KeyFor(

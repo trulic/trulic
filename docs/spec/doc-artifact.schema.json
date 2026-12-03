@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.42",
+      "const": "0.43",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -457,6 +457,13 @@
         "when": {
           "type": "string",
           "description": "The rendered `when` guard. Omitted for an unguarded arrow."
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          },
+          "description": "The checks of this arrow, in source order."
         }
       }
     },

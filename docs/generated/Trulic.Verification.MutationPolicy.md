@@ -36,7 +36,7 @@ nothing.
 
 **Verified behaviors:**
 
-- **Row signal per state and reason** _[verified]_
+- **Row signal per state and reason** _[verified]_ — listed examples checked
   - <a id="/functions/SignalOf/verify/1/row/1"></a>`(RowState.Verified, RowReason.NotApplicable)` == RowSignal.Agrees
   - <a id="/functions/SignalOf/verify/1/row/2"></a>`(RowState.Verified, RowReason.Defect)` == RowSignal.Agrees
   - <a id="/functions/SignalOf/verify/1/row/3"></a>`(RowState.Verified, RowReason.Infrastructure)` == RowSignal.Agrees
@@ -73,7 +73,7 @@ distinguished. The fold's identity is Agrees.
 
 **Verified behaviors:**
 
-- **Signal fold precedence** _[verified]_
+- **Signal fold precedence** _[verified]_ — listed examples checked
   - <a id="/functions/CombineSignals/verify/1/row/1"></a>`(acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.Agrees)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
   - <a id="/functions/CombineSignals/verify/1/row/2"></a>`(acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.NoEvidence)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
   - <a id="/functions/CombineSignals/verify/1/row/3"></a>`(acc: RowSignal.Distinguishes(DistinguishedBy.ByDefect), next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
@@ -111,7 +111,7 @@ if (analysisRejected) { MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis
 
 **Verified behaviors:**
 
-- **Variant classification** _[verified]_
+- **Variant classification** _[verified]_ — listed examples checked
   - `(analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
   - `(analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
   - `(analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.NoIndependentOracle
@@ -144,7 +144,7 @@ Verified is no flip at all.
 
 **Verified behaviors:**
 
-- **Proof flip per variant outcome** _[verified]_
+- **Proof flip per variant outcome** _[verified]_ — listed examples checked
   - <a id="/functions/ProofFlipDistinguishes/verify/1/row/1"></a>`RowState.Verified` == false
   - <a id="/functions/ProofFlipDistinguishes/verify/1/row/2"></a>`RowState.Failed` == true
   - <a id="/functions/ProofFlipDistinguishes/verify/1/row/3"></a>`RowState.Refused` == true
@@ -172,7 +172,7 @@ entitled channel.
 
 **Verified behaviors:**
 
-- **Proof tier application** _[verified]_
+- **Proof tier application** _[verified]_ — listed examples checked
   - <a id="/functions/ApplyProofTier/verify/1/row/1"></a>`(MutationOutcome.Indistinguishable, true)` == MutationOutcome.Distinguished(DistinguishedBy.ByProof)
   - <a id="/functions/ApplyProofTier/verify/1/row/2"></a>`(MutationOutcome.Indistinguishable, false)` == MutationOutcome.Indistinguishable
   - <a id="/functions/ApplyProofTier/verify/1/row/3"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), true)` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
@@ -200,7 +200,7 @@ Select guidance from typed evidence, never from diagnostic prose.
 
 **Verified behaviors:**
 
-- **Comparison guidance** _[verified]_
+- **Comparison guidance** _[verified]_ — listed examples checked
   - <a id="/functions/GuidanceForComparison/verify/1/row/1"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Returned, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection
   - <a id="/functions/GuidanceForComparison/verify/1/row/2"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection
   - <a id="/functions/GuidanceForComparison/verify/1/row/3"></a>`(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Faulted, rowPresent: true)` == SurvivorGuidance.OfferRowNeutral
@@ -229,7 +229,7 @@ Indistinguishable candidate is submitted; disproof and refusal leave it.
 
 **Verified behaviors:**
 
-- **Equivalence application** _[verified]_
+- **Equivalence application** _[verified]_ — listed examples checked
   - <a id="/functions/ApplyEquivalence/verify/1/row/1"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.Proved)` == MutationOutcome.Equivalent(EquivalenceEvidence.Proved)
   - <a id="/functions/ApplyEquivalence/verify/1/row/2"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.EquivalentBySampling)` == MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)
   - <a id="/functions/ApplyEquivalence/verify/1/row/3"></a>`(MutationOutcome.Indistinguishable, EquivalenceVerdict.Disproved)` == MutationOutcome.Indistinguishable
@@ -260,7 +260,7 @@ the rows, so it is reported separately and excluded (ADR-0019).
 
 **Verified behaviors:**
 
-- **Channel denominator membership** _[verified]_
+- **Channel denominator membership** _[verified]_ — listed examples checked
   - <a id="/functions/ChannelCountsInDenominator/verify/1/row/1"></a>`DistinguishedBy.ByRowFailure` == true
   - <a id="/functions/ChannelCountsInDenominator/verify/1/row/2"></a>`DistinguishedBy.ByDefect` == true
   - <a id="/functions/ChannelCountsInDenominator/verify/1/row/3"></a>`DistinguishedBy.ByProof` == true
@@ -293,7 +293,7 @@ reads it, and the build fails on VariantsLost and NothingAssessed.
 
 **Verified behaviors:**
 
-- **Measurement loss** _[verified]_
+- **Measurement loss** _[verified]_ — listed examples checked
   - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0)` == MutationLoss.NothingDerived
   - `(unassessed: 0, noIndependentOracle: 0, denominator: 1, derived: 1)` == MutationLoss.NoLoss
   - `(unassessed: 1, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.VariantsLost
@@ -327,7 +327,7 @@ and proved-equivalent variants carry no under-constraint claim.
 
 **Verified behaviors:**
 
-- **Contract diagnostic surface** _[verified]_
+- **Contract diagnostic surface** _[verified]_ — listed examples checked
   - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/1"></a>`(MutationOutcome.Indistinguishable, false)` == true
   - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/2"></a>`(MutationOutcome.Indistinguishable, true)` == false
   - <a id="/functions/SurfacesContractDiagnostic/verify/1/row/3"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), false)` == false
@@ -362,7 +362,7 @@ nothing either way.
 
 **Verified behaviors:**
 
-- **Denominator membership** _[verified]_
+- **Denominator membership** _[verified]_ — listed examples checked
   - <a id="/functions/CountsInDenominator/verify/1/row/1"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)` == true
   - <a id="/functions/CountsInDenominator/verify/1/row/2"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByDefect)` == true
   - <a id="/functions/CountsInDenominator/verify/1/row/3"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByProof)` == true
@@ -386,7 +386,7 @@ Operational failure and missing outcomes carry no mutation evidence.
 
 **Verified behaviors:**
 
-- **all executed row loss states** _[verified]_
+- **all executed row loss states** _[verified]_ — listed examples checked
   - `(noOutcome: false, operationalFailure: false)` == RowReason.Defect
   - `(noOutcome: true, operationalFailure: false)` == RowReason.Infrastructure
   - `(noOutcome: false, operationalFailure: true)` == RowReason.Infrastructure
@@ -406,7 +406,7 @@ Reuse requires current producer evidence, matching source and a complete assessm
 
 **Verified behaviors:**
 
-- **all reuse states** _[verified]_
+- **all reuse states** _[verified]_ — listed examples checked
   - `(catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: false)` == false
   - `(catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: true)` == false
   - `(catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: false)` == false
@@ -445,7 +445,7 @@ The tally column of a variant's result, for the progress a build shows.
 
 **Verified behaviors:**
 
-- **every outcome's column** _[verified]_
+- **every outcome's column** _[verified]_ — listed examples checked
   - <a id="/functions/ProgressTallyOf/verify/1/row/1"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)` == ProgressTally.Killed
   - <a id="/functions/ProgressTallyOf/verify/1/row/2"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByDefect)` == ProgressTally.Killed
   - <a id="/functions/ProgressTallyOf/verify/1/row/3"></a>`MutationOutcome.Distinguished(DistinguishedBy.ByProof)` == ProgressTally.Killed

@@ -12,7 +12,7 @@
 
 **Verified behaviors:**
 
-- **verified rows** _[verified]_
+- **verified rows** _[verified]_ — listed examples checked
   - `1` == 1
 - **failed rows** _[failed]_
   - `2` == 2
@@ -25,10 +25,10 @@
 
 **Forall claims:**
 
-- **proven claim** _[proven]_ — `forall (n)`
+- **proven claim** _[proven]_ — proved for every input in the stated scope — `forall (n)`
   - Assumption evidence: assumptions of the proven claim
   - `n` == n — inferred: `n: Integer`
-- **sampled claim** _[sampled(40)]_ — `forall (n) where n > 1`
+- **sampled claim** _[sampled(40)]_ — random samples checked; not a proof — `forall (n) where n > 1`
   - `n` == n — inferred: `n: Integer`
 - **skipped claim** _[skipped: rows failed]_ — `forall (n) where n > 0`
   - `n` == n — inferred: `n: Integer`
@@ -45,7 +45,7 @@
 
 **Verified behaviors:**
 
-- **keys** _[verified]_
+- **keys** _[verified]_ — listed examples checked
   - `(key: [redacted], label: "[redacted]")` == true
 
 **Evidence:** no decision · CC 1

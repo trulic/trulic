@@ -96,7 +96,7 @@ public static partial class DocSystemBuilder
                 .Where(arrow => arrow.Fulfills.Count > 0)
                 .Select(arrow => new DocTransitionRequirement(entry.Name, GovernanceViews.FormatArrow(arrow), arrow.Fulfills.ToList())))]);
 
-        return (docGraph, transitions.WholeRecord ? null : Coverage(shown, states, target, run, owner));
+        return (docGraph, transitions.WholeRecord ? null : Coverage(shown, states, target, run, owner, anchorBase));
     }
 
     private static DocPathValue PathValue(FieldAssignment assignment) =>
@@ -326,7 +326,7 @@ public static partial class DocSystemBuilder
     /// union's states are not known here.
     /// </summary>
     private static DocTransitionCoverage? Coverage(
-        TransitionsBlock shown, IReadOnlyList<string> states, string target, DocRunFacts run, (UnionDecl Decl, string Target)? owner)
+        TransitionsBlock shown, IReadOnlyList<string> states, string target, DocRunFacts run, (UnionDecl Decl, string Target)? owner, string anchorBase)
     {
         var commands = TransitionCoverage.Commands(shown);
         if (commands.Count == 0 || states.Count == 0)
@@ -337,7 +337,8 @@ public static partial class DocSystemBuilder
                 cell.Command,
                 cell.Allowed,
                 [.. cell.Steps.Select(step => new DocCoverageArrow(
-                    step.Target, !step.Plain, step.References, step.Unchanged, step.Pattern, step.When))],
+                    step.Target, !step.Plain, step.References, step.Unchanged, step.Pattern, step.When,
+                    Checks(step.Checks, $"{anchorBase}/transitions/{cell.Command}/{cell.State}-{step.Target}", aliasName: null)))],
                 cell.Otherwise,
                 cell.Uncertified))
             .ToList();

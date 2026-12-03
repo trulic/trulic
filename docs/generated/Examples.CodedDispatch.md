@@ -20,9 +20,9 @@ Whether a code belongs to the internal Swedish dispatch channel.
 
 **Verified behaviors:**
 
-- **accepts the complete marker** _[verified]_
+- **accepts the complete marker** _[verified]_ — listed examples checked
   - `"INT-482-SE"` == true
-- **requires both markers** _[verified]_
+- **requires both markers** _[verified]_ — listed examples checked
   - `"INT-482-NO"` == false
 
 **Evidence:** no decision · CC 1
@@ -39,7 +39,7 @@ The two-code-point country field at the start of a dispatch code.
 
 **Verified behaviors:**
 
-- **reads a fixed-width field** _[verified]_
+- **reads a fixed-width field** _[verified]_ — listed examples checked
   - `"SE355000"` == "SE"
 
 **Evidence:** no decision · CC 1
@@ -56,9 +56,9 @@ The final tag, when the route has any tags.
 
 **Verified behaviors:**
 
-- **returns the final tag** _[verified]_
+- **returns the final tag** _[verified]_ — listed examples checked
   - `["bulk", "fragile"]` == Some("fragile")
-- **keeps absence explicit** _[verified]_
+- **keeps absence explicit** _[verified]_ — listed examples checked
   - `[]` == None — inferred: `[]: List<String>`, `None: Option<String>`
 
 **Evidence:** no decision · CC 1
@@ -75,7 +75,7 @@ The first occurrence of each tag, in the author's order.
 
 **Verified behaviors:**
 
-- **keeps the first occurrence** _[verified]_
+- **keeps the first occurrence** _[verified]_ — listed examples checked
   - `["fragile", "bulk", "fragile"]` == ["fragile", "bulk"]
 
 **Evidence:** no decision · CC 1
@@ -92,7 +92,7 @@ All tags from ordered batches, with one list level removed.
 
 **Verified behaviors:**
 
-- **keeps batch and tag order** _[verified]_
+- **keeps batch and tag order** _[verified]_ — listed examples checked
   - `[["bulk"], [], ["fragile", "insured"]]` == ["bulk", "fragile", "insured"] — inferred: `[["bulk"], [], ["fragile", "insured"]]: List<List<String>>`
 
 **Evidence:** no decision · CC 1
@@ -109,9 +109,9 @@ Routing overrides without one destination.
 
 **Verified behaviors:**
 
-- **removes a destination immutably** _[verified]_
+- **removes a destination immutably** _[verified]_ — listed examples checked
   - `(Map<String, Integer> { "SE": 1, "US": 2 }, "SE")` == Map<String, Integer> { "US": 2 }
-- **an absent destination is total** _[verified]_
+- **an absent destination is total** _[verified]_ — listed examples checked
   - `(Map<String, Integer> { "SE": 1 }, "NO")` == Map<String, Integer> { "SE": 1 }
 
 **Evidence:** no decision · CC 1

@@ -1,10 +1,10 @@
 {
-  "version": "0.42",
+  "version": "0.43",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 876,
+    "cc": 880,
     "coverage": {
-      "byExample": 874,
+      "byExample": 878,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -13975,6 +13975,108 @@
           {
             "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
             "entry": "IsOverridable_Override_bands_Case33",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+          "line": 22,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+            "entry": "Describe_Recorded_evidence_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+          "line": 22,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+            "entry": "Describe_Recorded_evidence_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+          "line": 22,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 2
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+            "entry": "Describe_Recorded_evidence_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+          "line": 22,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 3
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+            "entry": "Describe_Recorded_evidence_Case10",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+            "entry": "Describe_Recorded_evidence_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+            "entry": "Describe_Recorded_evidence_Case5",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+            "entry": "Describe_Recorded_evidence_Case6",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+            "entry": "Describe_Recorded_evidence_Case7",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+            "entry": "Describe_Recorded_evidence_Case8",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+            "entry": "Describe_Recorded_evidence_Case9",
             "kind": "row"
           }
         ]
@@ -53182,6 +53284,14 @@
                         "entry": "Order_lifecycle_transitions_Case3",
                         "kind": "row"
                       }
+                    ],
+                    "checks": [
+                      {
+                        "anchor": "#/entities/Order/transitions/Pay/Confirmed-Paid/check/0",
+                        "condition": "amount == Total",
+                        "rejects": "OrderError.InvalidPayment { Expected: Total, Received: amount }",
+                        "because": "Payment must exactly match the order total to prevent partial settlements"
+                      }
                     ]
                   }
                 ]
@@ -66980,6 +67090,13 @@
                         "target": "Commerce.Orders.Order",
                         "entry": "Order_lifecycle_Case2",
                         "kind": "row"
+                      }
+                    ],
+                    "checks": [
+                      {
+                        "anchor": "#/entities/Order/transitions/Pay/Draft-Paid/check/0",
+                        "condition": "amount == Total",
+                        "rejects": "OrderError.InvalidPayment { Expected: Total, Received: amount }"
                       }
                     ]
                   }
@@ -180557,6 +180674,740 @@
                     "name": "ConfigSeverity",
                     "anchor": "/declarations/union/436f6e6669675365766572697479"
                   }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Trulic.Compiler.Docs.ClaimScopePolicy",
+      "isExtern": false,
+      "evidence": {
+        "cc": 4,
+        "coverage": {
+          "byExample": 4,
+          "byProofOnly": 0,
+          "sampledOnly": 0,
+          "unverifiedOnly": 0,
+          "dead": 0,
+          "none": 0
+        },
+        "mutation": {
+          "variants": 0,
+          "byRow": 0,
+          "byDefect": 0,
+          "byAnalysis": 0,
+          "byProof": 0,
+          "equivalentZ3": 0,
+          "equivalentSampled": 0,
+          "survivors": 0,
+          "noIndependentOracle": 0,
+          "unassessed": 0
+        },
+        "outcomes": [
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+              "line": 22,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                "entry": "Describe_Recorded_evidence_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+              "line": 22,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                "entry": "Describe_Recorded_evidence_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+              "line": 22,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 2
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                "entry": "Describe_Recorded_evidence_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+              "line": 22,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 3
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                "entry": "Describe_Recorded_evidence_Case10",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                "entry": "Describe_Recorded_evidence_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                "entry": "Describe_Recorded_evidence_Case5",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                "entry": "Describe_Recorded_evidence_Case6",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                "entry": "Describe_Recorded_evidence_Case7",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                "entry": "Describe_Recorded_evidence_Case8",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                "entry": "Describe_Recorded_evidence_Case9",
+                "kind": "row"
+              }
+            ]
+          }
+        ],
+        "variants": []
+      },
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+          "kind": "function",
+          "declaration": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+          "cc": 4,
+          "evidence": {
+            "cc": 4,
+            "coverage": {
+              "byExample": 4,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 0,
+              "byRow": 0,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                  "line": 22,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                    "entry": "Describe_Recorded_evidence_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                  "line": 22,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                    "entry": "Describe_Recorded_evidence_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                  "line": 22,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 2
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                    "entry": "Describe_Recorded_evidence_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                  "line": 22,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 3
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                    "entry": "Describe_Recorded_evidence_Case10",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                    "entry": "Describe_Recorded_evidence_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                    "entry": "Describe_Recorded_evidence_Case5",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                    "entry": "Describe_Recorded_evidence_Case6",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                    "entry": "Describe_Recorded_evidence_Case7",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                    "entry": "Describe_Recorded_evidence_Case8",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                    "entry": "Describe_Recorded_evidence_Case9",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ],
+            "variants": []
+          },
+          "lines": 5,
+          "outcomes": 4
+        }
+      ],
+      "rationale": "A page states the evidence the recorded claim result supports.\nThe bindings and where condition state the scope beside the result.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Describe",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "String",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "result",
+              "type": "String"
+            }
+          ],
+          "rule": {
+            "kind": "cases",
+            "subject": {
+              "kind": "shown",
+              "text": "result"
+            },
+            "arms": [
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "\"verified\""
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "\"listed examples checked\""
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                  "line": 22,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 0
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "\"proven\""
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "\"proved for every input in the stated scope\""
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                  "line": 22,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 1
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "\"sampled\""
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "\"random samples checked; not a proof\""
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                  "line": 22,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 2
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "_"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "\"\""
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                  "line": 22,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 3
+                }
+              }
+            ]
+          },
+          "verifications": [
+            {
+              "name": "Recorded evidence",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"verified\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"listed examples checked\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                      "line": 22,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 0
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"proven\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"proved for every input in the stated scope\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                      "line": 22,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 1
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"sampled\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"random samples checked; not a proof\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                      "line": 22,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 2
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"not run\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                      "line": 22,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"no result\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                      "line": 22,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"refused\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                      "line": 22,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"unverified\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                      "line": 22,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"failed\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                      "line": 22,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"skipped: rows failed\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                      "line": 22,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"unknown\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                      "line": 22,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "trust": [],
+      "badge": "verified",
+      "usedBy": [],
+      "declarationLinks": [
+        {
+          "target": {
+            "module": "Trulic.Compiler.Docs.ClaimScopePolicy",
+            "kind": "function",
+            "name": "Describe",
+            "anchor": "/declarations/function/4465736372696265"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
                 }
               ]
             }

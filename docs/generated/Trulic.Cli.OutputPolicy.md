@@ -22,7 +22,7 @@ frame a live display draws.
 
 **Verified behaviors:**
 
-- **every console** _[verified]_
+- **every console** _[verified]_ — listed examples checked
   - `(outputRedirected: false, consoleInteractive: true)` == ProgressStyle.Live
   - `(outputRedirected: false, consoleInteractive: false)` == ProgressStyle.Lines
   - `(outputRedirected: true, consoleInteractive: true)` == ProgressStyle.Lines
@@ -44,7 +44,7 @@ The first 5 seconds get none, so a fast build prints no progress.
 
 **Verified behaviors:**
 
-- **tenths, the 30-second limit and the quiet start** _[verified]_
+- **tenths, the 30-second limit and the quiet start** _[verified]_ — listed examples checked
   - `(secondsSinceStart: 4, tenthsDone: 5, tenthsAtLastLine: 0, secondsSinceLastLine: 4)` == false
   - `(secondsSinceStart: 4, tenthsDone: 0, tenthsAtLastLine: 0, secondsSinceLastLine: 30)` == false
   - `(secondsSinceStart: 5, tenthsDone: 1, tenthsAtLastLine: 0, secondsSinceLastLine: 5)` == true
@@ -73,7 +73,7 @@ source line. GitHub has no info level, so info is a notice.
 
 **Verified behaviors:**
 
-- **every severity** _[verified]_
+- **every severity** _[verified]_ — listed examples checked
   - <a id="/functions/AnnotationCommandOf/verify/1/row/1"></a>`BuildSeverity.Error` == "error"
   - <a id="/functions/AnnotationCommandOf/verify/1/row/2"></a>`BuildSeverity.Warning` == "warning"
   - <a id="/functions/AnnotationCommandOf/verify/1/row/3"></a>`BuildSeverity.Info` == "notice"

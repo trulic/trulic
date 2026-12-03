@@ -21361,6 +21361,23 @@
       },
       "Variants": []
     },
+    "Trulic.Compiler.Docs.ClaimScopePolicy.Describe": {
+      "Logic": "31706d304bdbc267",
+      "Rows": "7e001fce42cc198c",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
     "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection": {
       "Logic": "d0f68a9733283f5e",
       "Rows": "7e800ca1951eae9b",

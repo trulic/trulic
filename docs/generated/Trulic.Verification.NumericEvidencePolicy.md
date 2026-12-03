@@ -14,7 +14,7 @@ Concrete Rational evidence requires a complete query and rational assignments.
 
 **Verified behaviors:**
 
-- **all model evidence states** _[verified]_
+- **all model evidence states** _[verified]_ — listed examples checked
   - `(algebraic: false, realQuantifier: false, completeQuery: true)` == true
   - `(algebraic: true, realQuantifier: false, completeQuery: true)` == false
   - `(algebraic: false, realQuantifier: true, completeQuery: true)` == false
@@ -38,7 +38,7 @@ An absence query must also prove that excluded operational defects cannot occur.
 
 **Verified behaviors:**
 
-- **all absence evidence states** _[verified]_
+- **all absence evidence states** _[verified]_ — listed examples checked
   - `(unsatisfiable: false, hasOperations: false)` == false
   - `(unsatisfiable: false, hasOperations: true)` == false
   - `(unsatisfiable: true, hasOperations: false)` == false
@@ -58,7 +58,7 @@ Bounds backend numeral work, not the mathematical value or runtime precision.
 
 **Verified behaviors:**
 
-- **encoding allocation boundary** _[verified]_
+- **encoding allocation boundary** _[verified]_ — listed examples checked
   - `0` == true
   - `28` == true
   - `1024` == true

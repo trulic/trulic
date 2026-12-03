@@ -1,0 +1,28 @@
+module Trulic.Compiler.Docs.ClaimScopePolicy
+
+rationale {
+  A page states the evidence the recorded claim result supports.
+  The bindings and where condition state the scope beside the result.
+}
+
+pure Describe(result: String): String
+  verify "Recorded evidence" {
+    ("verified") == "listed examples checked"
+    ("proven") == "proved for every input in the stated scope"
+    ("sampled") == "random samples checked; not a proof"
+    ("not run") == ""
+    ("no result") == ""
+    ("refused") == ""
+    ("unverified") == ""
+    ("failed") == ""
+    ("skipped: rows failed") == ""
+    ("unknown") == ""
+  }
+{
+  return match result {
+    "verified" => "listed examples checked"
+    "proven" => "proved for every input in the stated scope"
+    "sampled" => "random samples checked; not a proof"
+    _ => ""
+  };
+}
