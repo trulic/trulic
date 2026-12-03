@@ -3135,12 +3135,11 @@ public static class NumericNarrowingAnalyzer
                 value.Location));
             return;
         }
-        // A written Some can target-type its literal as an alias's base.
-        // Compare resolved scalar types for a payload the host already holds.
-        if (Unwrap(value) is SomeExpr && (valuePayload.Identity is not BoundTypeIdentity.BuiltIn
-                                         || slotPayload.Identity is not BoundTypeIdentity.BuiltIn)
+        // A stored payload can read through its alias at a built-in slot.
+        // A written Some takes its payload type from the slot.
+        if (slotPayload is not { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 }
+            || Unwrap(value) is SomeExpr && valuePayload.Identity is not BoundTypeIdentity.BuiltIn
             || ctx.Analysis.ResolveBaseType(valuePayload)?.Base.TypeArguments.Count != 0
-            || ctx.Analysis.ResolveBaseType(slotPayload)?.Base.TypeArguments.Count != 0
             || DifferingScalars(valuePayload, slotPayload, ctx) is not (var valueBase, var slotBase, false))
             return;
 

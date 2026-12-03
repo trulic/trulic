@@ -92,7 +92,7 @@ internal static partial class ConversionLattice
                     if (Find(fromBase.TypeArguments[i], toBase.TypeArguments[i], depth + 1) is { } part)
                         return part;
             }
-            else if (fromContainer && toBase.TypeArguments.Count == 0 && Governs(toKind.Name, toKind.Name)
+            else if (depth > 0 && fromContainer && toBase.TypeArguments.Count == 0 && Governs(toKind.Name, toKind.Name)
                      || toContainer && fromBase.TypeArguments.Count == 0 && Governs(fromKind.Name, fromKind.Name))
                 return (from, to);
             return null;

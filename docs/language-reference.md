@@ -1268,7 +1268,7 @@ constant is judged as the bare constant is, so `Some(1.5)` at an
 `Option<Integer>` slot is `TRULIC2115`. An `example` value builds when the
 shape is first read, so a failure there fails every row that reads the shape. A
 nested `Option` is judged layer by layer. Incompatible scalar payloads
-receive `TRULIC2115`, including a stored payload whose type is a scalar alias.
+receive `TRULIC2115`, including a stored scalar alias at a built-in payload slot.
 A `List`, `Map` or `Option` cannot fill a slot of one of the other two
 kinds. `TRULIC2115` points at the value, including at a slot of
 `Option` of a checked alias.
