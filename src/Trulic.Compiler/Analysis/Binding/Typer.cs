@@ -767,7 +767,7 @@ internal sealed partial class Typer
     {
         if (arrow.Inherited)
             return;
-        var roots = ArrowRoots(arrow);
+        var roots = ExpressionRootEnumerator.ArrowNodes(arrow).ToList();
         var patterns = new List<(AstNode Pattern, BoundType? Subject, bool Seeds)>();
         // A fact's head is typed once, with its first arrow.
         if (fact?.HeadPattern is { } head and not IdentifierExpr && ReferenceEquals(arrow, fact.Arrows[0]))
@@ -874,23 +874,6 @@ internal sealed partial class Typer
     }
 
     private readonly List<(AstNode Binder, Diagnostic Diagnostic)> _binderCollisions = [];
-
-    /// <summary>The roots of one arrow: its guard, target, checks and
-    /// <c>with</c> values.</summary>
-    private static List<AstNode> ArrowRoots(TransitionArrow arrow)
-    {
-        var roots = new List<AstNode>();
-        if (arrow.Guard is { } guard) roots.Add(guard);
-        if (arrow.TargetVariant is { } target) roots.Add(target);
-        foreach (var check in arrow.Checks)
-        {
-            roots.Add(check.Condition);
-            roots.Add(check.RejectsExpr);
-        }
-        foreach (var update in arrow.WithUpdates)
-            roots.Add(update.Value);
-        return roots;
-    }
 
     private sealed record TransitionPattern(AstNode Pattern, BoundType? Subject, IReadOnlyList<AstNode> Roots);
 

@@ -91,6 +91,9 @@ public sealed class SemanticAnalyzer
         modules = resolvedModules;
         moduleDiagnostics.AddRange(identityDiagnostics);
 
+        foreach (var module in modules)
+            AddModuleDiagnostics(module.Name, TableRowWidthAnalyzer.Analyze(module));
+
         // Phase -0.6: `projection` is retired (#744, D4 A): a read model is a
         // shape's `transitions` block that `handles` its union. Each
         // declaration is TRULIC2160, and no later pass reads it: the parser

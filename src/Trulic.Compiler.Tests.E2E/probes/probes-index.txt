@@ -295,6 +295,7 @@
 1535-w2-branching-predicate
 1535-w2-empty-list-head
 1535-w2-reraise-narrowed-case
+1567-table-row-width-in-transition-clause
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

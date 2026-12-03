@@ -73,8 +73,8 @@ public partial class CoLoweredKindConvergenceTests
     /// One analyzer's violation, written in a function where a container can
     /// hold it. <c>{V}</c> is the violation after the container wraps it;
     /// <c>{flag}</c> is the Boolean a container branches on. A code reported at
-    /// the declaration rather than at the violation names the violation's own
-    /// node kind as <c>Marker</c>, and the containment is read from it.
+    /// a location the walk does not visit names the violation's node kind as
+    /// <c>Marker</c>, and the containment is read from it.
     /// </summary>
     private sealed record Harness(
         string Code, string Function, string Violation, string Clean, string Flag = "flag", string? Marker = null);
@@ -139,6 +139,11 @@ public partial class CoLoweredKindConvergenceTests
                 DiagnosticCodes.UndefinedScalarArithmetic,
                 "pure F(flag: Boolean, c: Color): Integer {\n  let probe = {V};\n  return 1;\n}",
                 "flag + 1", "1 + 1"),
+            [nameof(TableRowWidthAnalyzer)] = new(
+                DiagnosticCodes.TableRowWidthMismatch,
+                "pure F(flag: Boolean): Integer {\n  let probe = {V};\n  return 1;\n}",
+                "table (flag) { () => 1 }", "table (flag) { (_) => 1 }",
+                Marker: nameof(TableExpr)),
             // A PascalCase lambda parameter (#1241 D16); the rule reads it at
             // the lambda.
             ["ValueNameCaseAnalyzer"] = new(
@@ -283,8 +288,7 @@ public partial class CoLoweredKindConvergenceTests
             return $"the clean twin also reports {harness.Code}";
         if (harness.Marker is { } marker)
         {
-            // Reported at the declaration: the violation's own node must sit
-            // under the member, and the code must come with it.
+            // The violation's node must sit under the member and produce the diagnostic.
             var source = Program(harness.Violation);
             if (!Codes(source).Contains(harness.Code)) return $"{harness.Code} is not reported";
             var holds = Roots(TrulicParser.Parse(source)).SelectMany(Descendants)
