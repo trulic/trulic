@@ -1661,7 +1661,7 @@ internal sealed partial class SmtEncoder : IDisposable
         // past its floor (the callee body), never its own condition's arithmetic,
         // so a callee `check` cannot vacuously excuse an overflow in the check
         // itself (the R2 guard, one level down).
-        var bodyAntecedent = new List<BoolExpr>(rowPreconditions);
+        var passedRowChecks = new List<BoolExpr>(rowPreconditions);
         var bodyStart = _exprEncoder.OverflowObligations.Count;
         // A rejecting function's body may leave as a rejection (#751): its
         // `reject` statements and the landings its clause carries are arms.
@@ -1684,7 +1684,7 @@ internal sealed partial class SmtEncoder : IDisposable
         for (int i = calleeMark; i < _calleeCheckAssumptions.Count; i++)
             bodyGated.Add(new GatedCheck(_calleeCheckFloors[i], _calleeCheckAssumptions[i]));
         regions.Add(new DefectRegion(
-            bodyStart, _exprEncoder.OverflowObligations.Count, bodyAntecedent, bodyGated));
+            bodyStart, _exprEncoder.OverflowObligations.Count, passedRowChecks, bodyGated));
 
         var expectation = assertion.Expected;
         if (expectation.RejectsValue is { } rejected)
@@ -1706,7 +1706,13 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             var patternStart = _exprEncoder.OverflowObligations.Count;
             patternComparison = EncodePattern(items, lhsValue, env);
-            regions.Add(new DefectRegion(patternStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
+            var patternGated = new List<GatedCheck>();
+            for (int i = bodyCalleeEnd; i < _calleeCheckAssumptions.Count; i++)
+                patternGated.Add(new GatedCheck(_calleeCheckFloors[i], _calleeCheckAssumptions[i]));
+            // The subject already passed its checks. A call in the pattern
+            // can only assume its own check after it evaluates the condition.
+            regions.Add(new DefectRegion(
+                patternStart, _exprEncoder.OverflowObligations.Count, passedRowChecks, patternGated));
         }
         else
         {
