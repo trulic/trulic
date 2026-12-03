@@ -644,10 +644,10 @@ internal static class WireFormWriter
                     sb.AppendLine($"{ind}writer.WriteStringValue({EmittedTypeNames.ForEnumBoundary(Render(type))}.Format(value));");
                     return;
                 case Kind.TypeUnion:
-                    TaggedBody(sb, ind, type, (UnionDecl)node!);
+                    TaggedBody(sb, ind, type, (UnionDecl)node!, declaredType);
                     return;
                 case Kind.InlineUnion:
-                    InlineBody(sb, ind, type, (UnionDecl)node!, declaration!.Module.Name);
+                    InlineBody(sb, ind, type, (UnionDecl)node!, declaration!.Module.Name, declaredType);
                     return;
             }
             HostForm(sb, ind, type);
@@ -682,10 +682,11 @@ internal static class WireFormWriter
         /// <summary>A union with type cases: <c>{ "case": tag, "value": … }</c>,
         /// the value in its own case's form and an inline case's value the
         /// map of its payload fields.</summary>
-        public void TaggedBody(StringBuilder sb, string ind, BoundType union, UnionDecl decl)
+        public void TaggedBody(StringBuilder sb, string ind, BoundType union, UnionDecl decl, BoundType? declaredUnion = null)
         {
             var module = _analysis.DeclaringModuleOf(union)?.Name;
             var self = Render(union);
+            var scope = _analysis.VariantInjectionScope();
             sb.AppendLine($"{ind}writer.WriteStartObject();");
             sb.AppendLine($"{ind}writer.WriteString(\"case\", value.Case);");
             sb.AppendLine($"{ind}writer.WritePropertyName(\"value\");");
@@ -696,10 +697,11 @@ internal static class WireFormWriter
                 var tag = UnionCases.NameOf(typeCase);
                 var held = Local();
                 sb.AppendLine($"{ind}    case {Quote(tag)}:");
-                if (_analysis.CaseTypeOf(union, tag, _analysis.VariantInjectionScope()) is { } caseType)
+                if (_analysis.CaseTypeOf(union, tag, scope) is { } caseType)
                 {
+                    var declaredCase = declaredUnion is null ? null : _analysis.CaseTypeOf(declaredUnion, tag, scope);
                     sb.AppendLine($"{ind}        value.TryGet(out {Render(caseType)} {held});");
-                    sb.AppendLine($"{ind}        {Write(caseType, held)}");
+                    sb.AppendLine($"{ind}        {Write(caseType, held, declaredType: declaredCase)}");
                 }
                 else
                 {
@@ -713,7 +715,7 @@ internal static class WireFormWriter
                 sb.AppendLine($"{ind}    case {Quote(variant.Name)}:");
                 sb.AppendLine($"{ind}        value.TryGet(out {self}.Variants.{variant.Name} {held});");
                 sb.AppendLine($"{ind}        writer.WriteStartObject();");
-                Payload(sb, ind + "        ", union, variant, held, module);
+                Payload(sb, ind + "        ", union, variant, held, module, declaredUnion);
                 sb.AppendLine($"{ind}        writer.WriteEndObject();");
                 sb.AppendLine($"{ind}        break;");
             }
@@ -726,7 +728,8 @@ internal static class WireFormWriter
 
         /// <summary>An inline union: its <c>$type</c> tag beside the payload
         /// fields of its variant.</summary>
-        private void InlineBody(StringBuilder sb, string ind, BoundType union, UnionDecl decl, string module)
+        private void InlineBody(StringBuilder sb, string ind, BoundType union, UnionDecl decl, string module,
+            BoundType? declaredUnion)
         {
             var self = Render(union);
             sb.AppendLine($"{ind}writer.WriteStartObject();");
@@ -737,21 +740,29 @@ internal static class WireFormWriter
                 var held = Local();
                 sb.AppendLine($"{ind}    case {self}.Variants.{variant.Name} {held}:");
                 sb.AppendLine($"{ind}        writer.WriteString(\"$type\", {Quote(variant.Name)});");
-                Payload(sb, ind + "        ", union, variant, held, module);
+                Payload(sb, ind + "        ", union, variant, held, module, declaredUnion);
                 sb.AppendLine($"{ind}        break;");
             }
             sb.AppendLine($"{ind}}}");
             sb.AppendLine($"{ind}writer.WriteEndObject();");
         }
 
-        private void Payload(StringBuilder sb, string ind, BoundType union, UnionVariant variant, string held, string? module)
+        private void Payload(StringBuilder sb, string ind, BoundType union, UnionVariant variant, string held,
+            string? module, BoundType? declaredUnion)
         {
             foreach (var field in variant.Fields)
             {
+                var member = $"{held}.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}";
                 sb.AppendLine($"{ind}writer.WritePropertyName({Quote(field.Name)});");
-                sb.AppendLine(_analysis.BindTypeIn(field.Type, module) is { } bound
-                    ? $"{ind}{Write(_analysis.Instantiated(bound, union), $"{held}.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}")}"
-                    : $"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, {held}.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
+                if (_analysis.BindTypeIn(field.Type, module) is { } bound)
+                {
+                    var declaredField = declaredUnion is null ? null : _analysis.Instantiated(bound, declaredUnion);
+                    sb.AppendLine($"{ind}{Write(_analysis.Instantiated(bound, union), member, declaredType: declaredField)}");
+                }
+                else
+                {
+                    sb.AppendLine($"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, {member}, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
+                }
             }
         }
 

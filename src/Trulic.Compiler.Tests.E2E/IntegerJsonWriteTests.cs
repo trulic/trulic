@@ -60,26 +60,10 @@ public class IntegerJsonWriteTests
     public void ListedGenericRecords_KeepThePolicyAtEachForwardedArgument(string route, JsonNumberHandling global)
     {
         var type = Named("ForwardedRows");
-        var opposite = global == JsonNumberHandling.Strict ? JsonNumberHandling.WriteAsString : JsonNumberHandling.Strict;
-        JsonNumberHandling? scalarPolicy = route is "long" or "both" or "split" ? opposite : null;
-        JsonNumberHandling? listPolicy = route switch { "list" or "both" => opposite, "split" => global, _ => null };
-        var resolver = new DefaultJsonTypeInfoResolver();
-        resolver.Modifiers.Add(info =>
-        {
-            if (info.Type == typeof(long))
-                info.NumberHandling = scalarPolicy;
-            if (info.Type == typeof(TrulicList<long>))
-                info.NumberHandling = listPolicy;
-        });
-        var options = new JsonSerializerOptions
-        {
-            TypeInfoResolver = resolver,
-            NumberHandling = global,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        };
-        var argument = IntegerToken("5", scalarPolicy ?? global);
-        var listItem = IntegerToken("5", listPolicy ?? global);
-        var count = IntegerToken("8", scalarPolicy ?? global);
+        var (options, scalarPolicy, listPolicy) = ForwardedOptions(route, global);
+        var argument = IntegerToken("5", scalarPolicy);
+        var listItem = IntegerToken("5", listPolicy);
+        var count = IntegerToken("8", scalarPolicy);
         static string Sample(string count, string at) => $$"""{"Count":{{count}},"At":{{at}}}""";
         static string Wide(string argument, string listItem, string inner, string concrete) =>
             $$$"""{"Maybe":{{{argument}}},"ByParam":{"a":{{{argument}}}},"Slots":[{{{argument}}},null],"Held":[{{{argument}}}],"Inner":{{{inner}}},"Inners":[{{{inner}}}],"Concrete":{{{concrete}}},"Items":[{{{argument}}}],"Numbers":[{{{listItem}}}],"PlainOption":5,"PlainMap":{"a":5}}""";
@@ -101,6 +85,71 @@ public class IntegerJsonWriteTests
         Assert.Equal(expected, JsonSerializer.Serialize(roundTrip, type, options));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
             input.Replace("\"Maybe\":5", "\"Maybe\":\"bad\"", StringComparison.Ordinal), type, options));
+    }
+
+    [Theory]
+    [MemberData(nameof(ForwardedPolicies))]
+    public void ListedGenericRecords_KeepThePolicyThroughUnionCases(string route, JsonNumberHandling global)
+    {
+        var type = Named("ForwardedUnionRows");
+        var (options, scalarPolicy, _) = ForwardedOptions(route, global);
+        static string Inline(string value) => $$"""{"$type":"Full","Item":{{value}},"Count":8}""";
+        static string Tagged(string tag, string value) => $$"""{"case":"{{tag}}","value":{{value}}}""";
+        static string MixedVariant(string value) => Tagged("Full", $$"""{"Item":{{value}},"Count":8}""");
+        static string Document(string value)
+        {
+            var inline = Inline(value);
+            var listCase = Tagged("""List\u003CT\u003E""", $"[{value}]");
+            var recordCase = Tagged("""ForwardedSample\u003CT\u003E""", $$"""{"Count":8,"At":{{value}}}""");
+            return """{"rows":[{""" + string.Join(",",
+                $"\"Inline\":{inline}",
+                $"\"InlineList\":[{inline}]",
+                $"\"InlineOption\":{inline}",
+                $"\"ListCase\":{listCase}",
+                $"\"RecordCase\":{recordCase}",
+                $"\"MixedInline\":{MixedVariant(value)}",
+                $"\"Concrete\":{Inline("5")}") + "}]}";
+        }
+
+        var input = Document("5");
+        var value = JsonSerializer.Deserialize(input, type, options);
+        Assert.NotNull(value);
+        var expected = Document(IntegerToken("5", scalarPolicy));
+        Assert.Equal(expected, JsonSerializer.Serialize(value, type, options));
+        var roundTrip = JsonSerializer.Deserialize(expected, type, options);
+        Assert.Equal(value, roundTrip);
+        Assert.Equal(expected, JsonSerializer.Serialize(roundTrip, type, options));
+
+        const string invalid = "\"bad\"";
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            input.Replace(Inline("5"), Inline(invalid), StringComparison.Ordinal), type, options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            input.Replace("""{"Count":8,"At":5}""", $$"""{"Count":8,"At":{{invalid}}}""", StringComparison.Ordinal), type, options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            input.Replace(MixedVariant("5"), MixedVariant(invalid), StringComparison.Ordinal), type, options));
+    }
+
+    private static (JsonSerializerOptions Options, JsonNumberHandling Scalar, JsonNumberHandling List)
+        ForwardedOptions(string route, JsonNumberHandling global)
+    {
+        var opposite = global == JsonNumberHandling.Strict ? JsonNumberHandling.WriteAsString : JsonNumberHandling.Strict;
+        JsonNumberHandling? scalar = route is "long" or "both" or "split" ? opposite : null;
+        JsonNumberHandling? list = route switch { "list" or "both" => opposite, "split" => global, _ => null };
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            if (info.Type == typeof(long))
+                info.NumberHandling = scalar;
+            if (info.Type == typeof(TrulicList<long>))
+                info.NumberHandling = list;
+        });
+        var options = new JsonSerializerOptions
+        {
+            TypeInfoResolver = resolver,
+            NumberHandling = global,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        };
+        return (options, scalar ?? global, list ?? global);
     }
 
     [Theory]
@@ -408,6 +457,31 @@ public class IntegerJsonWriteTests
 
         shape ForwardedRows {
           Rows: List<ForwardedRow>
+        }
+
+        union ForwardedSlot<T> {
+          Empty
+          Full(Item: T, Count: Integer)
+        }
+
+        union ForwardedListCase<T>(List<T>, Line)
+
+        union ForwardedMixedCase<T>(ForwardedSample<T>, Line) {
+          Full(Item: T, Count: Integer)
+        }
+
+        shape ForwardedUnionRow<T> {
+          Inline: ForwardedSlot<T>
+          InlineList: List<ForwardedSlot<T>>
+          InlineOption: Option<ForwardedSlot<T>>
+          ListCase: ForwardedListCase<T>
+          RecordCase: ForwardedMixedCase<T>
+          MixedInline: ForwardedMixedCase<T>
+          Concrete: ForwardedSlot<Integer>
+        }
+
+        shape ForwardedUnionRows {
+          Rows: List<ForwardedUnionRow<Integer>>
         }
 
         shape Line {
