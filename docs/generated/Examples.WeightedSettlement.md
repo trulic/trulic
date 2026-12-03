@@ -26,7 +26,7 @@ The exact entitlement remains available for accounting and audit.
 
 **Rule:** `total * weight / totalWeight`
 
-**Called by Trulic functions:** [Examples.WeightedSettlement.Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465), [Examples.WeightedSettlement.EntitlementConserves](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74436f6e736572766573)
+**Called by Trulic functions:** [Examples.WeightedSettlement.Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465)
 
 **Verified behaviors:**
 
@@ -36,6 +36,11 @@ The exact entitlement remains available for accounting and audit.
   - `(10.0, weight: 0.0, totalWeight: 3.0)` == 0.0
   - `(10.0, weight: -1.0, totalWeight: 3.0)` rejects AllocationError.NegativeWeight("weight")
   - `(10.0, weight: 1.0, totalWeight: 0.0)` rejects AllocationError.ZeroWeight
+
+**Forall claims:**
+
+- **variable divisor** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, weight, totalWeight)`
+  - `(total, weight, totalWeight)` is { it(total, weight, totalWeight) * totalWeight == total * weight } — inferred: `total: Money`, `weight: Rational`, `totalWeight: Rational`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
@@ -72,7 +77,7 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 **Calls:** [Examples.WeightedSettlement.Entitlement](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74)
 
-**Called by Trulic functions:** [Examples.WeightedSettlement.AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564), [Examples.WeightedSettlement.Conserves](Examples.WeightedSettlement.md#/declarations/function/436f6e736572766573)
+**Called by Trulic functions:** [Examples.WeightedSettlement.AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564)
 
 **Verified behaviors:**
 
@@ -86,73 +91,14 @@ Recipient order decides who receives the remainder; domain checks run on both ou
   - `(10.0, firstWeight: 1.0, secondWeight: -1.0)` rejects AllocationError.NegativeWeight("2nd")
   - `(10.0, firstWeight: 0.0, secondWeight: 0.0)` rejects AllocationError.ZeroWeight
 
-**Evidence:** 4 outcomes · 4 by rows · CC 3
-
-**Mutation:** 11 variants · 5 by rows · 6 by analysis
-
-<a id="/declarations/function/436f6e736572766573"></a>
-
-### `pure Conserves`(total: [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579), firstWeight: `Rational`, secondWeight: `Rational`): `Boolean`
-
-**Rejects:** [AllocationError](Examples.WeightedSettlement.md#/declarations/error/416c6c6f636174696f6e4572726f72)
-
-**Rule:**
-
-<details><summary>Source</summary>
-
-```trulic
-{
-    let result = Allocate(total, firstWeight, secondWeight);
-    return result.First + result.Second == total.Value;
-}
-```
-
-</details>
-
-**Calls:** [Examples.WeightedSettlement.Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465)
-
-**Verified behaviors:**
-
-- **remainder preserves the total** _[verified]_ — listed examples checked
-  - `(10.0, firstWeight: 1.0, secondWeight: 2.0)` == true
-  - `(0.01, firstWeight: 1.0, secondWeight: 1.0)` == true
-  - `(10.0, firstWeight: -1.0, secondWeight: 1.0)` rejects AllocationError.NegativeWeight("1st")
-  - `(10.0, firstWeight: 0.0, secondWeight: 0.0)` rejects AllocationError.ZeroWeight
-
 **Forall claims:**
 
 - **conservation** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, firstWeight, secondWeight)`
-  - `(total, firstWeight, secondWeight)` == true — inferred: `total: Money`, `firstWeight: Rational`, `secondWeight: Rational`
+  - `(total, firstWeight, secondWeight)` is { First + Second == total.Value } — inferred: `total: Money`, `firstWeight: Rational`, `secondWeight: Rational`
 
-**Evidence:** no decision · CC 1
+**Evidence:** 4 outcomes · 4 by rows · CC 3
 
-**Mutation:** 4 variants · 4 by rows
-
-<a id="/declarations/function/456e7469746c656d656e74436f6e736572766573"></a>
-
-### `pure EntitlementConserves`(total: [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579), weight: `Rational`, totalWeight: `Rational`): `Boolean`
-
-**Rejects:** [AllocationError](Examples.WeightedSettlement.md#/declarations/error/416c6c6f636174696f6e4572726f72)
-
-**Rule:** `Entitlement(total, weight, totalWeight) * totalWeight == total * weight`
-
-**Calls:** [Examples.WeightedSettlement.Entitlement](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74)
-
-**Verified behaviors:**
-
-- **weighted numerator** _[verified]_ — listed examples checked
-  - `(10.0, weight: 1.0, totalWeight: 3.0)` == true
-  - `(10.0, weight: -1.0, totalWeight: 3.0)` rejects AllocationError.NegativeWeight("weight")
-  - `(10.0, weight: 1.0, totalWeight: 0.0)` rejects AllocationError.ZeroWeight
-
-**Forall claims:**
-
-- **variable divisor** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, weight, totalWeight)`
-  - `(total, weight, totalWeight)` == true — inferred: `total: Money`, `weight: Rational`, `totalWeight: Rational`
-
-**Evidence:** no decision · CC 1
-
-**Mutation:** 5 variants · 3 by rows · 2 by analysis
+**Mutation:** 11 variants · 5 by rows · 6 by analysis
 
 <a id="/declarations/function/546f53746f72616765"></a>
 
@@ -284,9 +230,9 @@ Storage conversion checks the representation after the domain has settled its am
 
 ## Module evidence
 
-**Evidence:** 14 outcomes · 14 by rows · CC 14
+**Evidence:** 14 outcomes · 14 by rows · CC 12
 
-**Mutation:** 39 variants · 20 by rows · 1 by defect · 17 by analysis · 1 equivalent (Z3)
+**Mutation:** 30 variants · 13 by rows · 1 by defect · 15 by analysis · 1 equivalent (Z3)
 
 ## Trust
 

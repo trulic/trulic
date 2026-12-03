@@ -242,12 +242,14 @@ pure Total(m: Money): Money
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
     }
 
-    [Fact]
-    public void AProvenClaimOverAStringBinding_IsNotRun_AndSaysWhy()
+    [Theory]
+    [InlineData("(s, n) == s")]
+    [InlineData("(s, n) is { it(s, n) == s }")]
+    public void AProvenClaimOverAStringBinding_IsNotRun_AndSaysWhy(string assertion)
     {
         // The sampler draws no raw `String`, so Z3 gives an input (D5), and
         // the interpreter cannot run a binding the sampler cannot draw.
-        var output = Run(StringIdentity("""verify "identity" forall (s, n) { (s, n) == s }"""));
+        var output = Run(StringIdentity($$"""verify "identity" forall (s, n) { {{assertion}} }"""));
         var result = Single(output);
 
         Assert.Equal(VerificationState.Verified, result.State);

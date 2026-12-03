@@ -2,7 +2,7 @@
   "version": "0.43",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 888,
+    "cc": 886,
     "coverage": {
       "byExample": 886,
       "byProofOnly": 1,
@@ -12,10 +12,10 @@
       "none": 2
     },
     "mutation": {
-      "variants": 1070,
-      "byRow": 976,
+      "variants": 1061,
+      "byRow": 969,
       "byDefect": 7,
-      "byAnalysis": 52,
+      "byAnalysis": 50,
       "byProof": 0,
       "equivalentZ3": 24,
       "equivalentSampled": 11,
@@ -2162,16 +2162,6 @@
             "kind": "row"
           },
           {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case2",
-            "kind": "row"
-          },
-          {
             "target": "check:Examples.WeightedSettlement.Money",
             "entry": "type_Money_money_Case1",
             "kind": "row"
@@ -2258,16 +2248,6 @@
             "kind": "row"
           },
           {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case2",
-            "kind": "row"
-          },
-          {
             "target": "check:Examples.WeightedSettlement.Money",
             "entry": "type_Money_money_Case1",
             "kind": "row"
@@ -2346,16 +2326,6 @@
           {
             "target": "Examples.WeightedSettlement.AllocateStored",
             "entry": "AllocateStored_storage_boundary_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case2",
             "kind": "row"
           },
           {
@@ -2390,11 +2360,6 @@
             "target": "Examples.WeightedSettlement.Entitlement",
             "entry": "Entitlement_exact_variable_divisor_Case4",
             "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.EntitlementConserves",
-            "entry": "EntitlementConserves_weighted_numerator_Case2",
-            "kind": "row"
           }
         ]
       },
@@ -2450,21 +2415,6 @@
             "kind": "row"
           },
           {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case2",
-            "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case4",
-            "kind": "row"
-          },
-          {
             "target": "Examples.WeightedSettlement.Entitlement",
             "entry": "Entitlement_exact_variable_divisor_Case1",
             "kind": "row"
@@ -2485,14 +2435,9 @@
             "kind": "row"
           },
           {
-            "target": "Examples.WeightedSettlement.EntitlementConserves",
-            "entry": "EntitlementConserves_weighted_numerator_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.EntitlementConserves",
-            "entry": "EntitlementConserves_weighted_numerator_Case3",
-            "kind": "row"
+            "target": "Examples.WeightedSettlement.Entitlement",
+            "entry": "forall_Entitlement_variable_divisor",
+            "kind": "proof"
           }
         ]
       },
@@ -2518,18 +2463,8 @@
             "kind": "row"
           },
           {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case4",
-            "kind": "row"
-          },
-          {
             "target": "Examples.WeightedSettlement.Entitlement",
             "entry": "Entitlement_exact_variable_divisor_Case5",
-            "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.EntitlementConserves",
-            "entry": "EntitlementConserves_weighted_numerator_Case3",
             "kind": "row"
           }
         ]
@@ -2576,16 +2511,6 @@
             "kind": "row"
           },
           {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case2",
-            "kind": "row"
-          },
-          {
             "target": "Examples.WeightedSettlement.Entitlement",
             "entry": "Entitlement_exact_variable_divisor_Case1",
             "kind": "row"
@@ -2601,16 +2526,16 @@
             "kind": "row"
           },
           {
-            "target": "Examples.WeightedSettlement.EntitlementConserves",
-            "entry": "EntitlementConserves_weighted_numerator_Case1",
-            "kind": "row"
+            "target": "Examples.WeightedSettlement.Entitlement",
+            "entry": "forall_Entitlement_variable_divisor",
+            "kind": "proof"
           }
         ]
       },
       {
         "id": {
           "owner": "Examples.WeightedSettlement.Allocate",
-          "line": 52,
+          "line": 57,
           "column": 9,
           "kind": "Check",
           "ordinal": 0
@@ -2627,18 +2552,13 @@
             "target": "Examples.WeightedSettlement.AllocateStored",
             "entry": "AllocateStored_storage_boundary_Case2",
             "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case3",
-            "kind": "row"
           }
         ]
       },
       {
         "id": {
           "owner": "Examples.WeightedSettlement.Allocate",
-          "line": 52,
+          "line": 57,
           "column": 9,
           "kind": "Check",
           "ordinal": 1
@@ -2682,6 +2602,11 @@
             "kind": "row"
           },
           {
+            "target": "Examples.WeightedSettlement.Allocate",
+            "entry": "forall_Allocate_conservation",
+            "kind": "proof"
+          },
+          {
             "target": "Examples.WeightedSettlement.AllocateStored",
             "entry": "AllocateStored_storage_boundary_Case1",
             "kind": "row"
@@ -2690,28 +2615,13 @@
             "target": "Examples.WeightedSettlement.AllocateStored",
             "entry": "AllocateStored_storage_boundary_Case3",
             "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case2",
-            "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case4",
-            "kind": "row"
           }
         ]
       },
       {
         "id": {
           "owner": "Examples.WeightedSettlement.Allocate",
-          "line": 53,
+          "line": 58,
           "column": 9,
           "kind": "Check",
           "ordinal": 0
@@ -2729,7 +2639,7 @@
       {
         "id": {
           "owner": "Examples.WeightedSettlement.Allocate",
-          "line": 53,
+          "line": 58,
           "column": 9,
           "kind": "Check",
           "ordinal": 1
@@ -2768,6 +2678,11 @@
             "kind": "row"
           },
           {
+            "target": "Examples.WeightedSettlement.Allocate",
+            "entry": "forall_Allocate_conservation",
+            "kind": "proof"
+          },
+          {
             "target": "Examples.WeightedSettlement.AllocateStored",
             "entry": "AllocateStored_storage_boundary_Case1",
             "kind": "row"
@@ -2775,21 +2690,6 @@
           {
             "target": "Examples.WeightedSettlement.AllocateStored",
             "entry": "AllocateStored_storage_boundary_Case3",
-            "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case2",
-            "kind": "row"
-          },
-          {
-            "target": "Examples.WeightedSettlement.Conserves",
-            "entry": "Conserves_remainder_preserves_the_total_Case4",
             "kind": "row"
           }
         ]
@@ -24019,9 +23919,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 15,
+        "oracleRows": 11,
         "disqualifiedRows": 0,
-        "executedRows": 15,
+        "executedRows": 11,
         "siteReached": true,
         "inDenominator": true
       },
@@ -24040,9 +23940,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 15,
+        "oracleRows": 11,
         "disqualifiedRows": 0,
-        "executedRows": 15,
+        "executedRows": 11,
         "siteReached": true,
         "inDenominator": true
       },
@@ -24061,9 +23961,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 15,
+        "oracleRows": 11,
         "disqualifiedRows": 0,
-        "executedRows": 15,
+        "executedRows": 11,
         "siteReached": true,
         "inDenominator": true
       },
@@ -24082,7 +23982,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 15,
+        "oracleRows": 11,
         "disqualifiedRows": 0,
         "executedRows": 0,
         "siteReached": false,
@@ -24103,9 +24003,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 15,
+        "oracleRows": 11,
         "disqualifiedRows": 0,
-        "executedRows": 15,
+        "executedRows": 11,
         "siteReached": true,
         "inDenominator": true
       },
@@ -24124,7 +24024,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 15,
+        "oracleRows": 11,
         "disqualifiedRows": 0,
         "executedRows": 0,
         "siteReached": false,
@@ -24145,7 +24045,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 15,
+        "oracleRows": 11,
         "disqualifiedRows": 0,
         "executedRows": 0,
         "siteReached": false,
@@ -24166,9 +24066,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 15,
+        "oracleRows": 11,
         "disqualifiedRows": 0,
-        "executedRows": 15,
+        "executedRows": 11,
         "siteReached": true,
         "inDenominator": true
       },
@@ -24187,7 +24087,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 15,
+        "oracleRows": 11,
         "disqualifiedRows": 0,
         "executedRows": 0,
         "siteReached": false,
@@ -24208,7 +24108,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 15,
+        "oracleRows": 11,
         "disqualifiedRows": 0,
         "executedRows": 0,
         "siteReached": false,
@@ -24229,7 +24129,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 15,
+        "oracleRows": 11,
         "disqualifiedRows": 0,
         "executedRows": 0,
         "siteReached": false,
@@ -24257,90 +24157,6 @@
         "inDenominator": true
       },
       {
-        "subject": "Examples.WeightedSettlement.Conserves",
-        "owners": [
-          "Examples.WeightedSettlement.Conserves"
-        ],
-        "op": "ParameterTransposition",
-        "edit": "(firstWeight: Rational, secondWeight: Rational) -> (secondWeight: Rational, firstWeight: Rational)",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 4,
-        "disqualifiedRows": 0,
-        "executedRows": 4,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Examples.WeightedSettlement.Conserves",
-        "owners": [
-          "Examples.WeightedSettlement.Conserves"
-        ],
-        "op": "ArgumentTransposition",
-        "edit": "Allocate(total, firstWeight, secondWeight) -> Allocate(total, secondWeight, firstWeight)",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 4,
-        "disqualifiedRows": 0,
-        "executedRows": 4,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Examples.WeightedSettlement.Conserves",
-        "owners": [
-          "Examples.WeightedSettlement.Conserves"
-        ],
-        "op": "RelationalSwap",
-        "edit": "== -> !=",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 4,
-        "disqualifiedRows": 0,
-        "executedRows": 4,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Examples.WeightedSettlement.Conserves",
-        "owners": [
-          "Examples.WeightedSettlement.Conserves"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "+ -> -",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 4,
-        "disqualifiedRows": 0,
-        "executedRows": 4,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
         "subject": "Examples.WeightedSettlement.Entitlement",
         "owners": [
           "Examples.WeightedSettlement.Entitlement"
@@ -24355,7 +24171,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 23,
+        "oracleRows": 16,
         "disqualifiedRows": 0,
         "executedRows": 0,
         "siteReached": false,
@@ -24376,9 +24192,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 23,
+        "oracleRows": 16,
         "disqualifiedRows": 0,
-        "executedRows": 23,
+        "executedRows": 16,
         "siteReached": true,
         "inDenominator": true
       },
@@ -24397,9 +24213,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 23,
+        "oracleRows": 16,
         "disqualifiedRows": 0,
-        "executedRows": 23,
+        "executedRows": 16,
         "siteReached": true,
         "inDenominator": true
       },
@@ -24418,7 +24234,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 23,
+        "oracleRows": 16,
         "disqualifiedRows": 0,
         "executedRows": 0,
         "siteReached": false,
@@ -24439,7 +24255,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 23,
+        "oracleRows": 16,
         "disqualifiedRows": 0,
         "executedRows": 0,
         "siteReached": false,
@@ -24460,9 +24276,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 23,
+        "oracleRows": 16,
         "disqualifiedRows": 0,
-        "executedRows": 23,
+        "executedRows": 16,
         "siteReached": true,
         "inDenominator": true
       },
@@ -24481,112 +24297,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 23,
-        "disqualifiedRows": 0,
-        "executedRows": 0,
-        "siteReached": false,
-        "inDenominator": false
-      },
-      {
-        "subject": "Examples.WeightedSettlement.EntitlementConserves",
-        "owners": [
-          "Examples.WeightedSettlement.EntitlementConserves"
-        ],
-        "op": "ParameterTransposition",
-        "edit": "(weight: Rational, totalWeight: Rational) -> (totalWeight: Rational, weight: Rational)",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 3,
-        "disqualifiedRows": 0,
-        "executedRows": 3,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Examples.WeightedSettlement.EntitlementConserves",
-        "owners": [
-          "Examples.WeightedSettlement.EntitlementConserves"
-        ],
-        "op": "RelationalSwap",
-        "edit": "== -> !=",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 3,
-        "disqualifiedRows": 0,
-        "executedRows": 3,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Examples.WeightedSettlement.EntitlementConserves",
-        "owners": [
-          "Examples.WeightedSettlement.EntitlementConserves"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "* -> /",
-        "occurrence": 1,
-        "verdict": "DistinguishedByAnalysis",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 3,
-        "disqualifiedRows": 0,
-        "executedRows": 0,
-        "siteReached": false,
-        "inDenominator": false
-      },
-      {
-        "subject": "Examples.WeightedSettlement.EntitlementConserves",
-        "owners": [
-          "Examples.WeightedSettlement.EntitlementConserves"
-        ],
-        "op": "ArgumentTransposition",
-        "edit": "Entitlement(total, weight, totalWeight) -> Entitlement(total, totalWeight, weight)",
-        "occurrence": 1,
-        "verdict": "DistinguishedByRowFailure",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 3,
-        "disqualifiedRows": 0,
-        "executedRows": 3,
-        "siteReached": true,
-        "inDenominator": true
-      },
-      {
-        "subject": "Examples.WeightedSettlement.EntitlementConserves",
-        "owners": [
-          "Examples.WeightedSettlement.EntitlementConserves"
-        ],
-        "op": "ArithmeticSwap",
-        "edit": "* -> /",
-        "occurrence": 2,
-        "verdict": "DistinguishedByAnalysis",
-        "equivalence": null,
-        "diagnosticCode": null,
-        "cause": null,
-        "witness": null,
-        "row": null,
-        "sampling": null,
-        "oracleRows": 3,
+        "oracleRows": 16,
         "disqualifiedRows": 0,
         "executedRows": 0,
         "siteReached": false,
@@ -24607,9 +24318,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 27,
+        "oracleRows": 20,
         "disqualifiedRows": 3,
-        "executedRows": 27,
+        "executedRows": 20,
         "siteReached": true,
         "inDenominator": true
       },
@@ -24628,9 +24339,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 27,
+        "oracleRows": 20,
         "disqualifiedRows": 3,
-        "executedRows": 27,
+        "executedRows": 20,
         "siteReached": true,
         "inDenominator": true
       },
@@ -24649,9 +24360,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 27,
+        "oracleRows": 20,
         "disqualifiedRows": 3,
-        "executedRows": 27,
+        "executedRows": 20,
         "siteReached": true,
         "inDenominator": true
       },
@@ -24670,7 +24381,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 27,
+        "oracleRows": 20,
         "disqualifiedRows": 3,
         "executedRows": 0,
         "siteReached": false,
@@ -24691,9 +24402,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 27,
+        "oracleRows": 20,
         "disqualifiedRows": 3,
-        "executedRows": 26,
+        "executedRows": 19,
         "siteReached": true,
         "inDenominator": true
       },
@@ -24712,9 +24423,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 27,
+        "oracleRows": 20,
         "disqualifiedRows": 3,
-        "executedRows": 27,
+        "executedRows": 20,
         "siteReached": true,
         "inDenominator": true
       },
@@ -24733,7 +24444,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 27,
+        "oracleRows": 20,
         "disqualifiedRows": 3,
         "executedRows": 0,
         "siteReached": false,
@@ -24795,9 +24506,9 @@
           "proverDiagnosticCode": null,
           "proverCause": null
         },
-        "oracleRows": 27,
+        "oracleRows": 20,
         "disqualifiedRows": 3,
-        "executedRows": 27,
+        "executedRows": 20,
         "siteReached": true,
         "inDenominator": false
       },
@@ -24816,7 +24527,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 27,
+        "oracleRows": 20,
         "disqualifiedRows": 3,
         "executedRows": 0,
         "siteReached": false,
@@ -24837,7 +24548,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 27,
+        "oracleRows": 20,
         "disqualifiedRows": 3,
         "executedRows": 0,
         "siteReached": false,
@@ -74174,7 +73885,7 @@
       "name": "Examples.WeightedSettlement",
       "isExtern": false,
       "evidence": {
-        "cc": 14,
+        "cc": 12,
         "coverage": {
           "byExample": 14,
           "byProofOnly": 0,
@@ -74184,10 +73895,10 @@
           "none": 0
         },
         "mutation": {
-          "variants": 39,
-          "byRow": 20,
+          "variants": 30,
+          "byRow": 13,
           "byDefect": 1,
-          "byAnalysis": 17,
+          "byAnalysis": 15,
           "byProof": 0,
           "equivalentZ3": 1,
           "equivalentSampled": 0,
@@ -74253,16 +73964,6 @@
               {
                 "target": "Examples.WeightedSettlement.AllocateStored",
                 "entry": "AllocateStored_storage_boundary_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case2",
                 "kind": "row"
               },
               {
@@ -74352,16 +74053,6 @@
                 "kind": "row"
               },
               {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case2",
-                "kind": "row"
-              },
-              {
                 "target": "check:Examples.WeightedSettlement.Money",
                 "entry": "type_Money_money_Case1",
                 "kind": "row"
@@ -74440,16 +74131,6 @@
               {
                 "target": "Examples.WeightedSettlement.AllocateStored",
                 "entry": "AllocateStored_storage_boundary_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case2",
                 "kind": "row"
               },
               {
@@ -74484,11 +74165,6 @@
                 "target": "Examples.WeightedSettlement.Entitlement",
                 "entry": "Entitlement_exact_variable_divisor_Case4",
                 "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.EntitlementConserves",
-                "entry": "EntitlementConserves_weighted_numerator_Case2",
-                "kind": "row"
               }
             ]
           },
@@ -74544,21 +74220,6 @@
                 "kind": "row"
               },
               {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case2",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case4",
-                "kind": "row"
-              },
-              {
                 "target": "Examples.WeightedSettlement.Entitlement",
                 "entry": "Entitlement_exact_variable_divisor_Case1",
                 "kind": "row"
@@ -74579,14 +74240,9 @@
                 "kind": "row"
               },
               {
-                "target": "Examples.WeightedSettlement.EntitlementConserves",
-                "entry": "EntitlementConserves_weighted_numerator_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.EntitlementConserves",
-                "entry": "EntitlementConserves_weighted_numerator_Case3",
-                "kind": "row"
+                "target": "Examples.WeightedSettlement.Entitlement",
+                "entry": "forall_Entitlement_variable_divisor",
+                "kind": "proof"
               }
             ]
           },
@@ -74612,18 +74268,8 @@
                 "kind": "row"
               },
               {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case4",
-                "kind": "row"
-              },
-              {
                 "target": "Examples.WeightedSettlement.Entitlement",
                 "entry": "Entitlement_exact_variable_divisor_Case5",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.EntitlementConserves",
-                "entry": "EntitlementConserves_weighted_numerator_Case3",
                 "kind": "row"
               }
             ]
@@ -74670,16 +74316,6 @@
                 "kind": "row"
               },
               {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case2",
-                "kind": "row"
-              },
-              {
                 "target": "Examples.WeightedSettlement.Entitlement",
                 "entry": "Entitlement_exact_variable_divisor_Case1",
                 "kind": "row"
@@ -74695,16 +74331,16 @@
                 "kind": "row"
               },
               {
-                "target": "Examples.WeightedSettlement.EntitlementConserves",
-                "entry": "EntitlementConserves_weighted_numerator_Case1",
-                "kind": "row"
+                "target": "Examples.WeightedSettlement.Entitlement",
+                "entry": "forall_Entitlement_variable_divisor",
+                "kind": "proof"
               }
             ]
           },
           {
             "id": {
               "owner": "Examples.WeightedSettlement.Allocate",
-              "line": 52,
+              "line": 57,
               "column": 9,
               "kind": "Check",
               "ordinal": 0
@@ -74721,18 +74357,13 @@
                 "target": "Examples.WeightedSettlement.AllocateStored",
                 "entry": "AllocateStored_storage_boundary_Case2",
                 "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case3",
-                "kind": "row"
               }
             ]
           },
           {
             "id": {
               "owner": "Examples.WeightedSettlement.Allocate",
-              "line": 52,
+              "line": 57,
               "column": 9,
               "kind": "Check",
               "ordinal": 1
@@ -74776,6 +74407,11 @@
                 "kind": "row"
               },
               {
+                "target": "Examples.WeightedSettlement.Allocate",
+                "entry": "forall_Allocate_conservation",
+                "kind": "proof"
+              },
+              {
                 "target": "Examples.WeightedSettlement.AllocateStored",
                 "entry": "AllocateStored_storage_boundary_Case1",
                 "kind": "row"
@@ -74784,28 +74420,13 @@
                 "target": "Examples.WeightedSettlement.AllocateStored",
                 "entry": "AllocateStored_storage_boundary_Case3",
                 "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case2",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case4",
-                "kind": "row"
               }
             ]
           },
           {
             "id": {
               "owner": "Examples.WeightedSettlement.Allocate",
-              "line": 53,
+              "line": 58,
               "column": 9,
               "kind": "Check",
               "ordinal": 0
@@ -74823,7 +74444,7 @@
           {
             "id": {
               "owner": "Examples.WeightedSettlement.Allocate",
-              "line": 53,
+              "line": 58,
               "column": 9,
               "kind": "Check",
               "ordinal": 1
@@ -74862,6 +74483,11 @@
                 "kind": "row"
               },
               {
+                "target": "Examples.WeightedSettlement.Allocate",
+                "entry": "forall_Allocate_conservation",
+                "kind": "proof"
+              },
+              {
                 "target": "Examples.WeightedSettlement.AllocateStored",
                 "entry": "AllocateStored_storage_boundary_Case1",
                 "kind": "row"
@@ -74869,21 +74495,6 @@
               {
                 "target": "Examples.WeightedSettlement.AllocateStored",
                 "entry": "AllocateStored_storage_boundary_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case2",
-                "kind": "row"
-              },
-              {
-                "target": "Examples.WeightedSettlement.Conserves",
-                "entry": "Conserves_remainder_preserves_the_total_Case4",
                 "kind": "row"
               }
             ]
@@ -74905,9 +74516,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 15,
+            "oracleRows": 11,
             "disqualifiedRows": 0,
-            "executedRows": 15,
+            "executedRows": 11,
             "siteReached": true,
             "inDenominator": true
           },
@@ -74926,9 +74537,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 15,
+            "oracleRows": 11,
             "disqualifiedRows": 0,
-            "executedRows": 15,
+            "executedRows": 11,
             "siteReached": true,
             "inDenominator": true
           },
@@ -74947,9 +74558,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 15,
+            "oracleRows": 11,
             "disqualifiedRows": 0,
-            "executedRows": 15,
+            "executedRows": 11,
             "siteReached": true,
             "inDenominator": true
           },
@@ -74968,7 +74579,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 15,
+            "oracleRows": 11,
             "disqualifiedRows": 0,
             "executedRows": 0,
             "siteReached": false,
@@ -74989,9 +74600,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 15,
+            "oracleRows": 11,
             "disqualifiedRows": 0,
-            "executedRows": 15,
+            "executedRows": 11,
             "siteReached": true,
             "inDenominator": true
           },
@@ -75010,7 +74621,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 15,
+            "oracleRows": 11,
             "disqualifiedRows": 0,
             "executedRows": 0,
             "siteReached": false,
@@ -75031,7 +74642,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 15,
+            "oracleRows": 11,
             "disqualifiedRows": 0,
             "executedRows": 0,
             "siteReached": false,
@@ -75052,9 +74663,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 15,
+            "oracleRows": 11,
             "disqualifiedRows": 0,
-            "executedRows": 15,
+            "executedRows": 11,
             "siteReached": true,
             "inDenominator": true
           },
@@ -75073,7 +74684,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 15,
+            "oracleRows": 11,
             "disqualifiedRows": 0,
             "executedRows": 0,
             "siteReached": false,
@@ -75094,7 +74705,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 15,
+            "oracleRows": 11,
             "disqualifiedRows": 0,
             "executedRows": 0,
             "siteReached": false,
@@ -75115,7 +74726,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 15,
+            "oracleRows": 11,
             "disqualifiedRows": 0,
             "executedRows": 0,
             "siteReached": false,
@@ -75143,90 +74754,6 @@
             "inDenominator": true
           },
           {
-            "subject": "Examples.WeightedSettlement.Conserves",
-            "owners": [
-              "Examples.WeightedSettlement.Conserves"
-            ],
-            "op": "ParameterTransposition",
-            "edit": "(firstWeight: Rational, secondWeight: Rational) -> (secondWeight: Rational, firstWeight: Rational)",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 4,
-            "disqualifiedRows": 0,
-            "executedRows": 4,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Examples.WeightedSettlement.Conserves",
-            "owners": [
-              "Examples.WeightedSettlement.Conserves"
-            ],
-            "op": "ArgumentTransposition",
-            "edit": "Allocate(total, firstWeight, secondWeight) -> Allocate(total, secondWeight, firstWeight)",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 4,
-            "disqualifiedRows": 0,
-            "executedRows": 4,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Examples.WeightedSettlement.Conserves",
-            "owners": [
-              "Examples.WeightedSettlement.Conserves"
-            ],
-            "op": "RelationalSwap",
-            "edit": "== -> !=",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 4,
-            "disqualifiedRows": 0,
-            "executedRows": 4,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Examples.WeightedSettlement.Conserves",
-            "owners": [
-              "Examples.WeightedSettlement.Conserves"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "+ -> -",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 4,
-            "disqualifiedRows": 0,
-            "executedRows": 4,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
             "subject": "Examples.WeightedSettlement.Entitlement",
             "owners": [
               "Examples.WeightedSettlement.Entitlement"
@@ -75241,7 +74768,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 23,
+            "oracleRows": 16,
             "disqualifiedRows": 0,
             "executedRows": 0,
             "siteReached": false,
@@ -75262,9 +74789,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 23,
+            "oracleRows": 16,
             "disqualifiedRows": 0,
-            "executedRows": 23,
+            "executedRows": 16,
             "siteReached": true,
             "inDenominator": true
           },
@@ -75283,9 +74810,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 23,
+            "oracleRows": 16,
             "disqualifiedRows": 0,
-            "executedRows": 23,
+            "executedRows": 16,
             "siteReached": true,
             "inDenominator": true
           },
@@ -75304,7 +74831,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 23,
+            "oracleRows": 16,
             "disqualifiedRows": 0,
             "executedRows": 0,
             "siteReached": false,
@@ -75325,7 +74852,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 23,
+            "oracleRows": 16,
             "disqualifiedRows": 0,
             "executedRows": 0,
             "siteReached": false,
@@ -75346,9 +74873,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 23,
+            "oracleRows": 16,
             "disqualifiedRows": 0,
-            "executedRows": 23,
+            "executedRows": 16,
             "siteReached": true,
             "inDenominator": true
           },
@@ -75367,112 +74894,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 23,
-            "disqualifiedRows": 0,
-            "executedRows": 0,
-            "siteReached": false,
-            "inDenominator": false
-          },
-          {
-            "subject": "Examples.WeightedSettlement.EntitlementConserves",
-            "owners": [
-              "Examples.WeightedSettlement.EntitlementConserves"
-            ],
-            "op": "ParameterTransposition",
-            "edit": "(weight: Rational, totalWeight: Rational) -> (totalWeight: Rational, weight: Rational)",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 3,
-            "disqualifiedRows": 0,
-            "executedRows": 3,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Examples.WeightedSettlement.EntitlementConserves",
-            "owners": [
-              "Examples.WeightedSettlement.EntitlementConserves"
-            ],
-            "op": "RelationalSwap",
-            "edit": "== -> !=",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 3,
-            "disqualifiedRows": 0,
-            "executedRows": 3,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Examples.WeightedSettlement.EntitlementConserves",
-            "owners": [
-              "Examples.WeightedSettlement.EntitlementConserves"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "* -> /",
-            "occurrence": 1,
-            "verdict": "DistinguishedByAnalysis",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 3,
-            "disqualifiedRows": 0,
-            "executedRows": 0,
-            "siteReached": false,
-            "inDenominator": false
-          },
-          {
-            "subject": "Examples.WeightedSettlement.EntitlementConserves",
-            "owners": [
-              "Examples.WeightedSettlement.EntitlementConserves"
-            ],
-            "op": "ArgumentTransposition",
-            "edit": "Entitlement(total, weight, totalWeight) -> Entitlement(total, totalWeight, weight)",
-            "occurrence": 1,
-            "verdict": "DistinguishedByRowFailure",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 3,
-            "disqualifiedRows": 0,
-            "executedRows": 3,
-            "siteReached": true,
-            "inDenominator": true
-          },
-          {
-            "subject": "Examples.WeightedSettlement.EntitlementConserves",
-            "owners": [
-              "Examples.WeightedSettlement.EntitlementConserves"
-            ],
-            "op": "ArithmeticSwap",
-            "edit": "* -> /",
-            "occurrence": 2,
-            "verdict": "DistinguishedByAnalysis",
-            "equivalence": null,
-            "diagnosticCode": null,
-            "cause": null,
-            "witness": null,
-            "row": null,
-            "sampling": null,
-            "oracleRows": 3,
+            "oracleRows": 16,
             "disqualifiedRows": 0,
             "executedRows": 0,
             "siteReached": false,
@@ -75493,9 +74915,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 27,
+            "oracleRows": 20,
             "disqualifiedRows": 3,
-            "executedRows": 27,
+            "executedRows": 20,
             "siteReached": true,
             "inDenominator": true
           },
@@ -75514,9 +74936,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 27,
+            "oracleRows": 20,
             "disqualifiedRows": 3,
-            "executedRows": 27,
+            "executedRows": 20,
             "siteReached": true,
             "inDenominator": true
           },
@@ -75535,9 +74957,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 27,
+            "oracleRows": 20,
             "disqualifiedRows": 3,
-            "executedRows": 27,
+            "executedRows": 20,
             "siteReached": true,
             "inDenominator": true
           },
@@ -75556,7 +74978,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 27,
+            "oracleRows": 20,
             "disqualifiedRows": 3,
             "executedRows": 0,
             "siteReached": false,
@@ -75577,9 +74999,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 27,
+            "oracleRows": 20,
             "disqualifiedRows": 3,
-            "executedRows": 26,
+            "executedRows": 19,
             "siteReached": true,
             "inDenominator": true
           },
@@ -75598,9 +75020,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 27,
+            "oracleRows": 20,
             "disqualifiedRows": 3,
-            "executedRows": 27,
+            "executedRows": 20,
             "siteReached": true,
             "inDenominator": true
           },
@@ -75619,7 +75041,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 27,
+            "oracleRows": 20,
             "disqualifiedRows": 3,
             "executedRows": 0,
             "siteReached": false,
@@ -75681,9 +75103,9 @@
               "proverDiagnosticCode": null,
               "proverCause": null
             },
-            "oracleRows": 27,
+            "oracleRows": 20,
             "disqualifiedRows": 3,
-            "executedRows": 27,
+            "executedRows": 20,
             "siteReached": true,
             "inDenominator": false
           },
@@ -75702,7 +75124,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 27,
+            "oracleRows": 20,
             "disqualifiedRows": 3,
             "executedRows": 0,
             "siteReached": false,
@@ -75723,7 +75145,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 27,
+            "oracleRows": 20,
             "disqualifiedRows": 3,
             "executedRows": 0,
             "siteReached": false,
@@ -75841,16 +75263,6 @@
                     "kind": "row"
                   },
                   {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case2",
-                    "kind": "row"
-                  },
-                  {
                     "target": "check:Examples.WeightedSettlement.Money",
                     "entry": "type_Money_money_Case1",
                     "kind": "row"
@@ -75937,16 +75349,6 @@
                     "kind": "row"
                   },
                   {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case2",
-                    "kind": "row"
-                  },
-                  {
                     "target": "check:Examples.WeightedSettlement.Money",
                     "entry": "type_Money_money_Case1",
                     "kind": "row"
@@ -76028,16 +75430,6 @@
                     "kind": "row"
                   },
                   {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case2",
-                    "kind": "row"
-                  },
-                  {
                     "target": "check:Examples.WeightedSettlement.Money",
                     "entry": "type_Money_money_Case1",
                     "kind": "row"
@@ -76071,9 +75463,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 27,
+                "oracleRows": 20,
                 "disqualifiedRows": 3,
-                "executedRows": 27,
+                "executedRows": 20,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -76092,9 +75484,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 27,
+                "oracleRows": 20,
                 "disqualifiedRows": 3,
-                "executedRows": 27,
+                "executedRows": 20,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -76113,9 +75505,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 27,
+                "oracleRows": 20,
                 "disqualifiedRows": 3,
-                "executedRows": 27,
+                "executedRows": 20,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -76134,7 +75526,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 27,
+                "oracleRows": 20,
                 "disqualifiedRows": 3,
                 "executedRows": 0,
                 "siteReached": false,
@@ -76155,9 +75547,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 27,
+                "oracleRows": 20,
                 "disqualifiedRows": 3,
-                "executedRows": 26,
+                "executedRows": 19,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -76176,9 +75568,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 27,
+                "oracleRows": 20,
                 "disqualifiedRows": 3,
-                "executedRows": 27,
+                "executedRows": 20,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -76197,7 +75589,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 27,
+                "oracleRows": 20,
                 "disqualifiedRows": 3,
                 "executedRows": 0,
                 "siteReached": false,
@@ -76259,9 +75651,9 @@
                   "proverDiagnosticCode": null,
                   "proverCause": null
                 },
-                "oracleRows": 27,
+                "oracleRows": 20,
                 "disqualifiedRows": 3,
-                "executedRows": 27,
+                "executedRows": 20,
                 "siteReached": true,
                 "inDenominator": false
               },
@@ -76280,7 +75672,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 27,
+                "oracleRows": 20,
                 "disqualifiedRows": 3,
                 "executedRows": 0,
                 "siteReached": false,
@@ -76301,7 +75693,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 27,
+                "oracleRows": 20,
                 "disqualifiedRows": 3,
                 "executedRows": 0,
                 "siteReached": false,
@@ -76355,11 +75747,6 @@
                     "target": "Examples.WeightedSettlement.Entitlement",
                     "entry": "Entitlement_exact_variable_divisor_Case4",
                     "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.EntitlementConserves",
-                    "entry": "EntitlementConserves_weighted_numerator_Case2",
-                    "kind": "row"
                   }
                 ]
               },
@@ -76415,21 +75802,6 @@
                     "kind": "row"
                   },
                   {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case2",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case4",
-                    "kind": "row"
-                  },
-                  {
                     "target": "Examples.WeightedSettlement.Entitlement",
                     "entry": "Entitlement_exact_variable_divisor_Case1",
                     "kind": "row"
@@ -76450,14 +75822,9 @@
                     "kind": "row"
                   },
                   {
-                    "target": "Examples.WeightedSettlement.EntitlementConserves",
-                    "entry": "EntitlementConserves_weighted_numerator_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.EntitlementConserves",
-                    "entry": "EntitlementConserves_weighted_numerator_Case3",
-                    "kind": "row"
+                    "target": "Examples.WeightedSettlement.Entitlement",
+                    "entry": "forall_Entitlement_variable_divisor",
+                    "kind": "proof"
                   }
                 ]
               },
@@ -76483,18 +75850,8 @@
                     "kind": "row"
                   },
                   {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case4",
-                    "kind": "row"
-                  },
-                  {
                     "target": "Examples.WeightedSettlement.Entitlement",
                     "entry": "Entitlement_exact_variable_divisor_Case5",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.EntitlementConserves",
-                    "entry": "EntitlementConserves_weighted_numerator_Case3",
                     "kind": "row"
                   }
                 ]
@@ -76541,16 +75898,6 @@
                     "kind": "row"
                   },
                   {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case2",
-                    "kind": "row"
-                  },
-                  {
                     "target": "Examples.WeightedSettlement.Entitlement",
                     "entry": "Entitlement_exact_variable_divisor_Case1",
                     "kind": "row"
@@ -76566,9 +75913,9 @@
                     "kind": "row"
                   },
                   {
-                    "target": "Examples.WeightedSettlement.EntitlementConserves",
-                    "entry": "EntitlementConserves_weighted_numerator_Case1",
-                    "kind": "row"
+                    "target": "Examples.WeightedSettlement.Entitlement",
+                    "entry": "forall_Entitlement_variable_divisor",
+                    "kind": "proof"
                   }
                 ]
               }
@@ -76589,7 +75936,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 23,
+                "oracleRows": 16,
                 "disqualifiedRows": 0,
                 "executedRows": 0,
                 "siteReached": false,
@@ -76610,9 +75957,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 23,
+                "oracleRows": 16,
                 "disqualifiedRows": 0,
-                "executedRows": 23,
+                "executedRows": 16,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -76631,9 +75978,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 23,
+                "oracleRows": 16,
                 "disqualifiedRows": 0,
-                "executedRows": 23,
+                "executedRows": 16,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -76652,7 +75999,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 23,
+                "oracleRows": 16,
                 "disqualifiedRows": 0,
                 "executedRows": 0,
                 "siteReached": false,
@@ -76673,7 +76020,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 23,
+                "oracleRows": 16,
                 "disqualifiedRows": 0,
                 "executedRows": 0,
                 "siteReached": false,
@@ -76694,9 +76041,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 23,
+                "oracleRows": 16,
                 "disqualifiedRows": 0,
-                "executedRows": 23,
+                "executedRows": 16,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -76715,7 +76062,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 23,
+                "oracleRows": 16,
                 "disqualifiedRows": 0,
                 "executedRows": 0,
                 "siteReached": false,
@@ -76757,7 +76104,7 @@
               {
                 "id": {
                   "owner": "Examples.WeightedSettlement.Allocate",
-                  "line": 52,
+                  "line": 57,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 0
@@ -76774,18 +76121,13 @@
                     "target": "Examples.WeightedSettlement.AllocateStored",
                     "entry": "AllocateStored_storage_boundary_Case2",
                     "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case3",
-                    "kind": "row"
                   }
                 ]
               },
               {
                 "id": {
                   "owner": "Examples.WeightedSettlement.Allocate",
-                  "line": 52,
+                  "line": 57,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 1
@@ -76829,6 +76171,11 @@
                     "kind": "row"
                   },
                   {
+                    "target": "Examples.WeightedSettlement.Allocate",
+                    "entry": "forall_Allocate_conservation",
+                    "kind": "proof"
+                  },
+                  {
                     "target": "Examples.WeightedSettlement.AllocateStored",
                     "entry": "AllocateStored_storage_boundary_Case1",
                     "kind": "row"
@@ -76837,28 +76184,13 @@
                     "target": "Examples.WeightedSettlement.AllocateStored",
                     "entry": "AllocateStored_storage_boundary_Case3",
                     "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case2",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case4",
-                    "kind": "row"
                   }
                 ]
               },
               {
                 "id": {
                   "owner": "Examples.WeightedSettlement.Allocate",
-                  "line": 53,
+                  "line": 58,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 0
@@ -76876,7 +76208,7 @@
               {
                 "id": {
                   "owner": "Examples.WeightedSettlement.Allocate",
-                  "line": 53,
+                  "line": 58,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 1
@@ -76915,6 +76247,11 @@
                     "kind": "row"
                   },
                   {
+                    "target": "Examples.WeightedSettlement.Allocate",
+                    "entry": "forall_Allocate_conservation",
+                    "kind": "proof"
+                  },
+                  {
                     "target": "Examples.WeightedSettlement.AllocateStored",
                     "entry": "AllocateStored_storage_boundary_Case1",
                     "kind": "row"
@@ -76922,21 +76259,6 @@
                   {
                     "target": "Examples.WeightedSettlement.AllocateStored",
                     "entry": "AllocateStored_storage_boundary_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case2",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Examples.WeightedSettlement.Conserves",
-                    "entry": "Conserves_remainder_preserves_the_total_Case4",
                     "kind": "row"
                   }
                 ]
@@ -76958,9 +76280,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 15,
+                "oracleRows": 11,
                 "disqualifiedRows": 0,
-                "executedRows": 15,
+                "executedRows": 11,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -76979,9 +76301,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 15,
+                "oracleRows": 11,
                 "disqualifiedRows": 0,
-                "executedRows": 15,
+                "executedRows": 11,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -77000,9 +76322,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 15,
+                "oracleRows": 11,
                 "disqualifiedRows": 0,
-                "executedRows": 15,
+                "executedRows": 11,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -77021,7 +76343,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 15,
+                "oracleRows": 11,
                 "disqualifiedRows": 0,
                 "executedRows": 0,
                 "siteReached": false,
@@ -77042,9 +76364,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 15,
+                "oracleRows": 11,
                 "disqualifiedRows": 0,
-                "executedRows": 15,
+                "executedRows": 11,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -77063,7 +76385,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 15,
+                "oracleRows": 11,
                 "disqualifiedRows": 0,
                 "executedRows": 0,
                 "siteReached": false,
@@ -77084,7 +76406,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 15,
+                "oracleRows": 11,
                 "disqualifiedRows": 0,
                 "executedRows": 0,
                 "siteReached": false,
@@ -77105,9 +76427,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 15,
+                "oracleRows": 11,
                 "disqualifiedRows": 0,
-                "executedRows": 15,
+                "executedRows": 11,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -77126,7 +76448,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 15,
+                "oracleRows": 11,
                 "disqualifiedRows": 0,
                 "executedRows": 0,
                 "siteReached": false,
@@ -77147,7 +76469,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 15,
+                "oracleRows": 11,
                 "disqualifiedRows": 0,
                 "executedRows": 0,
                 "siteReached": false,
@@ -77168,7 +76490,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 15,
+                "oracleRows": 11,
                 "disqualifiedRows": 0,
                 "executedRows": 0,
                 "siteReached": false,
@@ -77178,263 +76500,6 @@
           },
           "lines": 7,
           "outcomes": 4
-        },
-        {
-          "target": "Examples.WeightedSettlement.Conserves",
-          "kind": "function",
-          "declaration": "Examples.WeightedSettlement.Conserves",
-          "cc": 1,
-          "evidence": {
-            "cc": 1,
-            "coverage": {
-              "byExample": 0,
-              "byProofOnly": 0,
-              "sampledOnly": 0,
-              "unverifiedOnly": 0,
-              "dead": 0,
-              "none": 0
-            },
-            "mutation": {
-              "variants": 4,
-              "byRow": 4,
-              "byDefect": 0,
-              "byAnalysis": 0,
-              "byProof": 0,
-              "equivalentZ3": 0,
-              "equivalentSampled": 0,
-              "survivors": 0,
-              "noIndependentOracle": 0,
-              "unassessed": 0
-            },
-            "outcomes": [],
-            "variants": [
-              {
-                "subject": "Examples.WeightedSettlement.Conserves",
-                "owners": [
-                  "Examples.WeightedSettlement.Conserves"
-                ],
-                "op": "ParameterTransposition",
-                "edit": "(firstWeight: Rational, secondWeight: Rational) -> (secondWeight: Rational, firstWeight: Rational)",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 4,
-                "disqualifiedRows": 0,
-                "executedRows": 4,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Examples.WeightedSettlement.Conserves",
-                "owners": [
-                  "Examples.WeightedSettlement.Conserves"
-                ],
-                "op": "ArgumentTransposition",
-                "edit": "Allocate(total, firstWeight, secondWeight) -> Allocate(total, secondWeight, firstWeight)",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 4,
-                "disqualifiedRows": 0,
-                "executedRows": 4,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Examples.WeightedSettlement.Conserves",
-                "owners": [
-                  "Examples.WeightedSettlement.Conserves"
-                ],
-                "op": "RelationalSwap",
-                "edit": "== -> !=",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 4,
-                "disqualifiedRows": 0,
-                "executedRows": 4,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Examples.WeightedSettlement.Conserves",
-                "owners": [
-                  "Examples.WeightedSettlement.Conserves"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "+ -> -",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 4,
-                "disqualifiedRows": 0,
-                "executedRows": 4,
-                "siteReached": true,
-                "inDenominator": true
-              }
-            ]
-          },
-          "lines": 2,
-          "outcomes": 0
-        },
-        {
-          "target": "Examples.WeightedSettlement.EntitlementConserves",
-          "kind": "function",
-          "declaration": "Examples.WeightedSettlement.EntitlementConserves",
-          "cc": 1,
-          "evidence": {
-            "cc": 1,
-            "coverage": {
-              "byExample": 0,
-              "byProofOnly": 0,
-              "sampledOnly": 0,
-              "unverifiedOnly": 0,
-              "dead": 0,
-              "none": 0
-            },
-            "mutation": {
-              "variants": 5,
-              "byRow": 3,
-              "byDefect": 0,
-              "byAnalysis": 2,
-              "byProof": 0,
-              "equivalentZ3": 0,
-              "equivalentSampled": 0,
-              "survivors": 0,
-              "noIndependentOracle": 0,
-              "unassessed": 0
-            },
-            "outcomes": [],
-            "variants": [
-              {
-                "subject": "Examples.WeightedSettlement.EntitlementConserves",
-                "owners": [
-                  "Examples.WeightedSettlement.EntitlementConserves"
-                ],
-                "op": "ParameterTransposition",
-                "edit": "(weight: Rational, totalWeight: Rational) -> (totalWeight: Rational, weight: Rational)",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 3,
-                "disqualifiedRows": 0,
-                "executedRows": 3,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Examples.WeightedSettlement.EntitlementConserves",
-                "owners": [
-                  "Examples.WeightedSettlement.EntitlementConserves"
-                ],
-                "op": "RelationalSwap",
-                "edit": "== -> !=",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 3,
-                "disqualifiedRows": 0,
-                "executedRows": 3,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Examples.WeightedSettlement.EntitlementConserves",
-                "owners": [
-                  "Examples.WeightedSettlement.EntitlementConserves"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "* -> /",
-                "occurrence": 1,
-                "verdict": "DistinguishedByAnalysis",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 3,
-                "disqualifiedRows": 0,
-                "executedRows": 0,
-                "siteReached": false,
-                "inDenominator": false
-              },
-              {
-                "subject": "Examples.WeightedSettlement.EntitlementConserves",
-                "owners": [
-                  "Examples.WeightedSettlement.EntitlementConserves"
-                ],
-                "op": "ArgumentTransposition",
-                "edit": "Entitlement(total, weight, totalWeight) -> Entitlement(total, totalWeight, weight)",
-                "occurrence": 1,
-                "verdict": "DistinguishedByRowFailure",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 3,
-                "disqualifiedRows": 0,
-                "executedRows": 3,
-                "siteReached": true,
-                "inDenominator": true
-              },
-              {
-                "subject": "Examples.WeightedSettlement.EntitlementConserves",
-                "owners": [
-                  "Examples.WeightedSettlement.EntitlementConserves"
-                ],
-                "op": "ArithmeticSwap",
-                "edit": "* -> /",
-                "occurrence": 2,
-                "verdict": "DistinguishedByAnalysis",
-                "equivalence": null,
-                "diagnosticCode": null,
-                "cause": null,
-                "witness": null,
-                "row": null,
-                "sampling": null,
-                "oracleRows": 3,
-                "disqualifiedRows": 0,
-                "executedRows": 0,
-                "siteReached": false,
-                "inDenominator": false
-              }
-            ]
-          },
-          "lines": 1,
-          "outcomes": 0
         },
         {
           "target": "Examples.WeightedSettlement.ToStorage",
@@ -78283,6 +77348,84 @@
                 }
               ]
             }
+          ],
+          "forallClaims": [
+            {
+              "name": "variable divisor",
+              "result": {
+                "kind": "proven"
+              },
+              "bindings": [
+                {
+                  "name": "total"
+                },
+                {
+                  "name": "weight"
+                },
+                {
+                  "name": "totalWeight"
+                }
+              ],
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "total",
+                        "type": "Money"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "weight",
+                        "type": "Rational"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "totalWeight",
+                        "type": "Rational"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Money",
+                    "Rational",
+                    "Rational"
+                  ],
+                  "expected": {
+                    "kind": "matches",
+                    "items": [
+                      {
+                        "kind": "predicate",
+                        "condition": {
+                          "kind": "shown",
+                          "text": "it(total, weight, totalWeight) * totalWeight == total * weight",
+                          "type": "Boolean"
+                        }
+                      }
+                    ]
+                  },
+                  "inferred": [
+                    {
+                      "value": "total",
+                      "type": "Money"
+                    },
+                    {
+                      "value": "weight",
+                      "type": "Rational"
+                    },
+                    {
+                      "value": "totalWeight",
+                      "type": "Rational"
+                    }
+                  ]
+                }
+              ]
+            }
           ]
         },
         {
@@ -78410,14 +77553,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 52,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 53,
+                      "line": 58,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -78525,14 +77668,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 52,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 53,
+                      "line": 58,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -78640,129 +77783,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 52,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 53,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Examples.WeightedSettlement.Entitlement",
-                      "line": 36,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Examples.WeightedSettlement.Entitlement",
-                      "line": 37,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "check:Examples.WeightedSettlement.Money",
-                      "line": 16,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "check:Examples.WeightedSettlement.Money",
-                      "line": 16,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 3
-                    },
-                    {
-                      "owner": "check:Examples.WeightedSettlement.Money",
-                      "line": 17,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    }
-                  ]
-                },
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "10.0",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "firstWeight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "0.0",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "secondWeight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "1.0",
-                        "type": "Rational"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "Rational",
-                    "Rational",
-                    "Rational"
-                  ],
-                  "expected": {
-                    "kind": "matches",
-                    "items": [
-                      {
-                        "kind": "field",
-                        "path": "First",
-                        "value": {
-                          "kind": "shown",
-                          "text": "0.0",
-                          "type": "Rational"
-                        }
-                      },
-                      {
-                        "kind": "field",
-                        "path": "Second",
-                        "value": {
-                          "kind": "shown",
-                          "text": "10.0",
-                          "type": "Rational"
-                        }
-                      },
-                      {
-                        "kind": "field",
-                        "path": "ExactFirst",
-                        "value": {
-                          "kind": "shown",
-                          "text": "0.0",
-                          "type": "Rational"
-                        }
-                      }
-                    ]
-                  },
-                  "taken": [
-                    {
-                      "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 52,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 53,
+                      "line": 58,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -78817,6 +77845,121 @@
                       "path": "firstWeight",
                       "value": {
                         "kind": "shown",
+                        "text": "0.0",
+                        "type": "Rational"
+                      }
+                    },
+                    {
+                      "path": "secondWeight",
+                      "value": {
+                        "kind": "shown",
+                        "text": "1.0",
+                        "type": "Rational"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Rational",
+                    "Rational",
+                    "Rational"
+                  ],
+                  "expected": {
+                    "kind": "matches",
+                    "items": [
+                      {
+                        "kind": "field",
+                        "path": "First",
+                        "value": {
+                          "kind": "shown",
+                          "text": "0.0",
+                          "type": "Rational"
+                        }
+                      },
+                      {
+                        "kind": "field",
+                        "path": "Second",
+                        "value": {
+                          "kind": "shown",
+                          "text": "10.0",
+                          "type": "Rational"
+                        }
+                      },
+                      {
+                        "kind": "field",
+                        "path": "ExactFirst",
+                        "value": {
+                          "kind": "shown",
+                          "text": "0.0",
+                          "type": "Rational"
+                        }
+                      }
+                    ]
+                  },
+                  "taken": [
+                    {
+                      "owner": "Examples.WeightedSettlement.Allocate",
+                      "line": 57,
+                      "column": 9,
+                      "kind": "Check",
+                      "ordinal": 1
+                    },
+                    {
+                      "owner": "Examples.WeightedSettlement.Allocate",
+                      "line": 58,
+                      "column": 9,
+                      "kind": "Check",
+                      "ordinal": 1
+                    },
+                    {
+                      "owner": "Examples.WeightedSettlement.Entitlement",
+                      "line": 36,
+                      "column": 9,
+                      "kind": "Check",
+                      "ordinal": 1
+                    },
+                    {
+                      "owner": "Examples.WeightedSettlement.Entitlement",
+                      "line": 37,
+                      "column": 9,
+                      "kind": "Check",
+                      "ordinal": 1
+                    },
+                    {
+                      "owner": "check:Examples.WeightedSettlement.Money",
+                      "line": 16,
+                      "column": 9,
+                      "kind": "Check",
+                      "ordinal": 1
+                    },
+                    {
+                      "owner": "check:Examples.WeightedSettlement.Money",
+                      "line": 16,
+                      "column": 9,
+                      "kind": "Check",
+                      "ordinal": 3
+                    },
+                    {
+                      "owner": "check:Examples.WeightedSettlement.Money",
+                      "line": 17,
+                      "column": 9,
+                      "kind": "Check",
+                      "ordinal": 1
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "10.0",
+                        "type": "Rational"
+                      }
+                    },
+                    {
+                      "path": "firstWeight",
+                      "value": {
+                        "kind": "shown",
                         "text": "1.0",
                         "type": "Rational"
                       }
@@ -78870,14 +78013,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 52,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 53,
+                      "line": 58,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -78961,7 +78104,7 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 52,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -79010,14 +78153,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 52,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 53,
+                      "line": 58,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -79066,365 +78209,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 52,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 53,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Examples.WeightedSettlement.Entitlement",
-                      "line": 36,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Examples.WeightedSettlement.Entitlement",
-                      "line": 37,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 0
-                    }
-                  ]
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "Conserves",
-          "kind": "pure",
-          "visibility": "public",
-          "returns": "Boolean",
-          "obligations": {
-            "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
-            "rejections": [],
-            "missing": []
-          },
-          "params": [
-            {
-              "name": "total",
-              "type": "Money"
-            },
-            {
-              "name": "firstWeight",
-              "type": "Rational"
-            },
-            {
-              "name": "secondWeight",
-              "type": "Rational"
-            }
-          ],
-          "rejects": "AllocationError",
-          "rejectsChannels": [
-            "AllocationError"
-          ],
-          "rule": {
-            "kind": "source",
-            "body": {
-              "kind": "shown",
-              "text": "{\n    let result = Allocate(total, firstWeight, secondWeight);\n    return result.First + result.Second == total.Value;\n}"
-            }
-          },
-          "verifications": [
-            {
-              "name": "remainder preserves the total",
-              "result": {
-                "kind": "verified"
-              },
-              "assertions": [
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "10.0",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "firstWeight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "1.0",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "secondWeight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "2.0",
-                        "type": "Rational"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "Rational",
-                    "Rational",
-                    "Rational"
-                  ],
-                  "expected": {
-                    "kind": "compares",
-                    "op": "==",
-                    "value": {
-                      "kind": "shown",
-                      "text": "true",
-                      "type": "Boolean"
-                    }
-                  },
-                  "taken": [
-                    {
-                      "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 52,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 53,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Examples.WeightedSettlement.Entitlement",
-                      "line": 36,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Examples.WeightedSettlement.Entitlement",
-                      "line": 37,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "check:Examples.WeightedSettlement.Money",
-                      "line": 16,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "check:Examples.WeightedSettlement.Money",
-                      "line": 16,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 3
-                    },
-                    {
-                      "owner": "check:Examples.WeightedSettlement.Money",
-                      "line": 17,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    }
-                  ]
-                },
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "0.01",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "firstWeight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "1.0",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "secondWeight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "1.0",
-                        "type": "Rational"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "Rational",
-                    "Rational",
-                    "Rational"
-                  ],
-                  "expected": {
-                    "kind": "compares",
-                    "op": "==",
-                    "value": {
-                      "kind": "shown",
-                      "text": "true",
-                      "type": "Boolean"
-                    }
-                  },
-                  "taken": [
-                    {
-                      "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 52,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 53,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Examples.WeightedSettlement.Entitlement",
-                      "line": 36,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Examples.WeightedSettlement.Entitlement",
-                      "line": 37,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "check:Examples.WeightedSettlement.Money",
-                      "line": 16,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "check:Examples.WeightedSettlement.Money",
-                      "line": 16,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 3
-                    },
-                    {
-                      "owner": "check:Examples.WeightedSettlement.Money",
-                      "line": 17,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    }
-                  ]
-                },
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "10.0",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "firstWeight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "-1.0",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "secondWeight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "1.0",
-                        "type": "Rational"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "Rational",
-                    "Rational",
-                    "Rational"
-                  ],
-                  "expected": {
-                    "kind": "rejects",
-                    "value": {
-                      "kind": "shown",
-                      "text": "AllocationError.NegativeWeight(\"1st\")",
-                      "type": "AllocationError"
-                    }
-                  },
-                  "taken": [
-                    {
-                      "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 52,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 0
-                    }
-                  ]
-                },
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "10.0",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "firstWeight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "0.0",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "secondWeight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "0.0",
-                        "type": "Rational"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "Rational",
-                    "Rational",
-                    "Rational"
-                  ],
-                  "expected": {
-                    "kind": "rejects",
-                    "value": {
-                      "kind": "shown",
-                      "text": "AllocationError.ZeroWeight",
-                      "type": "AllocationError"
-                    }
-                  },
-                  "taken": [
-                    {
-                      "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 52,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 53,
+                      "line": 58,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -79496,13 +78288,17 @@
                     "Rational"
                   ],
                   "expected": {
-                    "kind": "compares",
-                    "op": "==",
-                    "value": {
-                      "kind": "shown",
-                      "text": "true",
-                      "type": "Boolean"
-                    }
+                    "kind": "matches",
+                    "items": [
+                      {
+                        "kind": "predicate",
+                        "condition": {
+                          "kind": "shown",
+                          "text": "First + Second == total.Value",
+                          "type": "Boolean"
+                        }
+                      }
+                    ]
                   },
                   "inferred": [
                     {
@@ -79515,290 +78311,6 @@
                     },
                     {
                       "value": "secondWeight",
-                      "type": "Rational"
-                    }
-                  ]
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "EntitlementConserves",
-          "kind": "pure",
-          "visibility": "public",
-          "returns": "Boolean",
-          "obligations": {
-            "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
-            "rejections": [],
-            "missing": []
-          },
-          "params": [
-            {
-              "name": "total",
-              "type": "Money"
-            },
-            {
-              "name": "weight",
-              "type": "Rational"
-            },
-            {
-              "name": "totalWeight",
-              "type": "Rational"
-            }
-          ],
-          "rejects": "AllocationError",
-          "rejectsChannels": [
-            "AllocationError"
-          ],
-          "rule": {
-            "kind": "formula",
-            "text": {
-              "kind": "shown",
-              "text": "Entitlement(total, weight, totalWeight) * totalWeight == total * weight"
-            }
-          },
-          "verifications": [
-            {
-              "name": "weighted numerator",
-              "result": {
-                "kind": "verified"
-              },
-              "assertions": [
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "10.0",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "weight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "1.0",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "totalWeight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "3.0",
-                        "type": "Rational"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "Rational",
-                    "Rational",
-                    "Rational"
-                  ],
-                  "expected": {
-                    "kind": "compares",
-                    "op": "==",
-                    "value": {
-                      "kind": "shown",
-                      "text": "true",
-                      "type": "Boolean"
-                    }
-                  },
-                  "taken": [
-                    {
-                      "owner": "Examples.WeightedSettlement.Entitlement",
-                      "line": 36,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Examples.WeightedSettlement.Entitlement",
-                      "line": 37,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    }
-                  ]
-                },
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "10.0",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "weight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "-1.0",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "totalWeight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "3.0",
-                        "type": "Rational"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "Rational",
-                    "Rational",
-                    "Rational"
-                  ],
-                  "expected": {
-                    "kind": "rejects",
-                    "value": {
-                      "kind": "shown",
-                      "text": "AllocationError.NegativeWeight(\"weight\")",
-                      "type": "AllocationError"
-                    }
-                  },
-                  "taken": [
-                    {
-                      "owner": "Examples.WeightedSettlement.Entitlement",
-                      "line": 36,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 0
-                    }
-                  ]
-                },
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "10.0",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "weight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "1.0",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "path": "totalWeight",
-                      "value": {
-                        "kind": "shown",
-                        "text": "0.0",
-                        "type": "Rational"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "Rational",
-                    "Rational",
-                    "Rational"
-                  ],
-                  "expected": {
-                    "kind": "rejects",
-                    "value": {
-                      "kind": "shown",
-                      "text": "AllocationError.ZeroWeight",
-                      "type": "AllocationError"
-                    }
-                  },
-                  "taken": [
-                    {
-                      "owner": "Examples.WeightedSettlement.Entitlement",
-                      "line": 36,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 1
-                    },
-                    {
-                      "owner": "Examples.WeightedSettlement.Entitlement",
-                      "line": 37,
-                      "column": 9,
-                      "kind": "Check",
-                      "ordinal": 0
-                    }
-                  ]
-                }
-              ]
-            }
-          ],
-          "forallClaims": [
-            {
-              "name": "variable divisor",
-              "result": {
-                "kind": "proven"
-              },
-              "bindings": [
-                {
-                  "name": "total"
-                },
-                {
-                  "name": "weight"
-                },
-                {
-                  "name": "totalWeight"
-                }
-              ],
-              "assertions": [
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "total",
-                        "type": "Money"
-                      }
-                    },
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "weight",
-                        "type": "Rational"
-                      }
-                    },
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "totalWeight",
-                        "type": "Rational"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "Money",
-                    "Rational",
-                    "Rational"
-                  ],
-                  "expected": {
-                    "kind": "compares",
-                    "op": "==",
-                    "value": {
-                      "kind": "shown",
-                      "text": "true",
-                      "type": "Boolean"
-                    }
-                  },
-                  "inferred": [
-                    {
-                      "value": "total",
-                      "type": "Money"
-                    },
-                    {
-                      "value": "weight",
-                      "type": "Rational"
-                    },
-                    {
-                      "value": "totalWeight",
                       "type": "Rational"
                     }
                   ]
@@ -80000,14 +78512,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 52,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 53,
+                      "line": 58,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -80073,7 +78585,7 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 52,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -80104,14 +78616,14 @@
                   "taken": [
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 52,
+                      "line": 57,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Examples.WeightedSettlement.Allocate",
-                      "line": 53,
+                      "line": 58,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -80205,12 +78717,6 @@
               "kind": "function",
               "name": "AllocateStored",
               "anchor": "/declarations/function/416c6c6f6361746553746f726564"
-            },
-            {
-              "module": "Examples.WeightedSettlement",
-              "kind": "function",
-              "name": "Conserves",
-              "anchor": "/declarations/function/436f6e736572766573"
             }
           ],
           "types": [
@@ -80338,70 +78844,6 @@
           "target": {
             "module": "Examples.WeightedSettlement",
             "kind": "function",
-            "name": "Conserves",
-            "anchor": "/declarations/function/436f6e736572766573"
-          },
-          "usedBy": [],
-          "calls": [
-            {
-              "module": "Examples.WeightedSettlement",
-              "kind": "function",
-              "name": "Allocate",
-              "anchor": "/declarations/function/416c6c6f63617465"
-            }
-          ],
-          "calledBy": [],
-          "types": [
-            {
-              "text": "AllocationError",
-              "parts": [
-                {
-                  "text": "AllocationError",
-                  "target": {
-                    "module": "Examples.WeightedSettlement",
-                    "kind": "error",
-                    "name": "AllocationError",
-                    "anchor": "/declarations/error/416c6c6f636174696f6e4572726f72"
-                  }
-                }
-              ]
-            },
-            {
-              "text": "Boolean",
-              "parts": [
-                {
-                  "text": "Boolean"
-                }
-              ]
-            },
-            {
-              "text": "Money",
-              "parts": [
-                {
-                  "text": "Money",
-                  "target": {
-                    "module": "Examples.WeightedSettlement",
-                    "kind": "alias",
-                    "name": "Money",
-                    "anchor": "/declarations/alias/4d6f6e6579"
-                  }
-                }
-              ]
-            },
-            {
-              "text": "Rational",
-              "parts": [
-                {
-                  "text": "Rational"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "target": {
-            "module": "Examples.WeightedSettlement",
-            "kind": "function",
             "name": "Entitlement",
             "anchor": "/declarations/function/456e7469746c656d656e74"
           },
@@ -80413,12 +78855,6 @@
               "kind": "function",
               "name": "Allocate",
               "anchor": "/declarations/function/416c6c6f63617465"
-            },
-            {
-              "module": "Examples.WeightedSettlement",
-              "kind": "function",
-              "name": "EntitlementConserves",
-              "anchor": "/declarations/function/456e7469746c656d656e74436f6e736572766573"
             }
           ],
           "types": [
@@ -80433,70 +78869,6 @@
                     "name": "AllocationError",
                     "anchor": "/declarations/error/416c6c6f636174696f6e4572726f72"
                   }
-                }
-              ]
-            },
-            {
-              "text": "Money",
-              "parts": [
-                {
-                  "text": "Money",
-                  "target": {
-                    "module": "Examples.WeightedSettlement",
-                    "kind": "alias",
-                    "name": "Money",
-                    "anchor": "/declarations/alias/4d6f6e6579"
-                  }
-                }
-              ]
-            },
-            {
-              "text": "Rational",
-              "parts": [
-                {
-                  "text": "Rational"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "target": {
-            "module": "Examples.WeightedSettlement",
-            "kind": "function",
-            "name": "EntitlementConserves",
-            "anchor": "/declarations/function/456e7469746c656d656e74436f6e736572766573"
-          },
-          "usedBy": [],
-          "calls": [
-            {
-              "module": "Examples.WeightedSettlement",
-              "kind": "function",
-              "name": "Entitlement",
-              "anchor": "/declarations/function/456e7469746c656d656e74"
-            }
-          ],
-          "calledBy": [],
-          "types": [
-            {
-              "text": "AllocationError",
-              "parts": [
-                {
-                  "text": "AllocationError",
-                  "target": {
-                    "module": "Examples.WeightedSettlement",
-                    "kind": "error",
-                    "name": "AllocationError",
-                    "anchor": "/declarations/error/416c6c6f636174696f6e4572726f72"
-                  }
-                }
-              ]
-            },
-            {
-              "text": "Boolean",
-              "parts": [
-                {
-                  "text": "Boolean"
                 }
               ]
             },
