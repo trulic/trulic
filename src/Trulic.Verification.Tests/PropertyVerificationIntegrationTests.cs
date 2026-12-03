@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Diagnostics;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -32,6 +33,93 @@ public class PropertyVerificationIntegrationTests : IDisposable
 
     private void WriteSource(string fileName, string content) =>
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
+
+    [Fact]
+    public void ForallPredicate_ReappliesItsCheckedSubject()
+    {
+        WriteSource("checked-subject.trulic", """
+            module Test.CheckedSubject
+
+            error DivError { Zero }
+
+            pure Div(a: Rational, b: Rational): Rational
+              rejects DivError
+              check b > 0.0 rejects DivError.Zero
+              verify "rows" {
+                (a: 6.0, b: 2.0) == 3.0
+                (a: 1.0, b: 0.0) rejects DivError.Zero
+              }
+              verify "subject" forall (a, b) {
+                (a, b) is { it(a, b) * b == a }
+              }
+              verify "restated" forall (a, b) where b > 0.0 {
+                (a, b) is { it(a, b) * b == a }
+              }
+            {
+              return a / b;
+            }
+
+            pure DivInverts(a: Rational, b: Rational): Boolean
+              rejects DivError
+              verify "rows" {
+                (a: 6.0, b: 2.0) == true
+                (a: 1.0, b: 0.0) rejects DivError.Zero
+              }
+              verify "helper" forall (a, b) { (a, b) == true }
+            {
+              return Div(a, b) * b == a;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var subject = Assert.Single(run.Results, r => r.EntryName == "forall_Div_subject");
+        Assert.Equal(VerificationState.Verified, subject.State);
+        Assert.NotNull(subject.CrossCheck);
+        Assert.Equal(9, run.Results.Count);
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ForallSamplingRefused);
+    }
+
+    [Fact]
+    public void ForallPredicate_CheckDoesNotExcuseAnOverflowInItsCallArgument()
+    {
+        WriteSource("unsafe-argument.trulic", """
+            module Test.UnsafeArgument
+
+            error OnlyOne { Other }
+
+            pure Guarded(n: Integer): Integer
+              rejects OnlyOne
+              check n == 1 rejects OnlyOne.Other
+              verify "rows" {
+                (1) == 1
+                (0) rejects OnlyOne.Other
+              }
+              verify "argument can overflow" forall (n) {
+                (n) is { it(n + 9223372036854775807) == 1 }
+              }
+            {
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Guarded_argument_can_overflow");
+        Assert.Equal(VerificationState.Refused, claim.State);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, claim.Reason);
+        Assert.Equal(3, run.Results.Count(r => r.State == VerificationState.Verified));
+        Assert.Equal(4, run.Results.Count);
+        var diagnostic = Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.ForallSamplingRefused);
+        Assert.Contains("arithmetic overflow is reachable", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("argument can overflow", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal((12, 3), (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
 
     [Fact]
     public void RejectionCompleteness_WitnessedByPassingVerifyRow_EndToEnd()
