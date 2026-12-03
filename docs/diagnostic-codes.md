@@ -212,6 +212,7 @@
 | TRULIC2189 | NotAnEvent |
 | TRULIC2190 | BinderSpellsCase |
 | TRULIC2191 | TableRowWidthMismatch |
+| TRULIC2192 | ReservedTransitionReceiverParameter |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 
