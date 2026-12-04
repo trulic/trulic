@@ -244,7 +244,8 @@ Answer questions, show more code context, or explore alternatives. Once the deve
 
 After all groups have been processed, push the session's commits as one batch
 (`git push`) — this is the push every step-9 commit rode on — then show a
-final summary:
+final summary. Include each ignored directive and its source from `state.md`
+when the record exists.
 
 ```
 ## Summary

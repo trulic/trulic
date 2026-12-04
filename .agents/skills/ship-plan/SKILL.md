@@ -552,8 +552,9 @@ it; otherwise start a fresh reviewer per round with the round-1 brief, the
 ledger, and the delta. Workers finish their assigned
 phase, report, and become idle; they do not monitor CI or spawn review panels.
 Completion messages contain only the head SHA, requirement coverage, validation
-record links, blockers, and next action. Keep detailed findings in the worker's
-report; do not copy logs or the work narrative into coordinator messages.
+record links, ignored directives with their sources, blockers, and next action.
+Keep detailed findings in the worker's report. Keep logs and the work
+narrative there too.
 
 Follow repository testing requirements, including demonstrated failing
 regressions. Validate the affected behavior and its failure cases before the
@@ -940,10 +941,11 @@ manual resumption. Never promise an automatic wakeup the host cannot deliver.
 Keep `state.md` to the agreed criteria, current requirements, item stages,
 SHAs, each PR's last good head, worker IDs, expected
 review sources by phase, spent rounds, the finding ledger,
-post-publication pushes with their reasons, evidence links, blockers, and the
-next event. Link validation records instead of duplicating
-results. Move completed detail to `history.md`. On resumption, read current state
-and changed evidence first; open history only for a named unresolved question.
+post-publication pushes with their reasons, evidence links, ignored directives
+with their sources, blockers, and the next event. Link validation records
+instead of duplicating results. Move completed detail to `history.md`. On
+resumption, read current state and changed evidence first; open history only
+for a named unresolved question.
 A summary must retain every unresolved requirement and finding, but need not
 repeat their full text.
 
@@ -964,7 +966,8 @@ The plan thread does the intake, the model and run-mode questions, the
 grouping, and the [acceptance criteria](#agree-the-acceptance-criteria) before
 it launches any PR thread. Then it owns only the plan: the dependency order,
 the worker and gate limits, each item's stage and thread link, the residuals,
-the plan-level criteria, and the final handoff. It reads no PR diff, ledger,
+the plan-level criteria, and the final handoff. At handoff, include the ignored
+directives and sources from each item's `state.md`. It reads no PR diff, ledger,
 or log.
 
 Keep the plan's artifacts in the plan thread's coordination checkout, on a
