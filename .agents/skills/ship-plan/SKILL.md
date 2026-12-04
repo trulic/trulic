@@ -553,8 +553,8 @@ ledger, and the delta. Workers finish their assigned
 phase, report, and become idle; they do not monitor CI or spawn review panels.
 Completion messages contain only the head SHA, requirement coverage, validation
 record links, ignored directives with their sources, blockers, and next action.
-Keep detailed findings in the worker's report. Keep logs and the work
-narrative there too.
+Keep detailed findings in the worker's report; do not copy logs or the work
+narrative into coordinator messages.
 
 Follow repository testing requirements, including demonstrated failing
 regressions. Validate the affected behavior and its failure cases before the
@@ -977,6 +977,7 @@ PR thread keeps its `state.md`, ledger, and evidence under
 removed after the merge. It appends its residuals to the plan's
 `residuals.md`, and copies its `state.md` to
 `~/.ship-plan/<id>/items/<item id>/` after each update.
+Restore a missing item `state.md` from its backup before resumption or handoff.
 
 Launch a PR thread when the item's prerequisites have merged, or at once for
 an independent item, within the worker limits in
