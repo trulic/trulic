@@ -57,14 +57,17 @@ internal static partial class ConversionLattice
     /// positively a declaration. A type parameter, a built-in and an
     /// unresolved alias decline. A trait slot is
     /// <see cref="TraitConformance"/>'s, so only a trait VALUE is judged here:
-    /// it converts to no type that declares it.
+    /// it converts to no type that declares it. <paramref name="resultArms"/>
+    /// also reads the arms of a <c>Result</c> on both sides, success first:
+    /// only the equality of a stored shape beside its trait asks for them
+    /// (<see cref="IsStoredTraitBesideItsShape"/>).
     /// </summary>
-    public static Mismatch? Judge(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
+    public static Mismatch? Judge(BoundType value, BoundType slot, ModuleAnalysis analysis, bool resultArms = false) =>
         Siblings(value, slot, analysis) is { } siblings
             ? new Mismatch(Misfit.SiblingAliases, analysis.DeclarationOf(siblings.Value)!, analysis.DeclarationOf(siblings.Slot)!)
             : FillsATypeCase(value, slot, analysis)
             ? null
-            : Judge(value, slot, analysis, new HashSet<string>(System.StringComparer.Ordinal));
+            : Judge(value, slot, analysis, new HashSet<string>(System.StringComparer.Ordinal), resultArms);
 
     /// <summary>
     /// Whether <paramref name="value"/> stands at a union slot that lists
@@ -79,7 +82,7 @@ internal static partial class ConversionLattice
 
     // A recursive alias such as `type A: List<A>` reaches the same pair again
     // one layer down; a pair seen before has nothing new to disagree about.
-    private static Mismatch? Judge(BoundType value, BoundType slot, ModuleAnalysis analysis, HashSet<string> seen)
+    private static Mismatch? Judge(BoundType value, BoundType slot, ModuleAnalysis analysis, HashSet<string> seen, bool resultArms)
     {
         if (analysis.ResolveBaseType(value)?.Base is not { } valueBase
             || analysis.ResolveBaseType(slot)?.Base is not { } slotBase
@@ -91,14 +94,17 @@ internal static partial class ConversionLattice
             && slotBase is { Identity: BoundTypeIdentity.BuiltIn { Name: var slotContainer }, TypeArguments: [var slotArgument] }
             && string.Equals(container.Name, slotContainer, System.StringComparison.Ordinal))
         {
-            return Judge(valueArgument, slotArgument, analysis, seen);
+            return Judge(valueArgument, slotArgument, analysis, seen, resultArms);
         }
-        // A map converts to no map of other keys or values: each side is
-        // judged, the key first.
-        if (valueBase is { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var valueKey, var valueValue] }
-            && slotBase is { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var slotKey, var slotValue] })
+        // A map converts to no map of other keys or values, and where the
+        // caller reads arms, a result to no result of other arms: each part
+        // is judged, the key or the success arm first.
+        if (valueBase is { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" or "Result" } pair, TypeArguments: [var valueFirst, var valueSecond] }
+            && slotBase is { Identity: BoundTypeIdentity.BuiltIn { Name: var slotPair }, TypeArguments: [var slotFirst, var slotSecond] }
+            && string.Equals(pair.Name, slotPair, System.StringComparison.Ordinal)
+            && (resultArms || pair.Name == "Map"))
         {
-            return Judge(valueKey, slotKey, analysis, seen) ?? Judge(valueValue, slotValue, analysis, seen);
+            return Judge(valueFirst, slotFirst, analysis, seen, resultArms) ?? Judge(valueSecond, slotSecond, analysis, seen, resultArms);
         }
         if (analysis.DeclarationOf(valueBase) is not { Declaration: ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl or TraitDecl } valueDeclaration
             || analysis.DeclarationOf(slotBase) is not { Declaration: ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl } slotDeclaration)

@@ -28,20 +28,34 @@ public sealed class ContainerKindEqualityGridTests
 
     private static readonly string[] Operators = ["==", "!="];
 
+    /// <summary>The stored types that hold a shape or its trait <c>{0}</c>
+    /// in the shape/trait cells (#1583), each with a builder a row writes, or
+    /// null where a pure function builds none.</summary>
+    private static readonly Dictionary<string, (string Type, string? Builder)> TraitHolders = new(StringComparer.Ordinal)
+    {
+        ["List"] = ("List<{0}>", "[{0}]"),
+        ["Map"] = ("Map<String, {0}>", "Map {{ \"a\": {0} }}"),
+        ["Option"] = ("Option<{0}>", "Some({0})"),
+        ["Result-success"] = ("Result<{0}, String>", null),
+        ["Result-error"] = ("Result<String, {0}>", null),
+        ["Option-of-Result"] = ("Option<Result<{0}, String>>", "None"),
+        ["Result-of-List"] = ("Result<List<{0}>, String>", null),
+    };
+
     public static IEnumerable<object[]> TraitContainerCells() =>
-        from kind in new[] { "List", "Map", "Option" }
+        from holder in TraitHolders.Keys
         from op in Operators
         from left in new[] { "Bill", "Totalled" }
         from right in new[] { "Bill", "Totalled" }
-        select new object[] { kind, op, left, right };
+        select new object[] { holder, op, left, right };
 
     [Theory]
     [MemberData(nameof(TraitContainerCells))]
-    public void StoredShapeAndTraitContainersHaveNoEquality(string kind, string op, string left, string right)
+    public void StoredShapeAndTraitContainersHaveNoEquality(string holder, string op, string left, string right)
     {
-        var leftType = string.Format(Kinds[kind], left);
-        var rightType = string.Format(Kinds[kind], right);
-        var value = string.Format(Builders[kind], "Bill { Total: 1 }");
+        var (type, builder) = TraitHolders[holder];
+        var leftType = string.Format(type, left);
+        var rightType = string.Format(type, right);
         var declarations = """
             module Aj.App
             trait Totalled { Total: Integer }
@@ -50,13 +64,19 @@ public sealed class ContainerKindEqualityGridTests
 
         if (left == right)
         {
+            // `One` gives the module a manifest where `Eq` takes no row.
+            var value = builder is null ? null : string.Format(builder, "Bill { Total: 1 }");
+            var row = value is null ? "" : $"\n  verify \"same\" {{ ({value}, {value}) == {(op == "==" ? "true" : "false")} }}";
             var runs = declarations + $$"""
 
-                pure Eq(a: {{leftType}}, b: {{rightType}}): Boolean
-                  verify "same" { ({{value}}, {{value}}) == {{(op == "==" ? "true" : "false")}} }
+                pure One(): Integer
+                  verify "one" { () == 1 }
+                { return 1; }
+                pure Eq(a: {{leftType}}, b: {{rightType}}): Boolean{{row}}
                 { return a {{op}} b; }
                 """;
-            Assert.Equal(["same: Pass"], ListSlotElementGridTests.RunRows([runs], withActual: true));
+            Assert.Equal(value is null ? ["one: Pass"] : ["one: Pass", "same: Pass"],
+                ListSlotElementGridTests.RunRows([runs], withActual: true).Order(StringComparer.Ordinal));
             return;
         }
 
@@ -101,8 +121,8 @@ public sealed class ContainerKindEqualityGridTests
     public void EveryAxis_IsCrossedInFull()
     {
         var traitCells = TraitContainerCells().ToArray();
-        Assert.Equal(24, traitCells.Select(cell => string.Join("|", cell)).Distinct().Count());
-        Assert.Equal(12, traitCells.Count(cell => Equals(cell[2], cell[3])));
+        Assert.Equal(56, traitCells.Select(cell => string.Join("|", cell)).Distinct().Count());
+        Assert.Equal(28, traitCells.Count(cell => Equals(cell[2], cell[3])));
         var cells = Cells().ToArray();
         Assert.Equal(576, cells.Length);
         Assert.Equal(48, cells.Count(cell => Outcome(cell) == "runs"));
