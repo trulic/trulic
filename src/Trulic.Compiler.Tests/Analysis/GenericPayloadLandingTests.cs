@@ -416,7 +416,8 @@ public class GenericPayloadLandingTests
     /// <summary>The routes a literal reaches a case payload by (#1536): a
     /// generic case with its type arguments written, read from the slot it
     /// fills, or inferred from the literal, written positionally or by name,
-    /// and a non-generic case as the control. A brace head with written type
+    /// and a non-generic case as the control, each declared in the module
+    /// that builds it or in an imported one. A brace head with written type
     /// arguments does not parse.</summary>
     public static System.Collections.Generic.IEnumerable<object[]> PayloadLiteralCells =>
         from route in new[]
@@ -427,15 +428,16 @@ public class GenericPayloadLandingTests
         from slot in new[] { "Integer", "Decimal" }
         where slot == "Integer" || !route.EndsWith("inferred", System.StringComparison.Ordinal)
         from literal in new[] { "9223372036854775808", "-9223372036854775809", "9223372036854775807", "-9223372036854775808" }
-        select new object[] { route, slot, literal };
+        from imported in new[] { false, true }
+        select new object[] { route, slot, literal, imported };
 
     [Fact]
     public void PayloadLiteralPopulation_IsTheDeclaredCross() =>
-        Assert.Equal((9 + 7) * 4, PayloadLiteralCells.Count());
+        Assert.Equal((9 + 7) * 4 * 2, PayloadLiteralCells.Count());
 
     [Theory]
     [MemberData(nameof(PayloadLiteralCells))]
-    public void APayloadLiteral_IsJudgedAtTheSlotItsCaseResolvesTo(string route, string slot, string literal)
+    public void APayloadLiteral_IsJudgedAtTheSlotItsCaseResolvesTo(string route, string slot, string literal, bool imported)
     {
         var ordinary = route.StartsWith("ordinary", System.StringComparison.Ordinal);
         var named = route.EndsWith("named", System.StringComparison.Ordinal) || route.StartsWith("named", System.StringComparison.Ordinal);
@@ -449,14 +451,20 @@ public class GenericPayloadLandingTests
             _ => $"let b = {value}; return 0;",
         };
         var returns = body.StartsWith("return", System.StringComparison.Ordinal) ? type : "Integer";
-        var source = $$"""
-            module Test.PayloadLiteral
+        var declarations = $$"""
             union Box<T> { Full(V: T) }
             union Plain { Full(V: {{slot}}) }
+            """;
+        var source = $$"""
+            module Test.PayloadLiteral
+            {{(imported ? "import Test.PayloadLib\n" : declarations)}}
             private pure F(k: Integer): {{returns}}
             { {{body}} }
             """;
-        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+        ModuleDecl[] modules = imported
+            ? [TrulicParser.Parse(source), TrulicParser.Parse("module Test.PayloadLib\n" + declarations)]
+            : [TrulicParser.Parse(source)];
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
         var outside = literal is "9223372036854775808" or "-9223372036854775809";
         if (slot == "Decimal" || !outside)

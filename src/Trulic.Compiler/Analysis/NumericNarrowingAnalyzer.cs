@@ -1567,7 +1567,7 @@ public static class NumericNarrowingAnalyzer
                 string? caseOwner = null;
                 var errorCase = false;
                 if (declFields is null && ctx.Analysis is { } analysis
-                    && analysis.Typed.TypeOf(construct) is { TypeArguments.Count: 0 } built
+                    && analysis.Typed.TypeOf(construct) is { } built
                     && analysis.DeclarationOf(built)?.Declaration is (UnionDecl or ErrorDecl) and var builtDeclaration
                     && analysis.VariantDomainOf(built, analysis.VariantInjectionScope())?.PayloadOf(typeName.Split('.')[^1]) is { } payload)
                 {
