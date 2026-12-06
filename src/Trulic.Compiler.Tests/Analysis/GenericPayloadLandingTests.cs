@@ -574,6 +574,62 @@ public class GenericPayloadLandingTests
             d => d.Severity == DiagnosticSeverity.Error);
     }
 
+    /// <summary>No emitter lowers a tag expectation, so a payload literal
+    /// past the host range there is not judged.</summary>
+    [Theory]
+    [InlineData("Box<Integer>.Full(9223372036854775808)")]
+    [InlineData("Box.Full { V: -9223372036854775809 }")]
+    public void ATagExpectationPayloadLiteral_IsNotJudged(string value)
+    {
+        var source = $$"""
+            module Test.TagPayload
+            union Box<T> { Full(V: T) }
+            tag Level { N: Integer }
+            shape Widget {
+              @Level(N: 1)
+              Size: Integer
+              example Small { Size: 1 }
+            }
+            private pure SizeOf(b: Box<Integer>): Integer { return 1; }
+            pure Read(w: Widget): Integer
+              verify "tagged" { (Widget.Small) is 1 tagged [@Level(N: SizeOf({{value}}))] }
+            { return w.Size; }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.True(errors.Length == 0, string.Join("\n", errors.Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}: {d.Message}")));
+    }
+
+    /// <summary>A typing error yields to any other error in its statement, so
+    /// a statement that holds one keeps it rather than a payload literal's
+    /// range error; a literal in another statement is still judged.</summary>
+    [Theory]
+    [InlineData("Pair.Full { V: \"wrong\", N: 9223372036854775808 }")]
+    [InlineData("Box.Full(if (k) { \"wrong\" } else { 9223372036854775808 })")]
+    [InlineData("Box.Full { V: if (k) { \"wrong\" } else { 9223372036854775808 } }")]
+    public void ATypingErrorInTheStatement_IsKeptOverThePayloadRange(string value)
+    {
+        var box = value.StartsWith("Box", System.StringComparison.Ordinal);
+        var source = $$"""
+            module Test.MixedPayload
+            union Box<T> { Full(V: T) }
+            union Pair<T> { Full(V: T, N: T) }
+            private pure F(k: Boolean): {{(box ? "Box" : "Pair")}}<Integer> { return {{value}}; }
+            private pure G(): Box<Integer> { return Box.Full(-9223372036854775809); }
+            """;
+        var lines = source.Split('\n');
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line, d.Location.Column)).OrderBy(e => e.Line);
+        Assert.Equal(
+            new[]
+            {
+                ("TRULIC2115", 4, lines[3].IndexOf("\"wrong\"", System.StringComparison.Ordinal) + 1),
+                (DiagnosticCodes.IntegerCheckOutOfRange, 5, lines[4].IndexOf("-9223372036854775809", System.StringComparison.Ordinal) + 1),
+            },
+            errors);
+    }
+
     /// <summary>A field of an imported generic case that no type parameter
     /// types keeps the typing pass's diagnostic, and a computed constant
     /// there is no range error before verification.</summary>

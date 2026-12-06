@@ -4495,8 +4495,9 @@ literal outside its range there is `TRULIC2054` at the literal
 arguments, takes them from its slot or infers them, and in the positional and
 the named form, a transition target included:
 `Box<Integer>.Full(9223372036854775808)` and
-`Box.Full { V: 9223372036854775808 }` are each one error. A `forall` row is
-not emitted, and its integers stay unbounded there.
+`Box.Full { V: 9223372036854775808 }` are each one error. The rule judges
+only code an emitter lowers: a `forall` row, whose integers are unbounded, and
+a tag expectation are not judged.
 `GenericPayloadLandingTests.APayloadLiteral_IsJudgedAtTheSlotItsCaseResolvesTo`
 checks these routes.
 

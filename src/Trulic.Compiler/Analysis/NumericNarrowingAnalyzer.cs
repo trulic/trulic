@@ -190,6 +190,8 @@ public static class NumericNarrowingAnalyzer
             WalkPatternSites(root.Node, root.Scope, claimCtx);
         }
 
+        var lowered = new HashSet<AstNode>(
+            ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver).Select(root => root.Node), ByReference.Instance);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             if (claimNodes.Contains(root.Node))
@@ -198,7 +200,7 @@ public static class NumericNarrowingAnalyzer
             if (root is { Expectation: true, Node: FieldAssignment field }
                 && analysis.Typed.SlotAt(field.Value) is { } fieldSlot)
                 TargetExpectedLists(field.Value, fieldSlot.Type, ctx);
-            WalkValueSites(root.Node, ctx with { Scope = root.Scope });
+            WalkValueSites(root.Node, ctx with { Scope = root.Scope, Lowered = lowered.Contains(root.Node) });
             WalkPatternSites(root.Node, root.Scope, ctx);
         }
 
@@ -460,6 +462,14 @@ public static class NumericNarrowingAnalyzer
         List<Diagnostic> Diagnostics)
     {
         public Surface Surface { get; init; } = Surface.Executable;
+
+        /// <summary>Whether an emitter lowers the root being walked: a tag
+        /// expectation is not lowered (<see cref="ExpressionRootEnumerator.EmittedRoots"/>).</summary>
+        public bool Lowered { get; init; } = true;
+
+        /// <summary>The innermost statement that holds the node being walked,
+        /// the cause the typing pass gives its holes by default.</summary>
+        public AstNode? Statement { get; init; }
 
         /// <summary>The transition targets that build a state, whose payload
         /// <c>CheckBuiltStates</c> judges: the variant door declines them.</summary>
@@ -1731,8 +1741,11 @@ public static class NumericNarrowingAnalyzer
 
         }
 
+        var childCtx = node is LetStatement or ReturnStatement or RejectStatement or EmitStatement or IfStatement or ExprStatement
+            ? ctx with { Statement = node }
+            : ctx;
         foreach (var child in AstWalk.EvaluatedChildren(node))
-            WalkValueSites(child, ctx);
+            WalkValueSites(child, childCtx);
     }
 
     private static void CheckStoredContainerAtBoundSlot(AstNode value, Context ctx)
@@ -2327,14 +2340,22 @@ public static class NumericNarrowingAnalyzer
     /// field at the instance the construction builds as the value's slot,
     /// and it judges the value's type there. So only a literal's range is
     /// judged here; <see cref="IntegerRangeAnalyzer"/> leaves a literal with
-    /// a slot to this pass. A <c>forall</c> row is not emitted, and its
-    /// integers are unbounded.
+    /// a slot to this pass. Only an emitted root is judged: a <c>forall</c>
+    /// row's integers are unbounded, and no emitter lowers a tag expectation.
+    /// A typing error in the statement yields to any other error there
+    /// (<c>TypedModule.DiagnosticsBeside</c>), so a statement that holds one
+    /// keeps it, and its literals are judged once it is fixed.
     /// </summary>
     private static void CheckPayloadLiterals(AstNode value, Context ctx)
     {
-        if (ctx.Surface == Surface.Executable && ctx.Analysis is { } analysis && analysis.Typed.SlotAt(value) is { } slot)
+        if (ctx.Surface == Surface.Executable && ctx.Lowered && ctx.Analysis is { } analysis
+            && analysis.Typed.SlotAt(value) is { } slot
+            && !HoldsAHole(ctx.Statement ?? value, analysis))
             ctx.Diagnostics.AddRange(IntegerRangeAnalyzer.CheckSlotLiterals(value, slot, analysis, ctx.ScopeAt(value)));
     }
+
+    private static bool HoldsAHole(AstNode node, ModuleAnalysis analysis) =>
+        analysis.Typed.HoleAt(node) is not null || AstWalk.Children(node).Any(child => HoldsAHole(child, analysis));
 
     private static IReadOnlyList<string> CaseTypeParams(CallExpr construction, Context ctx) =>
         ctx.Analysis is { } analysis && analysis.Typed.SymbolOf(construction.Target) is Symbol.Variant { Owner: var union }
