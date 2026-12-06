@@ -112,7 +112,7 @@ public class CiChangeSelectionTests
             Assert.Equal("python .github/ci/select-changes.py", WorkflowYaml.Scalar(selector, "run"));
             Assert.Equal(file == "extension.yml" ? "extension" : "net",
                 WorkflowYaml.Scalar(WorkflowYaml.Child(selector, "env"), "CI_LANE"));
-            var checkout = Assert.Single(steps, step => WorkflowYaml.Scalar(step, "uses") == "actions/checkout@v4");
+            var checkout = Assert.Single(steps, step => WorkflowYaml.Scalar(step, "uses")?.Contains("/checkout@", StringComparison.Ordinal) == true);
             Assert.Equal("0", WorkflowYaml.Scalar(WorkflowYaml.Child(checkout, "with"), "fetch-depth"));
             Assert.True(steps.IndexOf(checkout) < steps.IndexOf(selector));
             foreach (var step in steps)

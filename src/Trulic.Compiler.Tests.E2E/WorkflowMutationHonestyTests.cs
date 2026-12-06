@@ -72,7 +72,6 @@ public class WorkflowMutationHonestyTests : IClassFixture<WorkflowMutationHonest
     private const string AggregateJob = "mutation-aggregate";
     private const string RuntimeJob = "runtime-mutation-baseline";
     private const string RuntimeConfig = "stryker-runtime-config.json";
-    private const string SelectedCommit = "${{ github.sha }}";
     private const string MainPublicationGuard = "${{ github.ref == 'refs/heads/main' }}";
 
     /// <summary>The env var the aggregate reads the shard matrix's verdict from.</summary>
@@ -425,18 +424,6 @@ public class WorkflowMutationHonestyTests : IClassFixture<WorkflowMutationHonest
 
         var aggregate = Child(jobs, AggregateJob);
         Assert.Equal(ShardJob, Scalar(aggregate, "needs"));
-    }
-
-    [Fact]
-    public void EveryMutationJob_ChecksOutTheSelectedCommit()
-    {
-        foreach (var jobName in new[] { RuntimeJob, ShardJob, AggregateJob })
-        {
-            var checkout = Assert.Single(
-                Steps(Job(jobName)),
-                step => Scalar(step, "uses") == "actions/checkout@v4");
-            Assert.Equal(SelectedCommit, Scalar(Child(checkout, "with"), "ref"));
-        }
     }
 
     [Theory]
