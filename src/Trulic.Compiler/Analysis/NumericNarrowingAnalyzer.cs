@@ -25,9 +25,6 @@ public static class NumericNarrowingAnalyzer
         return [.. diagnostics, .. afterTyping];
     }
 
-    /// <summary>The rule's diagnostics, and apart from them the range errors
-    /// of generic case payload literals, which the caller reports after the
-    /// typing pass's errors so they hide none (<see cref="CheckPayloadLiterals"/>).</summary>
     internal static (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> AfterTyping) Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> modules,
         ModuleAnalysis analysis)
@@ -471,9 +468,7 @@ public static class NumericNarrowingAnalyzer
         /// expectation is not lowered (<see cref="ExpressionRootEnumerator.EmittedRoots"/>).</summary>
         public bool Lowered { get; init; } = true;
 
-        /// <summary>The diagnostics reported after the typing pass's errors
-        /// (<see cref="CheckPayloadLiterals"/>).</summary>
-        public List<Diagnostic> AfterTyping { get; init; } = [];
+        public List<Diagnostic> AfterTyping { get; } = [];
 
         /// <summary>The transition targets that build a state, whose payload
         /// <c>CheckBuiltStates</c> judges: the variant door declines them.</summary>
@@ -2197,7 +2192,6 @@ public static class NumericNarrowingAnalyzer
             ctx.Diagnostics)
         {
             Surface = ctx.Surface,
-            AfterTyping = ctx.AfterTyping,
         };
     }
 
@@ -2336,23 +2330,11 @@ public static class NumericNarrowingAnalyzer
                 : new TypeRef(type.Name, [.. type.TypeArgs.Select(arg => Substituted(arg, arguments))], type.Location);
     }
 
-    /// <summary>
-    /// The literals of a value at a payload field of a generic case, such as
-    /// a field a type parameter types (#1536). The typing pass records the
-    /// field at the instance the construction builds as the value's slot,
-    /// and it judges the value's type there. So only a literal's range is
-    /// judged here; <see cref="IntegerRangeAnalyzer"/> leaves a literal with
-    /// a slot to this pass. A <c>forall</c> row's integers are unbounded, and
-    /// no emitter lowers a tag expectation, so neither is judged. A typing
-    /// error yields to an error inside its cause
-    /// (<c>TypedModule.DiagnosticsBeside</c>), and a literal's range explains
-    /// no typing error, so these errors are reported after the typing pass's.
-    /// </summary>
     private static void CheckPayloadLiterals(AstNode value, Context ctx)
     {
         if (ctx.Surface == Surface.Executable && ctx.Lowered && ctx.Analysis is { } analysis
             && analysis.Typed.SlotAt(value) is { } slot)
-            ctx.AfterTyping.AddRange(IntegerRangeAnalyzer.CheckSlotLiterals(value, slot, analysis, ctx.ScopeAt(value)));
+            IntegerRangeAnalyzer.CheckSlotLiterals(value, slot, analysis, ctx.ScopeAt(value), ctx.AfterTyping);
     }
 
     private static IReadOnlyList<string> CaseTypeParams(CallExpr construction, Context ctx) =>

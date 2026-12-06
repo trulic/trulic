@@ -364,7 +364,6 @@ public sealed class SemanticAnalyzer
                     module, tables[module.Name], rewrittenModules, analyses.For(module));
             }
         }
-        var slotOwnerDiagnostics = slotOwnerArray;
 
         // Phase 2.9: an alias chain must end (#968, TRULIC2127). The emitters
         // and later phases assume it does.
@@ -764,7 +763,7 @@ public sealed class SemanticAnalyzer
 
         // Slot diagnostics use the same rewritten binding map as emission.
         for (var moduleIndex = 0; moduleIndex < rewrittenModules.Count; moduleIndex++)
-            AddModuleDiagnostics(rewrittenModules[moduleIndex].Name, slotOwnerDiagnostics[moduleIndex].Diagnostics);
+            AddModuleDiagnostics(rewrittenModules[moduleIndex].Name, slotOwnerArray[moduleIndex].Diagnostics);
 
         // Phase 19: forbid `==` / `!=` on a trait-typed operand (#397 case 4).
         // Traits lower to bare interfaces with no declared equality, so the
@@ -928,7 +927,7 @@ public sealed class SemanticAnalyzer
         // A generic case payload literal's range error explains no typing
         // error, so it joins after the typing pass's errors are chosen.
         for (var moduleIndex = 0; moduleIndex < rewrittenModules.Count; moduleIndex++)
-            AddModuleDiagnostics(rewrittenModules[moduleIndex].Name, slotOwnerDiagnostics[moduleIndex].AfterTyping);
+            AddModuleDiagnostics(rewrittenModules[moduleIndex].Name, slotOwnerArray[moduleIndex].AfterTyping);
 
         // A decorating block's clause stands on every arrow and overload of
         // its transition (#744, Q5), each a copy at the clause's position, so
