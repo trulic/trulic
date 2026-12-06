@@ -2817,8 +2817,47 @@ pure IsEmpty(h: Holder): Boolean
 
 A name bound at the position (a parameter, a `let`, a lambda parameter, an arm
 binding, a `forall` binding, or a subject member in an `is { … }` predicate) is
-that value, and a function, a transition entry or a type of the same name is
-that function, entry or type. A slot whose union does not declare the variant refuses it
+that value, and a function or a transition entry of the same name is that
+function or entry. A type of the same name is that type, except in a bare call
+at a slot whose union declares an inline case of that name: the call is the
+case. Beside `shape Rect`, `Rect(n, n)` at a `Fig` slot is the case `Fig.Rect`,
+so the only error is `TRULIC2067`, for its two payload fields:
+
+```trulic fails TRULIC2067
+module Docs.SlotCasePositional
+
+shape Rect { W: Integer, H: Integer }
+union Fig { Rect(W: Integer, H: Integer), Dot }
+
+pure Square(n: Integer): Fig
+  verify "a square" {
+    (1) == Fig.Rect { W: 1, H: 1 }
+  }
+{
+  // error TRULIC2067: Variant 'Fig.Rect' has 2 payload fields
+  return Rect(n, n);
+}
+```
+
+Write the case by name, under its union, since the bare `Rect { … }` is the
+shape:
+
+```trulic emit
+module Docs.SlotCaseNamed
+
+shape Rect { W: Integer, H: Integer }
+union Fig { Rect(W: Integer, H: Integer), Dot }
+
+pure Square(n: Integer): Fig
+  verify "a square" {
+    (1) == Fig.Rect { W: 1, H: 1 }
+  }
+{
+  return Fig.Rect { W: n, H: n };
+}
+```
+
+A slot whose union does not declare the variant refuses it
 with `TRULIC2099`, as it refuses the qualified spelling. A position that gives
 no single union refuses it with `TRULIC2133` (error, non-overridable): an
 un-annotated `let`, a lambda body, an `Integer` position, a comparison with no
@@ -5632,7 +5671,9 @@ pure Two(name: String, n: Integer): Integer
 ### 3.15.4 A bare variant with no slot
 
 A variant written without its union takes the union of the slot it fills
-(§3.5). Where no slot gives one, as in an unannotated `let`, it takes the
+(§3.5), and a bare call at that slot is the slot's case even beside a type of
+its name ([§3.5.1](#351-variant-construction-and-patterns-adr-0013)). Where no
+slot gives one, as in an unannotated `let`, it takes the
 one visible union that declares it, and is then a value of that union:
 
 ```trulic emit
