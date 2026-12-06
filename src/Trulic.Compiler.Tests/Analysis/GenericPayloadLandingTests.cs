@@ -412,4 +412,99 @@ public class GenericPayloadLandingTests
         Assert.Equal(16, WidthAndCaseCells.Count(c => (bool)c[2] && (string)c[3] is not ("holder" or "ordinary")));
         Assert.Equal(14, WidthAndCaseCells.Count(c => !(bool)c[2] || (string)c[3] is "holder" or "ordinary"));
     }
+
+    /// <summary>The routes a literal reaches a case payload by (#1536): a
+    /// generic case with its type arguments written, read from the slot it
+    /// fills, or inferred from the literal, written positionally or by name,
+    /// and a non-generic case as the control. A brace head with written type
+    /// arguments does not parse.</summary>
+    public static System.Collections.Generic.IEnumerable<object[]> PayloadLiteralCells =>
+        from route in new[]
+        {
+            "explicit", "let", "return", "inferred",
+            "named-let", "named-return", "named-inferred", "ordinary", "ordinary-named",
+        }
+        from slot in new[] { "Integer", "Decimal" }
+        where slot == "Integer" || !route.EndsWith("inferred", System.StringComparison.Ordinal)
+        from literal in new[] { "9223372036854775808", "-9223372036854775809", "9223372036854775807", "-9223372036854775808" }
+        select new object[] { route, slot, literal };
+
+    [Fact]
+    public void PayloadLiteralPopulation_IsTheDeclaredCross() =>
+        Assert.Equal((9 + 7) * 4, PayloadLiteralCells.Count());
+
+    [Theory]
+    [MemberData(nameof(PayloadLiteralCells))]
+    public void APayloadLiteral_IsJudgedAtTheSlotItsCaseResolvesTo(string route, string slot, string literal)
+    {
+        var ordinary = route.StartsWith("ordinary", System.StringComparison.Ordinal);
+        var named = route.EndsWith("named", System.StringComparison.Ordinal) || route.StartsWith("named", System.StringComparison.Ordinal);
+        var head = ordinary ? "Plain.Full" : route == "explicit" ? $"Box<{slot}>.Full" : "Box.Full";
+        var value = named ? $"{head} {{ V: {literal} }}" : $"{head}({literal})";
+        var type = ordinary ? "Plain" : $"Box<{slot}>";
+        var body = route switch
+        {
+            "let" or "named-let" => $"let b: {type} = {value}; return 0;",
+            "return" or "named-return" or "ordinary" or "ordinary-named" => $"return {value};",
+            _ => $"let b = {value}; return 0;",
+        };
+        var returns = body.StartsWith("return", System.StringComparison.Ordinal) ? type : "Integer";
+        var source = $$"""
+            module Test.PayloadLiteral
+            union Box<T> { Full(V: T) }
+            union Plain { Full(V: {{slot}}) }
+            private pure F(k: Integer): {{returns}}
+            { {{body}} }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        var outside = literal is "9223372036854775808" or "-9223372036854775809";
+        if (slot == "Decimal" || !outside)
+        {
+            Assert.True(errors.Length == 0, string.Join("\n", errors.Select(d =>
+                $"{d.Code}@{d.Location.Line}:{d.Location.Column}: {d.Message}")));
+            return;
+        }
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, error.Code);
+        Assert.Equal($"integer literal `{literal}` is outside the runtime range "
+            + "[-9223372036854775808, 9223372036854775807] of the `Integer` slot required here", error.Message);
+        var line = source.Split('\n')[4];
+        Assert.Equal((5, line.IndexOf(literal, System.StringComparison.Ordinal) + 1),
+            (error.Location.Line, error.Location.Column));
+    }
+
+    [Fact]
+    public void TheIssueForms_EachReportOneRangeErrorAtTheLiteral()
+    {
+        var source = """
+            module Probe.PayloadRange
+
+            union Box<T> { Full(V: T) }
+
+            pure Explicit(k: Integer): Integer
+              verify "ok" { (1) == 0 }
+            { let b = Box<Integer>.Full(9223372036854775808); return 0; }
+
+            pure Context(k: Integer): Integer
+              verify "ok" { (1) == 0 }
+            { let b: Box<Integer> = Box.Full(9223372036854775808); return 0; }
+
+            pure Return(k: Integer): Box<Integer>
+              verify "ok" { (1) == Box.Full(1) }
+            { return Box.Full(9223372036854775808); }
+
+            pure Named(k: Integer): Integer
+              verify "ok" { (1) == 0 }
+            { let b = Box.Full { V: 9223372036854775808 }; return 0; }
+            """;
+        var lines = source.Split('\n');
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line, d.Location.Column));
+        Assert.Equal(
+            new[] { 7, 11, 15, 19 }.Select(line => (DiagnosticCodes.IntegerCheckOutOfRange, line,
+                lines[line - 1].IndexOf("9223372036854775808", System.StringComparison.Ordinal) + 1)),
+            errors.OrderBy(e => e.Line));
+    }
 }

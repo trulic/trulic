@@ -4489,6 +4489,15 @@ require proof or a clause that carries their rejection. Stored declared
 instances follow [their type-argument rules](#398-constructing-generic-values).
 `GenericStoredPayloadTests` and `GenericPayloadProofTests` check these landings.
 
+A resolved `Integer` payload field is an `Integer` slot, so a plain integer
+literal outside its range there is `TRULIC2054` at the literal
+([§3.1](#31-primitives)). This holds when the construction spells the type
+arguments, takes them from its slot or infers them, and in the positional and
+the named form: `Box<Integer>.Full(9223372036854775808)` and
+`Box.Full { V: 9223372036854775808 }` are each one error.
+`GenericPayloadLandingTests.APayloadLiteral_IsJudgedAtTheSlotItsCaseResolvesTo`
+checks these routes.
+
 **Host JSON.** When a shape or entity has a boundary reader for the
 element, it reads an `Option` field as its value or as `None` if the field
 is absent or `null`. It writes `None` as `null`. A `List` field reads and

@@ -26,6 +26,15 @@ public static class IntegerRangeAnalyzer
     {
         if (analysis.BindType(requiredType) is not { } target)
             return [];
+        return CheckSlotLiterals(value, target, analysis, scope);
+    }
+
+    internal static IReadOnlyList<Diagnostic> CheckSlotLiterals(
+        AstNode value,
+        BoundType target,
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<string, string> scope)
+    {
         var diagnostics = new List<Diagnostic>();
         CheckSlotLiterals(value, target, analysis, scope, diagnostics);
         return diagnostics;

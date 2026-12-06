@@ -1584,6 +1584,9 @@ public static class NumericNarrowingAnalyzer
                         typeName.Split('.')[0],
                     _ => typeName,
                 };
+                var caseParams = ctx.Analysis?.Typed.TypeOf(construct) is { } instance
+                    ? CaseTypeParams(instance, ctx.Analysis)
+                    : [];
                 if (declFields is not null)
                 {
                     foreach (var assignment in construct.Assignments)
@@ -1599,7 +1602,7 @@ public static class NumericNarrowingAnalyzer
                         // what stops it being re-resolved here. This door reads a
                         // slot off a declaration exactly as the payload doors do,
                         // so it asks their question through the same owner.
-                        if (field is null)
+                        if (field is null || CheckTypeParameterPayload(assignment.Value, field.Type, caseParams, ctx))
                             continue;
                         if (InstantiatedFieldSlot(assignment.Value, field, TypeParamsOf(constructDeclaration?.Declaration),
                                 ctx.Analysis?.Typed.TypeOf(construct), ctx) is { } instantiated)
@@ -1694,9 +1697,13 @@ public static class NumericNarrowingAnalyzer
             // index is poisoned across unions by design.
             case CallExpr ctorCall when !ctx.BuiltTargets.Contains(ctorCall) && VariantPayloadSlots(ctorCall, ctx) is { } payloads:
             {
+                var caseParams = ctx.Analysis?.Typed.SymbolOf(ctorCall.Target) is Symbol.Variant { Owner: var instance }
+                    ? CaseTypeParams(instance, ctx.Analysis)
+                    : [];
                 for (var i = 0; i < ctorCall.Arguments.Count && i < payloads.Count; i++)
                 {
-                    if (payloads[i] is not var (declared, meansTheSame))
+                    if (payloads[i] is not var (declared, meansTheSame)
+                        || CheckTypeParameterPayload(ctorCall.Arguments[i], declared, caseParams, ctx))
                         continue;
                     CheckDeclaredSlot(ctorCall.Arguments[i], declared, meansTheSame, ctx,
                         $"payload {i + 1} of {DescribeCallee(ctorCall.Target, "variant")}");
@@ -2290,14 +2297,34 @@ public static class NumericNarrowingAnalyzer
             arguments[typeParams[i]] = instance.TypeArguments[i].Type;
         return Substituted(field.Type, arguments);
 
-        static bool NamesAny(TypeRef type, IReadOnlyList<string> names) =>
-            type.TypeArgs.Count == 0 && names.Contains(type.Name) || type.TypeArgs.Any(arg => NamesAny(arg, names));
-
         static TypeRef Substituted(TypeRef type, Dictionary<string, TypeRef> arguments) =>
             type.TypeArgs.Count == 0 && arguments.TryGetValue(type.Name, out var argument)
                 ? argument
                 : new TypeRef(type.Name, [.. type.TypeArgs.Select(arg => Substituted(arg, arguments))], type.Location);
     }
+
+    /// <summary>
+    /// A literal at a case payload field that a type parameter types (#1536).
+    /// The typing pass pins the instance and records the field's type there
+    /// as the value's slot, and it judges the value's type at that slot. So
+    /// only a literal's range is judged here; <see cref="IntegerRangeAnalyzer"/>
+    /// leaves a literal with a slot to this pass. True when the field names a
+    /// type parameter, so no other rule here reads it.
+    /// </summary>
+    private static bool CheckTypeParameterPayload(AstNode value, TypeRef declared, IReadOnlyList<string> typeParams, Context ctx)
+    {
+        if (!NamesAny(declared, typeParams))
+            return false;
+        if (ctx.Analysis is { } analysis && analysis.Typed.SlotAt(value) is { } slot)
+            ctx.Diagnostics.AddRange(IntegerRangeAnalyzer.CheckSlotLiterals(value, slot, analysis, ctx.ScopeAt(value)));
+        return true;
+    }
+
+    private static IReadOnlyList<string> CaseTypeParams(BoundType union, ModuleAnalysis analysis) =>
+        analysis.DeclarationOf(union)?.Declaration is UnionDecl declaration ? declaration.TypeParams : [];
+
+    private static bool NamesAny(TypeRef type, IReadOnlyList<string> names) =>
+        type.TypeArgs.Count == 0 && names.Contains(type.Name) || type.TypeArgs.Any(arg => NamesAny(arg, names));
 
     private static IReadOnlyList<string> TypeParamsOf(AstNode? declaration) => declaration switch
     {
