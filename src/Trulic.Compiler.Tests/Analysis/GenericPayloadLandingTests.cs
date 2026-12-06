@@ -600,33 +600,43 @@ public class GenericPayloadLandingTests
         Assert.True(errors.Length == 0, string.Join("\n", errors.Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}: {d.Message}")));
     }
 
-    /// <summary>A typing error yields to any other error in its statement, so
-    /// a statement that holds one keeps it rather than a payload literal's
-    /// range error; a literal in another statement is still judged.</summary>
+    /// <summary>A literal's range explains no typing error, so a payload
+    /// literal's range error stands beside a typing error in the same
+    /// statement or row, as it does in another statement.</summary>
     [Theory]
-    [InlineData("Pair.Full { V: \"wrong\", N: 9223372036854775808 }")]
-    [InlineData("Box.Full(if (k) { \"wrong\" } else { 9223372036854775808 })")]
-    [InlineData("Box.Full { V: if (k) { \"wrong\" } else { 9223372036854775808 } }")]
-    public void ATypingErrorInTheStatement_IsKeptOverThePayloadRange(string value)
+    [InlineData("return", "Pair.Full { V: \"wrong\", N: 9223372036854775808 }")]
+    [InlineData("return", "Box.Full(if (k) { \"wrong\" } else { 9223372036854775808 })")]
+    [InlineData("return", "Box.Full { V: if (k) { \"wrong\" } else { 9223372036854775808 } }")]
+    [InlineData("row", "Pair.Full { V: \"wrong\", N: 9223372036854775808 }")]
+    [InlineData("condition", "Box<Integer>.Full(9223372036854775808)")]
+    public void ATypingErrorBesideAPayloadLiteral_KeepsBothErrors(string position, string value)
     {
         var box = value.StartsWith("Box", System.StringComparison.Ordinal);
+        var function = position switch
+        {
+            "return" => $"private pure F(k: Boolean): {(box ? "Box" : "Pair")}<Integer> {{ return {value}; }}",
+            "row" => $"pure F(p: Pair<Integer>): Integer verify \"row\" {{ ({value}) is 1 }} {{ return 1; }}",
+            _ => $"private pure F(): Integer {{ if (Gate({value})) {{ let bad: Box<Integer> = Box.Full(\"wrong\"); return 1; }} return 0; }}",
+        };
         var source = $$"""
             module Test.MixedPayload
             union Box<T> { Full(V: T) }
             union Pair<T> { Full(V: T, N: T) }
-            private pure F(k: Boolean): {{(box ? "Box" : "Pair")}}<Integer> { return {{value}}; }
+            private pure Gate(b: Box<Integer>): Boolean { return true; }
+            {{function}}
             private pure G(): Box<Integer> { return Box.Full(-9223372036854775809); }
             """;
         var lines = source.Split('\n');
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .Select(d => (d.Code, d.Location.Line, d.Location.Column)).OrderBy(e => e.Line);
+            .Select(d => (d.Code, d.Location.Line, d.Location.Column)).OrderBy(e => e.Line).ThenBy(e => e.Column);
         Assert.Equal(
             new[]
             {
-                ("TRULIC2115", 4, lines[3].IndexOf("\"wrong\"", System.StringComparison.Ordinal) + 1),
-                (DiagnosticCodes.IntegerCheckOutOfRange, 5, lines[4].IndexOf("-9223372036854775809", System.StringComparison.Ordinal) + 1),
-            },
+                ("TRULIC2115", 5, lines[4].IndexOf("\"wrong\"", System.StringComparison.Ordinal) + 1),
+                (DiagnosticCodes.IntegerCheckOutOfRange, 5, lines[4].IndexOf("9223372036854775808", System.StringComparison.Ordinal) + 1),
+                (DiagnosticCodes.IntegerCheckOutOfRange, 6, lines[5].IndexOf("-9223372036854775809", System.StringComparison.Ordinal) + 1),
+            }.OrderBy(e => e.Item2).ThenBy(e => e.Item3),
             errors);
     }
 

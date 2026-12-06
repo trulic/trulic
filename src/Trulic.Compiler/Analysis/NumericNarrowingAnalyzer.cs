@@ -21,10 +21,14 @@ public static class NumericNarrowingAnalyzer
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null)
     {
         var modules = allModules ?? [module];
-        return Analyze(module, symbols, modules, ModuleAnalysis.Build(module, modules));
+        var (diagnostics, afterTyping) = Analyze(module, symbols, modules, ModuleAnalysis.Build(module, modules));
+        return [.. diagnostics, .. afterTyping];
     }
 
-    internal static IReadOnlyList<Diagnostic> Analyze(
+    /// <summary>The rule's diagnostics, and apart from them the range errors
+    /// of generic case payload literals, which the caller reports after the
+    /// typing pass's errors so they hide none (<see cref="CheckPayloadLiterals"/>).</summary>
+    internal static (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> AfterTyping) Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> modules,
         ModuleAnalysis analysis)
     {
@@ -218,7 +222,7 @@ public static class NumericNarrowingAnalyzer
                 analysis.PublishFoldSlot((CallExpr)targeted.Key, accumulator);
             }
         }
-        return diagnostics;
+        return (diagnostics, ctx.AfterTyping);
     }
 
     /// <summary>
@@ -467,9 +471,9 @@ public static class NumericNarrowingAnalyzer
         /// expectation is not lowered (<see cref="ExpressionRootEnumerator.EmittedRoots"/>).</summary>
         public bool Lowered { get; init; } = true;
 
-        /// <summary>The innermost statement that holds the node being walked,
-        /// the cause the typing pass gives its holes by default.</summary>
-        public AstNode? Statement { get; init; }
+        /// <summary>The diagnostics reported after the typing pass's errors
+        /// (<see cref="CheckPayloadLiterals"/>).</summary>
+        public List<Diagnostic> AfterTyping { get; init; } = [];
 
         /// <summary>The transition targets that build a state, whose payload
         /// <c>CheckBuiltStates</c> judges: the variant door declines them.</summary>
@@ -1741,11 +1745,8 @@ public static class NumericNarrowingAnalyzer
 
         }
 
-        var childCtx = node is LetStatement or ReturnStatement or RejectStatement or EmitStatement or IfStatement or ExprStatement
-            ? ctx with { Statement = node }
-            : ctx;
         foreach (var child in AstWalk.EvaluatedChildren(node))
-            WalkValueSites(child, childCtx);
+            WalkValueSites(child, ctx);
     }
 
     private static void CheckStoredContainerAtBoundSlot(AstNode value, Context ctx)
@@ -2196,6 +2197,7 @@ public static class NumericNarrowingAnalyzer
             ctx.Diagnostics)
         {
             Surface = ctx.Surface,
+            AfterTyping = ctx.AfterTyping,
         };
     }
 
@@ -2340,22 +2342,18 @@ public static class NumericNarrowingAnalyzer
     /// field at the instance the construction builds as the value's slot,
     /// and it judges the value's type there. So only a literal's range is
     /// judged here; <see cref="IntegerRangeAnalyzer"/> leaves a literal with
-    /// a slot to this pass. Only an emitted root is judged: a <c>forall</c>
-    /// row's integers are unbounded, and no emitter lowers a tag expectation.
-    /// A typing error in the statement yields to any other error there
-    /// (<c>TypedModule.DiagnosticsBeside</c>), so a statement that holds one
-    /// keeps it, and its literals are judged once it is fixed.
+    /// a slot to this pass. A <c>forall</c> row's integers are unbounded, and
+    /// no emitter lowers a tag expectation, so neither is judged. A typing
+    /// error yields to an error inside its cause
+    /// (<c>TypedModule.DiagnosticsBeside</c>), and a literal's range explains
+    /// no typing error, so these errors are reported after the typing pass's.
     /// </summary>
     private static void CheckPayloadLiterals(AstNode value, Context ctx)
     {
         if (ctx.Surface == Surface.Executable && ctx.Lowered && ctx.Analysis is { } analysis
-            && analysis.Typed.SlotAt(value) is { } slot
-            && !HoldsAHole(ctx.Statement ?? value, analysis))
-            ctx.Diagnostics.AddRange(IntegerRangeAnalyzer.CheckSlotLiterals(value, slot, analysis, ctx.ScopeAt(value)));
+            && analysis.Typed.SlotAt(value) is { } slot)
+            ctx.AfterTyping.AddRange(IntegerRangeAnalyzer.CheckSlotLiterals(value, slot, analysis, ctx.ScopeAt(value)));
     }
-
-    private static bool HoldsAHole(AstNode node, ModuleAnalysis analysis) =>
-        analysis.Typed.HoleAt(node) is not null || AstWalk.Children(node).Any(child => HoldsAHole(child, analysis));
 
     private static IReadOnlyList<string> CaseTypeParams(CallExpr construction, Context ctx) =>
         ctx.Analysis is { } analysis && analysis.Typed.SymbolOf(construction.Target) is Symbol.Variant { Owner: var union }
