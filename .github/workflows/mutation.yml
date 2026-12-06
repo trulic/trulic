@@ -35,10 +35,10 @@ env:
 
 jobs:
   runtime-mutation-baseline:
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
       - name: Setup .NET 10
@@ -67,7 +67,7 @@ jobs:
   # Manual hosted fallback: full-project baseline, sharded by source subtree.
   # Unit suite only (the config default).
   mutation-baseline:
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
       fail-fast: false
@@ -119,7 +119,7 @@ jobs:
             mutate: --mutate "**/Ast/**/*.cs" --mutate "**/Config/**/*.cs" --mutate "**/Diagnostics/**/*.cs"
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
 
@@ -177,14 +177,14 @@ jobs:
   mutation-aggregate:
     needs: mutation-baseline
     if: ${{ always() }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     permissions:
       contents: write  # commit the refreshed README badge back to main
       actions: read    # download-artifact reads this run's artifacts via the API
 
     steps:
       - name: Check out selected commit
-        uses: useblacksmith/checkout@v1
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
 

@@ -50,7 +50,7 @@ jobs:
   suites:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     env:
       CI_PERF_DISABLED: ${{ vars.CI_PERF_DISABLED || '0' }}
       CI_PERF_PR_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -58,7 +58,7 @@ jobs:
       CI_PERF_TEST_ARGS: ''
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           # MinVer derives the version from git tags; a shallow clone hides
           # them and produces a warning + a default 0.0.0 version.
@@ -194,7 +194,7 @@ jobs:
   e2e:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
@@ -214,7 +214,7 @@ jobs:
       CI_PERF_TEST_ARGS: ''
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           # MinVer derives the version from git tags; a shallow clone hides
           # them and produces a warning + a default 0.0.0 version.
@@ -362,10 +362,10 @@ jobs:
   trulic:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           # MinVer derives the version from git tags; a shallow clone hides
           # them and produces a warning + a default 0.0.0 version.
@@ -437,7 +437,7 @@ jobs:
   # Exercises Windows ICU exports, output conventions, and filesystem casing.
   windows-collation:
     if: github.event.pull_request.draft == false
-    runs-on: blacksmith-4vcpu-windows-2025
+    runs-on: windows-latest
 
     steps:
       - uses: actions/checkout@v4
@@ -504,7 +504,7 @@ jobs:
     # single largest cost of a fix push. The machine-zone read it hunts (#724)
     # surfaces on the merge's own main run instead of blocking the PR.
     if: github.event_name != 'pull_request'
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
@@ -514,7 +514,7 @@ jobs:
           - Pacific/Midway
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -558,7 +558,7 @@ jobs:
   verification:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
@@ -570,7 +570,7 @@ jobs:
             filter: "FullyQualifiedName!~Trulic.Verification.Tests.Smt."
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -642,7 +642,7 @@ jobs:
     # since a skipped dependent does not block a merge, and stays cancellation-
     # aware because a condition true during cancellation keeps the job alive.
     if: ${{ !cancelled() && github.event.pull_request.draft == false }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     # `workflow-gates` is here so the dependency lives in this file rather than
     # only in branch-protection settings.
     needs: [suites, e2e, trulic, verification, windows-collation, no-solver-probe, workflow-gates]
@@ -660,7 +660,7 @@ jobs:
           printf '%s\n' "$NEEDS"
           exit 1
 
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -815,10 +815,10 @@ jobs:
     #
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -867,10 +867,10 @@ jobs:
   no-solver-probe:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -985,10 +985,10 @@ jobs:
   # a one-line `needs:`, or a key nobody has classified fails by name instead
   # of leaving this job green over a run that selected something else.
   workflow-gates:
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           # MinVer derives the version from git tags; a shallow clone hides
           # them and produces a warning + a default 0.0.0 version.
