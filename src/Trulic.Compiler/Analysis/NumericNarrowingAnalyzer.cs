@@ -1374,10 +1374,17 @@ public static class NumericNarrowingAnalyzer
                 continue;
             ctx.NotCalls.Add(call);
             ctx.BuiltTargets.Add(call);
+            var caseParams = CaseTypeParams(call, ctx);
             for (var i = 0; i < call.Arguments.Count && i < slots.Count; i++)
-                if (slots[i] is var (declared, meansTheSame) && call.Arguments[i] is not IdentifierExpr { Name: "self" })
+            {
+                if (slots[i] is not var (declared, meansTheSame) || call.Arguments[i] is IdentifierExpr { Name: "self" })
+                    continue;
+                if (NamesAny(declared, caseParams))
+                    CheckPayloadLiterals(call.Arguments[i], ctx);
+                else
                     CheckDeclaredSlot(call.Arguments[i], declared, meansTheSame, ctx,
                         $"payload {i + 1} of {DescribeCallee(call.Target, "variant")}");
+            }
         }
     }
 
@@ -1566,6 +1573,7 @@ public static class NumericNarrowingAnalyzer
                 // declaration here, which neither reads (#1208).
                 string? caseOwner = null;
                 var errorCase = false;
+                var literalsOnly = false;
                 if (declFields is null && ctx.Analysis is { } analysis
                     && analysis.Typed.TypeOf(construct) is { } built
                     && analysis.DeclarationOf(built)?.Declaration is (UnionDecl or ErrorDecl) and var builtDeclaration
@@ -1574,6 +1582,9 @@ public static class NumericNarrowingAnalyzer
                     declFields = payload;
                     caseOwner = built.Type.Name;
                     errorCase = builtDeclaration is ErrorDecl;
+                    // A generic case's fields are the typing pass's slots;
+                    // only their literals are judged here (#1536).
+                    literalsOnly = built.TypeArguments.Count > 0;
                 }
                 var fieldOwner = constructDeclaration?.Declaration switch
                 {
@@ -1602,8 +1613,13 @@ public static class NumericNarrowingAnalyzer
                         // what stops it being re-resolved here. This door reads a
                         // slot off a declaration exactly as the payload doors do,
                         // so it asks their question through the same owner.
-                        if (field is null || CheckTypeParameterPayload(assignment.Value, field.Type, caseParams, ctx))
+                        if (field is null)
                             continue;
+                        if (literalsOnly || NamesAny(field.Type, caseParams))
+                        {
+                            CheckPayloadLiterals(assignment.Value, ctx);
+                            continue;
+                        }
                         if (InstantiatedFieldSlot(assignment.Value, field, TypeParamsOf(constructDeclaration?.Declaration),
                                 ctx.Analysis?.Typed.TypeOf(construct), ctx) is { } instantiated)
                         {
@@ -1697,14 +1713,16 @@ public static class NumericNarrowingAnalyzer
             // index is poisoned across unions by design.
             case CallExpr ctorCall when !ctx.BuiltTargets.Contains(ctorCall) && VariantPayloadSlots(ctorCall, ctx) is { } payloads:
             {
-                var caseParams = ctx.Analysis?.Typed.SymbolOf(ctorCall.Target) is Symbol.Variant { Owner: var instance }
-                    ? CaseTypeParams(instance, ctx.Analysis)
-                    : [];
+                var caseParams = CaseTypeParams(ctorCall, ctx);
                 for (var i = 0; i < ctorCall.Arguments.Count && i < payloads.Count; i++)
                 {
-                    if (payloads[i] is not var (declared, meansTheSame)
-                        || CheckTypeParameterPayload(ctorCall.Arguments[i], declared, caseParams, ctx))
+                    if (payloads[i] is not var (declared, meansTheSame))
                         continue;
+                    if (NamesAny(declared, caseParams))
+                    {
+                        CheckPayloadLiterals(ctorCall.Arguments[i], ctx);
+                        continue;
+                    }
                     CheckDeclaredSlot(ctorCall.Arguments[i], declared, meansTheSame, ctx,
                         $"payload {i + 1} of {DescribeCallee(ctorCall.Target, "variant")}");
                 }
@@ -2304,21 +2322,24 @@ public static class NumericNarrowingAnalyzer
     }
 
     /// <summary>
-    /// A literal at a case payload field that a type parameter types (#1536).
-    /// The typing pass pins the instance and records the field's type there
-    /// as the value's slot, and it judges the value's type at that slot. So
-    /// only a literal's range is judged here; <see cref="IntegerRangeAnalyzer"/>
-    /// leaves a literal with a slot to this pass. True when the field names a
-    /// type parameter, so no other rule here reads it.
+    /// The literals of a value at a payload field of a generic case, such as
+    /// a field a type parameter types (#1536). The typing pass records the
+    /// field at the instance the construction builds as the value's slot,
+    /// and it judges the value's type there. So only a literal's range is
+    /// judged here; <see cref="IntegerRangeAnalyzer"/> leaves a literal with
+    /// a slot to this pass. A <c>forall</c> row is not emitted, and its
+    /// integers are unbounded.
     /// </summary>
-    private static bool CheckTypeParameterPayload(AstNode value, TypeRef declared, IReadOnlyList<string> typeParams, Context ctx)
+    private static void CheckPayloadLiterals(AstNode value, Context ctx)
     {
-        if (!NamesAny(declared, typeParams))
-            return false;
-        if (ctx.Analysis is { } analysis && analysis.Typed.SlotAt(value) is { } slot)
+        if (ctx.Surface == Surface.Executable && ctx.Analysis is { } analysis && analysis.Typed.SlotAt(value) is { } slot)
             ctx.Diagnostics.AddRange(IntegerRangeAnalyzer.CheckSlotLiterals(value, slot, analysis, ctx.ScopeAt(value)));
-        return true;
     }
+
+    private static IReadOnlyList<string> CaseTypeParams(CallExpr construction, Context ctx) =>
+        ctx.Analysis is { } analysis && analysis.Typed.SymbolOf(construction.Target) is Symbol.Variant { Owner: var union }
+            ? CaseTypeParams(union, analysis)
+            : [];
 
     private static IReadOnlyList<string> CaseTypeParams(BoundType union, ModuleAnalysis analysis) =>
         analysis.DeclarationOf(union)?.Declaration is UnionDecl declaration ? declaration.TypeParams : [];

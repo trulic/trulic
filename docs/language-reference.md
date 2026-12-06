@@ -4493,8 +4493,10 @@ A resolved `Integer` payload field is an `Integer` slot, so a plain integer
 literal outside its range there is `TRULIC2054` at the literal
 ([§3.1](#31-primitives)). This holds when the construction spells the type
 arguments, takes them from its slot or infers them, and in the positional and
-the named form: `Box<Integer>.Full(9223372036854775808)` and
-`Box.Full { V: 9223372036854775808 }` are each one error.
+the named form, a transition target included:
+`Box<Integer>.Full(9223372036854775808)` and
+`Box.Full { V: 9223372036854775808 }` are each one error. A `forall` row is
+not emitted, and its integers stay unbounded there.
 `GenericPayloadLandingTests.APayloadLiteral_IsJudgedAtTheSlotItsCaseResolvesTo`
 checks these routes.
 

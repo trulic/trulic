@@ -515,4 +515,85 @@ public class GenericPayloadLandingTests
                 lines[line - 1].IndexOf("9223372036854775808", System.StringComparison.Ordinal) + 1)),
             errors.OrderBy(e => e.Line));
     }
+
+    [Theory]
+    [InlineData("Full(9223372036854775808)", true)]
+    [InlineData("Box.Full(-9223372036854775809)", true)]
+    [InlineData("Box.Full { V: 9223372036854775808 }", true)]
+    [InlineData("Full(-9223372036854775808)", false)]
+    [InlineData("Box.Full(9223372036854775807)", false)]
+    public void ATransitionTargetPayload_IsJudgedAtTheStateInstance(string target, bool outside)
+    {
+        var source = $$"""
+            module Test.TargetPayload
+            union Box<T> {
+              Empty
+              Full(V: T)
+            }
+            shape Holder {
+              Status: Box<Integer>
+              transitions on Status {
+                init Empty
+                Fill: Empty => {{target}}
+              }
+            }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        if (!outside)
+        {
+            Assert.True(errors.Length == 0, string.Join("\n", errors.Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}: {d.Message}")));
+            return;
+        }
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, error.Code);
+        var line = source.Split('\n')[9];
+        var literal = target.Contains("-9", System.StringComparison.Ordinal) ? "-9223372036854775809" : "9223372036854775808";
+        Assert.Equal((10, line.IndexOf(literal, System.StringComparison.Ordinal) + 1), (error.Location.Line, error.Location.Column));
+    }
+
+    /// <summary>A <c>forall</c> row is not emitted and its integers are
+    /// unbounded, so a payload literal past the host range there stays legal
+    /// (ADR-0008).</summary>
+    [Theory]
+    [InlineData("Box<Integer>.Full(9223372036854775808)")]
+    [InlineData("Box.Full { V: -9223372036854775809 }")]
+    public void AForallRowPayloadLiteral_IsNotJudged(string value)
+    {
+        var source = $$"""
+            module Test.ForallPayload
+            union Box<T> { Full(V: T) }
+            pure Echo(b: Box<Integer>): Box<Integer>
+              verify "sample" { (Box.Full(1)) == Box.Full(1) }
+              verify "unbounded" forall (n: Integer) {
+                ({{value}}) == {{value}}
+              }
+            { return b; }
+            """;
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    /// <summary>A field of an imported generic case that no type parameter
+    /// types keeps the typing pass's diagnostic, and a computed constant
+    /// there is no range error before verification.</summary>
+    [Theory]
+    [InlineData("x", "TRULIC2076")]
+    [InlineData("9223372036854775807 + 1", null)]
+    [InlineData("9223372036854775808", "TRULIC2054")]
+    public void AnImportedCaseFieldWithoutATypeParameter_KeepsItsRule(string value, string? code)
+    {
+        var lib = TrulicParser.Parse("""
+            module Test.PairLib
+            union Pair<T> { Full(V: T, N: Integer) }
+            """);
+        var app = TrulicParser.Parse($$"""
+            module Test.PairApp
+            import Test.PairLib
+            private pure F(x: Decimal): Pair<Integer> { return Test.PairLib.Pair.Full { V: 1, N: {{value}} }; }
+            """);
+        var errors = SemanticAnalyzer.Analyze([app, lib]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code);
+        Assert.Equal(code is null ? [] : new[] { code }, errors);
+    }
 }
