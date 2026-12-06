@@ -113,7 +113,7 @@ internal static class RejectionCompletenessGenerator
         // A call no execution reaches by the literal rules below (a branch a
         // literal condition never takes, a literal-true check, code after an
         // exit) hands nothing on.
-        var skippedCalls = new HashSet<CallExpr>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
+        var skippedRoots = new List<AstNode>();
         foreach (var d in module.Declarations)
             switch (d)
             {
@@ -128,26 +128,30 @@ internal static class RejectionCompletenessGenerator
             // sees it either).
             if (TryAsBooleanLiteral(clause.Condition) == true)
             {
-                SkipCalls(clause.RejectsExpr, skippedCalls);
+                skippedRoots.Add(clause.RejectsExpr);
                 continue;
             }
             foreach (var kind in RejectionHeads.ValueKinds(clause.RejectsExpr, analysis))
                 constructed.Add(kind.Identity);
-            CollectConstructions(clause.RejectsExpr, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
+            CollectConstructions(clause.RejectsExpr, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
         }
         if (fn.Body is not null)
         {
             foreach (var head in RejectionSites.FindRejectStatements(fn.Body).Select(r => r.Error))
                 foreach (var kind in RejectionHeads.ValueKinds(head, analysis))
                     constructed.Add(kind.Identity);
-            CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
+            CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
         }
 
         var hostOnly = ContractValidator.AliasEntryOnlyRejections(fn, constructions.Channels, analysis);
-        // Read once per function, and only for a variant with neither a
-        // witness nor a site of its own.
-        var handedOn = new System.Lazy<IReadOnlyList<RejectionKind>>(
-            () => ContractValidator.HandedOnRejections(fn, analysis, skippedCalls));
+        // The channel's variants share this lookup and force it only when
+        // they have neither a witness nor a construction site.
+        var handedOn = new System.Lazy<IReadOnlyList<RejectionKind>>(() =>
+        {
+            var skippedCalls = RejectionSites.NewCallSiteSet();
+            skippedCalls.UnionWith(skippedRoots.SelectMany(RejectionSites.FindCallSites).Select(site => site.Call));
+            return ContractValidator.HandedOnRejections(fn, analysis, skippedCalls);
+        });
 
         var target = $"{module.Name}.{fn.Name}";
         foreach (var variant in variants)
@@ -165,11 +169,8 @@ internal static class RejectionCompletenessGenerator
                 Column: (at ?? variant.Location).Column,
                 TargetFunction: target,
                 Claim: ModuleVcClaim.RejectionCompleteness,
-                // No construction site ⇒ the always-sound pre-pass closes the
-                // VC Dead at Instant (a witness cannot exist without a site
-                // either). A site means the outcome depends on the solver (or a
-                // witness), so schedule it Fast; a passing verify row later
-                // upgrades the discharged row to the Instant witness tier.
+                // A construction site schedules the VC at Fast for the solver.
+                // A passing verify row discharges it at Instant.
                 Tier: hasSite ? VcTier.Fast : VcTier.Instant,
                 Discharge: (s, ctx) => DischargeVariant(
                     s, module, fn, kind, spelled, analysis, hasSite, handedOn, ctx)));
@@ -269,7 +270,7 @@ internal static class RejectionCompletenessGenerator
         RejectionConstructions constructions,
         IReadOnlySet<string> shapeEntityNames,
         HashSet<string> constructed,
-        HashSet<CallExpr> skippedCalls,
+        List<AstNode> skippedRoots,
         ModuleAnalysis analysis)
     {
         if (node is null)
@@ -285,16 +286,19 @@ internal static class RejectionCompletenessGenerator
 
         if (node is IfStatement statement)
         {
-            CollectConstructions(statement.Condition, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
+            CollectConstructions(statement.Condition, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
             var constant = TryAsBooleanLiteral(statement.Condition);
             if (constant != false)
-                CollectConstructions(statement.ThenBlock, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
+                CollectConstructions(statement.ThenBlock, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
             else
-                SkipCalls(statement.ThenBlock, skippedCalls);
-            if (statement.ElseBlock is not null && constant != true)
-                CollectConstructions(statement.ElseBlock, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
-            else
-                SkipCalls(statement.ElseBlock, skippedCalls);
+                skippedRoots.Add(statement.ThenBlock);
+            if (statement.ElseBlock is { } elseBlock)
+            {
+                if (constant != true)
+                    CollectConstructions(elseBlock, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
+                else
+                    skippedRoots.Add(elseBlock);
+            }
             return;
         }
 
@@ -305,25 +309,26 @@ internal static class RejectionCompletenessGenerator
             var exited = false;
             foreach (var item in block.Statements)
             {
-                CollectConstructions(item, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
+                CollectConstructions(item, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
                 if (exited)
-                    SkipCalls(item, skippedCalls);
-                exited = exited || Exits(item, analysis);
+                    skippedRoots.Add(item);
+                else
+                    exited = ExpressionEmitter.FallOff(item, analysis, literalConditions: true) is null;
             }
-            CollectConstructions(block.TrailingExpr, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
-            if (exited)
-                SkipCalls(block.TrailingExpr, skippedCalls);
+            CollectConstructions(block.TrailingExpr, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
+            if (exited && block.TrailingExpr is { } trailing)
+                skippedRoots.Add(trailing);
             return;
         }
 
         if (node is IfExpr expression)
         {
-            CollectConstructions(expression.Condition, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
+            CollectConstructions(expression.Condition, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
             var constant = TryAsBooleanLiteral(expression.Condition);
             if (constant != false)
-                CollectConstructions(expression.ThenBranch, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
+                CollectConstructions(expression.ThenBranch, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
             if (constant != true)
-                CollectConstructions(expression.ElseBranch, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
+                CollectConstructions(expression.ElseBranch, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
             return;
         }
 
@@ -336,23 +341,7 @@ internal static class RejectionCompletenessGenerator
             _ => AstWalk.Children(node),
         };
         foreach (var child in children)
-            CollectConstructions(child, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
-    }
-
-    /// <summary>Whether a statement leaves the body on every path, as
-    /// emission reads it (<see cref="ExpressionEmitter.FallOff"/>), with an
-    /// <c>if</c> on a literal condition read by the side it takes.</summary>
-    private static bool Exits(AstNode statement, ModuleAnalysis analysis) =>
-        ExpressionEmitter.FallOff(statement, analysis, literalConditions: true) is null;
-
-    private static void SkipCalls(AstNode? node, HashSet<CallExpr> skippedCalls)
-    {
-        if (node is null)
-            return;
-        if (node is CallExpr call)
-            skippedCalls.Add(call);
-        foreach (var child in AstWalk.Children(node))
-            SkipCalls(child, skippedCalls);
+            CollectConstructions(child, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
     }
 
     private static bool? TryAsBooleanLiteral(AstNode? node) =>

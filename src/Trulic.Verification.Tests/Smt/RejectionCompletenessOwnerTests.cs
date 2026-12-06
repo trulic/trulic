@@ -265,10 +265,6 @@ public class RejectionCompletenessOwnerTests
         Assert.Equal(bare, qualified);
     }
 
-    /// <summary><c>F</c> declares the kind its call to <c>C</c> hands on
-    /// (§6.6.3). The call is evidence that <c>F</c> can return it, not a
-    /// witness: only a passing row of <c>F</c> verifies it, and the result
-    /// names that row as the clause spells the error.</summary>
     private static List<ModuleDecl> HandingOn(string owner, string local = "", string body = "return C(n);")
     {
         var head = owner == "E" ? "error E { Low }" : "import P.Lib as L";
@@ -335,24 +331,24 @@ public class RejectionCompletenessOwnerTests
     /// literal rules hands nothing on: a branch a literal
     /// condition never takes, or code after an exit.</summary>
     [Theory]
-    [InlineData("", "return C(1);", true)]
-    [InlineData("", "if (false) { return C(n); } return n;", false)]
-    [InlineData("", "if (true) { return n; } else { return C(n); }", false)]
-    [InlineData("", "return n; return C(n);", false)]
-    [InlineData("", "if (true) { return n; } return C(n);", false)]
-    [InlineData("", "if (true) { n; } return C(n);", false)]
-    [InlineData("", "if (false) { return n; } else { n; } return C(n);", false)]
-    [InlineData("", "if (n > 0) { n; } else { 0; } return C(n);", false)]
-    [InlineData("", "if (n > 0) { if (true) { return n; } } else { return 0; } return C(n);", false)]
-    [InlineData("", "match n { 0 => { return 0; }, _ => { return n; } }; return C(n);", false)]
-    [InlineData("", "if (n > 0) { return n; } return C(n);", true)]
-    public void ACallClaimsNoReach_AndACallNoInputReachesHandsNothingOn(string local, string body, bool handedOn)
+    [InlineData("return C(1);", true)]
+    [InlineData("if (false) { return C(n); } return n;", false)]
+    [InlineData("if (true) { return n; } else { return C(n); }", false)]
+    [InlineData("return n; return C(n);", false)]
+    [InlineData("if (true) { return n; } return C(n);", false)]
+    [InlineData("if (true) { n; } return C(n);", false)]
+    [InlineData("if (false) { return n; } else { n; } return C(n);", false)]
+    [InlineData("if (n > 0) { n; } else { 0; } return C(n);", false)]
+    [InlineData("if (n > 0) { if (true) { return n; } } else { return 0; } return C(n);", false)]
+    [InlineData("match n { 0 => { return 0; }, _ => { return n; } }; return C(n);", false)]
+    [InlineData("if (n > 0) { return n; } return C(n);", true)]
+    public void ACallClaimsNoReach_AndACallNoInputReachesHandsNothingOn(string body, bool handedOn)
     {
         var message = handedOn
             ? "declared rejection variant `Low` has no construction site in `F`, and no passing verify row of `F` rejects `E.Low`; a function `F` calls declares it"
             : "declared rejection variant `Low` is never produced by `F` (no construction site)";
         Assert.Equal((VerificationState.Failed, VerificationFailureReason.RejectionVariantDead, message),
-            LowOfF(HandingOn("E", local, body)));
+            LowOfF(HandingOn("E", body: body)));
     }
 
     /// <summary>A literal-true check never rejects, so the call in its head
