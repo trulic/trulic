@@ -894,7 +894,7 @@ public class RefusalCensusTests
         // parameter is lowercase, so its two verify rows run, and each fails
         // as written (a pattern that names `St.Cancelled` without its payload,
         // and a rejection the field guard never makes).
-        Assert.Equal(20, census.ReasonlessByClaim["Verify"]);
+        Assert.Equal(18, census.ReasonlessByClaim["Verify"]);
     }
 
     [Fact]
@@ -1029,7 +1029,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 412),
+                ("Verified", 409),
                 ("Refused", 49),
                 ("Failed", 9),
                 ("Unverified", 0),

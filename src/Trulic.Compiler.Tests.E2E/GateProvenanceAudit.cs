@@ -457,6 +457,8 @@ internal static class GateProvenanceAudit
     public static readonly IReadOnlyDictionary<string, Judged> Rows =
         new Dictionary<string, Judged>(StringComparer.Ordinal)
         {
+            ["ConstructedOuterLandingE2ETests"] = new(
+                NoClaim, "", "Selected construction and receiver regressions; no claim to cover every constructor or receiver form"),
             ["GenericStoredPayloadTests"] = new(
                 StatedUnowned, "StoredPayload_CompilesAndPreservesValues",
                 "Cells selects three containers, five routes and three landings by hand. Population pins 45 cells; an omitted language route receives no coverage"),
@@ -465,7 +467,7 @@ internal static class GateProvenanceAudit
                 "Cells crosses seven routes, nine forms and three checks from hand-kept ListLandingFixture arrays. ShortCompletedLists_RejectThroughTheOuterChannel selects context, named and holder; omitted routes or forms receive no coverage"),
             ["MapReceiverExecutionTests"] = new(
                 StatedUnowned, "CompletedSet_PreservesValuesAndRejectionChannels",
-                "Cells selects context, holder and let, six hand-kept MapReceiverFixture forms and three checks, including mixed expected failures. This does not exhaust receiver forms"),
+                "Cells selects context, holder and let, six hand-kept MapReceiverFixture forms and three checks. This does not exhaust receiver forms"),
             ["TypedContainerExecutionTests"] = new(
                 StatedUnowned, "WrittenMap_PreservesValuesAndOuterRejection",
                 "Cells selects six routes excluding inferred, three checks and direct, branch and nested flows by hand. Six ExactBuilder_DoesNotCheckItsShortReceiver controls are separate cases; omitted flows receive no coverage"),
