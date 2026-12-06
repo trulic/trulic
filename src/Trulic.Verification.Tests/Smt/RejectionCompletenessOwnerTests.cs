@@ -269,7 +269,7 @@ public class RejectionCompletenessOwnerTests
     /// (§6.6.3). The call is evidence that <c>F</c> can return it, not a
     /// witness: only a passing row of <c>F</c> verifies it, and the result
     /// names that row as the clause spells the error.</summary>
-    private static List<ModuleDecl> HandingOn(string owner, string local = "")
+    private static List<ModuleDecl> HandingOn(string owner, string local = "", string body = "return C(n);")
     {
         var head = owner == "E" ? "error E { Low }" : "import P.Lib as L";
         return Clean(
@@ -302,7 +302,7 @@ public class RejectionCompletenessOwnerTests
                 {{(local == "" ? "" : "(10) rejects E.Low")}}
               }
             {
-              return C(n);
+              {{body}}
             }
             """);
     }
@@ -319,7 +319,7 @@ public class RejectionCompletenessOwnerTests
     {
         var modules = HandingOn(owner);
         var asked = (VerificationState.Failed, (VerificationFailureReason?)VerificationFailureReason.RejectionVariantDead,
-            $"declared rejection variant `Low` reaches `F` only through a call: add a passing verify row to `F` that rejects `{owner}.Low`");
+            $"declared rejection variant `Low` has no construction site in `F`, only a call that may hand it on: a passing verify row of `F` that rejects `{owner}.Low` would witness it");
 
         Assert.Equal(asked, LowOfF(modules));
         Assert.Equal(asked, LowOfF(modules, new HashSet<string> { $"P.An.C::{identity}" }));
@@ -327,6 +327,23 @@ public class RejectionCompletenessOwnerTests
             (VerificationState.Verified, (VerificationFailureReason?)null,
                 "rejection variant `Low` is producible: witnessed by a passing verify row"),
             LowOfF(modules, new HashSet<string> { $"P.An.F::{identity}" }));
+    }
+
+    /// <summary>A call proves no reach, so an argument the callee never
+    /// rejects still leaves only the row to ask for. A call in a branch a
+    /// literal condition never takes hands nothing on, as a construction
+    /// there is no site.</summary>
+    [Theory]
+    [InlineData("return C(1);",
+        "declared rejection variant `Low` has no construction site in `F`, only a call that may hand it on: a passing verify row of `F` that rejects `E.Low` would witness it")]
+    [InlineData("if (false) { return C(n); } return n;",
+        "declared rejection variant `Low` is never produced by `F` (no construction site)")]
+    [InlineData("if (true) { return n; } else { return C(n); }",
+        "declared rejection variant `Low` is never produced by `F` (no construction site)")]
+    public void ACallClaimsNoReach_AndACallNoInputReachesHandsNothingOn(string body, string message)
+    {
+        Assert.Equal((VerificationState.Failed, VerificationFailureReason.RejectionVariantDead, message),
+            LowOfF(HandingOn("E", body: body)));
     }
 
     /// <summary>A site of <c>F</c>'s own, which owes its row (TRULIC3002),

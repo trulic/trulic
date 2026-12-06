@@ -21,8 +21,8 @@ namespace Trulic.Verification.Smt;
 ///     witness → <c>Verified</c> (reason <c>witness</c>), no solver.</item>
 ///   <item>Else, if no construction site exists at all, the always-sound
 ///     syntactic pre-pass reports the variant dead → <c>Failed</c>. A variant
-///     the body only hands on from a callee is <c>Failed</c> too, but its result
-///     asks for the function's own witness row instead.</item>
+///     only a call may hand on is <c>Failed</c> too, but its result asks for
+///     the function's own witness row instead.</item>
 ///   <item>Else the guard/path condition is SAT-checked: SAT → <c>Verified</c>
 ///     (symbolic); UNSAT → <c>Failed</c> (a dead contract member — the
 ///     philosophy's "No Dead Contract Members" guarantee enforced); unknown →
@@ -109,6 +109,8 @@ internal static class RejectionCompletenessGenerator
         // variant; the collector skips it so building the shape never falsely
         // marks the same-named rejection variant constructed (ADR-0013).
         var shapeEntityNames = new HashSet<string>(System.StringComparer.Ordinal);
+        // A call in a branch a literal condition never takes hands nothing on.
+        var skippedCalls = new HashSet<CallExpr>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
         foreach (var d in module.Declarations)
             switch (d)
             {
@@ -124,18 +126,21 @@ internal static class RejectionCompletenessGenerator
             if (TryAsBooleanLiteral(clause.Condition) == true) continue;
             foreach (var kind in RejectionHeads.ValueKinds(clause.RejectsExpr, analysis))
                 constructed.Add(kind.Identity);
-            CollectConstructions(clause.RejectsExpr, constructions, shapeEntityNames, constructed);
+            CollectConstructions(clause.RejectsExpr, constructions, shapeEntityNames, constructed, skippedCalls);
         }
         if (fn.Body is not null)
         {
             foreach (var head in RejectionSites.FindRejectStatements(fn.Body).Select(r => r.Error))
                 foreach (var kind in RejectionHeads.ValueKinds(head, analysis))
                     constructed.Add(kind.Identity);
-            CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed);
+            CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed, skippedCalls);
         }
 
         var hostOnly = ContractValidator.AliasEntryOnlyRejections(fn, constructions.Channels, analysis);
-        IReadOnlyList<RejectionKind>? handedOn = null;
+        // Read once per function, and only for a variant with neither a
+        // witness nor a site of its own.
+        var handedOn = new System.Lazy<IReadOnlyList<RejectionKind>>(
+            () => ContractValidator.HandedOnRejections(fn, analysis, skippedCalls));
 
         var target = $"{module.Name}.{fn.Name}";
         foreach (var variant in variants)
@@ -145,11 +150,6 @@ internal static class RejectionCompletenessGenerator
             if (hostOnly.Any(entry => entry.SameAs(kind)))
                 continue;
             var hasSite = constructed.Contains(kind.Identity);
-            // A call that hands the kind on is evidence the function can
-            // return it, not a site the solver reads: the function's own
-            // passing row is still the witness.
-            var isHandedOn = !hasSite
-                && (handedOn ??= ContractValidator.HandedOnRejections(fn, analysis)).Any(entry => entry.SameAs(kind));
 
             subjects.Add(new ModuleVcSubject(
                 EntryName: $"vc.reject.{fn.Name}.{variant.Name}",
@@ -165,7 +165,7 @@ internal static class RejectionCompletenessGenerator
                 // upgrades the discharged row to the Instant witness tier.
                 Tier: hasSite ? VcTier.Fast : VcTier.Instant,
                 Discharge: (s, ctx) => DischargeVariant(
-                    s, module, fn, kind, spelled, analysis, hasSite, isHandedOn, ctx)));
+                    s, module, fn, kind, spelled, analysis, hasSite, handedOn, ctx)));
         }
     }
 
@@ -177,7 +177,7 @@ internal static class RejectionCompletenessGenerator
         string spelled,
         ModuleAnalysis analysis,
         bool hasSite,
-        bool isHandedOn,
+        System.Lazy<IReadOnlyList<RejectionKind>> handedOn,
         ModuleVcDischargeContext ctx)
     {
         var target = subject.TargetFunction;
@@ -191,6 +191,10 @@ internal static class RejectionCompletenessGenerator
             ? RejectionProducibility.Verdict.Dead
             : RejectionProducibility.Check(module, fn, kind, analysis, captureWitness: witness => symbolicWitness = witness);
 
+        // A call that may hand the kind on is no site the solver reads, and
+        // no proof that the function returns it: only the function's own
+        // passing row witnesses it.
+        var isHandedOn = !hasWitness && !hasSite && handedOn.Value.Any(entry => entry.SameAs(kind));
         var discharge = VerificationPolicyFunctions.RejectionVerdict(
             hasWitness, hasSite, isHandedOn, producibility.ToPolicy());
         var state = VerificationStatePolicy.FromPolicy(discharge.RejectionState());
@@ -228,7 +232,7 @@ internal static class RejectionCompletenessGenerator
              $"declared rejection variant `{variantName}` is never produced by `{fnName}` (no construction site)"),
         RejectionDischarge.Variants.HandedOnUnwitnessed =>
             (VcTier.Instant, VerificationFailureReason.RejectionVariantDead,
-             $"declared rejection variant `{variantName}` reaches `{fnName}` only through a call: add a passing verify row to `{fnName}` that rejects `{spelled}`"),
+             $"declared rejection variant `{variantName}` has no construction site in `{fnName}`, only a call that may hand it on: a passing verify row of `{fnName}` that rejects `{spelled}` would witness it"),
         RejectionDischarge.Variants.DeadUnsat =>
             (VcTier.Fast, VerificationFailureReason.RejectionVariantDead,
              $"declared rejection variant `{variantName}` is never produced by `{fnName}` (its guard is unsatisfiable — a dead contract member)"),
@@ -257,7 +261,8 @@ internal static class RejectionCompletenessGenerator
         AstNode? node,
         RejectionConstructions constructions,
         IReadOnlySet<string> shapeEntityNames,
-        HashSet<string> constructed)
+        HashSet<string> constructed,
+        HashSet<CallExpr> skippedCalls)
     {
         if (node is null)
             return;
@@ -272,23 +277,27 @@ internal static class RejectionCompletenessGenerator
 
         if (node is IfStatement statement)
         {
-            CollectConstructions(statement.Condition, constructions, shapeEntityNames, constructed);
+            CollectConstructions(statement.Condition, constructions, shapeEntityNames, constructed, skippedCalls);
             var constant = TryAsBooleanLiteral(statement.Condition);
             if (constant != false)
-                CollectConstructions(statement.ThenBlock, constructions, shapeEntityNames, constructed);
+                CollectConstructions(statement.ThenBlock, constructions, shapeEntityNames, constructed, skippedCalls);
+            else
+                SkipCalls(statement.ThenBlock, skippedCalls);
             if (statement.ElseBlock is not null && constant != true)
-                CollectConstructions(statement.ElseBlock, constructions, shapeEntityNames, constructed);
+                CollectConstructions(statement.ElseBlock, constructions, shapeEntityNames, constructed, skippedCalls);
+            else
+                SkipCalls(statement.ElseBlock, skippedCalls);
             return;
         }
 
         if (node is IfExpr expression)
         {
-            CollectConstructions(expression.Condition, constructions, shapeEntityNames, constructed);
+            CollectConstructions(expression.Condition, constructions, shapeEntityNames, constructed, skippedCalls);
             var constant = TryAsBooleanLiteral(expression.Condition);
             if (constant != false)
-                CollectConstructions(expression.ThenBranch, constructions, shapeEntityNames, constructed);
+                CollectConstructions(expression.ThenBranch, constructions, shapeEntityNames, constructed, skippedCalls);
             if (constant != true)
-                CollectConstructions(expression.ElseBranch, constructions, shapeEntityNames, constructed);
+                CollectConstructions(expression.ElseBranch, constructions, shapeEntityNames, constructed, skippedCalls);
             return;
         }
 
@@ -301,7 +310,17 @@ internal static class RejectionCompletenessGenerator
             _ => AstWalk.Children(node),
         };
         foreach (var child in children)
-            CollectConstructions(child, constructions, shapeEntityNames, constructed);
+            CollectConstructions(child, constructions, shapeEntityNames, constructed, skippedCalls);
+    }
+
+    private static void SkipCalls(AstNode? node, HashSet<CallExpr> skippedCalls)
+    {
+        if (node is null)
+            return;
+        if (node is CallExpr call)
+            skippedCalls.Add(call);
+        foreach (var child in AstWalk.Children(node))
+            SkipCalls(child, skippedCalls);
     }
 
     private static bool? TryAsBooleanLiteral(AstNode? node) =>
