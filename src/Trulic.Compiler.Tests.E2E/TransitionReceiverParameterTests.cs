@@ -218,6 +218,42 @@ public class TransitionReceiverParameterTests
     }
 
     [Fact]
+    public void DecoratingParameterNamedLikeTheUnionsCapability_KeepsTheBlocksOtherErrors()
+    {
+        const string source = """
+            module Probe
+            union St {
+              Off
+              On(Reason: String)
+              transitions {
+                using [Moment]
+                Move(note: String): Off => On(note)
+              }
+            }
+            entity Device {
+              Id: Uuid
+              Status: St
+              Note: String
+              transitions on Status {
+                Move(moment: String) with { Wrong: moment }
+              }
+            }
+            """;
+        Assert.Collection(Errors(source).OrderBy(d => d.Location.Column),
+            collision =>
+            {
+                Assert.Equal("TRULIC2003", collision.Code);
+                Assert.Equal(new SourceLocation(15, 10), collision.Location);
+            },
+            field =>
+            {
+                Assert.Equal("TRULIC2010", field.Code);
+                Assert.Equal("Field 'Wrong' does not exist on 'Device'.", field.Message);
+                Assert.Equal(new SourceLocation(15, 33), field.Location);
+            });
+    }
+
+    [Fact]
     public void RepeatedParameter_IsReportedOnceAtTheSecond_EvenWhenADecoratingBlockCopiesIt()
     {
         const string source = """

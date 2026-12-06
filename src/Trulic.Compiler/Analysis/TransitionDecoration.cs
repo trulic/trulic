@@ -71,7 +71,35 @@ public static class TransitionDecoration
                     }));
             }
         diagnostics.AddRange(UngovernedGraphFields(modules));
+        diagnostics.AddRange(InheritedCapabilityParameters(modules));
         return diagnostics;
+    }
+
+    /// <summary>
+    /// A decorating block's parameter named like a capability of the union
+    /// (#1585), which the block's entries take too; the block's own are
+    /// TransitionAnalyzer.CheckWrittenParameters'. TRULIC2003 at the
+    /// parameter. Not a refusal: the block stays, so its other errors are
+    /// reported as well.
+    /// </summary>
+    private static IEnumerable<ModuleDiagnostic> InheritedCapabilityParameters(IReadOnlyList<ModuleDecl> modules)
+    {
+        foreach (var (union, governors) in Decorations(modules))
+        {
+            var block = TransitionOwnership.BlockOf(governors[0].Host)!;
+            if (union.Transitions!.Decorated)
+                continue;
+            foreach (var entry in block.Entries.Where(e => union.Transitions.Entries.Any(d => d.Name == e.Name && !d.IsCreation)))
+                foreach (var parameter in entry.Params)
+                    foreach (var capability in union.Transitions.Capabilities.Except(block.Capabilities, StringComparer.Ordinal)
+                        .Where(c => CodeGen.CommonEmitter.CapabilityReference(c) == CodeGen.CommonEmitter.EscapeCSharpIdentifier(parameter.Name)))
+                        yield return new ModuleDiagnostic(governors[0].Module.Name, new Diagnostic(
+                            DiagnosticCodes.DuplicateDeclaration,
+                            $"Transition '{entry.Name}' already takes the capability '{capability}' of union '{union.Name}' as "
+                                + $"'{CodeGen.CommonEmitter.CapabilityReference(capability)}'. Rename this parameter.",
+                            DiagnosticSeverity.Error,
+                            parameter.Location));
+        }
     }
 
     /// <summary>What <see cref="Check"/> refuses in the decorating blocks, by
@@ -186,15 +214,6 @@ public static class TransitionDecoration
                         + "the shape's parameters follow the union's, so each name is taken once",
                     parameter.Location,
                     "rename the shape's parameter");
-            // The shape's entry also takes the union's capabilities (#1585);
-            // its own are TransitionAnalyzer.CheckWrittenParameters'.
-            foreach (var parameter in entry.Params)
-                foreach (var capability in graph.Capabilities.Except(block.Capabilities, StringComparer.Ordinal)
-                    .Where(c => CodeGen.CommonEmitter.CapabilityReference(c) == CodeGen.CommonEmitter.EscapeCSharpIdentifier(parameter.Name)))
-                    yield return Error(DiagnosticCodes.DuplicateDeclaration,
-                        $"Transition '{entry.Name}' already takes the capability '{capability}' of union '{union.Name}' as "
-                            + $"'{CodeGen.CommonEmitter.CapabilityReference(capability)}'. Rename this parameter.",
-                        parameter.Location);
         }
 
         // The shape's entries take the union's parameters and pass on the
