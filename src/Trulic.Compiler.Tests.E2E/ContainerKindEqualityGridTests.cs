@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Reflection;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -82,8 +84,11 @@ public sealed class ContainerKindEqualityGridTests
                 pure Eq(a: {{leftType}}, b: {{rightType}}): Boolean{{row}}
                 { return a {{op}} b; }
                 """;
+            var arms = type.Contains("{1}", StringComparison.Ordinal) ? 1 : 2;
             Assert.Equal(value is null ? ["one: Pass"] : ["one: Pass", "same: Pass"],
-                ListSlotElementGridTests.RunRows([runs], withActual: true).Order(StringComparer.Ordinal));
+                ListSlotElementGridTests.RunRows([runs], withActual: true,
+                        host: type.Contains("Result", StringComparison.Ordinal) ? assembly => AssertResultArmsCompare(assembly, op, arms) : null)
+                    .Order(StringComparer.Ordinal));
             return;
         }
 
@@ -98,6 +103,63 @@ public sealed class ContainerKindEqualityGridTests
         Assert.Equal($"`{leftType} {op} {rightType}` is not an equality this language defines: "
             + "a stored container of a shape and one of its trait have different element types. "
             + "Compare two values of one type.", error.Message);
+    }
+
+    /// <summary>
+    /// A pure function builds no <c>Result</c>, so no row reaches a same-type
+    /// <c>Eq</c> over one: the host calls it with a <c>Bill</c> in one arm at
+    /// a time, beside an equal value and beside a different one. An arm that
+    /// holds the companion <c>{1}</c> is left out.
+    /// </summary>
+    private static void AssertResultArmsCompare(Assembly assembly, string op, int arms)
+    {
+        var bill = assembly.GetTypes().Single(t => t.Name == "Bill");
+        var operand = assembly.GetTypes().Single(t => t.Name.EndsWith("Functions", StringComparison.Ordinal))
+            .GetMethod("Eq", BindingFlags.Public | BindingFlags.Static)!.GetParameters()[0].ParameterType;
+        var compared = 0;
+        foreach (var error in new[] { false, true })
+        {
+            if (HostValue(operand, 1, error, bill) is not { } one)
+                continue;
+            Assert.Equal(op == "==", AliasLandingE2ETests.CallIn(assembly, "Eq", one, HostValue(operand, 1, error, bill)!));
+            Assert.Equal(op != "==", AliasLandingE2ETests.CallIn(assembly, "Eq", one, HostValue(operand, 2, error, bill)!));
+            compared++;
+        }
+        Assert.Equal(arms, compared);
+    }
+
+    /// <summary>A host value of <paramref name="type"/> holding
+    /// <paramref name="n"/> as a text or a <c>Bill</c> total, in the error arm
+    /// of each <c>Result</c> when <paramref name="error"/> is set and in its
+    /// success arm otherwise; null where a layer is none of these.</summary>
+    private static object? HostValue(Type type, int n, bool error, Type bill)
+    {
+        if (type == typeof(string))
+            return n.ToString(CultureInfo.InvariantCulture);
+        if (type.IsAssignableFrom(bill))
+            return Activator.CreateInstance(bill, (long)n);
+        if (!type.IsGenericType)
+            return null;
+        var arguments = type.GetGenericArguments();
+        var definition = type.GetGenericTypeDefinition();
+        var (holder, method, held) =
+            definition == typeof(global::Trulic.Runtime.Result<,>)
+                ? (typeof(global::Trulic.Runtime.Result), error ? "Error" : "Ok", arguments[error ? 1 : 0])
+            : definition == typeof(global::Trulic.Runtime.Option<>)
+                ? (typeof(global::Trulic.Runtime.Option), "Some", arguments[0])
+            : definition == typeof(global::Trulic.Runtime.TrulicList<>)
+                ? (typeof(global::Trulic.Runtime.TrulicList), "Of", arguments[0])
+            : (null, "", typeof(void));
+        if (holder is null || HostValue(held, n, error, bill) is not { } inner)
+            return null;
+        object argument = inner;
+        if (method == "Of")
+        {
+            var items = Array.CreateInstance(held, 1);
+            items.SetValue(inner, 0);
+            argument = items;
+        }
+        return holder.GetMethod(method)!.MakeGenericMethod(arguments).Invoke(null, [argument]);
     }
 
     /// <summary>Where <c>type Focal</c> stands: nowhere, or around the left or
