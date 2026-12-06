@@ -1050,6 +1050,8 @@ public partial class CoLoweredKindConvergenceTests
                 "walks alias declarations to their base types and looks for a cycle (#968)",
             ["RecursiveValueLayoutAnalyzer"] =
                 "walks alias declarations and inline container arguments for a storage cycle (#1076)",
+            ["RecursiveGenericGrowthAnalyzer"] =
+                "walks the declared types the boundary writer writes for a type argument that grows (#1576)",
             ["CheckLabelAnalyzer"] =
                 "judges a check clause's LABEL, which is a string beside the condition (#210)",
             ["EmitNamespaceCollisionAnalyzer"] =

@@ -213,6 +213,7 @@
 | TRULIC2190 | BinderSpellsCase |
 | TRULIC2191 | TableRowWidthMismatch |
 | TRULIC2192 | ReservedTransitionReceiverParameter |
+| TRULIC2193 | RecursiveGenericGrowth |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

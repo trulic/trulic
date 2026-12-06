@@ -200,6 +200,7 @@ NumericNarrowingAnalyzer — converged
 OrderabilityAnalyzer — converged
 PropertyVerificationAnalyzer — outside
 RecursionAnalyzer — rows: 1
+RecursiveGenericGrowthAnalyzer — outside
 RecursiveValueLayoutAnalyzer — outside
 RejectionRowAnalyzer — converged
 ReservedVariantNameAnalyzer — outside

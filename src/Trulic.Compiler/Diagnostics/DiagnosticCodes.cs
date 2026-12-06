@@ -2422,6 +2422,10 @@ public static class DiagnosticCodes
     /// <summary>A state-taking transition declares a parameter named after its receiver.</summary>
     public const string ReservedTransitionReceiverParameter = "TRULIC2192";
 
+    /// <summary>A recursive generic type grows a type argument. See
+    /// <see cref="Analysis.RecursiveGenericGrowthAnalyzer"/>.</summary>
+    public const string RecursiveGenericGrowth = "TRULIC2193";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A recursive generic type such as `Node<T>` with `Left: Option<Node<Wrap<T>>>` now reports `TRULIC2193` at each growing field or case (#1576). See [§3.9.5](docs/language-reference.md#395-user-defined-generic-envelopes).
 - Calls reach a public type or function beside a private namesake in the same imported module. Public signatures can use a public type beside a private function of the same name (#1516).
 - **An equality of stored `Result` values of a shape and its trait is refused in analysis (#1583).** With `shape Bill : Totalled`, `a == b` over a `Result<Bill, String>` and a `Result<Totalled, String>` passed analysis and stopped in the host (`TRULIC0001`). It is now `TRULIC2147` at the operand that holds the trait, in either arm and either order, also with a `List`, `Map` or `Option` in an arm or around the `Result`, as a `List`, `Map` or `Option` of the pair already was. Each other part must compare from the shape's operand toward the trait's, as a `Card` arm beside a `Choice` arm does. See [§3.5.3](docs/language-reference.md#353-cases-named-by-a-type).
 
