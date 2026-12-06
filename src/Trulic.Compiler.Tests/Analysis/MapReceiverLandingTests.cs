@@ -164,6 +164,28 @@ public class MapReceiverLandingTests
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
         Assert.Single(LandingSites.InFunction(fn, analysis));
     }
+    [Fact]
+    public void SetOnAnAliasProducesABaseMapThatLandsAtItsDestination()
+    {
+        var module = TrulicParser.Parse(MapReceiverFixture.SiblingReceivers);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var functions = module.Declarations.OfType<FunctionDecl>().ToArray();
+        Assert.Equal(2, functions.Length);
+        foreach (var function in functions)
+        {
+            var call = Assert.Single(Nodes(function.Body!).OfType<CallExpr>());
+            var receiver = ((MemberAccessExpr)call.Target).Object;
+            var leaves = ResultFlow.Leaves(receiver).ToArray();
+            Assert.Equal(function.Name == "Direct" ? 1 : 2, leaves.Length);
+            Assert.All(leaves, leaf => Assert.Equal("Other", analysis.Typed.TypeOf(leaf)?.Type.Format()));
+            Assert.Equal("Map<String, Integer>", analysis.Typed.TypeOf(call)?.Type.Format());
+            var landing = Assert.Single(LandingSites.InFunction(function, analysis));
+            Assert.Equal("Prices", landing.Type.Name);
+            Assert.Same(call, landing.Node);
+        }
+    }
+
     public static IEnumerable<object[]> BranchCells =>
         from pair in new[] { "written/open", "open/open", "stored/stored", "written/written" }
         from branch in new[] { "if", "match", "table" }

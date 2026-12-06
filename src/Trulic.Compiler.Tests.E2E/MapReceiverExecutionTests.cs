@@ -5,6 +5,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>Cells selects context, holder and let, six fixture forms and three checks. The hand-kept forms do not exhaust receivers.</summary>
 public class MapReceiverExecutionTests
 {
+    [Fact]
+    public void FinalMapFromSiblingReceiverRunsTheDestinationCheck()
+    {
+        Assert.Equal(
+            ["directOk: Pass", "directBad: Pass", "leftOk: Pass", "rightBad: Pass", "short: Pass"],
+            ListSlotElementGridTests.RunRows([MapReceiverFixture.SiblingReceivers], withActual: true));
+    }
+
     public static IEnumerable<object[]> Cells =>
         from route in new[] { "context", "holder", "let" }
         from form in MapReceiverFixture.Forms
