@@ -2817,17 +2817,16 @@ pure IsEmpty(h: Holder): Boolean
 
 A name bound at the position (a parameter, a `let`, a lambda parameter, an arm
 binding, a `forall` binding, or a subject member in an `is { … }` predicate) is
-that value, and a function or a transition entry of the same name is that
-function or entry. A slot whose union does not declare the variant refuses it
+that value, and in a call, a function or a transition entry of the same name
+is that function or entry. A slot whose union does not declare the variant refuses it
 with `TRULIC2099`, as it refuses the qualified spelling. A position that gives
 no single union refuses it with `TRULIC2133` (error, non-overridable): an
 un-annotated `let`, a lambda body, an `Integer` position, a comparison with no
 union-typed operand, or a slot whose type is undetermined. The message names the
 unions that declare the variant; write the union qualifier.
 
-Where the name is no value, function or entry by the rule above, a bare name
-at a slot whose union declares an inline case named like a shape is the case,
-alone or called. Beside `shape Rect`, `Rect(n, n)` at a `Fig` slot is
+A shape of the same name leaves the slot's case in place. Beside
+`shape Rect`, the call `Rect(n, n)` at a `Fig` slot is the inline case
 `Fig.Rect`, so the only error is `TRULIC2067`, for its two payload fields:
 
 ```trulic fails TRULIC2067
