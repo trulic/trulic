@@ -3,12 +3,6 @@ using System.Text.Json;
 
 namespace Trulic.Compiler.Tests.E2E;
 
-/// <summary>
-/// A recursive generic shape whose arguments stay finite crosses the
-/// boundary at every depth (#1576): the parser reads a nested value, checks
-/// each level, and the writer writes it back in the form the parser reads.
-/// A recursion that grows its argument is TRULIC2193 instead.
-/// </summary>
 public class RecursiveGenericBoundaryE2ETests
 {
     private const string Module = """

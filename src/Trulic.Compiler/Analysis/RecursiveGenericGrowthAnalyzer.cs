@@ -6,37 +6,24 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Refuses a generic recursion that grows a type argument (#1576):
-/// <c>Left: Option&lt;Node&lt;Wrap&lt;T&gt;&gt;&gt;</c> in <c>Node&lt;T&gt;</c>
-/// reaches <c>Node&lt;Wrap&lt;Wrap&lt;T&gt;&gt;&gt;</c>, and so on. The boundary
-/// writer (<see cref="CodeGen.WireFormWriter"/>) writes one method for each
-/// closed type it meets, so it would never finish.
+/// Finds expanding cycles (ECMA-335 §II.9.2) in the type parameter bindings
+/// that <see cref="CodeGen.WireFormWriter"/> reaches.
 /// </summary>
 /// <remarks>
-/// The test is the expanding cycle of ECMA-335 §II.9.2, over the types the
-/// writer writes: the members of a shape or an entity, the payloads and type
-/// cases of a union, and the elements of an <c>Option</c>, a <c>List</c> and a
-/// <c>Map</c>. Each type parameter is a node. A written type argument that
-/// holds a parameter gives an edge from that parameter to the parameter it
-/// fills, and the edge grows when the argument is more than the parameter
-/// itself. A cycle through a growing edge gives types without end. A swap
-/// (<c>Pair&lt;B, A&gt;</c>) or a fixed argument (<c>Node&lt;String&gt;</c>)
-/// repeats a finite set. The writer writes an argument only where its
-/// declaration writes that parameter, so only such an argument adds the types
-/// inside it.
+/// An argument gives an edge from each parameter it mentions to the parameter
+/// it fills, and the edge grows when the argument wraps that parameter.
+/// The writer reaches types inside an argument only if it writes a value of
+/// the parameter that the argument fills.
 /// </remarks>
 internal static class RecursiveGenericGrowthAnalyzer
 {
     public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
     {
-        var graph = new Graph(analysis);
-        foreach (var declaration in module.Declarations)
-            graph.Add(module, declaration);
-        var edges = graph.Close();
+        var edges = new Graph(analysis).Close(module);
         var reported = new HashSet<Member>();
         foreach (var edge in edges)
         {
-            if (!edge.Grows
+            if (edge.Argument.Identity is BoundTypeIdentity.TypeParameter
                 || !string.Equals(edge.Site.Module, module.Name, System.StringComparison.Ordinal)
                 || reported.Contains(edge.Site)
                 || !Reaches(edges, edge.To, edge.From))
@@ -57,7 +44,6 @@ internal static class RecursiveGenericGrowthAnalyzer
     private sealed record Edge(
         BoundTypeIdentity.TypeParameter From,
         BoundTypeIdentity.TypeParameter To,
-        bool Grows,
         BoundType Instance,
         BoundType Argument,
         Member Site);
@@ -85,16 +71,13 @@ internal static class RecursiveGenericGrowthAnalyzer
         private readonly HashSet<BoundTypeIdentity.TypeParameter> _written = [];
         private readonly List<Edge> _edges = [];
 
-        public void Add(ModuleDecl module, AstNode declaration)
+        public List<Edge> Close(ModuleDecl module)
         {
-            if (ParametersOf(declaration) is { Count: > 0 } && _seen.Add((module.Name, NameOf(declaration))))
-                _declarations.Add((module, declaration));
-        }
+            foreach (var declaration in module.Declarations)
+                if (SignatureOf(declaration) is { Parameters.Count: > 0 } signature)
+                    Add(module, declaration, signature.Name);
 
-        /// <summary>The edges, once the written parameters stop growing: a
-        /// parameter found written adds the types inside its arguments.</summary>
-        public List<Edge> Close()
-        {
+            // A newly written parameter exposes its supplied arguments on the next pass.
             int written;
             do
             {
@@ -102,12 +85,17 @@ internal static class RecursiveGenericGrowthAnalyzer
                 _edges.Clear();
                 for (var i = 0; i < _declarations.Count; i++)
                     foreach (var member in MembersOf(_declarations[i].Module, _declarations[i].Declaration))
-                        if (!string.IsNullOrEmpty(member.Type.Name)
-                            && analysis.BindTypeIn(member.Type, member.Module) is { } type)
+                        if (analysis.BindTypeIn(member.Type, member.Module) is { } type)
                             Walk(type, member);
             }
             while (_written.Count != written);
             return _edges;
+        }
+
+        private void Add(ModuleDecl module, AstNode declaration, string name)
+        {
+            if (_seen.Add((module.Name, name)))
+                _declarations.Add((module, declaration));
         }
 
         private void Walk(BoundType type, Member site)
@@ -123,16 +111,17 @@ internal static class RecursiveGenericGrowthAnalyzer
                     return;
             }
             if (analysis.DeclarationOf(type) is not { } declared
-                || ParametersOf(declared.Declaration) is not { } parameters
-                || parameters.Count != type.TypeArguments.Count)
+                || SignatureOf(declared.Declaration) is not { Parameters.Count: > 0 } signature
+                || signature.Parameters.Count != type.TypeArguments.Count)
                 return;
-            Add(declared.Module, declared.Declaration);
+            var (name, parameters) = signature;
+            Add(declared.Module, declared.Declaration, name);
             for (var i = 0; i < parameters.Count; i++)
             {
                 var argument = type.TypeArguments[i];
-                var filled = new BoundTypeIdentity.TypeParameter(declared.Module.Name, NameOf(declared.Declaration), parameters[i]);
+                var filled = new BoundTypeIdentity.TypeParameter(declared.Module.Name, name, parameters[i]);
                 foreach (var parameter in ParametersIn(argument).Distinct())
-                    _edges.Add(new Edge(parameter, filled, argument.Identity is not BoundTypeIdentity.TypeParameter, type, argument, site));
+                    _edges.Add(new Edge(parameter, filled, type, argument, site));
                 if (_written.Contains(filled))
                     Walk(argument, site);
             }
@@ -163,19 +152,11 @@ internal static class RecursiveGenericGrowthAnalyzer
         }
     }
 
-    private static IReadOnlyList<string>? ParametersOf(AstNode declaration) => declaration switch
+    private static (string Name, IReadOnlyList<string> Parameters)? SignatureOf(AstNode declaration) => declaration switch
     {
-        ShapeDecl shape => shape.TypeParams,
-        EntityDecl entity => entity.TypeParams,
-        UnionDecl union => union.TypeParams,
+        ShapeDecl shape => (shape.Name, shape.TypeParams),
+        EntityDecl entity => (entity.Name, entity.TypeParams),
+        UnionDecl union => (union.Name, union.TypeParams),
         _ => null,
-    };
-
-    private static string NameOf(AstNode declaration) => declaration switch
-    {
-        ShapeDecl shape => shape.Name,
-        EntityDecl entity => entity.Name,
-        UnionDecl union => union.Name,
-        _ => "",
     };
 }

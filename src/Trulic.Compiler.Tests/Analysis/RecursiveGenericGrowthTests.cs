@@ -4,11 +4,6 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
-/// <summary>
-/// A generic recursion that grows a type argument is TRULIC2193 at each
-/// member that grows it (#1576); a recursion that repeats a finite set of
-/// arguments is not.
-/// </summary>
 public class RecursiveGenericGrowthTests
 {
     private const string Growth = DiagnosticCodes.RecursiveGenericGrowth;

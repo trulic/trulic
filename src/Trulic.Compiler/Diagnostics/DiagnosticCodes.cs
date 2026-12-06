@@ -2422,8 +2422,7 @@ public static class DiagnosticCodes
     /// <summary>A state-taking transition declares a parameter named after its receiver.</summary>
     public const string ReservedTransitionReceiverParameter = "TRULIC2192";
 
-    /// <summary>A generic recursion grows a type argument at every level, so
-    /// the boundary writer has no end; see
+    /// <summary>A recursive generic type grows a type argument. See
     /// <see cref="Analysis.RecursiveGenericGrowthAnalyzer"/>.</summary>
     public const string RecursiveGenericGrowth = "TRULIC2193";
 
