@@ -21,10 +21,11 @@ public static class NumericNarrowingAnalyzer
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null)
     {
         var modules = allModules ?? [module];
-        return Analyze(module, symbols, modules, ModuleAnalysis.Build(module, modules));
+        var (diagnostics, afterTyping) = Analyze(module, symbols, modules, ModuleAnalysis.Build(module, modules));
+        return [.. diagnostics, .. afterTyping];
     }
 
-    internal static IReadOnlyList<Diagnostic> Analyze(
+    internal static (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> AfterTyping) Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> modules,
         ModuleAnalysis analysis)
     {
@@ -190,6 +191,8 @@ public static class NumericNarrowingAnalyzer
             WalkPatternSites(root.Node, root.Scope, claimCtx);
         }
 
+        var lowered = new HashSet<AstNode>(
+            ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver).Select(root => root.Node), ByReference.Instance);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             if (claimNodes.Contains(root.Node))
@@ -198,7 +201,7 @@ public static class NumericNarrowingAnalyzer
             if (root is { Expectation: true, Node: FieldAssignment field }
                 && analysis.Typed.SlotAt(field.Value) is { } fieldSlot)
                 TargetExpectedLists(field.Value, fieldSlot.Type, ctx);
-            WalkValueSites(root.Node, ctx with { Scope = root.Scope });
+            WalkValueSites(root.Node, ctx with { Scope = root.Scope, Lowered = lowered.Contains(root.Node) });
             WalkPatternSites(root.Node, root.Scope, ctx);
         }
 
@@ -216,7 +219,7 @@ public static class NumericNarrowingAnalyzer
                 analysis.PublishFoldSlot((CallExpr)targeted.Key, accumulator);
             }
         }
-        return diagnostics;
+        return (diagnostics, ctx.AfterTyping);
     }
 
     /// <summary>
@@ -460,6 +463,12 @@ public static class NumericNarrowingAnalyzer
         List<Diagnostic> Diagnostics)
     {
         public Surface Surface { get; init; } = Surface.Executable;
+
+        /// <summary>Whether an emitter lowers the root being walked: a tag
+        /// expectation is not lowered (<see cref="ExpressionRootEnumerator.EmittedRoots"/>).</summary>
+        public bool Lowered { get; init; } = true;
+
+        public List<Diagnostic> AfterTyping { get; } = [];
 
         /// <summary>The transition targets that build a state, whose payload
         /// <c>CheckBuiltStates</c> judges: the variant door declines them.</summary>
@@ -1374,10 +1383,16 @@ public static class NumericNarrowingAnalyzer
                 continue;
             ctx.NotCalls.Add(call);
             ctx.BuiltTargets.Add(call);
+            var caseParams = CaseTypeParams(call, ctx);
             for (var i = 0; i < call.Arguments.Count && i < slots.Count; i++)
-                if (slots[i] is var (declared, meansTheSame) && call.Arguments[i] is not IdentifierExpr { Name: "self" })
-                    CheckDeclaredSlot(call.Arguments[i], declared, meansTheSame, ctx,
+            {
+                if (slots[i] is not var (declared, meansTheSame) || call.Arguments[i] is IdentifierExpr { Name: "self" })
+                    continue;
+                if (NamesAny(declared, caseParams))
+                    CheckPayloadLiterals(call.Arguments[i], ctx);
+                CheckDeclaredSlot(call.Arguments[i], declared, meansTheSame, ctx,
                         $"payload {i + 1} of {DescribeCallee(call.Target, "variant")}");
+            }
         }
     }
 
@@ -1566,14 +1581,18 @@ public static class NumericNarrowingAnalyzer
                 // declaration here, which neither reads (#1208).
                 string? caseOwner = null;
                 var errorCase = false;
+                var literalsOnly = false;
                 if (declFields is null && ctx.Analysis is { } analysis
-                    && analysis.Typed.TypeOf(construct) is { TypeArguments.Count: 0 } built
+                    && analysis.Typed.TypeOf(construct) is { } built
                     && analysis.DeclarationOf(built)?.Declaration is (UnionDecl or ErrorDecl) and var builtDeclaration
                     && analysis.VariantDomainOf(built, analysis.VariantInjectionScope())?.PayloadOf(typeName.Split('.')[^1]) is { } payload)
                 {
                     declFields = payload;
                     caseOwner = built.Type.Name;
                     errorCase = builtDeclaration is ErrorDecl;
+                    // A generic case's fields are the typing pass's slots;
+                    // only their literals are judged here (#1536).
+                    literalsOnly = built.TypeArguments.Count > 0;
                 }
                 var fieldOwner = constructDeclaration?.Declaration switch
                 {
@@ -1584,6 +1603,9 @@ public static class NumericNarrowingAnalyzer
                         typeName.Split('.')[0],
                     _ => typeName,
                 };
+                var caseParams = ctx.Analysis?.Typed.TypeOf(construct) is { } instance
+                    ? CaseTypeParams(instance, ctx.Analysis)
+                    : [];
                 if (declFields is not null)
                 {
                     foreach (var assignment in construct.Assignments)
@@ -1600,6 +1622,10 @@ public static class NumericNarrowingAnalyzer
                         // slot off a declaration exactly as the payload doors do,
                         // so it asks their question through the same owner.
                         if (field is null)
+                            continue;
+                        if (literalsOnly || NamesAny(field.Type, caseParams))
+                            CheckPayloadLiterals(assignment.Value, ctx);
+                        if (literalsOnly)
                             continue;
                         if (InstantiatedFieldSlot(assignment.Value, field, TypeParamsOf(constructDeclaration?.Declaration),
                                 ctx.Analysis?.Typed.TypeOf(construct), ctx) is { } instantiated)
@@ -1694,10 +1720,13 @@ public static class NumericNarrowingAnalyzer
             // index is poisoned across unions by design.
             case CallExpr ctorCall when !ctx.BuiltTargets.Contains(ctorCall) && VariantPayloadSlots(ctorCall, ctx) is { } payloads:
             {
+                var caseParams = CaseTypeParams(ctorCall, ctx);
                 for (var i = 0; i < ctorCall.Arguments.Count && i < payloads.Count; i++)
                 {
                     if (payloads[i] is not var (declared, meansTheSame))
                         continue;
+                    if (NamesAny(declared, caseParams))
+                        CheckPayloadLiterals(ctorCall.Arguments[i], ctx);
                     CheckDeclaredSlot(ctorCall.Arguments[i], declared, meansTheSame, ctx,
                         $"payload {i + 1} of {DescribeCallee(ctorCall.Target, "variant")}");
                 }
@@ -2290,14 +2319,34 @@ public static class NumericNarrowingAnalyzer
             arguments[typeParams[i]] = instance.TypeArguments[i].Type;
         return Substituted(field.Type, arguments);
 
-        static bool NamesAny(TypeRef type, IReadOnlyList<string> names) =>
-            type.TypeArgs.Count == 0 && names.Contains(type.Name) || type.TypeArgs.Any(arg => NamesAny(arg, names));
-
         static TypeRef Substituted(TypeRef type, Dictionary<string, TypeRef> arguments) =>
             type.TypeArgs.Count == 0 && arguments.TryGetValue(type.Name, out var argument)
                 ? argument
                 : new TypeRef(type.Name, [.. type.TypeArgs.Select(arg => Substituted(arg, arguments))], type.Location);
     }
+
+    /// <summary>
+    /// The typing pass judges a value's type at a generic case's payload slot, so only a
+    /// literal's range is judged here (#1536). A literal's range explains no typing error,
+    /// so these errors are reported after the typing pass's (<c>TypedModule.DiagnosticsBeside</c>).
+    /// </summary>
+    private static void CheckPayloadLiterals(AstNode value, Context ctx)
+    {
+        if (ctx.Surface == Surface.Executable && ctx.Lowered && ctx.Analysis is { } analysis
+            && analysis.Typed.SlotAt(value) is { } slot)
+            IntegerRangeAnalyzer.CheckSlotLiterals(value, slot, analysis, ctx.ScopeAt(value), ctx.AfterTyping);
+    }
+
+    private static IReadOnlyList<string> CaseTypeParams(CallExpr construction, Context ctx) =>
+        ctx.Analysis is { } analysis && analysis.Typed.SymbolOf(construction.Target) is Symbol.Variant { Owner: var union }
+            ? CaseTypeParams(union, analysis)
+            : [];
+
+    private static IReadOnlyList<string> CaseTypeParams(BoundType union, ModuleAnalysis analysis) =>
+        analysis.DeclarationOf(union)?.Declaration is UnionDecl declaration ? declaration.TypeParams : [];
+
+    private static bool NamesAny(TypeRef type, IReadOnlyList<string> names) =>
+        type.TypeArgs.Count == 0 && names.Contains(type.Name) || type.TypeArgs.Any(arg => NamesAny(arg, names));
 
     private static IReadOnlyList<string> TypeParamsOf(AstNode? declaration) => declaration switch
     {
