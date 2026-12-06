@@ -13,6 +13,14 @@ public class ConstructedOuterLandingTests
     [InlineData("List<Pick>", "[n]", "[Pick.Decimal(0.0)]")]
     [InlineData("alias", "Some(Some(n))", "Some(Some(Pick.Qty(0)))")]
     [InlineData("trait", "Some(Some(n))", "Some(Some(Pick.Named(S { N: 0 })))")]
+    [InlineData("generic-shape", "list", "")]
+    [InlineData("generic-shape", "some", "")]
+    [InlineData("generic-shape", "some-list", "")]
+    [InlineData("generic-shape", "some-some", "")]
+    [InlineData("generic-union", "list", "")]
+    [InlineData("generic-union", "some", "")]
+    [InlineData("generic-union", "some-list", "")]
+    [InlineData("generic-union", "some-some", "")]
     public void UncarriedConstructionHasOneObligation(string type, string expression, string bad)
     {
         var declarations = type == "alias" ? "type Qty: Integer" : type == "trait" ? "trait Named { N: Integer } shape S: Named { N: Integer }" : "";
@@ -31,6 +39,11 @@ public class ConstructedOuterLandingTests
               verify "ok" { ({{goodInput}}) == 1 }
             { let result: Outer = {{expression}}; return 1; }
             """;
+        if (type.StartsWith("generic-", StringComparison.Ordinal))
+        {
+            source = Trulic.Testing.GenericOuterFixture.Source(type.Substring(8), expression, false);
+            parameter = "Box<Integer>";
+        }
         var directory = Path.Combine(Path.GetTempPath(), "trulic-constructed-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try

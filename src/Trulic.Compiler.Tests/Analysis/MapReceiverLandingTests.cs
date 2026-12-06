@@ -34,15 +34,15 @@ public class MapReceiverLandingTests
         {
             Assert.Equal("Map<String, B>", analysis.Typed.TypeOf(leaf)?.Type.Format());
             Assert.Null(analysis.Typed.SlotAt(leaf));
-            Assert.Equal(form == "mixed" ? "Prices" : null, analysis.Typed.MisfitSlotAt(leaf)?.Type.Format());
-            Assert.Equal(form == "mixed" ? "Prices" : null, analysis.Typed.MisfitSlotAt(leaf with { })?.Type.Format());
+            Assert.Equal(form == "mixed" ? "Map<String, BA>" : null, analysis.Typed.MisfitSlotAt(leaf)?.Type.Format());
+            Assert.Equal(form == "mixed" ? "Map<String, BA>" : null, analysis.Typed.MisfitSlotAt(leaf with { })?.Type.Format());
         }
         var calls = nodes.OfType<CallExpr>().Where(c => c.Target is MemberAccessExpr { MemberName: "set" }).ToArray();
         Assert.Equal(form == "chain" ? 2 : 1, calls.Length);
         var direct = LandingSites.InFunction(fn, analysis);
         var outer = direct.Where(l => l.Type.Name == "Prices").ToArray();
-        Assert.Equal(checks is "outer" or "both" ? 1 + (form == "mixed" ? 2 : 0) : 0, outer.Length);
-        if (form != "mixed") Assert.All(outer, l => Assert.Same(calls[0], l.Node));
+        Assert.Equal(checks is "outer" or "both" ? 1 : 0, outer.Length);
+        Assert.All(outer, l => Assert.Same(calls[0], l.Node));
         Assert.Equal(checks is "element" or "both" && form == "mixed" ? 2 : 0, direct.Count(l => l.Type.Name == "BA"));
         var elements = nodes.SelectMany(n => LandingSites.StoredContainerLandingsAt(n, analysis).Select(l => (Node: n, l.Alias))).ToArray();
         Assert.Equal(checks is "element" or "both" ? calls.Length : 0, elements.Length);
@@ -163,5 +163,44 @@ public class MapReceiverLandingTests
         var analysis = ModuleAnalysis.Build(module, [module]);
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
         Assert.Single(LandingSites.InFunction(fn, analysis));
+    }
+    public static IEnumerable<object[]> BranchCells =>
+        from pair in new[] { "written/open", "open/open", "stored/stored", "written/written" }
+        from branch in new[] { "if", "match", "table" }
+        from chain in new[] { false, true }
+        select new object[] { pair, branch, chain };
+    [Fact]
+    public void BranchPopulation() => Assert.Equal(24, BranchCells.Count());
+    [Theory]
+    [MemberData(nameof(BranchCells))]
+    public void BranchReceiversLandOnlyAtFinalCall(string pair, string branch, bool chain)
+    {
+        var forms = pair.Split('/');
+        string Leaf(string form, string name) => form == "stored" ? name : $"Map{(form == "written" ? "<String, Integer>" : "")} {{ \"a\": 1 }}";
+        var left = Leaf(forms[0], "a");
+        var right = Leaf(forms[1], "b");
+        var receiver = branch switch {
+            "if" => $"if (flag) {{ {left} }} else {{ {right} }}",
+            "match" => $"match flag {{ true => {left}, false => {right} }}",
+            _ => $"table (flag) {{ (true) => {left}, (false) => {right} }}"
+        };
+        var module = TrulicParser.Parse($$"""
+            module Test.MapBranches
+            error E { Bad }
+            type Prices: Map<String, Integer> check value.Length > 1 rejects E.Bad
+            pure F(a: Map<String, Integer>, b: Map<String, Integer>, flag: Boolean): Prices
+              verify "ok" { (Map { "a": 1 }, Map { "a": 1 }, true) == Map { "a": 1, "b": 2{{(chain ? ", \"c\": 3" : "")}} } }
+            {
+              return ({{receiver}}).set("b", 2){{(chain ? ".set(\"c\", 3)" : "")}};
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var call = Nodes(fn.Body!).OfType<CallExpr>().First();
+        Assert.Equal("Map<String, Integer>", analysis.Typed.TypeOf(((MemberAccessExpr)call.Target).Object)?.Type.Format());
+        var landing = Assert.Single(LandingSites.InFunction(fn, analysis));
+        Assert.Equal("Prices", landing.Type.Name);
+        Assert.Same(call, landing.Node);
     }
 }

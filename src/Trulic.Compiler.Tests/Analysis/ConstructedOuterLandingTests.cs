@@ -43,4 +43,25 @@ public class ConstructedOuterLandingTests
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
         Assert.Equal("Outer", Assert.Single(LandingSites.InFunction(fn, analysis)).Type.Name);
     }
+    public static System.Collections.Generic.IEnumerable<object[]> GenericCells =>
+        from declaration in new[] { "shape Box<T> { V: T }", "union Box<T> { Full(V: T) }" }
+        from form in new[] { ("List<Box<Decimal>>", "[b]"), ("Option<Box<Decimal>>", "Some(b)"), ("Option<List<Box<Decimal>>>", "Some([b])"), ("Option<Option<Box<Decimal>>>", "Some(Some(b))") }
+        select new object[] { declaration, form.Item1, form.Item2 };
+    [Fact]
+    public void GenericPopulation() => Assert.Equal(8, GenericCells.Count());
+    [Theory]
+    [MemberData(nameof(GenericCells))]
+    public void GenericLeavesRetainOuterLanding(string declaration, string target, string expression)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.GenericOuter
+            error E { Bad }
+            {{declaration}}
+            type Outer: {{target}} check false rejects E.Bad
+            pure F(b: Box<Integer>): Outer { return {{expression}}; }
+            """);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal("Outer", Assert.Single(LandingSites.InFunction(fn, analysis)).Type.Name);
+    }
 }

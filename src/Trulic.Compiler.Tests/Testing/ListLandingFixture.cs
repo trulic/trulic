@@ -151,3 +151,25 @@ internal static class MapReceiverFixture
         return source;
     }
 }
+
+internal static class GenericOuterFixture
+{
+    internal static string Source(string kind, string form, bool carried)
+    {
+        var union = kind == "union";
+        string Box(string n, bool wide) => union ? $"Box<{(wide ? "Decimal" : "Integer")}>.Full({n})" : $"Box<{(wide ? "Decimal" : "Integer")}> {{ V: {n} }}";
+        string Wrap(string value) => form switch { "list" => $"[{value}]", "some" => $"Some({value})", "some-list" => $"Some([{value}])", _ => $"Some(Some({value}))" };
+        var target = form switch { "list" => "List<Box<Decimal>>", "some" => "Option<Box<Decimal>>", "some-list" => "Option<List<Box<Decimal>>>", _ => "Option<Option<Box<Decimal>>>" };
+        return $$"""
+            module Test.GenericOuter
+            error E { Bad }
+            {{(union ? "union Box<T> { Full(V: T) }" : "shape Box<T> { V: T }")}}
+
+            type Outer: {{target}} check value != {{Wrap(Box("0.0", true))}} rejects E.Bad
+              verify "badAlias" { ({{Wrap(Box("0.0", true))}}) rejects E.Bad }
+            pure F(n: Box<Integer>): {{(carried ? "Outer rejects E.Bad" : "Integer")}}
+              verify "ok" { ({{Box("3", false)}}) == {{(carried ? Wrap(Box("3.0", true)) : "1")}} } {{(carried ? $"verify \"bad\" {{ ({Box("0", false)}) rejects E.Bad }}" : "")}}
+            { {{(carried ? $"return {Wrap("n")};" : $"let result: Outer = {Wrap("n")}; return 1;")}} }
+            """;
+    }
+}

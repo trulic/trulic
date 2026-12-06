@@ -11,7 +11,7 @@ internal static partial class ConversionLattice
 {
     /// <summary>Constructed leaves enter their slots as whole values at every depth.</summary>
     internal static bool ConstructedLands(BoundType type, BoundType join, ModuleAnalysis analysis) =>
-        StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false, converts: true, constructed: true);
+        StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false, converts: true, instances: true, constructed: true);
 
     /// <summary>
     /// Whether a stored value of <paramref name="type"/> lands at
