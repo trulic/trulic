@@ -2330,6 +2330,11 @@ public static class NumericNarrowingAnalyzer
                 : new TypeRef(type.Name, [.. type.TypeArgs.Select(arg => Substituted(arg, arguments))], type.Location);
     }
 
+    /// <summary>
+    /// The typing pass judges a value's type at a generic case's payload slot, so only a
+    /// literal's range is judged here (#1536). A literal's range explains no typing error,
+    /// so these errors are reported after the typing pass's (<c>TypedModule.DiagnosticsBeside</c>).
+    /// </summary>
     private static void CheckPayloadLiterals(AstNode value, Context ctx)
     {
         if (ctx.Surface == Surface.Executable && ctx.Lowered && ctx.Analysis is { } analysis
