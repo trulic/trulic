@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
+Correctness checkpoint before the public preview: strong type inference,
+one spelling per built-in, sound string ordering and temporal types, source
+coverage and mutation evidence in the build and the editor, and the
+wrong-verdict, silent-violation and uncompilable-C# defects found on the
+release candidate fixed with regression checks.
+
+> **Preview status:** the 0.x line still permits breaking changes to the
+> generated C# ABI, the `Trulic.Runtime` ABI, and the `trulic.json` schema
+> without a migration path.
+
 ### Added
 
 - **The editor shows current rows-only mutation evidence after unsaved edits (#1463, ADR-0046).** After an idle delay following an edit, the language server reuses its warm incremental driver (zero second baseline compile) and `.trulic/mutation-cache/` to run rows-only mutation checks for invalidated declarations — including cross-file caller rows and host C# scopes stamped by content SHA-256. Hover shows `mutation pending`, `mutation checking (rows only)`, `mutation current (rows only): …` (counting unseparated variants as `not told apart by rows`), or `mutation unavailable (<reason>)` for closure errors, failing own rows, `module_names: folders`, missing system root, or a failed live check. Build results in `.trulic/mutation-results.json` outrank live evidence for identical hashes, and only `trulic compile` runs proof/equivalence tiers, publishes `TRULIC3017`, offers **Add verify row**, or writes `.trulic/mutation-results.json` and `mutation-baseline.json`. Policy lives in `MutationFeedbackPolicy.trulic` (`LiveMutationPolicyTests`, `LiveMutationConcurrencyTests`, `LiveMutationFeedbackTests`, `WarmBaselineReuseTests`). §6.12.
@@ -3751,6 +3763,7 @@ First public preview.
 - VS Code extension: syntax highlighting and language-server integration.
 - Generated, always-current documentation emitted from source.
 
-[Unreleased]: https://github.com/trulic/trulic/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/trulic/trulic/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/trulic/trulic/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/trulic/trulic/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/trulic/trulic/releases/tag/v0.1.0
