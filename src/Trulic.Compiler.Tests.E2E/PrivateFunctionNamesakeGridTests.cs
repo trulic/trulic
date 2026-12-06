@@ -207,6 +207,40 @@ public sealed class PrivateFunctionNamesakeGridTests
             : [], errors);
     }
 
+    [Theory]
+    [InlineData("import Probe.A", "A.F")]
+    [InlineData("import Probe.A as L", "L.F")]
+    [InlineData("import Probe.A { F }", "A.F")]
+    public void APublicUnionBesideAPrivateFunction_StillRefusesTheCall(string import, string target)
+    {
+        var library = TrulicParser.Parse("""
+            module Probe.A
+
+            private pure F(x: Integer): Integer { return x; }
+            union F { Empty }
+            """);
+        var host = TrulicParser.Parse($$"""
+            module Probe.C
+
+            {{import}}
+
+            pure Go(n: Integer): Integer
+              verify "go" {
+                (1) == 1
+              }
+            {
+              return {{target}}(n);
+            }
+            """);
+        var errors = SemanticAnalyzer.Analyze([library, host]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message} | {d.Help}");
+        Assert.Equal(
+            ["TRULIC2176 10:10 'F' is private to module 'Probe.A': another module cannot use it | "
+                + "only 'Probe.A' reaches `F`; drop `private` from its declaration to use it here"],
+            errors);
+    }
+
     /// <summary>The errors a cell owes, by code, place, text and help.</summary>
     private static List<string> Expected(Cell cell, Source source)
     {

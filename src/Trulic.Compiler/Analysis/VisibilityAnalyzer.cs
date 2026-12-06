@@ -55,6 +55,12 @@ internal static class VisibilityAnalyzer
         {
             switch (symbol)
             {
+                case Symbol.Declaration declaration when node is CallExpr call:
+                    if (analysis.AliasCall(call.Target) is { } alias)
+                        RefuseType(call.Target, alias.AliasType);
+                    else
+                        Refuse(call.Target.Location, declaration.Module, declaration.Name, ReferenceKind.Function);
+                    break;
                 case Symbol.Declaration declaration:
                     Refuse(node.Location, declaration.Module, declaration.Name, ReferenceKind.Declaration);
                     break;
@@ -244,7 +250,7 @@ internal static class VisibilityAnalyzer
         }
     }
 
-    private enum ReferenceKind { Type, Declaration }
+    private enum ReferenceKind { Type, Function, Declaration }
 
     private static bool IsPrivate(ModuleDecl? module, string name, ReferenceKind kind = ReferenceKind.Type)
     {
@@ -253,10 +259,14 @@ internal static class VisibilityAnalyzer
         // A resolved declaration name can denote either a function or a type.
         // Cross-module resolution gives an importable declaration precedence.
         var declarations = module.Declarations.Where(declaration => string.Equals(
-            VariantDomains.DeclaredTypeName(declaration)
-            ?? (kind == ReferenceKind.Declaration ? (declaration as FunctionDecl)?.Name : null),
-            name, StringComparison.Ordinal)).ToList();
+            (kind, declaration) switch
+            {
+                (ReferenceKind.Type, FunctionDecl) => null,
+                (_, FunctionDecl function) => function.Name,
+                (ReferenceKind.Function, _) => null,
+                _ => VariantDomains.DeclaredTypeName(declaration),
+            }, name, StringComparison.Ordinal)).ToList();
         return declarations.Any(declaration => VisibilityRules.Of(declaration) == Visibility.Private)
-            && (kind == ReferenceKind.Type || !declarations.Any(VisibilityRules.IsImportable));
+            && (kind != ReferenceKind.Declaration || !declarations.Any(VisibilityRules.IsImportable));
     }
 }
