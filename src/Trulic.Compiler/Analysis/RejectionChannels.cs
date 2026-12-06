@@ -287,6 +287,11 @@ internal enum ChannelProblem
     /// that declares no type of that name.</summary>
     UnknownType,
 
+    /// <summary><c>Z.E</c> or <c>Z.E.Low</c>, where the name starts with no
+    /// module qualifier and no type the module or its imports declare
+    /// (TRULIC2001, as for a check's head).</summary>
+    UnresolvedOwner,
+
     /// <summary>A bare name more than one visible alias declares.</summary>
     Ambiguous,
 }
@@ -301,8 +306,9 @@ internal sealed record ChannelEntry(
     ChannelProblem Problem,
     IReadOnlyList<VariantDomain> Candidates)
 {
-    /// <summary>For <see cref="ChannelProblem.UnknownOwner"/> and
-    /// <see cref="ChannelProblem.UnknownType"/>, the owner the
+    /// <summary>For <see cref="ChannelProblem.UnknownOwner"/>,
+    /// <see cref="ChannelProblem.UnknownType"/> and
+    /// <see cref="ChannelProblem.UnresolvedOwner"/>, the owner the
     /// clause wrote behind its qualifier: <see cref="RejectionForm.Owner"/>
     /// holds the qualifier and the type.</summary>
     public RejectionForm? Owner { get; init; }
@@ -883,7 +889,15 @@ internal static class RejectionChannels
                 && scope.Bindings.Bind(prefix, typo.OwnerType!) is null)
                 return new ChannelEntry(written, null, null, ChannelProblem.UnknownType, [])
                     { Owner = typo, OwnerModule = named };
-        return new ChannelEntry(written, null, null, ChannelProblem.UnknownMember, []);
+
+        // A name that starts with a module qualifier or a known type names an
+        // owner that is not a rejection owner: `L.Shape.N`, `Integer.Low`.
+        for (var at = name.IndexOf('.'); at >= 0; at = name.IndexOf('.', at + 1))
+            if (scope.Bindings.ModuleOf(name.Substring(0, at)) is not null)
+                return new ChannelEntry(written, null, null, ChannelProblem.UnknownMember, []);
+        return index.KnowsType(name.Substring(0, name.IndexOf('.')))
+            ? new ChannelEntry(written, null, null, ChannelProblem.UnknownMember, [])
+            : new ChannelEntry(written, null, null, ChannelProblem.UnresolvedOwner, []) { Owner = form };
     }
 
     /// <summary>

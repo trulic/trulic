@@ -111,7 +111,9 @@ public class RejectsClauseQualifiedOwnerE2ETests
     /// <summary>
     /// Each refusal names the owner as written. A qualifier reaches only the
     /// rejection owners its import brings in, so beside a local <c>E</c>
-    /// <c>L.E.Low</c> is refused and never read as the local one.
+    /// <c>L.E.Low</c> is refused and never read as the local one. A name that
+    /// starts with no module qualifier and no known type, <c>Z.E</c>, is TRULIC2001,
+    /// as at a check's head (#1518).
     /// </summary>
     [Theory]
     [InlineData("import P.Lib as L { Other }", "", "L.E.Low", "TRULIC2001",
@@ -126,8 +128,16 @@ public class RejectsClauseQualifiedOwnerE2ETests
         "Function 'F' rejects 'L.E.Nope', but 'L.E' declares no rejection 'Nope'.", "'L.E' declares: Low.")]
     [InlineData(Import, "", "L.Other.Low", "TRULIC2171",
         "Function 'F' rejects 'L.Other.Low', but 'L.Other' is not an error type or a type with checks that name a rejection of their own.", null)]
-    [InlineData(Import, "", "Z.E.Low", "TRULIC2171",
-        "Function 'F' rejects 'Z.E.Low', but 'Z.E' is not an error type or a type with checks that name a rejection of their own.", null)]
+    [InlineData(Import, "", "P.Lib.Other.Low", "TRULIC2171",
+        "Function 'F' rejects 'P.Lib.Other.Low', but 'P.Lib.Other' is not an error type or a type with checks that name a rejection of their own.", null)]
+    [InlineData(Import, "", "Other.Low", "TRULIC2171",
+        "Function 'F' rejects 'Other.Low', but 'Other' is not an error type or a type with checks that name a rejection of their own.", null)]
+    [InlineData(Import, "", "Integer.Low", "TRULIC2171",
+        "Function 'F' rejects 'Integer.Low', but 'Integer' is not an error type or a type with checks that name a rejection of their own.", null)]
+    [InlineData("import P.Lib as L { Other }", "", "E.Low", "TRULIC2171",
+        "Function 'F' rejects 'E.Low', but 'E' is not an error type or a type with checks that name a rejection of their own.", null)]
+    [InlineData(Import, "", "Z.E.Low", "TRULIC2001", "Function 'F' rejects 'Z.E.Low', but 'Z.E' is not a declared error type.", null)]
+    [InlineData(Import, "", "Z.E", "TRULIC2001", "Function 'F' rejects 'Z.E', but 'Z' is not a declared error type.", null)]
     [InlineData(Import, "", "L.Code", "TRULIC2171",
         "Function 'F' rejects 'L.Code', which is a type with checks, not an error type. A rejects clause names each rejection of the type it can reject with.",
         "Write L.Code.Small.")]
@@ -166,6 +176,38 @@ public class RejectsClauseQualifiedOwnerE2ETests
         var error = Assert.Single(errors);
         Assert.Equal((code, message, help), (error.Code, error.Message, error.Help));
         Assert.Equal((8, 11), (error.Location.Line, error.Location.Column));
+    }
+
+    /// <summary>A check's head with an unknown qualifier is the same
+    /// TRULIC2001, beside a clause and a row that name the visible owner
+    /// (#1518).</summary>
+    [Fact]
+    public void ACheckWithAnUnknownQualifier_IsTRULIC2001_AtTheHead()
+    {
+        var app = """
+            module P.An
+
+            import P.Lib as L
+
+            pure F(n: Integer): Integer
+              rejects L.E
+              check n > 0 rejects Z.E.Low
+              verify "f" {
+                (1) == 1
+                (0) rejects L.E.Low
+              }
+            {
+              return n;
+            }
+            """;
+
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Library), TrulicParser.Parse(app)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Message, d.Location.Line, d.Location.Column));
+
+        Assert.Equal(
+            [(DiagnosticCodes.UndefinedType, "Rejection 'Z.E.Low' in function 'F' names 'Z.E', which is not a declared error type.", 7, 23)],
+            errors);
     }
 
     /// <summary>A member of a whole error the body never raises is dead
