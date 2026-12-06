@@ -17,10 +17,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// call. Module <c>A</c> declares a private <c>F</c> of each kind and a public
 /// <c>UseA</c> that calls it, module <c>B</c> answers the name <c>F</c> with
 /// a public declaration of each kind (or with nothing), and module <c>C</c>
-/// imports both and calls <c>F</c> in each shape. The grid crosses the four
+/// imports both and calls <c>F</c> in each shape. Two public sides sit in
+/// <c>A</c> itself, beside the private namesake: an alias beside a private
+/// function, and a function beside a private type. The grid crosses the four
 /// axes with both orders of the files. The language checks the rule, so the
 /// fallthrough is clean, and the refused cells are those where no public
 /// declaration answers the call, or where the call is an intrinsic member's.
+/// A combination that declares two functions or two types <c>F</c> in
+/// <c>A</c> is no program and is not a cell (<see cref="IsAProgram"/>).
 /// <para>
 /// A private <c>F</c> used to take the name in the typer's callee lookup
 /// (false <c>TRULIC2157</c>), in the emits index (false <c>TRULIC2139</c> and
@@ -34,7 +38,7 @@ namespace Trulic.Compiler.Tests.E2E;
 public sealed class PrivateFunctionNamesakeGridTests
 {
     /// <summary>The private <c>F</c> module <c>A</c> declares, by kind.</summary>
-    private static readonly string[] Privates = ["absent", "same signature", "other return", "emitting", "rejecting"];
+    private static readonly string[] Privates = ["absent", "same signature", "other return", "emitting", "rejecting", "type"];
 
     /// <summary>What module <c>B</c> declares under the name, and the call
     /// shapes each answers.</summary>
@@ -46,7 +50,19 @@ public sealed class PrivateFunctionNamesakeGridTests
         ("case", ["bare", "let", "if", "match", "qualified"]),
         ("intrinsic", ["ufcs"]),
         ("none", ["bare", "let", "ufcs", "qualified", "if", "match", "check", "own private"]),
+        ("same-module alias", ["bare", "let", "qualified", "if"]),
+        ("same-module function", ["bare", "let", "ufcs", "qualified", "if", "match", "check"]),
     ];
+
+    /// <summary>Whether a combination is a program. A private type pairs only
+    /// with the public function beside it, and that function only with no
+    /// private namesake or the private type: <c>A</c> declares one function
+    /// and one type of a name. A list that leaves <c>F</c> out of <c>A</c>'s
+    /// import leaves the same-module public <c>F</c> out too, which the
+    /// <c>none</c> side's refusals already cover.</summary>
+    private static bool IsAProgram(string kind, string pub, string imports) =>
+        (kind == "type") == (pub == "same-module function" && kind != "absent")
+        && !(pub.StartsWith("same-module", StringComparison.Ordinal) && imports == "A listed other, B");
 
     private static readonly string[] Imports =
         ["A, B", "B, A", "A, B listed", "A aliased, B", "A, B aliased", "A listed other, B"];
@@ -62,7 +78,7 @@ public sealed class PrivateFunctionNamesakeGridTests
         foreach (var kind in Privates)
             foreach (var (pub, shapes) in Publics)
                 foreach (var shape in shapes)
-                    foreach (var imports in Imports)
+                    foreach (var imports in Imports.Where(imports => IsAProgram(kind, pub, imports)))
                         foreach (var order in Orders)
                             data.Add(kind, pub, shape, imports, order);
         return data;
@@ -71,8 +87,10 @@ public sealed class PrivateFunctionNamesakeGridTests
     private static List<Cell> AllCells() =>
         Cells().Select(row => new Cell((string)row[0], (string)row[1], (string)row[2], (string)row[3], (string)row[4])).ToList();
 
-    /// <summary>5 private kinds × 27 public-side shapes × 6 import shapes × 2
-    /// file orders. The refused cells: every intrinsic cell (the member
+    /// <summary>5 private function kinds × 27 public-side shapes × 6 import
+    /// shapes × 2 file orders, then the same-module sides: the alias (4 shapes)
+    /// beside the 5 kinds, and the function (7 shapes) beside no namesake or a
+    /// private type, under 5 import shapes. The refused cells: every intrinsic cell (the member
     /// call is TRULIC2175 whatever <c>A</c> declares), and every
     /// <c>none</c> cell but the own private function's, where nothing public
     /// answers the call.</summary>
@@ -80,8 +98,8 @@ public sealed class PrivateFunctionNamesakeGridTests
     public void Population_IsComplete()
     {
         var cells = AllCells();
-        Assert.Equal(1620, cells.Count);
-        Assert.Equal(1620, cells.Distinct().Count());
+        Assert.Equal(1960, cells.Count);
+        Assert.Equal(1960, cells.Distinct().Count());
         var outcomes = cells.GroupBy(cell => Expected(cell, SourceOf(cell, "P")) switch
         {
             [] => "legal",
@@ -90,7 +108,7 @@ public sealed class PrivateFunctionNamesakeGridTests
         }).ToDictionary(g => g.Key, g => g.Count());
         Assert.Equal(new Dictionary<string, int>
         {
-            ["legal"] = 5 * (7 + 4 + 2 + 5 + 1) * 6 * 2,
+            ["legal"] = 5 * (7 + 4 + 2 + 5 + 1) * 6 * 2 + (5 * 4 + 2 * 7) * 5 * 2,
             ["TRULIC2175"] = 5 * 1 * 6 * 2,
             // A private F a call reaches: every shape under every import but
             // the list that leaves it out.
@@ -117,8 +135,9 @@ public sealed class PrivateFunctionNamesakeGridTests
 
     /// <summary>
     /// Every legal cell, compiled together and run. Each row's state is
-    /// pinned: the rows that read <c>B</c>'s <c>F</c> verify, and a row that
-    /// expects another answer fails, so a row cannot pass whatever arrives. <c>A</c>'s own rows run too: its public function reaches its
+    /// pinned: the rows that read the public <c>F</c>'s answer verify, and a
+    /// row that expects another answer fails, so a row cannot pass whatever
+    /// arrives. <c>A</c>'s own rows run too: its public function reaches its
     /// private <c>F</c>.
     /// </summary>
     [Fact]
@@ -127,7 +146,7 @@ public sealed class PrivateFunctionNamesakeGridTests
         var sources = AllCells().Select((cell, index) => SourceOf(cell, $"Pf{index}"))
             .Where(source => Expected(source.Cell, source).Count == 0)
             .ToList();
-        Assert.Equal(1140, sources.Count);
+        Assert.Equal(1480, sources.Count);
         var assembly = Compile(sources.Select(source => (source.Id, source.Files)), "PrivateFunctionNamesake_");
         var rows = VerificationExecutor.Run(EmittedManifest.EntriesIn(assembly))
             .Where(r => r.Claim == ModuleVcClaim.None)
@@ -143,6 +162,49 @@ public sealed class PrivateFunctionNamesakeGridTests
                     states!.OrderBy(r => r.Key).Select(r => $"{source.Id} {source.Cell} {file}@{r.Key} {r.Value}"));
             }
         }
+    }
+
+    /// <summary>
+    /// A public type and a private function of one name in one module: a
+    /// public signature that names the type names no private type, so it is
+    /// no TRULIC2177, and a private type of the name still is one.
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        private pure F(x: Integer): Integer {
+          return x;
+        }
+
+        /// A code.
+        type F: Integer
+        """, false)]
+    [InlineData("""
+        /// A code.
+        private type F: Integer
+        """, true)]
+    public void APublicSignature_NamingAType_JudgesTheTypeNotAFunctionOfItsName(string declarations, bool refused)
+    {
+        var module = TrulicParser.Parse($$"""
+            module P.A
+
+            {{declarations}}
+
+            /// Keeps a code.
+            pure Keep(f: F): F
+              verify "keep" {
+                (1) == 1
+              }
+            {
+              return f;
+            }
+            """);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}").ToList();
+        Assert.Equal(refused
+            ? ["TRULIC2177 7:14 'Keep' is public, but its parameter 'f' names the private type 'F': a module that reaches 'Keep' cannot name 'F'",
+               "TRULIC2177 7:18 'Keep' is public, but its return type names the private type 'F': a module that reaches 'Keep' cannot name 'F'"]
+            : [], errors);
     }
 
     /// <summary>The errors a cell owes, by code, place, text and help.</summary>
@@ -210,6 +272,13 @@ public sealed class PrivateFunctionNamesakeGridTests
         var name = intrinsic ? "Length" : "F";
         var parameter = intrinsic ? "String" : "Integer";
         var (good, bad) = intrinsic ? ("\"s\"", "\"\"") : ("1", "-1");
+        // The side whose call shapes and rows a same-module side shares.
+        var side = cell.Public switch
+        {
+            "same-module alias" => "alias",
+            "same-module function" => "function",
+            _ => cell.Public,
+        };
         var listed = cell.Public switch
         {
             "function" or "alias" or "checked alias" => "F",
@@ -229,7 +298,7 @@ public sealed class PrivateFunctionNamesakeGridTests
         // A case is qualified by its union.
         var qualifier = cell.Public switch
         {
-            "none" => cell.Imports == "A aliased, B" ? "Ax" : "A",
+            "none" or "same-module alias" or "same-module function" => cell.Imports == "A aliased, B" ? "Ax" : "A",
             "case" => "Figure",
             _ => cell.Imports == "A, B aliased" ? "Bx" : "B",
         };
@@ -249,7 +318,9 @@ public sealed class PrivateFunctionNamesakeGridTests
         var check = intrinsic ? "x != \"\"" : "x >= 0";
         switch (cell.Private)
         {
-            case "absent":
+            case "absent" or "type":
+                if (cell.Private == "type")
+                    aLines.AddRange(["private type F: Integer", ""]);
                 aLines.AddRange(["/// Answers five.", $"pure UseA(x: {parameter}): Integer", "  verify \"uses\" {"]);
                 ARow($"({good}) == 5");
                 aLines.AddRange(["  }", "{", "  return 5;", "}", ""]);
@@ -273,6 +344,15 @@ public sealed class PrivateFunctionNamesakeGridTests
                     ARow($"({bad}) rejects Fault.Neg");
                 aLines.AddRange(["  }", "{", $"  return {name}(x);", "}", ""]);
                 break;
+        }
+        // The same-module public side, beside the private namesake.
+        if (cell.Public == "same-module alias")
+            aLines.AddRange(["/// A code.", "type F: Integer", ""]);
+        if (cell.Public == "same-module function")
+        {
+            aLines.AddRange(["/// Adds ten.", "pure F(x: Integer): Integer", "  verify \"f\" {"]);
+            ARow("(1) == 11");
+            aLines.AddRange(["  }", "{", "  return x + 10;", "}", ""]);
         }
 
         // Module B: the public answer to the name, and a function an import
@@ -299,7 +379,7 @@ public sealed class PrivateFunctionNamesakeGridTests
             "{", "  return x;", "}", ""]);
 
         // Module C: the call. Each row names what B's F answers, and the
-        // failing row expects another answer.
+        // failing row what the private F would.
         var cRows = new Dictionary<int, VerificationState>();
         var cLines = new List<string> { $"module {prefix}.C", "" };
         cLines.AddRange(imports.Split('\n'));
@@ -308,7 +388,7 @@ public sealed class PrivateFunctionNamesakeGridTests
             cLines.AddRange(["error Low {", "  Neg", "}", ""]);
         if (cell.Shape == "own private")
             cLines.AddRange(["private pure F(x: Integer): Integer {", "  return x + 1000;", "}", ""]);
-        var returnType = cell.Public switch
+        var returnType = side switch
         {
             "alias" => "F",
             "case" when cell.Shape != "match" => "Figure",
@@ -324,7 +404,7 @@ public sealed class PrivateFunctionNamesakeGridTests
             cLines.Add("    " + row);
             cRows[cLines.Count] = state;
         }
-        var (body, verified, failed) = (cell.Public, cell.Shape) switch
+        var (body, verified, failed) = (side, cell.Shape) switch
         {
             ("intrinsic", _) => ("return s.Length();", new[] { "(\"ab\") == 2" }, "(\"ab\") == 100"),
             (_, "own private") => ("return F(n);", ["(1) == 1001"], "(1) == 100"),
