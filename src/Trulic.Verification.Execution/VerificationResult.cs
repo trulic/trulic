@@ -136,12 +136,13 @@ public sealed record CrossCheck(CrossCheckKind Kind, string Detail, int? Cases =
 /// </param>
 /// <param name="ConsumedSymbols">
 /// Symbols whose definition the discharge consumed; null on rows that
-/// did not enter the Z3 path (verify-block rows). Populated on every
-/// discharged module VC regardless of outcome (input to #207's cache key).
+/// did not enter the Z3 path (verify-block rows). A proposed input to #207's
+/// cache key; no discharge sets it yet (ADR-0003).
 /// </param>
 /// <param name="ConsumedProofs">
 /// Verified proofs whose conclusions were asserted as axioms during this
-/// discharge (ADR-0003 §Proofs as axioms — verified only).
+/// discharge (ADR-0003 §Proofs as axioms — verified only). No discharge
+/// asserts one, so no discharge sets it.
 /// </param>
 /// <param name="ProofEvidence">
 /// Per-assertion unsat-core evidence for a verified proof. Null when evidence

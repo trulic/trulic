@@ -659,7 +659,8 @@ without claiming that the assumptions are clean (#899).
   compiler — not authored — but they can still satisfy a `fulfills`
   edge through the proofs-as-axioms link (a `Verified` `proof` whose
   module-VC consumers cite it transitively fulfil any requirement the
-  proof claims).
+  proof claims). Correction 2026-12-06 (#1565): no module VC cites a
+  proof (ADR-0003), so no build wrote this edge; 0.34 removed the anchor.
 - The companion `moduleVcClaim` field on `requirementAnchor` carries
   one of `rejectionCompleteness`, `invariantPreservation`,
   `checkSatisfiability`, `matchExhaustivenessUnderGuards`. It is

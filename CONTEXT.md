@@ -161,7 +161,7 @@ A universal verification claim, written `verify "label" forall (…) [where …]
 _Avoid_: proof, conjecture (removed keywords).
 
 **Proven**:
-The badge of a forall claim Z3 discharged over the whole domain, defect-freedom included. Only a proven claim is an axiom for module VCs.
+The badge of a forall claim Z3 discharged over the whole domain, defect-freedom included. Both verification drivers index the run's proven claims and pass the index to module VCs, but no module VC asserts them ([ADR-0003](docs/adr/0003-whole-module-verification-conditions.md)). [#1260](https://github.com/trulic/trulic/issues/1260) decides whether a callee's proven claims become axioms.
 
 **Sampled(N)**:
 The badge of a forall claim Z3 refused and the sampler held on N cases. Evidence, never proof: its refusal still warns (`TRULIC3006`). The sampler refuses inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead), and the claim is then **Refused**.
@@ -218,7 +218,7 @@ The semantic identity of a named top-level declaration (function, shape, entity,
 _Avoid_: checksum, fingerprint (reserve "trace fingerprint" for the distinct runtime-execution hash).
 
 **Consumed-symbol set** (also **consumed-proof set**):
-The precise set of symbols (and verified proofs) a single discharged verification condition actually depended on, each paired with its content hash — discovered by the encoder *during* discharge. Where a Logic Hash is one static over-approximation stamped at codegen, a consumed-symbol set is the exact, discharge-time dependency record used to invalidate a module VC's cached result.
+The precise set of symbols (and verified proofs) a single discharged verification condition actually depended on, each paired with its content hash — discovered by the encoder *during* discharge. Where a Logic Hash is one static over-approximation stamped at codegen, a consumed-symbol set is the exact, discharge-time dependency record that would invalidate a module VC's cached result. Proposed design: no discharge records either set yet ([ADR-0003](docs/adr/0003-whole-module-verification-conditions.md)).
 _Avoid_: dependency list, import set.
 
 **`fulfills`**:

@@ -614,9 +614,9 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     /// <summary>
-    /// Only a claim Z3 proved is an axiom for the module VCs (ADR-0003). A
-    /// sampled claim is Verified too, but it held on finitely many cases, so
-    /// the index both drivers build leaves it out.
+    /// Only a claim Z3 proved enters the index of proven claims both drivers
+    /// pass to the module VCs (ADR-0003). A sampled claim is Verified too, but
+    /// it held on finitely many cases, so the index leaves it out.
     /// </summary>
     [Fact]
     public void ASampledClaim_IsNotAnAxiom_ForTheModuleVcs()

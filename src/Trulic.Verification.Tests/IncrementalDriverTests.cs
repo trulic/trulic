@@ -1356,10 +1356,11 @@ public class IncrementalDriverTests : IDisposable
     public void ExecuteEntries_ModuleVcOnlyBatch_ScopesProofDischargeToOwningModule()
     {
         // For a module-VC-ONLY batch, phase D must scope to the
-        // VC's REAL owning module so the module's verified proofs are available
-        // as axioms (proofs-as-axioms). The owning module is resolved by source
-        // file — ModuleOf on a 3-segment invariant target (Module.Shape.Transformer)
-        // yields a bogus Module.Shape that scopes phase D to nothing. Observable
+        // VC's REAL owning module so the index of proven claims holds the
+        // module's claims (no discharge reads it yet, ADR-0003). The owning
+        // module is resolved by source file — ModuleOf on a 3-segment
+        // invariant target (Module.Shape.Transformer) yields a bogus
+        // Module.Shape that scopes phase D to nothing. Observable
         // via the proof cache: the module's proof discharges even though only the
         // invariant VC was requested.
         var source = """
