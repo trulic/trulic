@@ -31,6 +31,9 @@ internal static partial class ConversionLattice
     {
         public bool ValueIsATrait => Value.Declaration is TraitDecl;
 
+        /// <summary>Whether the value is a trait and the slot a shape.</summary>
+        public bool IsTraitBesideAShape => ValueIsATrait && Slot.Declaration is ShapeDecl;
+
         /// <summary>Whether the value's declaration is a union, an enum or an
         /// error, whose variants are written by a qualified name.</summary>
         public bool ValueHasVariants => Value.Declaration is UnionDecl or EnumDecl or ErrorDecl;
@@ -58,8 +61,10 @@ internal static partial class ConversionLattice
     /// unresolved alias decline. A trait slot is
     /// <see cref="TraitConformance"/>'s, so only a trait VALUE is judged here:
     /// it converts to no type that declares it. <paramref name="resultArms"/>
-    /// also reads the arms of a <c>Result</c> on both sides, success first:
-    /// only the equality of a stored shape beside its trait asks for them
+    /// also reads the arms of a <c>Result</c> on both sides, success first,
+    /// and gives a trait beside a shape in a later part of a map or a result
+    /// over another disagreement in an earlier one: only the equality of a
+    /// stored shape beside its trait asks for this
     /// (<see cref="IsStoredTraitBesideItsShape"/>).
     /// </summary>
     public static Mismatch? Judge(BoundType value, BoundType slot, ModuleAnalysis analysis, bool resultArms = false) =>
@@ -104,7 +109,11 @@ internal static partial class ConversionLattice
             && string.Equals(pair.Name, slotPair, System.StringComparison.Ordinal)
             && (resultArms || pair.Name == "Map"))
         {
-            return Judge(valueFirst, slotFirst, analysis, seen, resultArms) ?? Judge(valueSecond, slotSecond, analysis, seen, resultArms);
+            var first = Judge(valueFirst, slotFirst, analysis, seen, resultArms);
+            if (first is not null && (!resultArms || first.IsTraitBesideAShape))
+                return first;
+            var second = Judge(valueSecond, slotSecond, analysis, seen, resultArms);
+            return first is null || second is { IsTraitBesideAShape: true } ? second : first;
         }
         if (analysis.DeclarationOf(valueBase) is not { Declaration: ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl or TraitDecl } valueDeclaration
             || analysis.DeclarationOf(slotBase) is not { Declaration: ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl } slotDeclaration)

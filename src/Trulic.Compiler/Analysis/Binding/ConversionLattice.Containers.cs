@@ -67,7 +67,7 @@ internal static partial class ConversionLattice
     internal static bool IsStoredTraitBesideItsShape(BoundType trait, BoundType shape, ModuleAnalysis analysis) =>
         ExpressionTypes.IsStoredContainer(trait, analysis)
         && ExpressionTypes.IsStoredContainer(shape, analysis)
-        && Judge(trait, shape, analysis, resultArms: true) is { ValueIsATrait: true, Slot.Declaration: ShapeDecl }
+        && Judge(trait, shape, analysis, resultArms: true) is { IsTraitBesideAShape: true }
         && StoredCompares(shape, trait, analysis);
 
     /// <summary>The first incompatible container kind at a slot, including

@@ -30,7 +30,9 @@ public sealed class ContainerKindEqualityGridTests
 
     /// <summary>The stored types that hold a shape or its trait <c>{0}</c>
     /// in the shape/trait cells (#1583), each with a builder a row writes, or
-    /// null where a pure function builds none.</summary>
+    /// null where a pure function builds none. <c>{1}</c> is a companion arm
+    /// that compares in the shape's direction: <c>Card</c> beside the shape,
+    /// its union <c>Choice</c> beside the trait.</summary>
     private static readonly Dictionary<string, (string Type, string? Builder)> TraitHolders = new(StringComparer.Ordinal)
     {
         ["List"] = ("List<{0}>", "[{0}]"),
@@ -40,6 +42,9 @@ public sealed class ContainerKindEqualityGridTests
         ["Result-error"] = ("Result<String, {0}>", null),
         ["Option-of-Result"] = ("Option<Result<{0}, String>>", "None"),
         ["Result-of-List"] = ("Result<List<{0}>, String>", null),
+        ["Result-union-success"] = ("Result<{1}, {0}>", null),
+        ["Result-union-error"] = ("Result<{0}, {1}>", null),
+        ["List-of-Result-union-success"] = ("List<Result<{1}, {0}>>", "[]"),
     };
 
     public static IEnumerable<object[]> TraitContainerCells() =>
@@ -54,12 +59,14 @@ public sealed class ContainerKindEqualityGridTests
     public void StoredShapeAndTraitContainersHaveNoEquality(string holder, string op, string left, string right)
     {
         var (type, builder) = TraitHolders[holder];
-        var leftType = string.Format(type, left);
-        var rightType = string.Format(type, right);
+        var leftType = string.Format(type, left, left == "Bill" ? "Card" : "Choice");
+        var rightType = string.Format(type, right, right == "Bill" ? "Card" : "Choice");
         var declarations = """
             module Aj.App
             trait Totalled { Total: Integer }
             shape Bill : Totalled { Total: Integer }
+            shape Card { Number: Integer }
+            union Choice(Card, String)
             """;
 
         if (left == right)
@@ -121,8 +128,8 @@ public sealed class ContainerKindEqualityGridTests
     public void EveryAxis_IsCrossedInFull()
     {
         var traitCells = TraitContainerCells().ToArray();
-        Assert.Equal(56, traitCells.Select(cell => string.Join("|", cell)).Distinct().Count());
-        Assert.Equal(28, traitCells.Count(cell => Equals(cell[2], cell[3])));
+        Assert.Equal(80, traitCells.Select(cell => string.Join("|", cell)).Distinct().Count());
+        Assert.Equal(40, traitCells.Count(cell => Equals(cell[2], cell[3])));
         var cells = Cells().ToArray();
         Assert.Equal(576, cells.Length);
         Assert.Equal(48, cells.Count(cell => Outcome(cell) == "runs"));
