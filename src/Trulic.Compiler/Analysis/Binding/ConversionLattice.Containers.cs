@@ -9,6 +9,10 @@ namespace Trulic.Compiler.Analysis.Binding;
 // layer by layer, as the emitter converts it (#1216, #1241 AC4).
 internal static partial class ConversionLattice
 {
+    /// <summary>Constructed leaves enter their slots as whole values at every depth.</summary>
+    internal static bool ConstructedLands(BoundType type, BoundType join, ModuleAnalysis analysis) =>
+        StoredLands(type, join, analysis, 0, new HashSet<string>(StringComparer.Ordinal), element: false, converts: true, constructed: true);
+
     /// <summary>
     /// Whether a stored value of <paramref name="type"/> lands at
     /// <paramref name="join"/>: the same type; one the host maps to the same
@@ -109,7 +113,7 @@ internal static partial class ConversionLattice
 
     private static bool StoredLands(
         BoundType type, BoundType join, ModuleAnalysis analysis, int depth, HashSet<string> visiting, bool element, bool converts,
-        bool wholePayload = true, bool instances = false, bool argument = false, bool resultArms = true)
+        bool wholePayload = true, bool instances = false, bool argument = false, bool resultArms = true, bool constructed = false)
     {
         if (Siblings(type, join, analysis) is not null)
             return false;
@@ -161,8 +165,8 @@ internal static partial class ConversionLattice
             return Traverses(typeBase, resultArms) && Traverses(joinBase, resultArms)
                 && string.Equals(ContainerName(typeBase), ContainerName(joinBase), StringComparison.Ordinal)
                 && typeBase.TypeArguments.Zip(joinBase.TypeArguments, (held, joined) =>
-                        StoredLands(held, joined, analysis, payloadAsWhole ? 0 : depth + 1, visiting, element: true, converts, wholePayload,
-                            instances, argument, resultArms))
+                        StoredLands(held, joined, analysis, constructed || payloadAsWhole ? 0 : depth + 1, visiting, element: true, converts, wholePayload,
+                            instances, argument, resultArms, constructed))
                     .All(lands => lands);
         }
         if (type.Identity is BoundTypeIdentity.TypeParameter || join.Identity is BoundTypeIdentity.TypeParameter)

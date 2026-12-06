@@ -4232,7 +4232,8 @@ internal sealed partial class Typer
                                && ListBuilders.Leaves(member.Object).Any())
                         && IntrinsicCallSignatures.CollectionOperation(member.MemberName) is
                             { ResultKind: CollectionResultKind.Receiver }
-                            ? (IsBuiltIn(expected, "List") ? _analysis.ResolveBaseType(expected)?.Base : expected)
+                            ? (IsBuiltIn(expected, "Map") && ResultFlow.Branches(member.Object)
+                                ? expected : _analysis.ResolveBaseType(expected)?.Base)
                             : EmptyListAtItsContract(member);
                     // `x.F()` types `x` at `F`'s first parameter, as `F(x)`
                     // types its argument: the UFCS rewrite spells it so, and

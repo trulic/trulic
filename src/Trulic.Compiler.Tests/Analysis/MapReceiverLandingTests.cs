@@ -41,8 +41,8 @@ public class MapReceiverLandingTests
         Assert.Equal(form == "chain" ? 2 : 1, calls.Length);
         var direct = LandingSites.InFunction(fn, analysis);
         var outer = direct.Where(l => l.Type.Name == "Prices").ToArray();
-        Assert.Equal(checks is "outer" or "both" ? calls.Length + (form == "mixed" ? 2 : 0) : 0, outer.Length);
-        if (form != "mixed") Assert.All(outer, l => Assert.DoesNotContain(l.Node, written));
+        Assert.Equal(checks is "outer" or "both" ? 1 + (form == "mixed" ? 2 : 0) : 0, outer.Length);
+        if (form != "mixed") Assert.All(outer, l => Assert.Same(calls[0], l.Node));
         Assert.Equal(checks is "element" or "both" && form == "mixed" ? 2 : 0, direct.Count(l => l.Type.Name == "BA"));
         var elements = nodes.SelectMany(n => LandingSites.StoredContainerLandingsAt(n, analysis).Select(l => (Node: n, l.Alias))).ToArray();
         Assert.Equal(checks is "element" or "both" ? calls.Length : 0, elements.Length);
@@ -162,6 +162,6 @@ public class MapReceiverLandingTests
         var module = TrulicParser.Parse(source);
         var analysis = ModuleAnalysis.Build(module, [module]);
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
-        Assert.Equal(2, LandingSites.InFunction(fn, analysis).Count);
+        Assert.Single(LandingSites.InFunction(fn, analysis));
     }
 }
