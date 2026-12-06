@@ -311,7 +311,7 @@ public class MapFieldJsonE2ETests
         return result.GetType().GetProperty("Value")!.GetValue(result)!;
     }
 
-    private static object Parse(Type type, string json)
+    internal static object Parse(Type type, string json)
     {
         var input = JsonSerializer.Deserialize<Dictionary<string, object?>>(json)!;
         var result = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input])!;
@@ -321,7 +321,7 @@ public class MapFieldJsonE2ETests
         return result.GetType().GetProperty("Value")!.GetValue(result)!;
     }
 
-    private static Assembly Compile(string source)
+    internal static Assembly Compile(string source)
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         var errors = analysis.Diagnostics

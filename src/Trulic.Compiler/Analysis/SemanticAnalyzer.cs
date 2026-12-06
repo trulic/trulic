@@ -377,6 +377,12 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 RecursiveValueLayoutAnalyzer.Analyze(module, analyses.For(module)));
 
+        // Phase 2.11: a generic recursion cannot grow its type arguments,
+        // which the boundary writer would write without end (#1576, TRULIC2193).
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                RecursiveGenericGrowthAnalyzer.Analyze(module, analyses.For(module)));
+
         // Phase 3: type checking
         if (rewrittenModules.Count >= 4)
         {
