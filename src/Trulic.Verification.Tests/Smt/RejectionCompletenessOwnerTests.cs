@@ -319,7 +319,7 @@ public class RejectionCompletenessOwnerTests
     {
         var modules = HandingOn(owner);
         var asked = (VerificationState.Failed, (VerificationFailureReason?)VerificationFailureReason.RejectionVariantDead,
-            $"declared rejection variant `Low` has no construction site in `F`, only a call that may hand it on: a passing verify row of `F` that rejects `{owner}.Low` would witness it");
+            $"declared rejection variant `Low` has no construction site in `F`, and no passing verify row of `F` rejects `{owner}.Low`; a function `F` calls declares it");
 
         Assert.Equal(asked, LowOfF(modules));
         Assert.Equal(asked, LowOfF(modules, new HashSet<string> { $"P.An.C::{identity}" }));
@@ -330,20 +330,67 @@ public class RejectionCompletenessOwnerTests
     }
 
     /// <summary>A call proves no reach, so an argument the callee never
-    /// rejects still leaves only the row to ask for. A call in a branch a
-    /// literal condition never takes hands nothing on, as a construction
-    /// there is no site.</summary>
+    /// rejects still leaves only the row to ask for, and the result states
+    /// only what the source shows. A call no execution reaches by the
+    /// literal rules for sites hands nothing on: a branch a literal
+    /// condition never takes, or code after an exit.</summary>
     [Theory]
-    [InlineData("return C(1);",
-        "declared rejection variant `Low` has no construction site in `F`, only a call that may hand it on: a passing verify row of `F` that rejects `E.Low` would witness it")]
-    [InlineData("if (false) { return C(n); } return n;",
-        "declared rejection variant `Low` is never produced by `F` (no construction site)")]
-    [InlineData("if (true) { return n; } else { return C(n); }",
-        "declared rejection variant `Low` is never produced by `F` (no construction site)")]
-    public void ACallClaimsNoReach_AndACallNoInputReachesHandsNothingOn(string body, string message)
+    [InlineData("", "return C(1);", true)]
+    [InlineData("", "if (false) { return C(n); } return n;", false)]
+    [InlineData("", "if (true) { return n; } else { return C(n); }", false)]
+    [InlineData("", "return n; return C(n);", false)]
+    [InlineData("", "if (true) { return n; } return C(n);", false)]
+    public void ACallClaimsNoReach_AndACallNoInputReachesHandsNothingOn(string local, string body, bool handedOn)
     {
+        var message = handedOn
+            ? "declared rejection variant `Low` has no construction site in `F`, and no passing verify row of `F` rejects `E.Low`; a function `F` calls declares it"
+            : "declared rejection variant `Low` is never produced by `F` (no construction site)";
         Assert.Equal((VerificationState.Failed, VerificationFailureReason.RejectionVariantDead, message),
-            LowOfF(HandingOn("E", body: body)));
+            LowOfF(HandingOn("E", local, body)));
+    }
+
+    /// <summary>A literal-true check never rejects, so the call in its head
+    /// hands nothing on.</summary>
+    [Fact]
+    public void ACallInALiteralTrueCheck_HandsNothingOn()
+    {
+        var modules = Clean("""
+            module P.An
+
+            error E { Low, Other }
+
+            pure C(n: Integer): E
+              rejects E.Low
+              check n > 0 rejects E.Low
+              verify "c" {
+                (1) == E.Other
+                (0) rejects E.Low
+              }
+            {
+              return E.Other;
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              check true rejects C(n)
+              verify "f" {
+                (1) == 1
+                (0) rejects E.Other
+                (-1) rejects E.Low
+              }
+            {
+              return n;
+            }
+            """);
+
+        Assert.Equal(
+            [
+                ("vc.reject.F.Low", VerificationState.Failed, VerificationFailureReason.RejectionVariantDead, 3, 11,
+                    "declared rejection variant `Low` is never produced by `F` (no construction site)"),
+                ("vc.reject.F.Other", VerificationState.Failed, VerificationFailureReason.RejectionVariantDead, 3, 16,
+                    "declared rejection variant `Other` is never produced by `F` (no construction site)"),
+            ],
+            Completeness(modules));
     }
 
     /// <summary>A site of <c>F</c>'s own, which owes its row (TRULIC3002),

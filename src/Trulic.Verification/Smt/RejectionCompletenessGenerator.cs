@@ -109,7 +109,9 @@ internal static class RejectionCompletenessGenerator
         // variant; the collector skips it so building the shape never falsely
         // marks the same-named rejection variant constructed (ADR-0013).
         var shapeEntityNames = new HashSet<string>(System.StringComparer.Ordinal);
-        // A call in a branch a literal condition never takes hands nothing on.
+        // A call no execution reaches by the literal rules below (a branch a
+        // literal condition never takes, a literal-true check, code after an
+        // exit) hands nothing on.
         var skippedCalls = new HashSet<CallExpr>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
         foreach (var d in module.Declarations)
             switch (d)
@@ -123,7 +125,11 @@ internal static class RejectionCompletenessGenerator
             // is false at runtime. A literal-`true` condition never fires, so
             // it is not a construction site (the symbolic tier below never
             // sees it either).
-            if (TryAsBooleanLiteral(clause.Condition) == true) continue;
+            if (TryAsBooleanLiteral(clause.Condition) == true)
+            {
+                SkipCalls(clause.RejectsExpr, skippedCalls);
+                continue;
+            }
             foreach (var kind in RejectionHeads.ValueKinds(clause.RejectsExpr, analysis))
                 constructed.Add(kind.Identity);
             CollectConstructions(clause.RejectsExpr, constructions, shapeEntityNames, constructed, skippedCalls);
@@ -232,7 +238,7 @@ internal static class RejectionCompletenessGenerator
              $"declared rejection variant `{variantName}` is never produced by `{fnName}` (no construction site)"),
         RejectionDischarge.Variants.HandedOnUnwitnessed =>
             (VcTier.Instant, VerificationFailureReason.RejectionVariantDead,
-             $"declared rejection variant `{variantName}` has no construction site in `{fnName}`, only a call that may hand it on: a passing verify row of `{fnName}` that rejects `{spelled}` would witness it"),
+             $"declared rejection variant `{variantName}` has no construction site in `{fnName}`, and no passing verify row of `{fnName}` rejects `{spelled}`; a function `{fnName}` calls declares it"),
         RejectionDischarge.Variants.DeadUnsat =>
             (VcTier.Fast, VerificationFailureReason.RejectionVariantDead,
              $"declared rejection variant `{variantName}` is never produced by `{fnName}` (its guard is unsatisfiable — a dead contract member)"),
@@ -290,6 +296,24 @@ internal static class RejectionCompletenessGenerator
             return;
         }
 
+        if (node is Block block)
+        {
+            // A site after an exit is still read (the solver judges it); only
+            // its calls hand nothing on.
+            var exited = false;
+            foreach (var item in block.Statements)
+            {
+                CollectConstructions(item, constructions, shapeEntityNames, constructed, skippedCalls);
+                if (exited)
+                    SkipCalls(item, skippedCalls);
+                exited = exited || Exits(item);
+            }
+            CollectConstructions(block.TrailingExpr, constructions, shapeEntityNames, constructed, skippedCalls);
+            if (exited)
+                SkipCalls(block.TrailingExpr, skippedCalls);
+            return;
+        }
+
         if (node is IfExpr expression)
         {
             CollectConstructions(expression.Condition, constructions, shapeEntityNames, constructed, skippedCalls);
@@ -312,6 +336,21 @@ internal static class RejectionCompletenessGenerator
         foreach (var child in children)
             CollectConstructions(child, constructions, shapeEntityNames, constructed, skippedCalls);
     }
+
+    /// <summary>Whether a statement always leaves the body by the literal
+    /// rules: a <c>return</c> or <c>reject</c>, or an <c>if</c> whose
+    /// taken sides all leave.</summary>
+    private static bool Exits(AstNode statement) => statement switch
+    {
+        ReturnStatement or RejectStatement => true,
+        IfStatement branch => TryAsBooleanLiteral(branch.Condition) switch
+        {
+            true => branch.ThenBlock.Statements.Any(Exits),
+            false => branch.ElseBlock?.Statements.Any(Exits) == true,
+            null => branch.ThenBlock.Statements.Any(Exits) && branch.ElseBlock?.Statements.Any(Exits) == true,
+        },
+        _ => false,
+    };
 
     private static void SkipCalls(AstNode? node, HashSet<CallExpr> skippedCalls)
     {
