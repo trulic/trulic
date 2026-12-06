@@ -89,8 +89,11 @@ public static class TransitionDecoration
             var block = TransitionOwnership.BlockOf(governors[0].Host)!;
             if (union.Transitions!.Decorated)
                 continue;
-            foreach (var entry in block.Entries.Where(e => union.Transitions.Entries.Any(d => d.Name == e.Name && !d.IsCreation)))
-                foreach (var parameter in entry.Params)
+            // A clauses-only entry of a transition the union declares; a
+            // parameter repeating an earlier one is reported as that alone.
+            foreach (var entry in block.Entries.Where(e => e.Clauses is not null
+                && union.Transitions.Entries.Any(d => d.Name == e.Name && !d.IsCreation)))
+                foreach (var parameter in entry.Params.Where((p, at) => !entry.Params.Take(at).Any(q => q.Name == p.Name)))
                     foreach (var capability in union.Transitions.Capabilities.Except(block.Capabilities, StringComparer.Ordinal)
                         .Where(c => CodeGen.CommonEmitter.CapabilityReference(c) == CodeGen.CommonEmitter.EscapeCSharpIdentifier(parameter.Name)))
                         yield return new ModuleDiagnostic(governors[0].Module.Name, new Diagnostic(

@@ -217,6 +217,44 @@ public class TransitionReceiverParameterTests
         Assert.Equal(new SourceLocation(14, 10), error.Location);
     }
 
+    /// <summary>
+    /// The union's capability is checked as the block's own would be: once
+    /// per parameter, the repeated name first, and only on a clauses-only
+    /// entry, since an arrow here is refused and inherits nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("Move(moment: String, moment: String) with { Note: moment }",
+        "14:10 Transition 'Move' already takes the capability 'Moment' of union 'St' as 'moment'. Rename this parameter.",
+        "14:26 Transition 'Move' already takes a parameter named 'moment'. Rename this parameter.")]
+    [InlineData("Move(moment: String): Off => On(moment)",
+        "14:5 transition 'Move' in the `transitions on Status` block of shape 'Device' declares an arrow, but union 'St' "
+            + "declares its graph in its own `transitions` block; this block adds clauses only")]
+    public void DecoratingEntry_ReportsTheUnionsCapabilityAsItsOwnBlockWould(string entry, params string[] expected)
+    {
+        var source = $$"""
+            module Probe
+            union St {
+              Off
+              On(Reason: String)
+              transitions {
+                using [Moment]
+                Move(note: String): Off => On(note)
+              }
+            }
+            shape Device {
+              Status: St
+              Note: String
+              transitions on Status {
+                {{entry}}
+              }
+            }
+            """;
+        Assert.Equal(expected, Errors(source)
+            .OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column)
+            .Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Message}"));
+        Assert.All(Errors(source), d => Assert.Equal("TRULIC2003", d.Code));
+    }
+
     [Fact]
     public void DecoratingParameterNamedLikeTheUnionsCapability_KeepsTheBlocksOtherErrors()
     {
