@@ -2825,9 +2825,10 @@ un-annotated `let`, a lambda body, an `Integer` position, a comparison with no
 union-typed operand, or a slot whose type is undetermined. The message names the
 unions that declare the variant; write the union qualifier.
 
-At a slot whose union declares an inline case named like a shape, the bare
-name, alone or called, is the case: beside `shape Rect`, `Rect(n, n)` at a `Fig` slot is
-`Fig.Rect`, so the only error is `TRULIC2067`, for its two payload fields:
+Unless a bound value or a function of the name takes it, a bare name at a slot
+whose union declares an inline case named like a shape is the case, alone or
+called. Beside `shape Rect`, `Rect(n, n)` at a `Fig` slot is `Fig.Rect`, so
+the only error is `TRULIC2067`, for its two payload fields:
 
 ```trulic fails TRULIC2067
 module Docs.SlotCasePositional
@@ -2863,9 +2864,9 @@ pure Square(n: Integer): Fig
 }
 ```
 
-A type case is named by its type, so its name called is that type's
-constructor: `Instant("…")` at a slot whose union lists `Instant` builds that
-case (§3.5.3).
+A call to a type's constructor gives a value of that type, which fills the
+type case of it: `Instant("…")` at a slot whose union lists `Instant` builds
+that case (§3.5.3).
 
 The named record form is legal at any arity, and construction
 (`{ Field: value }`), immutable update (`with { Field: value }`), and verification
