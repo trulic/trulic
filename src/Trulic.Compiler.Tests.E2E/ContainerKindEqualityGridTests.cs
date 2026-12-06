@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Reflection;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -28,35 +30,65 @@ public sealed class ContainerKindEqualityGridTests
 
     private static readonly string[] Operators = ["==", "!="];
 
+    /// <summary>The stored types that hold a shape or its trait <c>{0}</c>
+    /// in the shape/trait cells (#1583), each with a builder a row writes, or
+    /// null where a pure function builds none. <c>{1}</c> is a companion arm
+    /// that compares in the shape's direction: <c>Card</c> beside the shape,
+    /// its union <c>Choice</c> beside the trait.</summary>
+    private static readonly Dictionary<string, (string Type, string? Builder)> TraitHolders = new(StringComparer.Ordinal)
+    {
+        ["List"] = ("List<{0}>", "[{0}]"),
+        ["Map"] = ("Map<String, {0}>", "Map {{ \"a\": {0} }}"),
+        ["Option"] = ("Option<{0}>", "Some({0})"),
+        ["Result-success"] = ("Result<{0}, String>", null),
+        ["Result-error"] = ("Result<String, {0}>", null),
+        ["Option-of-Result"] = ("Option<Result<{0}, String>>", "None"),
+        ["Result-of-List"] = ("Result<List<{0}>, String>", null),
+        ["Result-union-success"] = ("Result<{1}, {0}>", null),
+        ["Result-union-error"] = ("Result<{0}, {1}>", null),
+        ["List-of-Result-union-success"] = ("List<Result<{1}, {0}>>", "[]"),
+    };
+
     public static IEnumerable<object[]> TraitContainerCells() =>
-        from kind in new[] { "List", "Map", "Option" }
+        from holder in TraitHolders.Keys
         from op in Operators
         from left in new[] { "Bill", "Totalled" }
         from right in new[] { "Bill", "Totalled" }
-        select new object[] { kind, op, left, right };
+        select new object[] { holder, op, left, right };
 
     [Theory]
     [MemberData(nameof(TraitContainerCells))]
-    public void StoredShapeAndTraitContainersHaveNoEquality(string kind, string op, string left, string right)
+    public void StoredShapeAndTraitContainersHaveNoEquality(string holder, string op, string left, string right)
     {
-        var leftType = string.Format(Kinds[kind], left);
-        var rightType = string.Format(Kinds[kind], right);
-        var value = string.Format(Builders[kind], "Bill { Total: 1 }");
+        var (type, builder) = TraitHolders[holder];
+        var leftType = string.Format(type, left, left == "Bill" ? "Card" : "Choice");
+        var rightType = string.Format(type, right, right == "Bill" ? "Card" : "Choice");
         var declarations = """
             module Aj.App
             trait Totalled { Total: Integer }
             shape Bill : Totalled { Total: Integer }
+            shape Card { Number: Integer }
+            union Choice(Card, String)
             """;
 
         if (left == right)
         {
+            // `One` gives the module a manifest where `Eq` takes no row.
+            var value = builder is null ? null : string.Format(builder, "Bill { Total: 1 }");
+            var row = value is null ? "" : $"\n  verify \"same\" {{ ({value}, {value}) == {(op == "==" ? "true" : "false")} }}";
             var runs = declarations + $$"""
 
-                pure Eq(a: {{leftType}}, b: {{rightType}}): Boolean
-                  verify "same" { ({{value}}, {{value}}) == {{(op == "==" ? "true" : "false")}} }
+                pure One(): Integer
+                  verify "one" { () == 1 }
+                { return 1; }
+                pure Eq(a: {{leftType}}, b: {{rightType}}): Boolean{{row}}
                 { return a {{op}} b; }
                 """;
-            Assert.Equal(["same: Pass"], ListSlotElementGridTests.RunRows([runs], withActual: true));
+            var arms = type.Contains("{1}", StringComparison.Ordinal) ? 1 : 2;
+            Assert.Equal(value is null ? ["one: Pass"] : ["one: Pass", "same: Pass"],
+                ListSlotElementGridTests.RunRows([runs], withActual: true,
+                        host: type.Contains("Result", StringComparison.Ordinal) ? assembly => AssertResultArmsCompare(assembly, op, arms) : null)
+                    .Order(StringComparer.Ordinal));
             return;
         }
 
@@ -71,6 +103,63 @@ public sealed class ContainerKindEqualityGridTests
         Assert.Equal($"`{leftType} {op} {rightType}` is not an equality this language defines: "
             + "a stored container of a shape and one of its trait have different element types. "
             + "Compare two values of one type.", error.Message);
+    }
+
+    /// <summary>
+    /// A pure function builds no <c>Result</c>, so no row reaches a same-type
+    /// <c>Eq</c> over one: the host calls it with a <c>Bill</c> in one arm at
+    /// a time, beside an equal value and beside a different one. An arm that
+    /// holds the companion <c>{1}</c> is left out.
+    /// </summary>
+    private static void AssertResultArmsCompare(Assembly assembly, string op, int arms)
+    {
+        var bill = assembly.GetTypes().Single(t => t.Name == "Bill");
+        var operand = assembly.GetTypes().Single(t => t.Name.EndsWith("Functions", StringComparison.Ordinal))
+            .GetMethod("Eq", BindingFlags.Public | BindingFlags.Static)!.GetParameters()[0].ParameterType;
+        var compared = 0;
+        foreach (var error in new[] { false, true })
+        {
+            if (HostValue(operand, 1, error, bill) is not { } one)
+                continue;
+            Assert.Equal(op == "==", AliasLandingE2ETests.CallIn(assembly, "Eq", one, HostValue(operand, 1, error, bill)!));
+            Assert.Equal(op != "==", AliasLandingE2ETests.CallIn(assembly, "Eq", one, HostValue(operand, 2, error, bill)!));
+            compared++;
+        }
+        Assert.Equal(arms, compared);
+    }
+
+    /// <summary>A host value of <paramref name="type"/> holding
+    /// <paramref name="n"/> as a text or a <c>Bill</c> total, in the error arm
+    /// of each <c>Result</c> when <paramref name="error"/> is set and in its
+    /// success arm otherwise; null where a layer is none of these.</summary>
+    private static object? HostValue(Type type, int n, bool error, Type bill)
+    {
+        if (type == typeof(string))
+            return n.ToString(CultureInfo.InvariantCulture);
+        if (type.IsAssignableFrom(bill))
+            return Activator.CreateInstance(bill, (long)n);
+        if (!type.IsGenericType)
+            return null;
+        var arguments = type.GetGenericArguments();
+        var definition = type.GetGenericTypeDefinition();
+        var (holder, method, held) =
+            definition == typeof(global::Trulic.Runtime.Result<,>)
+                ? (typeof(global::Trulic.Runtime.Result), error ? "Error" : "Ok", arguments[error ? 1 : 0])
+            : definition == typeof(global::Trulic.Runtime.Option<>)
+                ? (typeof(global::Trulic.Runtime.Option), "Some", arguments[0])
+            : definition == typeof(global::Trulic.Runtime.TrulicList<>)
+                ? (typeof(global::Trulic.Runtime.TrulicList), "Of", arguments[0])
+            : (null, "", typeof(void));
+        if (holder is null || HostValue(held, n, error, bill) is not { } inner)
+            return null;
+        object argument = inner;
+        if (method == "Of")
+        {
+            var items = Array.CreateInstance(held, 1);
+            items.SetValue(inner, 0);
+            argument = items;
+        }
+        return holder.GetMethod(method)!.MakeGenericMethod(arguments).Invoke(null, [argument]);
     }
 
     /// <summary>Where <c>type Focal</c> stands: nowhere, or around the left or
@@ -101,8 +190,8 @@ public sealed class ContainerKindEqualityGridTests
     public void EveryAxis_IsCrossedInFull()
     {
         var traitCells = TraitContainerCells().ToArray();
-        Assert.Equal(24, traitCells.Select(cell => string.Join("|", cell)).Distinct().Count());
-        Assert.Equal(12, traitCells.Count(cell => Equals(cell[2], cell[3])));
+        Assert.Equal(80, traitCells.Select(cell => string.Join("|", cell)).Distinct().Count());
+        Assert.Equal(40, traitCells.Count(cell => Equals(cell[2], cell[3])));
         var cells = Cells().ToArray();
         Assert.Equal(576, cells.Length);
         Assert.Equal(48, cells.Count(cell => Outcome(cell) == "runs"));

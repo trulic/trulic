@@ -810,8 +810,10 @@ public sealed class ListSlotElementGridTests
         },
     };
 
+    /// <param name="host">Called with the loaded assembly before its rows
+    /// run, for calls no row can write.</param>
     internal static List<string> RunRows(IReadOnlyList<string> sources, bool withActual, bool fullNames = false,
-        TrulicProjectConfig? config = null)
+        TrulicProjectConfig? config = null, Action<Assembly>? host = null)
     {
         var analysis = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)], config);
         var errors = TrulicProjectConfigLoader.ApplyOverrides(analysis.Diagnostics, config ?? TrulicProjectConfig.Empty)
@@ -830,7 +832,9 @@ public sealed class ListSlotElementGridTests
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, "The cell did not compile");
 
         return RoslynReferences.RunInCollectible(peStream, assembly =>
-            EmittedManifest.EntriesIn(assembly)
+        {
+            host?.Invoke(assembly);
+            return EmittedManifest.EntriesIn(assembly)
                 .Select(entry =>
                 {
                     var context = new RecordingRunContext();
@@ -844,7 +848,8 @@ public sealed class ListSlotElementGridTests
                         _ => $"{row}: {context.Outcome} {context.Message}",
                     };
                 })
-                .ToList());
+                .ToList();
+        });
     }
 
     [GridPart]

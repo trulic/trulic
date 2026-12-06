@@ -3028,7 +3028,12 @@ An equality converts neither operand, so an option's payload compares only
 as an element does: `Option<Integer> == Option<Amount>` is **`TRULIC2147`**,
 as `Integer == Amount` is. A stored `List`, `Map` or `Option` of a shape
 and one of its trait are also **`TRULIC2147`**, at the trait container in
-either operand order. Outside a container a union written before a value of one of its cases (`payment == card`) is
+either operand order. The same holds for two stored `Result` values whose
+arms hold the pair, inside or around those containers, where each other
+part compares from the shape's operand toward the trait's, as a `Card` arm
+does toward a `Choice` arm over `union Choice(Card, String)`.
+`Option<Result<Totalled, String>> == Option<Result<Bill, String>>` is
+refused at the left operand. Outside a container a union written before a value of one of its cases (`payment == card`) is
 **`TRULIC2147`**, as two declarations are, and so is a value written before a
 union it fills only through a trait case, or that converts to two of its
 cases. A slot whose type is an alias
