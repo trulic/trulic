@@ -131,8 +131,7 @@ public class IndexRegistryConvergenceTests
         ["_unionVariants"] = new(
             "unions visible to the emitter", "none",
             "which variants does this union name", true,
-            "a raw emission-side map; VariantOwnershipRatchetTests freezes that the EFFECTIVE-variant "
-            + "question goes to VariantDomains instead"),
+            "a raw emission-side map; the EFFECTIVE-variant question goes to VariantDomains instead"),
         ["_domainsByModule"] = new(
             "one variant-domain index per FOREIGN module, built on demand by DomainsVisibleIn",
             "as VariantDomains.BuildIndex for that module — ITS own declarations and direct imports",

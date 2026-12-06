@@ -119,18 +119,10 @@ public class NestedArmPayloadMatchE2ETests
     // spelling is not covered until it gets a value here.
     // -----------------------------------------------------------------------
 
-    [AxisWithNoOwner(
-        "the two constructs whose arm or row pattern binds names into a result: a match arm "
-        + "and a table row. A new binding construct needs a value")]
     public enum BindingSite { Match, Table }
 
-    [AxisWithNoOwner(
-        "the two destructuring spellings ADR-0013 defines; no owner enumerates pattern spellings")]
     public enum BindingSpelling { Positional, Named }
 
-    [AxisWithNoOwner(
-        "whether the binder sits in the top-level pattern or one sub-pattern down, the two "
-        + "routes ArmScope types a binding by. Deeper nesting takes the nested route again")]
     public enum BinderDepth { Top, Nested }
 
     public static TheoryData<BindingSite, BindingSpelling, BinderDepth> BindingCells()

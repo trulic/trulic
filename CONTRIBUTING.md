@@ -156,18 +156,14 @@ coverage. Markdown fixtures under `src/` and generated docs select those gates t
 Other skill metadata skips these lanes. Unknown paths select both build lanes.
 Manual runs select every lane. Jobs still report a result when
 their work is unnecessary; the `test` job checks dependency results on every run.
-`CiChangeSelectionTests.PushRuns_KeepTheirOwnConcurrencyGroup` pins the groups
-that keep a later main push from cancelling earlier validation.
-The workflow safety gate always runs, including on draft pull requests.
-`CiChangeSelectionTests` checks workflow wiring; the workflow safety gate runs
-the selector's Python tests.
+Push runs keep their own concurrency groups, so a later main push does not
+cancel earlier validation.
 
 CI enforces **97% line coverage** and **90.5% branch coverage** on the .NET lane. The `test`
 job merges every suite's Cobertura report with a pinned ReportGenerator, takes
 the merge twice, and fails when the two answers differ. Both thresholds are
 derived from that merge, and the workflow records the measurement and the
-headroom beside each value. `WorkflowCoverageMergeTests` holds the two numbers
-above equal to the two the workflow declares.
+headroom beside each value.
 
 The branch threshold dropped from 92.5% at #925, and the code did not get
 worse. The previous merge tool discarded conflicting per-line condition
@@ -234,16 +230,10 @@ real gaps rather than unreachable branches.
 Run full mutation sweeps locally by default. On a machine with capacity, start
 with at least four workers and tune `--concurrency` for that host. In an
 interactive terminal, use Stryker's progress output to monitor the run. The
-manual hosted fallback is [`mutation.yml`](.github/workflows/mutation.yml). Its
-trigger set is derived into the
-[mutation blind-spot map](docs/testing/mutation-blind-spot-map.md). This
+manual hosted fallback is [`mutation.yml`](.github/workflows/mutation.yml). This
 fallback is not known to complete: in run `35087624753`, the analysis and
 codegen-core jobs reached their four-hour limits and only three of six reports
 were scored. The workflow splits those two subtrees by file name into sixteen shards.
-
-The [mutation blind-spot map](docs/testing/mutation-blind-spot-map.md) owns the
-measurements, their publication surfaces, and their failure rules.
-Use it to interpret the reports produced by these commands.
 
 In that table, per-shard **targets are aspirational**. The 65% break gate applies
 to the combined compiler score, not to a targeted run or one hosted shard. The
@@ -257,18 +247,6 @@ limit. Run it locally/overnight (the all-suites command above), ideally on a
 many-core machine.
 
 The compiler configuration sets `thresholds.break` to `65`.
-[The unfalsifiable-surface taxonomy](docs/testing/unfalsifiable-surface-taxonomy.md)
-records the policy and holds it against this repository's Stryker command
-surfaces. The map owns the meaning and publication rules for the README badge.
-
-This file holds none of it. The only things a gate reads out of this file are
-tokens it can resolve: cited `*Tests` type names, `probes/` paths, numbered `§`
-references, and a `TRULICNNNN` code beside a severity word. No claim stated in
-prose here is read at all, so a sentence that was never true is exactly as
-invisible as one that went stale — which is why the paragraphs above cite the
-badge and the derived blocks instead of restating them.
-No gate holds the rest: #829 asked for a verbatim-duplication detector and was
-declined, because a threshold and a list of exclusions would both be arbitrary.
 
 ## Doc-Emitter Golden Tests
 

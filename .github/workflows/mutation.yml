@@ -9,9 +9,7 @@ name: Mutation Testing
 # 6h with no report written*. The compiler baseline is therefore sharded by source
 # subtree. The smaller Runtime project runs in one job and publishes its own report.
 #
-# The `on:` keys below are the whole trigger set, derived from this
-# file into docs/testing/mutation-blind-spot-map.md's derived:stryker-triggers
-# block. Mutation sweeps run only when a maintainer dispatches this workflow;
+# Mutation sweeps run only when a maintainer dispatches this workflow;
 # local full and changed-file commands are the default (see CONTRIBUTING).
 #
 # The deep, all-suites sweep (E2E + verification + LSP, so a mutant must survive
@@ -21,10 +19,8 @@ name: Mutation Testing
 # The compiler config owns the whole-project floor. Hosted shards override it to
 # zero because no subtree score is the whole-project score; the aggregate applies
 # the floor after every shard reports. A refused run leaves the previous accepted
-# badge in place (#864). The refusal modes are derived into the blind-spot map.
-# A cancelled run's own conclusion stays GitHub's: `cancelled`, with the
-# aggregate red inside it. `WorkflowMutationHonestyTests` runs the aggregate's
-# own script to hold that, and reads this file for the conditions it depends on.
+# badge in place (#864). A cancelled run's own conclusion stays GitHub's:
+# `cancelled`, with the aggregate red inside it.
 
 on:
   workflow_dispatch:
@@ -35,10 +31,10 @@ env:
 
 jobs:
   runtime-mutation-baseline:
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
       - name: Setup .NET 10
@@ -67,15 +63,15 @@ jobs:
   # Manual hosted fallback: full-project baseline, sharded by source subtree.
   # Unit suite only (the config default).
   mutation-baseline:
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
         shard:
           # Analysis/ and CodeGen/ split by the first letter of the file name so
-          # that each shard finishes inside the job limit. MutationBlindSpotMapTests
-          # fails when a file lands in no shard or in two.
+          # that each shard finishes inside the job limit. Every file must land
+          # in exactly one shard.
           - name: analysis-binding
             mutate: --mutate "**/Analysis/Binding/**/*.cs" --mutate "**/Analysis/Mutation/**/*.cs"
           - name: analysis-a-b
@@ -119,7 +115,7 @@ jobs:
             mutate: --mutate "**/Ast/**/*.cs" --mutate "**/Config/**/*.cs" --mutate "**/Diagnostics/**/*.cs"
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
 
@@ -177,14 +173,14 @@ jobs:
   mutation-aggregate:
     needs: mutation-baseline
     if: ${{ always() }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     permissions:
       contents: write  # commit the refreshed README badge back to main
       actions: read    # download-artifact reads this run's artifacts via the API
 
     steps:
       - name: Check out selected commit
-        uses: useblacksmith/checkout@v1
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
 
@@ -211,8 +207,7 @@ jobs:
           path: shards
 
       - name: Aggregate mutation score
-        # EXPECTED_SHARDS must match the mutation-baseline matrix length above;
-        # WorkflowMutationHonestyTests compares the two.
+        # EXPECTED_SHARDS must match the mutation-baseline matrix length above.
         env:
           # The matrix's own verdict. `needs.<job>.result` is `failure` when any
           # leg failed and `cancelled` when the run was cancelled — neither of

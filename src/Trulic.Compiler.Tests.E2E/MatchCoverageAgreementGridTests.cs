@@ -43,35 +43,22 @@ public class MatchCoverageAgreementGridTests
 {
     public enum SignedZeroSite { Scalar, Product, Option }
 
-    [AxisWithNoOwner("A scalar member pattern either binds every written member or constrains one member.")]
     public enum ScalarMemberCoverageKind { AllBinding, Constrained }
 
-    [AxisWithNoOwner("Scalar member patterns occur at the subject and through each product/constructor route.")]
     public enum ScalarMemberCoveragePosition { Subject, OptionPayload, UnionPayload, ShapeField, Nested }
 
-    [AxisWithNoOwner("A later guarded fallback forces guarded-totality analysis to ask the same coverage owner.")]
     public enum ScalarMemberCoverageGuard { None, GuardedFallback }
 
-    [AxisWithNoOwner("The scalar head either agrees with the position's scalar or names another built-in scalar.")]
     public enum ScalarMemberHeadAgreement { Matching, Mismatching }
 
-    [AxisWithNoOwner("An alias of a generic aggregate can carry each nested pattern family.")]
     public enum AliasGenericNestedPattern { ScalarMember, Aggregate, OptionPayload }
 
-    [AxisWithNoOwner(
-        "The product fixture supports the two aggregate declaration families; no compiler enum owns that test vocabulary.")]
     public enum AggregateProductKind { Shape, Entity }
 
-    [AxisWithNoOwner(
-        "Direct and union-payload nesting are the two routes this regression introduced; no production enum names fixture routes.")]
     public enum AggregateProductRoute { Direct, Nested }
 
-    [AxisWithNoOwner(
-        "The closed generic subject is spelled directly, through one alias, or through an alias chain; no production enum names source spellings.")]
     public enum AggregateSubjectSpelling { Direct, AliasOfGeneric, AliasOfAlias }
 
-    [AxisWithNoOwner(
-        "These are authored source spellings for one resolved aggregate; the parser and binder do not expose a spelling enum.")]
     public enum AggregateHeadSpelling
     {
         Declared,
@@ -1639,10 +1626,7 @@ public class MatchCoverageAgreementGridTests
                 .Select(e => e.Key).OrderBy(k => k, StringComparer.Ordinal));
 
         // The WHOLE mapping, verdict by verdict, so the function cannot drift
-        // under the set above. Written out rather than read from the enum's
-        // member set: `Enum.GetValues<Verdict>()` would make this type an axis
-        // site, and `EnumAxisOwnershipTests` groups sites by enum NAME, which
-        // another test class in this assembly also uses for a `Verdict`.
+        // under the set above.
         Assert.Equal(Cost.Unsound, CostOf(Verdict.WrongAnswer));
         Assert.Equal(Cost.Unsound, CostOf(Verdict.SilentButThrows));
         Assert.Equal(Cost.OverReports, CostOf(Verdict.WarnsButTotal));

@@ -25,7 +25,7 @@ by the [review procedure](references/review.md). Other review requests and
 comments follow the existing messaging authorization; prepare their concrete
 content before asking for any missing permission.
 
-GitHub Actions minutes are a budget. Every job except `workflow-gates` skips
+GitHub Actions minutes are a budget. Every job except `tracked-artifacts` skips
 on a draft, so full CI runs on each push after publication, and each Copilot
 review runs on Actions. Finish review and validation locally, and publish a
 head that CI only confirms.
@@ -380,7 +380,9 @@ When the cause is not yet understood, investigate it. Large work is not a
 reason to defer it: put an independent fix in its own PR in the plan, and
 keep dependent fixes in the same PR. Do not file an issue for a regression, a
 review finding against the change, a CI failure, or a gap in the change's
-tests or documentation. Fix it.
+tests or documentation. Fix it. A test gap is Trulic behaviour that a
+criterion names and no test covers. A missing gate over CI, documentation, or
+other tests is not a gap; it is out of scope.
 
 Only an actual decision leaves the plan unresolved. A decision is a choice that
 the code, the issues, and the documentation do not settle: the intended
@@ -803,7 +805,8 @@ tests, documentation, and generated files, or when every edit is
 split, a re-scope, or a redo gets its own pass.
 
 The existing reviewer then checks only the simplification delta: the same
-behavior, every requirement still met, no test or guard weakened. Revert each
+behavior, every requirement still met, no test of Trulic behavior or guard
+weakened. Revert each
 simplification that the check flags as a `blocker` or `should`; do not fix it
 forward. Ignore nits. Kept edits can depend on reverted ones, so after a
 partial revert, run the affected checks and have the reviewer check the

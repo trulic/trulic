@@ -36,10 +36,10 @@ jobs:
   # trulic.json holds, and the docs and mutation-baseline drift check. A release is cut only from a tree that passes
   # it, and its rendered docs page is attached to the release.
   trulic:
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           # MinVer derives the version from git tags; a shallow clone hides them.
           fetch-depth: 0
@@ -77,12 +77,12 @@ jobs:
 
   release:
     needs: trulic
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     permissions:
       contents: write
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           # MinVer derives the version from git tags; a shallow clone hides them.
           fetch-depth: 0

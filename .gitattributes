@@ -24,12 +24,6 @@ src/Trulic.Compiler.Tests/Diagnostics/DiagnosticCodes.Snapshot.txt linguist-gene
 # Probe directory listing. Source: the probe directories themselves.
 src/Trulic.Compiler.Tests.E2E/probes/probes-index.txt linguist-generated=true
 
-# Vendored copy of SchemaStore's workflow schema, which transcribes GitHub's
-# documented syntax and is not published by GitHub. `-text` keeps the bytes as
-# fetched, because the digest below is over raw bytes. Not generated here and
-# not reviewed line by line: WorkflowSchema pins its digest.
-src/Trulic.Compiler.Tests.E2E/WorkflowSchema/github-workflow.json linguist-vendored=true -text
-
 # Vendored Mermaid for the docs page (MIT; see THIRD-PARTY-NOTICES.md).
 # `-text` keeps the bytes as fetched, because Docs/Mermaid/VERSION pins their
 # sha256 and MermaidScriptTests checks it. eng/update-mermaid.sh replaces it.

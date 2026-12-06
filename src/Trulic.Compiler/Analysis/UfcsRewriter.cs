@@ -4275,9 +4275,8 @@ internal static class UfcsRewriter
 
         // Variant PAYLOAD occurrences, seeded through the variant-domain owner
         // (#613) rather than by reading declarations. `VisibleDeclarations`
-        // deliberately excludes variant-carrying kinds —
-        // `VariantOwnershipRatchetTests` refuses a second answer to "what
-        // variants exist" — so reading them here would leave a payload's
+        // deliberately excludes variant-carrying kinds — `VariantDomains` is
+        // the one answer to "what variants exist" — so reading them here would leave a payload's
         // declared type with no owner-provenance entry: a payload typed by a
         // library-private `Flag: Boolean` falls back to the consumer's visible
         // names, where the name is absent by design, and the arm binding loses
@@ -4672,10 +4671,9 @@ internal static class UfcsRewriter
     /// Variant-carrying declarations are deliberately absent. Their visibility
     /// is <see cref="VariantDomains.BuildIndex"/>'s question, and it answers it
     /// with the EFFECTIVE variants (with the extern faults) that
-    /// a raw read of the declaration would miss — the single-owner rule
-    /// `VariantOwnershipRatchetTests` enforces. A consumer that needs them asks
+    /// a raw read of the declaration would miss. A consumer that needs them asks
     /// that owner; listing them here would put a second, rawer answer in this
-    /// file, which is the exact drift the ratchet exists to catch (and did).
+    /// file.
     /// </para>
     /// </summary>
     private static string? DeclaredName(AstNode decl) => decl switch

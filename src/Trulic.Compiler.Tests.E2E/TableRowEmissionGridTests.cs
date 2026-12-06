@@ -20,15 +20,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class TableRowEmissionGridTests
 {
-    [AxisClosedAgainst(
-        "Trulic.Compiler.Analysis.MatchArmSubsumption.CoverageKind",
-        nameof(TheColumnFamilies_AreEveryCoverageKind))]
     public enum TableColumnFamily { Boolean, Option, Union, IntegerInterval, DecimalInterval, RationalInterval, Product, StringTotalMember }
 
-    [AxisWithNoOwner("a row set closes the column, closes it then repeats, leaves a value open, or closes it with a fallback")]
     public enum TableRowSet { Total, TotalDeadTail, Partial, PartialFallback }
 
-    [AxisWithNoOwner("one column, or two where a Boolean column splits the first row")]
     public enum TableWidth { One, Two }
 
     private sealed record Input(string Literal, long Total, long? Partial);

@@ -544,8 +544,7 @@ internal readonly record struct TerminalType(string Name, bool IsBuiltIn, AstNod
 /// Author-facing validation and rendering (reserved-name checks, formatting,
 /// declaration emission, doc emitters) legitimately stay on the raw AST: they
 /// must see exactly what the author wrote, and injecting compiler-synthesised
-/// variants there would be the opposite bug. <c>VariantOwnershipRatchetTests</c>
-/// freezes both populations.
+/// variants there would be the opposite bug.
 /// </summary>
 internal static class VariantDomains
 {

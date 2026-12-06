@@ -79,8 +79,7 @@ public class ProjectionReceiverTests
     /// <c>TemporalMemberTableTests.TheExpectations_CoverTheTableExactly</c>,
     /// which holds the table's population from outside; without it this file
     /// asserts a tautology. Plain text rather than a <c>cref</c>, because that
-    /// gate lives in the E2E assembly and this project cannot reference it —
-    /// <c>CitationIntegrityTests</c> is what keeps the name resolvable.
+    /// gate lives in the E2E assembly and this project cannot reference it.
     /// </para>
     /// </summary>
     private static string[] Carriers(string name) =>

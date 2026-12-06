@@ -127,8 +127,7 @@ public sealed record CrossCheck(CrossCheckKind Kind, string Detail, int? Cases =
 /// EXECUTED <c>verify</c> assertion reports through <see cref="Actual"/> and
 /// <see cref="Expected"/>, which is a different shape from a reason. A reason
 /// says which tier declined and what work closes the row; a verify row was not
-/// declined, it ran. <c>RefusalCensusTests</c> measures the exception over the
-/// whole tracked corpus so it stays a decision (#897).
+/// declined, it ran (#897).
 /// </para>
 /// </param>
 /// <param name="Witness">
