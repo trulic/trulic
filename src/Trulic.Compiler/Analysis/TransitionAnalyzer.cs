@@ -400,21 +400,37 @@ public static class TransitionAnalyzer
         }
     }
 
-    internal static IEnumerable<Diagnostic> CheckWrittenReceiverParameters(ModuleDecl module)
+    /// <summary>
+    /// Checks parameter names before a decorating block copies the entry.
+    /// </summary>
+    internal static IEnumerable<Diagnostic> CheckWrittenParameters(ModuleDecl module)
     {
         foreach (var block in module.Declarations.Select(TransitionOwnership.BlockOf).OfType<TransitionsBlock>())
         foreach (var entry in block.Entries)
         {
-            if (!TransitionEmitter.EntryArguments(entry, block.Capabilities)
-                .Any(argument => argument.Kind == TransitionEmitter.EntryArgumentKind.State))
-                continue;
+            var takesState = TransitionEmitter.EntryArguments(entry, block.Capabilities)
+                .Any(argument => argument.Kind == TransitionEmitter.EntryArgumentKind.State);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var parameter in entry.Params)
+            {
+                var name = CommonEmitter.EscapeCSharpIdentifier(parameter.Name);
+                var code = DiagnosticCodes.DuplicateDeclaration;
+                string taken;
+                if (takesState && name == TransitionEmitter.StateParameterName)
+                {
+                    code = DiagnosticCodes.ReservedTransitionReceiverParameter;
+                    taken = $"its state as '{parameter.Name}'";
+                }
+                else if (!seen.Add(name))
+                    taken = $"a parameter named '{parameter.Name}'";
+                else if (block.Capabilities.FirstOrDefault(cap => CommonEmitter.CapabilityReference(cap) == name) is { } capability)
+                    taken = $"the capability '{capability}' as '{name}'";
+                else
+                    continue;
 
-            foreach (var parameter in entry.Params.Where(p => p.Name == TransitionEmitter.StateParameterName))
-                yield return new Diagnostic(
-                    DiagnosticCodes.ReservedTransitionReceiverParameter,
-                    $"Transition '{entry.Name}' already takes its state as '{parameter.Name}'. Rename this parameter.",
-                    DiagnosticSeverity.Error,
-                    parameter.Location);
+                yield return new Diagnostic(code, $"Transition '{entry.Name}' already takes {taken}. Rename this parameter.",
+                    DiagnosticSeverity.Error, parameter.Location);
+            }
         }
     }
 

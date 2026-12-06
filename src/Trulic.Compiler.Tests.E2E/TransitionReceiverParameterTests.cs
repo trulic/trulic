@@ -133,6 +133,230 @@ public class TransitionReceiverParameterTests
             ListSlotElementGridTests.RunRows([source], withActual: false).Order(StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// The written list against its own signature (#1585): every host kind,
+    /// a creation entry where the host may hold one (only a union creates
+    /// its state), and a second parameter that is distinct, repeats the
+    /// first, or takes the emitted name of the block's capability.
+    /// </summary>
+    public static TheoryData<string, bool, string> SecondParameterCells()
+    {
+        var cells = new TheoryData<string, bool, string>();
+        foreach (var host in new[] { "union", "shape", "entity" })
+        foreach (var creation in new[] { false, true })
+        foreach (var second in new[] { "b", "a", "moment" })
+            if (host == "union" || !creation)
+                cells.Add(host, creation, second);
+        return cells;
+    }
+
+    [Fact]
+    public void SecondParameterGrid_HasEveryCellItsAxesAdmit() => Assert.Equal(12, SecondParameterCells().Count);
+
+    [Theory]
+    [MemberData(nameof(SecondParameterCells))]
+    public void SecondParameter_IsReportedAtItselfWhenItsEmittedNameIsTaken(string host, bool creation, string second)
+    {
+        var entry = $"{(creation ? "Make" : "Move")}(a: String, {second}: String): {(creation ? "init" : "Off")} => On(a)";
+        var block = $$"""
+              transitions{{(host == "union" ? "" : " on Status")}} {
+                using [Moment]
+                {{entry}}
+              }
+            """;
+        var source = $$"""
+            module Probe
+            union St {
+              Off
+              On(Reason: String)
+            {{(host == "union" ? block : "")}}
+            }
+            {{(host == "union" ? "" : $"{host} Device {{\n{(host == "entity" ? "  Id: Uuid\n" : "")}  Status: St\n{block}\n}}")}}
+            """;
+        var errors = Errors(source);
+        if (second == "b")
+        {
+            Assert.Empty(errors);
+            return;
+        }
+        var error = Assert.Single(errors);
+        Assert.Equal("TRULIC2003", error.Code);
+        var taken = second == "a" ? "a parameter named 'a'" : "the capability 'Moment' as 'moment'";
+        Assert.Equal($"Transition '{entry[..4]}' already takes {taken}. Rename this parameter.", error.Message);
+        var lines = source.Split('\n');
+        var line = Array.FindIndex(lines, l => l.Contains(entry, StringComparison.Ordinal));
+        Assert.Equal(new SourceLocation(line + 1, lines[line].LastIndexOf($"{second}: String", StringComparison.Ordinal) + 1), error.Location);
+    }
+
+    [Fact]
+    public void DecoratingParameterNamedLikeTheUnionsCapability_IsReportedAtTheParameter()
+    {
+        const string source = """
+            module Probe
+            union St {
+              Off
+              On(Reason: String)
+              transitions {
+                using [Moment]
+                Move(note: String): Off => On(note)
+              }
+            }
+            shape Device {
+              Status: St
+              Note: String
+              transitions on Status {
+                Move(moment: String) with { Note: moment }
+              }
+            }
+            """;
+        var error = Assert.Single(Errors(source));
+        Assert.Equal("TRULIC2003", error.Code);
+        Assert.Equal(
+            "Transition 'Move' already takes the capability 'Moment' of union 'St' as 'moment'. Rename this parameter.",
+            error.Message);
+        Assert.Equal(new SourceLocation(14, 10), error.Location);
+    }
+
+    /// <summary>
+    /// The union's capability is checked as the block's own would be: once
+    /// per parameter, the repeated name first, and only on a clauses-only
+    /// entry, since an arrow here is refused and inherits nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("Move(moment: String, moment: String) with { Note: moment }",
+        "14:10 Transition 'Move' already takes the capability 'Moment' of union 'St' as 'moment'. Rename this parameter.",
+        "14:26 Transition 'Move' already takes a parameter named 'moment'. Rename this parameter.")]
+    [InlineData("Move(moment: String): Off => On(moment)",
+        "14:5 transition 'Move' in the `transitions on Status` block of shape 'Device' declares an arrow, but union 'St' "
+            + "declares its graph in its own `transitions` block; this block adds clauses only")]
+    public void DecoratingEntry_ReportsTheUnionsCapabilityAsItsOwnBlockWould(string entry, params string[] expected)
+    {
+        var source = $$"""
+            module Probe
+            union St {
+              Off
+              On(Reason: String)
+              transitions {
+                using [Moment]
+                Move(note: String): Off => On(note)
+              }
+            }
+            shape Device {
+              Status: St
+              Note: String
+              transitions on Status {
+                {{entry}}
+              }
+            }
+            """;
+        var errors = Errors(source);
+        Assert.Equal(expected, errors
+            .OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column)
+            .Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Message}"));
+        Assert.All(errors, d => Assert.Equal("TRULIC2003", d.Code));
+    }
+
+    [Fact]
+    public void DecoratingParameterNamedLikeTheUnionsCapability_KeepsTheBlocksOtherErrors()
+    {
+        const string source = """
+            module Probe
+            union St {
+              Off
+              On(Reason: String)
+              transitions {
+                using [Moment]
+                Move(note: String): Off => On(note)
+              }
+            }
+            entity Device {
+              Id: Uuid
+              Status: St
+              Note: String
+              transitions on Status {
+                Move(moment: String) with { Wrong: moment }
+              }
+            }
+            """;
+        Assert.Collection(Errors(source).OrderBy(d => d.Location.Column),
+            collision =>
+            {
+                Assert.Equal("TRULIC2003", collision.Code);
+                Assert.Equal(new SourceLocation(15, 10), collision.Location);
+            },
+            field =>
+            {
+                Assert.Equal("TRULIC2010", field.Code);
+                Assert.Equal("Field 'Wrong' does not exist on 'Device'.", field.Message);
+                Assert.Equal(new SourceLocation(15, 33), field.Location);
+            });
+    }
+
+    [Fact]
+    public void RepeatedParameter_IsReportedOnceAtTheSecond_EvenWhenADecoratingBlockCopiesIt()
+    {
+        const string source = """
+            module Probe
+            union St {
+              Off
+              On(Reason: String)
+              transitions {
+                Move(reason: String, reason: String): Off => On(reason)
+              }
+            }
+            shape Device {
+              Status: St
+              Note: String
+              transitions on Status {
+                Move with { Note: "moved" }
+              }
+            }
+            """;
+        var error = Assert.Single(Errors(source));
+        Assert.Equal("TRULIC2003", error.Code);
+        Assert.Equal("Transition 'Move' already takes a parameter named 'reason'. Rename this parameter.", error.Message);
+        Assert.Equal(new SourceLocation(6, 26), error.Location);
+    }
+
+    [Fact]
+    public void DistinctNames_ForwardTheValueAndTheCapability_AndMomentStaysFreeWithoutIt()
+    {
+        const string source = """
+            module Probe
+
+            union Stamped {
+              Off
+              On(Reason: String, At: Instant)
+
+              transitions {
+                using [Moment]
+                Move(note: String): Off => On { Reason: note, At: Moment }
+
+                verify "stamped" {
+                  Move(Off, "note", Moment: "2026-01-20T00:00:00Z") is On { Reason: "note", At: "2026-01-20T00:00:00Z" }
+                }
+              }
+            }
+
+            union Plain {
+              Off
+              On(Reason: String)
+
+              transitions {
+                Make(moment: String): init => On(moment)
+                Move(moment: String): Off => On(moment)
+
+                verify "make" { Make("made") is On("made") }
+                verify "move" { Move(Off, "moved") is On("moved") }
+              }
+            }
+            """;
+        Assert.Empty(Errors(source));
+        Assert.Equal(
+            ["make: Pass", "move: Pass", "stamped: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false).Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void ReservedReceiver_IsNonOverridable()
     {
