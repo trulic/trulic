@@ -20,13 +20,14 @@ internal static class RecursiveGenericGrowthAnalyzer
     public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
     {
         var edges = new Graph(analysis).Close(module);
+        var component = Components(edges);
         var reported = new HashSet<Member>();
         foreach (var edge in edges)
         {
             if (edge.Argument.Identity is BoundTypeIdentity.TypeParameter
                 || !string.Equals(edge.Site.Module, module.Name, System.StringComparison.Ordinal)
                 || reported.Contains(edge.Site)
-                || !Reaches(edges, edge.To, edge.From))
+                || component[edge.From] != component[edge.To])
                 continue;
             reported.Add(edge.Site);
             yield return new Diagnostic(
@@ -48,20 +49,53 @@ internal static class RecursiveGenericGrowthAnalyzer
         BoundType Argument,
         Member Site);
 
-    private static bool Reaches(List<Edge> edges, BoundTypeIdentity.TypeParameter from, BoundTypeIdentity.TypeParameter to)
+    /// <summary>The strongly connected component of each parameter (Kosaraju,
+    /// without recursion): an edge lies on a cycle when its ends share one.</summary>
+    private static Dictionary<BoundTypeIdentity.TypeParameter, int> Components(List<Edge> edges)
     {
-        var seen = new HashSet<BoundTypeIdentity.TypeParameter> { from };
-        var pending = new Queue<BoundTypeIdentity.TypeParameter>(seen);
-        while (pending.Count > 0)
+        var next = edges.GroupBy(edge => edge.From).ToDictionary(group => group.Key, group => group.Select(edge => edge.To).ToList());
+        var back = edges.GroupBy(edge => edge.To).ToDictionary(group => group.Key, group => group.Select(edge => edge.From).ToList());
+        var finished = new List<BoundTypeIdentity.TypeParameter>();
+        var seen = new HashSet<BoundTypeIdentity.TypeParameter>();
+        foreach (var root in next.Keys)
         {
-            var node = pending.Dequeue();
-            if (node == to)
-                return true;
-            foreach (var edge in edges)
-                if (edge.From == node && seen.Add(edge.To))
-                    pending.Enqueue(edge.To);
+            if (!seen.Add(root))
+                continue;
+            var open = new Stack<(BoundTypeIdentity.TypeParameter Node, int Index)>();
+            open.Push((root, 0));
+            while (open.Count > 0)
+            {
+                var (node, index) = open.Pop();
+                if (next.TryGetValue(node, out var targets) && index < targets.Count)
+                {
+                    open.Push((node, index + 1));
+                    if (seen.Add(targets[index]))
+                        open.Push((targets[index], 0));
+                }
+                else
+                {
+                    finished.Add(node);
+                }
+            }
         }
-        return false;
+        var component = new Dictionary<BoundTypeIdentity.TypeParameter, int>();
+        for (var i = finished.Count - 1; i >= 0; i--)
+        {
+            if (component.ContainsKey(finished[i]))
+                continue;
+            component[finished[i]] = i;
+            var pending = new Stack<BoundTypeIdentity.TypeParameter>();
+            pending.Push(finished[i]);
+            while (pending.Count > 0)
+                if (back.TryGetValue(pending.Pop(), out var sources))
+                    foreach (var source in sources)
+                        if (!component.ContainsKey(source))
+                        {
+                            component[source] = i;
+                            pending.Push(source);
+                        }
+        }
+        return component;
     }
 
     private sealed class Graph(ModuleAnalysis analysis)
