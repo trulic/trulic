@@ -9,7 +9,7 @@ Rank findings by these consequences, the worst first:
 1. **A false clean result.** `trulic compile` or the editor accepts a module that breaks its rules. Examples: a proof that does not hold, a check that cannot fail, a `verify` row that passes for the wrong reason, or a soundness floor that a user can override.
 2. **Generated output that disagrees with the source.** Emitted C# or generated documentation behaves or says something other than the Trulic module.
 3. **A diagnostic that lies.** The code, severity, location, counterexample, or message names the wrong cause.
-4. **A test that cannot go red.** Apply [Ask whether the surface can go red](../../AGENTS.md#testing-guidelines) and `docs/testing/unfalsifiable-surface-taxonomy.md`.
+4. **A test that cannot go red.** Apply [Ask whether the surface can go red](../../AGENTS.md#testing-guidelines).
 5. **Documentation that lies.** The code contradicts a claim in `docs/`, `CONTEXT.md`, an ADR, or a skill.
 6. **A toolchain surface that falls behind.** The VS Code extension, the doc emitters, or the JSON artifact schema miss a user-visible construct.
 
@@ -24,7 +24,6 @@ Rank findings by these consequences, the worst first:
 - For verification-state changes, compare ADR-0002's table, language-reference §6.9.3, and `CONTEXT.md`. Check rendered markers and the assertions of each cited test.
 - Check changed source text as strict UTF-8 when generated punctuation differs across platforms.
 - When authored labels enter a table or link, try CR, LF and CRLF and check the complete row and link target.
-- When verification fixtures add or remove parser entry-point references, run `HarnessAltitudeAuditTests` and refresh its audited counts.
 - When a red run needs a test seam, run the negative control for the removed mechanism again against the seam as it ships. A red run with other wiring does not show that the final test can fail.
 - A change that hides a value in generated output must hide it in every producer of text that can carry it, not only the one it edits. Search for each place that formats the same source, such as a row projection, a caller quote, or a mutation edit, and try a fixture through each.
 - A disclosure check that reads names misses values that reach a page under another name. Try a name a pattern binds at a tagged field, in a guard and in a nested `match`, and a literal passed to a tagged parameter of another function.

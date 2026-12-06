@@ -72,4 +72,4 @@ Cold or expired mutation metadata must trigger current-producer measurement even
 
 The .NET 11 matrix has not been executed in this change: only .NET 5, 8 and 10 SDKs are installed on the builder machine. Available .NET 10 results and the deliberately mislabeled-runtime negative control are recorded in the Rational plan's validation artifacts. They are not .NET 11 results.
 
-`NumericRuntimeUpgradeDocTests.UpgradeGate_CoversEveryNativeTestProject` compares this project list with every native test project. Testing and analyzer tests participate because generated boundaries and diagnostics are part of the numeric contract.
+Testing and analyzer tests participate because generated boundaries and diagnostics are part of the numeric contract.

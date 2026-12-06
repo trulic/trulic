@@ -23,15 +23,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class EmitsValueGridTests
 {
-    [AxisWithNoOwner(
-        "the kinds of value an `emits` list can hold: a literal, a record, an `if`, a `match`, a case of a "
-        + "union no function emits, a case of an event union, a type case's value written alone, "
-        + "a case of an error, and a call of a function")]
     public enum ValueKind { Literal, Record, If, Match, NonEventCase, EventCase, TypeCaseValue, ErrorCase, Call }
 
-    [AxisWithNoOwner(
-        "the declarations whose verify rows could carry an `emits` list: a function's row, a "
-        + "function's `forall` row, a type alias's row and a transition's row")]
     public enum EmitsRowKind { Function, Forall, Alias, Transition }
 
     public static TheoryData<ValueKind, EmitsRowKind> Cells()

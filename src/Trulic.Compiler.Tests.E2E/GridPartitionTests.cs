@@ -36,7 +36,6 @@ public class GridPartitionTests
         ["StoredInstanceGridTests.ACell_IsRefusedAtTheValueOrRuns"] = () =>
             GridSample.Of(StoredInstanceGridTests.Cells(), StoredInstanceGridTests.Axes),
         ["TransitionEntryNamedLikeAFunctionGridTests.Cell_RunsItsRowsAsTheModuleWithAnotherEntryName"] = TransitionEntryNamedLikeAFunctionGridTests.Cells,
-        ["WorkflowMutationHonestyTests.ARun_PublishesOnlyWhenItLostNothing"] = WorkflowMutationHonestyTests.EveryRun,
     };
 
     public static TheoryData<string> SplitTheories() => [.. Providers.Keys];

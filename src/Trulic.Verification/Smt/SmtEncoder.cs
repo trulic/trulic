@@ -2699,10 +2699,7 @@ internal sealed partial class SmtEncoder : IDisposable
         // refuses every cycle, so a call graph is finite and acyclic and the
         // unfolding always terminates. Its SIZE is bounded only by the graph,
         // so a deep fan-out unfolds once per path — which is the proof tier's
-        // long-standing shape, now also the module-VC tier's. The measurement
-        // that bounds it in practice is the census run itself:
-        // `RefusalCensusTests` discharges every module VC in the tracked corpus,
-        // and it takes about thirty seconds.
+        // long-standing shape, now also the module-VC tier's.
         //
         // The guard covers the BODY alone. Arguments are evaluated in the
         // caller's frame before the call, so `Double(Double(n))` is two finite

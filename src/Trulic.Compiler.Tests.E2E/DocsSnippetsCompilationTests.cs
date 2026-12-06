@@ -615,8 +615,7 @@ public class DocsSnippetsCompilationTests
     {
         // The gate reaches `emit` blocks only (ADR-0017), so most documented
         // rows are outside it — and a gate that does not measure its own reach
-        // is the shape #864 names. This is that measurement. Same form as
-        // CitationIntegrityTests.Citation_LimitIsRecordedNotHidden.
+        // is the shape #864 names. This is that measurement.
         var all = AllSnippets(GoldenFile.RepoRoot()).ToList();
         var executed = ExecutedSnippets(all).ToHashSet();
         var unexecuted = all.Where(s => s.DeclaresRows && !executed.Contains(s)).ToList();

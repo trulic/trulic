@@ -43,9 +43,7 @@
   </ItemGroup>
   <!-- The single import site of the solver acquisition (ADR-0031); every
        project that needs the solver reaches this one, which
-       Z3PackageAcquisitionTests holds. It stays out of Directory.Build.targets
-       because the draft-proof reader behind WorkflowDraftGateTests refuses an
-       implicitly imported file that declares a target. -->
+       Z3PackageAcquisitionTests holds. -->
   <Import Project="$(MSBuildThisFileDirectory)..\Z3Acquisition.targets" />
   <ItemGroup>
     <!-- ADR-0005 purity denylist, embedded so it rides with the toolchain

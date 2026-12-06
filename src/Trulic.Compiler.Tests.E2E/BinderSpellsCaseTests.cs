@@ -29,11 +29,6 @@ public sealed class BinderSpellsCaseTests : IDisposable
         catch (UnauthorizedAccessException) { /* best-effort */ }
     }
 
-    [AxisWithNoOwner(
-        "the pattern positions a lowercase name binds in, from §4.7.6: the top of an arm of match "
-        + "in the expression and the statement form, the top of a table cell, the payload of "
-        + "Some in an arm and in a cell, a positional payload, a field of a by-name payload, and "
-        + "a field of a shape pattern")]
     public enum BinderPosition
     {
         MatchExpression,
@@ -46,10 +41,6 @@ public sealed class BinderSpellsCaseTests : IDisposable
         ShapeField,
     }
 
-    [AxisWithNoOwner(
-        "the owners of cases a pattern position can have, from §3.5 and §4.7.6: a union, an enum, "
-        + "an error value, an alias of a union, a generic union, a union with a type case, a union "
-        + "another module declares, a built-in union, and Option")]
     public enum BinderOwner { Union, Enum, ErrorValue, AliasOfUnion, GenericUnion, TypeCase, ImportedUnion, BuiltInUnion, Option }
 
     private const string Status = """

@@ -25,7 +25,7 @@ by the [review procedure](references/review.md). Other review requests and
 comments follow the existing messaging authorization; prepare their concrete
 content before asking for any missing permission.
 
-GitHub Actions minutes are a budget. Every job except `workflow-gates` skips
+GitHub Actions minutes are a budget. Every job except `tracked-artifacts` skips
 on a draft, so full CI runs on each push after publication, and each Copilot
 review runs on Actions. Finish review and validation locally, and publish a
 head that CI only confirms.
