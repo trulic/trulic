@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Calls reach a public type or function beside a private namesake in the same imported module. Public signatures can use a public type beside a private function of the same name (#1516).
+
 ## [0.3.0] - 2026-12-06
 
 Correctness checkpoint before the public preview: strong type inference,
