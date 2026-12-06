@@ -186,6 +186,15 @@ public static class TransitionDecoration
                         + "the shape's parameters follow the union's, so each name is taken once",
                     parameter.Location,
                     "rename the shape's parameter");
+            // The shape's entry also takes the union's capabilities (#1585);
+            // its own are TransitionAnalyzer.CheckWrittenParameters'.
+            foreach (var parameter in entry.Params)
+                foreach (var capability in graph.Capabilities.Except(block.Capabilities, StringComparer.Ordinal)
+                    .Where(c => CodeGen.CommonEmitter.CapabilityReference(c) == CodeGen.CommonEmitter.EscapeCSharpIdentifier(parameter.Name)))
+                    yield return Error(DiagnosticCodes.DuplicateDeclaration,
+                        $"Transition '{entry.Name}' already takes the capability '{capability}' of union '{union.Name}' as "
+                            + $"'{CodeGen.CommonEmitter.CapabilityReference(capability)}'. Rename this parameter.",
+                        parameter.Location);
         }
 
         // The shape's entries take the union's parameters and pass on the

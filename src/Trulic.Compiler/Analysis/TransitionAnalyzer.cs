@@ -400,21 +400,51 @@ public static class TransitionAnalyzer
         }
     }
 
-    internal static IEnumerable<Diagnostic> CheckWrittenReceiverParameters(ModuleDecl module)
+    /// <summary>
+    /// Each written transition parameter against the arguments before it in
+    /// the method its entry emits (<see cref="TransitionEmitter.EntryArguments"/>)
+    /// and the block's capabilities after it, by emitted name, before a
+    /// decorating block copies the entry: the state reserves <c>self</c>
+    /// (TRULIC2192, #994), and a repeated name or a capability's is
+    /// TRULIC2003 (#1585).
+    /// </summary>
+    internal static IEnumerable<Diagnostic> CheckWrittenParameters(ModuleDecl module)
     {
         foreach (var block in module.Declarations.Select(TransitionOwnership.BlockOf).OfType<TransitionsBlock>())
         foreach (var entry in block.Entries)
         {
-            if (!TransitionEmitter.EntryArguments(entry, block.Capabilities)
-                .Any(argument => argument.Kind == TransitionEmitter.EntryArgumentKind.State))
-                continue;
-
-            foreach (var parameter in entry.Params.Where(p => p.Name == TransitionEmitter.StateParameterName))
-                yield return new Diagnostic(
-                    DiagnosticCodes.ReservedTransitionReceiverParameter,
-                    $"Transition '{entry.Name}' already takes its state as '{parameter.Name}'. Rename this parameter.",
-                    DiagnosticSeverity.Error,
-                    parameter.Location);
+            var arguments = TransitionEmitter.EntryArguments(entry, block.Capabilities).ToList();
+            string Name((TransitionEmitter.EntryArgumentKind, int) argument) =>
+                TransitionEmitter.EntryArgumentReference(entry, block.Capabilities, argument);
+            foreach (var argument in arguments.Where(a => a.Kind == TransitionEmitter.EntryArgumentKind.Parameter))
+            {
+                var parameter = entry.Params[argument.Index];
+                var taken = arguments.FindIndex(other =>
+                    (other.Kind != TransitionEmitter.EntryArgumentKind.Parameter || other.Index < argument.Index)
+                    && Name(other) == Name(argument));
+                if (taken < 0)
+                    continue;
+                var (kind, index) = arguments[taken];
+                yield return kind switch
+                {
+                    TransitionEmitter.EntryArgumentKind.State => new Diagnostic(
+                        DiagnosticCodes.ReservedTransitionReceiverParameter,
+                        $"Transition '{entry.Name}' already takes its state as '{parameter.Name}'. Rename this parameter.",
+                        DiagnosticSeverity.Error,
+                        parameter.Location),
+                    TransitionEmitter.EntryArgumentKind.Parameter => new Diagnostic(
+                        DiagnosticCodes.DuplicateDeclaration,
+                        $"Transition '{entry.Name}' already takes a parameter named '{parameter.Name}'. Rename this parameter.",
+                        DiagnosticSeverity.Error,
+                        parameter.Location),
+                    _ => new Diagnostic(
+                        DiagnosticCodes.DuplicateDeclaration,
+                        $"Transition '{entry.Name}' already takes the capability '{block.Capabilities[index]}' as "
+                            + $"'{Name(argument)}'. Rename this parameter.",
+                        DiagnosticSeverity.Error,
+                        parameter.Location),
+                };
+            }
         }
     }
 
