@@ -1390,8 +1390,7 @@ public static class NumericNarrowingAnalyzer
                     continue;
                 if (NamesAny(declared, caseParams))
                     CheckPayloadLiterals(call.Arguments[i], ctx);
-                else
-                    CheckDeclaredSlot(call.Arguments[i], declared, meansTheSame, ctx,
+                CheckDeclaredSlot(call.Arguments[i], declared, meansTheSame, ctx,
                         $"payload {i + 1} of {DescribeCallee(call.Target, "variant")}");
             }
         }
@@ -1625,10 +1624,9 @@ public static class NumericNarrowingAnalyzer
                         if (field is null)
                             continue;
                         if (literalsOnly || NamesAny(field.Type, caseParams))
-                        {
                             CheckPayloadLiterals(assignment.Value, ctx);
+                        if (literalsOnly)
                             continue;
-                        }
                         if (InstantiatedFieldSlot(assignment.Value, field, TypeParamsOf(constructDeclaration?.Declaration),
                                 ctx.Analysis?.Typed.TypeOf(construct), ctx) is { } instantiated)
                         {
@@ -1728,10 +1726,7 @@ public static class NumericNarrowingAnalyzer
                     if (payloads[i] is not var (declared, meansTheSame))
                         continue;
                     if (NamesAny(declared, caseParams))
-                    {
                         CheckPayloadLiterals(ctorCall.Arguments[i], ctx);
-                        continue;
-                    }
                     CheckDeclaredSlot(ctorCall.Arguments[i], declared, meansTheSame, ctx,
                         $"payload {i + 1} of {DescribeCallee(ctorCall.Target, "variant")}");
                 }

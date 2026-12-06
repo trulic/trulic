@@ -574,6 +574,26 @@ public class GenericPayloadLandingTests
             d => d.Severity == DiagnosticSeverity.Error);
     }
 
+    /// <summary>A list literal at a payload field that a type parameter's list
+    /// types takes the field's list type, so elements of an alias and its base
+    /// mix there as at a declared list slot.</summary>
+    [Theory]
+    [InlineData("Box<Integer>.Full([1, q])")]
+    [InlineData("Box.Full([1, q])")]
+    [InlineData("Box.Full { V: [1, q] }")]
+    public void AListLiteralAtATypeParameterPayload_TakesTheFieldsListType(string value)
+    {
+        var source = $$"""
+            module Test.ListPayload
+            type Quantity: Integer
+            union Box<T> { Full(V: List<T>) }
+            private pure F(q: Quantity): Box<Integer> { return {{value}}; }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.True(errors.Length == 0, string.Join("\n", errors.Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column}: {d.Message}")));
+    }
+
     /// <summary>No emitter lowers a tag expectation, so a payload literal
     /// past the host range there is not judged.</summary>
     [Theory]
