@@ -43,10 +43,15 @@ internal sealed partial class SmtEncoder : IDisposable
     // The ways the body under encoding leaves as a rejection (#751), in the
     // order the body evaluates them: where each is reached, and the identity
     // of its kind (null where the kind does not resolve). Set while a row of a
-    // rejecting function encodes its body; null elsewhere, where a `reject`
-    // stays out of the tier. A `reject` statement, and a landing whose check
+    // rejecting function encodes its body, and while a row's `is { … }`
+    // encodes; null elsewhere, where a `reject` stays out of the tier. A `reject` statement, and a landing whose check
     // the enclosing function's clause carries, each add one arm.
     private List<(BoolExpr When, string? Kind)>? _rejectionArms;
+
+    // Set while a row's `is { … }` encodes. It runs after the body returns,
+    // in no function's frame, so a record it builds rejects the row wherever
+    // a check of the record fails, as the run reads it (#1592).
+    private bool _inRowPattern;
 
     // Parallel to _rejectionArms while EncodeOutcomes runs, and null
     // otherwise: where each arm's rejection is (the inlined callee it is in,
@@ -1705,7 +1710,19 @@ internal sealed partial class SmtEncoder : IDisposable
         if (expectation.PatternItems is { Count: > 0 } items && !CompareCalleeRejections)
         {
             var patternStart = _exprEncoder.OverflowObligations.Count;
-            patternComparison = EncodePattern(items, lhsValue, env);
+            var patternArms = new List<(BoolExpr When, string? Kind)>();
+            _rejectionArms = patternArms;
+            _inRowPattern = true;
+            try
+            {
+                patternComparison = EncodePattern(items, lhsValue, env);
+            }
+            finally
+            {
+                _rejectionArms = null;
+                _inRowPattern = false;
+            }
+            arms.AddRange(patternArms);
             var patternGated = new List<GatedCheck>();
             for (int i = bodyCalleeEnd; i < _calleeCheckAssumptions.Count; i++)
                 patternGated.Add(new GatedCheck(_calleeCheckFloors[i], _calleeCheckAssumptions[i]));
@@ -2321,18 +2338,24 @@ internal sealed partial class SmtEncoder : IDisposable
     /// where it fails and every check before it passed. A check the clause does
     /// not carry throws, which a row does not model; it adds nothing. The
     /// expression encoder calls it for every node it encodes, so a `let`, a
-    /// return, an argument and a `with` field are read the same way.
+    /// return, an argument and a `with` field are read the same way. In a
+    /// row's <c>is { … }</c>, outside every body, each check of a record the
+    /// predicate builds rejects the row (<see cref="_inRowPattern"/>).
     /// </summary>
     private void RecordLandingRejections(AstNode value, Expr encoded)
     {
-        if (_rejectionArms is null || _channelFrames.Count == 0)
+        if (_rejectionArms is null)
             return;
-        var channels = _channelFrames[^1].Channels;
+        var inRow = _channelFrames.Count == 0;
+        if (inRow && !_inRowPattern)
+            return;
         var guard = _exprEncoder.CurrentPathGuard();
         foreach (var (type, declaring) in LandingSites.TypesAt(value, _analysis))
         {
-            var accepted = RejectionChannels.AcceptedAt(channels, type, declaring, _analysis);
-            if (accepted.Count == 0)
+            var accepted = inRow
+                ? null
+                : RejectionChannels.AcceptedAt(_channelFrames[^1].Channels, type, declaring, _analysis);
+            if (inRow ? !type.IsRecord : accepted!.Count == 0)
                 continue;
             _modelledLandings.Add(value);
             // An alias's check reads `value`; a record's reads its fields, each
@@ -2347,14 +2370,25 @@ internal sealed partial class SmtEncoder : IDisposable
             var scope = RejectionScope.For(declaring, _analysis.VisibleModules.ToList());
             foreach (var check in type.Checks)
             {
-                if (Encode(check.Condition, checkEnv) is not BoolExpr holds)
-                    throw new EncoderUnknownException("a check at a landing did not encode as Boolean");
+                BoolExpr holds;
+                try
+                {
+                    holds = Encode(check.Condition, checkEnv) as BoolExpr
+                        ?? throw new EncoderUnknownException("a check at a landing did not encode as Boolean");
+                }
+                catch (EncoderUnknownException ex) when (inRow && ex is not EncoderResourceException)
+                {
+                    throw new EncoderRefusalException(
+                        $"the `{type.Name}` an `is {{ … }}` row builds at line {value.Location.Line}, column "
+                        + $"{value.Location.Column} runs a check the SMT tier does not encode: {ex.Message}",
+                        (ex as EncoderRefusalException)?.Reason ?? VerificationFailureReason.RefusedOperator);
+                }
                 var kind = AliasRejectionKinds.KindOf(check, declaring.Name, type, scope);
-                var carried = kind is null ? null : accepted.FirstOrDefault(k => k.SameAs(kind));
-                if (carried is not null)
+                var carried = kind is null || accepted is null ? null : accepted.FirstOrDefault(k => k.SameAs(kind));
+                if (inRow || carried is not null)
                 {
                     var fails = _ctx.MkAnd(passed, _ctx.MkNot(holds));
-                    _rejectionArms.Add((guard is null ? fails : _ctx.MkAnd(guard, fails), carried.Identity));
+                    _rejectionArms.Add((guard is null ? fails : _ctx.MkAnd(guard, fails), carried?.Identity));
                     _rejectionArmLines?.Add((_inlinedCallees.Count == 0 ? null : _inlinedCallees[^1], value.Location.Line));
                 }
                 passed = _ctx.MkAnd(passed, holds);
