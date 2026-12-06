@@ -544,7 +544,7 @@ public static class TransitionEmitter
     }
 
     /// <summary>An entry argument as a call passes it on.</summary>
-    internal static string EntryArgumentReference(
+    private static string EntryArgumentReference(
         TransitionEntry entry, IReadOnlyList<string> capabilities, (EntryArgumentKind Kind, int Index) argument) =>
         argument.Kind switch
         {

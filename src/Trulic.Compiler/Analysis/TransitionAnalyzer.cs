@@ -401,49 +401,35 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Each written transition parameter against the arguments before it in
-    /// the method its entry emits (<see cref="TransitionEmitter.EntryArguments"/>)
-    /// and the block's capabilities after it, by emitted name, before a
-    /// decorating block copies the entry: the state reserves <c>self</c>
-    /// (TRULIC2192, #994), and a repeated name or a capability's is
-    /// TRULIC2003 (#1585).
+    /// Checks parameter names before a decorating block copies the entry.
     /// </summary>
     internal static IEnumerable<Diagnostic> CheckWrittenParameters(ModuleDecl module)
     {
         foreach (var block in module.Declarations.Select(TransitionOwnership.BlockOf).OfType<TransitionsBlock>())
         foreach (var entry in block.Entries)
         {
-            var arguments = TransitionEmitter.EntryArguments(entry, block.Capabilities).ToList();
-            string Name((TransitionEmitter.EntryArgumentKind, int) argument) =>
-                TransitionEmitter.EntryArgumentReference(entry, block.Capabilities, argument);
-            foreach (var argument in arguments.Where(a => a.Kind == TransitionEmitter.EntryArgumentKind.Parameter))
+            var takesState = TransitionEmitter.EntryArguments(entry, block.Capabilities)
+                .Any(argument => argument.Kind == TransitionEmitter.EntryArgumentKind.State);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var parameter in entry.Params)
             {
-                var parameter = entry.Params[argument.Index];
-                var taken = arguments.FindIndex(other =>
-                    (other.Kind != TransitionEmitter.EntryArgumentKind.Parameter || other.Index < argument.Index)
-                    && Name(other) == Name(argument));
-                if (taken < 0)
-                    continue;
-                var (kind, index) = arguments[taken];
-                yield return kind switch
+                var name = CommonEmitter.EscapeCSharpIdentifier(parameter.Name);
+                var code = DiagnosticCodes.DuplicateDeclaration;
+                string taken;
+                if (takesState && name == TransitionEmitter.StateParameterName)
                 {
-                    TransitionEmitter.EntryArgumentKind.State => new Diagnostic(
-                        DiagnosticCodes.ReservedTransitionReceiverParameter,
-                        $"Transition '{entry.Name}' already takes its state as '{parameter.Name}'. Rename this parameter.",
-                        DiagnosticSeverity.Error,
-                        parameter.Location),
-                    TransitionEmitter.EntryArgumentKind.Parameter => new Diagnostic(
-                        DiagnosticCodes.DuplicateDeclaration,
-                        $"Transition '{entry.Name}' already takes a parameter named '{parameter.Name}'. Rename this parameter.",
-                        DiagnosticSeverity.Error,
-                        parameter.Location),
-                    _ => new Diagnostic(
-                        DiagnosticCodes.DuplicateDeclaration,
-                        $"Transition '{entry.Name}' already takes the capability '{block.Capabilities[index]}' as "
-                            + $"'{Name(argument)}'. Rename this parameter.",
-                        DiagnosticSeverity.Error,
-                        parameter.Location),
-                };
+                    code = DiagnosticCodes.ReservedTransitionReceiverParameter;
+                    taken = $"its state as '{parameter.Name}'";
+                }
+                else if (!seen.Add(name))
+                    taken = $"a parameter named '{parameter.Name}'";
+                else if (block.Capabilities.FirstOrDefault(cap => CommonEmitter.CapabilityReference(cap) == name) is { } capability)
+                    taken = $"the capability '{capability}' as '{name}'";
+                else
+                    continue;
+
+                yield return new Diagnostic(code, $"Transition '{entry.Name}' already takes {taken}. Rename this parameter.",
+                    DiagnosticSeverity.Error, parameter.Location);
             }
         }
     }

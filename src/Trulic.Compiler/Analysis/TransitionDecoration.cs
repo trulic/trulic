@@ -1,4 +1,5 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
@@ -75,33 +76,31 @@ public static class TransitionDecoration
         return diagnostics;
     }
 
-    /// <summary>
-    /// A decorating block's parameter named like a capability of the union
-    /// (#1585), which the block's entries take too; the block's own are
-    /// TransitionAnalyzer.CheckWrittenParameters'. TRULIC2003 at the
-    /// parameter. Not a refusal: the block stays, so its other errors are
-    /// reported as well.
-    /// </summary>
+    // Keep the block so later passes can report its other errors.
     private static IEnumerable<ModuleDiagnostic> InheritedCapabilityParameters(IReadOnlyList<ModuleDecl> modules)
     {
         foreach (var (union, governors) in Decorations(modules))
         {
-            var block = TransitionOwnership.BlockOf(governors[0].Host)!;
-            if (union.Transitions!.Decorated)
+            var graph = union.Transitions!;
+            if (graph.Decorated)
                 continue;
-            // A clauses-only entry of a transition the union declares; a
-            // parameter repeating an earlier one is reported as that alone.
+            var governor = governors[0];
+            var block = TransitionOwnership.BlockOf(governor.Host)!;
+            var capabilities = graph.Capabilities.Except(block.Capabilities, StringComparer.Ordinal)
+                .ToLookup(CommonEmitter.CapabilityReference, StringComparer.Ordinal);
+
             foreach (var entry in block.Entries.Where(e => e.Clauses is not null
-                && union.Transitions.Entries.Any(d => d.Name == e.Name && !d.IsCreation)))
-                foreach (var parameter in entry.Params.Where((p, at) => !entry.Params.Take(at).Any(q => q.Name == p.Name)))
-                    foreach (var capability in union.Transitions.Capabilities.Except(block.Capabilities, StringComparer.Ordinal)
-                        .Where(c => CodeGen.CommonEmitter.CapabilityReference(c) == CodeGen.CommonEmitter.EscapeCSharpIdentifier(parameter.Name)))
-                        yield return new ModuleDiagnostic(governors[0].Module.Name, new Diagnostic(
+                && graph.Entries.Any(d => d.Name == e.Name && !d.IsCreation)))
+                foreach (var parameters in entry.Params.GroupBy(p => p.Name, StringComparer.Ordinal))
+                {
+                    var name = CommonEmitter.EscapeCSharpIdentifier(parameters.Key);
+                    foreach (var capability in capabilities[name])
+                        yield return new ModuleDiagnostic(governor.Module.Name, new Diagnostic(
                             DiagnosticCodes.DuplicateDeclaration,
-                            $"Transition '{entry.Name}' already takes the capability '{capability}' of union '{union.Name}' as "
-                                + $"'{CodeGen.CommonEmitter.CapabilityReference(capability)}'. Rename this parameter.",
+                            $"Transition '{entry.Name}' already takes the capability '{capability}' of union '{union.Name}' as '{name}'. Rename this parameter.",
                             DiagnosticSeverity.Error,
-                            parameter.Location));
+                            parameters.First().Location));
+                }
         }
     }
 

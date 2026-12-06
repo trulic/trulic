@@ -249,10 +249,11 @@ public class TransitionReceiverParameterTests
               }
             }
             """;
-        Assert.Equal(expected, Errors(source)
+        var errors = Errors(source);
+        Assert.Equal(expected, errors
             .OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column)
             .Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Message}"));
-        Assert.All(Errors(source), d => Assert.Equal("TRULIC2003", d.Code));
+        Assert.All(errors, d => Assert.Equal("TRULIC2003", d.Code));
     }
 
     [Fact]
