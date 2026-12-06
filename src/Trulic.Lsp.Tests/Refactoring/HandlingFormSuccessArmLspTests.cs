@@ -153,6 +153,19 @@ public class HandlingFormSuccessArmLspTests
         Assert.All(outcome.Edits!, e => Assert.Equal(("Void", 5), (e.NewText, e.Length)));
     }
 
+    [Fact]
+    public void Definition_OfASuccessArmWithAPayload_IsTheSuccessTypesCase()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(LibUri, Lib);
+        workspace.OpenDocument(AppUri, App("Empty").Replace("v => \"other\"", "Full(m) => m", StringComparison.Ordinal));
+
+        var definition = DefinitionResolver.Resolve(workspace, AppUri, 32, 5);
+
+        Assert.NotNull(definition);
+        Assert.Equal((LibUri, 5, 3), (definition.Uri, definition.Line, definition.Column));
+    }
+
     [Theory]
     [MemberData(nameof(SuccessArms))]
     public void References_OfTheErrorKindAndTheNamesake_StayTheirOwn(string arm, int column)
