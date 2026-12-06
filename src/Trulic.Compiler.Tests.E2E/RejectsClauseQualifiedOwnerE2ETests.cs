@@ -209,9 +209,12 @@ public class RejectsClauseQualifiedOwnerE2ETests
 
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Library), TrulicParser.Parse(right), TrulicParser.Parse(app)]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .Select(d => (d.Code, d.Location.Line, d.Location.Column));
+            .Select(d => (d.Code, d.Message, d.Location.Line, d.Location.Column));
 
-        Assert.Equal([(DiagnosticCodes.UnknownRejectionChannel, 7, 11)], errors);
+        Assert.Equal(
+            [(DiagnosticCodes.UnknownRejectionChannel,
+                "Function 'F' rejects 'L.E.Low', but 'L.E' is not an error type or a type with checks that name a rejection of their own.", 7, 11)],
+            errors);
     }
 
     /// <summary>A check's head with an unknown qualifier is the same
