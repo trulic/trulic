@@ -264,4 +264,131 @@ public class RejectionCompletenessOwnerTests
             bare);
         Assert.Equal(bare, qualified);
     }
+
+    /// <summary><c>F</c> declares the kind its call to <c>C</c> hands on
+    /// (§6.6.3). The call is evidence that <c>F</c> can return it, not a
+    /// witness: only a passing row of <c>F</c> verifies it, and the result
+    /// names that row as the clause spells the error.</summary>
+    private static List<ModuleDecl> HandingOn(string owner, string local = "")
+    {
+        var head = owner == "E" ? "error E { Low }" : "import P.Lib as L";
+        return Clean(
+            """
+            module P.Lib
+
+            error E { Low }
+            """,
+            $$"""
+            module P.An
+
+            {{head}}
+
+            pure C(n: Integer): Integer
+              rejects {{owner}}
+              check n > 0 rejects {{owner}}.Low
+              verify "c" {
+                (1) == 1
+                (0) rejects {{owner}}.Low
+              }
+            {
+              return n;
+            }
+
+            pure F(n: Integer): Integer
+              rejects {{owner}}
+              {{local}}
+              verify "f" {
+                (1) == 1
+                {{(local == "" ? "" : "(10) rejects E.Low")}}
+              }
+            {
+              return C(n);
+            }
+            """);
+    }
+
+    private static (VerificationState, VerificationFailureReason?, string?) LowOfF(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlySet<string>? witnesses = null) =>
+        Completeness(modules, witnesses).Where(r => r.Entry == "vc.reject.F.Low")
+            .Select(r => (r.State, r.Reason, r.Message)).Single();
+
+    [Theory]
+    [InlineData("E", "P.An.E.Low")]
+    [InlineData("L.E", "P.Lib.E.Low")]
+    public void AHandedOnRejection_AsksForTheCallersOwnRow_AndOnlyThatRowWitnessesIt(string owner, string identity)
+    {
+        var modules = HandingOn(owner);
+        var asked = (VerificationState.Failed, (VerificationFailureReason?)VerificationFailureReason.RejectionVariantDead,
+            $"declared rejection variant `Low` reaches `F` only through a call: add a passing verify row to `F` that rejects `{owner}.Low`");
+
+        Assert.Equal(asked, LowOfF(modules));
+        Assert.Equal(asked, LowOfF(modules, new HashSet<string> { $"P.An.C::{identity}" }));
+        Assert.Equal(
+            (VerificationState.Verified, (VerificationFailureReason?)null,
+                "rejection variant `Low` is producible: witnessed by a passing verify row"),
+            LowOfF(modules, new HashSet<string> { $"P.An.F::{identity}" }));
+    }
+
+    /// <summary>A site of <c>F</c>'s own, which owes its row (TRULIC3002),
+    /// keeps the verdict the solver gives it, whatever its call hands
+    /// on.</summary>
+    [Theory]
+    [InlineData("check n < 10 rejects E.Low", VerificationState.Verified, null,
+        "rejection variant `Low` is producible: its reject path condition is satisfiable (symbolic)")]
+    [InlineData("check n > 0 || n < 1 rejects E.Low", VerificationState.Failed, VerificationFailureReason.RejectionVariantDead,
+        "declared rejection variant `Low` is never produced by `F` (its guard is unsatisfiable — a dead contract member)")]
+    public void ALocalSiteBesideAHandedOnRejection_KeepsItsSymbolicVerdict(
+        string check, VerificationState state, VerificationFailureReason? reason, string message)
+    {
+        Assert.Equal((state, reason, message), LowOfF(HandingOn("E", check)));
+    }
+
+    /// <summary>A callee's kind that only its host-entry alias check returns
+    /// is not handed on: a caller that never passes an unchecked value has
+    /// no producer of it (TRULIC3003), and its result stays the dead
+    /// one.</summary>
+    [Fact]
+    public void ACalleesHostEntryOnlyRejection_IsNotHandedOnToItsCaller()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.HostEntryOnly
+
+            error E { NotPositive }
+
+            type Positive: Integer
+              check value > 0 rejects E.NotPositive
+              verify "boundary" {
+                (0) rejects E.NotPositive
+                (1) == 1
+              }
+
+            pure One(): Positive
+              verify "one" { () == 1 }
+            {
+              return 1;
+            }
+
+            pure Read(p: Positive): Integer
+              rejects E
+              verify "read" { (1) == 1 }
+            {
+              return p;
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              verify "f" { (1) == 1 }
+            {
+              return Read(One()) + n;
+            }
+            """);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.DeadContractMember, Assert.Single(errors).Code);
+
+        Assert.Equal(
+            [("vc.reject.F.NotPositive", VerificationState.Failed, VerificationFailureReason.RejectionVariantDead, 3, 11,
+                "declared rejection variant `NotPositive` is never produced by `F` (no construction site)")],
+            Completeness([module]));
+    }
 }

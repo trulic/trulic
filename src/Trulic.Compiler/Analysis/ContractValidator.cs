@@ -689,6 +689,13 @@ public sealed class ContractValidator
             .Select(group => group.First()).ToList();
     }
 
+    /// <summary>The kinds a call in <paramref name="function"/> hands on
+    /// unhandled from its callee, without the callee's host-entry-only
+    /// kinds.</summary>
+    internal static IReadOnlyList<RejectionKind> HandedOnRejections(FunctionDecl function, ModuleAnalysis analysis) =>
+        ChannelObligationsOf(function, analysis, TemporalRejectionSites.Collect(analysis.Module, analysis).ByNode,
+            includeSingleOwner: true)?.HandedOn ?? [];
+
     internal static IReadOnlyList<RejectionKind> AliasEntryOnlyRejections(
         FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis) =>
         AliasEntryOnlyRejections(function, channels, analysis, conversions: null,

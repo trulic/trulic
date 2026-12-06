@@ -8734,7 +8734,11 @@ rejection that a landing raises (§3.3) as they count a `reject` statement and a
 the callees, or the host entry checks is **`TRULIC3003`**, an error by default.
 `diagnostics` in `trulic.json` can change its severity. Rejection
 completeness (`vc.reject.*`, ADR-0010) runs for each channel that names a whole
-declared error.
+declared error. A kind the function only hands on from a call has no site of
+its own for the solver to read, so only a passing row of the function that
+rejects with it verifies its completeness claim. A row of the callee does not.
+Without the row, the claim fails and names the row to add
+(`RejectionCompletenessOwnerTests.AHandedOnRejection_AsksForTheCallersOwnRow_AndOnlyThatRowWitnessesIt`).
 
 A temporal call contributes the rejection kinds its argument can produce. The
 constructor rules for `plus` and `at` are in §3.1. The compiler follows immutable
