@@ -158,7 +158,7 @@ public class HandlingFormSuccessArmLspTests
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(LibUri, Lib);
-        workspace.OpenDocument(AppUri, App("Empty").Replace("v => \"other\"", "Full(m) => m", StringComparison.Ordinal));
+        workspace.OpenDocument(AppUri, App("Empty").Replace("v => \"other\"", "Full(m) => \"other\"", StringComparison.Ordinal));
 
         var definition = DefinitionResolver.Resolve(workspace, AppUri, 32, 5);
 
