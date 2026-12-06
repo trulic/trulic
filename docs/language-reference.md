@@ -2817,13 +2817,55 @@ pure IsEmpty(h: Holder): Boolean
 
 A name bound at the position (a parameter, a `let`, a lambda parameter, an arm
 binding, a `forall` binding, or a subject member in an `is { … }` predicate) is
-that value, and a function, a transition entry or a type of the same name is
-that function, entry or type. A slot whose union does not declare the variant refuses it
+that value, and in a call, a function or a transition entry of the same name
+is that function or entry. A slot whose union does not declare the variant refuses it
 with `TRULIC2099`, as it refuses the qualified spelling. A position that gives
 no single union refuses it with `TRULIC2133` (error, non-overridable): an
 un-annotated `let`, a lambda body, an `Integer` position, a comparison with no
 union-typed operand, or a slot whose type is undetermined. The message names the
 unions that declare the variant; write the union qualifier.
+
+A shape of the same name leaves the slot's case in place. Beside
+`shape Rect`, the call `Rect(n, n)` at a `Fig` slot is the inline case
+`Fig.Rect`, so the only error is `TRULIC2067`, for its two payload fields:
+
+```trulic fails TRULIC2067
+module Docs.SlotCasePositional
+
+shape Rect { W: Integer, H: Integer }
+union Fig { Rect(W: Integer, H: Integer), Dot }
+
+pure Square(n: Integer): Fig
+  verify "a square" {
+    (1) == Fig.Rect { W: 1, H: 1 }
+  }
+{
+  // error TRULIC2067: Variant 'Fig.Rect' has 2 payload fields
+  return Rect(n, n);
+}
+```
+
+The bare record `Rect { … }` builds the shape, so write the case under its
+union:
+
+```trulic emit
+module Docs.SlotCaseNamed
+
+shape Rect { W: Integer, H: Integer }
+union Fig { Rect(W: Integer, H: Integer), Dot }
+
+pure Square(n: Integer): Fig
+  verify "a square" {
+    (1) == Fig.Rect { W: 1, H: 1 }
+  }
+{
+  return Fig.Rect { W: n, H: n };
+}
+```
+
+A call to a type's constructor gives a value of that type, which fills the
+type case of it: `Instant("…")` at a slot whose union lists `Instant` builds
+that case (§3.5.3).
 
 The named record form is legal at any arity, and construction
 (`{ Field: value }`), immutable update (`with { Field: value }`), and verification
@@ -5632,7 +5674,9 @@ pure Two(name: String, n: Integer): Integer
 ### 3.15.4 A bare variant with no slot
 
 A variant written without its union takes the union of the slot it fills
-(§3.5). Where no slot gives one, as in an unannotated `let`, it takes the
+(§3.5); [§3.5.1](#351-variant-construction-and-patterns-adr-0013) says
+which name wins beside a value, a function or a shape of the same name. Where
+no slot gives one, as in an unannotated `let`, it takes the
 one visible union that declares it, and is then a value of that union:
 
 ```trulic emit

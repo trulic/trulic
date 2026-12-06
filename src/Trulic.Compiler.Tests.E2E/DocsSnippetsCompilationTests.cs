@@ -145,6 +145,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.RejectsRows",
         "docs/language-reference.md#Docs.Rounding",
         "docs/language-reference.md#Docs.ScalarFieldPattern",
+        "docs/language-reference.md#Docs.SlotCaseNamed",
         "docs/language-reference.md#Docs.Tender",
         "docs/language-reference.md#Docs.Traceability",
         "docs/language-reference.md#Docs.TraitJoin",
@@ -197,6 +198,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.OtherKind",
         "docs/language-reference.md#Docs.NumericCapture",
         "docs/language-reference.md#Docs.PatternOperand",
+        "docs/language-reference.md#Docs.SlotCasePositional",
         "docs/language-reference.md#Docs.Tally",
         "docs/language-reference.md#Docs.TwoTraits",
         "docs/language-reference.md#Docs.UndemonstratedRefusal",
@@ -411,6 +413,7 @@ public class DocsSnippetsCompilationTests
         // §4.7.6's field pattern over a built-in scalar (#1249): a string's
         // `Length` counts code points.
         ("docs/language-reference.md#Docs.ScalarFieldPattern", 3),
+        ("docs/language-reference.md#Docs.SlotCaseNamed", 1),
         ("docs/language-reference.md#Docs.Tender", 3),
         ("docs/language-reference.md#Docs.Traceability", 6),
         ("docs/language-reference.md#Docs.TraitJoin", 2),
@@ -631,10 +634,10 @@ public class DocsSnippetsCompilationTests
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
         Assert.Equal(26, ignored);
-        Assert.Equal(13, demonstratesFailure);
+        Assert.Equal(14, demonstratesFailure);
         Assert.Equal(0, optedOut);
         Assert.Equal(17, checkedOnly);
-        Assert.Equal(56, unexecuted.Count);
+        Assert.Equal(57, unexecuted.Count);
     }
 
     /// <summary>
