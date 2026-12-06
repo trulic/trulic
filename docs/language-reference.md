@@ -2818,10 +2818,16 @@ pure IsEmpty(h: Holder): Boolean
 A name bound at the position (a parameter, a `let`, a lambda parameter, an arm
 binding, a `forall` binding, or a subject member in an `is { … }` predicate) is
 that value, and a function or a transition entry of the same name is that
-function or entry. A type of the same name is that type, except in a bare call
-at a slot whose union declares an inline case of that name: the call is the
-case. Beside `shape Rect`, `Rect(n, n)` at a `Fig` slot is the case `Fig.Rect`,
-so the only error is `TRULIC2067`, for its two payload fields:
+function or entry. A slot whose union does not declare the variant refuses it
+with `TRULIC2099`, as it refuses the qualified spelling. A position that gives
+no single union refuses it with `TRULIC2133` (error, non-overridable): an
+un-annotated `let`, a lambda body, an `Integer` position, a comparison with no
+union-typed operand, or a slot whose type is undetermined. The message names the
+unions that declare the variant; write the union qualifier.
+
+At a slot whose union declares an inline case named like a shape, the bare
+name, alone or called, is the case: beside `shape Rect`, `Rect(n, n)` at a `Fig` slot is
+`Fig.Rect`, so the only error is `TRULIC2067`, for its two payload fields:
 
 ```trulic fails TRULIC2067
 module Docs.SlotCasePositional
@@ -2839,8 +2845,8 @@ pure Square(n: Integer): Fig
 }
 ```
 
-Write the case by name, under its union, since the bare `Rect { … }` is the
-shape:
+The bare record `Rect { … }` builds the shape, so write the case under its
+union:
 
 ```trulic emit
 module Docs.SlotCaseNamed
@@ -2857,12 +2863,9 @@ pure Square(n: Integer): Fig
 }
 ```
 
-A slot whose union does not declare the variant refuses it
-with `TRULIC2099`, as it refuses the qualified spelling. A position that gives
-no single union refuses it with `TRULIC2133` (error, non-overridable): an
-un-annotated `let`, a lambda body, an `Integer` position, a comparison with no
-union-typed operand, or a slot whose type is undetermined. The message names the
-unions that declare the variant; write the union qualifier.
+A type case is named by its type, so its name called is that type's
+constructor: `Instant("…")` at a slot whose union lists `Instant` builds that
+case (§3.5.3).
 
 The named record form is legal at any arity, and construction
 (`{ Field: value }`), immutable update (`with { Field: value }`), and verification
@@ -5671,9 +5674,9 @@ pure Two(name: String, n: Integer): Integer
 ### 3.15.4 A bare variant with no slot
 
 A variant written without its union takes the union of the slot it fills
-(§3.5), and a bare call at that slot is the slot's case even beside a type of
-its name ([§3.5.1](#351-variant-construction-and-patterns-adr-0013)). Where no
-slot gives one, as in an unannotated `let`, it takes the
+(§3.5); [§3.5.1](#351-variant-construction-and-patterns-adr-0013) says
+which name wins beside a value, a function or a shape of the same name. Where
+no slot gives one, as in an unannotated `let`, it takes the
 one visible union that declares it, and is then a value of that union:
 
 ```trulic emit
