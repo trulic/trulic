@@ -6207,9 +6207,10 @@ channel is a whole declared error (`MathError`), one member of a declared error
 qualifier ("Qualified names"): under `import Finance.Errors as F`,
 `rejects F.MathError` and `rejects F.MathError.DivideByZero` name the
 `MathError` that module declares, the same declaration as the bare
-`MathError`. A channel whose name starts with no module qualifier and no type
-that the module or an import declares, such as `rejects Z.E` or
-`rejects Z.E.Low`, is `TRULIC2001`, as the same owner at a check's head is.
+`MathError`. A dotted channel such as `rejects Z.E` or `rejects Z.E.Low`,
+whose name begins with no module qualifier, no built-in type and no type that
+the module or an import declares, is `TRULIC2001`, as the same owner at a
+check's head is.
 The clause is a closed set of rejections. When the channels name more
 than one owner, the generated C# error type is one union for each function,
 `<Function>Rejection`, with one variant for each owner. A variant record takes

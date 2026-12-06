@@ -178,6 +178,42 @@ public class RejectsClauseQualifiedOwnerE2ETests
         Assert.Equal((8, 11), (error.Location.Line, error.Location.Column));
     }
 
+    /// <summary>A qualifier two imports write is still a qualifier, so an
+    /// owner both import lists leave out keeps TRULIC2171 and is not an
+    /// unknown owner (#1518).</summary>
+    [Fact]
+    public void AnOwnerBehindAQualifierTwoImportsWrite_KeepsTRULIC2171()
+    {
+        var right = """
+            module Q.Lib
+
+            error E { High }
+
+            shape Mark { N: Integer }
+            """;
+        var app = """
+            module P.An
+
+            import P.Lib as L { Other }
+            import Q.Lib as L { Mark }
+
+            pure F(n: Integer): Integer
+              rejects L.E.Low
+              verify "f" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """;
+
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Library), TrulicParser.Parse(right), TrulicParser.Parse(app)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line, d.Location.Column));
+
+        Assert.Equal([(DiagnosticCodes.UnknownRejectionChannel, 7, 11)], errors);
+    }
+
     /// <summary>A check's head with an unknown qualifier is the same
     /// TRULIC2001, beside a clause and a row that name the visible owner
     /// (#1518).</summary>

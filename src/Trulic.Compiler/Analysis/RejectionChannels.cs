@@ -275,7 +275,8 @@ internal enum ChannelProblem
     AliasAsWhole,
 
     /// <summary><c>Owner.Name</c> where the owner declares no such
-    /// rejection, or names nothing that declares rejections.</summary>
+    /// rejection, or is a type or behind a module qualifier and declares no
+    /// rejections.</summary>
     UnknownMember,
 
     /// <summary>A qualified owner, <c>L.E.Low</c>, whose qualifier binds the
@@ -306,11 +307,12 @@ internal sealed record ChannelEntry(
     ChannelProblem Problem,
     IReadOnlyList<VariantDomain> Candidates)
 {
-    /// <summary>For <see cref="ChannelProblem.UnknownOwner"/>,
-    /// <see cref="ChannelProblem.UnknownType"/> and
-    /// <see cref="ChannelProblem.UnresolvedOwner"/>, the owner the
+    /// <summary>For <see cref="ChannelProblem.UnknownOwner"/> and
+    /// <see cref="ChannelProblem.UnknownType"/>, the owner the
     /// clause wrote behind its qualifier: <see cref="RejectionForm.Owner"/>
-    /// holds the qualifier and the type.</summary>
+    /// holds the qualifier and the type. For
+    /// <see cref="ChannelProblem.UnresolvedOwner"/>, the owner as written,
+    /// before the member.</summary>
     public RejectionForm? Owner { get; init; }
 
     /// <summary>For <see cref="ChannelProblem.UnknownType"/>, the module the
@@ -893,7 +895,7 @@ internal static class RejectionChannels
         // A name that starts with a module qualifier or a known type names an
         // owner that is not a rejection owner: `L.Shape.N`, `Integer.Low`.
         for (var at = name.IndexOf('.'); at >= 0; at = name.IndexOf('.', at + 1))
-            if (scope.Bindings.ModuleOf(name.Substring(0, at)) is not null)
+            if (scope.Bindings.IsQualifier(name.Substring(0, at)))
                 return new ChannelEntry(written, null, null, ChannelProblem.UnknownMember, []);
         return index.KnowsType(name.Substring(0, name.IndexOf('.')))
             ? new ChannelEntry(written, null, null, ChannelProblem.UnknownMember, [])

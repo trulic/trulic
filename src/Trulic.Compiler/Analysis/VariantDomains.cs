@@ -527,6 +527,10 @@ internal sealed class ImportBindings
         && !string.Equals(module, Ambiguous, StringComparison.Ordinal)
             ? module
             : null;
+
+    /// <summary>Whether <paramref name="prefix"/> is a module qualifier this
+    /// module writes, also one two imports claim.</summary>
+    internal bool IsQualifier(string prefix) => _moduleByPrefix.ContainsKey(prefix);
 }
 
 /// <summary>
