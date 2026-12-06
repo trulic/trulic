@@ -2825,10 +2825,10 @@ un-annotated `let`, a lambda body, an `Integer` position, a comparison with no
 union-typed operand, or a slot whose type is undetermined. The message names the
 unions that declare the variant; write the union qualifier.
 
-Unless a bound value or a function of the name takes it, a bare name at a slot
-whose union declares an inline case named like a shape is the case, alone or
-called. Beside `shape Rect`, `Rect(n, n)` at a `Fig` slot is `Fig.Rect`, so
-the only error is `TRULIC2067`, for its two payload fields:
+Where the name is no value, function or entry by the rule above, a bare name
+at a slot whose union declares an inline case named like a shape is the case,
+alone or called. Beside `shape Rect`, `Rect(n, n)` at a `Fig` slot is
+`Fig.Rect`, so the only error is `TRULIC2067`, for its two payload fields:
 
 ```trulic fails TRULIC2067
 module Docs.SlotCasePositional
