@@ -656,10 +656,10 @@ public static class VerifyRunner
     }
 
     /// <summary>
-    /// Build the index of proven claims that ModuleVcGenerator passes to
-    /// every module-VC discharge. Only proven forall rows participate, the
-    /// admission rule of ADR-0003 §Proofs as axioms; no discharge reads the
-    /// index yet, so no claim is an axiom (ADR-0003's 2026-12-06 correction).
+    /// Build the index of proven claims that <see cref="ModuleVcGenerator"/>
+    /// passes to module VC discharge when supplied. The index admits only proven
+    /// forall rows (ADR-0003 §Proofs as axioms). No discharge reads it
+    /// (ADR-0003's 2026-12-06 correction).
     ///
     /// <para>The key is qualified by <c>TargetFunction</c> (module-qualified
     /// <c>Module.Function</c>) so multi-module runs with same-named proofs

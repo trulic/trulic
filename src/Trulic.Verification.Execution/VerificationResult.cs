@@ -375,9 +375,8 @@ public sealed record VerificationResult(
         // invariant under enumeration order while still distinguishing
         // distinct multi-sets. Cardinality is seeded into the accumulator
         // so {x} and {x, x} differ (an entry that appears twice XORs to
-        // zero on its own). The producers (ProofConjectureDispatcher,
-        // ModuleVcGenerator) never emit null entries, so this and
-        // ConsumedRefsBagEqual symmetrically trust the contract.
+        // zero on its own). The element type is non-nullable, so this and
+        // ConsumedRefsBagEqual do not check for a null entry.
         int acc = refs.Count;
         foreach (var r in refs)
         {
