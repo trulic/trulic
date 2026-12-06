@@ -332,7 +332,7 @@ public class RejectionCompletenessOwnerTests
     /// <summary>A call proves no reach, so an argument the callee never
     /// rejects still leaves only the row to ask for, and the result states
     /// only what the source shows. A call no execution reaches by the
-    /// literal rules for sites hands nothing on: a branch a literal
+    /// literal rules hands nothing on: a branch a literal
     /// condition never takes, or code after an exit.</summary>
     [Theory]
     [InlineData("", "return C(1);", true)]
@@ -340,6 +340,12 @@ public class RejectionCompletenessOwnerTests
     [InlineData("", "if (true) { return n; } else { return C(n); }", false)]
     [InlineData("", "return n; return C(n);", false)]
     [InlineData("", "if (true) { return n; } return C(n);", false)]
+    [InlineData("", "if (true) { n; } return C(n);", false)]
+    [InlineData("", "if (false) { return n; } else { n; } return C(n);", false)]
+    [InlineData("", "if (n > 0) { n; } else { 0; } return C(n);", false)]
+    [InlineData("", "if (n > 0) { if (true) { return n; } } else { return 0; } return C(n);", false)]
+    [InlineData("", "match n { 0 => { return 0; }, _ => { return n; } }; return C(n);", false)]
+    [InlineData("", "if (n > 0) { return n; } return C(n);", true)]
     public void ACallClaimsNoReach_AndACallNoInputReachesHandsNothingOn(string local, string body, bool handedOn)
     {
         var message = handedOn

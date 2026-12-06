@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.VerificationPolicy;
 
@@ -132,14 +133,14 @@ internal static class RejectionCompletenessGenerator
             }
             foreach (var kind in RejectionHeads.ValueKinds(clause.RejectsExpr, analysis))
                 constructed.Add(kind.Identity);
-            CollectConstructions(clause.RejectsExpr, constructions, shapeEntityNames, constructed, skippedCalls);
+            CollectConstructions(clause.RejectsExpr, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
         }
         if (fn.Body is not null)
         {
             foreach (var head in RejectionSites.FindRejectStatements(fn.Body).Select(r => r.Error))
                 foreach (var kind in RejectionHeads.ValueKinds(head, analysis))
                     constructed.Add(kind.Identity);
-            CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed, skippedCalls);
+            CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
         }
 
         var hostOnly = ContractValidator.AliasEntryOnlyRejections(fn, constructions.Channels, analysis);
@@ -268,7 +269,8 @@ internal static class RejectionCompletenessGenerator
         RejectionConstructions constructions,
         IReadOnlySet<string> shapeEntityNames,
         HashSet<string> constructed,
-        HashSet<CallExpr> skippedCalls)
+        HashSet<CallExpr> skippedCalls,
+        ModuleAnalysis analysis)
     {
         if (node is null)
             return;
@@ -283,14 +285,14 @@ internal static class RejectionCompletenessGenerator
 
         if (node is IfStatement statement)
         {
-            CollectConstructions(statement.Condition, constructions, shapeEntityNames, constructed, skippedCalls);
+            CollectConstructions(statement.Condition, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
             var constant = TryAsBooleanLiteral(statement.Condition);
             if (constant != false)
-                CollectConstructions(statement.ThenBlock, constructions, shapeEntityNames, constructed, skippedCalls);
+                CollectConstructions(statement.ThenBlock, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
             else
                 SkipCalls(statement.ThenBlock, skippedCalls);
             if (statement.ElseBlock is not null && constant != true)
-                CollectConstructions(statement.ElseBlock, constructions, shapeEntityNames, constructed, skippedCalls);
+                CollectConstructions(statement.ElseBlock, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
             else
                 SkipCalls(statement.ElseBlock, skippedCalls);
             return;
@@ -303,12 +305,12 @@ internal static class RejectionCompletenessGenerator
             var exited = false;
             foreach (var item in block.Statements)
             {
-                CollectConstructions(item, constructions, shapeEntityNames, constructed, skippedCalls);
+                CollectConstructions(item, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
                 if (exited)
                     SkipCalls(item, skippedCalls);
-                exited = exited || Exits(item);
+                exited = exited || Exits(item, analysis);
             }
-            CollectConstructions(block.TrailingExpr, constructions, shapeEntityNames, constructed, skippedCalls);
+            CollectConstructions(block.TrailingExpr, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
             if (exited)
                 SkipCalls(block.TrailingExpr, skippedCalls);
             return;
@@ -316,12 +318,12 @@ internal static class RejectionCompletenessGenerator
 
         if (node is IfExpr expression)
         {
-            CollectConstructions(expression.Condition, constructions, shapeEntityNames, constructed, skippedCalls);
+            CollectConstructions(expression.Condition, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
             var constant = TryAsBooleanLiteral(expression.Condition);
             if (constant != false)
-                CollectConstructions(expression.ThenBranch, constructions, shapeEntityNames, constructed, skippedCalls);
+                CollectConstructions(expression.ThenBranch, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
             if (constant != true)
-                CollectConstructions(expression.ElseBranch, constructions, shapeEntityNames, constructed, skippedCalls);
+                CollectConstructions(expression.ElseBranch, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
             return;
         }
 
@@ -334,23 +336,14 @@ internal static class RejectionCompletenessGenerator
             _ => AstWalk.Children(node),
         };
         foreach (var child in children)
-            CollectConstructions(child, constructions, shapeEntityNames, constructed, skippedCalls);
+            CollectConstructions(child, constructions, shapeEntityNames, constructed, skippedCalls, analysis);
     }
 
-    /// <summary>Whether a statement always leaves the body by the literal
-    /// rules: a <c>return</c> or <c>reject</c>, or an <c>if</c> whose
-    /// taken sides all leave.</summary>
-    private static bool Exits(AstNode statement) => statement switch
-    {
-        ReturnStatement or RejectStatement => true,
-        IfStatement branch => TryAsBooleanLiteral(branch.Condition) switch
-        {
-            true => branch.ThenBlock.Statements.Any(Exits),
-            false => branch.ElseBlock?.Statements.Any(Exits) == true,
-            null => branch.ThenBlock.Statements.Any(Exits) && branch.ElseBlock?.Statements.Any(Exits) == true,
-        },
-        _ => false,
-    };
+    /// <summary>Whether a statement leaves the body on every path, as
+    /// emission reads it (<see cref="ExpressionEmitter.FallOff"/>), with an
+    /// <c>if</c> on a literal condition read by the side it takes.</summary>
+    private static bool Exits(AstNode statement, ModuleAnalysis analysis) =>
+        ExpressionEmitter.FallOff(statement, analysis, literalConditions: true) is null;
 
     private static void SkipCalls(AstNode? node, HashSet<CallExpr> skippedCalls)
     {
