@@ -4499,8 +4499,6 @@ the named form, a transition target included:
 whose integers are unbounded, and a tag expectation, which no emitter lowers,
 are not judged. A dropped match arm or table row is judged, as its other
 checks are. The error does not hide a type error in the same statement.
-`GenericPayloadLandingTests.APayloadLiteral_IsJudgedAtTheSlotItsCaseResolvesTo`
-checks these routes.
 
 **Host JSON.** When a shape or entity has a boundary reader for the
 element, it reads an `Option` field as its value or as `None` if the field
