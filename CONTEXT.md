@@ -161,7 +161,7 @@ A universal verification claim, written `verify "label" forall (…) [where …]
 _Avoid_: proof, conjecture (removed keywords).
 
 **Proven**:
-The badge of a forall claim Z3 discharged over the whole domain, defect-freedom included. Both verification drivers index the run's proven claims and pass the index to module VCs, but no module VC asserts them ([ADR-0003](docs/adr/0003-whole-module-verification-conditions.md)). [#1260](https://github.com/trulic/trulic/issues/1260) decides whether a callee's proven claims become axioms.
+The badge of a forall claim Z3 discharged over the whole domain, defect-freedom included. The verification drivers can pass an index of proven claims to module VCs. No module VC asserts those claims ([ADR-0003](docs/adr/0003-whole-module-verification-conditions.md)). [#1260](https://github.com/trulic/trulic/issues/1260) decides whether a callee's proven claims become axioms.
 
 **Sampled(N)**:
 The badge of a forall claim Z3 refused and the sampler held on N cases. Evidence, never proof: its refusal still warns (`TRULIC3006`). The sampler refuses inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead), and the claim is then **Refused**.

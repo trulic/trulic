@@ -222,16 +222,14 @@ public sealed record VerificationResult(
     /// Value equality on every property, with element-wise comparison of
     /// the collection-typed fields. The compiler-generated record equality
     /// falls back to reference equality on <c>IReadOnlyList&lt;T&gt;</c>,
-    /// which would make two rows that recorded identical trace sequences in
-    /// fresh lists unequal, and would break #207's cache deduplication of identical
-    /// <see cref="ConsumedSymbols"/> / <see cref="ConsumedProofs"/> sets.
+    /// which would make two rows with identical trace sequences in
+    /// separate lists unequal.
     ///
     /// <para><see cref="TraceHashes"/> is compared as an ordered sequence
     /// (execution order is part of the trace's identity for #42), while
     /// <see cref="ConsumedSymbols"/> and <see cref="ConsumedProofs"/> are
-    /// compared as multi-sets — the documented set semantics, so two
-    /// discharges that consumed the same dependencies in different
-    /// encoder-internal orders hash and compare equal for #207's cache.</para>
+    /// compared as multi-sets. The order of the dependency references
+    /// does not affect equality or hashing.</para>
     /// </summary>
     public bool Equals(VerificationResult? other)
     {

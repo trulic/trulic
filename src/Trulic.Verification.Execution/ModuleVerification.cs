@@ -315,11 +315,8 @@ public enum VerificationFailureReason
 }
 
 /// <summary>
-/// A reference to a symbol or proof a VC's discharge depended on. Populated
-/// on every discharged module VC for #207's cache-key invalidation;
-/// <see cref="ContentHash"/> is the xxHash64 of the symbol's canonical
-/// source text (the exact algorithm is implementation-deferred per
-/// ADR-0003 §Open questions).
+/// A symbol or proof reference for the dependency sets proposed in ADR-0003.
+/// <see cref="ContentHash"/> identifies the referenced definition.
 /// </summary>
 public sealed record ConsumedRef(string Symbol, ulong ContentHash);
 

@@ -8,7 +8,7 @@ amended: 2026-12-06
 
 > **Correction (2026-12-06, #1565).** No module VC asserts a proven claim.
 > `VerifyRunner` and `IncrementalDriver` each build an index of the run's
-> proven forall claims, and `ModuleVcGenerator` passes it to every discharge as
+> proven forall claims. `ModuleVcGenerator` passes the supplied index as
 > `ModuleVcDischargeContext.VerifiedProofs`. No discharge reads it. No
 > discharge sets `ConsumedSymbols` or `ConsumedProofs`, so no cache key reads
 > a consumed set. Read §Proofs as axioms, its admission rule under §Considered
@@ -191,10 +191,9 @@ optimization.
 
 ### Counter-example payload — schema extensions
 
-`VerificationResult` gains three structured fields. They are populated
-identically by every claim family (and by `verify` / `proof` /
-`conjecture` where applicable), so consumers — CLI, LSP, exporters,
-`docs/spec/doc-artifact.schema.json` — read one shape, not four.
+All module VC claim families use `VerificationResult`. The table gives
+the population rules for the witness and reason fields and the proposed
+rules for the dependency sets.
 
 | Field | Type | Population rule |
 |---|---|---|
