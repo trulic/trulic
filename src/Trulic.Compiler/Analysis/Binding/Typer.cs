@@ -3403,6 +3403,9 @@ internal sealed partial class Typer
                         Hole(node, "the arms of this `match` share no type", branchJoin: true);
                     else if (node is TableExpr)
                         Hole(node, "the rows of this `table` share no type", branchJoin: true);
+                    else if (node is ConstructExpr { Type: { TypeArgs.Count: 0 } head } && expected is null
+                             && !head.Name.Contains('.') && typer.HiddenCaseOwners(head.Name) is { } hidden)
+                        Hole(node, $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here: {hidden}");
                     else
                         Hole(node, $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here");
                 }
@@ -7764,6 +7767,40 @@ internal sealed partial class Typer
     private bool ReadsSubjectMember(string name, ImmutableDictionary<string, Symbol> env) =>
         _subjectMembers?.ContainsKey(name) == true
         && env.TryGetValue(name, out var bound) && bound is Symbol.Field;
+
+    /// <summary>Why no visible union or error types the bare case
+    /// <paramref name="name"/>: each public owner that declares it, the import
+    /// list that leaves it out, and a qualified spelling of each. Null where a
+    /// visible owner declares it, or where no import list of the module hides
+    /// one (#1518).</summary>
+    private string? HiddenCaseOwners(string name)
+    {
+        if (VisibleVariantOwners(name).Count > 0)
+            return null;
+        var owners = TypeChecker.HiddenOwners(_module, _analysis, name)
+            .Where(owner => !owner.IsAliasRejection && _module.Imports.Any(import =>
+                import.ModulePath == owner.DeclaringModule && import.TypeList.Count > 0 && !import.TypeList.Contains(owner.Name)))
+            .Select(owner => (Module: owner.DeclaringModule!, owner.Name))
+            .OrderBy(owner => $"{owner.Module}.{owner.Name}", StringComparer.Ordinal)
+            .ToList();
+        if (owners.Count == 0)
+            return null;
+        // A qualifier another import also writes may bind that module instead.
+        string Qualifier(string module) =>
+            _module.Imports.Where(import => import.ModulePath == module).SelectMany(ImportBindings.QualifiersOf)
+                .FirstOrDefault(qualifier => _module.Imports.All(import => import.ModulePath == module
+                    || !ImportBindings.QualifiersOf(import).Contains(qualifier, StringComparer.Ordinal)))
+            ?? module;
+        static string Join(IEnumerable<string> labels)
+        {
+            var list = labels.Select(label => $"`{label}`").ToList();
+            return list.Count == 1 ? list[0] : string.Join(", ", list.Take(list.Count - 1)) + " and " + list[^1];
+        }
+        var modules = owners.Select(owner => owner.Module).Distinct().ToList();
+        return $"`{name}` is a case of {Join(owners.Select(owner => $"{owner.Module}.{owner.Name}"))}, which the import "
+            + $"{(modules.Count == 1 ? "list" : "lists")} of {Join(modules)} {(modules.Count == 1 ? "leaves" : "leave")} out; write "
+            + string.Join(" or ", owners.Select(owner => $"`{Qualifier(owner.Module)}.{owner.Name}.{name} {{ … }}`"));
+    }
 
     /// <summary>The variant a bare name denotes: the one the slot's union
     /// declares, else the one visible union that declares it inline. A type

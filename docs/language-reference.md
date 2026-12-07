@@ -5751,6 +5751,11 @@ error TRULIC2157: the state of `Counter` has no type: declare `shape Counter` wi
 error TRULIC2157: `E.Neg` carries a payload, so it is no value on its own: write `E.Neg(…)`
 ```
 
+For a case in braces with no slot, such as `Held { N: 1 }`, that no visible
+union or error declares, the message names each public owner of the case
+that an import list leaves out, and the spelling through that import's
+qualifier, such as `Right.Status.Held { … }`.
+
 A variant with fields, written without them, is no value. That holds in a
 body and wherever a rejection is built: a `check … rejects`, a `reject`
 and an `otherwise rejects`. For a variant of two or more fields, the
