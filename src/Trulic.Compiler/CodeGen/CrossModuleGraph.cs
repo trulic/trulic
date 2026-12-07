@@ -98,6 +98,11 @@ internal static class CrossModuleGraph
                         if (analysis.VisibleTypeHead(TypeRef.Simple(head, channel.Written.Location)) is { } bound)
                             AddBound(owner.IsAliasRejection ? bound : analysis.ResolveBaseType(bound)?.Base ?? bound);
                     }
+            foreach (var check in module.Declarations.SelectMany(RecordChecks))
+                if (RejectionForms.DeclaredOwner(check, analysis) is ({ Owner: { } spelling } form, _)
+                    && RejectionForms.WrittenOwner(form, analysis.RejectionScope) is { } owner
+                    && analysis.VisibleTypeHead(TypeRef.Simple(spelling, check.RejectsExpr.Location)) is { } bound)
+                    AddBound(owner.IsAliasRejection ? bound : analysis.ResolveBaseType(bound)?.Base ?? bound);
             foreach (var group in TransitionRejections.BlocksOf(module).SelectMany(block => block.Handles))
                 if (TransitionRejections.FactChannelPayload(group, analysis.Typed) is { } payload)
                 {
@@ -136,15 +141,23 @@ internal static class CrossModuleGraph
             .ToList();
     }
 
+    private static IReadOnlyList<CheckClause> RecordChecks(AstNode declaration) => declaration switch
+    {
+        ShapeDecl shape => shape.Checks,
+        EntityDecl entity => entity.Checks,
+        _ => [],
+    };
+
     /// <summary>A type name a module's declarations reference, with the
     /// module it is written in: null for the referring module itself, or the
     /// module that declares a union whose type case the referrer names.</summary>
     private readonly record struct Written(TypeRef Type, ModuleDecl? In);
 
     /// <summary>Enumerate every type-name token referenced by a module's
-    /// declarations, a function's rejection channels apart, which
-    /// <see cref="Build"/> reads through their owner. Generic arguments are
-    /// flattened (<c>List&lt;Order&gt;</c> yields both <c>List</c> and
+    /// declarations, a function's rejection channels and a shape's or an
+    /// entity's checks apart, which <see cref="Build"/> reads through their
+    /// owner. Generic arguments are flattened (<c>List&lt;Order&gt;</c>
+    /// yields both <c>List</c> and
     /// <c>Order</c>), so downstream resolution can drop built-ins and generic
     /// containers without extra logic here.</summary>
     private static IEnumerable<Written> CollectReferencedTypeNames(
