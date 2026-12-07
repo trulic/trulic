@@ -1,5 +1,0 @@
-module Probe.AliasMiddle
-
-import Probe.AliasBase as Base { Positive }
-
-type Middle: Positive

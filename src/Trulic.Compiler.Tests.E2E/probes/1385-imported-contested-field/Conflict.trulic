@@ -1,4 +1,0 @@
-module Links.Conflict
-import Links.Left as L
-import Links.Right
-shape Holder { Value: Item }

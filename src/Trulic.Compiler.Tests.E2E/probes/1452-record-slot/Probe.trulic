@@ -1,8 +1,0 @@
-module P
-type UserId: Integer
-type OrderId: Integer
-type Orders: List<OrderId>
-shape Cart { Ids: List<UserId> }
-pure Same(): Cart
-verify "ctor" { () == Cart { Ids: Orders([1]).Value } }
-{ return Cart { Ids: [1] }; }

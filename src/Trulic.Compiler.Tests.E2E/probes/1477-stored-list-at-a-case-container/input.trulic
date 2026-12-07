@@ -1,5 +1,0 @@
-module CB
-type UserId: Integer
-union Choice(UserId, Integer)
-private pure Other(): Option<UserId> { return Some(2); }
-pure Same(): List<Option<Choice>> verify "cell" { () == [1].map(i => Other()) } { return [1].map(i => Other()); }

@@ -1,7 +1,0 @@
-error[TRULIC2095]: fact 'Withdrawn' in shape 'Ledger' rejects 'Overdrawn', which names no error union; a fact is refused only through its own `check … rejects E.Member`
-  --> semantic-projection-reject-no-contract.trulic:19:45
-   |
-19 |         check evt.Amount <= Balance rejects Overdrawn(evt.Amount)
-   |                                             ^
-   |
-help: name the error union the member belongs to, `rejects SomeError.Overdrawn`, or drop the check

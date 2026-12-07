@@ -611,11 +611,16 @@ public sealed class DeadOutcomeRuleTests : IDisposable
 
         var rendered = DiagnosticRenderer.RenderAll(diagnostics, DeadElseSource, "verification-unreachable-outcome.trulic");
 
-        GoldenFile.AssertMatches(
-            Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Diagnostics",
-                "MessageSnapshots", "verification-unreachable-outcome.snap"),
-            rendered,
-            "Rendered diagnostic drift for case 'verification-unreachable-outcome'.");
+        const string expected = """
+            error[TRULIC3022]: Sign: else branch (line 14) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it.
+              --> verification-unreachable-outcome.trulic:14:12
+               |
+            14 |     } else {
+               |            ^
+               |
+            help: Z3 proves that no input of `Sign` reaches this code; a verify row cannot take it.
+            """;
+        Assert.Equal(expected.Replace("\r\n", "\n"), rendered.TrimEnd('\r', '\n').Replace("\r\n", "\n"));
     }
 
     /// <summary>Each finding's span, from its diagnostic's location to the

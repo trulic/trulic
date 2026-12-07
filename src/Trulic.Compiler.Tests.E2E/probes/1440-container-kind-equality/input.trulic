@@ -1,4 +1,0 @@
-module KindEquality
-pure Run(xs: List<Integer>, o: Option<Integer>): Boolean
-verify "diff" { ([1], Some(1)) == false }
-{ return xs == o; }

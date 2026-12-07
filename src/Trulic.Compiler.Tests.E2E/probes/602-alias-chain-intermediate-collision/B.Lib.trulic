@@ -1,4 +1,0 @@
-module B.Lib
-
-type Bit: Boolean
-type Flag: Bit

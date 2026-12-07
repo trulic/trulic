@@ -1,9 +1,0 @@
-module Probe.Lib
-
-shape Holder {
-  S: String
-
-  example Sample {
-    S: "ab"
-  }
-}

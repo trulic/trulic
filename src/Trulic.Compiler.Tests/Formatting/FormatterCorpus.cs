@@ -10,9 +10,9 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// The formatter's snapshot corpus: every <c>*.input.trulic</c> under
 /// <c>Formatting/Snapshots/</c>, plus the parse of each one. Three gates read
 /// this same corpus: the per-rule golden
-/// (<see cref="FormatterSnapshotTests"/>), the round-trip
+/// (<c>FormatterSnapshotTests</c>), the round-trip
 /// (<see cref="FormatterCorpusRoundTripTests"/>) and the node-kind convergence
-/// gate (<see cref="FormatterNodeKindCoverageTests"/>). A fixture added for one
+/// gate (<c>FormatterNodeKindCoverageTests</c>). A fixture added for one
 /// gate is thus exercised by all three.
 /// </summary>
 internal static class FormatterCorpus
@@ -62,7 +62,7 @@ internal static class FormatterCorpus
 
     /// <summary>
     /// One parsed node of each AST kind the corpus contains, keyed by the
-    /// kind's type name. <see cref="FormatterNodeKindCoverageTests"/> gates that
+    /// kind's type name. <c>FormatterNodeKindCoverageTests</c> gates that
     /// this covers every concrete <see cref="AstNode"/> subtype. A caller that
     /// needs a specimen of a kind can thus take it from here.
     /// </summary>

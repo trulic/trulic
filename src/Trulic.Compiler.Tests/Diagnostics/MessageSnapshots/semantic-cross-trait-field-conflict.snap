@@ -1,5 +1,0 @@
-error[TRULIC2080]: Shape 'Event' implements traits 'Auditable' and 'Scheduled' which both require 'Recorded' at incompatible types 'Decimal' and 'Integer'; map one via an `implement` block onto a distinct field
-  --> semantic-cross-trait-field-conflict.trulic:11:1
-   |
-11 | shape Event : Auditable, Scheduled {
-   | ^

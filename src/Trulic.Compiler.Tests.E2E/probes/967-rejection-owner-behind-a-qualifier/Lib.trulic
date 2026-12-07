@@ -1,9 +1,0 @@
-module Probe.OwnerLib
-
-shape Other {
-  N: Integer
-}
-
-error Hidden {
-  Boom(Max: Integer)
-}

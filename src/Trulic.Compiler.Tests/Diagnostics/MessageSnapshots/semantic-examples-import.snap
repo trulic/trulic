@@ -1,7 +1,0 @@
-error[TRULIC2051]: module 'Acme.Billing' imports from 'Examples.Shared', but the 'Examples.*' namespace is a teaching corpus with no stability guarantee and may only be imported by other examples.
-  --> Acme.Billing.trulic:3:1
-  |
-3 | import Examples.Shared { Money }
-  | ^^^^^^^^^^^^^^^^^^^^^^ examples are not a dependency surface
-  |
-help: copy the pattern from 'Examples.Shared' into your own module; if you need to depend on it, file an issue requesting it be promoted to stdlib.

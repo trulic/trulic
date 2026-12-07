@@ -1,2 +1,0 @@
-module Probe.Channels
-private error Fault { Bad }

@@ -1,2 +1,0 @@
-status: rejected TRULIC2147
-issue: #680

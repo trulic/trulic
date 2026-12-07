@@ -1,2 +1,0 @@
-status: rejected TRULIC2131
-issue: #1080

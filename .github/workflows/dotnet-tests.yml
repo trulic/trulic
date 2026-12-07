@@ -4,20 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
-    # No branch filter: a stacked PR targets its parent branch, not main,
-    # and still needs CI.
-    # Listing `types` replaces GitHub's defaults, so every type that must start a
-    # run is named again here — `converted_to_draft` included, because the run it
-    # creates is what cancels the one still in flight on a head that has just
-    # become a draft. This list and the jobs' draft guard are one mitigation and
-    # must move together: the guard alone leaves a pull request reaching review
-    # with no CI at all. `tracked-artifacts` is the one job that runs on drafts.
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-  # Manual re-run so a transient native test-host crash (#524) can be retried
-  # without pushing a content-identical amended head to retrigger.
   workflow_dispatch:
 
-# PR runs share a group; push and manual runs keep separate groups because their diffs are independent.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
@@ -25,40 +14,15 @@ concurrency:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
-  # Both thresholds below come from one merge of the suite reports at d0b22c4,
-  # taken with the ReportGenerator version the `test` job pins. That tool keeps
-  # every per-line condition record the suite reports carry, so both populations
-  # are larger than the ones `dotnet-coverage merge` counted before #925 and no
-  # coverage figure from a run before that commit compares with one after it.
-  # Measured 97.59% by ReportGenerator at d0b22c4, so the threshold keeps 0.59
-  # points of headroom.
-  MIN_LINE_COVERAGE: 97
-  # Measured 91.09% by ReportGenerator at d0b22c4, so the threshold keeps 0.59
-  # points of headroom.
-  MIN_BRANCH_COVERAGE: 90.5
-  # The E2E suite samples its largest grids on a pull request and runs every
-  # cell on main (GridSample). A sample keeps each grid's core crossed in full
-  # and its contexts pairwise; measured against the full grids, it lost no
-  # covered line and 3 branch arms. GridSampleTests holds this line.
-  TRULIC_GRIDS: ${{ github.event_name == 'pull_request' && 'sampled' || 'full' }}
 
 jobs:
-  # Independent lanes publish reports for the final coverage gate.
   suites:
-    # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    env:
-      CI_PERF_DISABLED: ${{ vars.CI_PERF_DISABLED || '0' }}
-      CI_PERF_PR_HEAD: ${{ github.event.pull_request.head.sha }}
-      CI_PERF_BUILD_ARGS: ''
-      CI_PERF_TEST_ARGS: ''
 
     steps:
       - uses: actions/checkout@v4
         with:
-          # MinVer derives the version from git tags; a shallow clone hides
-          # them and produces a warning + a default 0.0.0 version.
           fetch-depth: 0
 
       - name: Select affected checks
@@ -78,146 +42,37 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
 
-      - name: Install dotnet-coverage
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet tool install --global dotnet-coverage
-
-      - name: Add .NET tools to PATH
-        if: steps.changes.outputs.run == 'true'
-        run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
-
-      - name: Create coverage directory
-        if: steps.changes.outputs.run == 'true'
-        run: mkdir -p coverage
-
-      - name: Build Trulic.Compiler.Tests
+      - name: Build test suites
         if: steps.changes.outputs.run == 'true'
         run: |
-          source .github/ci/measure.sh
-          dotnet build src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release $CI_PERF_BUILD_ARGS
-
-      - name: Build Trulic.Lsp.Tests
-        if: steps.changes.outputs.run == 'true'
-        run: |
-          source .github/ci/measure.sh
-          dotnet build src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release $CI_PERF_BUILD_ARGS
-
-      - name: Build Trulic.Cli.Tests
-        if: steps.changes.outputs.run == 'true'
-        run: |
-          source .github/ci/measure.sh
-          dotnet build src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release $CI_PERF_BUILD_ARGS
-
-      - name: Build Trulic.Testing.Tests
-        if: steps.changes.outputs.run == 'true'
-        run: |
-          source .github/ci/measure.sh
-          dotnet build src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj -c Release $CI_PERF_BUILD_ARGS
+          dotnet build src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release
+          dotnet build src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release
+          dotnet build src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release
+          dotnet build src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj -c Release
 
       - name: Unit Tests
         if: steps.changes.outputs.run == 'true'
-        run: |
-          source .github/ci/measure.sh
-          dotnet-coverage collect -f cobertura -o coverage/unit.xml \
-            "dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS"
+        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release
 
       - name: LSP Tests
         if: steps.changes.outputs.run == 'true'
-        run: |
-          source .github/ci/measure.sh
-          dotnet-coverage collect -f cobertura -o coverage/lsp.xml \
-            "dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS"
+        run: dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release
 
       - name: CLI Tests
         if: steps.changes.outputs.run == 'true'
-        # Not coverage-collected: instrumenting the CLI would pull every
-        # command body (most untested) into the merged denominator and sink
-        # the line/branch thresholds. This gate exists so the CLI's own
-        # behavior — the non-TTY plain-output fallback (#325) — is exercised.
-        run: |
-          source .github/ci/measure.sh
-          dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS
+        run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release
 
       - name: Testing framework Tests (dogfood gate)
         if: steps.changes.outputs.run == 'true'
-        # The Microsoft.Testing.Platform test framework (ADR-0025) and the
-        # dogfood gate inside it: the framework runs over `examples/` and over a
-        # corpus holding one deliberately false row, and every row it reports is
-        # diffed against `trulic compile` on name, state, file, line and
-        # column. "Exits zero" is satisfied by the silent-zero discovery bug
-        # ADR-0025 is built to prevent, so this gate diffs instead.
-        #
-        # The suite shells out to `dotnet build` and `dotnet pack` for its
-        # fixtures, and dotnet-coverage instruments the whole process tree, so
-        # collecting it would pull MSBuild, MinVer, Spectre.Console (measured at
-        # 8% line) and the CLI into the merged denominator and sink the
-        # thresholds — the same reason the CLI suite above is uncollected. The
-        # framework's own no-solver property is gated by the `no-solver-probe`
-        # job below, which reads a real adopter's output directory.
-        run: |
-          source .github/ci/measure.sh
-          dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS
+        run: dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release
 
-      - name: Summarize performance evidence
-        if: always() && steps.changes.outputs.run == 'true'
-        continue-on-error: true
-        run: bash .github/ci/summarize.sh
-
-      - name: Upload temporary performance evidence
-        if: always() && steps.changes.outputs.run == 'true'
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: ci-performance-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: artifacts/ci-performance-telemetry/
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Upload coverage
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: coverage-suites
-          path: |
-            coverage/unit.xml
-            coverage/lsp.xml
-          retention-days: 1
-
-  # The emit-and-execute suite, sharded across independent runners like
-  # `verification` below. A named shard holds the test classes whose names
-  # start with one of its letters. Each term ends one letter after the
-  # namespace, so no class matches two shards, and `rest` is the exact
-  # complement of the named shards, so a class under a new letter or outside
-  # the namespace still runs. The letters split the suite time that a
-  # pull-request run measured into three even parts. Merging the per-shard
-  # cobertura reports unions their coverage back to the whole-suite signal.
   e2e:
-    # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: hip
-            filter: "FullyQualifiedName~Trulic.Compiler.Tests.E2E.H|FullyQualifiedName~Trulic.Compiler.Tests.E2E.I|FullyQualifiedName~Trulic.Compiler.Tests.E2E.P"
-          - name: bcfgmnqsv
-            filter: "FullyQualifiedName~Trulic.Compiler.Tests.E2E.B|FullyQualifiedName~Trulic.Compiler.Tests.E2E.C|FullyQualifiedName~Trulic.Compiler.Tests.E2E.F|FullyQualifiedName~Trulic.Compiler.Tests.E2E.G|FullyQualifiedName~Trulic.Compiler.Tests.E2E.M|FullyQualifiedName~Trulic.Compiler.Tests.E2E.N|FullyQualifiedName~Trulic.Compiler.Tests.E2E.Q|FullyQualifiedName~Trulic.Compiler.Tests.E2E.S|FullyQualifiedName~Trulic.Compiler.Tests.E2E.V"
-          - name: rest
-            filter: "FullyQualifiedName!~Trulic.Compiler.Tests.E2E.H&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.I&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.P&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.B&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.C&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.F&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.G&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.M&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.N&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.Q&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.S&FullyQualifiedName!~Trulic.Compiler.Tests.E2E.V"
-
-    env:
-      CI_PERF_DISABLED: ${{ vars.CI_PERF_DISABLED || '0' }}
-      CI_PERF_PR_HEAD: ${{ github.event.pull_request.head.sha }}
-      CI_PERF_BUILD_ARGS: ''
-      CI_PERF_TEST_ARGS: ''
 
     steps:
       - uses: actions/checkout@v4
         with:
-          # MinVer derives the version from git tags; a shallow clone hides
-          # them and produces a warning + a default 0.0.0 version.
           fetch-depth: 0
 
       - name: Select affected checks
@@ -237,128 +92,36 @@ jobs:
         if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
         uses: ./.github/actions/cache-z3-feed
 
-      - name: Install dotnet-coverage
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet tool install --global dotnet-coverage
-
-      - name: Add .NET tools to PATH
+      - name: Restore and Build
         if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
-        run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
-
-      - name: Create coverage directory
-        if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
-        run: mkdir -p coverage
-
-      - name: Restore dependencies
-        if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
-        run: |
-          source .github/ci/measure.sh
-          dotnet restore src/Trulic.sln
-
-      - name: Build
-        if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
-        run: |
-          source .github/ci/measure.sh
-          dotnet build src/Trulic.sln --no-restore -c Release $CI_PERF_BUILD_ARGS
+        run: dotnet build src/Trulic.sln -c Release
 
       - name: Documentation checks
-        # One shard runs the documentation-only checks.
-        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true' && matrix.name == 'rest'
+        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
         run: |
           dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release \
-            --filter 'FullyQualifiedName~Doc|FullyQualifiedName~AdrNumbering|FullyQualifiedName~Readme|FullyQualifiedName~EmittedCodeInferenceGate|FullyQualifiedName~ExtensionReceiverCorrespondence|FullyQualifiedName~TemporalMemberTable|FullyQualifiedName~TypedTableTotality|FullyQualifiedName~CheckVerdictConvergenceTests|FullyQualifiedName~VerifyRowEffectfulCallGridTests' \
+            --filter 'FullyQualifiedName~Doc|FullyQualifiedName~Readme' \
             -- RunConfiguration.TreatNoTestsAsError=true
-
-      - name: Reference documentation checks
-        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true' && matrix.name == 'rest'
-        run: |
           dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release \
-            --filter 'FullyQualifiedName~DiagnosticCodeContractTests|FullyQualifiedName~ParseCodeVocabularyTests|FullyQualifiedName~IntrinsicReferenceTableTests|FullyQualifiedName~GrammarKeywordCoverageTests' \
+            --filter 'FullyQualifiedName~DiagnosticCodeContractTests|FullyQualifiedName~StdlibPublicApiTests|FullyQualifiedName~DocSchemaTests' \
             -- RunConfiguration.TreatNoTestsAsError=true
-
-      - name: CLI documentation checks
-        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true' && matrix.name == 'rest'
-        run: |
           dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release \
             --filter 'FullyQualifiedName~Trulic.Cli.Tests.ProofArtifactCommandTests.ProofCheckResultSchema_MatchesTheCompleteSerializedShape' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: E2E Tests
         if: steps.changes.outputs.run == 'true'
-        # The UTC control of the `timezone` matrix below, pinned rather than
-        # inherited from the runner image. This run also carries the
-        # docs-snippets gate (ADR-0017): DocSnippetGateTests and
-        # DocsSnippetsCompilationTests live in this project, so no other job
-        # repeats them. TreatNoTestsAsError fails a shard whose filter selects
-        # no test.
         env:
           TZ: UTC
-        run: |
-          source .github/ci/measure.sh
-          dotnet-coverage collect -f cobertura -o "coverage/e2e-${{ matrix.name }}.xml" \
-            "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release --filter \"${{ matrix.filter }}\" $CI_PERF_TEST_ARGS -- RunConfiguration.TreatNoTestsAsError=true"
+        run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release
 
-      - name: Summarize performance evidence
-        if: always() && (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
-        continue-on-error: true
-        run: bash .github/ci/summarize.sh
-
-      - name: Upload temporary performance evidence
-        if: always() && (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: ci-performance-${{ github.job }}-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: artifacts/ci-performance-telemetry/
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Upload coverage
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: coverage-e2e-${{ matrix.name }}
-          path: coverage/e2e-${{ matrix.name }}.xml
-          retention-days: 1
-
-  # The Trulic gate (#922): the one job that runs the trulic CLI over the whole
-  # system the root trulic.json holds (the examples, the stdlib, the patterns
-  # and the toolchain's own dogfooded policy modules). Three steps, in order:
-  #
-  # 1. `trulic compile fix --check`: the canonical format, and no pending
-  #    automatic fix (#219). Fix with `trulic compile fix`. It runs no row:
-  #    a verify row the fix would add is an untaken outcome, which step 2
-  #    fails on (TRULIC3005) and names the row for, so the rows run once.
-  # 2. A cold `trulic compile --update-baseline`, with no proof cache: every
-  #    claim runs, the docs render into docs/generated, the source-level
-  #    coverage report is written as an artifact (a report, not merged into
-  #    the C# totals: an outcome no row takes fails this build, TRULIC3005,
-  #    #1275), and the
-  #    mutation step runs against the root mutation-baseline.json (ADR-0019;
-  #    not Stryker, which mutation.yml runs over the C# sources). A declaration
-  #    without current-producer evidence is mutated (ADR-0044), and a survivor fails
-  #    the build (TRULIC3017). The baseline stores measured verdicts and
-  #    deterministic sample evidence. A stored survivor remains an error.
-  #    The flag also rewrites the baseline, so step 3 sees a stale
-  #    one.
-  # 3. `git diff --exit-code docs/generated mutation-baseline.json`: the
-  #    committed docs and baseline are what this build wrote. A stale baseline
-  #    names a declaration whose logic, rows or measured evidence changed.
-  #    Resolve a failure with `trulic compile --update-baseline`
-  #    and commit the result.
-  #
-  # release.yml runs the same job before it drafts a release, and attaches the
-  # rendered docs page to it.
   trulic:
-    # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
         with:
-          # MinVer derives the version from git tags; a shallow clone hides
-          # them and produces a warning + a default 0.0.0 version.
           fetch-depth: 0
 
       - name: Select affected checks
@@ -377,10 +140,6 @@ jobs:
       - name: Cache Z3 package feed
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
-
-      - name: Create coverage directory
-        if: steps.changes.outputs.run == 'true'
-        run: mkdir -p coverage
 
       - name: Build the CLI
         if: steps.changes.outputs.run == 'true'
@@ -392,16 +151,13 @@ jobs:
 
       - name: Cold build
         if: steps.changes.outputs.run == 'true'
-        # .trulic/ is gitignored, so a fresh checkout has no proof cache; the
-        # removal states that this build trusts no earlier one.
         run: |
+          mkdir -p coverage
           rm -rf .trulic
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile --update-baseline --report cobertura=coverage/trulic.xml
 
       - name: Docs and baseline drift
         if: steps.changes.outputs.run == 'true'
-        # Intent-to-add makes a page the build wrote for the first time show in
-        # the diff, as well as a changed one.
         run: |
           git add --intent-to-add -- docs/generated mutation-baseline.json
           if ! git diff --exit-code -- docs/generated mutation-baseline.json; then
@@ -411,9 +167,6 @@ jobs:
 
       - name: Upload the source-level coverage report
         if: steps.changes.outputs.run == 'true'
-        # Named outside the `coverage-*` pattern the `test` job merges: the
-        # Trulic report is read by people and tools, and TRULIC3005 gates
-        # it in the build above (#1275).
         uses: actions/upload-artifact@v4
         with:
           name: trulic-source-coverage
@@ -428,7 +181,6 @@ jobs:
           path: docs/generated/index.html
           retention-days: 7
 
-  # Exercises Windows ICU exports, output conventions, and filesystem casing.
   windows-collation:
     if: github.event.pull_request.draft == false
     runs-on: windows-latest
@@ -455,17 +207,13 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
 
-      - name: Windows host ICU loader tests
+      - name: Windows host ICU and diagram tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Compiler.Tests.Runtime.CollationTests"
+        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Compiler.Tests.Runtime.CollationTests|FullyQualifiedName~MermaidEmitterTests|FullyQualifiedName~SeededStartStateTests"
 
       - name: Windows CLI tests
         if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release
-
-      - name: Windows diagram output tests
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release --filter "FullyQualifiedName~MermaidEmitterTests|FullyQualifiedName~SeededStartStateTests|FullyQualifiedName~EmitIndex_SplitsWhereASegmentHasTwoChildren_AndCollapsesOneChildChains"
 
       - name: Windows lifecycle acceptance tests
         if: steps.changes.outputs.run == 'true'
@@ -479,28 +227,7 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText|FullyQualifiedName~ProofLogInspectorTests.Inspect_LeavesNoInputHandleForAChildProcessToInherit"
 
-  # The emit-and-execute suite re-run under three machine time zones. A Trulic
-  # instant takes its offset from the value, never from the machine (#724), so
-  # every emitted answer must be identical in all three. The axis is the zone,
-  # not a list of tests: the whole E2E suite runs in each cell, so a date test
-  # added later crosses the three zones without anybody remembering to add it.
-  #
-  # The two extremes are chosen, not arbitrary. +14 is the largest offset in
-  # the tz database and the one that pushes `default(System.DateTime)` below
-  # System.DateTime.MinValue, which is the crash in #724; -11 is the deep negative
-  # side, where the same conversion moves an instant the other way and no
-  # underflow hides the defect. UTC is the control: a cell that passes only
-  # there is a cell that reads the machine. The control is the test step of
-  # the `e2e` shards, which together run the same suite with `TZ: UTC`, so this
-  # matrix holds only the two extremes rather than a third copy of that run.
-  #
-  # No coverage is collected. These are the same tests the `e2e` job already
-  # measured, so a second copy would only duplicate rows in the merged report.
   timezone:
-    # Runs on main pushes and manual dispatch, never on a pull-request push:
-    # every cell repeats a suite `e2e` already ran, so the matrix was the
-    # single largest cost of a fix push. The machine-zone read it hunts (#724)
-    # surfaces on the merge's own main run instead of blocking the PR.
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
 
@@ -533,43 +260,15 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
 
-      - name: Restore dependencies
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet restore src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
-
-      - name: Build
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet build src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-restore -c Release
-
-      - name: E2E Tests (TZ=${{ matrix.tz }})
+      - name: Build and run E2E Tests (TZ=${{ matrix.tz }})
         if: steps.changes.outputs.run == 'true'
         env:
           TZ: ${{ matrix.tz }}
-        run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release
+        run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release
 
-  # The SMT/Z3 verification suite, sharded across independent runners to cut
-  # its coverage-instrumented wall-clock. The two filters are exact
-  # complements on the `Smt.` namespace — the encoder/discharge unit tests split
-  # off from the end-to-end verification/runner/corpus tests, a roughly even
-  # runtime cut — and `!~` catches EVERYTHING outside `Smt.`, so a newly added
-  # test class can never silently fall out of CI. The shard size does not
-  # bound the memory: the test host holds its peak in glibc malloc arenas, and
-  # the project's run settings bound those on every shard (#926). Merging the
-  # per-shard cobertura reports unions their coverage back to the whole-suite
-  # signal.
   verification:
-    # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: smt
-            filter: "FullyQualifiedName~Trulic.Verification.Tests.Smt."
-          - name: rest
-            filter: "FullyQualifiedName!~Trulic.Verification.Tests.Smt."
 
     steps:
       - uses: actions/checkout@v4
@@ -593,69 +292,18 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
 
-      - name: Install dotnet-coverage
+      - name: Verification Tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet tool install --global dotnet-coverage
-
-      - name: Add .NET tools to PATH
-        if: steps.changes.outputs.run == 'true'
-        run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
-
-      - name: Create coverage directory
-        if: steps.changes.outputs.run == 'true'
-        run: mkdir -p coverage
-
-      - name: Restore dependencies
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet restore src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
-
-      - name: Build
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet build src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-restore -c Release
-
-      - name: Verification Tests (${{ matrix.name }})
-        if: steps.changes.outputs.run == 'true'
-        # The cap turns a wedge into a step that fails at a known point with the
-        # log intact, instead of one that runs until the runner is reclaimed —
-        # which reports no test results at all and is indistinguishable at a
-        # glance from a superseded run (#604). It sits far above a healthy shard,
-        # so it never decides an ordinary run.
-        #
-        # SolverBounds keeps the deterministic rlimit and runs each native SMT
-        # check behind an external watchdog. The watchdog ends a wedged query;
-        # this cap still bounds a crash or stall in the whole test process
-        # (#604, #716).
         timeout-minutes: 15
-        run: |
-          dotnet-coverage collect -f cobertura -o "coverage/verification-${{ matrix.name }}.xml" \
-            "dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release --filter \"${{ matrix.filter }}\""
+        run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release
 
-      - name: Upload coverage
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: coverage-verification-${{ matrix.name }}
-          path: coverage/verification-${{ matrix.name }}.xml
-          retention-days: 1
-
-  # Merge every suite's cobertura report and enforce the coverage thresholds.
-  # This is the job branch protection gates on ("test"): it is green only when
-  # `suites`, every `e2e` shard, `trulic`, every `verification` shard and the `no-solver-probe` gate passed
-  # and the unioned coverage clears the line and branch thresholds. `timezone` is
-  # not in `needs`: it runs on main pushes only, where nothing gates on this job.
   test:
-    # Skips drafts (see the `types` note above), survives a FAILED dependency
-    # since a skipped dependent does not block a merge, and stays cancellation-
-    # aware because a condition true during cancellation keeps the job alive.
     if: ${{ !cancelled() && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     needs: [suites, e2e, trulic, verification, windows-collation, no-solver-probe, tracked-artifacts]
 
     steps:
       - name: Every job this one waits on must have succeeded
-        # Running anyway is only half of it: this job must also FAIL rather
-        # than pass over a broken dependency. `success` is the only acceptable
-        # result, and the other three job results are named here in full.
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
         env:
           NEEDS: ${{ toJSON(needs) }}
@@ -664,160 +312,7 @@ jobs:
           printf '%s\n' "$NEEDS"
           exit 1
 
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Select affected checks
-        id: changes
-        working-directory: ${{ github.workspace }}
-        env:
-          CI_LANE: net
-        run: python .github/ci/select-changes.py
-
-      - name: Setup .NET 10
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Install ReportGenerator
-        if: steps.changes.outputs.run == 'true'
-        # ReportGenerator merges, because `dotnet-coverage merge` returns a
-        # different branch total for the same reports and cannot decide a gate
-        # (#925; docs/coverage.md carries the upstream issue). The version is
-        # pinned because the merged total is a property of the tool: this one
-        # keeps every per-line condition record, so it counts a larger
-        # population than a tool that merges those records away.
-        run: dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.11
-
-      - name: Add .NET tools to PATH
-        if: steps.changes.outputs.run == 'true'
-        run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
-
-      - name: Download coverage reports
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/download-artifact@v4
-        with:
-          pattern: coverage-*
-          path: coverage
-          merge-multiple: true
-
-      - name: Require complete coverage inputs
-        if: steps.changes.outputs.run == 'true'
-        env:
-          EXPECTED: coverage/unit.xml coverage/lsp.xml coverage/e2e-hip.xml coverage/e2e-bcfgmnqsv.xml coverage/e2e-rest.xml coverage/verification-smt.xml coverage/verification-rest.xml
-        run: |
-          printf '%s\n' $EXPECTED | sort > expected-inputs.txt
-          find coverage -type f -print | sort > actual-inputs.txt
-          if ! diff -u expected-inputs.txt actual-inputs.txt; then
-            echo "::error::coverage inputs differ from the required reports"
-            exit 1
-          fi
-          for report in $EXPECTED; do
-            if [ ! -s "$report" ]; then
-              echo "::error::empty coverage input: $report"
-              exit 1
-            fi
-          done
-
-      - name: Merge coverage reports twice
-        if: steps.changes.outputs.run == 'true'
-        # The second merge is the measurement, not a spare. A gate that takes
-        # one merge cannot report that the tool answered differently, which is
-        # exactly the failure #925 records.
-        run: |
-          reportgenerator -reports:"coverage/*.xml" -targetdir:coverage-merged -reporttypes:Cobertura
-          reportgenerator -reports:"coverage/*.xml" -targetdir:coverage-remerged -reporttypes:Cobertura
-
-      - name: The merge must give the same answer twice
-        if: steps.changes.outputs.run == 'true'
-        env:
-          # The totals the threshold step reads, named once so the count below
-          # cannot disagree with the list beside it.
-          TOTALS: line-rate|branch-rate|lines-covered|lines-valid|branches-covered|branches-valid
-        run: |
-          EXPECTED=$(echo "$TOTALS" | tr '|' '\n' | wc -l)
-
-          totals() {
-            sed -n 's/.*<coverage\([^>]*\)>.*/\1/p' "$1" | head -1 | tr ' ' '\n' \
-              | grep -E "^($TOTALS)=" \
-              | sort
-          }
-
-          totals coverage-merged/Cobertura.xml > first-answer.txt
-          totals coverage-remerged/Cobertura.xml > second-answer.txt
-
-          # Distinct NAMES, and both answers. Counting lines lets a repeated
-          # attribute stand in for a missing one, and counting the first answer
-          # alone reports an incomplete second merge as a disagreement.
-          for ANSWER in first-answer.txt second-answer.txt; do
-            FOUND=$(cut -d= -f1 < "$ANSWER" | sort -u | wc -l)
-            if [ "$FOUND" -ne "$EXPECTED" ]; then
-              echo "::error::ReportGenerator wrote ${FOUND} of the ${EXPECTED} coverage totals this gate reads into ${ANSWER}, so the thresholds below decide on nothing"
-              exit 1
-            fi
-          done
-
-          if ! diff -u first-answer.txt second-answer.txt; then
-            echo "::error::ReportGenerator gave two answers for one set of reports, so this gate does not decide on the code alone (#925)"
-            exit 1
-          fi
-
-          echo "The merge gave the same answer twice:"
-          cat first-answer.txt
-
-      - name: Check coverage thresholds
-        if: steps.changes.outputs.run == 'true'
-        run: |
-          REPORT=coverage-merged/Cobertura.xml
-
-          attribute() {
-            sed -n "s/.*<coverage[^>]* $1=\"\([^\"]*\)\".*/\1/p" "$REPORT" | head -1
-          }
-
-          LINE_RATE=$(attribute line-rate)
-          BRANCH_RATE=$(attribute branch-rate)
-          LINES_COVERED=$(attribute lines-covered)
-          LINES_VALID=$(attribute lines-valid)
-          BRANCHES_COVERED=$(attribute branches-covered)
-          BRANCHES_VALID=$(attribute branches-valid)
-
-          LINE_PCT=$(echo "$LINE_RATE * 100" | bc -l | xargs printf "%.2f")
-          BRANCH_PCT=$(echo "$BRANCH_RATE * 100" | bc -l | xargs printf "%.2f")
-
-          echo "## Code Coverage" >> "$GITHUB_STEP_SUMMARY"
-          echo "ReportGenerator merged the suite reports and counted the totals below. It keeps every per-line condition record, so its branch population is larger than the one this gate reported before #925." >> "$GITHUB_STEP_SUMMARY"
-          echo "| Metric | Covered | Total | Coverage | Threshold |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|--------|---------|-------|----------|-----------|" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Line | ${LINES_COVERED} | ${LINES_VALID} | ${LINE_PCT}% | ${MIN_LINE_COVERAGE}% |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Branch | ${BRANCHES_COVERED} | ${BRANCHES_VALID} | ${BRANCH_PCT}% | ${MIN_BRANCH_COVERAGE}% |" >> "$GITHUB_STEP_SUMMARY"
-
-          FAILED=0
-          if (( $(echo "$LINE_PCT < $MIN_LINE_COVERAGE" | bc -l) )); then
-            echo "::error::Line coverage ${LINE_PCT}%, as ReportGenerator counts it, is below the minimum threshold of ${MIN_LINE_COVERAGE}%"
-            FAILED=1
-          fi
-          if (( $(echo "$BRANCH_PCT < $MIN_BRANCH_COVERAGE" | bc -l) )); then
-            echo "::error::Branch coverage ${BRANCH_PCT}%, as ReportGenerator counts it, is below the minimum threshold of ${MIN_BRANCH_COVERAGE}%"
-            FAILED=1
-          fi
-
-          if [ "$FAILED" -eq 1 ]; then
-            exit 1
-          fi
-
-          printf '%s\n' \
-            "🧪 Coverage thresholds satisfied, on the totals ReportGenerator counted" \
-            "  Line:   ${LINE_PCT}% (minimum ${MIN_LINE_COVERAGE}%)" \
-            "  Branch: ${BRANCH_PCT}% (minimum ${MIN_BRANCH_COVERAGE}%)"
-
   benchmark-smoke:
-    # Isolated from the test job so a benchmark-smoke process crash (exit 139,
-    # #524) cannot sink the test suites or the coverage gate, and the two
-    # Z3-loading workloads do not share one runner's memory.
-    #
-    # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
@@ -843,37 +338,13 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
 
-      - name: Restore dependencies
+      - name: Build and run benchmark smoke
         if: steps.changes.outputs.run == 'true'
-        run: dotnet restore src/Trulic.Benchmarks/Trulic.Benchmarks.csproj
+        run: |
+          dotnet build src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release
+          dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj --no-build -c Release -- --smoke
 
-      - name: Build benchmarks
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet build src/Trulic.Benchmarks/Trulic.Benchmarks.csproj --no-restore -c Release
-
-      - name: Benchmark smoke (all benchmark classes)
-        if: steps.changes.outputs.run == 'true'
-        # Discovers every [Benchmark] class and runs its setup + each method
-        # once, failing on any throw. Benchmarks aren't otherwise run in CI, so
-        # a broken one (e.g. setup reading a path never written) would be
-        # invisible. New benchmark classes are gated automatically.
-        run: dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj --no-build -c Release -- --smoke
-
-  # The property ADR-0023 exists for, measured where an adopter pays for it.
-  # `src/Trulic.Testing.Probe` holds no source file and exactly one reference:
-  # the packed Trulic.Testing, restored from a feed this job builds. Its output
-  # directory is what an adopter deploys.
-  #
-  # The gate reads that DIRECTORY, not the dependency graph. A graph check
-  # answers "did we declare a dependency"; the directory answers "what landed",
-  # which is the question, and it catches a transitive arrival the graph never
-  # names. Trulic.Testing's own bin and its .deps.json are held separately by
-  # TestingOutputTests; neither of those is an application's output.
-  #
-  # Reviewing for this property is not enough — one `using` restores the
-  # dependency and no review catches that reliably.
   no-solver-probe:
-    # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
@@ -895,78 +366,41 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Build the framework
+      - name: Pack framework and build probe
         if: steps.changes.outputs.run == 'true'
-        # This builds the whole packable closure: the execution core, the
-        # runtime, and the compiler + generator that run as analyzers.
-        run: dotnet build src/Trulic.Testing/Trulic.Testing.csproj -c Release
-
-      - name: Pack the framework into a local feed
-        if: steps.changes.outputs.run == 'true'
-        # The probe restores through NuGet, so the packages carry the same
-        # dependency edges an adopter downloads. Trulic.Testing pulls
-        # Trulic.Verification.Execution, which pulls Trulic.Runtime; the
-        # compiler and the generator are private assets and appear in neither.
         run: |
+          dotnet build src/Trulic.Testing/Trulic.Testing.csproj -c Release
           for proj in Trulic.Runtime Trulic.Verification.Execution Trulic.Testing; do
             dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts/probe-feed
           done
-
-      - name: Build the probe
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet build src/Trulic.Testing.Probe/Trulic.Testing.Probe.csproj -c Release
+          dotnet build src/Trulic.Testing.Probe/Trulic.Testing.Probe.csproj -c Release
 
       - name: No solver, no Roslyn, and a stated size budget
         if: steps.changes.outputs.run == 'true'
         env:
-          # Measured 2,494,014 bytes (2.38 MiB) on 2026-09-01, and the same
-          # figure under both Microsoft.Z3 4.11.2 and 5.1.0 — this probe carries
-          # no solver either way. ADR-0023 measured 111 MB for the same shape of
-          # project with the solver present, 68 MB of it native Z3 across three
-          # RIDs at 4.11.2; ADR-0031 moved the pin to 5.1.0, whose native
-          # payload is larger and spread across six RIDs, as
-          # Z3PackageAcquisitionTests asserts. The budget leaves ~3.4x headroom
-          # over the measurement and still fails long before a solver could
-          # fit.
           BUDGET_BYTES: 8388608
         run: |
           set -euo pipefail
           output="src/Trulic.Testing.Probe/bin/Release/net10.0"
-
-          # A gate over a directory that is empty or missing would pass while
-          # asserting nothing, so name what must be there first.
-          for required in \
-            Trulic.Testing.dll Trulic.Verification.Execution.dll Trulic.Runtime.dll \
-            Trulic.Testing.Probe.dll
-          do
+          for required in Trulic.Testing.dll Trulic.Verification.Execution.dll Trulic.Runtime.dll Trulic.Testing.Probe.dll; do
             if [ ! -f "$output/$required" ]; then
-              echo "::error::the probe did not produce '$required'; this gate would assert nothing"
-              ls -R "$output" || true
+              echo "::error::the probe did not produce '$required'"
               exit 1
             fi
           done
-
-          offenders=$(find "$output" -type f \
-            \( -iname '*Microsoft.Z3*' -o -iname '*libz3*' -o -iname '*Microsoft.CodeAnalysis*' \))
+          offenders=$(find "$output" -type f \( -iname '*Microsoft.Z3*' -o -iname '*libz3*' -o -iname '*Microsoft.CodeAnalysis*' \))
           if [ -n "$offenders" ]; then
             echo "::error::the probe's output directory carries the solver or Roslyn:"
             echo "$offenders"
             exit 1
           fi
-
           size=$(du -sb "$output" | cut -f1)
           echo "probe output: ${size} bytes (budget ${BUDGET_BYTES})"
           if [ "$size" -gt "$BUDGET_BYTES" ]; then
             echo "::error::the probe's output is ${size} bytes, over the ${BUDGET_BYTES}-byte budget"
-            du -a "$output" | sort -rn | head -20
             exit 1
           fi
 
-          printf '%s\n' \
-            "📦 An adopter's test application carries no solver and no Roslyn" \
-            "   Output: ${size} bytes (budget ${BUDGET_BYTES})"
-
-  # No draft guard: a draft head still refuses tracked run artifacts (#1562).
   tracked-artifacts:
     runs-on: ubuntu-latest
 

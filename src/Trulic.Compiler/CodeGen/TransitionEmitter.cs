@@ -301,7 +301,10 @@ public static class TransitionEmitter
     private static string Condition(AstNode condition, bool check)
     {
         if (_conditions!.TryGetValue(condition, out var emitted)) return emitted;
-        emitted = $"((__line = {condition.Location.Line}) >= 0 && ({(check ? ExpressionEmitter.EmitCheckCondition(condition) : ExpressionEmitter.EmitTransitionGuard(condition))}))";
+        var inner = check ? ExpressionEmitter.EmitCheckCondition(condition) : ExpressionEmitter.EmitTransitionGuard(condition);
+        emitted = ExpressionEmitter.IsProductionEmit
+            ? inner
+            : $"((__line = {condition.Location.Line}) >= 0 && ({inner}))";
         _conditions.Add(condition, emitted);
         return emitted;
     }
@@ -320,6 +323,7 @@ public static class TransitionEmitter
 
     private static void OpenFrame(StringBuilder sb, string result, IEnumerable<string> arguments, string? resultArguments = null)
     {
+        if (ExpressionEmitter.IsProductionEmit) return;
         var vc = EmittedTypeNames.VerificationContext;
         sb.AppendLine($"        long __call = {vc}.IsActive ? {vc}.EnterCall(\"{CommonEmitter.EscapeStringLiteral(_coverageOwner!)}\", 0, new object?[] {{ {string.Join(", ", arguments)} }}) : -1;");
         sb.AppendLine("        long __line = 0;");
@@ -333,6 +337,7 @@ public static class TransitionEmitter
 
     private static void CloseFrame(StringBuilder sb)
     {
+        if (ExpressionEmitter.IsProductionEmit) return;
         var vc = EmittedTypeNames.VerificationContext;
         sb.AppendLine("            }");
         sb.AppendLine("        }");
@@ -349,14 +354,18 @@ public static class TransitionEmitter
         _outcomeIds = new Dictionary<AstNode, int>();
         _conditions = new Dictionary<AstNode, string>();
         _outerTracking = ExpressionEmitter.BranchTrackingEnabled;
-        if (!ExpressionEmitter.BranchIdSessionActive) ExpressionEmitter.ResetBranchCounter();
-        ExpressionEmitter.SetBranchTrackingEnabled(true);
-        BranchTableCollector.BeginFunction();
+        if (!ExpressionEmitter.IsProductionEmit)
+        {
+            if (!ExpressionEmitter.BranchIdSessionActive) ExpressionEmitter.ResetBranchCounter();
+            ExpressionEmitter.SetBranchTrackingEnabled(true);
+            BranchTableCollector.BeginFunction();
+        }
     }
 
     private static void EndOwner(string target)
     {
-        BranchTableCollector.EndFunction(target);
+        if (!ExpressionEmitter.IsProductionEmit)
+            BranchTableCollector.EndFunction(target);
         ExpressionEmitter.SetBranchTrackingEnabled(_outerTracking);
         _coverageOwner = null;
         _projectedArrow = null;
@@ -744,6 +753,11 @@ public static class TransitionEmitter
     private static void EmitFactOutcome(
         StringBuilder sb, TransitionArrow arrow, string success, string selfType, string? errorType, string indent)
     {
+        if (ExpressionEmitter.IsProductionEmit)
+        {
+            EmitFactArrowValue(sb, arrow, success, selfType, errorType, indent);
+            return;
+        }
         var arrowId = OutcomeId(arrow, BranchSiteKind.Arrow);
         var at = arrow.Inherited && _projectedArrow is { } projection ? projection.Location : arrow.Location;
         sb.Append($"(((__line = {at.Line}) >= 0 && {EmittedTypeNames.VerificationContext}.RecordBranchTaken({arrowId}, 0)) ? ");
@@ -1287,8 +1301,11 @@ public static class TransitionEmitter
     /// mark, so the transitions it runs are its own. Outside a run it reads
     /// one static flag.
     /// </summary>
-    private static void EmitSubjectMark(StringBuilder sb, bool replay) =>
+    private static void EmitSubjectMark(StringBuilder sb, bool replay)
+    {
+        if (ExpressionEmitter.IsProductionEmit) return;
         sb.AppendLine($"        {EmittedTypeNames.VerificationContext}.{(replay ? "ReplayBegins" : "TransitionBegins")}();");
+    }
 
     private static void EmitTransitionMethod(
         StringBuilder sb,
@@ -1535,12 +1552,16 @@ public static class TransitionEmitter
 
     private static string Rejected(AstNode otherwise, string selfType, string errorType)
     {
+        if (ExpressionEmitter.IsProductionEmit)
+            return $"{EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.Rejected({RejectionValue(otherwise)}))";
         var id = OutcomeId(otherwise, BranchSiteKind.Otherwise);
         return $"(((__line = {(_otherwiseLocation ?? otherwise.Location).Line}) >= 0 && {EmittedTypeNames.VerificationContext}.RecordBranchTaken({id}, 0)) ? {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.Rejected({RejectionValue(otherwise)})) : throw new global::System.InvalidOperationException())";
     }
 
     private static string LineValue(string value, SourceLocation at) =>
-        $"((__line = {at.Line}) >= 0 ? {value} : throw new global::System.InvalidOperationException())";
+        ExpressionEmitter.IsProductionEmit
+            ? value
+            : $"((__line = {at.Line}) >= 0 ? {value} : throw new global::System.InvalidOperationException())";
 
     /// <summary>
     /// The value an arrow that passes its checks produces: the target state
@@ -1620,6 +1641,11 @@ public static class TransitionEmitter
     private static void EmitOutcome(
         StringBuilder sb, TransitionArrow arrow, string success, string selfType, string errorType, string indent)
     {
+        if (ExpressionEmitter.IsProductionEmit)
+        {
+            EmitArrowValue(sb, arrow, success, selfType, errorType, indent);
+            return;
+        }
         var arrowId = OutcomeId(arrow, BranchSiteKind.Arrow);
         var at = arrow.Inherited && _projectedArrow is { } projection ? projection.Location : arrow.Location;
         sb.Append($"(((__line = {at.Line}) >= 0 && {EmittedTypeNames.VerificationContext}.RecordBranchTaken({arrowId}, 0)) ? ");

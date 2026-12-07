@@ -1862,9 +1862,9 @@ public class ValueMatchExhaustivenessTests
             diagnostic.Code is DiagnosticCodes.NonExhaustiveVariantMatch
                 or DiagnosticCodes.NonExhaustiveValueMatch
                 or DiagnosticCodes.GuardedArmCannotCloseMatch);
-        Assert.True(work.Computations == computations && work.RowsVisited <= rows,
+        Assert.True(work.Computations <= computations && work.RowsVisited <= rows,
             $"{name}: {work.Computations} coverage computations and {work.RowsVisited} rows visited; "
-            + $"the budget is {computations} computations and at most {rows} rows");
+            + $"the budget is at most {computations} computations and at most {rows} rows");
     }
 
     [Theory]

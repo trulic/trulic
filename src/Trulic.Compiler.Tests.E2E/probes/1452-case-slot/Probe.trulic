@@ -1,8 +1,0 @@
-module P
-type UserId: Integer
-type OrderId: Integer
-type Orders: List<OrderId>
-union Holder { H(Ids: List<UserId>) }
-pure Same(): Holder
-verify "case" { () == Holder.H(Orders([1]).Value) }
-{ return Holder.H([1]); }

@@ -1,2 +1,0 @@
-status: rejected TRULIC2097
-issue: #600

@@ -16,26 +16,9 @@ public static class ComplexityPolicyFunctions
     public static bool Exceeds(long cc, long maximum)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds", 0, new object?[] { cc, maximum }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
-        {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "cc", cc);
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "maximum", maximum);
-            #line default
-            __line = 18;
-            #line 18 "src/Trulic.Compiler/Analysis/ComplexityPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (cc > maximum));
-            #line default
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
+        #line 18 "src/Trulic.Compiler/Analysis/ComplexityPolicy.trulic"
+        return (cc > maximum);
+        #line default
     }
 
 }

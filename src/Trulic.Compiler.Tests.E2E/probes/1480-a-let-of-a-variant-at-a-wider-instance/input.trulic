@@ -1,9 +1,0 @@
-module V
-type UserId: Integer
-union Two<T> {
- Both(X: T, Y: T)
- Nope
-}
-private pure U(): UserId { return 1; }
-private pure Expected(): Two<Integer> { return Two.Both { X: 1, Y: 1 }; }
-pure Same(): Two<Integer> verify "cell" { () == Expected() } { let x = Two.Both { X: U(), Y: U() }; return x; }

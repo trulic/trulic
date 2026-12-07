@@ -131,12 +131,6 @@ public class FormatterLayoutInvariantsTests
     {
         string[] measured =
         [
-            "Snapshots/function-kinds/all-kinds.input.trulic: `verify \"never inflates\" forall "
-                + "(numerator: Decimal, denominator: Decimal) where numerator >= 0.0 && denominator >= 1.0 {` "
-                + "is 124 long and the width is 100",
-            "Snapshots/function-kinds/all-kinds.input.trulic: `verify \"commutes with its own inverse\" "
-                + "fulfills(\"SPEC-RATIO-001\") forall (numerator, denominator) where denominator >= 1.0 {` "
-                + "is 128 long and the width is 100",
             "examples/AdvancedPatterns.trulic: `(\"user-1\", Moment: \"2026-02-01T10:00:00Z\", CauseId: "
                 + "\"10000000-0000-0000-0000-000000000001\") == \"user-1\"` is 111 long and the width is 100",
             "examples/PropertyVerification.trulic: `verify \"non-negative rate never inflates a "

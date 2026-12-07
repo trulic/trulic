@@ -1,3 +1,0 @@
-module Links.Left
-import Links.Types
-union Status(Ready) { Closed }

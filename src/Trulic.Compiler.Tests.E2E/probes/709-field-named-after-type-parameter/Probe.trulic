@@ -1,6 +1,0 @@
-module Probe
-
-shape Door<T> {
-  T: T
-  Label: String
-}

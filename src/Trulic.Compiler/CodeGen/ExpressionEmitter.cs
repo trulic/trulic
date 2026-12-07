@@ -32,6 +32,14 @@ public static partial class ExpressionEmitter
     [System.ThreadStatic]
     private static bool _emitBranchTracking;
 
+    [System.ThreadStatic]
+    private static bool _productionEmit;
+
+    /// <summary>When true, omits runtime verification instrumentation from emitted domain code.</summary>
+    internal static bool IsProductionEmit => _productionEmit;
+
+    internal static void SetProductionEmit(bool enabled) => _productionEmit = enabled;
+
     /// <summary>
     /// Resets the branch counter. Called by <see cref="FunctionEmitter"/> at
     /// the start of every function body when no project-wide id session is

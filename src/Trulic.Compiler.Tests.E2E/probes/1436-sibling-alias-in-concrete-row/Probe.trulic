@@ -1,7 +1,0 @@
-module Claim
-type UserId: Integer
-type OrderId: Integer
-type Orders: List<OrderId>
-pure Same(): List<UserId>
-verify "mixed" { () == Orders([1]).Value }
-{ return [1]; }

@@ -466,26 +466,70 @@ public static partial class LogicHasher
     // Transitive per-target hashing.
     // ---------------------------------------------------------------------
 
+    private const int HashCachePerHead = 4;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModuleDecl, List<HashCacheEntry>> TargetHashCache = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModuleDecl, List<HashCacheEntry>> SpecifiedHashCache = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModuleDecl, List<HashCacheEntry>> RowHashCache = new();
+
+    private sealed record HashCacheEntry(ModuleDecl[] Modules, IReadOnlyDictionary<string, ulong> Value);
+
+    private static IReadOnlyDictionary<string, ulong> GetOrComputeCached(
+        System.Runtime.CompilerServices.ConditionalWeakTable<ModuleDecl, List<HashCacheEntry>> cache,
+        IReadOnlyList<ModuleDecl> modules,
+        Func<IReadOnlyList<ModuleDecl>, IReadOnlyDictionary<string, ulong>> compute)
+    {
+        if (modules is null) throw new ArgumentNullException(nameof(modules));
+        if (modules.Count == 0) return compute(modules);
+        var head = modules[0];
+        if (cache.TryGetValue(head, out var entries))
+        {
+            lock (entries)
+            {
+                for (var i = 0; i < entries.Count; i++)
+                {
+                    if (SameModuleSequence(entries[i].Modules, modules))
+                        return entries[i].Value;
+                }
+            }
+        }
+
+        var computed = compute(modules);
+        var snapshot = modules.ToArray();
+        var list = cache.GetValue(head, static _ => []);
+        lock (list)
+        {
+            for (var i = 0; i < list.Count; i++)
+                if (SameModuleSequence(list[i].Modules, snapshot))
+                    return list[i].Value;
+            list.Insert(0, new HashCacheEntry(snapshot, computed));
+            if (list.Count > HashCachePerHead)
+                list.RemoveRange(HashCachePerHead, list.Count - HashCachePerHead);
+        }
+        return computed;
+    }
+
+    private static bool SameModuleSequence(ModuleDecl[] a, IReadOnlyList<ModuleDecl> b)
+    {
+        if (a.Length != b.Count) return false;
+        for (var i = 0; i < a.Length; i++)
+            if (!ReferenceEquals(a[i], b[i]))
+                return false;
+        return true;
+    }
+
     /// <summary>
     /// Compute the Logic Hash of every named declaration across
     /// <paramref name="modules"/>, keyed by module-qualified name
     /// (<c>"Module.Function"</c>, <c>"Module.Shape"</c>, …).
-    /// <para>
-    /// Each hash folds its normalized logic with the transitive declaration
-    /// and type identities the shared binder resolves in its source scope.
-    /// A same-named declaration outside that scope adds no edge.
-    /// </para>
     /// </summary>
     public static IReadOnlyDictionary<string, ulong> ComputeTargetHashes(
-        IReadOnlyList<ModuleDecl> modules)
-    {
-        // The null guard lives in BuildReferenceGraph, which every path here
-        // goes through — duplicating it would be dead code, indistinguishable
-        // from its own removal.
-        var rewritten = RewriteForHashing(modules);
-        var (ownHash, refs) = BuildRewrittenReferenceGraph(rewritten, PropertiesOf);
-        return new SourceHashes(TransitiveHashes(ownHash, refs), rewritten);
-    }
+        IReadOnlyList<ModuleDecl> modules) =>
+        GetOrComputeCached(TargetHashCache, modules, static ms =>
+        {
+            var rewritten = RewriteForHashing(ms);
+            var (ownHash, refs) = BuildRewrittenReferenceGraph(rewritten, PropertiesOf);
+            return new SourceHashes(TransitiveHashes(ownHash, refs), rewritten);
+        });
 
     /// <summary>
     /// <see cref="ComputeTargetHashes"/> with the specification blocks
@@ -496,12 +540,13 @@ public static partial class LogicHasher
     /// names moves the key.
     /// </summary>
     public static IReadOnlyDictionary<string, ulong> ComputeSpecifiedHashes(
-        IReadOnlyList<ModuleDecl> modules)
-    {
-        var rewritten = RewriteForHashing(modules);
-        var (ownHash, refs) = BuildRewrittenReferenceGraph(rewritten, SpecifiedPropertiesOf);
-        return new SourceHashes(TransitiveHashes(ownHash, refs), rewritten);
-    }
+        IReadOnlyList<ModuleDecl> modules) =>
+        GetOrComputeCached(SpecifiedHashCache, modules, static ms =>
+        {
+            var rewritten = RewriteForHashing(ms);
+            var (ownHash, refs) = BuildRewrittenReferenceGraph(rewritten, SpecifiedPropertiesOf);
+            return new SourceHashes(TransitiveHashes(ownHash, refs), rewritten);
+        });
 
     /// <summary>
     /// The <b>rows hash</b> of every declaration (#922): a hash over the
@@ -516,7 +561,10 @@ public static partial class LogicHasher
     /// direction as the Logic Hash closure: it can move without need, never
     /// stay put when a judge changed.
     /// </summary>
-    public static IReadOnlyDictionary<string, ulong> ComputeRowHashes(IReadOnlyList<ModuleDecl> modules)
+    public static IReadOnlyDictionary<string, ulong> ComputeRowHashes(IReadOnlyList<ModuleDecl> modules) =>
+        GetOrComputeCached(RowHashCache, modules, ComputeRowHashesCore);
+
+    private static IReadOnlyDictionary<string, ulong> ComputeRowHashesCore(IReadOnlyList<ModuleDecl> modules)
     {
         var rewritten = RewriteForHashing(modules);
         var (ownHash, refs) = BuildRewrittenReferenceGraph(rewritten, PropertiesOf);
@@ -882,10 +930,14 @@ public static partial class LogicHasher
         if (modules is null) throw new ArgumentNullException(nameof(modules));
 
         // Normalization and binding use the same visible source scope.
+        // Share default rewrites through PreRewriteCache so LogicHasher and
+        // downstream consumers reuse one rewritten tree and its TypedTables.
         var logicCalleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
         var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
         return modules
-            .Select(m => UfcsRewriter.RewriteModule(m, allModules: modules, moduleLookup: moduleLookup, calleeEmits: logicCalleeEmits))
+            .Select(m => PreRewriteCache.GetOrAddDefaultRewrite(
+                m, modules, moduleLookup,
+                () => UfcsRewriter.RewriteModule(m, allModules: modules, moduleLookup: moduleLookup, calleeEmits: logicCalleeEmits)))
             .ToList();
     }
 

@@ -1,8 +1,0 @@
-module Probe.Other
-
-rationale {
-  The declaration lives here so that the importing module reaches it through
-  the import arm of the scan alone.
-}
-
-tag DayOfWeek

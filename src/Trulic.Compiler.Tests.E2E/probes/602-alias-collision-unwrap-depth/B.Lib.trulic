@@ -1,3 +1,0 @@
-module B.Lib
-
-type Amount: Decimal

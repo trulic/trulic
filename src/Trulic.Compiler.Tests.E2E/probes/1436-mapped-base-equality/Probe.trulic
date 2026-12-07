@@ -1,3 +1,0 @@
-module Probe
-type UserId: Integer
-private pure Same(ids: List<UserId>): Boolean { return ids == [1].map(i => 1); }

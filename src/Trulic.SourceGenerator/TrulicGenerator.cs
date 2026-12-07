@@ -150,17 +150,18 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             .WithTrackingName("TrulicConfigParse")
             .Collect();
 
-        // The .NET SDK makes ProjectDir visible to every C# compilation.
-        var projectDirectory = context.AnalyzerConfigOptionsProvider
-            .Select(static (options, _) =>
-                options.GlobalOptions.TryGetValue("build_property.ProjectDir", out var directory)
-                && !string.IsNullOrWhiteSpace(directory)
+        var buildOptions = context.AnalyzerConfigOptionsProvider
+            .Select(static (options, _) => (
+                ProjectDir: options.GlobalOptions.TryGetValue("build_property.ProjectDir", out var directory)
+                    && !string.IsNullOrWhiteSpace(directory)
                     ? directory
-                    : null);
+                    : null,
+                ProductionEmit: options.GlobalOptions.TryGetValue("build_property.TrulicProductionEmit", out var prod)
+                    && string.Equals(prod, "true", System.StringComparison.OrdinalIgnoreCase)));
 
-        context.RegisterSourceOutput(collected.Combine(configs).Combine(projectDirectory).WithTrackingName("TrulicProject"), static (spc, input) =>
+        context.RegisterSourceOutput(collected.Combine(configs).Combine(buildOptions).WithTrackingName("TrulicProject"), static (spc, input) =>
         {
-            var ((modules, configEntries), projectDir) = input;
+            var ((modules, configEntries), (projectDir, productionEmit)) = input;
 
             // Each diagnostic is paired with the file it came from (null when it
             // spans the whole module set) so it can be reported against the right
@@ -287,7 +288,8 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             // originating .trulic paths (for #344/#345 source mapping) flow in
             // via modulePaths.
             foreach (var (hintName, sourceText) in
-                CodeGenPipeline.EmitProject(modulesToEmit, modulePaths, config))
+                CodeGenPipeline.EmitProject(modulesToEmit, modulePaths, config,
+                    productionEmit ? EmitMode.Production : EmitMode.Verification))
             {
                 spc.AddSource(hintName, sourceText);
             }

@@ -1,7 +1,0 @@
-error[TRULIC2093]: operator `==` mixes distinct constrained aliases `UserId` and `OrderId` — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create
-  --> semantic-distinct-alias-mixing.trulic:7:10
-  |
-7 | { return a == b; }
-  |          ^
-  |
-help: unwrap every alias layer on both operands before comparing the underlying values

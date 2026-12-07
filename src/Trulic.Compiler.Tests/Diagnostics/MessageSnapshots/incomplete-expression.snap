@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected an expression, found `;`
-  --> incomplete-expression.trulic:5:13
-  |
-5 |   return a +;
-  |             ^
-  |
-help: a value or right-hand operand is missing here (e.g. a binary operator needs an operand: `a + b`)

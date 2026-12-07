@@ -54,9 +54,7 @@ public class CodeGenCompilationTests
     }
 
     /// <summary>
-    /// Analysis-quiet AND emit-compiling, in one instrument. Shared with
-    /// <see cref="TableColumnRouteSilenceTests"/>, whose silence corpus makes
-    /// exactly these two claims.
+    /// Analysis-quiet AND emit-compiling, in one instrument.
     /// </summary>
     internal static void AssertEmittedCodeCompiles(string trulicSource)
     {

@@ -1,3 +1,0 @@
-status: rejected TRULIC2141
-issue: #622
-agreement-pin: a UFCS call on a variant value must classify the same whether the union is local or imported

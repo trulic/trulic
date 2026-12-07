@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected `;` after the `return` statement, found end of line
-  --> caret-after-string-literal.trulic:4:17
-  |
-4 |   return "hello"
-  |                 ^ expected `;` here
-  |
-help: add a semicolon

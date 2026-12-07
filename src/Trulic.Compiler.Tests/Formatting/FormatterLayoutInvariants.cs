@@ -23,7 +23,7 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// <see cref="FormatterLayoutInvariantsTests.TheWidthRule_OverTheFormattersOwnSources_NamesOnlyTheseLines"/>
 /// re-takes the whole measurement over the formatter's own sources. The
 /// comparison-inverse grid needs no exemption at either of its renderings,
-/// which <see cref="FormatterComparisonInverseGridTests.EveryCell_ReParsesToTheSameTree_AndHoldsTheLayoutRules"/>
+/// which <c>EveryCell_ReParsesToTheSameTree_AndHoldsTheLayoutRules</c>
 /// re-takes on every cell.
 /// </para>
 /// <para>

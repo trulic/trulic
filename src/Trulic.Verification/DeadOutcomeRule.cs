@@ -102,14 +102,20 @@ public static class DeadOutcomeRule
                 && !TransitionOwners.Of(modules[i]).Any(AskedOwner))
                 continue;
             var normalized = ProofClaimKeys.Normalize(modules, i, calleeEmits);
-            var projections = TransitionOutcomeFunctions.Build(normalized, ModuleAnalysis.Build(normalized, modules), moduleLookup).ToList();
+            var normalizedAnalysis = ModuleAnalysis.Build(normalized, modules);
+            var projections = TransitionOutcomeFunctions.Build(normalized, normalizedAnalysis, moduleLookup).ToList();
+            ModuleAnalysis analysis;
             if (projections.Count > 0)
             {
                 normalized = normalized with { Declarations = [.. normalized.Declarations, .. projections.SelectMany(p => p.Dependencies.Append(p.Function))] };
                 var (scope, lookup) = UfcsRewriter.BuildSubstitutedScope(modules, i, normalized);
                 normalized = UfcsRewriter.RewriteModule(normalized, allModules: scope, moduleLookup: lookup, calleeEmits: calleeEmits);
+                analysis = ModuleAnalysis.Build(normalized, modules);
             }
-            var analysis = ModuleAnalysis.Build(normalized, modules);
+            else
+            {
+                analysis = normalizedAnalysis;
+            }
             // A finding names its function by name, so a name the module
             // declares twice (a module mid-edit) names neither, and both are
             // left out.
@@ -120,12 +126,15 @@ public static class DeadOutcomeRule
             foreach (var fn in CheckOwners.Functions(normalized))
                 if (fn.Body is not null && written.TryGetValue(CheckOwners.Target(normalized, fn), out var original))
                     work.Add((i, original, fn, normalized, analysis, null));
-            var transitionSources = TransitionOutcomeFunctions.Build(modules[i], ModuleAnalysis.Build(modules[i], modules), moduleLookup)
-                .GroupBy(p => p.Owner.Target, StringComparer.Ordinal).Where(g => g.Count() == 1)
-                .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
-            foreach (var projection in projections)
-                if (AskedOwner(projection.Owner) && transitionSources.TryGetValue(projection.Owner.Target, out var original))
-                    work.Add((i, original.Function, normalized.Declarations.OfType<FunctionDecl>().Single(f => f.Name == projection.Function.Name), normalized, analysis, original));
+            if (projections.Count > 0)
+            {
+                var transitionSources = TransitionOutcomeFunctions.Build(modules[i], ModuleAnalysis.Build(modules[i], modules), moduleLookup)
+                    .GroupBy(p => p.Owner.Target, StringComparer.Ordinal).Where(g => g.Count() == 1)
+                    .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
+                foreach (var projection in projections)
+                    if (AskedOwner(projection.Owner) && transitionSources.TryGetValue(projection.Owner.Target, out var original))
+                        work.Add((i, original.Function, normalized.Declarations.OfType<FunctionDecl>().Single(f => f.Name == projection.Function.Name), normalized, analysis, original));
+            }
         }
 
         var answers = new IReadOnlyList<OutcomeReachability.DeadOutcome>[work.Count];

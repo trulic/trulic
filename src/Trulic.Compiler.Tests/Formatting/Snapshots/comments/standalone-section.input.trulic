@@ -1,7 +1,0 @@
-module M
-
-// =====================
-// Section divider
-// =====================
-
-trait A { X: Integer }

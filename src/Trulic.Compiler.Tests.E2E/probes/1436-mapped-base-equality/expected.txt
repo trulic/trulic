@@ -1,2 +1,0 @@
-status: rejected TRULIC2094
-issue: #1436

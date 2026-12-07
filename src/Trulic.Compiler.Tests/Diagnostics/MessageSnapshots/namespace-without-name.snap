@@ -1,7 +1,0 @@
-error[TRULIC1010]: the `namespace` clause has been removed from the language; the emit namespace is configured only in trulic.json (`namespace_prefix`)
-  --> namespace-without-name.trulic:2:1
-  |
-2 | namespace
-  | ^^^^^^^^^ removed `namespace` clause
-  |
-help: delete the clause, or move its value to `namespace_prefix` in trulic.json

@@ -1,7 +1,0 @@
-module Test.CompoundRow
-
-pure Whole(n: Integer): Integer
-  verify "shape" forall (n) {
-    (n) >= 0 || (n) <= 0
-  }
-{ return n; }

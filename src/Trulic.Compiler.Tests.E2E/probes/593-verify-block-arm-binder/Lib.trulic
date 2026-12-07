@@ -1,6 +1,0 @@
-module Probe.Lib
-
-/// A document with a level.
-shape Doc {
-  Level: Integer
-}

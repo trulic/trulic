@@ -1,4 +1,0 @@
-module Links.Right
-import Links.Root
-type Hop: State
-type Top: Hop

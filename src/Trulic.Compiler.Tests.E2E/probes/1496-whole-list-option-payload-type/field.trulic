@@ -1,7 +1,0 @@
-module Probe.WholeBad
-type Ref: Uuid
-pure Field(): List<Option<Ref>>
-  verify "bad" { () == [Some("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"), Some(1)] }
-{
-  return [];
-}

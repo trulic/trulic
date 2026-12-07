@@ -56,7 +56,7 @@ public class BootstrapSnapshotTests
         var (config, configDiagnostics) = Compiler.Config.TrulicProjectConfigLoader.Discover(CompilerRoot);
         Assert.DoesNotContain(configDiagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
-        var emitted = CodeGenPipeline.EmitProject(modules, trulicFiles, config)
+        var emitted = CodeGenPipeline.EmitProject(modules, trulicFiles, config, EmitMode.Production)
             .ToList();
 
         foreach (var (hintName, sourceText) in emitted)

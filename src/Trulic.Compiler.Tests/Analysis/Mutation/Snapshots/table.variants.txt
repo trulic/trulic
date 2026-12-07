@@ -1,9 +1,0 @@
-variants: 8
-Probe.MutationTable.PickTier @18:17-18:26 TableCellFlip `Tier.Gold` -> `Tier.Basic`
-Probe.MutationTable.PickTier @19:16-19:27 TableCellFlip `Tier.Silver` -> `Tier.Gold`
-Probe.MutationTable.PickTier @20:12-20:22 TableCellFlip `Tier.Basic` -> `Tier.Silver`
-Probe.MutationTable.PickTier @18:6-18:12 RelationalSwap `>=` -> `>`
-Probe.MutationTable.PickTier @19:6-19:11 RelationalSwap `>=` -> `>`
-Probe.MutationTable.IsBig @31:15-31:19 TableCellFlip `true` -> `false`
-Probe.MutationTable.IsBig @32:12-32:17 TableCellFlip `false` -> `true`
-Probe.MutationTable.IsBig @31:6-31:10 RelationalSwap `>` -> `>=`

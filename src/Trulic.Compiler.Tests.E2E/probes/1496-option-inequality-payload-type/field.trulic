@@ -1,6 +1,0 @@
-module Probe.TopSomeNe
-pure Whole(): Option<Date>
-  verify "bad" { () != Some(1) }
-{
-  return None;
-}

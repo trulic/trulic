@@ -1,5 +1,0 @@
-error[TRULIC1001]: expected rationale text inside the rationale block, found end of line
-  --> rationale-unbalanced-brace.trulic:3:12
-  |
-3 | rationale {
-  |            ^ expected rationale text here

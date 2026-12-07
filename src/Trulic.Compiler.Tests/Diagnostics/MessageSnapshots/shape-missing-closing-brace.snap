@@ -1,5 +1,0 @@
-error[TRULIC1001]: expected `}` to close shape `Order`, found end of file
-  --> shape-missing-closing-brace.trulic:4:13
-  |
-4 |   Id: String
-  |             ^ expected `}` here

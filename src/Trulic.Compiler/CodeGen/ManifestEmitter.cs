@@ -131,8 +131,18 @@ public static class ManifestEmitter
         TrulicProjectConfig? config = null,
         IReadOnlyDictionary<string, ulong>? precomputedTargetHashes = null,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null) =>
+        Emit(module, importedModules, sourceFile, config, precomputedTargetHashes, calleeEmits, prepared: null);
+
+    internal static IEnumerable<(string HintName, string SourceText)> Emit(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl> importedModules,
+        string sourceFile,
+        TrulicProjectConfig? config,
+        IReadOnlyDictionary<string, ulong>? precomputedTargetHashes,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
+        CSharpEmitter.PreparedModule? prepared) =>
         EnumerateWithOwnedContext(CommonEmitter.EnumerateWithOwnedContext(EmitCore(
-            module, importedModules, sourceFile, config, precomputedTargetHashes, calleeEmits)));
+            module, importedModules, sourceFile, config, precomputedTargetHashes, calleeEmits, prepared)));
 
     private static IEnumerable<(string HintName, string SourceText)> EmitCore(
         ModuleDecl module,
@@ -140,72 +150,53 @@ public static class ManifestEmitter
         string sourceFile,
         TrulicProjectConfig? config,
         IReadOnlyDictionary<string, ulong>? precomputedTargetHashes,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
+        CSharpEmitter.PreparedModule? prepared)
     {
-        // The rewrite scope is the IMPORT CLOSURE, not this module alone.
-        // Every other index below is built from `importedModules`, and the
-        // rewrite is where two of the emitted verify rows' answers are
-        // computed — the Boolean-subject annotation (through the visible-alias
-        // index) and variant pattern qualification (through `_unionVariants`).
-        // Starved of the closure, a row matching an imported Boolean alias
-        // reaches CS9135/CS8510 and a row matching an imported union emits
-        // bare patterns (CS0103) — both on programs analysis accepts.
-        //
-        // `module` is prepended when absent so the scope always contains the
-        // module being rewritten: `BuildCalleeEmits` keys by declaring module,
-        // and a set without this one leaves its own functions unanswered. When
-        // there are no imports the scope is null, which is the single-module
-        // behaviour.
         var rewriteScope = importedModules.Count == 0
             ? null
             : importedModules.Any(m => ReferenceEquals(m, module))
                 ? importedModules
                 : [module, .. importedModules];
-        // One lookup over the rewrite scope, shared by the rewrite, the
-        // qualifier registry, the callee-parameter registry and the emit
-        // inference below.
-        var importLookup = rewriteScope is null
-            ? null
-            : CSharpEmitter.BuildModuleLookup(rewriteScope);
-        // A row may CALL an imported function, and an imported function emits
-        // as a static method on the declaring module's functions class — so the
-        // row's bare `Take(…)` needs the same cross-module qualification the
-        // domain path applies. Without it the emitted manifest names a symbol
-        // nothing binds (CS0103), which is why no verify row could call across
-        // a module boundary at all.
-        var (importedFunctionClasses, aliasQualifiedFunctionClasses) =
-            CSharpEmitter.BuildCrossModuleFunctionContext(
+
+        // Early out before running UFCS rewrites and emission analysis when this
+        // module carries no verify rows, no forall claims, and no judged examples/seeds.
+        if (!HasVerifyRows(module) && !ClaimOwners(module).Any())
+        {
+            var checkAnalysis = prepared?.SourceAnalysis ?? ModuleAnalysis.Build(module, rewriteScope ?? [module]);
+            if (!ValueJudgements(module, () => checkAnalysis).Any())
+                yield break;
+        }
+
+        var importLookup = prepared?.LookupForNamespaces
+            ?? (rewriteScope is null ? null : CSharpEmitter.BuildModuleLookup(rewriteScope));
+        var (importedFunctionClasses, aliasQualifiedFunctionClasses) = prepared is not null
+            ? (prepared.ImportedFunctionClasses, prepared.AliasQualifiedFunctionClasses)
+            : CSharpEmitter.BuildCrossModuleFunctionContext(
                 module, rewriteScope, importLookup, config);
-        var sourceIntrinsicOperations = IntrinsicOperations.ForEmission(
-            module, rewriteScope ?? [module]);
-        var sourceAnalysis = ModuleAnalysis.Build(module, rewriteScope ?? [module]);
-        var sourceExpressionTypes = Analysis.Binding.ExpressionTypes.ForEmission(module, sourceAnalysis);
+        var sourceIntrinsicOperations = prepared?.SourceIntrinsicOperations
+            ?? IntrinsicOperations.ForEmission(module, rewriteScope ?? [module]);
+        var sourceAnalysis = prepared?.SourceAnalysis
+            ?? ModuleAnalysis.Build(module, rewriteScope ?? [module]);
+        var sourceExpressionTypes = prepared?.SourceExpressionTypes
+            ?? Analysis.Binding.ExpressionTypes.ForEmission(module, sourceAnalysis);
         var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
-        // The verify subject keyword `it` (ADR-0012) lowers to a call on the
-        // function under test, qualified to its emitted functions class:
-        // `it(b, a)` becomes `{Functions}.{Name}(b, a)`. Lowered HERE, ahead of
-        // the rewrite, so the rewrite types the lowered call — the phase a
-        // resolver runs in must not change its answer (#651). The single owner
-        // of the lowering is `SubjectApplicationLowerer`; nothing downstream
-        // lowers `it` a second time.
         _authoredPredicates = AuthoredPredicates(module);
         _emittedCases = EmittedCases(module, sourceAnalysis);
+        var declaringNamespaces = prepared?.BoundTypeNamespaces
+            ?? (rewriteScope ?? [module])
+                .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
+                .ToDictionary(
+                    group => group.Key,
+                    group => EmitNamespaceResolver.Resolve(group.First(), config),
+                    StringComparer.Ordinal);
         module = UfcsRewriter.RewriteModule(
             SubjectApplicationLowerer.LowerModuleForEmission(module, functionsClass),
             allModules: rewriteScope,
             moduleLookup: importLookup,
             importedFunctionClasses: importedFunctionClasses,
             aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses,
-            // The global name of a union the import list leaves out (#694).
-            declaringNamespaces: (rewriteScope ?? [module])
-                .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
-                .ToDictionary(
-                    group => group.Key,
-                    group => EmitNamespaceResolver.Resolve(group.First(), config),
-                    StringComparer.Ordinal),
-            // Precomputed by the whole-project orchestrator; the fallback runs
-            // an InferEmits per module over the set, which is project-wide work
-            // in a per-module method (ProjectWideWorkPlacementTests).
+            declaringNamespaces: declaringNamespaces,
             calleeEmits: calleeEmits);
 
         // The manifest is its own emission entry point (the source generator, and

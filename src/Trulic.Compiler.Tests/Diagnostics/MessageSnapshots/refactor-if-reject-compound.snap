@@ -1,7 +1,0 @@
-note[TRULIC6003]: this compound `if`-reject can be expressed as a precondition: `check !(value < 0.0 && value > 1.0) rejects RateError.InvalidRate("out of range")`
-  --> refactor-if-reject-compound.trulic:6:3
-  |
-6 |   if (value < 0.0 && value > 1.0) {
-  |   ^
-  |
-help: declarative `check` preconditions surface in docs, structured error data (#69), and proof lowering (#201)

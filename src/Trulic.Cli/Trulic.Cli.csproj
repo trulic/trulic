@@ -14,6 +14,7 @@
          gate is unaffected: it is a compile-time effect of
          GenerateDocumentationFile, and this drops only the downstream copy. -->
     <PublishDocumentationFiles>false</PublishDocumentationFiles>
+    <TrulicProductionEmit>true</TrulicProductionEmit>
   </PropertyGroup>
   <ItemGroup>
     <!-- The pinned Mermaid the docs page inlines (#922). It lives in the CLI,

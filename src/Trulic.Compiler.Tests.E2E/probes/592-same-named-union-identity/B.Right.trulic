@@ -1,8 +1,0 @@
-module B.Right
-
-/// An unrelated declaration that happens to share the simple name — ordinary
-/// vocabulary reuse across two dependencies, not an edge case.
-union Status {
-  Draft
-  Archived
-}

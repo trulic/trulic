@@ -1,7 +1,0 @@
-module R6.BadLib
-
-pure Bad(x: Integer): Integer
-  verify "doubles" { (2) == 4 }
-{
-  return x * 2;
-}

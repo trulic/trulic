@@ -10,7 +10,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// The constant judge (#751) evaluates an alias's checks on a constant as the
 /// host does, and says "no answer" for any form it does not read, so the
-/// landing goes to the proof gate. <see cref="LandingSureFailureTests"/> holds
+/// landing goes to the proof gate. <c>LandingSureFailureTests</c> holds
 /// the build's sure failures; this class pins the judge's answer per form, and
 /// the constant a quick fix writes for an alias
 /// (<see cref="LandingConstantJudge.AcceptedConstant"/>).

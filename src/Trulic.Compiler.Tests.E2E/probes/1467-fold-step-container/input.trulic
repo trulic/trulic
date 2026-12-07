@@ -1,6 +1,0 @@
-module FoldLanding
-type UserId: Integer
-private pure Base(): List<Integer> { return [1]; }
-private pure Alias(): List<UserId> { return [1]; }
-pure Same(): Integer verify "one" { () == 1 }
-{ let xs = [1].fold(Base(), acc => i => Alias()); return 1; }

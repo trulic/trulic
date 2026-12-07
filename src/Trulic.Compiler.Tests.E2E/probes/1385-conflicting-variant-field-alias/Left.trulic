@@ -1,2 +1,0 @@
-module Links.Left
-type Item: Integer

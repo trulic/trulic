@@ -16,41 +16,26 @@ public static class ClaimScopePolicyFunctions
     public static string Describe(string result)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Docs.ClaimScopePolicy.Describe", 0, new object?[] { result }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 22 "src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic"
+        string @__trulic_match_subject0 = result;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "result", result);
-            #line default
-            __line = 22;
-            #line 22 "src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic"
-            string @__trulic_match_subject0 = result;
-            {
-                if (@__trulic_match_subject0 is "verified")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(68, 0) ? "listed examples checked" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "proven")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(68, 1) ? "proved for every input in the stated scope; value comparisons assume applicable preconditions" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "sampled")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(68, 2) ? "random samples checked; not a proof" : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(68, 3) ? "" : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_subject0 is "verified")
+                return "listed examples checked";
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_subject0 is "proven")
+                return "proved for every input in the stated scope; value comparisons assume applicable preconditions";
         }
+        {
+            if (@__trulic_match_subject0 is "sampled")
+                return "random samples checked; not a proof";
+        }
+        {
+            if (true)
+                return "";
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
 }

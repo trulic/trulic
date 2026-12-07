@@ -1,8 +1,0 @@
-module Probe.CloneField
-
-// A field named `Clone` is a member of the record its shape emits as, and C#
-// does not allow a member of that name in a record (CS8859). It passed
-// analysis and failed in the host; it is refused at the field.
-shape Label {
-  Clone: String
-}

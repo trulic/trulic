@@ -109,7 +109,7 @@ public class FormatterFacadeTests
     /// A node kind the expression builder has no case for renders as a comment
     /// marker naming it. That is deliberately NOT valid source: a caller that
     /// hands over an unformattable node gets something a reader can see, and
-    /// <see cref="FormatterNodeKindCoverageTests.NoCorpusOutput_FallsBackToTheUnsupportedNodeMarker"/>
+    /// <c>NoCorpusOutput_FallsBackToTheUnsupportedNodeMarker</c>
     /// asserts no real file ever contains one.
     /// </summary>
     [Fact]

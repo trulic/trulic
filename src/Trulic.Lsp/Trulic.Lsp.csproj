@@ -3,6 +3,7 @@
     <RootNamespace>Trulic.Lsp</RootNamespace>
     <!-- Invoked via the CLI's `lsp` command; ships inside Trulic.Cli. -->
     <IsPackable>false</IsPackable>
+    <TrulicProductionEmit>true</TrulicProductionEmit>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Trulic.Lsp.Tests" />

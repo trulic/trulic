@@ -5,6 +5,15 @@ using Trulic.Compiler.Config;
 
 namespace Trulic.Compiler.CodeGen;
 
+/// <summary>Controls whether emitted code carries verification manifests and runtime trace instrumentation.</summary>
+public enum EmitMode
+{
+    /// <summary>Emits verification manifests and runtime branch/call/binding instrumentation.</summary>
+    Verification = 0,
+    /// <summary>Emits clean domain C# only, with no manifests and no runtime verification instrumentation.</summary>
+    Production = 1,
+}
+
 /// <summary>
 /// The single canonical code-generation orchestration consumed by every
 /// path that turns parsed <c>.trulic</c> modules into C# source:
@@ -93,13 +102,21 @@ public static class CodeGenPipeline
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config = null) =>
-        EmitProject(modules, modulePaths, config, computeLogicHashes: true);
+        EmitProject(modules, modulePaths, config, computeLogicHashes: true, EmitMode.Verification);
+
+    public static IEnumerable<(string HintName, string SourceText)> EmitProject(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        TrulicProjectConfig? config,
+        EmitMode mode) =>
+        EmitProject(modules, modulePaths, config, computeLogicHashes: mode == EmitMode.Verification, mode);
 
     internal static IEnumerable<(string HintName, string SourceText)> EmitProject(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
-        bool computeLogicHashes)
+        bool computeLogicHashes,
+        EmitMode mode = EmitMode.Verification)
     {
         if (modules is null) throw new System.ArgumentNullException(nameof(modules));
         if (modulePaths is null) throw new System.ArgumentNullException(nameof(modulePaths));
@@ -116,7 +133,7 @@ public static class CodeGenPipeline
         // A decorated union's graph and its shape's clauses make the shape's
         // field machine (#744, Q5). Analysis hands over the expanded program;
         // a caller that emits parsed modules gets the same one (idempotent).
-        return EmitProjectCore(Analysis.TransitionDecoration.Expand(modules), modulePaths, config, computeLogicHashes);
+        return EmitProjectCore(Analysis.TransitionDecoration.Expand(modules), modulePaths, config, computeLogicHashes, mode);
     }
 
     internal static BaselineEmitState CreateBaselineEmitState(
@@ -130,22 +147,22 @@ public static class CodeGenPipeline
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
-        bool computeLogicHashes)
+        bool computeLogicHashes,
+        EmitMode mode = EmitMode.Verification)
     {
-        // Branch instrumentation ids are unique across the whole project
-        // emission (see ExpressionEmitter.BeginBranchIdSession): a verify
-        // row's recorded branch path spans every instrumented function the
-        // entry executed, so per-function 0-based ids would alias between a
-        // caller and its callees and misattribute outcome coverage. The
-        // canonical module order below makes the allocation deterministic.
-        ExpressionEmitter.BeginBranchIdSession();
+        var production = mode == EmitMode.Production;
+        ExpressionEmitter.SetProductionEmit(production);
+        if (!production)
+            ExpressionEmitter.BeginBranchIdSession();
         try
         {
-            return EmitProjectFiles(modules, modulePaths, config, computeLogicHashes);
+            return EmitProjectFiles(modules, modulePaths, config, computeLogicHashes, mode);
         }
         finally
         {
-            ExpressionEmitter.EndBranchIdSession();
+            ExpressionEmitter.SetProductionEmit(false);
+            if (!production)
+                ExpressionEmitter.EndBranchIdSession();
             ExpressionEmitter.ClearRegistries();
             CommonEmitter.ClearEmissionContext();
         }
@@ -176,7 +193,8 @@ public static class CodeGenPipeline
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
-        bool computeLogicHashes)
+        bool computeLogicHashes,
+        EmitMode mode)
     {
         // Emit in a canonical module order so the output is a function of the
         // module *set*, not of how files happened to be discovered (the
@@ -210,29 +228,27 @@ public static class CodeGenPipeline
         //
         // Skip it entirely when no module has a verify row or the caller does
         // not read LogicHash (mutation schema/variant execution).
-        var targetHashes = computeLogicHashes && orderedModules.Any(ManifestEmitter.HasVerifyRows)
+        var emitManifests = mode != EmitMode.Production;
+        var targetHashes = emitManifests && computeLogicHashes && orderedModules.Any(ManifestEmitter.HasVerifyRows)
             ? Analysis.LogicHasher.ComputeTargetHashes(orderedModules)
             : EmptyTargetHashes;
 
-        // First pass: emit every file, tagging each domain file with the module
-        // that produced it and counting how many modules emit each hint name.
-        // Manifest hints are already module-qualified and globally unique, so
-        // they pass through untouched.
         var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>();
         var domainHintCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
 
         if (orderedModules.Count >= 4)
         {
             var prepared = new CSharpEmitter.PreparedModule[orderedModules.Count];
-            var manifests = new List<(string HintName, string SourceText)>[orderedModules.Count];
+            var manifests = emitManifests ? new List<(string HintName, string SourceText)>[orderedModules.Count] : null;
             System.Threading.Tasks.Parallel.For(0, orderedModules.Count, k =>
             {
                 var module = orderedModules[k];
                 var sourceFile = orderedPaths[k];
                 prepared[k] = CSharpEmitter.Prepare(
                     module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits);
-                manifests[k] = new List<(string HintName, string SourceText)>(
-                    ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, calleeEmits));
+                if (manifests is not null)
+                    manifests[k] = new List<(string HintName, string SourceText)>(
+                        ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, calleeEmits, prepared[k]));
             });
 
             for (int k = 0; k < orderedModules.Count; k++)
@@ -244,8 +260,9 @@ public static class CodeGenPipeline
                     domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
                 }
 
-                foreach (var (hintName, sourceText) in manifests[k])
-                    emitted.Add((module.Name, false, hintName, sourceText));
+                if (manifests is not null)
+                    foreach (var (hintName, sourceText) in manifests[k])
+                        emitted.Add((module.Name, false, hintName, sourceText));
             }
         }
         else
@@ -254,15 +271,18 @@ public static class CodeGenPipeline
             {
                 var module = orderedModules[k];
                 var sourceFile = orderedPaths[k];
+                var prep = CSharpEmitter.Prepare(
+                    module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits);
 
-                foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits))
+                foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prep))
                 {
                     emitted.Add((module.Name, true, hintName, sourceText));
                     domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
                 }
 
-                foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, calleeEmits))
-                    emitted.Add((module.Name, false, hintName, sourceText));
+                if (emitManifests)
+                    foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, calleeEmits, prep))
+                        emitted.Add((module.Name, false, hintName, sourceText));
             }
         }
 
@@ -302,7 +322,7 @@ public static class CodeGenPipeline
     /// Precomputed baseline emission state over an immutable module list so
     /// single- or few-module mutation variants only re-emit the changed
     /// modules (and their transitive importers) while producing output
-    /// byte-for-byte identical to <see cref="EmitProject(IReadOnlyList{ModuleDecl}, IReadOnlyList{string}, TrulicProjectConfig?, bool)"/>.
+    /// byte-for-byte identical to <see cref="EmitProject(IReadOnlyList{ModuleDecl}, IReadOnlyList{string}, TrulicProjectConfig?, bool, EmitMode)"/>.
     /// </summary>
     internal sealed class BaselineEmitState
     {

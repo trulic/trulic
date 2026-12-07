@@ -31,97 +31,82 @@ public static class TypeMappingPolicyFunctions
     public static string CsType(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType", 0, new object?[] { name }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 43 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        string @__trulic_match_subject0 = name;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-            #line default
-            __line = 43;
-            #line 43 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
-            string @__trulic_match_subject0 = name;
-            {
-                if (@__trulic_match_subject0 is "Integer")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 0) ? "long" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Decimal")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 1) ? "decimal" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Rational")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 2) ? "Trulic.Runtime.Rational" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "String")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 3) ? "string" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Boolean")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 4) ? "bool" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Uuid")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 5) ? "Guid" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Instant")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 6) ? "DateTimeOffset" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "LocalDateTime")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 7) ? "System.DateTime" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Date")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 8) ? "DateOnly" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Time")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 9) ? "TimeOnly" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Duration")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 10) ? "TimeSpan" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "CalendarDuration")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 11) ? "Trulic.Runtime.CalendarDuration" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "DayOfWeek")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 12) ? "Trulic.Runtime.DayOfWeek" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Zone")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 13) ? "Trulic.Runtime.Zone" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Collation")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 14) ? "Trulic.Runtime.Collation" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Void")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 15) ? "void" : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Bytes")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 16) ? "TrulicBytes" : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 17) ? name : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_subject0 is "Integer")
+                return "long";
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_subject0 is "Decimal")
+                return "decimal";
         }
+        {
+            if (@__trulic_match_subject0 is "Rational")
+                return "Trulic.Runtime.Rational";
+        }
+        {
+            if (@__trulic_match_subject0 is "String")
+                return "string";
+        }
+        {
+            if (@__trulic_match_subject0 is "Boolean")
+                return "bool";
+        }
+        {
+            if (@__trulic_match_subject0 is "Uuid")
+                return "Guid";
+        }
+        {
+            if (@__trulic_match_subject0 is "Instant")
+                return "DateTimeOffset";
+        }
+        {
+            if (@__trulic_match_subject0 is "LocalDateTime")
+                return "System.DateTime";
+        }
+        {
+            if (@__trulic_match_subject0 is "Date")
+                return "DateOnly";
+        }
+        {
+            if (@__trulic_match_subject0 is "Time")
+                return "TimeOnly";
+        }
+        {
+            if (@__trulic_match_subject0 is "Duration")
+                return "TimeSpan";
+        }
+        {
+            if (@__trulic_match_subject0 is "CalendarDuration")
+                return "Trulic.Runtime.CalendarDuration";
+        }
+        {
+            if (@__trulic_match_subject0 is "DayOfWeek")
+                return "Trulic.Runtime.DayOfWeek";
+        }
+        {
+            if (@__trulic_match_subject0 is "Zone")
+                return "Trulic.Runtime.Zone";
+        }
+        {
+            if (@__trulic_match_subject0 is "Collation")
+                return "Trulic.Runtime.Collation";
+        }
+        {
+            if (@__trulic_match_subject0 is "Void")
+                return "void";
+        }
+        {
+            if (@__trulic_match_subject0 is "Bytes")
+                return "TrulicBytes";
+        }
+        {
+            if (true)
+                return name;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
     /// <summary>
@@ -131,73 +116,58 @@ public static class TypeMappingPolicyFunctions
     public static bool IsOrderable(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable", 0, new object?[] { name }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 89 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        string @__trulic_match_subject1 = name;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-            #line default
-            __line = 89;
-            #line 89 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
-            string @__trulic_match_subject1 = name;
-            {
-                if (@__trulic_match_subject1 is "Integer")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 0) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "Decimal")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 1) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "Rational")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 2) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "String")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 3) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "Boolean")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 4) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "Uuid")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 5) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "Instant")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 6) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "LocalDateTime")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 7) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "Date")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 8) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "Time")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 9) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "Duration")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 10) ? true : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 11) ? false : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_subject1 is "Integer")
+                return true;
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_subject1 is "Decimal")
+                return true;
         }
+        {
+            if (@__trulic_match_subject1 is "Rational")
+                return true;
+        }
+        {
+            if (@__trulic_match_subject1 is "String")
+                return true;
+        }
+        {
+            if (@__trulic_match_subject1 is "Boolean")
+                return true;
+        }
+        {
+            if (@__trulic_match_subject1 is "Uuid")
+                return true;
+        }
+        {
+            if (@__trulic_match_subject1 is "Instant")
+                return true;
+        }
+        {
+            if (@__trulic_match_subject1 is "LocalDateTime")
+                return true;
+        }
+        {
+            if (@__trulic_match_subject1 is "Date")
+                return true;
+        }
+        {
+            if (@__trulic_match_subject1 is "Time")
+                return true;
+        }
+        {
+            if (@__trulic_match_subject1 is "Duration")
+                return true;
+        }
+        {
+            if (true)
+                return false;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
     /// <summary>
@@ -207,43 +177,26 @@ public static class TypeMappingPolicyFunctions
     public static bool NeedsFieldConverter(string name, bool opaque)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter", 0, new object?[] { name, opaque }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 128 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        string @__trulic_match_subject2 = name;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "opaque", opaque);
-            #line default
-            __line = 128;
-            #line 128 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
-            string @__trulic_match_subject2 = name;
-            {
-                if (@__trulic_match_subject2 is "Map")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 0) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject2 is "Rational")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 1) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject2 is "Decimal")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 2) ? true : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 3) ? (opaque || IsTimeScalar(name)) : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_subject2 is "Map")
+                return true;
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_subject2 is "Rational")
+                return true;
         }
+        {
+            if (@__trulic_match_subject2 is "Decimal")
+                return true;
+        }
+        {
+            if (true)
+                return (opaque || IsTimeScalar(name));
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
     /// <summary>
@@ -253,59 +206,42 @@ public static class TypeMappingPolicyFunctions
     public static bool NeedsBoundaryFieldConverter(string name, bool genericCase)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter", 0, new object?[] { name, genericCase }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 158 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        string @__trulic_match_subject3 = name;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "genericCase", genericCase);
-            #line default
-            __line = 158;
-            #line 158 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
-            string @__trulic_match_subject3 = name;
-            {
-                if (@__trulic_match_subject3 is "Option")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 0) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject3 is "List")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 1) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject3 is "Map")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 2) ? genericCase : default!));
-            }
-            {
-                if (@__trulic_match_subject3 is "String")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 3) ? !(genericCase) : default!));
-            }
-            {
-                if (@__trulic_match_subject3 is "Integer")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 4) ? !(genericCase) : default!));
-            }
-            {
-                if (@__trulic_match_subject3 is "Boolean")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 5) ? !(genericCase) : default!));
-            }
-            {
-                if (@__trulic_match_subject3 is "Uuid")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 6) ? !(genericCase) : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 7) ? false : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_subject3 is "Option")
+                return true;
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_subject3 is "List")
+                return true;
         }
+        {
+            if (@__trulic_match_subject3 is "Map")
+                return genericCase;
+        }
+        {
+            if (@__trulic_match_subject3 is "String")
+                return !(genericCase);
+        }
+        {
+            if (@__trulic_match_subject3 is "Integer")
+                return !(genericCase);
+        }
+        {
+            if (@__trulic_match_subject3 is "Boolean")
+                return !(genericCase);
+        }
+        {
+            if (@__trulic_match_subject3 is "Uuid")
+                return !(genericCase);
+        }
+        {
+            if (true)
+                return false;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
     /// <summary>
@@ -316,49 +252,34 @@ public static class TypeMappingPolicyFunctions
     public static bool IsTimeScalar(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar", 0, new object?[] { name }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 185 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        string @__trulic_match_subject4 = name;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-            #line default
-            __line = 185;
-            #line 185 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
-            string @__trulic_match_subject4 = name;
-            {
-                if (@__trulic_match_subject4 is "Instant")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 0) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject4 is "LocalDateTime")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 1) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject4 is "Duration")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 2) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject4 is "Date")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 3) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject4 is "Time")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 4) ? true : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 5) ? false : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_subject4 is "Instant")
+                return true;
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_subject4 is "LocalDateTime")
+                return true;
         }
+        {
+            if (@__trulic_match_subject4 is "Duration")
+                return true;
+        }
+        {
+            if (@__trulic_match_subject4 is "Date")
+                return true;
+        }
+        {
+            if (@__trulic_match_subject4 is "Time")
+                return true;
+        }
+        {
+            if (true)
+                return false;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
 }

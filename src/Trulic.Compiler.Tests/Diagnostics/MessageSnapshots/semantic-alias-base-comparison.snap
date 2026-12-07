@@ -1,7 +1,0 @@
-error[TRULIC2094]: operator `==` compares `Email` with its base type `String` — the base operand has not passed `Email`'s validation, so the comparison crosses the alias's nominal boundary
-  --> semantic-alias-base-comparison.trulic:6:10
-  |
-6 | { return e == s; }
-  |          ^
-  |
-help: unwrap every alias layer before comparing the underlying values

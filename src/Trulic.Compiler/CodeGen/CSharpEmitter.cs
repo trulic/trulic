@@ -57,6 +57,8 @@ public static class CSharpEmitter
         internal required HashSet<string>? EventUnionNames { get; init; }
         internal required TrulicProjectConfig? Config { get; init; }
         internal required string? SourceFile { get; init; }
+        internal required IReadOnlyDictionary<string, string>? ImportedFunctionClasses { get; init; }
+        internal required IReadOnlyDictionary<(string Alias, string Function), string>? AliasQualifiedFunctionClasses { get; init; }
         internal required Dictionary<string, string> BoundTypeNamespaces { get; init; }
         internal required IReadOnlyDictionary<string, string> DocCrefs { get; init; }
         internal required ModuleAnalysis SourceAnalysis { get; init; }
@@ -79,6 +81,28 @@ public static class CSharpEmitter
         internal required IReadOnlyCollection<string> MemberNames { get; init; }
     }
 
+    private const int PreparedCachePerModule = 4;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModuleDecl, List<PreparedCacheEntry>> PreparedCache = new();
+
+    private sealed record PreparedCacheEntry(
+        ModuleDecl[] Scope,
+        TrulicProjectConfig? Config,
+        string? SourceFile,
+        HashSet<string>? EventUnionNames,
+        PreparedModule Value);
+
+    private static bool SameModuleRefs(ModuleDecl[] cached, IReadOnlyList<ModuleDecl>? current, ModuleDecl single)
+    {
+        if (current is null)
+            return cached.Length == 1 && ReferenceEquals(cached[0], single);
+        if (cached.Length != current.Count)
+            return false;
+        for (var i = 0; i < cached.Length; i++)
+            if (!ReferenceEquals(cached[i], current[i]))
+                return false;
+        return true;
+    }
+
     internal static PreparedModule Prepare(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules,
@@ -88,6 +112,24 @@ public static class CSharpEmitter
         string? sourceFile,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
     {
+        if (PreparedCache.TryGetValue(module, out var cachedEntries))
+        {
+            lock (cachedEntries)
+            {
+                for (var i = 0; i < cachedEntries.Count; i++)
+                {
+                    var entry = cachedEntries[i];
+                    if (SameModuleRefs(entry.Scope, allModules, module)
+                        && ReferenceEquals(entry.Config, config)
+                        && string.Equals(entry.SourceFile, sourceFile, StringComparison.Ordinal)
+                        && ReferenceEquals(entry.EventUnionNames, eventUnionNames))
+                    {
+                        return entry.Value;
+                    }
+                }
+            }
+        }
+
         var lookupForNamespaces = moduleLookup
             ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
         var (importedFunctionClasses, aliasQualifiedFunctionClasses) =
@@ -146,7 +188,7 @@ public static class CSharpEmitter
         var ownedInCSharp = Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
             module, lookupForNamespaces ?? Analysis.UfcsRewriter.BuildModuleLookup([module]));
         var memberNames = EmittedMemberNames(module, allModules);
-        return new PreparedModule
+        var prepared = new PreparedModule
         {
             Module = module,
             AllModules = allModules,
@@ -154,6 +196,8 @@ public static class CSharpEmitter
             EventUnionNames = eventUnionNames,
             Config = config,
             SourceFile = sourceFile,
+            ImportedFunctionClasses = importedFunctionClasses,
+            AliasQualifiedFunctionClasses = aliasQualifiedFunctionClasses,
             BoundTypeNamespaces = boundTypeNamespaces,
             DocCrefs = docCrefs,
             SourceAnalysis = sourceAnalysis,
@@ -175,6 +219,15 @@ public static class CSharpEmitter
             OwnedInCSharp = ownedInCSharp,
             MemberNames = memberNames,
         };
+        var scopeSnapshot = allModules is null ? [source] : allModules.ToArray();
+        var entries = PreparedCache.GetValue(source, static _ => []);
+        lock (entries)
+        {
+            entries.Insert(0, new PreparedCacheEntry(scopeSnapshot, config, sourceFile, eventUnionNames, prepared));
+            if (entries.Count > PreparedCachePerModule)
+                entries.RemoveRange(PreparedCachePerModule, entries.Count - PreparedCachePerModule);
+        }
+        return prepared;
     }
 
     internal static IEnumerable<(string HintName, string SourceText)> EmitPrepared(PreparedModule prepared) =>

@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Tests.Syntax;
 /// <summary>
 /// Renders an <see cref="AstNode"/> tree to a deterministic, indented text dump
 /// — node type, every field value, and the source span of each node. The dump
-/// is the golden artifact for <see cref="AstDumpGoldenTests"/>: because it pins
+/// is the golden artifact for <c>AstDumpGoldenTests</c>: because it pins
 /// every field and span, a parser mutation that changes any node kind, field
 /// value, or position fails the golden instead of surviving.
 /// </summary>

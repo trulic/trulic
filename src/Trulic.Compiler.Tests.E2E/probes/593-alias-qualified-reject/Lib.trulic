@@ -1,5 +1,0 @@
-module Probe.Lib
-
-error SharedError {
-  Boom
-}

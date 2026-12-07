@@ -1,8 +1,0 @@
-extern module P.Ext impl "Ext.impl.cs"
-import P.Lib
-public extern F(n: Integer): Result<Integer, E>
-  because "test"
-  check n == 1 rejects n.Mk()
-  verify "f" { (1) == 1
-  (7) rejects E.Worse
-  (9) rejects E.Bad }

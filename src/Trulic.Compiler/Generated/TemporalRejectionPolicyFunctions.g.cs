@@ -14,51 +14,32 @@ public static class TemporalRejectionPolicyFunctions
     public static bool RulesOutRejection(string channel, string constructor, bool zeroMonthCounts)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection", 0, new object?[] { channel, constructor, zeroMonthCounts }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 20 "src/Trulic.Compiler/TemporalRejectionPolicy.trulic"
+        string @__trulic_match_column0 = channel;
+        string @__trulic_match_column1 = constructor;
+        bool @__trulic_match_column2 = zeroMonthCounts;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "channel", channel);
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "constructor", constructor);
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(2, "zeroMonthCounts", zeroMonthCounts);
-            #line default
-            __line = 20;
-            #line 20 "src/Trulic.Compiler/TemporalRejectionPolicy.trulic"
-            string @__trulic_match_column0 = channel;
-            string @__trulic_match_column1 = constructor;
-            bool @__trulic_match_column2 = zeroMonthCounts;
-            {
-                if (@__trulic_match_column0 is "CalendarShiftFault" && @__trulic_match_column1 is "CalendarDuration.Days")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(69, 0) ? true : default!));
-            }
-            {
-                if (@__trulic_match_column0 is "CalendarShiftFault" && @__trulic_match_column1 is "CalendarDuration.Of" && @__trulic_match_column2 is true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(69, 1) ? true : default!));
-            }
-            {
-                if (@__trulic_match_column0 is "DaylightSavingFault" && @__trulic_match_column1 is "Zone.Utc")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(69, 2) ? true : default!));
-            }
-            {
-                if (@__trulic_match_column0 is "DaylightSavingFault" && @__trulic_match_column1 is "Zone.FixedOffset")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(69, 3) ? true : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(69, 4) ? false : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_column0 is "CalendarShiftFault" && @__trulic_match_column1 is "CalendarDuration.Days")
+                return true;
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_column0 is "CalendarShiftFault" && @__trulic_match_column1 is "CalendarDuration.Of" && @__trulic_match_column2 is true)
+                return true;
         }
+        {
+            if (@__trulic_match_column0 is "DaylightSavingFault" && @__trulic_match_column1 is "Zone.Utc")
+                return true;
+        }
+        {
+            if (@__trulic_match_column0 is "DaylightSavingFault" && @__trulic_match_column1 is "Zone.FixedOffset")
+                return true;
+        }
+        {
+            if (true)
+                return false;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
 }

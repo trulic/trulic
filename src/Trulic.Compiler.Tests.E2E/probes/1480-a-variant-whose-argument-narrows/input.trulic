@@ -1,8 +1,0 @@
-module VN
-type UserId: Integer
-union Two<T> {
- Both(X: T, Y: T)
- Nope
-}
-private pure Stored(): Two<Integer> { return Two.Both { X: 1, Y: 1 }; }
-pure Same(): Two<UserId> verify "c" { () == Two.Nope } { return Stored(); }

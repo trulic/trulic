@@ -1,6 +1,0 @@
-module M
-
-/// the doc comment sticks with no blank
-trait A {
-    X: Integer
-}

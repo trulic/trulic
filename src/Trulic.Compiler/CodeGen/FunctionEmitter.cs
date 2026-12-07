@@ -421,7 +421,7 @@ public static class FunctionEmitter
         // ids are unique project-wide — required for coverage attribution when
         // instrumented functions call each other. Outside a session (direct
         // emission, tests) ids stay stable 0-based per function.
-        var trackBranches = decl.Body is not null;
+        var trackBranches = decl.Body is not null && !ExpressionEmitter.IsProductionEmit;
         ExpressionEmitter.SetBranchTrackingEnabled(trackBranches);
         if (trackBranches && !ExpressionEmitter.BranchIdSessionActive)
             ExpressionEmitter.ResetBranchCounter();

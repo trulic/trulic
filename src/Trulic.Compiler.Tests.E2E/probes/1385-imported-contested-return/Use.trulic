@@ -1,3 +1,0 @@
-module Links.Use
-import Links.Conflict
-pure Read(): Integer { return Make().V; }

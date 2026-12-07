@@ -1,6 +1,0 @@
-module A.Other
-
-// NOT imported by C.App. A project-wide alias index keyed by the simple name
-// picked THIS `Flag` — the module set is emitted in name order, so `A.Other`
-// wins — and answered `Integer` for a consumer whose `Flag` is `Boolean`.
-type Flag: Integer

@@ -1,7 +1,0 @@
-variants: 6
-Probe.MutationRejects.Take @18:3-20:4 GuardDeletion `if (amount <= 0.0) { … }` -> `(removed)`
-Probe.MutationRejects.Take @21:3-23:4 GuardDeletion `if (amount > 100.0) { … }` -> `(removed)`
-Probe.MutationRejects.Take @18:7-18:20 RelationalSwap `<=` -> `<`
-Probe.MutationRejects.Take @19:12-19:26 RejectionKindSwap `PayError.Empty` -> `PayError.Late`
-Probe.MutationRejects.Take @21:7-21:21 RelationalSwap `>` -> `>=`
-Probe.MutationRejects.Take @22:12-22:32 RejectionKindSwap `PayError.Bad(amount)` -> `PayError.Wrong(amount)`

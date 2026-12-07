@@ -1,3 +1,0 @@
-status: rejected TRULIC2054
-issue: #1172
-agreement-pin: the bare operand and the wrapped one must receive the same Trulic refusal

@@ -1,7 +1,0 @@
-error[TRULIC2077]: Match on 'Shape' does not cover variant 'Rect'
-  --> semantic-partially-covered-variant.trulic:9:10
-  |
-9 |   return match s {
-  |          ^
-  |
-help: Arm 1 matches only some 'Rect' values because it constrains a field. Add an unguarded wildcard (_) arm.

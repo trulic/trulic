@@ -1,7 +1,0 @@
-// NEVER IMPORTED by Beta.Main. Its `Ev` shares a name with Beta.Main's own.
-module Gamma.Other
-
-union Ev {
-  Missing
-  Started
-}

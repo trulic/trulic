@@ -1,7 +1,0 @@
-error[TRULIC1001]: union `Status` must declare at least one variant
-  --> union-empty.trulic:4:1
-  |
-4 | }
-  | ^
-  |
-help: add variant names inside the braces: `union Status { NotFound, Invalid }`
