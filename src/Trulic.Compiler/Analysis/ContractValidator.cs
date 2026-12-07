@@ -696,9 +696,14 @@ public sealed class ContractValidator
     /// unhandled from its callee, without the callee's host-entry-only
     /// kinds, and without the calls in <paramref name="skipped"/>.</summary>
     internal static IReadOnlyList<RejectionKind> HandedOnRejections(
-        FunctionDecl function, ModuleAnalysis analysis, HashSet<CallExpr> skipped) =>
-        ChannelObligationsOf(function, analysis, TemporalRejectionSites.Collect(analysis.Module, analysis).ByNode,
-            includeSingleOwner: true, skippedCalls: skipped)?.HandedOn ?? [];
+        FunctionDecl function, ModuleAnalysis analysis,
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, HashSet<CallExpr> skipped) =>
+        ChannelObligationsOf(function, analysis, conversions, includeSingleOwner: true, skippedCalls: skipped)?.HandedOn ?? [];
+
+    /// <summary>The module's temporal conversions by call, which
+    /// <see cref="HandedOnRejections"/> reads.</summary>
+    internal static IReadOnlyDictionary<CallExpr, TemporalMembers.Member> TemporalConversions(ModuleAnalysis analysis) =>
+        TemporalRejectionSites.Collect(analysis.Module, analysis).ByNode;
 
     internal static IReadOnlyList<RejectionKind> AliasEntryOnlyRejections(
         FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis) =>

@@ -65,6 +65,9 @@ internal static class RejectionCompletenessGenerator
         ModuleAnalysis analysis)
     {
         var subjects = new List<ModuleVcSubject>();
+        // One scan of the module serves every function's handed-on lookup.
+        var conversions = new System.Lazy<IReadOnlyDictionary<CallExpr, TemporalMembers.Member>>(
+            () => ContractValidator.TemporalConversions(analysis));
 
         foreach (var decl in module.Declarations)
         {
@@ -82,7 +85,7 @@ internal static class RejectionCompletenessGenerator
                     && DeclaredVariants(whole, analysis) is { } variants)
                 {
                     var at = whole.DeclaringModule == module.Name ? null : entry.Written.Location;
-                    CollectFunction(module, sourceFile, fn, whole, entry.Written.Name, variants, at, constructions, analysis, subjects);
+                    CollectFunction(module, sourceFile, fn, whole, entry.Written.Name, variants, at, constructions, analysis, conversions, subjects);
                 }
             }
         }
@@ -100,6 +103,7 @@ internal static class RejectionCompletenessGenerator
         SourceLocation? at,
         RejectionConstructions constructions,
         ModuleAnalysis analysis,
+        System.Lazy<IReadOnlyDictionary<CallExpr, TemporalMembers.Member>> conversions,
         List<ModuleVcSubject> subjects)
     {
         // Keyed by declaring identity: a qualified name that addresses no
@@ -150,7 +154,7 @@ internal static class RejectionCompletenessGenerator
         {
             var skippedCalls = RejectionSites.NewCallSiteSet();
             skippedCalls.UnionWith(skippedRoots.SelectMany(RejectionSites.FindCallSites).Select(site => site.Call));
-            return ContractValidator.HandedOnRejections(fn, analysis, skippedCalls);
+            return ContractValidator.HandedOnRejections(fn, analysis, conversions.Value, skippedCalls);
         });
 
         var target = $"{module.Name}.{fn.Name}";
