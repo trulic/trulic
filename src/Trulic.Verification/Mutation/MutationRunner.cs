@@ -248,6 +248,9 @@ internal sealed class MutationRunner : IMutationRunner
                 .ToList();
             var loaded = new IVariantBatch[groups.Count];
             progress?.PhaseStarted(MutationPhase.Compile, groups.Count, cached: 0);
+            var innerParallel = groups.Count >= parallelOptions.MaxDegreeOfParallelism
+                ? new ParallelOptions { MaxDegreeOfParallelism = 1, CancellationToken = cancellationToken }
+                : parallelOptions;
             try
             {
                 Parallel.For(0, groups.Count, parallelOptions, g =>
@@ -257,9 +260,12 @@ internal sealed class MutationRunner : IMutationRunner
                         compiledModules.TryAdd(m, 0);
                     loaded[g] = batchStage.Prepare(
                         scope, variantConfig, references,
-                        groups[g].Select(i => new VariantBatchRequest(
-                            i + 1, ((Pending)prepared[i]).RunModules, ((Pending)prepared[i]).Selected)).ToList(),
-                        parallelOptions, cancellationToken);
+                        groups[g].Select(i =>
+                        {
+                            var p = (Pending)prepared[i];
+                            return new VariantBatchRequest(i + 1, p.RunModules, p.Selected, p.Variant.Module.Name);
+                        }).ToList(),
+                        innerParallel, cancellationToken);
                     progress?.Advanced(MutationPhase.Compile);
                 });
             }

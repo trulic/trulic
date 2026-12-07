@@ -78,8 +78,9 @@ public static class CodeGenPipeline
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
-        bool computeLogicHashes = false) =>
-        new(modules, modulePaths, config, computeLogicHashes);
+        bool computeLogicHashes = false,
+        bool omitInstrumentation = false) =>
+        new(modules, modulePaths, config, computeLogicHashes, omitInstrumentation);
 
     private static List<(string HintName, string SourceText)> EmitProjectCore(
         IReadOnlyList<ModuleDecl> modules,
@@ -223,6 +224,7 @@ public static class CodeGenPipeline
     {
         private readonly TrulicProjectConfig? _config;
         private readonly bool _computeLogicHashes;
+        private readonly bool _omitInstrumentation;
         private readonly bool _canIncremental;
         private readonly ModuleDecl[] _orderedModules;
         private readonly string[] _orderedPaths;
@@ -238,11 +240,15 @@ public static class CodeGenPipeline
         public List<(string HintName, string SourceText)> BaselineSources { get; }
         public IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> BaselineBranchTables { get; }
 
+        private static readonly IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> EmptyBranchTables =
+            new Dictionary<string, IReadOnlyList<EmittedBranchSite>>();
+
         internal BaselineEmitState(
             IReadOnlyList<ModuleDecl> modules,
             IReadOnlyList<string> modulePaths,
             TrulicProjectConfig? config,
-            bool computeLogicHashes)
+            bool computeLogicHashes,
+            bool omitInstrumentation = false)
         {
             if (modules is null) throw new System.ArgumentNullException(nameof(modules));
             if (modulePaths is null) throw new System.ArgumentNullException(nameof(modulePaths));
@@ -251,6 +257,7 @@ public static class CodeGenPipeline
 
             _config = config;
             _computeLogicHashes = computeLogicHashes;
+            _omitInstrumentation = omitInstrumentation;
 
             var expanded = Analysis.TransitionDecoration.Expand(modules);
             var (orderedModules, orderedPaths) = CanonicalOrder(expanded, modulePaths);
@@ -272,8 +279,16 @@ public static class CodeGenPipeline
             if (!uniqueNames || computeLogicHashes)
             {
                 _canIncremental = false;
-                BaselineSources = EmitProject(modules, modulePaths, config, computeLogicHashes, out var tables);
-                BaselineBranchTables = tables;
+                if (omitInstrumentation)
+                {
+                    BaselineSources = EmitProjectWithManifestsNoInstrumentation(modules, modulePaths, config, computeLogicHashes);
+                    BaselineBranchTables = EmptyBranchTables;
+                }
+                else
+                {
+                    BaselineSources = EmitProject(modules, modulePaths, config, computeLogicHashes, out var tables);
+                    BaselineBranchTables = tables;
+                }
                 return;
             }
 
@@ -291,15 +306,22 @@ public static class CodeGenPipeline
             var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>();
             var domainHintCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
 
-            BranchTableCollector.Begin();
-            ExpressionEmitter.BeginBranchIdSession();
+            if (omitInstrumentation)
+            {
+                ExpressionEmitter.SetProductionEmit(true);
+            }
+            else
+            {
+                BranchTableCollector.Begin();
+                ExpressionEmitter.BeginBranchIdSession();
+            }
             try
             {
                 for (var k = 0; k < n; k++)
                 {
                     var module = _orderedModules[k];
                     var sourceFile = _orderedPaths[k];
-                    _branchIdStart[k] = ExpressionEmitter.GetBranchIdCounter();
+                    _branchIdStart[k] = omitInstrumentation ? 0 : ExpressionEmitter.GetBranchIdCounter();
 
                     var domains = CSharpEmitter.Emit(
                         module, _orderedModules, _baselineLookup, _baselineEventUnionNames, config, sourceFile, _baselineCalleeEmits).ToArray();
@@ -316,19 +338,22 @@ public static class CodeGenPipeline
                     foreach (var (hintName, sourceText) in manifests)
                         emitted.Add((module.Name, false, hintName, sourceText));
 
-                    _branchIdEnd[k] = ExpressionEmitter.GetBranchIdCounter();
+                    _branchIdEnd[k] = omitInstrumentation ? 0 : ExpressionEmitter.GetBranchIdCounter();
                 }
 
-                BaselineBranchTables = BranchTableCollector.Finish();
+                BaselineBranchTables = omitInstrumentation ? EmptyBranchTables : BranchTableCollector.Finish();
             }
             catch
             {
-                BranchTableCollector.Finish();
+                if (!omitInstrumentation) BranchTableCollector.Finish();
                 throw;
             }
             finally
             {
-                ExpressionEmitter.EndBranchIdSession();
+                if (omitInstrumentation)
+                    ExpressionEmitter.SetProductionEmit(false);
+                else
+                    ExpressionEmitter.EndBranchIdSession();
                 ExpressionEmitter.ClearRegistries();
                 CommonEmitter.ClearEmissionContext();
             }
@@ -352,6 +377,31 @@ public static class CodeGenPipeline
             for (var i = 0; i < n; i++) _reverseImporters[i] = importers[i].ToArray();
         }
 
+        private static List<(string HintName, string SourceText)> EmitProjectWithManifestsNoInstrumentation(
+            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<string> modulePaths,
+            TrulicProjectConfig? config,
+            bool computeLogicHashes)
+        {
+            ExpressionEmitter.SetProductionEmit(true);
+            try
+            {
+                return EmitProjectFiles(modules, modulePaths, config, computeLogicHashes, EmitMode.Verification);
+            }
+            finally
+            {
+                ExpressionEmitter.SetProductionEmit(false);
+                ExpressionEmitter.ClearRegistries();
+                CommonEmitter.ClearEmissionContext();
+            }
+        }
+
+        private List<(string HintName, string SourceText)> EmitFallback(
+            IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths) =>
+            _omitInstrumentation
+                ? EmitProjectWithManifestsNoInstrumentation(modules, paths, _config, _computeLogicHashes)
+                : EmitProjectCore(modules, paths, _config, _computeLogicHashes);
+
         internal List<(string HintName, string SourceText)> EmitVariant(
             IReadOnlyList<ModuleDecl> variantModules,
             IReadOnlyList<string> variantPaths)
@@ -359,7 +409,7 @@ public static class CodeGenPipeline
             if (variantModules is null) throw new System.ArgumentNullException(nameof(variantModules));
             if (variantPaths is null) throw new System.ArgumentNullException(nameof(variantPaths));
             if (!_canIncremental || variantModules.Count != _orderedModules.Length)
-                return new List<(string HintName, string SourceText)>(EmitProject(variantModules, variantPaths, _config, _computeLogicHashes));
+                return EmitFallback(Analysis.TransitionDecoration.Expand(variantModules), variantPaths);
 
             var expanded = Analysis.TransitionDecoration.Expand(variantModules);
             var (ordered, paths) = CanonicalOrder(expanded, variantPaths);
@@ -371,13 +421,13 @@ public static class CodeGenPipeline
                 if (!string.Equals(ordered[k].Name, _orderedModules[k].Name, System.StringComparison.Ordinal)
                     || !string.Equals(paths[k], _orderedPaths[k], System.StringComparison.Ordinal))
                 {
-                    return EmitProjectCore(expanded, variantPaths, _config, _computeLogicHashes);
+                    return EmitFallback(expanded, variantPaths);
                 }
 
                 if (!ReferenceEquals(ordered[k], _orderedModules[k]))
                 {
                     if (!SameDeclarationHeaders(_orderedModules[k], ordered[k]))
-                        return EmitProjectCore(expanded, variantPaths, _config, _computeLogicHashes);
+                        return EmitFallback(expanded, variantPaths);
                     changed.Add(k);
                 }
             }
@@ -387,7 +437,7 @@ public static class CodeGenPipeline
 
             var eventUnionNames = CSharpEmitter.BuildEventUnionNames(ordered);
             if (!eventUnionNames.SetEquals(_baselineEventUnionNames!))
-                return EmitProjectCore(expanded, variantPaths, _config, _computeLogicHashes);
+                return EmitFallback(expanded, variantPaths);
 
             var isReEmit = new bool[n];
             var reEmit = new List<int>();
@@ -428,14 +478,17 @@ public static class CodeGenPipeline
             var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>(BaselineSources.Count);
             var domainHintCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
 
-            ExpressionEmitter.BeginBranchIdSession();
+            if (_omitInstrumentation)
+                ExpressionEmitter.SetProductionEmit(true);
+            else
+                ExpressionEmitter.BeginBranchIdSession();
             try
             {
                 var currentBranchId = 0;
                 for (var k = 0; k < n; k++)
                 {
                     var module = ordered[k];
-                    if (!isReEmit[k] && currentBranchId == _branchIdStart![k])
+                    if (!isReEmit[k] && (_omitInstrumentation || currentBranchId == _branchIdStart![k]))
                     {
                         foreach (var (hintName, sourceText) in _domainFiles![k])
                         {
@@ -444,12 +497,16 @@ public static class CodeGenPipeline
                         }
                         foreach (var (hintName, sourceText) in _manifestFiles![k])
                             emitted.Add((module.Name, false, hintName, sourceText));
-                        currentBranchId = _branchIdEnd![k];
-                        ExpressionEmitter.SetBranchIdCounter(currentBranchId);
+                        if (!_omitInstrumentation)
+                        {
+                            currentBranchId = _branchIdEnd![k];
+                            ExpressionEmitter.SetBranchIdCounter(currentBranchId);
+                        }
                     }
                     else
                     {
-                        ExpressionEmitter.SetBranchIdCounter(currentBranchId);
+                        if (!_omitInstrumentation)
+                            ExpressionEmitter.SetBranchIdCounter(currentBranchId);
                         var sourceFile = paths[k];
                         foreach (var (hintName, sourceText) in CSharpEmitter.Emit(
                             module, ordered, lookup, eventUnionNames, _config, sourceFile, calleeEmits))
@@ -462,13 +519,17 @@ public static class CodeGenPipeline
                         {
                             emitted.Add((module.Name, false, hintName, sourceText));
                         }
-                        currentBranchId = ExpressionEmitter.GetBranchIdCounter();
+                        if (!_omitInstrumentation)
+                            currentBranchId = ExpressionEmitter.GetBranchIdCounter();
                     }
                 }
             }
             finally
             {
-                ExpressionEmitter.EndBranchIdSession();
+                if (_omitInstrumentation)
+                    ExpressionEmitter.SetProductionEmit(false);
+                else
+                    ExpressionEmitter.EndBranchIdSession();
                 ExpressionEmitter.ClearRegistries();
                 CommonEmitter.ClearEmissionContext();
             }

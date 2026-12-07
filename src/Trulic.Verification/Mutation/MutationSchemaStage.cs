@@ -35,7 +35,8 @@ internal static class MutationSchemaStage
             return SchemaBatch.Empty;
         var analyzed = SemanticAnalyzer.Analyze(
             scope.Modules, config, scope.AbsolutePaths, scope.ConfigDirectory).Modules.ToList();
-        var emitState = CodeGenPipeline.CreateBaselineEmitState(analyzed, scope.ModulePaths, config, computeLogicHashes: false);
+        var emitState = CodeGenPipeline.CreateBaselineEmitState(
+            analyzed, scope.ModulePaths, config, computeLogicHashes: false, omitInstrumentation: true);
         var baseSources = emitState.BaselineSources;
         var branchTables = emitState.BaselineBranchTables;
         var baselineFiles = new MutationSchema.Baseline(baseSources);
@@ -43,7 +44,25 @@ internal static class MutationSchemaStage
         var splices = new ConcurrentBag<(int Id, MutationSchema.Splice Splice)>();
         Parallel.ForEach(requests, parallelOptions, request =>
         {
-            var variantSources = emitState.EmitVariant(request.AnalyzedModules, scope.ModulePaths);
+            var variantModules = request.AnalyzedModules;
+            if (request.MutatedModuleName is { } mutatedName && variantModules.Count == analyzed.Count)
+            {
+                var reused = new ModuleDecl[analyzed.Count];
+                var ok = true;
+                for (var k = 0; k < analyzed.Count; k++)
+                {
+                    if (!string.Equals(variantModules[k].Name, analyzed[k].Name, StringComparison.Ordinal))
+                    {
+                        ok = false;
+                        break;
+                    }
+                    reused[k] = string.Equals(analyzed[k].Name, mutatedName, StringComparison.Ordinal)
+                        ? variantModules[k]
+                        : analyzed[k];
+                }
+                if (ok) variantModules = reused;
+            }
+            var variantSources = emitState.EmitVariant(variantModules, scope.ModulePaths);
             if (MutationSchema.Find(baselineFiles, variantSources, out _) is { } splice)
                 splices.Add((request.Id, splice));
         });
@@ -57,7 +76,7 @@ internal static class MutationSchemaStage
             var sources = MutationSchema.Build(baselineFiles, orderedSplices);
             var load = ExecutionStage.LoadEmitted(
                 sources, branchTables, analyzed, scope.ModulePaths, references, cancellationToken,
-                concurrentBuild: parallelOptions.MaxDegreeOfParallelism <= 1);
+                concurrentBuild: false);
             if (load.Stage is null) return SchemaBatch.Empty;
 
             return new SchemaBatch(
@@ -77,7 +96,7 @@ internal static class MutationSchemaStage
                 var sources = MutationSchema.Build(baselineFiles, slice);
                 var load = ExecutionStage.LoadEmitted(
                     sources, branchTables, analyzed, scope.ModulePaths, references, cancellationToken,
-                    concurrentBuild: parallelOptions.MaxDegreeOfParallelism <= 1);
+                    concurrentBuild: false);
                 if (load.Stage is not null)
                 {
                     chunks[chunkIndex] = new SchemaBatch(

@@ -33,7 +33,8 @@ internal interface IVariantBatchStage
 internal sealed record VariantBatchRequest(
     int Id,
     IReadOnlyList<ModuleDecl> AnalyzedModules,
-    IReadOnlySet<(string TargetFunction, string EntryName)> Selected);
+    IReadOnlySet<(string TargetFunction, string EntryName)> Selected,
+    string? MutatedModuleName = null);
 
 internal interface IVariantBatch : IDisposable
 {
