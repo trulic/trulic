@@ -8963,7 +8963,11 @@ rejection that a landing raises (§3.3) as they count a `reject` statement and a
 the callees, or the host entry checks is **`TRULIC3003`**, an error by default.
 `diagnostics` in `trulic.json` can change its severity. Rejection
 completeness (`vc.reject.*`, ADR-0010) runs for each channel that names a whole
-declared error. A kind the function only hands on from a call has no site of
+declared error. Its result for a member is `vc.reject.F.Low`. When two owners in
+the clause each owe a result for a member of that name, as in `rejects E2 | L.E`
+with `L` for `P.Lib`, those results name the declaring module and owner:
+`vc.reject.F.P.App.E2.Low` and `vc.reject.F.P.Lib.E.Low`
+(`RejectionCompletenessOwnerTests.ResultsThatShareAName_TakeTheirDeclaringOwner`). A kind the function only hands on from a call has no site of
 its own for the solver to read, so only a passing row of the function that
 rejects with it verifies its completeness claim. A row of the callee does not.
 Without the row, the claim fails and names the row to add

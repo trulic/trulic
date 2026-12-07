@@ -265,6 +265,122 @@ public class RejectionCompletenessOwnerTests
         Assert.Equal(bare, qualified);
     }
 
+    /// <summary>Two owners in one clause can each declare a member of the
+    /// same name. Only those results take the declaring identity into their
+    /// name, so the module alias and the module order do not decide it, and a
+    /// witness still finds its result.</summary>
+    [Theory]
+    [InlineData("L", false)]
+    [InlineData("M", true)]
+    public void ResultsThatShareAName_TakeTheirDeclaringOwner(string alias, bool libraryFirst)
+    {
+        const string library = """
+            module P.Lib
+
+            error E { Low }
+            """;
+        var owner = $"{alias}.E";
+        var app = $$"""
+            module P.App
+
+            import P.Lib as {{alias}}
+
+            error E2 { Low, High }
+
+            pure F(n: Integer): Integer
+              rejects E2 | {{owner}}
+              check n >= 0 rejects E2.Low
+              check n < 100 rejects E2.High
+              check n > 0 rejects {{owner}}.Low
+              verify "f" {
+                (1) == 1
+                (-1) rejects E2.Low
+                (100) rejects E2.High
+                (0) rejects {{owner}}.Low
+              }
+            {
+              return n;
+            }
+
+            pure C(n: Integer): Integer
+              rejects {{owner}}
+              check n > 0 rejects {{owner}}.Low
+              verify "c" {
+                (1) == 1
+                (0) rejects {{owner}}.Low
+              }
+            {
+              return n;
+            }
+            """;
+        var modules = libraryFirst ? Clean(library, app) : Clean(app, library);
+        static string Symbolic(string variant) =>
+            $"rejection variant `{variant}` is producible: its reject path condition is satisfiable (symbolic)";
+
+        var results = Completeness(modules);
+
+        Assert.Equal(
+            [
+                ("vc.reject.F.P.App.E2.Low", VerificationState.Verified, null, 5, 12, Symbolic("Low")),
+                ("vc.reject.F.High", VerificationState.Verified, null, 5, 17, Symbolic("High")),
+                ("vc.reject.F.P.Lib.E.Low", VerificationState.Verified, null, 8, 16, Symbolic("Low")),
+                ("vc.reject.C.Low", VerificationState.Verified, null, 23, 11, Symbolic("Low")),
+            ],
+            results);
+        Assert.Equal(
+            results.Select(r => r.Entry),
+            ModuleVcGenerator.CollectSubjects(modules, [.. modules.Select(m => m.Name + ".trulic")])
+                .Where(s => s.Claim == ModuleVcClaim.RejectionCompleteness)
+                .Select(s => s.EntryName));
+        var witnessed = Completeness(modules, new HashSet<string> { "P.App.F::P.Lib.E.Low" })
+            .Where(r => r.Message!.Contains("witnessed", System.StringComparison.Ordinal))
+            .Select(r => r.Entry);
+        Assert.Equal(["vc.reject.F.P.Lib.E.Low"], witnessed);
+    }
+
+    /// <summary>A clause that names one owner twice owes its members twice,
+    /// as before. A name only that owner declares keeps its short form.</summary>
+    [Fact]
+    public void AnOwnerNamedTwice_KeepsItsNames_BesideAnotherOwner()
+    {
+        var modules = Clean(
+            """
+            module P.Lib
+
+            error E { Low }
+            """,
+            """
+            module P.App
+
+            import P.Lib as L
+
+            error E2 { Low, High }
+
+            pure F(n: Integer): Integer
+              rejects E2 | P.App.E2 | L.E
+              check n >= 0 rejects E2.Low
+              check n < 100 rejects E2.High
+              check n > 0 rejects L.E.Low
+              verify "f" {
+                (1) == 1
+                (-1) rejects E2.Low
+                (100) rejects E2.High
+                (0) rejects L.E.Low
+              }
+            {
+              return n;
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "vc.reject.F.P.App.E2.Low", "vc.reject.F.High",
+                "vc.reject.F.P.App.E2.Low", "vc.reject.F.High",
+                "vc.reject.F.P.Lib.E.Low",
+            ],
+            Completeness(modules).Select(r => r.Entry));
+    }
+
     private static List<ModuleDecl> HandingOn(string owner, string local = "", string body = "return C(n);")
     {
         var head = owner == "E" ? "error E { Low }" : "import P.Lib as L";
