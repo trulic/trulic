@@ -68,6 +68,24 @@ public class RejectionHeadReferenceLspTests
         }
     }
 
+    /// <summary>A head written with a type argument that repeats the case's
+    /// name keeps the reference on the case, not on the argument.</summary>
+    [Fact]
+    public void Rename_OfAHeadWithATypeArgument_EditsTheCaseNotTheArgument()
+    {
+        var workspace = Open(App("L.E", "L.E<Empty>.Empty", "L.E<Empty>.Empty", """
+
+            shape Empty { Code: Integer }
+            """), Lib.Replace("Low", "Empty", StringComparison.Ordinal));
+
+        var outcome = RenameEngine.Rename(workspace, LibUri, 3, 11, "Void");
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(
+            new[] { (AppUri, 6, 34), (AppUri, 8, 28), (LibUri, 3, 11) },
+            Sorted(outcome.Edits!.Select(e => (e.Uri, e.Line, e.Column))));
+    }
+
     [Fact]
     public void Rename_OfAQualifiedHead_EditsTheDeclarationAndBothHeads_OnTheMemberAlone()
     {

@@ -1023,6 +1023,12 @@ internal sealed class DocumentSymbolWalker
 
     private SymbolSpan? RejectionMemberSpan(AstNode head, RejectionForm form)
     {
+        // A dotted head carries the span of each name it writes, so a type
+        // argument that repeats the member's name (`L.E<Empty>.Empty`) is
+        // never taken for it.
+        if ((head is CallExpr { Target: var target } ? target : head) is QualifiedIdentifierExpr qualified
+            && qualified.PartSpan(qualified.Parts.Count - 1) is { Start: var start })
+            return new SymbolSpan(_uri, start.Line, start.Column, RawSpanLengthAt(start, form.Variant));
         var from = head switch
         {
             CallExpr call => call.Target.Location,
