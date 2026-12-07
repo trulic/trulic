@@ -313,7 +313,7 @@ public class RejectionHeadReferenceLspTests
     {
         var workspace = Open(App("CalendarShiftFault", "NoSuchDayInMonth", "NoSuchDayInMonth"));
 
-        Assert.Contains((AppUri, 6, 23), References(workspace, AppUri, 6, 23));
+        Assert.Equal(new[] { (AppUri, 6, 23) }, References(workspace, AppUri, 6, 23));
         Assert.Equal("TRULIC5001", RenameEngine.Rename(workspace, AppUri, 6, 23, "Other").Refusal?.Code);
     }
 
@@ -329,6 +329,15 @@ public class RejectionHeadReferenceLspTests
         Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 6, 27));
         Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 8, 21));
         Assert.Empty(References(workspace, LibUri, 3, 19));
+
+        var bare = new TrulicWorkspace();
+        bare.OpenDocument(LibUri, Lib.Replace("error E", "private error E", StringComparison.Ordinal));
+        bare.OpenDocument(AppUri, App("E", "Low", "Low")
+            .Replace("import P.Lib as L", "import P.Lib", StringComparison.Ordinal));
+
+        Assert.Null(DefinitionResolver.Resolve(bare, AppUri, 6, 23));
+        Assert.Null(DefinitionResolver.Resolve(bare, AppUri, 8, 17));
+        Assert.Empty(References(bare, LibUri, 3, 19));
     }
 
     [Fact]

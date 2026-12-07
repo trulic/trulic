@@ -1012,9 +1012,9 @@ internal sealed class DocumentSymbolWalker
     /// or local the walk found there stays, and so does the walk of a
     /// qualified head the compiler does not resolve, whose written owner
     /// names its own declaration. A head resolved to a case with no source
-    /// key (a built-in error's, an extern's injected one, or one private to
-    /// another module) keeps only a walk reference to that same case. A head
-    /// written under a value in scope
+    /// declaration (a built-in error's, an extern's injected one) keeps only
+    /// a walk reference to that same case; one private to another module
+    /// keeps none. A head written under a value in scope
     /// (<paramref name="isValue"/>: a check sees the parameters; a verify row
     /// sees none, and a <c>forall</c> block holds no <c>rejects</c> row) is a
     /// value path and keeps the ordinary walk.
@@ -1028,13 +1028,12 @@ internal sealed class DocumentSymbolWalker
             || MemberSpan(head) is not { } span)
             return;
         var resolved = reading.Owner is { DeclaringModule: { } module } owner
-            ? new SymbolKey(SymbolKind.Variant, module, owner.Name, reading.Member!)
-            : null;
-        var key = resolved is not null
-            && !_analysis.RejectionScope.Domains.IsForeignPrivate(reading.Owner!)
-            && DeclaredInSource(resolved.Module, resolved.Container, resolved.Name)
-                ? resolved
+            && !_analysis.RejectionScope.Domains.IsForeignPrivate(owner)
+                ? new SymbolKey(SymbolKind.Variant, module, owner.Name, reading.Member!)
                 : null;
+        var key = resolved is not null && DeclaredInSource(resolved.Module, resolved.Container, resolved.Name)
+            ? resolved
+            : null;
         if (key is null && form.Owner is not null)
             return;
         var attached = false;
