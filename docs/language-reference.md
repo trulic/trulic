@@ -5684,17 +5684,18 @@ pure Pick(c: Boolean, n: Integer): Option<Integer>
   spelling to write. The brace form pins them the same way, reading its
   fields by name: with `union Pair<A, B> { Neither  Both(X: A, Y: B) }`,
   `let p = Pair.Both { X: n, Y: "x" }` is a `Pair<Integer, String>`.
-  In a brace variant, a fixed field gives its value the declared slot while
-  the compiler infers the type arguments. For example, `Tag: Choice` gives
-  each branch of an `if` at `Tag` the `Choice` slot (§3.3.1). A payload is
+  In a brace variant, a fixed field names none of the union's type parameters
+  in its declared type. It gives its value the declared slot while the compiler
+  infers the type arguments. For example, `Tag: Choice` gives each branch of an
+  `if` at `Tag` the `Choice` slot (§3.3.1). A payload is
   checked against the instance's fields, as a variant of a union
   that is not generic is checked against its declared ones: `Full("x")` or
   `Full { V: "x" }` at a `Box<Integer>` is `TRULIC2115`, and a declared
   value there is `TRULIC2147`. A payload that pins the instance itself is
   checked against it too: where one field names a parameter twice, an
   argument that gives it two types is `TRULIC2146` at the argument, naming
-  both. A hole inside the payload (`[]`, `None`, `Map { }`) takes
-  the instance's type argument.
+  both. A hole (`[]`, `None`, `Map { }`) in a field that names a type parameter
+  takes its slot from the instance.
 - **Constructions of a generic shape or entity** take their type arguments
   the same way: from the slot, from their fields' values, or from a later
   use of the `let` they are bound to (§3.15.3). With

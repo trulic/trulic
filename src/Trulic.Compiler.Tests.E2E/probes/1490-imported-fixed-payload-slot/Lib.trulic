@@ -1,0 +1,19 @@
+module Lib
+
+type Id: Integer
+type UserId: Id
+union Choice(UserId, Id)
+union TW<T> {
+  Hold(V: T, Tag: Choice)
+  Empty
+}
+pure ExpectUser(u: UserId): TW<List<Integer>>
+  verify "case" { (1) == TW.Hold { V: [], Tag: Choice.UserId(1) } }
+{
+  return TW.Hold { V: [], Tag: Choice.UserId(u) };
+}
+pure ExpectId(i: Id): TW<List<Integer>>
+  verify "case" { (1) == TW.Hold { V: [], Tag: Choice.Id(1) } }
+{
+  return TW.Hold { V: [], Tag: Choice.Id(i) };
+}
