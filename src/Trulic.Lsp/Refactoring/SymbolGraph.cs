@@ -1573,7 +1573,8 @@ internal sealed class DocumentSymbolWalker
         var subjectType = InferType(match.Subject);
         var handling = RejectionSites.HandlingOf(match, _handlingForms);
         // A kind arm names a variant of the callee's error union, read in the
-        // module that declares it, never of the success type.
+        // module that declares it, never of the success type. Any other arm
+        // matches the success value, which the typing pass records as its slot.
         var errors = handling is null ? null : _analysis.ErrorDomainOf(handling);
 
         foreach (var arm in match.Arms)
@@ -1583,10 +1584,12 @@ internal sealed class DocumentSymbolWalker
             // success value (§4.2).
             var patternLocals = CollectPatternLocals(arm.Pattern, subjectType, handling);
 
-            if (handling is null || !WalkHandlingKind(arm.Pattern, handling, errors))
-                WalkPattern(arm.Pattern, name => handling is null
-                    ? SubjectVariantKey(match.Subject, name)
-                    : ErrorVariantKey(errors, name));
+            if (handling is null)
+                WalkPattern(arm.Pattern, name => SubjectVariantKey(match.Subject, name));
+            else if (RejectionSites.IsValueArm(handling, arm.Pattern, _analysis))
+                WalkSubPattern(arm.Pattern);
+            else if (!WalkHandlingKind(arm.Pattern, handling, errors))
+                WalkPattern(arm.Pattern, name => ErrorVariantKey(errors, name));
 
             WithLocals(_containerFunction, patternLocals, () =>
             {
