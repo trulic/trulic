@@ -308,7 +308,9 @@ member. When the head is a module qualifier
 function that the import admits, or `TRULIC2002` refuses the call. A variant
 there is written after its union (`Status.Ready(n)`). A call to a declared
 function passes the number of arguments the function declares, and a receiver
-written before the name is the first argument. Another count is
+written before the name is the first argument. For a declared receiver call,
+the first parameter supplies the contextual type for the receiver, as it does
+for the first argument in a direct call. Another count is
 **`TRULIC2128`**.
 A built-in's compile-time constructor, such as `Bytes.FromHex("00ff")`, applies
 only when the head is the built-in. A value named `Bytes` takes the value-headed

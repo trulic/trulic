@@ -3142,7 +3142,7 @@ internal sealed partial class Typer
         }
 
         private BoundType? Value(AstNode node, ImmutableDictionary<string, Symbol> env, BoundType? expected,
-            BoundType? constructedAlias = null)
+            BoundType? constructedAlias = null, bool receiver = false)
         {
             if (node is Block or LetStatement or ReturnStatement or RejectStatement or EmitStatement
                 or IfStatement or ExprStatement)
@@ -3253,7 +3253,9 @@ internal sealed partial class Typer
                         _typed.ForgetTransient(node);
                     type = node is ConstructExpr ? Synthesize(node, expected) : null;
                     Children(node, env, type, expected);
-                    if (conditionSlot is not null && branching && !ResultsFitCondition(node, conditionSlot))
+                    if (branching
+                        && (conditionSlot ?? (receiver ? expected : null)) is { } resultSlot
+                        && !ResultsFitSlot(node, resultSlot))
                     {
                         expected = null;
                         _expectedAt.Remove(node);
@@ -3340,6 +3342,13 @@ internal sealed partial class Typer
                 {
                     _untyped.Add(node);
                     type = null;
+                }
+                // A receiver that cannot fill the parameter leaves the call unresolved.
+                if (receiver && type is not null && expected is not null
+                    && ConversionLattice.Between(type, expected, _analysis) is null)
+                {
+                    expected = null;
+                    _expectedAt.Remove(node);
                 }
                 _typed.RecordType(node, type);
                 if (_typed.SymbolOf(node) is Symbol.Variant variant && !_callTargets.Contains(node)
@@ -3461,7 +3470,7 @@ internal sealed partial class Typer
                 MarkConditionResults(result);
         }
 
-        private bool ResultsFitCondition(AstNode branch, BoundType slot)
+        private bool ResultsFitSlot(AstNode branch, BoundType slot)
         {
             foreach (var leaf in ResultFlow.Leaves(branch))
                 if (_typed.TypeOf(leaf) is not { } type || ConversionLattice.Between(type, slot, _analysis) is null)
@@ -5273,7 +5282,7 @@ internal sealed partial class Typer
                                     : string.Join(", ", transition.Entries.Select(name => $"`{name}`"))));
                     }
                     else
-                        Callee(call.Target, env, expected);
+                        Callee(call, env, expected);
                     if (_typed.SymbolOf(call.Target) is Symbol.Declaration called)
                         _typed.RecordSymbol(call, called);
                     var slots = CallSlots(call, expected);
@@ -5595,8 +5604,9 @@ internal sealed partial class Typer
                     "List", [typer._analysis.BuiltInType("String", member.Location)], member.Location)
                 : null;
 
-        private void Callee(AstNode target, ImmutableDictionary<string, Symbol> env, BoundType? expected = null)
+        private void Callee(CallExpr call, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
+            var target = call.Target;
             switch (target)
             {
                 case ItExpr when rowOwner is not null:
@@ -5640,16 +5650,19 @@ internal sealed partial class Typer
                             { ResultKind: CollectionResultKind.Receiver }
                             ? _analysis.ResolveBaseType(expected)?.Base
                             : EmptyListAtItsContract(member);
-                    // `x.F()` types `x` at `F`'s first parameter, as `F(x)`
-                    // types its argument: the UFCS rewrite spells it so, and
-                    // both readings must give one verdict (§3.3.1, a parameter
-                    // slot is written). A receiver whose own type does not fill
-                    // the parameter names no such call, as before.
                     if (receiverExpected is not null
-                        || _analysis.ReceiverCallParameterSlots(member) is not [{ } receiverParameter, ..]
+                        || _analysis.ReceiverCallParameterSlots(member) is not [{ } receiverParameter, ..] parameters
                         || _analysis.BindType(receiverParameter.Type) is not { } receiverSlot)
                     {
                         ReceiverValue(member, env, receiverExpected);
+                        return;
+                    }
+                    var source = $"parameter '{receiverParameter.Name}' of "
+                        + CalleeSpelled(new IdentifierExpr(member.MemberName, member.Location), "function");
+                    if (parameters.Count == call.Arguments.Count + 1 && _analysis.TakesAReceiver(member.MemberName))
+                    {
+                        typer.Source(member.Object, source);
+                        Value(member.Object, env, receiverSlot, receiver: true);
                         return;
                     }
                     var start = _holes.Count;
@@ -5669,8 +5682,7 @@ internal sealed partial class Typer
                         _inherited.RemoveWhere(node => !inherited.Contains(node));
                         _followers.RemoveWhere(node => !followers.Contains(node));
                         foreach (var node in WithinReceiver(member.Object)) _typed.ForgetJoin(node);
-                        typer.Source(member.Object, $"parameter '{receiverParameter.Name}' of "
-                            + CalleeSpelled(new IdentifierExpr(member.MemberName, member.Location), "function"));
+                        typer.Source(member.Object, source);
                         Value(member.Object, env, receiverSlot);
                     }
                     return;
