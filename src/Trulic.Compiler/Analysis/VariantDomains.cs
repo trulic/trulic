@@ -222,6 +222,19 @@ internal sealed class VariantDomainIndex
     /// over a flat module list.</summary>
     internal ModuleDecl? Module => _module;
 
+    /// <summary>Whether <paramref name="name"/> is a built-in type, or a type
+    /// the index's module or a module it imports declares, also one an import
+    /// list leaves out. True for an index over a flat module list, which
+    /// cannot tell.</summary>
+    internal bool KnowsType(string name)
+    {
+        if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true) || _module is null || _moduleLookup is null)
+            return true;
+        bool Declares(ModuleDecl module) => module.Declarations.Any(d => VariantDomains.DeclaredTypeName(d) == name);
+        return Declares(_module)
+            || _module.Imports.Any(i => _moduleLookup.TryGetValue(i.ModulePath, out var imported) && Declares(imported));
+    }
+
     /// <summary>The first visible domain named <paramref name="ownerName"/>
     /// (the module's own declaration shadows a same-named import), or null.
     /// An imported private domain yields the name to a public one, as
@@ -514,6 +527,16 @@ internal sealed class ImportBindings
         && !string.Equals(module, Ambiguous, StringComparison.Ordinal)
             ? module
             : null;
+
+    /// <summary>Whether the name starts with a module qualifier, including
+    /// one two imports claim.</summary>
+    internal bool HasQualifierPrefix(string name)
+    {
+        for (var dot = name.IndexOf('.'); dot >= 0; dot = name.IndexOf('.', dot + 1))
+            if (_moduleByPrefix.ContainsKey(name.Substring(0, dot)))
+                return true;
+        return false;
+    }
 }
 
 /// <summary>
