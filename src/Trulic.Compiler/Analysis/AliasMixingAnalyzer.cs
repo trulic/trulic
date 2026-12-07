@@ -439,8 +439,9 @@ public static class AliasMixingAnalyzer
             comparable ? "" : RawPair(left, right, analysis, []));
     }
 
-    /// <summary>Whether the raw values of <paramref name="left"/> and
-    /// <paramref name="right"/> have an equality: a join of the two
+    /// <summary>Whether the values of <paramref name="left"/> and
+    /// <paramref name="right"/>, with their alias chains unwrapped, and then
+    /// with their elements unwrapped too, have an equality: a join of the two
     /// (<see cref="ConversionLattice.ComparisonJoin"/>), or, for two operands,
     /// the declared-pair rule's (<see cref="ScalarEqualityAnalyzer.DeclaredPairCompares"/>),
     /// where a case's value compares with its union written after it. Two
@@ -448,6 +449,7 @@ public static class AliasMixingAnalyzer
     /// other's union as a stored element does (<see cref="ConversionLattice.ElementCase"/>).</summary>
     private static bool RawCompares(BoundType left, BoundType right, bool inside, ModuleAnalysis analysis) =>
         ConversionLattice.ComparisonJoin(left, right, analysis) is not null
+        || Compares(Base(left, analysis), Base(right, analysis), inside, analysis)
         || Compares(Raw(left, analysis, []), Raw(right, analysis, []), inside, analysis);
 
     /// <summary>Whether <paramref name="left"/> and <paramref name="right"/>,

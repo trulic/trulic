@@ -330,25 +330,29 @@ public class AliasHelpApplicabilityTests
     }
 
     /// <summary>A list alias of alias elements beside an alias of a union
-    /// with a list case: the elements enter the case only with the inner
-    /// aliases unwrapped too, so the help names them, and the comparison
-    /// with every layer unwrapped analyzes, in either order.</summary>
+    /// with a list case. Where the case holds the raw elements, they enter it
+    /// only with the inner aliases unwrapped too, so the help names them;
+    /// where the case holds the alias elements, unwrapping the top chains is
+    /// enough. The comparison the help writes analyzes, in either order.</summary>
     [Theory]
-    [InlineData("a == b", "a.map(x => x.Value.map(n => n.Value)) == b.map(y => y.Value)")]
-    [InlineData("b == a", "b.map(y => y.Value) == a.map(x => x.Value.map(n => n.Value))")]
-    public void AListCaseReachedThroughInnerAliases_GetsAdviceThatUnwrapsThemToo(string expression, string unwrapped)
+    [InlineData("Integer", "a == b", "a.map(x => x.Value.map(n => n.Value)) == b.map(y => y.Value)", AliasAdvice.UnwrapContainedAndElements)]
+    [InlineData("Integer", "b == a", "b.map(y => y.Value) == a.map(x => x.Value.map(n => n.Value))", AliasAdvice.UnwrapContainedAndElements)]
+    [InlineData("Number", "a == b", "a.map(x => x.Value) == b.map(y => y.Value)", AliasAdvice.UnwrapContained)]
+    [InlineData("Number", "b == a", "b.map(y => y.Value) == a.map(x => x.Value)", AliasAdvice.UnwrapContained)]
+    public void AListCaseReachedThroughInnerAliases_GetsAdviceThatUnwrapsThemToo(
+        string element, string expression, string unwrapped, AliasAdvice advice)
     {
-        static List<Diagnostic> Errors(string body) => [.. SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+        List<Diagnostic> Errors(string body) => [.. SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
             module App
             type Number: Integer
             type C: List<Number>
-            union Choice(List<Integer>, String)
+            union Choice(List<{{element}}>, String)
             type P: Choice
             pure F(a: List<C>, b: List<P>): Boolean {
               return {{body}};
             }
             """)]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))];
-        Assert.Equal(AliasHelpPolicyFunctions.Text(AliasAdvice.UnwrapContainedAndElements, ""),
+        Assert.Equal(AliasHelpPolicyFunctions.Text(advice, ""),
             Assert.Single(Errors(expression), d => d.Code == DiagnosticCodes.DistinctAliasMixing).Help);
         Assert.Empty(Errors(unwrapped));
     }
