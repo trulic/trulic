@@ -35,6 +35,8 @@ internal readonly record struct CodeRoot(
 
 internal static class CodeRootEnumerator
 {
+    private const int PerModule = 8;
+
     private sealed class RootCacheEntry(ModuleDecl[] modules, bool boundaryParser, CodeRoot[] roots)
     {
         public ModuleDecl[] Modules { get; } = modules;
@@ -49,9 +51,19 @@ internal static class CodeRootEnumerator
         var entries = EnumerateCache.GetOrCreateValue(module);
         lock (entries)
         {
-            foreach (var entry in entries)
+            for (var i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
                 if (entry.BoundaryParser == boundaryParser && SameModules(entry.Modules, modules))
+                {
+                    if (i > 0)
+                    {
+                        entries.RemoveAt(i);
+                        entries.Insert(0, entry);
+                    }
                     return entry.Roots;
+                }
+            }
         }
 
         var list = new List<CodeRoot>();
@@ -61,10 +73,12 @@ internal static class CodeRootEnumerator
         var key = modules is null || modules.Count == 0 ? Array.Empty<ModuleDecl>() : modules.ToArray();
         lock (entries)
         {
-            foreach (var entry in entries)
-                if (entry.BoundaryParser == boundaryParser && SameModules(entry.Modules, modules))
-                    return entry.Roots;
-            entries.Add(new RootCacheEntry(key, boundaryParser, roots));
+            for (var i = 0; i < entries.Count; i++)
+                if (entries[i].BoundaryParser == boundaryParser && SameModules(entries[i].Modules, modules))
+                    return entries[i].Roots;
+            entries.Insert(0, new RootCacheEntry(key, boundaryParser, roots));
+            if (entries.Count > PerModule)
+                entries.RemoveRange(PerModule, entries.Count - PerModule);
         }
         return roots;
     }
