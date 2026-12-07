@@ -19,20 +19,22 @@ internal static class MutationSchemaStage
 {
     private const int MaxSplicesPerAssembly = 32;
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
-        Justification = "Ownership of the loaded stage transfers to the returned batch.")]
-    public static IVariantBatch Prepare(
+    private sealed record PreparedScope(
+        MutationScope Scope,
+        List<ModuleDecl> Analyzed,
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> BranchTables,
+        MutationSchema.Baseline BaselineFiles,
+        List<(int Id, MutationSchema.Splice Splice)> OrderedSplices,
+        Dictionary<int, IReadOnlySet<(string TargetFunction, string EntryName)>> Selected);
+
+    private static PreparedScope? AnalyzeAndSplice(
         MutationScope scope,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
-        MetadataReference[] references,
         IReadOnlyList<VariantBatchRequest> requests,
-        ParallelOptions parallelOptions,
-        CancellationToken cancellationToken,
-        bool dispatch = true,
-        Func<VerifyEntry, VerifyEntry>? wrapEntry = null)
+        ParallelOptions parallelOptions)
     {
         if (scope.Modules.Any(module => module.ImplPaths.Count > 0))
-            return SchemaBatch.Empty;
+            return null;
         var analyzed = SemanticAnalyzer.Analyze(
             scope.Modules, config, scope.AbsolutePaths, scope.ConfigDirectory).Modules.ToList();
         var emitState = CodeGenPipeline.CreateBaselineEmitState(
@@ -66,44 +68,153 @@ internal static class MutationSchemaStage
             if (MutationSchema.Find(baselineFiles, variantSources, out _) is { } splice)
                 splices.Add((request.Id, splice));
         });
-        if (splices.IsEmpty) return SchemaBatch.Empty;
+        if (splices.IsEmpty) return null;
 
-        var orderedSplices = splices.OrderBy(s => s.Id).ToList();
-        var selected = requests.ToDictionary(r => r.Id, r => r.Selected);
+        return new PreparedScope(
+            scope,
+            analyzed,
+            branchTables,
+            baselineFiles,
+            splices.OrderBy(s => s.Id).ToList(),
+            requests.ToDictionary(r => r.Id, r => r.Selected));
+    }
 
-        if (orderedSplices.Count <= MaxSplicesPerAssembly)
+    private static SchemaBatch? CompileChunk(
+        PreparedScope prepared,
+        List<(int Id, MutationSchema.Splice Splice)> slice,
+        MetadataReference[] references,
+        bool dispatch,
+        Func<VerifyEntry, VerifyEntry>? wrapEntry,
+        CancellationToken cancellationToken)
+    {
+        var sources = MutationSchema.Build(prepared.BaselineFiles, slice);
+        var load = ExecutionStage.LoadEmitted(
+            sources, prepared.BranchTables, prepared.Analyzed, prepared.Scope.ModulePaths, references, cancellationToken,
+            concurrentBuild: false);
+        if (load.Stage is null) return null;
+        return new SchemaBatch(
+            load.Stage, load.Diagnostics, prepared.BranchTables,
+            slice.ToDictionary(s => s.Id, s => prepared.Selected[s.Id]), dispatch, wrapEntry);
+    }
+
+    private static IVariantBatch AssembleBatch(PreparedScope prepared, SchemaBatch?[] chunks)
+    {
+        if (chunks.Length == 1)
+            return chunks[0] is { } single ? single : SchemaBatch.Empty;
+
+        var live = new List<SchemaBatch>(chunks.Length);
+        var byId = new Dictionary<int, SchemaBatch>(prepared.OrderedSplices.Count);
+        for (var c = 0; c < chunks.Length; c++)
         {
-            var sources = MutationSchema.Build(baselineFiles, orderedSplices);
-            var load = ExecutionStage.LoadEmitted(
-                sources, branchTables, analyzed, scope.ModulePaths, references, cancellationToken,
-                concurrentBuild: false);
-            if (load.Stage is null) return SchemaBatch.Empty;
+            if (chunks[c] is not { } batch) continue;
+            live.Add(batch);
+            var start = c * MaxSplicesPerAssembly;
+            var end = Math.Min(start + MaxSplicesPerAssembly, prepared.OrderedSplices.Count);
+            for (var i = start; i < end; i++)
+                byId[prepared.OrderedSplices[i].Id] = batch;
+        }
+        return live.Count == 0 ? SchemaBatch.Empty : new CompositeSchemaBatch(live, byId);
+    }
 
-            return new SchemaBatch(
-                load.Stage, load.Diagnostics, branchTables,
-                orderedSplices.ToDictionary(s => s.Id, s => selected[s.Id]), dispatch, wrapEntry);
+    // Compiles every scope's schema chunks in one flat parallel pool so large
+    // scopes never starve idle cores at the tail and Roslyn never oversubscribes.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "Ownership of every loaded batch transfers to the returned array.")]
+    public static IVariantBatch[] PrepareAll(
+        IReadOnlyList<(MutationScope Scope, IReadOnlyList<VariantBatchRequest> Requests)> groups,
+        Trulic.Compiler.Config.TrulicProjectConfig? config,
+        MetadataReference[] references,
+        ParallelOptions parallelOptions,
+        Action? onGroupCompleted,
+        CancellationToken cancellationToken)
+    {
+        var prepared = new PreparedScope?[groups.Count];
+        var serial = new ParallelOptions { MaxDegreeOfParallelism = 1, CancellationToken = cancellationToken };
+        var spliceParallel = groups.Count >= parallelOptions.MaxDegreeOfParallelism ? serial : parallelOptions;
+        Parallel.For(0, groups.Count, parallelOptions, g =>
+        {
+            prepared[g] = AnalyzeAndSplice(groups[g].Scope, config, groups[g].Requests, spliceParallel);
+            if (prepared[g] is null) onGroupCompleted?.Invoke();
+        });
+
+        var work = new List<(int Group, int Chunk, List<(int Id, MutationSchema.Splice Splice)> Slice)>();
+        var chunkArrays = new SchemaBatch?[groups.Count][];
+        var remaining = new int[groups.Count];
+        for (var g = 0; g < groups.Count; g++)
+        {
+            if (prepared[g] is not { } p) continue;
+            var chunkCount = (p.OrderedSplices.Count + MaxSplicesPerAssembly - 1) / MaxSplicesPerAssembly;
+            chunkArrays[g] = new SchemaBatch?[chunkCount];
+            remaining[g] = chunkCount;
+            for (var c = 0; c < chunkCount; c++)
+            {
+                var start = c * MaxSplicesPerAssembly;
+                var count = Math.Min(MaxSplicesPerAssembly, p.OrderedSplices.Count - start);
+                work.Add((g, c, p.OrderedSplices.GetRange(start, count)));
+            }
         }
 
-        var chunkCount = (orderedSplices.Count + MaxSplicesPerAssembly - 1) / MaxSplicesPerAssembly;
+        try
+        {
+            Parallel.For(0, work.Count, parallelOptions, w =>
+            {
+                var item = work[w];
+                chunkArrays[item.Group][item.Chunk] = CompileChunk(
+                    prepared[item.Group]!, item.Slice, references, dispatch: true, wrapEntry: null, cancellationToken);
+                if (Interlocked.Decrement(ref remaining[item.Group]) == 0)
+                    onGroupCompleted?.Invoke();
+            });
+        }
+        catch
+        {
+            foreach (var chunks in chunkArrays)
+            {
+                if (chunks is null) continue;
+                foreach (var chunk in chunks)
+                    chunk?.Dispose();
+            }
+            throw;
+        }
+
+        var results = new IVariantBatch[groups.Count];
+        for (var g = 0; g < groups.Count; g++)
+            results[g] = prepared[g] is { } p ? AssembleBatch(p, chunkArrays[g]) : SchemaBatch.Empty;
+        return results;
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "Ownership of the loaded stage transfers to the returned batch.")]
+    public static IVariantBatch Prepare(
+        MutationScope scope,
+        Trulic.Compiler.Config.TrulicProjectConfig? config,
+        MetadataReference[] references,
+        IReadOnlyList<VariantBatchRequest> requests,
+        ParallelOptions parallelOptions,
+        CancellationToken cancellationToken,
+        bool dispatch = true,
+        Func<VerifyEntry, VerifyEntry>? wrapEntry = null)
+    {
+        var prepared = AnalyzeAndSplice(scope, config, requests, parallelOptions);
+        if (prepared is null) return SchemaBatch.Empty;
+
+        var chunkCount = (prepared.OrderedSplices.Count + MaxSplicesPerAssembly - 1) / MaxSplicesPerAssembly;
         var chunks = new SchemaBatch?[chunkCount];
         try
         {
-            Parallel.For(0, chunkCount, parallelOptions, chunkIndex =>
+            if (chunkCount == 1)
             {
-                var start = chunkIndex * MaxSplicesPerAssembly;
-                var count = Math.Min(MaxSplicesPerAssembly, orderedSplices.Count - start);
-                var slice = orderedSplices.GetRange(start, count);
-                var sources = MutationSchema.Build(baselineFiles, slice);
-                var load = ExecutionStage.LoadEmitted(
-                    sources, branchTables, analyzed, scope.ModulePaths, references, cancellationToken,
-                    concurrentBuild: false);
-                if (load.Stage is not null)
+                chunks[0] = CompileChunk(prepared, prepared.OrderedSplices, references, dispatch, wrapEntry, cancellationToken);
+            }
+            else
+            {
+                Parallel.For(0, chunkCount, parallelOptions, chunkIndex =>
                 {
-                    chunks[chunkIndex] = new SchemaBatch(
-                        load.Stage, load.Diagnostics, branchTables,
-                        slice.ToDictionary(s => s.Id, s => selected[s.Id]), dispatch, wrapEntry);
-                }
-            });
+                    var start = chunkIndex * MaxSplicesPerAssembly;
+                    var count = Math.Min(MaxSplicesPerAssembly, prepared.OrderedSplices.Count - start);
+                    var slice = prepared.OrderedSplices.GetRange(start, count);
+                    chunks[chunkIndex] = CompileChunk(prepared, slice, references, dispatch, wrapEntry, cancellationToken);
+                });
+            }
         }
         catch
         {
@@ -112,18 +223,7 @@ internal static class MutationSchemaStage
             throw;
         }
 
-        var live = new List<SchemaBatch>(chunkCount);
-        var byId = new Dictionary<int, SchemaBatch>(orderedSplices.Count);
-        for (var c = 0; c < chunkCount; c++)
-        {
-            if (chunks[c] is not { } batch) continue;
-            live.Add(batch);
-            var start = c * MaxSplicesPerAssembly;
-            var end = Math.Min(start + MaxSplicesPerAssembly, orderedSplices.Count);
-            for (var i = start; i < end; i++)
-                byId[orderedSplices[i].Id] = batch;
-        }
-        return live.Count == 0 ? SchemaBatch.Empty : new CompositeSchemaBatch(live, byId);
+        return AssembleBatch(prepared, chunks);
     }
 
     private sealed class CompositeSchemaBatch(

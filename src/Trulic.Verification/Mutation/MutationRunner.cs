@@ -248,26 +248,45 @@ internal sealed class MutationRunner : IMutationRunner
                 .ToList();
             var loaded = new IVariantBatch[groups.Count];
             progress?.PhaseStarted(MutationPhase.Compile, groups.Count, cached: 0);
-            var innerParallel = groups.Count >= parallelOptions.MaxDegreeOfParallelism
-                ? new ParallelOptions { MaxDegreeOfParallelism = 1, CancellationToken = cancellationToken }
-                : parallelOptions;
             try
             {
-                Parallel.For(0, groups.Count, parallelOptions, g =>
+                if (_stage is ExecutionStageAdapter)
                 {
-                    var scope = ((Pending)prepared[groups[g].First()]).Scope;
-                    foreach (var m in scope.RunNames)
-                        compiledModules.TryAdd(m, 0);
-                    loaded[g] = batchStage.Prepare(
-                        scope, variantConfig, references,
-                        groups[g].Select(i =>
+                    var groupInputs = new (MutationScope Scope, IReadOnlyList<VariantBatchRequest> Requests)[groups.Count];
+                    for (var g = 0; g < groups.Count; g++)
+                    {
+                        var scope = ((Pending)prepared[groups[g].First()]).Scope;
+                        foreach (var m in scope.RunNames)
+                            compiledModules.TryAdd(m, 0);
+                        groupInputs[g] = (scope, groups[g].Select(i =>
                         {
                             var p = (Pending)prepared[i];
                             return new VariantBatchRequest(i + 1, p.RunModules, p.Selected, p.Variant.Module.Name);
-                        }).ToList(),
-                        innerParallel, cancellationToken);
-                    progress?.Advanced(MutationPhase.Compile);
-                });
+                        }).ToList());
+                    }
+                    loaded = MutationSchemaStage.PrepareAll(
+                        groupInputs, variantConfig, references, parallelOptions,
+                        onGroupCompleted: () => progress?.Advanced(MutationPhase.Compile),
+                        cancellationToken);
+                }
+                else
+                {
+                    Parallel.For(0, groups.Count, parallelOptions, g =>
+                    {
+                        var scope = ((Pending)prepared[groups[g].First()]).Scope;
+                        foreach (var m in scope.RunNames)
+                            compiledModules.TryAdd(m, 0);
+                        loaded[g] = batchStage.Prepare(
+                            scope, variantConfig, references,
+                            groups[g].Select(i =>
+                            {
+                                var p = (Pending)prepared[i];
+                                return new VariantBatchRequest(i + 1, p.RunModules, p.Selected, p.Variant.Module.Name);
+                            }).ToList(),
+                            parallelOptions, cancellationToken);
+                        progress?.Advanced(MutationPhase.Compile);
+                    });
+                }
             }
             finally
             {

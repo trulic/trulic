@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -64,8 +67,8 @@ public sealed class ProofCacheTests : IDisposable
     [Fact]
     public void ProofCacheKey_IsReleaseVersionPlusToolchainFingerprint()
     {
-        var expected = TrulicVersion.Current + "+" + TrulicVersion.ToolchainFingerprint(
-            TrulicVersion.ToolchainAssemblies().Select(a => a.ManifestModule.ModuleVersionId));
+        var expected = TrulicVersion.BaseVersion(TrulicVersion.Current) + "+" + TrulicVersion.ToolchainFingerprint(
+            TrulicVersion.ToolchainAssemblies().Select(TrulicVersion.AssemblyFingerprint));
         Assert.Equal(expected, TrulicVersion.ProofCacheKey);
 
         var write = ProofCache.ForRoot(_root);
@@ -74,6 +77,15 @@ public sealed class ProofCacheTests : IDisposable
 
         Assert.True(ProofCache.ForRoot(_root).TryGetClaim("M", 42UL, out _));
         Assert.Single(ProofCache.LoadAllEntries(_root));
+    }
+
+    [Theory]
+    [InlineData("0.1.0-alpha.0.1625", "0.1.0")]
+    [InlineData("0.1.0-alpha.0.1626", "0.1.0")]
+    [InlineData("1.2.3", "1.2.3")]
+    public void BaseVersion_StripsPrereleaseHeight(string input, string expected)
+    {
+        Assert.Equal(expected, TrulicVersion.BaseVersion(input));
     }
 
     /// <summary>
@@ -102,15 +114,100 @@ public sealed class ProofCacheTests : IDisposable
     [Fact]
     public void ToolchainFingerprint_IgnoresOrder_AndTracksEveryMember()
     {
-        var a = Guid.NewGuid();
-        var b = Guid.NewGuid();
-        var c = Guid.NewGuid();
+        const ulong a = 0x1111_2222_3333_4444UL;
+        const ulong b = 0x5555_6666_7777_8888UL;
+        const ulong c = 0x9999_aaaa_bbbb_ccccUL;
 
         var fingerprint = TrulicVersion.ToolchainFingerprint([a, b, c]);
         Assert.Matches("^[0-9a-f]{16}$", fingerprint);
         Assert.Equal(fingerprint, TrulicVersion.ToolchainFingerprint([c, a, b]));
-        Assert.NotEqual(fingerprint, TrulicVersion.ToolchainFingerprint([a, b, Guid.NewGuid()]));
+        Assert.NotEqual(fingerprint, TrulicVersion.ToolchainFingerprint([a, b, 0xdddd_eeee_ffff_0000UL]));
         Assert.NotEqual(fingerprint, TrulicVersion.ToolchainFingerprint([a, b]));
+    }
+
+    [Fact]
+    public void AssemblyContentHash_IgnoresVersionAndVcsStamps()
+    {
+        var a = CompileToMemory("""
+            using System.Reflection;
+            [assembly: AssemblyVersion("0.1.0.0")]
+            [assembly: AssemblyFileVersion("0.1.0.10")]
+            [assembly: AssemblyInformationalVersion("0.1.0-alpha.0.1625+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+            [assembly: AssemblyMetadata("RepositoryUrl", "https://example.invalid/a")]
+            public static class Probe
+            {
+                public const int Limit = 42;
+                public static int Eval() => "hello".Length + Limit + new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }[0];
+            }
+            """, deterministic: false);
+        var b = CompileToMemory("""
+            using System.Reflection;
+            [assembly: AssemblyVersion("0.1.0.0")]
+            [assembly: AssemblyFileVersion("0.1.0.99")]
+            [assembly: AssemblyInformationalVersion("0.1.0-alpha.0.9999+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")]
+            [assembly: AssemblyMetadata("RepositoryUrl", "https://example.invalid/b")]
+            public static class Probe
+            {
+                public const int Limit = 42;
+                public static int Eval() => "hello".Length + Limit + new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }[0];
+            }
+            """, deterministic: false);
+
+        Assert.NotEqual(a.ToArray(), b.ToArray());
+        Assert.Equal(TrulicVersion.AssemblyContentHash(a), TrulicVersion.AssemblyContentHash(b));
+    }
+
+    [Fact]
+    public void AssemblyContentHash_ChangesOnSemanticEdits()
+    {
+        const string baseline = """
+            using System;
+            public static class Probe
+            {
+                public const int Limit = 42;
+                [Obsolete("v1")]
+                public static int Eval()
+                {
+                    ReadOnlySpan<byte> data = [1, 2, 3, 4, 5, 6, 7, 8];
+                    return "hello".Length + Limit + data[0];
+                }
+            }
+            """;
+        var baseHash = TrulicVersion.AssemblyContentHash(CompileToMemory(baseline, resourceText: "res-v1"));
+
+        var ilChanged = TrulicVersion.AssemblyContentHash(CompileToMemory(baseline.Replace("data[0]", "data[1]"), resourceText: "res-v1"));
+        var stringChanged = TrulicVersion.AssemblyContentHash(CompileToMemory(baseline.Replace("\"hello\"", "\"world\""), resourceText: "res-v1"));
+        var constChanged = TrulicVersion.AssemblyContentHash(CompileToMemory(baseline.Replace("Limit = 42", "Limit = 43"), resourceText: "res-v1"));
+        var attrChanged = TrulicVersion.AssemblyContentHash(CompileToMemory(baseline.Replace("[Obsolete(\"v1\")]", "[Obsolete(\"v2\")]"), resourceText: "res-v1"));
+        var rvaChanged = TrulicVersion.AssemblyContentHash(CompileToMemory(baseline.Replace("[1, 2, 3, 4, 5, 6, 7, 8]", "[1, 2, 3, 4, 5, 6, 7, 9]"), resourceText: "res-v1"));
+        var resourceChanged = TrulicVersion.AssemblyContentHash(CompileToMemory(baseline, resourceText: "res-v2"));
+
+        Assert.NotEqual(baseHash, ilChanged);
+        Assert.NotEqual(baseHash, stringChanged);
+        Assert.NotEqual(baseHash, constChanged);
+        Assert.NotEqual(baseHash, attrChanged);
+        Assert.NotEqual(baseHash, rvaChanged);
+        Assert.NotEqual(baseHash, resourceChanged);
+    }
+
+    private static MemoryStream CompileToMemory(string source, bool deterministic = true, string? resourceText = null)
+    {
+        var refs = new[] { typeof(object).Assembly.Location, typeof(ReadOnlySpan<byte>).Assembly.Location }
+            .Distinct(StringComparer.Ordinal)
+            .Select(p => MetadataReference.CreateFromFile(p));
+        var compilation = CSharpCompilation.Create(
+            "Trulic.Probe",
+            [CSharpSyntaxTree.ParseText(source)],
+            refs,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, deterministic: deterministic));
+        var pe = new MemoryStream();
+        ResourceDescription[]? resources = resourceText is null
+            ? null
+            : [new ResourceDescription("Probe.txt", () => new MemoryStream(Encoding.UTF8.GetBytes(resourceText)), isPublic: true)];
+        var emit = compilation.Emit(pe, manifestResources: resources);
+        Assert.True(emit.Success, string.Join('\n', emit.Diagnostics));
+        pe.Position = 0;
+        return pe;
     }
 
     [Fact]

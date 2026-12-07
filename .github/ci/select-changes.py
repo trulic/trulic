@@ -4,17 +4,46 @@ from pathlib import Path
 import subprocess
 
 
+DOGFOOD_PREFIXES = (
+    "src/Trulic.Compiler/",
+    "src/Trulic.Verification/",
+    "src/Trulic.Verification.Execution/",
+    "src/Trulic.Runtime/",
+    "src/Trulic.Cli/",
+    "docs/generated/",
+    "examples/",
+    "patterns/",
+    "samples/",
+    "stdlib/",
+)
+
+DOGFOOD_FILES = {
+    "trulic.json",
+    "mutation-baseline.json",
+    "src/Directory.Build.props",
+    "src/Directory.Packages.props",
+    "src/Z3Acquisition.targets",
+    "global.json",
+    "nuget.config",
+    ".github/workflows/dotnet-tests.yml",
+}
+
+
 def select(paths, event="pull_request"):
     if event not in ("pull_request", "push"):
-        return True, True, True
-    net = docs = extension = False
+        return True, True, True, True
+    net = docs = extension = dogfood = False
     for path in paths:
         extension |= path.startswith(("vscode-extension/", "src/Trulic.Compiler/")) or path == "README.md"
         if path.endswith(".trulic"):
-            net = extension = True
+            net = extension = dogfood = True
+        elif path.endswith(".impl.cs"):
+            net = dogfood = True
         elif path == "vscode-extension/schemas/trulic.schema.json":
             net = True
-        elif path.startswith(("src/", "eng/", "docs/generated/")):
+        elif path.startswith(DOGFOOD_PREFIXES) or path in DOGFOOD_FILES:
+            net = dogfood = True
+        elif path.startswith(("src/", "eng/")):
             net = True
         elif path.startswith("vscode-extension/"):
             extension = True
@@ -23,19 +52,21 @@ def select(paths, event="pull_request"):
             net = extension = True
         elif path.endswith(".md"):
             docs = True
-        elif path.startswith(("examples/", "patterns/", "samples/", "stdlib/", "docs/")):
+        elif path.startswith("docs/"):
             net = True
         elif path.startswith(".github/"):
             net = True
             extension |= path.startswith((".github/ci/", ".github/actions/")) or path == ".github/workflows/extension.yml"
-        elif path in ("global.json", "nuget.config", "trulic.json", "mutation-baseline.json",
-                      "stryker-config.json", "stryker-runtime-config.json") or path.startswith(".config/"):
+            dogfood |= path.startswith((".github/ci/", ".github/actions/"))
+        elif path in ("stryker-config.json", "stryker-runtime-config.json"):
             net = True
+        elif path.startswith(".config/"):
+            net = dogfood = True
         elif path.startswith((".agents/", ".claude/", ".cursor/")) or path == "skills-lock.json":
             pass
         else:
-            net = extension = True
-    return net, docs, extension
+            net = extension = dogfood = True
+    return net, docs, extension, dogfood
 
 
 def decode_paths(raw):
@@ -62,7 +93,7 @@ def main():
                 "git", "diff", "--name-only", "--no-renames", "-z", revision, "--",
             ])
             paths = decode_paths(raw)
-    result = dict(zip(("net", "docs", "extension"), select(paths, event)))
+    result = dict(zip(("net", "docs", "extension", "dogfood"), select(paths, event)))
     result["run"] = result[os.environ["CI_LANE"]]
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         for lane, enabled in result.items():
