@@ -1081,6 +1081,24 @@ public sealed class IntrinsicCallAnalyzerTests
     }
 
     [Fact]
+    public void Reduce_RefusesAdditionOfNestedListElements()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Probe
+            shape Pair<T> { A: T, B: T }
+            pure Broken(): List<Pair<Integer>> verify "row" { () == [Pair { A: 1, B: 1 }] }
+            { return [[Pair { A: 1, B: 1 }]].reduce(a => b => a + b); }
+            """));
+
+        Assert.Equal("TRULIC2117", diagnostic.Code);
+        Assert.Equal(new Ast.SourceLocation(4, 51), diagnostic.Location);
+        Assert.Equal(
+            "`List<Pair<Integer>> + List<Pair>` is not an operation this language defines. "
+            + "`+` takes scalar operands, and `List<Pair<Integer>>` is not one.",
+            diagnostic.Message);
+    }
+
+    [Fact]
     public void MapValues_PropertyAndCallBindTheValueType()
     {
         var diagnostics = Errors("""

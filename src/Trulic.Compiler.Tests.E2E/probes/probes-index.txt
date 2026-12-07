@@ -196,6 +196,7 @@
 1496-option-equality-payload-type
 1496-option-inequality-payload-type
 1496-whole-list-option-payload-type
+1502-reduce-user-generic-lists
 1511-a-nested-case-in-a-generic-payload
 1511-qualified-shape-rational-field
 1512-container-builder-diagnostics
