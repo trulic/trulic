@@ -5675,8 +5675,6 @@ internal sealed partial class Typer
                         ReceiverValue(member, env, receiverExpected);
                         return;
                     }
-                    var source = $"parameter '{receiverParameter.Name}' of "
-                        + CalleeSpelled(new IdentifierExpr(member.MemberName, member.Location), "function");
                     var start = _holes.Count;
                     var merges = new HashSet<AstNode>(typer._contextFreeMerges, ByReference.Instance);
                     var inherited = new HashSet<AstNode>(_inherited, ByReference.Instance);
@@ -5694,7 +5692,8 @@ internal sealed partial class Typer
                         _inherited.RemoveWhere(node => !inherited.Contains(node));
                         _followers.RemoveWhere(node => !followers.Contains(node));
                         foreach (var node in WithinReceiver(member.Object)) _typed.ForgetJoin(node);
-                        typer.Source(member.Object, source);
+                        typer.Source(member.Object, $"parameter '{receiverParameter.Name}' of "
+                            + CalleeSpelled(new IdentifierExpr(member.MemberName, member.Location), "function"));
                         Value(member.Object, env, receiverSlot);
                     }
                     return;
