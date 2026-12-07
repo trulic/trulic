@@ -166,7 +166,8 @@ public class ListBuilderProofTests
     public void WrittenMapReceiver_OnlyRealCallsOweStoredChecks(string route, string form, string checks)
     {
         var run = Run(MapReceiverFixture.Source(route, form, checks));
-        var count = (form == "chain" ? 2 : 1) * (checks == "both" ? 2 : 1);
+        var count = (checks is "outer" or "both" ? 1 : 0)
+            + (checks is "element" or "both" ? (form == "chain" ? 2 : 1) : 0);
         var claims = run.Results.Where(r => r.TargetFunction == "Test.ListLanding.F" && r.Claim == ModuleVcClaim.AliasLanding).ToArray();
         Assert.Equal(count, claims.Length);
         Assert.All(claims, r => Assert.Equal(VerificationState.Refused, r.State));

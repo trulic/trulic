@@ -1,4 +1,5 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
@@ -71,7 +72,36 @@ public static class TransitionDecoration
                     }));
             }
         diagnostics.AddRange(UngovernedGraphFields(modules));
+        diagnostics.AddRange(InheritedCapabilityParameters(modules));
         return diagnostics;
+    }
+
+    // Keep the block so later passes can report its other errors.
+    private static IEnumerable<ModuleDiagnostic> InheritedCapabilityParameters(IReadOnlyList<ModuleDecl> modules)
+    {
+        foreach (var (union, governors) in Decorations(modules))
+        {
+            var graph = union.Transitions!;
+            if (graph.Decorated)
+                continue;
+            var governor = governors[0];
+            var block = TransitionOwnership.BlockOf(governor.Host)!;
+            var capabilities = graph.Capabilities.Except(block.Capabilities, StringComparer.Ordinal)
+                .ToLookup(CommonEmitter.CapabilityReference, StringComparer.Ordinal);
+
+            foreach (var entry in block.Entries.Where(e => e.Clauses is not null
+                && graph.Entries.Any(d => d.Name == e.Name && !d.IsCreation)))
+                foreach (var parameters in entry.Params.GroupBy(p => p.Name, StringComparer.Ordinal))
+                {
+                    var name = CommonEmitter.EscapeCSharpIdentifier(parameters.Key);
+                    foreach (var capability in capabilities[name])
+                        yield return new ModuleDiagnostic(governor.Module.Name, new Diagnostic(
+                            DiagnosticCodes.DuplicateDeclaration,
+                            $"Transition '{entry.Name}' already takes the capability '{capability}' of union '{union.Name}' as '{name}'. Rename this parameter.",
+                            DiagnosticSeverity.Error,
+                            parameters.First().Location));
+                }
+        }
     }
 
     /// <summary>What <see cref="Check"/> refuses in the decorating blocks, by

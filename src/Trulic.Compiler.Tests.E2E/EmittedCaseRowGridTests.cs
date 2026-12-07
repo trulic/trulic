@@ -28,24 +28,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class EmittedCaseRowGridTests
 {
-    [AxisWithNoOwner(
-        "the ways §7.5 lets an event name its case: bare, through its union, through an alias "
-        + "of the union and through an import qualifier")]
     public enum Form { Bare, Qualified, AliasedUnion, ImportQualified }
 
-    [AxisWithNoOwner(
-        "the payload forms an expectation writes: by name, by position, a fieldless case, a "
-        + "payload case named alone, and a payload case with empty braces, which matches its "
-        + "case alone")]
     public enum Payload { Named, Positional, None, PayloadCaseAlone, EmptyBraces }
 
-    [AxisWithNoOwner("the declarations whose verify rows could carry an `emits` list")]
     public enum RowKind { Function, Transition }
 
-    [AxisWithNoOwner(
-        "the two shapes a union's generated code takes (§3.5): inline cases only, whose case "
-        + "records are the union's subtypes, and inline cases beside a type case, where a "
-        + "struct wraps each case's record")]
     public enum UnionShape { InlineOnly, WithATypeCase }
 
     public static TheoryData<Form, Payload, RowKind, UnionShape> Cells()

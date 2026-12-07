@@ -743,13 +743,23 @@ public sealed partial class ConjectureSampler
                 interp.Leave();
             }
 
-            if (assertion.Expected.EqualityValue is null)
+            if (assertion.Expected.EqualityValue is { } expected)
             {
-                throw new InterpreterUnknownException("non-equality / non-comparison expectations are out of scope for the sampler");
+                var rhs = interp.Eval(expected, binding);
+                return Compare(lhs, rhs, assertion.Expected.ComparisonOp);
             }
 
-            var rhs = interp.Eval(assertion.Expected.EqualityValue, binding);
-            return Compare(lhs, rhs, assertion.Expected.ComparisonOp);
+            if (assertion.Expected.PatternItems is { Count: > 0 } items
+                && items.All(item => item is { Predicate: not null, Field: null }))
+            {
+                var holds = true;
+                // Every predicate's call checks contribute to the row's domain.
+                foreach (var item in items)
+                    holds &= interp.EvalPredicate(item.Predicate!, fn.ReturnType, lhs, binding);
+                return holds;
+            }
+
+            throw new InterpreterUnknownException("non-equality / non-comparison expectations are out of scope for the sampler");
         }
         finally
         {
@@ -1583,6 +1593,9 @@ public sealed partial class ConjectureSampler
         private readonly bool _equivalence;
         private readonly EquivalenceCalls? _equivalenceCalls;
         private readonly Func<AstNode, int, bool>? _readsAliasValue;
+        private readonly Dictionary<AstNode, (SubjectMemberBindings Bindings, bool AliasResult)> _predicateBindings
+            = new(ReferenceEqualityComparer.Instance);
+        private (SubjectMemberBindings Bindings, bool AliasResult, object Result)? _predicateSubject;
         // The functions whose bodies or checks are running, innermost last.
         // Empty while a row's inputs are evaluated. A null frame is a lambda's
         // body: the emitted lambda raises through no clause (#751).
@@ -1792,6 +1805,31 @@ public sealed partial class ConjectureSampler
             }
         }
 
+        public bool EvalPredicate(AstNode predicate, TypeRef resultType, object result, Dictionary<string, object> env)
+        {
+            if (!_predicateBindings.TryGetValue(predicate, out var scope))
+            {
+                var analysis = _analysis!;
+                var fields = SubjectMemberBindings.FieldTypes(resultType, analysis);
+                scope = (SubjectMemberBindings.Collect(predicate, fields, analysis, analysis.Typed),
+                    analysis.BindType(resultType) is { } bound
+                        && analysis.ResolveBaseType(bound) is { AliasHops: > 0 });
+                _predicateBindings.Add(predicate, scope);
+            }
+
+            _predicateSubject = (scope.Bindings, scope.AliasResult, result);
+            try
+            {
+                return Eval(predicate, env) is bool holds
+                    ? holds
+                    : throw new InterpreterUnknownException("an `is { … }` predicate did not evaluate to Boolean");
+            }
+            finally
+            {
+                _predicateSubject = null;
+            }
+        }
+
         private object EvalNode(AstNode node, Dictionary<string, object> env)
         {
             // The sampler holds no `Option` value, so a read the typed table
@@ -1805,6 +1843,8 @@ public sealed partial class ConjectureSampler
                 // checks when it was made.
                 case MemberAccessExpr member when _readsAliasValue?.Invoke(member, 0) == true:
                     return Eval(member.Object, env);
+                case QualifiedIdentifierExpr path when _predicateSubject?.Bindings.Contains(path) == true:
+                    return EvalQualifiedPath(path, env, path.Parts.Count);
                 case QualifiedIdentifierExpr { Parts.Count: 2 } path
                     when _readsAliasValue?.Invoke(path, 1) == true && env.TryGetValue(path.Parts[0], out var aliased):
                     return aliased;
@@ -1813,11 +1853,7 @@ public sealed partial class ConjectureSampler
                 case ListExpr list when _enclosing.Capabilities.Contains("Collation", StringComparer.Ordinal):
                     return list.Elements.Select(element => Eval(element, env)).ToList();
                 case IdentifierExpr id:
-                    if (!env.TryGetValue(id.Name, out var v))
-                    {
-                        throw new InterpreterUnknownException($"unbound `{id.Name}`");
-                    }
-                    return v;
+                    return ReadName(id, id.Name, env);
                 case BinaryExpr b:
                     return EvalBinary(b, env);
                 case RoundedExpr rounded:
@@ -2286,10 +2322,23 @@ public sealed partial class ConjectureSampler
             };
         }
 
+        private object ReadName(AstNode node, string name, Dictionary<string, object> env)
+        {
+            if (_predicateSubject is { } subject && subject.Bindings.Contains(node))
+            {
+                return Member(subject.Result, name)
+                    ?? (name == "Value" && subject.AliasResult
+                        ? subject.Result
+                        : throw new InterpreterUnknownException($"member `{name}` of the predicate result"));
+            }
+            return env.TryGetValue(name, out var value)
+                ? value
+                : throw new InterpreterUnknownException($"unbound `{name}`");
+        }
+
         private object EvalQualifiedPath(QualifiedIdentifierExpr path, Dictionary<string, object> env, int partCount)
         {
-            if (!env.TryGetValue(path.Parts[0], out var current))
-                throw new InterpreterUnknownException($"unbound `{path.Parts[0]}`");
+            var current = ReadName(path, path.Parts[0], env);
             for (var i = 1; i < partCount; i++)
             {
                 if (_readsAliasValue?.Invoke(path, i) == true)

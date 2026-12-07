@@ -386,7 +386,7 @@ public class ForallBindingTypeTests : IDisposable
             """);
         var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code);
-        Assert.Equal([DiagnosticCodes.DeadContractMember], errors);
+        Assert.Empty(errors);
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
         var claim = fn.ForallBlocks.Single();
         var rejected = fn.VerifyBlocks.Single().Assertions

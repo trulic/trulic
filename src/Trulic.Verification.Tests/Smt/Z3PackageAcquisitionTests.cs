@@ -17,8 +17,7 @@ namespace Trulic.Verification.Tests.Smt;
 /// fills a pinned local feed from the upstream release asset at restore time.
 /// ADR-0031 says why the package does not come from nuget.org.
 ///
-/// <para>A checksum gate nobody can make fail is the no-executable-counterpart
-/// axis of <c>docs/testing/unfalsifiable-surface-taxonomy.md</c>, so the gate is
+/// <para>A checksum gate nobody can make fail proves nothing, so the gate is
 /// driven here against a package whose bytes are wrong, and against a package
 /// whose bytes are right with the download made impossible.</para>
 /// </summary>

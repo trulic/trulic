@@ -1,0 +1,18 @@
+module VerifyPattern.App
+
+import VerifyPattern.Lib { Pair, Copy }
+
+pure Keep(text: String): String
+  verify "a match in the row input" {
+    (match Copy(Pair<Rational> { Value: 0.5, Text: "hit" }) {
+      Pair<Rational> { Value: 0.5, Text: t } => t
+      _ => "other"
+    }) == "hit"
+    (match Copy(Pair<Rational> { Value: 1.5, Text: "miss" }) {
+      Pair<Rational> { Value: 0.5, Text: t } => t
+      _ => "other"
+    }) == "other"
+  }
+{
+  return text;
+}

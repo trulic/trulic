@@ -23,7 +23,7 @@ public class GridSampleTests
             ["QualifiedCaseNamesakeGridTests.EveryCell_HasItsOutcome"] =
                 (QualifiedCaseNamesakeGridTests.Cells, QualifiedCaseNamesakeGridTests.Axes, 658),
             ["HandlingFormSuccessArmGridTests.EveryCell_HasItsOutcome"] =
-                (HandlingFormSuccessArmGridTests.AllCells, HandlingFormSuccessArmGridTests.Axes, 196),
+                (HandlingFormSuccessArmGridTests.AllCells, HandlingFormSuccessArmGridTests.Axes, 200),
             ["StoredContainerScalarGridTests.ACell_IsRefusedAtTheValueOrRuns"] =
                 (StoredContainerScalarGridTests.Cells, StoredContainerScalarGridTests.Axes, 1896),
             ["StoredInstanceGridTests.ACell_IsRefusedAtTheValueOrRuns"] =

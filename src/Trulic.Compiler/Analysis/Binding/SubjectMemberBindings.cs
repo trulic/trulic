@@ -83,10 +83,10 @@ internal sealed class SubjectMemberBindings
                 ? BytesMembers.Of(member) is { Arity: 0 }
                 : IntrinsicMemberCalls.ZeroArgument(member);
 
-    private readonly ISet<NodeKey> _nodes;
-    private readonly ISet<NodeKey> _lexicalNodes;
+    private readonly ISet<AstNode> _nodes;
+    private readonly ISet<AstNode> _lexicalNodes;
 
-    private SubjectMemberBindings(ISet<NodeKey> nodes, ISet<NodeKey> lexicalNodes)
+    private SubjectMemberBindings(ISet<AstNode> nodes, ISet<AstNode> lexicalNodes)
     {
         _nodes = nodes;
         _lexicalNodes = lexicalNodes;
@@ -118,20 +118,24 @@ internal sealed class SubjectMemberBindings
             && !(node is QualifiedIdentifierExpr { Parts.Count: >= 2 } path
                  && ColorColorCalls.StaticReading(head, path.Parts[1], type, analysis) != ColorColorCalls.StaticMember.None)
             && !(node is IdentifierExpr && typed?.SymbolOf(node) is Symbol.Variant);
-        return new SubjectMemberBindings(
-            new HashSet<NodeKey>(sites
-            .Where(site => HeadOf(site.Node) is { } head
-                && ReadsMember(site.Node, head)
-                && !site.Binders.Contains(head))
-            .Select(site => NodeKey.Of(site.Node))),
-            new HashSet<NodeKey>(sites
-                .Where(site => HeadOf(site.Node) is { } head && site.Binders.Contains(head))
-                .Select(site => NodeKey.Of(site.Node))));
+        // A runtime predicate can enter declarations in other modules with identical source spans.
+        var identity = RejectionSites.ReferenceComparer<AstNode>.Instance;
+        var membersRead = new HashSet<AstNode>(identity);
+        var lexicalReads = new HashSet<AstNode>(identity);
+        foreach (var site in sites)
+        {
+            if (HeadOf(site.Node) is not { } head) continue;
+            if (site.Binders.Contains(head))
+                lexicalReads.Add(site.Node);
+            else if (ReadsMember(site.Node, head))
+                membersRead.Add(site.Node);
+        }
+        return new SubjectMemberBindings(membersRead, lexicalReads);
     }
 
-    public bool Contains(AstNode node) => _nodes.Contains(NodeKey.Of(node));
+    public bool Contains(AstNode node) => _nodes.Contains(node);
 
-    public bool IsLexicallyBound(AstNode node) => _lexicalNodes.Contains(NodeKey.Of(node));
+    public bool IsLexicallyBound(AstNode node) => _lexicalNodes.Contains(node);
 
     private static string? HeadOf(AstNode node) => node switch
     {
@@ -139,14 +143,4 @@ internal sealed class SubjectMemberBindings
         QualifiedIdentifierExpr { Parts.Count: > 0 } qualified => qualified.Parts[0],
         _ => null,
     };
-
-    private readonly record struct NodeKey(
-        Type Type,
-        SourceLocation Location,
-        SourceLocation? End,
-        string Head)
-    {
-        public static NodeKey Of(AstNode node) =>
-            new(node.GetType(), node.Location, node.End, HeadOf(node) ?? string.Empty);
-    }
 }

@@ -32,7 +32,7 @@ every widenable refusal reports the documented encoder boundary.
 
 **Verified behaviors:**
 
-- **Refusal classification** _[verified]_
+- **Refusal classification** _[verified]_ — listed examples checked
   - <a id="/functions/RefusalOutcome/verify/1/row/1"></a>`RefusalKind.Operator` == ProofEngineOutcome.Refused
   - <a id="/functions/RefusalOutcome/verify/1/row/2"></a>`RefusalKind.OutOfModule` == ProofEngineOutcome.Refused
   - <a id="/functions/RefusalOutcome/verify/1/row/3"></a>`RefusalKind.ExternTaint` == ProofEngineOutcome.ExternTainted
@@ -61,7 +61,7 @@ and the Z3 tier's refusal both render from here.
 
 **Verified behaviors:**
 
-- **the phrase per defect kind** _[verified]_
+- **the phrase per defect kind** _[verified]_ — listed examples checked
   - <a id="/functions/DefectLabel/verify/1/row/1"></a>`DefectKind.ArithmeticOverflow` == "arithmetic overflow"
   - <a id="/functions/DefectLabel/verify/1/row/2"></a>`DefectKind.DivisionByZero` == "division by zero"
   - <a id="/functions/DefectLabel/verify/1/row/3"></a>`DefectKind.OutOfBoundsIndex` == "out-of-bounds indexing"
@@ -92,7 +92,7 @@ where the platform allows it.
 
 **Verified behaviors:**
 
-- **TRX outcome per state** _[verified]_
+- **TRX outcome per state** _[verified]_ — listed examples checked
   - <a id="/functions/TrxOutcome/verify/1/row/1"></a>`VerificationState.Verified` == "Passed"
   - <a id="/functions/TrxOutcome/verify/1/row/2"></a>`VerificationState.Failed` == "Failed"
   - <a id="/functions/TrxOutcome/verify/1/row/3"></a>`VerificationState.Unverified` == "Failed"
@@ -121,7 +121,7 @@ skipped covers Refused.
 
 **Verified behaviors:**
 
-- **JUnit outcome per state** _[verified]_
+- **JUnit outcome per state** _[verified]_ — listed examples checked
   - <a id="/functions/JUnitOutcome/verify/1/row/1"></a>`VerificationState.Verified` == "passed"
   - <a id="/functions/JUnitOutcome/verify/1/row/2"></a>`VerificationState.Failed` == "failure"
   - <a id="/functions/JUnitOutcome/verify/1/row/3"></a>`VerificationState.Unverified` == "failure"
@@ -153,7 +153,7 @@ Error still fails the run.
 
 **Verified behaviors:**
 
-- **Test node outcome per state** _[verified]_
+- **Test node outcome per state** _[verified]_ — listed examples checked
   - <a id="/functions/TestNodeOutcome/verify/1/row/1"></a>`VerificationState.Verified` == "Passed"
   - <a id="/functions/TestNodeOutcome/verify/1/row/2"></a>`VerificationState.Failed` == "Failed"
   - <a id="/functions/TestNodeOutcome/verify/1/row/3"></a>`VerificationState.Unverified` == "Error"
@@ -180,7 +180,7 @@ outcomes (TRX failed counter, JUnit failures attribute).
 
 **Verified behaviors:**
 
-- **Failure counting per state** _[verified]_
+- **Failure counting per state** _[verified]_ — listed examples checked
   - <a id="/functions/CountsAsFailure/verify/1/row/1"></a>`VerificationState.Verified` == false
   - <a id="/functions/CountsAsFailure/verify/1/row/2"></a>`VerificationState.Failed` == true
   - <a id="/functions/CountsAsFailure/verify/1/row/3"></a>`VerificationState.Unverified` == true
@@ -206,7 +206,7 @@ JUnit skipped).
 
 **Verified behaviors:**
 
-- **Skip counting per state** _[verified]_
+- **Skip counting per state** _[verified]_ — listed examples checked
   - <a id="/functions/CountsAsSkipped/verify/1/row/1"></a>`VerificationState.Verified` == false
   - <a id="/functions/CountsAsSkipped/verify/1/row/2"></a>`VerificationState.Failed` == false
   - <a id="/functions/CountsAsSkipped/verify/1/row/3"></a>`VerificationState.Unverified` == false
@@ -235,7 +235,7 @@ The badge of a verify block's outcome in the docs (#407).
 
 **Verified behaviors:**
 
-- **Doc badge per state** _[verified]_
+- **Doc badge per state** _[verified]_ — listed examples checked
   - <a id="/functions/DocBadge/verify/1/row/1"></a>`VerificationState.Verified` == ClaimBadge.Verified
   - <a id="/functions/DocBadge/verify/1/row/2"></a>`VerificationState.Failed` == ClaimBadge.Failed
   - <a id="/functions/DocBadge/verify/1/row/3"></a>`VerificationState.Unverified` == ClaimBadge.Unverified
@@ -265,7 +265,7 @@ held; the doc model carries the case count beside Sampled.
 
 **Verified behaviors:**
 
-- **Forall badge per state** _[verified]_
+- **Forall badge per state** _[verified]_ — listed examples checked
   - <a id="/functions/ForallDocBadge/verify/1/row/1"></a>`(VerificationState.Verified, false)` == ClaimBadge.Proven
   - <a id="/functions/ForallDocBadge/verify/1/row/2"></a>`(VerificationState.Verified, true)` == ClaimBadge.Sampled
   - <a id="/functions/ForallDocBadge/verify/1/row/3"></a>`(VerificationState.Failed, false)` == ClaimBadge.Failed
@@ -299,7 +299,7 @@ block-level status: failed > unverified > refused > verified.
 
 **Verified behaviors:**
 
-- **Precedence ranks** _[verified]_
+- **Precedence ranks** _[verified]_ — listed examples checked
   - <a id="/functions/SeverityRank/verify/1/row/1"></a>`VerificationState.Failed` == 3
   - <a id="/functions/SeverityRank/verify/1/row/2"></a>`VerificationState.Unverified` == 2
   - <a id="/functions/SeverityRank/verify/1/row/3"></a>`VerificationState.Refused` == 1
@@ -321,7 +321,7 @@ Fold two outcomes into the one that dominates the block badge.
 
 **Verified behaviors:**
 
-- **Worst outcome wins** _[verified]_
+- **Worst outcome wins** _[verified]_ — listed examples checked
   - <a id="/functions/WorstOf/verify/1/row/1"></a>`(a: VerificationState.Verified, b: VerificationState.Failed)` == VerificationState.Failed
   - <a id="/functions/WorstOf/verify/1/row/2"></a>`(a: VerificationState.Unverified, b: VerificationState.Refused)` == VerificationState.Unverified
   - <a id="/functions/WorstOf/verify/1/row/3"></a>`(a: VerificationState.Refused, b: VerificationState.Verified)` == VerificationState.Refused
@@ -351,7 +351,7 @@ the claim is not discharged and never will be by this route.
 
 **Verified behaviors:**
 
-- **Engine outcome classification** _[verified]_
+- **Engine outcome classification** _[verified]_ — listed examples checked
   - <a id="/functions/ProofOutcomeState/verify/1/row/1"></a>`ProofEngineOutcome.Verified` == VerificationState.Verified
   - <a id="/functions/ProofOutcomeState/verify/1/row/2"></a>`ProofEngineOutcome.Failed` == VerificationState.Failed
   - <a id="/functions/ProofOutcomeState/verify/1/row/3"></a>`ProofEngineOutcome.Refused` == VerificationState.Refused
@@ -383,7 +383,7 @@ refusal standing, so the claim stays Refused and still warns.
 
 **Verified behaviors:**
 
-- **Sampler outcome after a Z3 refusal** _[verified]_
+- **Sampler outcome after a Z3 refusal** _[verified]_ — listed examples checked
   - <a id="/functions/SampledForallState/verify/1/row/1"></a>`VerificationState.Verified` == VerificationState.Verified
   - <a id="/functions/SampledForallState/verify/1/row/2"></a>`VerificationState.Failed` == VerificationState.Failed
   - <a id="/functions/SampledForallState/verify/1/row/3"></a>`VerificationState.Refused` == VerificationState.Refused
@@ -403,7 +403,7 @@ Resource loss leaves no completed verification outcome.
 
 **Verified behaviors:**
 
-- **Reported state** _[verified]_
+- **Reported state** _[verified]_ — listed examples checked
   - `(VerificationState.Verified, false)` == VerificationState.Verified
   - `(VerificationState.Failed, false)` == VerificationState.Failed
   - `(VerificationState.Refused, false)` == VerificationState.Refused
@@ -435,7 +435,7 @@ until the logic changes (#392).
 
 **Verified behaviors:**
 
-- **Cache eligibility per state** _[verified]_
+- **Cache eligibility per state** _[verified]_ — listed examples checked
   - <a id="/functions/IsCacheable/verify/1/row/1"></a>`VerificationState.Verified` == true
   - <a id="/functions/IsCacheable/verify/1/row/2"></a>`VerificationState.Failed` == true
   - <a id="/functions/IsCacheable/verify/1/row/3"></a>`VerificationState.Refused` == true
@@ -487,7 +487,7 @@ vacuously.
 
 **Verified behaviors:**
 
-- **Diagnostic selection** _[verified]_
+- **Diagnostic selection** _[verified]_ — listed examples checked
   - <a id="/functions/DiagnosticFor/verify/1/row/1"></a>`(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.NoDiagnostic
   - <a id="/functions/DiagnosticFor/verify/1/row/2"></a>`(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.Disputed)` == DiagnosticChoice.Emit { Code: "TRULIC3024", Severity: DiagnosticSeverity.Error }
   - <a id="/functions/DiagnosticFor/verify/1/row/3"></a>`(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.Disputed)` == DiagnosticChoice.Emit { Code: "TRULIC3024", Severity: DiagnosticSeverity.Error }
@@ -512,37 +512,43 @@ vacuously.
 
 <a id="/declarations/function/52656a656374696f6e56657264696374"></a>
 
-### `pure RejectionVerdict`(hasWitness: `Boolean`, hasSite: `Boolean`, prod: [Producibility](Trulic.Verification.VerificationPolicy.md#/declarations/union/50726f6475636962696c697479)): [RejectionDischarge](Trulic.Verification.VerificationPolicy.md#/declarations/union/52656a656374696f6e446973636861726765)
+### `pure RejectionVerdict`(hasWitness: `Boolean`, hasSite: `Boolean`, handedOn: `Boolean`, prod: [Producibility](Trulic.Verification.VerificationPolicy.md#/declarations/union/50726f6475636962696c697479)): [RejectionDischarge](Trulic.Verification.VerificationPolicy.md#/declarations/union/52656a656374696f6e446973636861726765)
 
 Classify a rejection-completeness variant. A passing verify row that
-executes the kind is a concrete witness (no solver). Otherwise: a missing
-construction site is dead by the always-sound syntactic pre-pass; a present
-site is discharged symbolically — SAT is live, UNSAT is a dead contract
-member, unknown is refused with the reason recorded.
+executes the kind is a concrete witness (no solver). Otherwise: a variant
+the body only hands on from a callee has no local site the solver can
+read, so it waits for the function's own row; a missing construction site
+is dead by the always-sound syntactic pre-pass; a present site is
+discharged symbolically — SAT is live, UNSAT is a dead contract member,
+unknown is refused with the reason recorded.
 
 **Rule:** decision table
 
-| `hasWitness` | `hasSite` | `prod` | result | shown by |
-|---|---|---|---|---|
-| `true` | `_` | `_` | `RejectionDischarge.Witnessed` | ["Rejection discharge tiers", row 1](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/1), ["Rejection discharge tiers", row 2](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/2) |
-| `_` | `false` | `_` | `RejectionDischarge.DeadNoSite` | ["Rejection discharge tiers", row 3](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/3) |
-| `_` | `_` | `Producible` | `RejectionDischarge.SymbolicLive` | ["Rejection discharge tiers", row 4](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/4) |
-| `_` | `_` | `Dead` | `RejectionDischarge.DeadUnsat` | ["Rejection discharge tiers", row 5](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/5) |
-| `_` | `_` | `_` | `RejectionDischarge.RefusedUnknown` | ["Rejection discharge tiers", row 6](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/6) |
+| `hasWitness` | `hasSite` | `handedOn` | `prod` | result | shown by |
+|---|---|---|---|---|---|
+| `true` | `_` | `_` | `_` | `RejectionDischarge.Witnessed` | ["Rejection discharge tiers", row 1](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/1), ["Rejection discharge tiers", row 2](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/2), ["Rejection discharge tiers", row 3](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/3) |
+| `_` | `false` | `true` | `_` | `RejectionDischarge.HandedOnUnwitnessed` | ["Rejection discharge tiers", row 5](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/5) |
+| `_` | `false` | `_` | `_` | `RejectionDischarge.DeadNoSite` | ["Rejection discharge tiers", row 4](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/4) |
+| `_` | `_` | `_` | `Producible` | `RejectionDischarge.SymbolicLive` | ["Rejection discharge tiers", row 6](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/6), ["Rejection discharge tiers", row 7](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/7) |
+| `_` | `_` | `_` | `Dead` | `RejectionDischarge.DeadUnsat` | ["Rejection discharge tiers", row 8](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/8) |
+| `_` | `_` | `_` | `_` | `RejectionDischarge.RefusedUnknown` | ["Rejection discharge tiers", row 9](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/9) |
 
 **Verified behaviors:**
 
-- **Rejection discharge tiers** _[verified]_
-  - <a id="/functions/RejectionVerdict/verify/1/row/1"></a>`(hasWitness: true, hasSite: true, prod: Producibility.Producible)` == RejectionDischarge.Witnessed
-  - <a id="/functions/RejectionVerdict/verify/1/row/2"></a>`(hasWitness: true, hasSite: false, prod: Producibility.Dead)` == RejectionDischarge.Witnessed
-  - <a id="/functions/RejectionVerdict/verify/1/row/3"></a>`(hasWitness: false, hasSite: false, prod: Producibility.Dead)` == RejectionDischarge.DeadNoSite
-  - <a id="/functions/RejectionVerdict/verify/1/row/4"></a>`(hasWitness: false, hasSite: true, prod: Producibility.Producible)` == RejectionDischarge.SymbolicLive
-  - <a id="/functions/RejectionVerdict/verify/1/row/5"></a>`(hasWitness: false, hasSite: true, prod: Producibility.Dead)` == RejectionDischarge.DeadUnsat
-  - <a id="/functions/RejectionVerdict/verify/1/row/6"></a>`(hasWitness: false, hasSite: true, prod: Producibility.Unknown)` == RejectionDischarge.RefusedUnknown
+- **Rejection discharge tiers** _[verified]_ — listed examples checked
+  - <a id="/functions/RejectionVerdict/verify/1/row/1"></a>`(hasWitness: true, hasSite: true, handedOn: false, prod: Producibility.Producible)` == RejectionDischarge.Witnessed
+  - <a id="/functions/RejectionVerdict/verify/1/row/2"></a>`(hasWitness: true, hasSite: false, handedOn: false, prod: Producibility.Dead)` == RejectionDischarge.Witnessed
+  - <a id="/functions/RejectionVerdict/verify/1/row/3"></a>`(hasWitness: true, hasSite: false, handedOn: true, prod: Producibility.Dead)` == RejectionDischarge.Witnessed
+  - <a id="/functions/RejectionVerdict/verify/1/row/4"></a>`(hasWitness: false, hasSite: false, handedOn: false, prod: Producibility.Dead)` == RejectionDischarge.DeadNoSite
+  - <a id="/functions/RejectionVerdict/verify/1/row/5"></a>`(hasWitness: false, hasSite: false, handedOn: true, prod: Producibility.Dead)` == RejectionDischarge.HandedOnUnwitnessed
+  - <a id="/functions/RejectionVerdict/verify/1/row/6"></a>`(hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Producible)` == RejectionDischarge.SymbolicLive
+  - <a id="/functions/RejectionVerdict/verify/1/row/7"></a>`(hasWitness: false, hasSite: true, handedOn: true, prod: Producibility.Producible)` == RejectionDischarge.SymbolicLive
+  - <a id="/functions/RejectionVerdict/verify/1/row/8"></a>`(hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Dead)` == RejectionDischarge.DeadUnsat
+  - <a id="/functions/RejectionVerdict/verify/1/row/9"></a>`(hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Unknown)` == RejectionDischarge.RefusedUnknown
 
-**Evidence:** 5 outcomes · 5 by rows · CC 5
+**Evidence:** 6 outcomes · 6 by rows · CC 6
 
-**Mutation:** 6 variants · 6 by rows
+**Mutation:** 8 variants · 8 by rows
 
 <a id="/declarations/function/52656a656374696f6e5374617465"></a>
 
@@ -557,21 +563,23 @@ The four-state verification outcome for a rejection discharge form.
 | `Witnessed` | `VerificationState.Verified` | ["Rejection discharge state", row 1](Trulic.Verification.VerificationPolicy.md#/functions/RejectionState/verify/1/row/1) |
 | `SymbolicLive` | `VerificationState.Verified` | ["Rejection discharge state", row 2](Trulic.Verification.VerificationPolicy.md#/functions/RejectionState/verify/1/row/2) |
 | `DeadNoSite` | `VerificationState.Failed` | ["Rejection discharge state", row 3](Trulic.Verification.VerificationPolicy.md#/functions/RejectionState/verify/1/row/3) |
-| `DeadUnsat` | `VerificationState.Failed` | ["Rejection discharge state", row 4](Trulic.Verification.VerificationPolicy.md#/functions/RejectionState/verify/1/row/4) |
-| `RefusedUnknown` | `VerificationState.Refused` | ["Rejection discharge state", row 5](Trulic.Verification.VerificationPolicy.md#/functions/RejectionState/verify/1/row/5) |
+| `HandedOnUnwitnessed` | `VerificationState.Failed` | ["Rejection discharge state", row 4](Trulic.Verification.VerificationPolicy.md#/functions/RejectionState/verify/1/row/4) |
+| `DeadUnsat` | `VerificationState.Failed` | ["Rejection discharge state", row 5](Trulic.Verification.VerificationPolicy.md#/functions/RejectionState/verify/1/row/5) |
+| `RefusedUnknown` | `VerificationState.Refused` | ["Rejection discharge state", row 6](Trulic.Verification.VerificationPolicy.md#/functions/RejectionState/verify/1/row/6) |
 
 **Verified behaviors:**
 
-- **Rejection discharge state** _[verified]_
+- **Rejection discharge state** _[verified]_ — listed examples checked
   - <a id="/functions/RejectionState/verify/1/row/1"></a>`RejectionDischarge.Witnessed` == VerificationState.Verified
   - <a id="/functions/RejectionState/verify/1/row/2"></a>`RejectionDischarge.SymbolicLive` == VerificationState.Verified
   - <a id="/functions/RejectionState/verify/1/row/3"></a>`RejectionDischarge.DeadNoSite` == VerificationState.Failed
-  - <a id="/functions/RejectionState/verify/1/row/4"></a>`RejectionDischarge.DeadUnsat` == VerificationState.Failed
-  - <a id="/functions/RejectionState/verify/1/row/5"></a>`RejectionDischarge.RefusedUnknown` == VerificationState.Refused
+  - <a id="/functions/RejectionState/verify/1/row/4"></a>`RejectionDischarge.HandedOnUnwitnessed` == VerificationState.Failed
+  - <a id="/functions/RejectionState/verify/1/row/5"></a>`RejectionDischarge.DeadUnsat` == VerificationState.Failed
+  - <a id="/functions/RejectionState/verify/1/row/6"></a>`RejectionDischarge.RefusedUnknown` == VerificationState.Refused
 
-**Evidence:** 5 outcomes · 5 by rows · CC 5
+**Evidence:** 6 outcomes · 6 by rows · CC 6
 
-**Mutation:** 5 variants · 5 by rows
+**Mutation:** 6 variants · 6 by rows
 
 <a id="/declarations/function/4661696c696e67436f756e74"></a>
 
@@ -602,7 +610,7 @@ so it counts only when `"sampled"` is opted in too.
 
 **Verified behaviors:**
 
-- **Fail-on selection** _[verified]_
+- **Fail-on selection** _[verified]_ — listed examples checked
   - `(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 3
   - `(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: false)` == 6
   - `(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: true)` == 10
@@ -629,7 +637,7 @@ by the `verify.failOn` policy occurred.
 
 **Verified behaviors:**
 
-- **Exit code decision** _[verified]_
+- **Exit code decision** _[verified]_ — listed examples checked
   - `(failed: 0, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
   - `(failed: 1, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1
   - `(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
@@ -758,13 +766,15 @@ contract member), and an undecided solver result is Unknown.
 
 The discharge form for one rejection-completeness variant (ADR-0010),
 witness-first then symbolic. Witnessed and SymbolicLive are Verified; the
-two Dead forms are Failed ("No Dead Contract Members"); RefusedUnknown is
-Refused. The form is retained so consumers can tell a witnessed VC from a
-symbolic one, and a syntactically-dead variant from a UNSAT-dead one.
+two Dead forms and HandedOnUnwitnessed are Failed ("No Dead Contract
+Members"); RefusedUnknown is Refused. The form is retained so consumers can
+tell a witnessed VC from a symbolic one, a syntactically-dead variant from a
+UNSAT-dead one, and a variant only a callee raises from either.
 
 - **`Witnessed`**
 - **`SymbolicLive`**
 - **`DeadNoSite`**
+- **`HandedOnUnwitnessed`**
 - **`DeadUnsat`**
 - **`RefusedUnknown`**
 
@@ -783,9 +793,9 @@ The badge a claim's outcome renders as in the docs (#407, #922, #1392).
 
 ## Module evidence
 
-**Evidence:** 84 outcomes · 84 by rows · CC 81
+**Evidence:** 86 outcomes · 86 by rows · CC 83
 
-**Mutation:** 81 variants · 79 by rows · 2 equivalent (Z3)
+**Mutation:** 84 variants · 82 by rows · 2 equivalent (Z3)
 
 ## Trust
 

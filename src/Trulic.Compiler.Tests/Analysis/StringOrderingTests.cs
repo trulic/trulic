@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
@@ -209,7 +211,7 @@ public class StringOrderingTests
         // positive determination, so an operand whose head the binder cannot
         // type declines instead of being claimed.
         Assert.Equal(
-            "return (global::Trulic.Runtime.TrulicOrdering.Compare(Normalize(code).Value, \"M\") < 0);",
+            "return (global::Trulic.Runtime.TrulicOrdering.Compare(Normalize__Body(code).Value, \"M\") < 0);",
             OrderingLine("""
                 module Test.CallHead
 
@@ -227,29 +229,25 @@ public class StringOrderingTests
                 {
                   return Normalize(code) < "M";
                 }
-                """,
-                naming: "Normalize(code)"));
+                """));
     }
 
     /// <summary>
-    /// The <c>return</c> the module's ordering function emits, trimmed.
-    /// <paramref name="naming"/> picks it out where the module carries a
-    /// second function, so the assertion still reads one whole line. A
-    /// function that records its calls (#1281) returns through the record
-    /// call; the line is read without it, as the body's own value.
+    /// The ordering function's return, with any call instrumentation removed.
     /// </summary>
-    private static string OrderingLine(string source, string naming = "")
+    private static string OrderingLine(string source)
     {
         var module = TrulicParser.Parse(source);
         var emitted = CSharpEmitter.Emit(module)
             .Single(file => file.HintName.EndsWith("Functions.g.cs", StringComparison.Ordinal))
             .SourceText;
-        return emitted.Split('\n')
-            .Select(line => System.Text.RegularExpressions.Regex.Replace(
-                line.Trim(),
-                @"^return global::Trulic\.Runtime\.Verification\.VerificationContext\.Exited<[^(]*>\(__call, __stage, __line, (.*)\);$",
-                "return $1;"))
-            .Single(line => line.StartsWith("return ", StringComparison.Ordinal)
-                && line.Contains(naming, StringComparison.Ordinal));
+        var methods = CSharpSyntaxTree.ParseText(emitted).GetRoot()
+            .DescendantNodes().OfType<MethodDeclarationSyntax>().ToList();
+        var body = methods.SingleOrDefault(method => method.Identifier.ValueText == "Below__Body")
+            ?? methods.Single(method => method.Identifier.ValueText == "Below");
+        var value = body.DescendantNodes().OfType<ReturnStatementSyntax>().Single().ToString();
+        return System.Text.RegularExpressions.Regex.Replace(value,
+            @"^return global::Trulic\.Runtime\.Verification\.VerificationContext\.Exited<[^(]*>\(__call, __stage, __line, (.*)\);$",
+            "return $1;");
     }
 }

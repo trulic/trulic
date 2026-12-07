@@ -1606,9 +1606,489 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsTimeScalar_time_scalars_Case1",
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case1",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 140,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("Option", false));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case2",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
             Line: 141,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("List", false));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case3",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 142,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("String", false));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case4",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 143,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("Integer", false));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case5",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 144,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("Boolean", false));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case6",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 145,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("Uuid", false));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case7",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 146,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("Map", false));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case8",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 147,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("Zone", false));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case9",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 148,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("Option", true));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case10",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 149,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("List", true));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case11",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 150,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("Map", true));
+                    bool __actual = __result;
+                    bool __expected = true;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case12",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 151,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("String", true));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case13",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 152,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("Integer", true));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case14",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 153,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("Boolean", true));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case15",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 154,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("Uuid", true));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "NeedsBoundaryFieldConverter_host_fields_Case16",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 155,
+            Column: 5,
+            Block: "host fields",
+            LogicHash: 12697234356500542928UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter("Zone", true));
+                    bool __actual = __result;
+                    bool __expected = false;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "IsTimeScalar_time_scalars_Case1",
+            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
+            Line: 175,
             Column: 5,
             Block: "time scalars",
             LogicHash: 2244526449549080542UL,
@@ -1638,7 +2118,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsTimeScalar_time_scalars_Case2",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 142,
+            Line: 176,
             Column: 5,
             Block: "time scalars",
             LogicHash: 2244526449549080542UL,
@@ -1668,7 +2148,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsTimeScalar_time_scalars_Case3",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 143,
+            Line: 177,
             Column: 5,
             Block: "time scalars",
             LogicHash: 2244526449549080542UL,
@@ -1698,7 +2178,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsTimeScalar_time_scalars_Case4",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 144,
+            Line: 178,
             Column: 5,
             Block: "time scalars",
             LogicHash: 2244526449549080542UL,
@@ -1728,7 +2208,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsTimeScalar_time_scalars_Case5",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 145,
+            Line: 179,
             Column: 5,
             Block: "time scalars",
             LogicHash: 2244526449549080542UL,
@@ -1758,7 +2238,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsTimeScalar_time_scalars_Case6",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 146,
+            Line: 180,
             Column: 5,
             Block: "time scalars",
             LogicHash: 2244526449549080542UL,
@@ -1788,7 +2268,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsTimeScalar_time_scalars_Case7",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 147,
+            Line: 181,
             Column: 5,
             Block: "time scalars",
             LogicHash: 2244526449549080542UL,
@@ -1818,7 +2298,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsTimeScalar_time_scalars_Case8",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 148,
+            Line: 182,
             Column: 5,
             Block: "time scalars",
             LogicHash: 2244526449549080542UL,

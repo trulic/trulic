@@ -33,7 +33,7 @@ to Class — the closest protocol kind for shapes/entities/unions alike.
 
 **Verified behaviors:**
 
-- **Completion kind rendering** _[verified]_
+- **Completion kind rendering** _[verified]_ — listed examples checked
   - <a id="/functions/CompletionRendering/verify/1/row/1"></a>`CompletionKind.Keyword` == LspCompletionKind.Keyword
   - <a id="/functions/CompletionRendering/verify/1/row/2"></a>`CompletionKind.Type` == LspCompletionKind.Class
   - <a id="/functions/CompletionRendering/verify/1/row/3"></a>`CompletionKind.Function` == LspCompletionKind.Function
@@ -73,7 +73,7 @@ closer kinds for those two.
 
 **Verified behaviors:**
 
-- **Outline symbol rendering** _[verified]_
+- **Outline symbol rendering** _[verified]_ — listed examples checked
   - <a id="/functions/SymbolRendering/verify/1/row/1"></a>`OutlineDecl.Module` == LspSymbolKind.Module
   - <a id="/functions/SymbolRendering/verify/1/row/2"></a>`OutlineDecl.Shape` == LspSymbolKind.Class
   - <a id="/functions/SymbolRendering/verify/1/row/3"></a>`OutlineDecl.Union` == LspSymbolKind.Enum

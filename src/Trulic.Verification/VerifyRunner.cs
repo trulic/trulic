@@ -359,9 +359,8 @@ public static class VerifyRunner
         // (rejection completeness, invariant preservation, check
         // satisfiability, match exhaustiveness under guards). Results join
         // the existing pipeline; TRULIC8xxx tool-internal-error diagnostics
-        // ride the same channel as TRULIC3xxx outcomes. The verified-proof
-        // index lets each claim family cite proof conclusions as axioms
-        // (ADR-0003 §Proofs as axioms — verified only).
+        // ride the same channel as TRULIC3xxx outcomes. Every discharge gets
+        // the index of proven claims, but none reads it yet (ADR-0003).
         var verifiedProofs = BuildVerifiedProofIndex(propertyOutput.Results);
         // ADR-0010: rejection-completeness discharges witness-first. Row
         // execution (phases 6-8 above) has already run, so the passing verify
@@ -657,16 +656,16 @@ public static class VerifyRunner
     }
 
     /// <summary>
-    /// Build the index that ModuleVcGenerator consumes for proofs-as-axioms.
-    /// Only Verified forall rows participate — Failed / Unverified / Refused
-    /// proofs cannot be cited as axioms without poisoning the cluster
-    /// (ADR-0003 §Proofs as axioms — verified only).
+    /// Build the index of proven claims that <see cref="ModuleVcGenerator"/>
+    /// passes to module VC discharge when supplied. The index admits only proven
+    /// forall rows (ADR-0003 §Proofs as axioms). No discharge reads it
+    /// (ADR-0003's 2026-12-06 correction).
     ///
     /// <para>The key is qualified by <c>TargetFunction</c> (module-qualified
     /// <c>Module.Function</c>) so multi-module runs with same-named proofs
     /// in different modules don't collide and overwrite each other.</para>
     /// <para>The cold runner and <see cref="IncrementalDriver"/> both build
-    /// the index here, so the two cannot disagree about what is an axiom.</para>
+    /// the index here, so the two cannot disagree about what it holds.</para>
     /// </summary>
     internal static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(
         IReadOnlyList<VerificationResult> propertyResults)
@@ -675,9 +674,9 @@ public static class VerifyRunner
         foreach (var r in propertyResults)
         {
             // ProofConjectureDispatcher prefixes every forall row's EntryName
-            // with `forall_`. The cluster only promotes claims Z3 proved to
-            // axioms — a sampled claim is intentionally excluded (it held over
-            // finitely many cases, it is not proven).
+            // with `forall_`. Only claims Z3 proved enter the index — a
+            // sampled claim is intentionally excluded (it held over finitely
+            // many cases, it is not proven).
             if (!VerificationStatePolicy.IsProven(r)) continue;
             // Qualify with TargetFunction (Module.Function) so two modules
             // can each host a `forall_MyFn_MyClaim` without one overwriting

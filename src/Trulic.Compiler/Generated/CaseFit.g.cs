@@ -9,6 +9,7 @@ namespace Trulic.Compiler.Analysis.ConversionLatticePolicy;
 /// Which case of a union a value fills (#1241, D8b).
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic7CaseFitWireForm))]
 public abstract record CaseFit : global::System.IComparable<CaseFit>
 {
     private CaseFit() { }
@@ -138,5 +139,43 @@ public abstract record CaseFit : global::System.IComparable<CaseFit>
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "OwnType, Converted, Ambiguous, NoCase" }));
                 return global::Trulic.Runtime.ParseResult.Failure<CaseFit>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic7CaseFitWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit>
+{
+    public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit> parsed = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a CaseFit");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType __w0:
+                writer.WriteString("$type", "OwnType");
+                break;
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Converted __w1:
+                writer.WriteString("$type", "Converted");
+                break;
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.Ambiguous __w2:
+                writer.WriteString("$type", "Ambiguous");
+                break;
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Variants.NoCase __w3:
+                writer.WriteString("$type", "NoCase");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

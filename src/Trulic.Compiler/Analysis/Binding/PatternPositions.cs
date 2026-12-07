@@ -184,9 +184,7 @@ internal static class PatternPositions
     }
 
     /// <summary>The shape or entity a brace head names, when it is the
-    /// position's own type, spelled bare; null otherwise. A qualified
-    /// aggregate head declines: it is a host error about the head, never about
-    /// a position under it.</summary>
+    /// position's own type, spelled bare; null otherwise.</summary>
     private static string? AgreeingAggregate(ConstructExpr construct, BoundType? slot, ModuleAnalysis? analysis)
     {
         if (analysis is null || slot is null || construct.Type.Name.Contains('.')
