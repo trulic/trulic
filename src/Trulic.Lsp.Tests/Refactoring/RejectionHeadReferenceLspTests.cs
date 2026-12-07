@@ -208,6 +208,7 @@ public class RejectionHeadReferenceLspTests
     [Theory]
     [InlineData("E", "", true)]
     [InlineData("E | Other", "error Other { Low }", false)]
+    [InlineData("Other", "error Other { High }", false)]
     public void ABareRow_NeverReachesAnAliasRejectionOfTheSameName(string channel, string rest, bool selected)
     {
         var workspace = Open(App(channel, "E.Low", "Low", rest)
@@ -223,15 +224,16 @@ public class RejectionHeadReferenceLspTests
     }
 
     /// <summary>A parameter that shadows the import's name (TRULIC2165)
-    /// makes the head a value path, which names no case.</summary>
+    /// makes the check's head a value path, which names no case; a verify
+    /// row does not see the parameter, so its head still names the case.</summary>
     [Fact]
-    public void AHeadUnderAShadowingParameter_StaysUnattached()
+    public void AShadowingParameter_MakesOnlyTheCheckHeadAValue()
     {
-        var workspace = Open(App("E", "L.E.Low", "E.Low")
+        var workspace = Open(App("E", "L.E.Low", "L.E.Low")
             .Replace("pure F(n: Integer)", "pure F(L: Integer)", StringComparison.Ordinal));
 
         Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 6, 27));
-        Assert.Equal(new[] { (AppUri, 8, 19) }, References(workspace, LibUri, 3, 11));
+        Assert.Equal(new[] { (AppUri, 8, 21) }, References(workspace, LibUri, 3, 11));
     }
 
     /// <summary>The <c>Unexpected</c> case an extern adds to its error has no

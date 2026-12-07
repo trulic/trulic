@@ -501,7 +501,7 @@ internal sealed class DocumentSymbolWalker
                 WalkExpr(check.Condition);
                 WalkRejectionHead(check.RejectsExpr, clauseFree
                     ? Judged(_analysis.ClauseFreeReject(check.RejectsExpr).Judged)
-                    : Judged(check.RejectsExpr, channels));
+                    : Judged(check.RejectsExpr, channels), _locals.ContainsKey);
             }
 
             // The predicate subject's whole type, with its arguments, so a
@@ -934,7 +934,7 @@ internal sealed class DocumentSymbolWalker
         if (expected.EqualityValue is not null)
             WalkExpr(expected.EqualityValue);
         if (expected.RejectsValue is not null && _functionChannels is { } channels)
-            WalkRejectionHead(expected.RejectsValue, Judged(expected.RejectsValue, channels));
+            WalkRejectionHead(expected.RejectsValue, Judged(expected.RejectsValue, channels), static _ => false);
         else if (expected.RejectsValue is not null)
             WalkExpr(expected.RejectsValue);
         if (expected.EmitsValues is not null)
@@ -977,55 +977,60 @@ internal sealed class DocumentSymbolWalker
     }
 
     /// <summary>The compiler's judgment of a rejection head, reduced to what
-    /// the walk needs: the owner and member it resolves to, or that it is
-    /// ambiguous (TRULIC2170).</summary>
-    private readonly record struct HeadReading(VariantDomain? Owner, string? Member, bool Ambiguous);
+    /// the walk needs: the form it reads, or none for a value, and the owner
+    /// and member it resolves to, or none.</summary>
+    private readonly record struct HeadReading(RejectionForm? Form, VariantDomain? Owner, string? Member);
 
     /// <summary>A head judged against a function's channels
     /// (<see cref="RejectionForms.ResolveTarget(AstNode, ChannelSet, RejectionScope)"/>).</summary>
     private HeadReading Judged(AstNode head, ChannelSet channels) =>
         RejectionForms.ResolveTarget(head, channels, _analysis.RejectionScope) switch
         {
-            { Kind: RejectionTargetKind.Resolved, Domain: { } owner, Member: { } member } => new(owner, member.Name, false),
-            { Kind: RejectionTargetKind.Ambiguous } => new(null, null, true),
-            _ => default,
+            { Kind: RejectionTargetKind.NoForm } => default,
+            { Kind: RejectionTargetKind.Resolved, Domain: { } owner, Member: { } member } target
+                => new(target.Form, owner, member.Name),
+            var target => new(target.Form, null, null),
         };
 
     /// <summary>A head of a function with no clause, judged as no clause
-    /// closes it (<see cref="ModuleAnalysis.ClauseFreeReject"/>).</summary>
+    /// closes it (<see cref="ModuleAnalysis.ClauseFreeReject"/>); a head it
+    /// reads as a value has no form.</summary>
     private static HeadReading Judged(HeadJudgment? judged) => judged switch
     {
-        { Verdict: HeadVerdict.Resolved, Kind: { } kind } => new(kind.Group, kind.Variant.Name, false),
-        { Verdict: HeadVerdict.Ambiguous } => new(null, null, true),
-        _ => default,
+        null => default,
+        { Verdict: HeadVerdict.Resolved, Kind: { } kind } => new(judged.Form, kind.Group, kind.Variant.Name),
+        _ => new(judged.Form, null, null),
     };
 
     /// <summary>
     /// The rejection a function's check or one of its verify rows names
-    /// (#1518). The head is walked as any expression, then the compiler's
-    /// judgment decides which case its member token names: a case the
-    /// ordinary walk guessed there gives way to the resolved one, and to none
-    /// when the head is ambiguous. A function or local the walk found there
-    /// stays. A head under a local, naming an error private to another
-    /// module, or naming a case no source declares (an extern's injected
-    /// <c>Unexpected</c>), keeps the ordinary walk.
+    /// (#1518). The head is walked as any expression; then the compiler's
+    /// judgment decides which case its member token names. Only a resolved
+    /// case that this module can see and that a source declares is a
+    /// reference there: a case the ordinary walk guessed by name gives way
+    /// to it, or to none when the head is unresolved or ambiguous. A function
+    /// or local the walk found there stays, and so does the walk of a
+    /// qualified head the compiler does not resolve, whose written owner
+    /// names its own declaration. A head written under a value in scope
+    /// (<paramref name="isValue"/>: a check sees the parameters; a verify row
+    /// sees none, and a <c>forall</c> block holds no <c>rejects</c> row) is a
+    /// value path and keeps the ordinary walk.
     /// </summary>
-    private void WalkRejectionHead(AstNode head, HeadReading reading)
+    private void WalkRejectionHead(AstNode head, HeadReading reading, Func<string, bool> isValue)
     {
         var walked = _references.Count;
         WalkExpr(head);
-        if (reading.Owner is null && !reading.Ambiguous
-            || RejectionForms.Resolve(head)?.Owner is { } written && _locals.ContainsKey(written.Split('.')[0])
+        if (reading.Form is not { } form
+            || form.Owner is { } written && isValue(written.Split('.')[0])
             || MemberSpan(head) is not { } span)
             return;
-        SymbolKey? key = null;
-        if (reading.Owner is { } owner)
-        {
-            if (owner.DeclaringModule is not { } module || _analysis.RejectionScope.Domains.IsForeignPrivate(owner)
-                || !DeclaredInSource(module, owner.Name, reading.Member!))
-                return;
-            key = new SymbolKey(SymbolKind.Variant, module, owner.Name, reading.Member!);
-        }
+        var key = reading.Owner is { DeclaringModule: { } module } owner
+            && !_analysis.RejectionScope.Domains.IsForeignPrivate(owner)
+            && DeclaredInSource(module, owner.Name, reading.Member!)
+                ? new SymbolKey(SymbolKind.Variant, module, owner.Name, reading.Member!)
+                : null;
+        if (key is null && form.Owner is not null)
+            return;
         var attached = false;
         for (var i = _references.Count - 1; i >= walked; i--)
         {
