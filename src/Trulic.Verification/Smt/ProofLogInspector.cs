@@ -39,9 +39,12 @@ internal static class ProofLogInspector
             return Failed(ProofLogInspectionFailure.QueryParseFailed);
         }
 
-        var allowedOrigins = new HashSet<Expr>();
+        var queryOrigins = new HashSet<Expr>();
         foreach (var assertion in assertions)
-            AddSafeOrigins(context, assertion, allowedOrigins);
+            AddSafeOrigins(context, assertion, queryOrigins);
+
+        var folded = new Dictionary<Expr, Expr>();
+        var allowedOrigins = queryOrigins.Select(origin => FoldNumerals(origin, folded)).ToHashSet();
 
         var assumptionCount = 0;
         var hasForeignAssumption = false;
@@ -55,7 +58,7 @@ internal static class ProofLogInspector
                 assumptionCount++;
                 var literals = clause.ToExprArray().Cast<BoolExpr>().ToArray();
                 var origin = literals.Length == 1 ? literals[0] : context.MkOr(literals);
-                hasForeignAssumption |= !allowedOrigins.Contains(origin);
+                hasForeignAssumption |= !allowedOrigins.Contains(FoldNumerals(origin, folded));
                 return;
             }
 
@@ -84,6 +87,61 @@ internal static class ProofLogInspector
     }
 
     private static ProofLogInspectionResult Failed(ProofLogInspectionFailure failure) => new(failure, 0, false);
+
+    // Proof replay can fold these numerals before the callback sees the clause.
+    private static Expr FoldNumerals(Expr root, Dictionary<Expr, Expr> folded)
+    {
+        var pending = new Stack<(Expr Term, Expr[]? Arguments)>();
+        pending.Push((root, null));
+        while (pending.TryPop(out var frame))
+        {
+            var (term, arguments) = frame;
+            if (folded.ContainsKey(term))
+                continue;
+
+            if (arguments is null)
+            {
+                if (!term.IsApp || term.NumArgs == 0)
+                {
+                    folded.Add(term, term);
+                    continue;
+                }
+
+                arguments = term.Args;
+                pending.Push((term, arguments));
+                foreach (var argument in arguments)
+                    pending.Push((argument, null));
+                continue;
+            }
+
+            var changed = false;
+            for (var index = 0; index < arguments.Length; index++)
+            {
+                var argument = folded[arguments[index]];
+                changed |= argument != arguments[index];
+                arguments[index] = argument;
+            }
+
+            var declaration = term.FuncDecl;
+            var rebuilt = changed ? declaration.Apply(arguments) : term;
+            folded.Add(term, CanFoldNumeral(declaration.DeclKind, arguments) ? rebuilt.Simplify() : rebuilt);
+        }
+
+        return folded[root];
+    }
+
+    private static bool CanFoldNumeral(Z3_decl_kind kind, Expr[] arguments)
+    {
+        var allowed = kind switch
+        {
+            Z3_decl_kind.Z3_OP_UMINUS or Z3_decl_kind.Z3_OP_TO_REAL or Z3_decl_kind.Z3_OP_TO_INT
+                or Z3_decl_kind.Z3_OP_ADD or Z3_decl_kind.Z3_OP_MUL => true,
+            Z3_decl_kind.Z3_OP_SUB => arguments.Length == 2,
+            Z3_decl_kind.Z3_OP_DIV => arguments is [RatNum, RatNum { BigIntNumerator.IsZero: false }],
+            _ => false
+        };
+        return allowed && arguments.All(argument => argument is IntNum or RatNum);
+    }
 
     private static void AddSafeOrigins(Context context, Expr expression, HashSet<Expr> origins)
     {
