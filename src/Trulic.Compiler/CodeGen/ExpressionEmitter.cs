@@ -5334,7 +5334,7 @@ public static partial class ExpressionEmitter
                 case MemberLoweringRoute.Scalar:
                 {
                     var scalarArgs = lowering.HostMember == ".Aggregate"
-                        ? EmitAggregateArgs(arguments, slots, types.ResultType)
+                        ? EmitAggregateArgs(arguments, slots, types)
                         : args;
                     return string.IsNullOrEmpty(scalarArgs)
                         ? $"{obj}{lowering.HostMember}{typeArguments}()"
@@ -6082,8 +6082,11 @@ public static partial class ExpressionEmitter
     /// including when a destination alias wraps the completed fold.
     /// </summary>
     private static string EmitAggregateArgs(
-        IReadOnlyList<AstNode> arguments, IntrinsicCallSlots slots, Analysis.BoundType? accumulator)
+        IReadOnlyList<AstNode> arguments, IntrinsicCallSlots slots, IntrinsicTypes types)
     {
+        var accumulator = types.ResultType;
+        // Both parameters of a seedless reduction have the sequence element type.
+        var reduceParameterType = arguments.Count == 1 ? types.Receiver.Element : null;
         // Each argument is emitted exactly once: the seed's emitter is chosen
         // before anything is written, because every emission of a branchy
         // seed allocates branch ids the output must carry.
@@ -6113,7 +6116,7 @@ public static partial class ExpressionEmitter
         for (var i = 0; i < arguments.Count; i++)
         {
             parts[i] = i == arguments.Count - 1 && arguments[i] is LambdaExpr lam
-                ? EmitUncurriedBinaryLambda(lam, stepSlot)
+                ? EmitUncurriedBinaryLambda(lam, stepSlot, reduceParameterType)
                 : i == 0 && noneSeedSlot is not null
                     ? TypedNone(arguments[0], CommonEmitter.SpellBoundType(noneSeedSlot, BoundTypeNamespace))
                 : i == 0 && arguments.Count == 2 && listSeedSlot is not null
@@ -6161,7 +6164,7 @@ public static partial class ExpressionEmitter
                         : null;
 
     private static string EmitUncurriedBinaryLambda(
-        LambdaExpr lambda, Analysis.BoundType? bodySlot = null)
+        LambdaExpr lambda, Analysis.BoundType? bodySlot, string? parameterType)
     {
         if (lambda.Body is not LambdaExpr inner)
             return Emit(lambda);
@@ -6176,9 +6179,11 @@ public static partial class ExpressionEmitter
         if (outerParam == innerParam)
             outerParam = "@__trulic_unused";
         var body = bodySlot is null ? Emit(inner.Body) : EmitCoerced(inner.Body, bodySlot);
+        var outerType = parameterType ?? LambdaParameterType(lambda);
+        var innerType = parameterType ?? LambdaParameterType(inner);
         // C# takes the parameters of one lambda all typed or all bare.
-        return LambdaParameterType(lambda) is not null && LambdaParameterType(inner) is not null
-            ? $"({LambdaParameter(lambda, outerParam)}, {LambdaParameter(inner, innerParam)}) => {body}"
+        return outerType is not null && innerType is not null
+            ? $"({outerType} {outerParam}, {innerType} {innerParam}) => {body}"
             : $"({outerParam}, {innerParam}) => {body}";
     }
 
