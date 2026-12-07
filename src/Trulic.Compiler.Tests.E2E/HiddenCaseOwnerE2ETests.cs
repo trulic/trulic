@@ -99,6 +99,37 @@ public class HiddenCaseOwnerE2ETests
             Errors(Library, app));
     }
 
+    /// <summary>A hidden shape of module `Right.Status` takes the alias's
+    /// spelling as a brace, so the message cites the module's last segment.</summary>
+    [Fact]
+    public void AQualifierAHiddenShapeTakes_IsNotCited()
+    {
+        var shapes = "module Right.Status\n\nshape Held {\n  N: Integer\n}\n\nshape Token {\n  T: Integer\n}\n";
+        Assert.Equal(
+            ["TRULIC2157 (15,11) the type of `Held { N: 1 }` cannot be inferred here: `Held` is a case of `P.Lib.Status`, "
+                + "which the import list of `P.Lib` leaves out; write `Lib.Status.Held { … }`"],
+            Errors(Library, shapes, App(
+                "import P.Lib as Right { Make }\nimport Right.Status { Token }\n\nshape Marker<Held> {\n  Value: Held\n}",
+                "let h = Held { N: 1 };\n  return true;")));
+    }
+
+    /// <summary>An extern that no import reaches still adds `Unexpected` to
+    /// the error it returns, as the binder reads that error.</summary>
+    [Fact]
+    public void ACaseAnExternAdds_NamesItsOwner()
+    {
+        var errors = "module P.Lib\n\nerror E {\n  Low(N: Integer)\n}\n\npure Make(): Integer\n  verify \"m\" {\n    () == 1\n  }\n{\n  return 1;\n}\n";
+        var external = "extern module P.Ext impl \"Ext.impl.cs\"\n\nimport P.Lib\n\npublic extern G(a: Integer): Result<Integer, E>\n";
+        var more = "module P.More\n\nshape Token {\n  T: Integer\n}\n\nerror E2 {\n  Unexpected(Extern: String, ExceptionType: String, Detail: String)\n}\n";
+        Assert.Equal(
+            ["TRULIC2157 (11,11) the type of `Unexpected { Extern: \"x\", ExceptionType: \"y\", Detail: \"z\" }` cannot be inferred here: "
+                + "`Unexpected` is a case of `P.Lib.E` and `P.More.E2`, which the import lists of `P.Lib` and `P.More` leave out; "
+                + "write `Right.E.Unexpected { … }` or `Other.E2.Unexpected { … }`"],
+            Errors(errors, external, more, App(
+                "import P.Lib as Right { Make }\nimport P.More as Other { Token }",
+                "let h = Unexpected { Extern: \"x\", ExceptionType: \"y\", Detail: \"z\" };\n  return true;")));
+    }
+
     /// <summary>`Lib` qualifies both imports, so it reaches neither owner:
     /// the message names both and cites no spelling.</summary>
     [Fact]

@@ -4422,10 +4422,19 @@ internal sealed partial class Typer
             var name = construct.Type.Name;
             if (typer.VisibleVariantOwners(name).Count > 0)
                 return null;
-            var owners = TypeChecker.HiddenOwners(typer._module, _analysis, name)
-                .Where(owner => owner.PayloadOf(name) is { Count: > 0 } && typer._module.Imports.Any(import =>
-                    import.ModulePath == owner.DeclaringModule && import.TypeList.Count > 0 && !import.TypeList.Contains(owner.Name)))
-                .Select(owner => new BoundTypeIdentity.Declared(owner.DeclaringModule!, owner.Name))
+            // The binder's injection scope decides the cases, so an extern's `Unexpected` counts.
+            var owners = (
+                    from module in _analysis.VisibleModules
+                    from declaration in module.Declarations
+                    where declaration is UnionDecl or ErrorDecl && VisibilityRules.IsImportable(declaration)
+                    let owner = VariantDomains.DeclaredTypeName(declaration)!
+                    where typer._module.Imports.Any(import =>
+                            import.ModulePath == module.Name && import.TypeList.Count > 0 && !import.TypeList.Contains(owner))
+                        && _analysis.BindTypeIn(TypeRef.Simple(owner, construct.Location), module.Name) is { } type
+                        && _analysis.VariantDomainOf(type, typer.InjectionScope) is { } domain
+                        && domain.TypeCaseOf(name) is null && domain.PayloadOf(name) is { Count: > 0 }
+                    select new BoundTypeIdentity.Declared(module.Name, owner))
+                .Distinct()
                 .OrderBy(owner => $"{owner.ModuleName}.{owner.Name}", StringComparer.Ordinal)
                 .ToList();
             if (owners.Count == 0)
@@ -4434,8 +4443,9 @@ internal sealed partial class Typer
             List<string?> spellings = [.. owners.Select(owner => typer._module.Imports
                 .Where(import => import.ModulePath == owner.ModuleName).SelectMany(ImportBindings.QualifiersOf)
                 .Select(qualifier => $"{qualifier}.{owner.Name}.{name}")
-                .FirstOrDefault(path => ConstructedVariant(
-                    construct with { Type = TypeRef.Simple(path, construct.Type.Location) }, expected: null)?.Identity == owner))];
+                .FirstOrDefault(path => TypeRef.Simple(path, construct.Type.Location) is var spelled
+                    && (_analysis.ConstructType(spelled) ?? ConstructedVariant(construct with { Type = spelled }, expected: null))?.Identity
+                        == owner))];
             var modules = owners.Select(owner => owner.ModuleName).Distinct().ToList();
             return $": `{name}` is a case of {Join(owners.Select(owner => $"{owner.ModuleName}.{owner.Name}"))}, which the import "
                 + $"{(modules.Count == 1 ? "list" : "lists")} of {Join(modules)} {(modules.Count == 1 ? "leaves" : "leave")} out"
