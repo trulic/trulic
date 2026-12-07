@@ -69,21 +69,29 @@ public class RejectionHeadReferenceLspTests
     }
 
     /// <summary>A head written with a type argument that repeats the case's
-    /// name keeps the reference on the case, not on the argument.</summary>
-    [Fact]
-    public void Rename_OfAHeadWithATypeArgument_EditsTheCaseNotTheArgument()
+    /// name keeps the reference on the case, not on the argument, behind an
+    /// import qualifier or not, with a payload or not.</summary>
+    [Theory]
+    [InlineData("L.E", "L.E<Empty>.Empty", "L.E<Empty>.Empty", 34, 28)]
+    [InlineData("L.E", "L.E<Empty>.Empty(n)", "L.E<Empty>.Empty(0)", 34, 28)]
+    [InlineData("E", "E<Empty>.Empty", "E<Empty>.Empty", 32, 26)]
+    [InlineData("E", "E<Empty>.Empty(n)", "E<Empty>.Empty(0)", 32, 26)]
+    public void Rename_OfAHeadWithATypeArgument_EditsTheCaseNotTheArgument(
+        string channel, string check, string row, int checkColumn, int rowColumn)
     {
-        var workspace = Open(App("L.E", "L.E<Empty>.Empty", "L.E<Empty>.Empty", """
+        var lib = check.EndsWith(')') ? "Empty(Code: Integer)" : "Empty";
+        var workspace = Open(App(channel, check, row, """
 
             shape Empty { Code: Integer }
-            """), Lib.Replace("Low", "Empty", StringComparison.Ordinal));
+            """), Lib.Replace("Low", lib, StringComparison.Ordinal));
+        var expected = new[] { (AppUri, 6, checkColumn), (AppUri, 8, rowColumn), (LibUri, 3, 11) };
 
-        var outcome = RenameEngine.Rename(workspace, LibUri, 3, 11, "Void");
-
-        Assert.Null(outcome.Refusal);
-        Assert.Equal(
-            new[] { (AppUri, 6, 34), (AppUri, 8, 28), (LibUri, 3, 11) },
-            Sorted(outcome.Edits!.Select(e => (e.Uri, e.Line, e.Column))));
+        foreach (var (uri, line, column) in expected)
+        {
+            var outcome = RenameEngine.Rename(workspace, uri, line, column, "Void");
+            Assert.Null(outcome.Refusal);
+            Assert.Equal(expected, Sorted(outcome.Edits!.Select(e => (e.Uri, e.Line, e.Column))));
+        }
     }
 
     [Fact]
