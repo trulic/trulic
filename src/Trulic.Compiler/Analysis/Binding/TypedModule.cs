@@ -451,6 +451,19 @@ internal sealed class TypedModule
         _lambdaParameters.TryGetValue((lambda, 0), out type)
         || _lambdaParametersAt.TryGetValue(SiteKey.Of(lambda), out type);
 
+    /// <summary>Records the type the name of an unannotated <c>let</c> holds
+    /// where its value's syntax alone reads a generic declaration without its
+    /// type arguments: the pass's type for the value, or none
+    /// (<see cref="BoundSites"/> reads it).</summary>
+    internal void RecordLetScope(SourceLocation let, string name, TypeRef? type) => _letScopes[(let, name)] = type;
+
+    /// <summary>The type <see cref="RecordLetScope"/> recorded for the
+    /// <c>let</c> of <paramref name="name"/> at <paramref name="let"/>.</summary>
+    internal bool TryGetLetScope(SourceLocation let, string name, out TypeRef? type) =>
+        _letScopes.TryGetValue((let, name), out type);
+
+    private readonly Dictionary<(SourceLocation, string), TypeRef?> _letScopes = new();
+
     internal void RecordType(AstNode node, BoundType? type)
     {
         _types[node] = type;
@@ -477,7 +490,9 @@ internal sealed class TypedModule
     /// <summary>Whether <paramref name="binder"/> is a name a pattern's
     /// refusal leaves unread: one written in a positional pattern on a type
     /// case beyond the one name the refusal reads (§3.5.3). A read of it
-    /// follows from that refusal, so no rule refuses what it reads.</summary>
+    /// follows from that refusal, so no rule refuses what it reads. A callback
+    /// or a binder over a name that has no type is one too, and so is that
+    /// name's own <c>let</c> (§3.15.3).</summary>
     internal bool FollowsARefusedPattern(AstNode binder) => _refusedPatternBinders.Contains(binder);
 
     internal void RecordRefusedPatternBinder(AstNode binder) => _refusedPatternBinders.Add(binder);
@@ -608,7 +623,8 @@ internal sealed class TypedModule
 
     /// <summary>Forgets what a round of the binding rounds recorded for
     /// <paramref name="node"/>: its type, at the node and at its place, its
-    /// list slot and join, a pin, a read merge and a use at two types, so the
+    /// list slot and join, a pin, a read merge, a use at two types and a
+    /// binder's refused-pattern mark, so the
     /// rounds can start again. Conversions, misfits, value slots and refused
     /// instances are not cleared here: a refused instance stays until the last
     /// cycle refuses that construction again.</summary>
@@ -620,6 +636,7 @@ internal sealed class TypedModule
         ForgetJoin(node);
         _readMerges.Remove(SiteKey.Of(node));
         _usedAtTwoTypes.Remove(node);
+        _refusedPatternBinders.Remove(node);
         if (node is not LetStatement let) return;
         _pins.Remove(let);
         _pinsAt.Remove(SiteKey.Of(let));

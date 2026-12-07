@@ -2699,7 +2699,28 @@ results disagree is that many results; a construction among them that is
 refused for a sibling pair is judged at its agreeing instance. For example, with `shape Quad<K, V> { A: K, B: K, C: V, D: V }`,
 `o: OrderId` and `f: FloorId`,
 `let q = [Quad { A: o, B: o, C: 1, D: 2 }, Quad { A: o, B: o, C: "x", D: f }];`
-reports TRULIC2121 at the list and TRULIC2115 at `f`.
+reports TRULIC2121 at the list and TRULIC2115 at `f`. An unannotated `let`
+whose value holds such a construction at any depth outside a map, in a list, a
+`Some`, a branch or another construction, and that no slot reads, has no type,
+as a `let` over the bare construction has:
+`let q = [Quad { A: o, B: u, C: r, D: r }]; let z = [q, [Quad { A: o, B: o, C: f, D: f }]];`
+reports the TRULIC2093 alone, and so does a `let` over its name. Its holder
+is still known, so a member that the list, `Some`, construction or branch
+of them does not declare, such as `m.Nope` after
+`let m = [[Quad { A: o, B: u, C: r, D: r }]]`, is refused as on any value,
+while one it declares, such as `m.Length`, or one read off an item of it,
+such as `x.A` after `let x = m[0]`, reports nothing more. A map keeps
+the type its parts have alone for a later use, so a `let` over a map that
+holds one, or over a list, branch or map of such maps, keeps that type, and
+`m.Nope` after `let m = Map { "a": [Quad { A: o, B: u, C: r, D: r }] }` is
+refused as on any value. A `let` that
+a slot reads, directly or through a `let` over its name, holds the instance
+its value gives, where there is one, and a
+refused construction that `add` adds to the value does not take that type
+away: with `Gl(q: List<Quad<OrderId, RoomId>>)`,
+`let q = [Quad { A: o, B: o, C: 1, D: 1 }].add(Quad { A: o, B: u, C: "a", D: "b" }); return Gl(q);`
+reports TRULIC2146 for the `List<Quad<OrderId, Integer>>` at `q` beside the
+diagnostics of the added construction.
 
 **Known limits (#1473).** In these unread forms, with `R` for
 `Quad { A: o, B: u, C: r, D: r }` and `RF` for `Quad { A: o, B: u, C: f, D: f }`,
@@ -5734,7 +5755,23 @@ takes the type the uses of the last one give, through a chain of any
 length. Uses that give two types are one `TRULIC2157` at the value, naming
 both sites; at the end of a chain the error is at the chain's first value,
 where the type is missing. A `let` that no use pins gets what its value
-gets on its own, such as `TRULIC2121` for `[]`. Writing the type, as
+gets on its own, such as `TRULIC2121` for `[]`. Where that is a type
+argument nothing pins, such as the `TRULIC2157` of `Opt2.Nil` over
+`union Opt2<T> { Has(V: T), Nil }`, or of `W { X: [Opt2.Nil] }`, a
+construction that holds one, the name has no type, and a use of it
+that the open type argument reaches (an element, a construction field, a
+callback parameter, an `Option` binder over the name, or a member that the
+value's construction declares, such as `q.X` over `W { X: [Opt2.Nil] }`)
+reports nothing more. A binder of a generic variant's pattern, such as `v`
+in `Opt2.Has(v)`, and a member read through another `let` over the name
+are outside this rule. A list, `Some` or map that holds such a value keeps
+the type its value gives, such as `List<Opt2>` for `[Opt2.Nil]`: a slot,
+an `add` or a member judges it as any value, and `q.Length` is an
+`Integer`. Only a construction's parameter that a field over that name
+alone gives evidence for, as `T` in `W { X: q }`, reports nothing more. A
+member read directly off a name that its partial type does not declare,
+such as `q.Lenght`, is refused as on any value, and one read past a member
+that it declares, such as `q.X.Zz`, is not judged. Writing the type, as
 `let tags: List<String> = []`, is always legal.
 
 A `let` that its uses type converts a stored container its value holds

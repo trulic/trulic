@@ -163,6 +163,53 @@ internal static class BoundSites
             types);
     }
 
+    [ThreadStatic] private static IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? _typedLets;
+
+    /// <summary>Gives each <c>let</c> in <paramref name="lets"/>, by place and
+    /// name, the scope type the typing pass gave it (null: no type) while the
+    /// returned scope is open, in place of the one its value's syntax reads
+    /// (<see cref="Typer"/>).</summary>
+    internal static IDisposable TypedLets(IReadOnlyDictionary<(SourceLocation, string), TypeRef?> lets)
+    {
+        var outer = _typedLets;
+        _typedLets = lets;
+        return new RestoreTypedLets(outer);
+    }
+
+    /// <summary>The scope type the typing pass gave <paramref name="let"/>:
+    /// while it types the root, the one <see cref="TypedLets"/> holds, and
+    /// after, the one the typed table records.</summary>
+    private static bool TypedLet(LetStatement let, ModuleAnalysis analysis, out TypeRef? type)
+    {
+        type = null;
+        if (_typedLets is { } typing)
+            return typing.TryGetValue((let.Location, let.Name), out type);
+        return !analysis.IsTyping && analysis.Typed.TryGetLetScope(let.Location, let.Name, out type);
+    }
+
+    /// <summary>The sites <paramref name="select"/> picks under
+    /// <paramref name="node"/>, entered as the walk enters it at
+    /// <paramref name="seed"/>, with <paramref name="scope"/> and
+    /// <paramref name="types"/> in place of the seed's (<see cref="Typer"/>
+    /// reads a retyped <c>let</c> again in the statements that read it).</summary>
+    internal static IReadOnlyList<BoundSite> CollectFrom(
+        BoundSite seed, AstNode node, Dictionary<string, string> scope, Dictionary<string, TypeRef> types,
+        ModuleAnalysis analysis, Func<AstNode, bool> select)
+    {
+        var sites = new List<BoundSite>();
+        Visit(node, scope, types, seed.Lets, CopyMap(seed.BindingInitializers), sites, analysis, seed.Guards, select, null,
+            new HashSet<string>(seed.Binders, StringComparer.Ordinal),
+            new HashSet<string>(seed.UntypedCallbacks, StringComparer.Ordinal), seed.UnrecordedCondition);
+        for (var i = 0; i < sites.Count; i++)
+            sites[i] = sites[i] with { Root = seed.Root };
+        return sites;
+    }
+
+    private sealed class RestoreTypedLets(IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? outer) : IDisposable
+    {
+        public void Dispose() => _typedLets = outer;
+    }
+
     /// <summary>Collect the sites selected by <paramref name="select"/> under
     /// <paramref name="root"/>, with the root's scope and entry preconditions in
     /// effect.</summary>
@@ -617,7 +664,9 @@ internal static class BoundSites
                         // still sees the outer guards.
                         Visit(let.Value, local, localTypes, localLets, localInitializers, sites, analysis, blockGuards, select, binders, localInScope, untypedCallbacks, blockUnrecorded);
                         localInScope.Add(let.Name);
-                        var inferredTypeRef = ExpressionTypes.InferLetTypeRef(let, local, localTypes, analysis);
+                        var inferredTypeRef = TypedLet(let, analysis, out var typedLet)
+                            ? typedLet
+                            : ExpressionTypes.InferLetTypeRef(let, local, localTypes, analysis);
                         var inferred = inferredTypeRef is null
                             ? null
                             : ExpressionTypes.ScopeName(inferredTypeRef, analysis);

@@ -38,12 +38,25 @@ internal static class MemberSurfaceAnalyzer
                     builtInNamesOwnedInCSharp, importedTypesByQualifier);
                 if (refusal is null) continue;
                 var receiver = ReceiverRoot(site.Node);
+                // A `let` its open type argument leaves without a type (§3.15.3)
+                // keeps a partial one: a member that type declares follows from
+                // the hole, and so does a read past it; a member it does not
+                // declare (`q.Zz`) is a mistake of its own. So is one that the
+                // holder of a list, option or branch of lists over a sibling
+                // refusal does not declare (`m.Nope`), as on a map.
+                var typelessLet = analysis.Typed.SymbolOf(receiver) is Symbol.Let { Statement: var let }
+                    && analysis.Typed.TypeOf(receiver) is null && analysis.Typed.FollowsARefusedPattern(let)
+                    ? let : null;
+                var undeclared = typelessLet is not null && UndeclaredOffTheName(
+                    site, receiver, typelessLet, refusal.Value.Member, refusal.Value.Location, analysis);
+                if (typelessLet is not null && !undeclared) continue;
                 // A value whose type names a declaration of a module this one
                 // does not import has no members here; the undefined type is
                 // the one mistake (#1365).
                 if (ReadsAnUnimportedType(receiver, refusal.Value, site, module, symbols, allModules, analysis)) continue;
                 var binding = analysis.Typed.LetReadBy(receiver);
                 if (analysis.Typed.TypeOf(binding ?? receiver) is null
+                    && !(undeclared && NamesItsHolder(typelessLet!.Value))
                     && analysis.Typed.HasSiblingRefusalBelow(receiver, analysis))
                     continue;
                 // A member read off a value member written as a call, or off
@@ -94,6 +107,32 @@ internal static class MemberSurfaceAnalyzer
         }
         return diagnostics;
     }
+
+    /// <summary>Whether the refused <paramref name="member"/> is read directly off
+    /// <paramref name="name"/>, the read of <paramref name="let"/>, and the partial
+    /// type the name keeps declares no such field: the shape or entity its value
+    /// builds (<c>W</c> for <c>W { X: [Opt2.Nil] }</c>), or the type its scope
+    /// holds.</summary>
+    private static bool UndeclaredOffTheName(
+        BoundSite site, AstNode name, LetStatement let, string member, SourceLocation location, ModuleAnalysis analysis)
+    {
+        var target = site.Node is CallExpr call ? call.Target : site.Node;
+        var direct = target switch
+        {
+            MemberAccessExpr access => access.MemberName == member && ReferenceEquals(access.Object, name),
+            QualifiedIdentifierExpr path => SegmentOf(path, member, location) == 1,
+            _ => false,
+        };
+        var partial = let.Value is ConstructExpr construct ? construct.Type
+            : site.Types.TryGetValue(let.Name, out var scoped) ? scoped
+            : null;
+        return direct && !(partial is not null && analysis.ConstructFields(partial)?.Any(field => field.Name == member) == true);
+    }
+
+    // A list, a `Some`, a construction, or a branch of them, names its holder;
+    // an item read off another name (`q[0]`) does not.
+    private static bool NamesItsHolder(AstNode value) => value is ListExpr or SomeExpr or ConstructExpr
+        || ResultFlow.Branches(value) && Typer.BranchResults(value).All(NamesItsHolder);
 
     /// <summary>Whether a refusal in <paramref name="reported"/> stands at
     /// <paramref name="at"/> or on another segment of the dotted path the
