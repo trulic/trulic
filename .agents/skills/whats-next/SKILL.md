@@ -29,7 +29,7 @@ This skill reads and recommends. It changes nothing on the tracker unless the us
   - **C**: the docs say something the tool does not do, or a first-session step fails (install, init, compile, verify, edit in VS Code).
   - **D**: everything else: features, ergonomics, performance, refactors without a user-visible defect.
 
-  These classes are the launch rule in `docs/planning/first-public-release.md`: A is T1, B is T2, and C is T3 and T4. When you set a class from the body and not from the Priority field, say so.
+  The [v0.4 milestone](https://github.com/trulic/trulic/milestone/10) records the first public preview criteria. When you set a class from the body and not from the Priority field, say so.
 - **Decision**: an open issue of type `Decision`, or one labelled `needs-decision`. A decision is work like any other item. It is never skipped and never blocked because it is a decision, and it can be the next item. The owner makes it, so the report marks it. A decision takes the highest class and the highest Priority among the open issues it blocks, when these are higher than its own: an unmade decision holds that work back.
 - **Class of a unit**: the highest class among its open items.
 

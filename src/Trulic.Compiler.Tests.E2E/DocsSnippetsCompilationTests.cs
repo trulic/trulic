@@ -202,12 +202,6 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.Tally",
         "docs/language-reference.md#Docs.TwoTraits",
         "docs/language-reference.md#Docs.UndemonstratedRefusal",
-        // The audit's three band-2 refusals were demonstrations until #988
-        // accepted all three programs. Their blocks are now checked as CLEAN
-        // in the same file, which is the stronger claim: the section states a
-        // fix that this gate re-measures, rather than a refusal nothing reads.
-        "docs/planning/unknown-unknowns-audit-2026-09.md#Probe.PureCallsContextual",
-        "docs/planning/unknown-unknowns-audit-2026-09.md#Q3",
     ];
 
     [Fact]
@@ -634,10 +628,10 @@ public class DocsSnippetsCompilationTests
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
         Assert.Equal(26, ignored);
-        Assert.Equal(14, demonstratesFailure);
+        Assert.Equal(12, demonstratesFailure);
         Assert.Equal(0, optedOut);
-        Assert.Equal(17, checkedOnly);
-        Assert.Equal(57, unexecuted.Count);
+        Assert.Equal(10, checkedOnly);
+        Assert.Equal(48, unexecuted.Count);
     }
 
     /// <summary>

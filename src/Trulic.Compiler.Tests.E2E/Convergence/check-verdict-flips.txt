@@ -137,8 +137,6 @@
 + doc:docs/language-reference.md#Docs.OptionOrder	Warning TRULIC6006 7:6 # #748 advises the third exact-type positional row input
 + doc:docs/language-reference.md#Docs.PatternOperand	Warning TRULIC6006 5:6 # #748 advises the first exact-type positional row input
 + doc:docs/language-reference.md#Docs.PatternOperand	Warning TRULIC6006 6:6 # #748 advises the second exact-type positional row input
-+ doc:docs/planning/unknown-unknowns-audit-2026-09.md#Audit.ShortCircuitGuard	Warning TRULIC6006 4:35 # #748 advises the first exact-type positional row input
-+ doc:docs/planning/unknown-unknowns-audit-2026-09.md#Audit.ShortCircuitGuard	Warning TRULIC6006 5:32 # #748 advises the second exact-type positional row input
 + doc:docs/usage-guide.md#block-a1ab280d	Warning TRULIC6006 4:27 # #748 advises the exact-type positional row input
 + probe:602-boolean-match-guarded-extra-arm	Warning TRULIC6006 9:6 # #748 advises the first exact-type positional row input
 + probe:602-boolean-match-guarded-extra-arm	Warning TRULIC6006 10:6 # #748 advises the second exact-type positional row input
@@ -261,8 +259,6 @@
 + probe:1405-error-member-over-it	Error TRULIC2131 13:7 # the pattern rules resolve it(args) to the function under test and refuse an error member over its several-owner success value (#1405)
 + probe:1405-error-member-over-it	Error TRULIC2141 12:18 # the several-owner subject application is a call in a row, which carries no rejection channel (§4.3, #1407)
 
-- doc:docs/planning/unknown-unknowns-audit-2026-09.md#Q3	Warning TRULIC2077 13:10 # #1359: incomplete variant coverage is a locked error
-+ doc:docs/planning/unknown-unknowns-audit-2026-09.md#Q3	Error TRULIC2077 13:10 # #1359: incomplete variant coverage is a locked error
 - probe:1030-bare-variant-pattern-in-a-lambda	Warning TRULIC2077 164:25 # #1359: existing proof ownership answers coverage
 - probe:1030-bare-variant-pattern-in-a-lambda	Warning TRULIC2077 164:25 # #1359: existing proof ownership answers coverage
 - probe:603-call-result-match-subject	Warning TRULIC2077 21:10 # #1359: incomplete variant coverage is a locked error
@@ -446,8 +442,6 @@
 + probe:1304-private-foreign-shape-channel	Error TRULIC3003 3:1 # #863: dead contract members are errors by default
 - probe:860-a-conversion-in-a-zone-with-no-transitions	Error TRULIC3002 26:1 # #863: UTC rules out both daylight-saving kinds
 - probe:860-a-conversion-in-a-zone-with-no-transitions	Error TRULIC3002 26:1 # #863: UTC rules out both daylight-saving kinds
-- doc:docs/planning/unknown-unknowns-audit-2026-09.md#S2	Warning TRULIC3003 8:1 # #863: dead contract members are errors by default
-+ doc:docs/planning/unknown-unknowns-audit-2026-09.md#S2	Error TRULIC3003 8:1 # #863: dead contract members are errors by default
 - probe:989-bare-head-in-a-generic-payload	Warning TRULIC3003 13:1 # #863: each fixture declares its one live kind
 - probe:989-bare-head-in-a-generic-payload	Warning TRULIC3003 25:1 # #863: each fixture declares its one live kind
 + probe:1535-r1-qualified-return	Error TRULIC3003 4:1 # #863: dead contract members are errors by default

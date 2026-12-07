@@ -4,19 +4,8 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// Turnstile pin for #979: the Logic Hash reads formatting-only AST
-/// properties, so a trailing comma changes it. The audit records the
-/// consequences — proof-cache invalidation and the mutation ratchet firing on
-/// an edit that changed no logic — and the remediation plan's Phase 7.6 is
-/// scheduled on that premise. Nothing re-measured it, so a hasher or parser
-/// change could have retired the finding and the premise together while every
-/// other gate stayed green.
-///
-/// <para>Asserted as a DIFFERENCE rather than as the two hash values the audit
-/// prints. The values are the measurement's result, and pinning them would
-/// redden on any deliberate hashing change; the property the finding is about
-/// is that two spellings of one program do not agree. Retire by asserting they
-/// do.</para>
+/// A trailing comma changes the Logic Hash (#979), which invalidates the proof
+/// cache and can trigger the mutation ratchet after a formatting edit.
 /// </summary>
 public class AuditLogicHashPinTests
 {

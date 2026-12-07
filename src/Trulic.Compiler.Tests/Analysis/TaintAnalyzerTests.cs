@@ -3313,14 +3313,9 @@ public class TaintAnalyzerTests
     /// rule gets no answer here. Retire by asserting the containment
     /// diagnostic on <c>Leak</c>.
     ///
-    /// <para>The assertion names TRULIC2024 and nothing else. This fixture
-    /// also reaches a <c>contextual</c> callee from a <c>pure</c> caller,
-    /// which the remediation plan's Phase 2 makes its own diagnostic — an
-    /// empty-diagnostics assertion would redden then, for a rule this pin is
-    /// not about, and read as the containment defect having changed.
-    /// <see cref="Tag_Blocking_Capability_Produces_TRULIC2024"/> is the
-    /// positive control: the same observable, on the direct blocking case,
-    /// where the code IS raised.</para>
+    /// <para>A call from a <c>pure</c> function to a <c>contextual</c> callee
+    /// has its own diagnostic. <see cref="Tag_Blocking_Capability_Produces_TRULIC2024"/>
+    /// exercises the direct case for the containment diagnostic.</para>
     /// </summary>
     [Fact]
     public void TagBlockingACapability_IsSilent_WhenAPureCallerReachesItThroughACallee()
