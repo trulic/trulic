@@ -48,6 +48,11 @@ internal sealed partial class SmtEncoder : IDisposable
     // the enclosing function's clause carries, each add one arm.
     private List<(BoolExpr When, string? Kind)>? _rejectionArms;
 
+    // Set while a row's `is { … }` encodes, callees it inlines included. A
+    // record with checks built there rejects the row where a check fails,
+    // which this tier does not model, so it refuses the claim (#1592).
+    private bool _inRowPattern;
+
     // Parallel to _rejectionArms while EncodeOutcomes runs, and null
     // otherwise: where each arm's rejection is (the inlined callee it is in,
     // null in the function itself, and its line), so a dead outcome's reason
@@ -1705,7 +1710,15 @@ internal sealed partial class SmtEncoder : IDisposable
         if (expectation.PatternItems is { Count: > 0 } items && !CompareCalleeRejections)
         {
             var patternStart = _exprEncoder.OverflowObligations.Count;
-            patternComparison = EncodePattern(items, lhsValue, env);
+            _inRowPattern = true;
+            try
+            {
+                patternComparison = EncodePattern(items, lhsValue, env);
+            }
+            finally
+            {
+                _inRowPattern = false;
+            }
             var patternGated = new List<GatedCheck>();
             for (int i = bodyCalleeEnd; i < _calleeCheckAssumptions.Count; i++)
                 patternGated.Add(new GatedCheck(_calleeCheckFloors[i], _calleeCheckAssumptions[i]));
@@ -2325,6 +2338,12 @@ internal sealed partial class SmtEncoder : IDisposable
     /// </summary>
     private void RecordLandingRejections(AstNode value, Expr encoded)
     {
+        if (_inRowPattern && LandingSites.RecordLandingAt(value, _analysis) is { } built)
+            throw new EncoderRefusalException(
+                $"the `is {{ … }}` row builds `{built.Declaring.Name}.{built.Record.Name}`, a record with checks, "
+                + $"at line {value.Location.Line}, column {value.Location.Column}: the SMT tier does not model a "
+                + "check that rejects the row there",
+                VerificationFailureReason.RefusedOperator);
         if (_rejectionArms is null || _channelFrames.Count == 0)
             return;
         var channels = _channelFrames[^1].Channels;

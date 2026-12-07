@@ -1,7 +1,10 @@
 using System;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Verification.Smt;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -124,12 +127,12 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Theory]
-    [InlineData(0, 1, "", VerificationState.Verified, CrossCheckKind.Confirmed)]
-    [InlineData(0, 1, " ", VerificationState.Verified, CrossCheckKind.Confirmed)]
-    [InlineData(1, 0, "", VerificationState.Failed, CrossCheckKind.Disputed)]
-    [InlineData(1, 0, " ", VerificationState.Failed, CrossCheckKind.Disputed)]
+    [InlineData(0, 1, "", 31, VerificationState.Verified)]
+    [InlineData(0, 1, " ", 32, VerificationState.Verified)]
+    [InlineData(1, 0, "", 31, VerificationState.Refused)]
+    [InlineData(1, 0, " ", 32, VerificationState.Refused)]
     public void ForallPredicate_AnImportedRecordCheckReadsItsOwnFields(
-        int returned, int constructed, string offset, VerificationState state, CrossCheckKind check)
+        int returned, int constructed, string offset, int column, VerificationState state)
     {
         // The aligned cases put both reads of First at line 10, column 9.
         WriteSource("record.trulic", """
@@ -171,29 +174,271 @@ public class PropertyVerificationIntegrationTests : IDisposable
             pure Consume(p: Positive): Integer
               verify "concrete" { (Positive { First: 1 }) == 1 }
             { return p.First; }
+
+            pure Wrap(n: Integer): Positive
+              rejects Positive.NonPositive
+              verify "concrete" {
+                (1) == Positive { First: 1 }
+                (0) rejects Positive.NonPositive
+              }
+              verify "body" forall (n) { (n) is { First == n } }
+            { return Positive { First: n }; }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.NotNull(run.Analysis);
         Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var refused = ProofTier(run.Analysis.Modules, "Run");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, refused.Outcome);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, refused.Reason);
+        Assert.Equal(Refusal("Test.ForeignRecord.Positive", 10, column), refused.Detail);
+        // A record the body builds is read as before.
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, ProofTier(run.Analysis.Modules, "Wrap").Outcome);
         var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Run_construction");
         Assert.Equal(state, claim.State);
-        Assert.Null(claim.SampledCases);
-        var crossCheck = Assert.IsType<CrossCheck>(claim.CrossCheck);
-        Assert.Equal(check, crossCheck.Kind);
-        if (state == VerificationState.Verified)
+        Assert.Equal(VerificationFailureReason.RefusedOperator, claim.Reason);
+        Assert.Equal(VerificationState.Verified, Assert.Single(run.Results, r => r.EntryName == "forall_Wrap_body").State);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
+    }
+
+    /// <summary>
+    /// A record with checks that a row's <c>is { … }</c> builds anywhere it
+    /// evaluates refuses the claim before its checks are read (#1592): a
+    /// literal, a <c>with</c>, a field expectation, and a callee's argument,
+    /// check or body. The refusal names the record's declaration, whatever
+    /// the claim's module imports or declares. The sampler then answers.
+    /// A record without checks is read as before.
+    /// </summary>
+    [Theory]
+    [InlineData("First > 0", "",
+        "(n) is { (n > 0 && Consume(Positive { First: n }) == n) || (n <= 0 && First == 2) }",
+        41, 28, VerificationState.Failed)]
+    [InlineData("First > 0", " where n == 0",
+        "(n) is { Consume(Positive { First: n }) == 5 }\n(n) is { First == 2 }",
+        41, 18, VerificationState.Failed)]
+    [InlineData("First > 0", "",
+        "(n) is { First: Consume(Positive { First: 1 }) }",
+        41, 25, VerificationState.Refused)]
+    [InlineData("First > 0", " where n == 0",
+        "(n) is { First == 1 && FirstOf(n) == 7 }",
+        17, 11, VerificationState.Refused)]
+    [InlineData("First > 0", " where n == 1",
+        "(n) is { First == 1 && Guarded(n) == 1 }",
+        23, 17, VerificationState.Verified)]
+    [InlineData("IsPositive(First)", " where n == 1",
+        "(n) is { First == 1 && FirstOf(n) == 1 }",
+        17, 11, VerificationState.Refused)]
+    [InlineData("Helper { V: First }.V > 0", "",
+        "(n) is { First == 1 && Consume(Positive { First: 1 }) == 1 }",
+        41, 32, VerificationState.Refused)]
+    [InlineData("First > 0", "",
+        "(n) is { First == 1 && Echo(Output { First: n }) == n }",
+        0, 0, VerificationState.Verified)]
+    public void ForallPredicate_RefusesARecordWithChecksThePredicateBuilds(
+        string check, string where, string rows, int line, int column, VerificationState state)
+    {
+        WriteSource("record.trulic", $$"""
+            module Test.ForeignRecord
+
+            shape Helper { V: Integer }
+
+            shape Positive {
+              First: Integer
+              check {{check}} rejects NonPositive
+            }
+
+            pure IsPositive(n: Integer): Boolean
+              verify "sides" {
+                (1) == true
+                (0) == false
+              }
+            { return n > 0; }
+            """);
+        WriteSource("predicate.trulic", $$"""
+            module Test.ForeignPredicate
+            import Test.ForeignRecord { Positive }
+
+            error GuardError { Low }
+
+            shape Helper { W: Integer }
+
+            shape Output { First: Integer }
+
+            pure FirstOf(n: Integer): Integer
+              rejects Positive.NonPositive
+              verify "concrete" {
+                (1) == 1
+                (0) rejects Positive.NonPositive
+              }
+            {
+              let p = Positive { First: n };
+              return p.First;
+            }
+
+            pure Guarded(n: Integer): Integer
+              rejects GuardError
+              check Consume(Positive { First: 1 }) == n rejects GuardError.Low
+              verify "concrete" {
+                (1) == 1
+                (2) rejects GuardError.Low
+              }
+            { return n; }
+
+            pure Consume(p: Positive): Integer
+              verify "concrete" { (Positive { First: 1 }) == 1 }
+            { return p.First; }
+
+            pure Echo(o: Output): Integer
+              verify "concrete" { (Output { First: 3 }) == 3 }
+            { return o.First; }
+
+            pure Run(n: Integer): Output
+              verify "concrete" { (0) == Output { First: 1 } }
+              verify "construction" forall (n){{where}} {
+            {{rows}}
+              }
+            { return Output { First: 1 }; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proof = ProofTier(run.Analysis.Modules, "Run");
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Run_construction");
+        if (line == 0)
         {
-            Assert.True(crossCheck.Cases > 0);
-            Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
+            Assert.Equal(ProofDischargeEngine.Outcome.Verified, proof.Outcome);
+            Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind);
         }
         else
         {
-            Assert.Null(crossCheck.Cases);
-            Assert.Equal(VerificationFailureReason.ToolchainDisagreement, claim.Reason);
-            Assert.Equal("every row rejects Z3's domain input when run: n = 0", crossCheck.Detail);
-            Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
+            Assert.Equal(ProofDischargeEngine.Outcome.Refused, proof.Outcome);
+            Assert.Equal(VerificationFailureReason.RefusedOperator, proof.Reason);
+            Assert.Equal(Refusal("Test.ForeignRecord.Positive", line, column), proof.Detail);
         }
+        Assert.Equal(state, claim.State);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
+    }
+
+    [Fact]
+    public void ForallPredicate_RefusesACheckedRecordUpdate()
+    {
+        WriteSource("update.trulic", """
+            module Test.ForeignPredicate
+
+            shape Positive {
+              First: Integer
+              check First > 0 rejects NonPositive
+            }
+            shape Output { First: Integer }
+
+            pure Run(p: Positive, n: Integer): Output
+              verify "concrete" { (Positive { First: 1 }, 0) == Output { First: 1 } }
+              verify "update" forall (p, n) where n == 0 {
+                (p, n) is { First == 1 && Consume(p with { First: n }) == 0 }
+              }
+            { return Output { First: 1 }; }
+
+            pure Consume(p: Positive): Integer
+              verify "concrete" { (Positive { First: 1 }) == 1 }
+            { return p.First; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proof = ProofTier(run.Analysis.Modules, "Run");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, proof.Outcome);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, proof.Reason);
+        Assert.Equal(Refusal("Test.ForeignPredicate.Positive", 12, 39), proof.Detail);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Run_update");
+        Assert.Equal(VerificationState.Refused, claim.State);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
+    }
+
+    /// <summary>
+    /// A refused claim credits only the outcomes its samples ran (#1592): the
+    /// branch a row's checked record leaves out stays untaken until a row
+    /// takes it.
+    /// </summary>
+    [Fact]
+    public void ForallPredicate_ARefusedConstructionCreditsNoBranchItLeavesOut()
+    {
+        WriteSource("record.trulic", """
+            module Test.ForeignRecord
+
+            shape Positive {
+              First: Integer
+              check First > 0 rejects NonPositive
+            }
+
+            pure Make(first: Integer): Positive
+              rejects Positive.NonPositive
+              verify "construction" {
+                (1) == Positive { First: 1 }
+                (0) rejects Positive.NonPositive
+              }
+            { return Positive { First: first }; }
+            """);
+        const string predicate = """
+            module Test.ForeignPredicate
+            import Test.ForeignRecord
+
+            shape Output { First: Integer }
+
+            pure Run(n: Integer): Output
+              verify "concrete" { (1) == Output { First: 1 }{0} }
+              verify "only positive tested" forall (n) {
+                (n) is { Consume(Positive { First: n }) == n && First == 1 }
+              }
+            {
+              if (n >= 1) {
+                return Output { First: 1 };
+              }
+              return Output { First: 2 };
+            }
+
+            pure Consume(p: Positive): Integer
+              verify "concrete" { (Positive { First: 1 }) == 1 }
+            { return p.First; }
+            """;
+        WriteSource("predicate.trulic", predicate.Replace("{0}", "", StringComparison.Ordinal));
+
+        var untaken = VerifyRunner.Run(_tempDir);
+
+        Assert.NotNull(untaken.Analysis);
+        var gap = Assert.Single(untaken.Diagnostics, d => d.Code == DiagnosticCodes.UntakenOutcome);
+        Assert.Equal((12, 3), (gap.Location.Line, gap.Location.Column));
+        Assert.Equal(
+            "Run: the false side of `if (n >= 1)` (line 12) is reached by no verify row. "
+            + "The inputs (n = 0) reach it: `trulic compile fix` adds the row `(0) == ___`, and the expected value is yours to state",
+            gap.Message);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, ProofTier(untaken.Analysis.Modules, "Run").Outcome);
+
+        WriteSource("predicate.trulic", predicate.Replace("{0}", "\n    (0) == Output { First: 2 }", StringComparison.Ordinal));
+
+        var taken = VerifyRunner.Run(_tempDir);
+
+        Assert.NotNull(taken.Analysis);
+        Assert.DoesNotContain(taken.Diagnostics, d => d.Code == DiagnosticCodes.UntakenOutcome);
+        Assert.DoesNotContain(taken.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
+    }
+
+    private static string Refusal(string record, int line, int column) =>
+        $"the `is {{ … }}` row builds `{record}`, a record with checks, at line {line}, column {column}: "
+        + "the SMT tier does not model a check that rejects the row there";
+
+    /// <summary>Z3's discharge of the claim on <paramref name="function"/> in
+    /// <c>Test.ForeignPredicate</c>, read without the run.</summary>
+    private static ProofDischargeEngine.Result ProofTier(
+        System.Collections.Generic.IReadOnlyList<ModuleDecl> modules, string function)
+    {
+        var module = Assert.Single(modules, m => m.Name == "Test.ForeignPredicate");
+        var fn = Assert.Single(module.Declarations.OfType<FunctionDecl>(), f => f.Name == function);
+        return ProofDischargeEngine.Discharge(Assert.Single(fn.ForallBlocks), fn, module, ModuleAnalysis.Build(module, modules));
     }
 
     [Fact]
