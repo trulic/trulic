@@ -488,12 +488,20 @@ internal sealed class DocumentSymbolWalker
 
         WithLocals(function.Name, locals, () =>
         {
+            // A function with no clause throws from its checks, and its rows
+            // observe the kinds those checks name, as the compiler reads them.
             var previousChannels = _functionChannels;
-            _functionChannels = RejectionChannels.Of(function, _analysis.RejectionDomains);
+            var channels = RejectionChannels.Of(function, _analysis.RejectionDomains);
+            var clauseFree = channels.IsEmpty;
+            _functionChannels = clauseFree && function.Checks.Count > 0
+                ? RejectionHeads.ThrowingCheckKinds(function, _analysis)
+                : channels;
             foreach (var check in function.Checks)
             {
                 WalkExpr(check.Condition);
-                WalkRejectionHead(check.RejectsExpr, _functionChannels);
+                WalkRejectionHead(check.RejectsExpr, clauseFree
+                    ? Judged(_analysis.ClauseFreeReject(check.RejectsExpr).Judged)
+                    : Judged(check.RejectsExpr, channels));
             }
 
             // The predicate subject's whole type, with its arguments, so a
@@ -926,7 +934,7 @@ internal sealed class DocumentSymbolWalker
         if (expected.EqualityValue is not null)
             WalkExpr(expected.EqualityValue);
         if (expected.RejectsValue is not null && _functionChannels is { } channels)
-            WalkRejectionHead(expected.RejectsValue, channels);
+            WalkRejectionHead(expected.RejectsValue, Judged(expected.RejectsValue, channels));
         else if (expected.RejectsValue is not null)
             WalkExpr(expected.RejectsValue);
         if (expected.EmitsValues is not null)
@@ -968,31 +976,69 @@ internal sealed class DocumentSymbolWalker
         WalkExpr(check.RejectsExpr);
     }
 
+    /// <summary>The compiler's judgment of a rejection head, reduced to what
+    /// the walk needs: the owner and member it resolves to, or that it is
+    /// ambiguous (TRULIC2170).</summary>
+    private readonly record struct HeadReading(VariantDomain? Owner, string? Member, bool Ambiguous);
+
+    /// <summary>A head judged against a function's channels
+    /// (<see cref="RejectionForms.ResolveTarget(AstNode, ChannelSet, RejectionScope)"/>).</summary>
+    private HeadReading Judged(AstNode head, ChannelSet channels) =>
+        RejectionForms.ResolveTarget(head, channels, _analysis.RejectionScope) switch
+        {
+            { Kind: RejectionTargetKind.Resolved, Domain: { } owner, Member: { } member } => new(owner, member.Name, false),
+            { Kind: RejectionTargetKind.Ambiguous } => new(null, null, true),
+            _ => default,
+        };
+
+    /// <summary>A head of a function with no clause, judged as no clause
+    /// closes it (<see cref="ModuleAnalysis.ClauseFreeReject"/>).</summary>
+    private static HeadReading Judged(HeadJudgment? judged) => judged switch
+    {
+        { Verdict: HeadVerdict.Resolved, Kind: { } kind } => new(kind.Group, kind.Variant.Name, false),
+        { Verdict: HeadVerdict.Ambiguous } => new(null, null, true),
+        _ => default,
+    };
+
     /// <summary>
     /// The rejection a function's check or one of its verify rows names
-    /// (#1518): walked as any expression, then, where that walk left the
-    /// member's token unattached, referenced at that token as the member the
-    /// compiler resolves the head to against the function's channels
-    /// (<see cref="RejectionForms.ResolveTarget(AstNode, ChannelSet, RejectionScope)"/>).
-    /// A head it leaves unresolved or ambiguous, or that names an error
-    /// private to another module, stays unattached.
+    /// (#1518). The head is walked as any expression, then the compiler's
+    /// judgment decides which case its member token names: a case the
+    /// ordinary walk guessed there gives way to the resolved one, and to none
+    /// when the head is ambiguous. A function or local the walk found there
+    /// stays. A head under a local, naming an error private to another
+    /// module, or naming a case no source declares (an extern's injected
+    /// <c>Unexpected</c>), keeps the ordinary walk.
     /// </summary>
-    private void WalkRejectionHead(AstNode head, ChannelSet channels)
+    private void WalkRejectionHead(AstNode head, HeadReading reading)
     {
         var walked = _references.Count;
         WalkExpr(head);
-        var scope = _analysis.RejectionScope;
-        if (RejectionForms.ResolveTarget(head, channels, scope) is not
-            { Kind: RejectionTargetKind.Resolved, Domain: { DeclaringModule: { } module } owner, Member: { } member }
-            || scope.Domains.IsForeignPrivate(owner)
+        if (reading.Owner is null && !reading.Ambiguous
+            || RejectionForms.Resolve(head)?.Owner is { } written && _locals.ContainsKey(written.Split('.')[0])
             || MemberSpan(head) is not { } span)
             return;
-        for (var i = walked; i < _references.Count; i++)
-            if (_references[i].Span.Line == span.Line && _references[i].Span.Column == span.Column)
+        SymbolKey? key = null;
+        if (reading.Owner is { } owner)
+        {
+            if (owner.DeclaringModule is not { } module || _analysis.RejectionScope.Domains.IsForeignPrivate(owner)
+                || !DeclaredInSource(module, owner.Name, reading.Member!))
                 return;
-        _references.Add(new SymbolReference(
-            new SymbolKey(SymbolKind.Variant, module, owner.Name, member.Name),
-            span, Effective(UsageKind.ValuePosition)));
+            key = new SymbolKey(SymbolKind.Variant, module, owner.Name, reading.Member!);
+        }
+        var attached = false;
+        for (var i = _references.Count - 1; i >= walked; i--)
+        {
+            var reference = _references[i];
+            if (reference.Span.Line != span.Line || reference.Span.Column != span.Column)
+                continue;
+            if (reference.Key.Kind == SymbolKind.Variant && reference.Key != key)
+                _references.RemoveAt(i);
+            else
+                attached = true;
+        }
+        if (key is not null && !attached)
+            _references.Add(new SymbolReference(key, span, Effective(UsageKind.ValuePosition)));
     }
 
     /// <summary>The span of the member a rejection form writes: the last

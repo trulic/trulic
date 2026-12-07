@@ -169,6 +169,101 @@ public class RejectionHeadReferenceLspTests
         Assert.Empty(References(workspace, LibUri, 3, 11));
     }
 
+    /// <summary>With no clause the function's check throws its case, and its
+    /// rows observe the cases the checks name, bare or qualified.</summary>
+    [Theory]
+    [InlineData("L.E.Low", 21)]
+    [InlineData("Low", 17)]
+    public void AThrowingCheckAndItsRows_AreReferencesOfTheMember(string row, int rowColumn)
+    {
+        var workspace = Open($$"""
+            module P.App
+
+            import P.Lib as L
+            pure F(n: Integer): Integer
+              check n > 0 rejects L.E.Low
+              verify "f" { (1) == 1
+                (0) rejects {{row}} }
+            { return n; }
+            """);
+
+        Assert.Equal(new[] { (AppUri, 5, 27), (AppUri, 7, rowColumn) }, References(workspace, LibUri, 3, 11));
+    }
+
+    private const string RangeUri = "file:///range.trulic";
+
+    /// <summary>An alias rejection that shares the name, on Range 4:27.</summary>
+    private const string Range = """
+        module P.Range
+
+        type Limit: Integer
+          check value > 0 rejects Low("too low")
+          verify "limit" { (1) == 1
+            (0) rejects Low }
+        """;
+
+    /// <summary>The clause selects the imported error for the bare row,
+    /// and with two channels carrying it (TRULIC2170) nothing; the alias's
+    /// own rejection keeps only its own row.</summary>
+    [Theory]
+    [InlineData("E", "", true)]
+    [InlineData("E | Other", "error Other { Low }", false)]
+    public void ABareRow_NeverReachesAnAliasRejectionOfTheSameName(string channel, string rest, bool selected)
+    {
+        var workspace = Open(App(channel, "E.Low", "Low", rest)
+            .Replace("import P.Lib as L", "import P.Lib as L\nimport P.Range", StringComparison.Ordinal));
+        workspace.OpenDocument(RangeUri, Range);
+
+        Assert.Equal(new[] { (RangeUri, 6, 17) }, References(workspace, RangeUri, 4, 27));
+        Assert.Equal(
+            selected ? new[] { (AppUri, 7, 25), (AppUri, 9, 17) } : new[] { (AppUri, 7, 25) },
+            References(workspace, LibUri, 3, 11));
+        if (!selected)
+            Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 9, 17));
+    }
+
+    /// <summary>A parameter that shadows the import's name (TRULIC2165)
+    /// makes the head a value path, which names no case.</summary>
+    [Fact]
+    public void AHeadUnderAShadowingParameter_StaysUnattached()
+    {
+        var workspace = Open(App("E", "L.E.Low", "E.Low")
+            .Replace("pure F(n: Integer)", "pure F(L: Integer)", StringComparison.Ordinal));
+
+        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 6, 27));
+        Assert.Equal(new[] { (AppUri, 8, 19) }, References(workspace, LibUri, 3, 11));
+    }
+
+    /// <summary>The <c>Unexpected</c> case an extern adds to its error has no
+    /// source declaration, so a row naming it stays as the base walk left
+    /// it, and rename is not refused.</summary>
+    [Fact]
+    public void AnExternsInjectedCase_StaysUnattached()
+    {
+        var workspace = Open("""
+            module P.App
+
+            import P.Lib as L
+            import P.Host
+            pure F(n: Integer): Integer
+              rejects L.E
+              verify "f" { (1) == 1
+                (0) rejects L.E.Unexpected
+                (-1) rejects Unexpected }
+            { return Fetch(n); }
+            """);
+        workspace.OpenDocument("file:///host.trulic", """
+            extern module P.Host impl "Host.impl.cs"
+
+            import P.Lib
+            public extern Fetch(n: Integer): Result<Integer, E>
+            """);
+
+        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 8, 21));
+        Assert.Empty(References(workspace, AppUri, 9, 18));
+        Assert.Null(RenameEngine.Rename(workspace, AppUri, 8, 21, "Other").Refusal);
+    }
+
     /// <summary>An owner private to its module (TRULIC2176) names nothing
     /// another module can reach.</summary>
     [Fact]
