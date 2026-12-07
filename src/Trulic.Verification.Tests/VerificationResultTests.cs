@@ -75,12 +75,6 @@ public class VerificationResultTests
         Assert.NotEqual(a, stateDiff);
     }
 
-    // ADR-0003 §Counter-example payload — module-VC schema extensions
-    // must follow the same element-wise-equality discipline TraceHashes
-    // established. If we miss the override, #207's cache deduplication
-    // breaks silently the first time two VCs produce identical
-    // ConsumedSymbols sets in different list instances.
-
     [Fact]
     public void Equals_IsTrue_WhenConsumedSymbolsAreSequenceEqual_InDifferentInstances()
     {
@@ -202,10 +196,6 @@ public class VerificationResultTests
     [Fact]
     public void Equals_IsTrue_WhenConsumedSymbolsAreInDifferentOrder()
     {
-        // Multi-set semantics per ADR-0003 §Counter-example payload:
-        // ConsumedSymbols is the cache-key contribution from discharge
-        // dependencies. The order the encoder happened to assert symbols
-        // in must not affect cache equality.
         var a = new VerificationResult(
             "vc.invariant.Account", "Account.trulic", 10, 1,
             VerificationState.Verified,

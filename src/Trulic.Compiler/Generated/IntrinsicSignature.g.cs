@@ -8,10 +8,10 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record IntrinsicSignature(
     ReceiverContract Receiver,
-    global::Trulic.Runtime.TrulicList<ArgumentContract> Arguments,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic18IntrinsicSignature9ArgumentsForm))] global::Trulic.Runtime.TrulicList<ArgumentContract> Arguments,
     ResultContract Returns,
-    bool AllowsProperty,
-    bool RequiresDeclaredEquality,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic18IntrinsicSignature14AllowsPropertyForm))] bool AllowsProperty,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic18IntrinsicSignature24RequiresDeclaredEqualityForm))] bool RequiresDeclaredEquality,
     MutationContract Mutation) : global::System.IComparable<IntrinsicSignature>
 {
     public bool Equals(IntrinsicSignature? other)
@@ -160,5 +160,147 @@ public sealed record IntrinsicSignature(
             else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<IntrinsicSignature>(new IntrinsicSignature(Receiver, Arguments, Returns, AllowsProperty, RequiresDeclaredEquality, Mutation)) : global::Trulic.Runtime.ParseResult.Failure<IntrinsicSignature>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic18IntrinsicSignature9ArgumentsForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>>
+{
+    public override global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a IntrinsicSignature.Arguments");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    internal static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>> ParseValue(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> value = default!;
+        bool ok = false;
+        if (__TrulicParseSupport.IsNull(input)) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
+        else
+        {
+            if (!__TrulicParseSupport.AsList(input, out global::System.Collections.Generic.IReadOnlyList<object?> __list_1)) errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat"));
+            else
+            {
+                global::System.Collections.Generic.List<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> __acc_1 = new global::System.Collections.Generic.List<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>();
+                bool __listOk_1 = true;
+                for (int __i_1 = 0; __i_1 < __list_1.Count; __i_1++)
+                {
+                    string __elemPath_1 = __TrulicParseSupport.Index(path, __i_1);
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract __elem_1 = default!;
+                    bool __elemOk_1 = false;
+                    if (__TrulicParseSupport.IsNull(__list_1[__i_1])) errors.Add(new global::Trulic.Runtime.ParseError(__elemPath_1, "MissingRequired"));
+                    else
+                    {
+                        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> __r_2 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.ParseAt(__list_1[__i_1], __elemPath_1, draft);
+                        if (__r_2.IsSuccess) { __elem_1 = __r_2.Value; __elemOk_1 = true; }
+                        else foreach (global::Trulic.Runtime.ParseError __e_2 in __r_2.Errors) errors.Add(__e_2);
+                    }
+                    if (__elemOk_1) __acc_1.Add(__elem_1); else __listOk_1 = false;
+                }
+                if (__listOk_1) { value = global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(__acc_1.ToArray()); ok = true; }
+            }
+        }
+        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>>(value) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>>(errors);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        foreach (global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract __w0 in value) { __Write1(writer, __w0, options); }
+        writer.WriteEndArray();
+    }
+
+    private static void __Write1(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.Exact __w1:
+                writer.WriteString("$type", "Exact");
+                writer.WritePropertyName("TypeName");
+                writer.WriteStringValue(__w1.TypeName);
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.MapKey __w2:
+                writer.WriteString("$type", "MapKey");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.MapValue __w3:
+                writer.WriteString("$type", "MapValue");
+                break;
+            case global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Variants.Element __w4:
+                writer.WriteString("$type", "Element");
+                break;
+        }
+        writer.WriteEndObject();
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic18IntrinsicSignature14AllowsPropertyForm : global::System.Text.Json.Serialization.JsonConverter<bool>
+{
+    public override bool Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<bool> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a IntrinsicSignature.AllowsProperty");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, bool value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteBooleanValue(value);
+    }
+
+    internal static global::Trulic.Runtime.ParseResult<bool> ParseValue(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        bool value = default!;
+        bool ok = false;
+        if (__TrulicParseSupport.IsNull(input)) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
+        else
+        {
+            if (__TrulicParseSupport.TryBool(input, out bool __v_0)) { value = __v_0; ok = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
+        }
+        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<bool>(value) : global::Trulic.Runtime.ParseResult.Failure<bool>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic18IntrinsicSignature24RequiresDeclaredEqualityForm : global::System.Text.Json.Serialization.JsonConverter<bool>
+{
+    public override bool Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<bool> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a IntrinsicSignature.RequiresDeclaredEquality");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, bool value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteBooleanValue(value);
+    }
+
+    internal static global::Trulic.Runtime.ParseResult<bool> ParseValue(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        bool value = default!;
+        bool ok = false;
+        if (__TrulicParseSupport.IsNull(input)) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
+        else
+        {
+            if (__TrulicParseSupport.TryBool(input, out bool __v_0)) { value = __v_0; ok = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
+        }
+        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<bool>(value) : global::Trulic.Runtime.ParseResult.Failure<bool>(errors);
     }
 }

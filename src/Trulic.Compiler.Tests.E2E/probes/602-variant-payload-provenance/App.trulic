@@ -1,8 +1,7 @@
 module App
 
 // `VisibleDeclarations` deliberately excludes variant declarations — variant
-// visibility is `VariantDomains`' question, and `VariantOwnershipRatchetTests`
-// refuses a second answer — so a payload typed by a library-private alias gets
+// visibility is `VariantDomains`' question — so a payload typed by a library-private alias gets
 // no owner-provenance entry from it. Left to fall back to the consumer's
 // visible names, where the name is absent BY DESIGN, the arm binding loses its
 // `.Value` depth (CS9135).

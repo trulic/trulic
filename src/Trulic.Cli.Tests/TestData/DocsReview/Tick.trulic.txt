@@ -1,0 +1,16 @@
+module Test.Tick
+error Fault { Bad }
+union State {
+  Draft
+  Paid
+  transitions {
+    Pay(note: String) {
+      Draft => Paid
+        check note != "`" rejects Fault.Bad
+    }
+    verify "payment" {
+      Pay(State.Draft, "ok") == State.Paid
+      Pay(State.Draft, "`") rejects Fault.Bad
+    }
+  }
+}

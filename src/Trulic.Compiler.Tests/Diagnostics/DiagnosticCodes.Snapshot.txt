@@ -194,6 +194,9 @@ TRULIC2187	SubjectMemberOrVariant
 TRULIC2188	SelfComparison
 TRULIC2189	NotAnEvent
 TRULIC2190	BinderSpellsCase
+TRULIC2191	TableRowWidthMismatch
+TRULIC2192	ReservedTransitionReceiverParameter
+TRULIC2193	RecursiveGenericGrowth
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

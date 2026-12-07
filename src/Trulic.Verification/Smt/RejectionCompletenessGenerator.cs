@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.VerificationPolicy;
 
@@ -12,6 +13,7 @@ namespace Trulic.Verification.Smt;
 /// For each <c>pure</c> / <c>contextual</c> function whose
 /// <c>rejects</c> clause names a whole error or union (on any channel), emits one
 /// existential VC per variant asserting an input exists that produces it.
+/// A kind that only an alias check at the host entry can return owes no VC.
 ///
 /// <para>Discharged witness-first, then symbolically (ADR-0010), never by a
 /// bare syntactic match:</para>
@@ -19,7 +21,9 @@ namespace Trulic.Verification.Smt;
 ///   <item>A passing verify row that executes the rejection kind is a concrete
 ///     witness → <c>Verified</c> (reason <c>witness</c>), no solver.</item>
 ///   <item>Else, if no construction site exists at all, the always-sound
-///     syntactic pre-pass reports the variant dead → <c>Failed</c>.</item>
+///     syntactic pre-pass reports the variant dead → <c>Failed</c>. A variant
+///     only a call may hand on is <c>Failed</c> too, but its result asks for
+///     the function's own witness row instead.</item>
 ///   <item>Else the guard/path condition is SAT-checked: SAT → <c>Verified</c>
 ///     (symbolic); UNSAT → <c>Failed</c> (a dead contract member — the
 ///     philosophy's "No Dead Contract Members" guarantee enforced); unknown →
@@ -61,6 +65,9 @@ internal static class RejectionCompletenessGenerator
         ModuleAnalysis analysis)
     {
         var subjects = new List<ModuleVcSubject>();
+        // One scan of the module serves every function's handed-on lookup.
+        var conversions = new System.Lazy<IReadOnlyDictionary<CallExpr, TemporalMembers.Member>>(
+            () => ContractValidator.TemporalConversions(analysis));
 
         foreach (var decl in module.Declarations)
         {
@@ -78,7 +85,7 @@ internal static class RejectionCompletenessGenerator
                     && DeclaredVariants(whole, analysis) is { } variants)
                 {
                     var at = whole.DeclaringModule == module.Name ? null : entry.Written.Location;
-                    CollectFunction(module, sourceFile, fn, whole, variants, at, constructions, analysis, subjects);
+                    CollectFunction(module, sourceFile, fn, whole, entry.Written.Name, variants, at, constructions, analysis, conversions, subjects);
                 }
             }
         }
@@ -91,10 +98,12 @@ internal static class RejectionCompletenessGenerator
         string sourceFile,
         FunctionDecl fn,
         VariantDomain error,
+        string written,
         IReadOnlyList<UnionVariant> variants,
         SourceLocation? at,
         RejectionConstructions constructions,
         ModuleAnalysis analysis,
+        System.Lazy<IReadOnlyDictionary<CallExpr, TemporalMembers.Member>> conversions,
         List<ModuleVcSubject> subjects)
     {
         // Keyed by declaring identity: a qualified name that addresses no
@@ -105,6 +114,10 @@ internal static class RejectionCompletenessGenerator
         // variant; the collector skips it so building the shape never falsely
         // marks the same-named rejection variant constructed (ADR-0013).
         var shapeEntityNames = new HashSet<string>(System.StringComparer.Ordinal);
+        // A call no execution reaches by the literal rules below (a branch a
+        // literal condition never takes, a literal-true check, code after an
+        // exit) hands nothing on.
+        var skippedRoots = new List<AstNode>();
         foreach (var d in module.Declarations)
             switch (d)
             {
@@ -117,23 +130,40 @@ internal static class RejectionCompletenessGenerator
             // is false at runtime. A literal-`true` condition never fires, so
             // it is not a construction site (the symbolic tier below never
             // sees it either).
-            if (TryAsBooleanLiteral(clause.Condition) == true) continue;
+            if (TryAsBooleanLiteral(clause.Condition) == true)
+            {
+                skippedRoots.Add(clause.RejectsExpr);
+                continue;
+            }
             foreach (var kind in RejectionHeads.ValueKinds(clause.RejectsExpr, analysis))
                 constructed.Add(kind.Identity);
-            CollectConstructions(clause.RejectsExpr, constructions, shapeEntityNames, constructed);
+            CollectConstructions(clause.RejectsExpr, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
         }
         if (fn.Body is not null)
         {
             foreach (var head in RejectionSites.FindRejectStatements(fn.Body).Select(r => r.Error))
                 foreach (var kind in RejectionHeads.ValueKinds(head, analysis))
                     constructed.Add(kind.Identity);
-            CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed);
+            CollectConstructions(fn.Body, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
         }
+
+        var hostOnly = ContractValidator.AliasEntryOnlyRejections(fn, constructions.Channels, analysis);
+        // The channel's variants share this lookup and force it only when
+        // they have neither a witness nor a construction site.
+        var handedOn = new System.Lazy<IReadOnlyList<RejectionKind>>(() =>
+        {
+            var skippedCalls = RejectionSites.NewCallSiteSet();
+            skippedCalls.UnionWith(skippedRoots.SelectMany(RejectionSites.FindCallSites).Select(site => site.Call));
+            return ContractValidator.HandedOnRejections(fn, analysis, conversions.Value, skippedCalls);
+        });
 
         var target = $"{module.Name}.{fn.Name}";
         foreach (var variant in variants)
         {
             var kind = new RejectionKind(error, variant);
+            var spelled = $"{written}.{variant.Name}";
+            if (hostOnly.Any(entry => entry.SameAs(kind)))
+                continue;
             var hasSite = constructed.Contains(kind.Identity);
 
             subjects.Add(new ModuleVcSubject(
@@ -143,14 +173,11 @@ internal static class RejectionCompletenessGenerator
                 Column: (at ?? variant.Location).Column,
                 TargetFunction: target,
                 Claim: ModuleVcClaim.RejectionCompleteness,
-                // No construction site ⇒ the always-sound pre-pass closes the
-                // VC Dead at Instant (a witness cannot exist without a site
-                // either). A site means the outcome depends on the solver (or a
-                // witness), so schedule it Fast; a passing verify row later
-                // upgrades the discharged row to the Instant witness tier.
+                // A construction site schedules the VC at Fast for the solver.
+                // A passing verify row discharges it at Instant.
                 Tier: hasSite ? VcTier.Fast : VcTier.Instant,
                 Discharge: (s, ctx) => DischargeVariant(
-                    s, module, fn, kind, analysis, hasSite, ctx)));
+                    s, module, fn, kind, spelled, analysis, hasSite, handedOn, ctx)));
         }
     }
 
@@ -159,8 +186,10 @@ internal static class RejectionCompletenessGenerator
         ModuleDecl module,
         FunctionDecl fn,
         RejectionKind kind,
+        string spelled,
         ModuleAnalysis analysis,
         bool hasSite,
+        System.Lazy<IReadOnlyList<RejectionKind>> handedOn,
         ModuleVcDischargeContext ctx)
     {
         var target = subject.TargetFunction;
@@ -174,10 +203,14 @@ internal static class RejectionCompletenessGenerator
             ? RejectionProducibility.Verdict.Dead
             : RejectionProducibility.Check(module, fn, kind, analysis, captureWitness: witness => symbolicWitness = witness);
 
+        // A call that may hand the kind on is no site the solver reads, and
+        // no proof that the function returns it: only the function's own
+        // passing row witnesses it.
+        var isHandedOn = !hasWitness && !hasSite && handedOn.Value.Any(entry => entry.SameAs(kind));
         var discharge = VerificationPolicyFunctions.RejectionVerdict(
-            hasWitness, hasSite, producibility.ToPolicy());
+            hasWitness, hasSite, isHandedOn, producibility.ToPolicy());
         var state = VerificationStatePolicy.FromPolicy(discharge.RejectionState());
-        var (tier, reason, message) = Render(discharge, fn.Name, kind.Variant.Name);
+        var (tier, reason, message) = Render(discharge, fn.Name, kind.Variant.Name, spelled);
 
         return new VerificationResult(
             EntryName: subject.EntryName,
@@ -198,7 +231,7 @@ internal static class RejectionCompletenessGenerator
     // the discharge reason (witness / symbolic) so consumers can tell the tiers
     // apart (ADR-0010; the #293 schema field mirrors it).
     private static (VcTier Tier, VerificationFailureReason? Reason, string? Message) Render(
-        RejectionDischarge discharge, string fnName, string variantName) => discharge switch
+        RejectionDischarge discharge, string fnName, string variantName, string spelled) => discharge switch
     {
         RejectionDischarge.Variants.Witnessed =>
             (VcTier.Instant, null,
@@ -209,6 +242,9 @@ internal static class RejectionCompletenessGenerator
         RejectionDischarge.Variants.DeadNoSite =>
             (VcTier.Instant, VerificationFailureReason.RejectionVariantDead,
              $"declared rejection variant `{variantName}` is never produced by `{fnName}` (no construction site)"),
+        RejectionDischarge.Variants.HandedOnUnwitnessed =>
+            (VcTier.Instant, VerificationFailureReason.RejectionVariantDead,
+             $"declared rejection variant `{variantName}` has no construction site in `{fnName}`, and no passing verify row of `{fnName}` rejects `{spelled}`; a function `{fnName}` calls declares it"),
         RejectionDischarge.Variants.DeadUnsat =>
             (VcTier.Fast, VerificationFailureReason.RejectionVariantDead,
              $"declared rejection variant `{variantName}` is never produced by `{fnName}` (its guard is unsatisfiable — a dead contract member)"),
@@ -237,7 +273,9 @@ internal static class RejectionCompletenessGenerator
         AstNode? node,
         RejectionConstructions constructions,
         IReadOnlySet<string> shapeEntityNames,
-        HashSet<string> constructed)
+        HashSet<string> constructed,
+        List<AstNode> skippedRoots,
+        ModuleAnalysis analysis)
     {
         if (node is null)
             return;
@@ -252,23 +290,49 @@ internal static class RejectionCompletenessGenerator
 
         if (node is IfStatement statement)
         {
-            CollectConstructions(statement.Condition, constructions, shapeEntityNames, constructed);
+            CollectConstructions(statement.Condition, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
             var constant = TryAsBooleanLiteral(statement.Condition);
             if (constant != false)
-                CollectConstructions(statement.ThenBlock, constructions, shapeEntityNames, constructed);
-            if (statement.ElseBlock is not null && constant != true)
-                CollectConstructions(statement.ElseBlock, constructions, shapeEntityNames, constructed);
+                CollectConstructions(statement.ThenBlock, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
+            else
+                skippedRoots.Add(statement.ThenBlock);
+            if (statement.ElseBlock is { } elseBlock)
+            {
+                if (constant != true)
+                    CollectConstructions(elseBlock, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
+                else
+                    skippedRoots.Add(elseBlock);
+            }
+            return;
+        }
+
+        if (node is Block block)
+        {
+            // A site after an exit is still read (the solver judges it); only
+            // its calls hand nothing on.
+            var exited = false;
+            foreach (var item in block.Statements)
+            {
+                CollectConstructions(item, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
+                if (exited)
+                    skippedRoots.Add(item);
+                else
+                    exited = ExpressionEmitter.FallOff(item, analysis, literalConditions: true) is null;
+            }
+            CollectConstructions(block.TrailingExpr, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
+            if (exited && block.TrailingExpr is { } trailing)
+                skippedRoots.Add(trailing);
             return;
         }
 
         if (node is IfExpr expression)
         {
-            CollectConstructions(expression.Condition, constructions, shapeEntityNames, constructed);
+            CollectConstructions(expression.Condition, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
             var constant = TryAsBooleanLiteral(expression.Condition);
             if (constant != false)
-                CollectConstructions(expression.ThenBranch, constructions, shapeEntityNames, constructed);
+                CollectConstructions(expression.ThenBranch, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
             if (constant != true)
-                CollectConstructions(expression.ElseBranch, constructions, shapeEntityNames, constructed);
+                CollectConstructions(expression.ElseBranch, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
             return;
         }
 
@@ -281,7 +345,7 @@ internal static class RejectionCompletenessGenerator
             _ => AstWalk.Children(node),
         };
         foreach (var child in children)
-            CollectConstructions(child, constructions, shapeEntityNames, constructed);
+            CollectConstructions(child, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
     }
 
     private static bool? TryAsBooleanLiteral(AstNode? node) =>

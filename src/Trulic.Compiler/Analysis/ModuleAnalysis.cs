@@ -2258,8 +2258,13 @@ internal sealed class ModuleAnalysis
     /// </summary>
     internal ModuleAnalysis AnalysisOwning(AstNode node) =>
         ForeignCheckOwner(node) is { } owner
-            ? _foreignAnalyses.GetOrAdd(owner, module => Build(module, BuiltOver))
+            ? InModule(owner)
             : this;
+
+    internal ModuleAnalysis InModule(ModuleDecl module) =>
+        ReferenceEquals(module, Module)
+            ? this
+            : _foreignAnalyses.GetOrAdd(module, owner => Build(owner, BuiltOver));
 
     /// <summary>Whether the call target <paramref name="target"/>, as
     /// <paramref name="scope"/> binds its spelling, names the alias

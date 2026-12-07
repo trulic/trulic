@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
@@ -396,6 +397,40 @@ public static class TransitionAnalyzer
                     + "or import the module that declares it",
                 DiagnosticSeverity.Error,
                 payload.Location);
+        }
+    }
+
+    /// <summary>
+    /// Checks parameter names before a decorating block copies the entry.
+    /// </summary>
+    internal static IEnumerable<Diagnostic> CheckWrittenParameters(ModuleDecl module)
+    {
+        foreach (var block in module.Declarations.Select(TransitionOwnership.BlockOf).OfType<TransitionsBlock>())
+        foreach (var entry in block.Entries)
+        {
+            var takesState = TransitionEmitter.EntryArguments(entry, block.Capabilities)
+                .Any(argument => argument.Kind == TransitionEmitter.EntryArgumentKind.State);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var parameter in entry.Params)
+            {
+                var name = CommonEmitter.EscapeCSharpIdentifier(parameter.Name);
+                var code = DiagnosticCodes.DuplicateDeclaration;
+                string taken;
+                if (takesState && name == TransitionEmitter.StateParameterName)
+                {
+                    code = DiagnosticCodes.ReservedTransitionReceiverParameter;
+                    taken = $"its state as '{parameter.Name}'";
+                }
+                else if (!seen.Add(name))
+                    taken = $"a parameter named '{parameter.Name}'";
+                else if (block.Capabilities.FirstOrDefault(cap => CommonEmitter.CapabilityReference(cap) == name) is { } capability)
+                    taken = $"the capability '{capability}' as '{name}'";
+                else
+                    continue;
+
+                yield return new Diagnostic(code, $"Transition '{entry.Name}' already takes {taken}. Rename this parameter.",
+                    DiagnosticSeverity.Error, parameter.Location);
+            }
         }
     }
 
@@ -1111,14 +1146,17 @@ public static class TransitionAnalyzer
     // Decision table exhaustiveness and reachability analysis
     // -----------------------------------------------------------------------
 
-    /// <summary>The table rules over <paramref name="func"/>, with the
-    /// analysis that types each column's domain and its scalar patterns.</summary>
+    /// <summary>The table rules over <paramref name="func"/>. A <c>verify</c>
+    /// row takes only TRULIC2013, for the rows the emitter drops.</summary>
     internal static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(
         FunctionDecl func, ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
         foreach (var root in FunctionCodeRoots(func))
             CheckTablesIn(root, diagnostics, analysis);
+        foreach (var row in ExpressionRootEnumerator.EmittedSpecificationRoots(func))
+            foreach (var table in FindTables(row.Node))
+                CheckUnreachableRows(table, diagnostics, analysis);
         return diagnostics;
     }
 
@@ -1171,21 +1209,7 @@ public static class TransitionAnalyzer
     private static void CheckTable(TableExpr table, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
     {
         var inputCount = table.InputVars.Count;
-        var closingRow = MatchArmSubsumption.ClosingRowIndex(table, analysis);
-        if (closingRow >= 0 && closingRow < table.Rows.Count - 1)
-        {
-            var reason = MatchArmSubsumption.RowMatchesEveryValue(table, closingRow, analysis)
-                ? $"row {closingRow + 1} matches all cases"
-                : $"rows 1-{closingRow + 1} cover every case";
-            for (var i = closingRow + 1; i < table.Rows.Count; i++)
-            {
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.UnreachableTableRow,
-                    $"Table row {i + 1} is unreachable because {reason}",
-                    DiagnosticSeverity.Warning,
-                    table.Rows[i].Location));
-            }
-        }
+        var closingRow = CheckUnreachableRows(table, diagnostics, analysis);
 
         // Boolean exhaustiveness check: if all inputs are boolean-typed
         // (we detect boolean domain by checking if patterns use true/false literals)
@@ -1208,6 +1232,28 @@ public static class TransitionAnalyzer
                     table.Location));
             }
         }
+    }
+
+    /// <summary>TRULIC2013 for every row after the closing row; returns the
+    /// closing row's index, or <c>-1</c>.</summary>
+    private static int CheckUnreachableRows(TableExpr table, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
+    {
+        var closingRow = MatchArmSubsumption.ClosingRowIndex(table, analysis);
+        if (closingRow < 0 || closingRow >= table.Rows.Count - 1)
+            return closingRow;
+
+        var reason = MatchArmSubsumption.RowMatchesEveryValue(table, closingRow, analysis)
+            ? $"row {closingRow + 1} matches all cases"
+            : $"rows 1-{closingRow + 1} cover every case";
+        for (var i = closingRow + 1; i < table.Rows.Count; i++)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnreachableTableRow,
+                $"Table row {i + 1} is unreachable because {reason}",
+                DiagnosticSeverity.Warning,
+                table.Rows[i].Location));
+        }
+        return closingRow;
     }
 
     private static bool DetectBooleanDomain(TableExpr table, int inputCount)
@@ -1664,10 +1710,8 @@ public static class TransitionAnalyzer
         for (var row = 0; row < table.Rows.Count; row++)
         {
             var patterns = table.Rows[row].Patterns;
-            // A row whose width differs from the column list carries no column
-            // for its extra cells, and no rule owns that arity today; the cells
-            // that DO have a column are still typed. Same bound as the
-            // foreign-variant rule and the binder's own row walk.
+            // TableRowWidthAnalyzer reports any difference in width. Only
+            // cells with a column have a type to check here.
             var width = System.Math.Min(patterns.Count, columns.Length);
             for (var col = 0; col < width; col++)
                 ReportLiteralPatternTyping(

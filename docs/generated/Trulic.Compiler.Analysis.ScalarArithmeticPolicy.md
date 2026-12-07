@@ -35,7 +35,7 @@ are numbers.
 
 **Verified behaviors:**
 
-- **numeric widths** _[verified]_
+- **numeric widths** _[verified]_ — listed examples checked
   - <a id="/functions/WidthOf/verify/1/row/1"></a>`"Integer"` == NumericWidth.Whole
   - <a id="/functions/WidthOf/verify/1/row/2"></a>`"Decimal"` == NumericWidth.Real
   - <a id="/functions/WidthOf/verify/1/row/3"></a>`"Rational"` == NumericWidth.Real
@@ -63,7 +63,7 @@ Whether the name is one of the numeric scalars.
 
 **Verified behaviors:**
 
-- **numeric names** _[verified]_
+- **numeric names** _[verified]_ — listed examples checked
   - <a id="/functions/IsNumeric/verify/1/row/1"></a>`"Integer"` == true
   - <a id="/functions/IsNumeric/verify/1/row/2"></a>`"Decimal"` == true
   - <a id="/functions/IsNumeric/verify/1/row/3"></a>`"Boolean"` == false
@@ -93,7 +93,7 @@ analyzers that read them and the row rule ask one set (#908).
 
 **Verified behaviors:**
 
-- **ordering operators** _[verified]_
+- **ordering operators** _[verified]_ — listed examples checked
   - <a id="/functions/IsOrderingOperator/verify/1/row/1"></a>`"<"` == true
   - <a id="/functions/IsOrderingOperator/verify/1/row/2"></a>`"<="` == true
   - <a id="/functions/IsOrderingOperator/verify/1/row/3"></a>`">"` == true
@@ -127,7 +127,7 @@ fractional operand denote Rational; Integer-only +, -, * stay checked.
 
 **Verified behaviors:**
 
-- **numeric arithmetic** _[verified]_
+- **numeric arithmetic** _[verified]_ — listed examples checked
   - <a id="/functions/NumericResult/verify/1/row/1"></a>`(op: "/", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
   - <a id="/functions/NumericResult/verify/1/row/2"></a>`(op: "+", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
   - <a id="/functions/NumericResult/verify/1/row/3"></a>`(op: "-", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
@@ -168,7 +168,7 @@ The type a sum, difference or product over two numbers denotes.
 
 **Verified behaviors:**
 
-- **sum result** _[verified]_
+- **sum result** _[verified]_ — listed examples checked
   - `(left: NumericKind.Decimal, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
   - `(left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
   - `(left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
@@ -204,7 +204,7 @@ Boolean for an ordering, refused for every other operator.
 
 **Verified behaviors:**
 
-- **ordering result** _[verified]_
+- **ordering result** _[verified]_ — listed examples checked
   - <a id="/functions/OrderingResult/verify/1/row/1"></a>`"<"` == ArithmeticResult.Denotes("Boolean")
   - <a id="/functions/OrderingResult/verify/1/row/2"></a>`"%"` == ArithmeticResult.Refused
 
@@ -238,7 +238,7 @@ by code point (section 3.1.2, ADR-0032). There is no String - String.
 
 **Verified behaviors:**
 
-- **text arithmetic** _[verified]_
+- **text arithmetic** _[verified]_ — listed examples checked
   - `"+"` == ArithmeticResult.Denotes("String")
   - <a id="/functions/TextResult/verify/1/row/2"></a>`"<"` == ArithmeticResult.Denotes("Boolean")
   - <a id="/functions/TextResult/verify/1/row/3"></a>`">="` == ArithmeticResult.Denotes("Boolean")
@@ -273,7 +273,7 @@ no date (#798).
 
 **Verified behaviors:**
 
-- **timeline order** _[verified]_
+- **timeline order** _[verified]_ — listed examples checked
   - <a id="/functions/OrdersOnTimeline/verify/1/row/1"></a>`"Instant"` == true
   - <a id="/functions/OrdersOnTimeline/verify/1/row/2"></a>`"Duration"` == true
   - <a id="/functions/OrdersOnTimeline/verify/1/row/3"></a>`"Date"` == true
@@ -314,7 +314,7 @@ Duration / Integer would round with no rounding mode named.
 
 **Verified behaviors:**
 
-- **temporal arithmetic** _[verified]_
+- **temporal arithmetic** _[verified]_ — listed examples checked
   - <a id="/functions/TemporalResult/verify/1/row/1"></a>`(op: "+", left: "Instant", right: "Duration")` == ArithmeticResult.Denotes("Instant")
   - <a id="/functions/TemporalResult/verify/1/row/2"></a>`(op: "-", left: "Instant", right: "Duration")` == ArithmeticResult.Denotes("Instant")
   - <a id="/functions/TemporalResult/verify/1/row/3"></a>`(op: "+", left: "Duration", right: "Duration")` == ArithmeticResult.Denotes("Duration")
@@ -374,7 +374,7 @@ decision-table encoder cannot read refuses its reachability claims (#751).
 
 **Verified behaviors:**
 
-- **timeline order result** _[verified]_
+- **timeline order result** _[verified]_ — listed examples checked
   - <a id="/functions/TimelineOrderResult/verify/1/row/1"></a>`(op: "<", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Boolean")
   - <a id="/functions/TimelineOrderResult/verify/1/row/2"></a>`(op: "<", left: "Date", right: "Time")` == ArithmeticResult.Refused
   - <a id="/functions/TimelineOrderResult/verify/1/row/3"></a>`(op: "<", left: "CalendarDuration", right: "CalendarDuration")` == ArithmeticResult.Refused
@@ -404,7 +404,7 @@ round, and the language names no rounding mode there.
 
 **Verified behaviors:**
 
-- **duration factor** _[verified]_
+- **duration factor** _[verified]_ — listed examples checked
   - <a id="/functions/ScaledDuration/verify/1/row/1"></a>`"Integer"` == ArithmeticResult.Denotes("Duration")
   - <a id="/functions/ScaledDuration/verify/1/row/2"></a>`"Decimal"` == ArithmeticResult.Refused
   - <a id="/functions/ScaledDuration/verify/1/row/3"></a>`"Duration"` == ArithmeticResult.Refused
@@ -430,7 +430,7 @@ The checked runtime operation for Integer arithmetic.
 
 **Verified behaviors:**
 
-- **integer operations** _[verified]_
+- **integer operations** _[verified]_ — listed examples checked
   - <a id="/functions/IntegerMethod/verify/1/row/1"></a>`"+"` == "AddInteger"
   - <a id="/functions/IntegerMethod/verify/1/row/2"></a>`"-"` == "SubtractInteger"
   - <a id="/functions/IntegerMethod/verify/1/row/3"></a>`"*"` == "MultiplyInteger"
@@ -460,7 +460,7 @@ Whether a comparison against the bound's exact sign excludes zero.
 
 **Verified behaviors:**
 
-- **comparison signs** _[verified]_
+- **comparison signs** _[verified]_ — listed examples checked
   - <a id="/functions/GuardExcludesZero/verify/1/row/1"></a>`(op: "==", boundSign: -1)` == true
   - <a id="/functions/GuardExcludesZero/verify/1/row/2"></a>`(op: "==", boundSign: 0)` == false
   - <a id="/functions/GuardExcludesZero/verify/1/row/3"></a>`(op: "==", boundSign: 1)` == true
@@ -503,7 +503,7 @@ The comparison with its operands exchanged.
 
 **Verified behaviors:**
 
-- **mirrored comparisons** _[verified]_
+- **mirrored comparisons** _[verified]_ — listed examples checked
   - <a id="/functions/MirrorComparison/verify/1/row/1"></a>`"<"` == ">"
   - <a id="/functions/MirrorComparison/verify/1/row/2"></a>`">"` == "<"
   - <a id="/functions/MirrorComparison/verify/1/row/3"></a>`"<="` == ">="

@@ -301,7 +301,7 @@ public class MapFieldJsonE2ETests
         _ => raw,
     };
 
-    private static object Parse(Type type, string json, params Delegate[] parsers)
+    internal static object Parse(Type type, string json, params Delegate[] parsers)
     {
         var input = JsonSerializer.Deserialize<Dictionary<string, object?>>(json)!;
         var result = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input, .. parsers])!;
@@ -311,17 +311,7 @@ public class MapFieldJsonE2ETests
         return result.GetType().GetProperty("Value")!.GetValue(result)!;
     }
 
-    private static object Parse(Type type, string json)
-    {
-        var input = JsonSerializer.Deserialize<Dictionary<string, object?>>(json)!;
-        var result = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input])!;
-        var errors = ((System.Collections.IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!)
-            .Cast<object>().Select(e => e.ToString());
-        Assert.True((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!, string.Join("; ", errors));
-        return result.GetType().GetProperty("Value")!.GetValue(result)!;
-    }
-
-    private static Assembly Compile(string source)
+    internal static Assembly Compile(string source)
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         var errors = analysis.Diagnostics

@@ -72,6 +72,114 @@ public class RejectionCompletenessOwnerTests
             .ToList();
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACallDoesNotHandOnItsCalleesHostEntryRejection(bool imported)
+    {
+        const string library = """
+            module Test.AliasLibrary
+
+            error E { NotPositive }
+
+            type Positive: Integer
+              check value > 0 rejects E.NotPositive
+              verify "boundary" {
+                (0) rejects E.NotPositive
+                (1) == 1
+              }
+
+            pure Read(p: Positive): Integer
+              rejects E
+              verify "read" { (1) == 1 }
+            {
+              return p;
+            }
+            """;
+        const string forward = """
+            pure Forward(p: Positive): Integer
+              rejects E
+              verify "forward" { (1) == 1 }
+            {
+              return Read(p);
+            }
+
+            pure ForwardAgain(p: Positive): Integer
+              rejects E
+              verify "forward again" { (1) == 1 }
+            {
+              return Forward(p);
+            }
+            """;
+        var modules = imported
+            ? Clean(library, "module Test.Consumer\n\nimport Test.AliasLibrary\n\n" + forward)
+            : Clean(library + "\n\n" + forward);
+
+        Assert.Empty(Completeness(modules));
+    }
+
+    [Fact]
+    public void AReturnedErrorValueDoesNotTurnAHostEntryRejectionIntoABodyRejection()
+    {
+        var modules = Clean("""
+            module Test.ReturnedErrorValue
+
+            error E { Bad }
+
+            type Positive: Integer
+              check value > 0 rejects E.Bad
+              verify "boundary" {
+                (0) rejects E.Bad
+                (1) == 1
+              }
+
+            pure Read(p: Positive): E
+              rejects E
+              verify "read" { (1) == E.Bad }
+            {
+              return E.Bad;
+            }
+            """);
+
+        Assert.Empty(Completeness(modules));
+    }
+
+    [Theory]
+    [InlineData("TooHigh", 24)]
+    [InlineData("NotPositive", 11)]
+    public void AWholeError_OwesBodyRejectionsIncludingKindsTheHostEntryCanReturn(string bodyKind, int column)
+    {
+        var variants = bodyKind == "TooHigh" ? "NotPositive, TooHigh" : "NotPositive";
+        var modules = Clean($$"""
+            module Test.AliasEntry
+
+            error E { {{variants}} }
+
+            type Positive: Integer
+              check value > 0 rejects E.NotPositive
+              verify "boundary" {
+                (0) rejects E.NotPositive
+                (1) == 1
+              }
+
+            pure Read(q: Positive, n: Integer): Integer
+              rejects E
+              check n < 10 rejects E.{{bodyKind}}
+              verify "read" {
+                (1, 0) == 1
+                (1, 10) rejects E.{{bodyKind}}
+              }
+            {
+              return q;
+            }
+            """);
+
+        Assert.Equal(
+            [($"vc.reject.Read.{bodyKind}", VerificationState.Verified, null, 3, column,
+                $"rejection variant `{bodyKind}` is producible: its reject path condition is satisfiable (symbolic)")],
+            Completeness(modules));
+    }
+
+    [Theory]
     [InlineData("import P.Lib", "E")]
     [InlineData("import P.Lib as L", "L.E")]
     [InlineData("import P.Lib as L", "Lib.E")]
@@ -155,5 +263,198 @@ public class RejectionCompletenessOwnerTests
             ],
             bare);
         Assert.Equal(bare, qualified);
+    }
+
+    private static List<ModuleDecl> HandingOn(string owner, string local = "", string body = "return C(n);")
+    {
+        var head = owner == "E" ? "error E { Low }" : "import P.Lib as L";
+        return Clean(
+            """
+            module P.Lib
+
+            error E { Low }
+            """,
+            $$"""
+            module P.An
+
+            {{head}}
+
+            pure C(n: Integer): Integer
+              rejects {{owner}}
+              check n > 0 rejects {{owner}}.Low
+              verify "c" {
+                (1) == 1
+                (0) rejects {{owner}}.Low
+              }
+            {
+              return n;
+            }
+
+            pure F(n: Integer): Integer
+              rejects {{owner}}
+              {{local}}
+              verify "f" {
+                (1) == 1
+                {{(local == "" ? "" : "(10) rejects E.Low")}}
+              }
+            {
+              {{body}}
+            }
+            """);
+    }
+
+    private static (VerificationState, VerificationFailureReason?, string?) LowOfF(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlySet<string>? witnesses = null) =>
+        Completeness(modules, witnesses).Where(r => r.Entry == "vc.reject.F.Low")
+            .Select(r => (r.State, r.Reason, r.Message)).Single();
+
+    [Theory]
+    [InlineData("E", "P.An.E.Low")]
+    [InlineData("L.E", "P.Lib.E.Low")]
+    public void AHandedOnRejection_AsksForTheCallersOwnRow_AndOnlyThatRowWitnessesIt(string owner, string identity)
+    {
+        var modules = HandingOn(owner);
+        var asked = (VerificationState.Failed, (VerificationFailureReason?)VerificationFailureReason.RejectionVariantDead,
+            $"declared rejection variant `Low` has no construction site in `F`, and no passing verify row of `F` rejects `{owner}.Low`; a function `F` calls declares it");
+
+        Assert.Equal(asked, LowOfF(modules));
+        Assert.Equal(asked, LowOfF(modules, new HashSet<string> { $"P.An.C::{identity}" }));
+        Assert.Equal(
+            (VerificationState.Verified, (VerificationFailureReason?)null,
+                "rejection variant `Low` is producible: witnessed by a passing verify row"),
+            LowOfF(modules, new HashSet<string> { $"P.An.F::{identity}" }));
+    }
+
+    /// <summary>A call proves no reach, so an argument the callee never
+    /// rejects still leaves only the row to ask for, and the result states
+    /// only what the source shows. A call no execution reaches by the
+    /// literal rules hands nothing on: a branch a literal
+    /// condition never takes, or code after an exit.</summary>
+    [Theory]
+    [InlineData("return C(1);", true)]
+    [InlineData("if (false) { return C(n); } return n;", false)]
+    [InlineData("if (true) { return n; } else { return C(n); }", false)]
+    [InlineData("return n; return C(n);", false)]
+    [InlineData("if (true) { return n; } return C(n);", false)]
+    [InlineData("if (true) { n; } return C(n);", false)]
+    [InlineData("if (false) { return n; } else { n; } return C(n);", false)]
+    [InlineData("if (n > 0) { n; } else { 0; } return C(n);", false)]
+    [InlineData("if (n > 0) { if (true) { return n; } } else { return 0; } return C(n);", false)]
+    [InlineData("match n { 0 => { return 0; }, _ => { return n; } }; return C(n);", false)]
+    [InlineData("if (n > 0) { return n; } return C(n);", true)]
+    public void ACallClaimsNoReach_AndACallNoInputReachesHandsNothingOn(string body, bool handedOn)
+    {
+        var message = handedOn
+            ? "declared rejection variant `Low` has no construction site in `F`, and no passing verify row of `F` rejects `E.Low`; a function `F` calls declares it"
+            : "declared rejection variant `Low` is never produced by `F` (no construction site)";
+        Assert.Equal((VerificationState.Failed, VerificationFailureReason.RejectionVariantDead, message),
+            LowOfF(HandingOn("E", body: body)));
+    }
+
+    /// <summary>A literal-true check never rejects, so the call in its head
+    /// hands nothing on.</summary>
+    [Fact]
+    public void ACallInALiteralTrueCheck_HandsNothingOn()
+    {
+        var modules = Clean("""
+            module P.An
+
+            error E { Low, Other }
+
+            pure C(n: Integer): E
+              rejects E.Low
+              check n > 0 rejects E.Low
+              verify "c" {
+                (1) == E.Other
+                (0) rejects E.Low
+              }
+            {
+              return E.Other;
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              check true rejects C(n)
+              verify "f" {
+                (1) == 1
+                (0) rejects E.Other
+                (-1) rejects E.Low
+              }
+            {
+              return n;
+            }
+            """);
+
+        Assert.Equal(
+            [
+                ("vc.reject.F.Low", VerificationState.Failed, VerificationFailureReason.RejectionVariantDead, 3, 11,
+                    "declared rejection variant `Low` is never produced by `F` (no construction site)"),
+                ("vc.reject.F.Other", VerificationState.Failed, VerificationFailureReason.RejectionVariantDead, 3, 16,
+                    "declared rejection variant `Other` is never produced by `F` (no construction site)"),
+            ],
+            Completeness(modules));
+    }
+
+    /// <summary>A site of <c>F</c>'s own, which owes its row (TRULIC3002),
+    /// keeps the verdict the solver gives it, whatever its call hands
+    /// on.</summary>
+    [Theory]
+    [InlineData("check n < 10 rejects E.Low", VerificationState.Verified, null,
+        "rejection variant `Low` is producible: its reject path condition is satisfiable (symbolic)")]
+    [InlineData("check n > 0 || n < 1 rejects E.Low", VerificationState.Failed, VerificationFailureReason.RejectionVariantDead,
+        "declared rejection variant `Low` is never produced by `F` (its guard is unsatisfiable — a dead contract member)")]
+    public void ALocalSiteBesideAHandedOnRejection_KeepsItsSymbolicVerdict(
+        string check, VerificationState state, VerificationFailureReason? reason, string message)
+    {
+        Assert.Equal((state, reason, message), LowOfF(HandingOn("E", check)));
+    }
+
+    /// <summary>A callee's kind that only its host-entry alias check returns
+    /// is not handed on: a caller that never passes an unchecked value has
+    /// no producer of it (TRULIC3003), and its result stays the dead
+    /// one.</summary>
+    [Fact]
+    public void ACalleesHostEntryOnlyRejection_IsNotHandedOnToItsCaller()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.HostEntryOnly
+
+            error E { NotPositive }
+
+            type Positive: Integer
+              check value > 0 rejects E.NotPositive
+              verify "boundary" {
+                (0) rejects E.NotPositive
+                (1) == 1
+              }
+
+            pure One(): Positive
+              verify "one" { () == 1 }
+            {
+              return 1;
+            }
+
+            pure Read(p: Positive): Integer
+              rejects E
+              verify "read" { (1) == 1 }
+            {
+              return p;
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              verify "f" { (1) == 1 }
+            {
+              return Read(One()) + n;
+            }
+            """);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.DeadContractMember, Assert.Single(errors).Code);
+
+        Assert.Equal(
+            [("vc.reject.F.NotPositive", VerificationState.Failed, VerificationFailureReason.RejectionVariantDead, 3, 11,
+                "declared rejection variant `NotPositive` is never produced by `F` (no construction site)")],
+            Completeness([module]));
     }
 }

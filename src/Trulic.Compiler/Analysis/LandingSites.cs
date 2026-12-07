@@ -72,7 +72,7 @@ internal static class LandingSites
             && analysis.ResolveBaseType(builderSlot)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var toName }
             && string.Equals(fromName, container, StringComparison.Ordinal)
             && string.Equals(toName, container, StringComparison.Ordinal)
-            && Binding.ConversionLattice.StoredLands(builderType, builderSlot, analysis))
+            && Binding.ConversionLattice.ConstructedLands(builderType, builderSlot, analysis))
             return Checked(ContainerAliasLandings(builderType, builderSlot, analysis), analysis);
         if (typed.SlotAt(node) is null
             && StoredContainerAt(node, analysis) is ({ } source, { } target)

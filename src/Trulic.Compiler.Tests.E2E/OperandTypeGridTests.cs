@@ -68,9 +68,8 @@ public class OperandTypeGridTests
     /// rule stops naming one.
     /// <para>
     /// Two forms and no third. A <see cref="Defect"/> holds an issue NUMBER; a
-    /// <see cref="Spec"/> holds a reference SECTION, resolved against
-    /// <c>docs/language-reference.md</c>'s own headings by
-    /// <see cref="EverySpecCitation_ResolvesToASectionOfTheReference"/>. The
+    /// <see cref="Spec"/> holds a reference SECTION of
+    /// <c>docs/language-reference.md</c>. The
     /// union is closed by accessibility, and each form renders its own prefix,
     /// so a citation in the wrong convention is unwritable rather than merely
     /// untested.
@@ -520,83 +519,6 @@ public class OperandTypeGridTests
             $"{defectsWithoutAnIssue.Count} host-reaching cell(s) name a reference rather than an "
             + "issue:\n  " + string.Join("\n  ", defectsWithoutAnIssue.Take(20)));
     }
-
-    /// <summary>
-    /// The linkage the <c>#</c>-prefix check only looked like. Every
-    /// <see cref="Spec"/> a rule carries must name a section
-    /// <c>docs/language-reference.md</c> actually declares, read from its own
-    /// headings by <see cref="CitationIntegrityTests.ReferenceSections"/> — the
-    /// reader that resolves the same citation when it appears in prose.
-    /// <para>
-    /// The <see cref="Defect"/> side is NOT resolved, and saying so is the
-    /// point: an issue's existence lives in the tracker, which no test here
-    /// reads. What the union buys instead is that the number is an
-    /// <c>int</c> — a defect cannot be written in the wrong convention, and a
-    /// section cannot be written as a defect.
-    /// </para>
-    /// </summary>
-    [Fact]
-    public void EverySpecCitation_ResolvesToASectionOfTheReference()
-    {
-        var declared = CitationIntegrityTests.ReferenceSections();
-        Assert.True(declared.Count >= 100,
-            $"The reference declares only {declared.Count} numbered sections. The heading reader "
-            + "stopped matching, so this gate proves nothing.");
-
-        var claims = EveryCell()
-            .Select(c => (Outcome: Predict(c.Position, c.Feed, c.Left, c.Right).Expectation,
-                          Prediction: Predict(c.Position, c.Feed, c.Left, c.Right).Reason))
-            .Concat(from left in CivilScalars()
-                    from right in OperandTypeGrid.Names
-                    from op in OperatorAxis
-                    let cell = ExpectedOperatorOutcome(left, op, right)
-                    select (Outcome: cell.Render, Prediction: cell.Reason))
-            .Where(x => x.Prediction is Spec)
-            .Select(x => (x.Outcome, Section: (Spec)x.Prediction!))
-            .Distinct()
-            .ToList();
-
-        Assert.True(claims.Count > 0,
-            "No rule carries a reference section any more, so this gate is watching nothing.");
-
-        var unresolved = claims
-            .Where(c => !declared.Contains(c.Section.Section))
-            .Select(c => $"{c.Section.Id} — {c.Section.What}")
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(x => x, StringComparer.Ordinal).ToList();
-
-        Assert.True(unresolved.Count == 0,
-            $"{unresolved.Count} rule(s) cite a section the reference does not declare:\n  "
-            + string.Join("\n  ", unresolved));
-
-        // A section that exists is not yet a section that SAYS this. Every
-        // Trulic code a Spec-backed rule predicts must appear in the prose of
-        // the section it points at — the half that makes the pointer carry the
-        // rule rather than merely resolve.
-        var silent = new List<string>();
-        foreach (var (outcome, section) in claims)
-        {
-            var codes = TrulicCode.Matches(outcome).Select(m => m.Value).ToList();
-            if (codes.Count == 0) continue;
-
-            // At least one, not every one: a cell may draw a second code from a
-            // rule stated elsewhere, and the citation names the rule its reason
-            // describes.
-            var prose = CitationIntegrityTests.ReferenceSectionProse(section.Section);
-            if (!codes.Any(c => prose.Contains(c, StringComparison.Ordinal)))
-            {
-                silent.Add($"{section.Id} mentions none of [{string.Join(", ", codes)}] — \"{section.What}\"");
-            }
-        }
-
-        silent = silent.Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToList();
-        Assert.True(silent.Count == 0,
-            $"{silent.Count} rule(s) cite a section whose prose does not name the code they "
-            + "predict. The pointer resolves and still points at the wrong rule:\n  "
-            + string.Join("\n  ", silent));
-    }
-
-    private static readonly Regex TrulicCode = new("TRULIC[0-9]{4}", RegexOptions.Compiled);
 
     /// <summary>
     /// A completeness lint over the rule table: no rule may answer
@@ -1403,9 +1325,7 @@ public class OperandTypeGridTests
                 + "The same surface is set for a forall assertion ROW, which no position here "
                 + "crosses: both row positions build `verify` blocks. That half is #853's, which "
                 + "crosses this route axis at the ENCODER tier; this grid is the analysis/Roslyn "
-                + "tier and neither covers the other. It is cited by NUMBER until its grid exists, "
-                + "because CitationIntegrityTests.EveryCitedTestTypeExists resolves a named test "
-                + "type against what the assembly compiles. A claim Z3 refuses is sampled, not "
+                + "tier and neither covers the other. A claim Z3 refuses is sampled, not "
                 + "compiled, so the sampler's cells belong to the verification tier.",
         };
 

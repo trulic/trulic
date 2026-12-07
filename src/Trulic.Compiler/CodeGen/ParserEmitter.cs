@@ -905,7 +905,7 @@ public static class ParserEmitter
     /// bootstrapped compiler is such a host, ADR-0018).
     /// </summary>
     public static string EmitSupportClass(bool includeDateAndTime) =>
-        SupportClassBody + ExactOptionsMembers(includeDateAndTime)
+        SupportClassBody + JsonOptionsMembers(includeDateAndTime)
         + (includeDateAndTime ? DateTimeOnlySupport : $"#if {DateAndTimeSymbol}{Environment.NewLine}{DateTimeOnlySupport}#endif{Environment.NewLine}")
         + SupportClassTail;
 
@@ -917,163 +917,26 @@ public static class ParserEmitter
     /// </summary>
     internal const string DateAndTimeSymbol = "NET6_0_OR_GREATER";
 
-    /// <summary>
-    /// The options a value is read and written with where the host's
-    /// <c>JsonSerializer</c> reads it. <c>ExactOptions</c> reads a number
-    /// exactly. <c>OptionsFor</c> also reads a time value by its boundary text
-    /// rule (an <c>Instant</c> only with an offset, a <c>Duration</c> in ISO
-    /// 8601 or .NET text), but only for a type that is a time value or a
-    /// runtime container of time values and plain scalars: an options
-    /// converter governs every value of its type in the graph, so a host type
-    /// keeps the host's own rule for the times it holds. The options are those
-    /// the serializer hands a converter, which it locks on first use, so they
-    /// are derived once for each instance and kept, and the serializer's
-    /// metadata is built once for each. The derived options are frozen where
-    /// the API exists (<c>NET8_0_OR_GREATER</c>); the code uses nothing newer
-    /// than System.Text.Json 7 otherwise.
-    /// </summary>
-    private static readonly (string Scalar, string Host, string Read, string Refusal)[] CoreTimeConverters =
-    [
-        ("Instant", EmittedFrameworkTypeNames.DateTimeOffset, "TryDateTimeOffset(raw, out value, out _)", "not an Instant"),
-        ("LocalDateTime", EmittedFrameworkTypeNames.DateTime, "TryDateTime(raw, out value)", "not a date-time without a zone"),
-        ("Duration", EmittedFrameworkTypeNames.TimeSpan, "TryDuration(raw, out value)", "not a Duration"),
-    ];
-
-    private static readonly (string Scalar, string Host, string Read, string Refusal)[] DateAndTimeConverters =
-    [
-        ("Date", EmittedFrameworkTypeNames.DateOnly, "TryDateOnly(raw, out value)", "not a Date"),
-        ("Time", EmittedFrameworkTypeNames.TimeOnly, "TryTimeOnly(raw, out value)", "not a Time"),
-    ];
-
-    private static string ExactOptionsMembers(bool includeDateAndTime)
+    private static string JsonOptionsMembers(bool includeDateAndTime)
     {
-        var converters = new StringBuilder();
-        void Append((string Scalar, string Host, string Read, string Refusal)[] entries)
-        {
-            foreach (var (scalar, host, read, refusal) in entries)
-            {
-                converters.AppendLine($"        new __TimeText<{host}>(static (object? raw, out {host} value) => {read},");
-                converters.AppendLine($"            static ({host} value) => {WireFormWriter.ScalarText(scalar, "value")}, {Quote(refusal)}),");
-            }
-        }
-        Append(CoreTimeConverters);
-        if (!includeDateAndTime) converters.AppendLine($"#if {DateAndTimeSymbol}");
-        Append(DateAndTimeConverters);
-        if (!includeDateAndTime) converters.AppendLine("#endif");
+        var civilTime = includeDateAndTime ? " true;"
+            : $"\n#if {DateAndTimeSymbol}\n        true;\n#else\n        false;\n#endif";
         return $$"""
-                private static readonly global::System.Text.Json.Serialization.JsonConverter[] __exactConverters =
-                {
-                    new __UnsupportedNumberFactory(),
-                    new __ExactBigInteger(),
-                    new __ExactRational(),
-                    new __ExactDecimal(),
-                };
+            private const bool ReadCivilTime ={{civilTime}}
 
-                private static readonly global::System.Text.Json.Serialization.JsonConverter[] __timeConverters = __Join(__exactConverters, new global::System.Text.Json.Serialization.JsonConverter[]
-                {
-            {{converters.ToString().TrimEnd()}}
-                });
+            internal static {{EmittedFrameworkTypeNames.JsonSerializerOptions}} ExactOptions({{EmittedFrameworkTypeNames.JsonSerializerOptions}} options) =>
+                {{EmittedTypeNames.TrulicJson}}.ExactOptions(options);
 
-                private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions> __exactCache =
-                    new global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions>();
+            internal static {{EmittedFrameworkTypeNames.JsonSerializerOptions}} OptionsFor({{EmittedFrameworkTypeNames.JsonSerializerOptions}} options, {{EmittedFrameworkTypeNames.Type}} type) =>
+                {{EmittedTypeNames.TrulicJson}}.OptionsFor(options, type, ReadCivilTime);
 
-                private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions> __timeCache =
-                    new global::System.Runtime.CompilerServices.ConditionalWeakTable<global::System.Text.Json.JsonSerializerOptions, global::System.Text.Json.JsonSerializerOptions>();
+            internal static {{EmittedFrameworkTypeNames.JsonSerializerOptions}} ArgumentOptions({{EmittedFrameworkTypeNames.JsonSerializerOptions}} options, {{EmittedFrameworkTypeNames.Type}} type) =>
+                {{EmittedTypeNames.TrulicJson}}.ArgumentOptions(options, type, ReadCivilTime);
 
-                internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options) =>
-                    __Owns(options, __exactConverters) ? options
-                    : __exactCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __exactConverters));
+            internal static {{EmittedTypeNames.TrulicJson}}.CivilTimeOperation BeginJsonOperation() =>
+                {{EmittedTypeNames.TrulicJson}}.BeginOperation(ReadCivilTime);
 
-                internal static global::System.Text.Json.JsonSerializerOptions OptionsFor(global::System.Text.Json.JsonSerializerOptions options, global::System.Type type) =>
-                    !IsTimeValue(type) ? ExactOptions(options)
-                    : __Owns(options, __timeConverters) ? options
-                    : __timeCache.GetValue(options, static (global::System.Text.Json.JsonSerializerOptions source) => __Derive(source, __timeConverters));
-
-                internal static bool IsTimeValue(global::System.Type type)
-                {
-                    global::System.Type? inner = global::System.Nullable.GetUnderlyingType(type);
-                    if (inner != null) type = inner;
-                    if (type == typeof({{EmittedFrameworkTypeNames.DateTimeOffset}}) || type == typeof({{EmittedFrameworkTypeNames.DateTime}}) || type == typeof({{EmittedFrameworkTypeNames.TimeSpan}})
-                        || type.FullName is "{{EmittedFrameworkTypeNames.DateOnly.Substring("global::".Length)}}" or "{{EmittedFrameworkTypeNames.TimeOnly.Substring("global::".Length)}}") return true;
-                    if (!type.IsGenericType || type.Namespace != "Trulic.Runtime"
-                        || type.GetGenericTypeDefinition().Name is not ("Option`1" or "TrulicList`1" or "TrulicMap`2")) return false;
-                    bool holds = false;
-                    foreach (global::System.Type argument in type.GetGenericArguments())
-                    {
-                        if (IsTimeValue(argument)) holds = true;
-                        else if (!__IsPlainScalar(argument)) return false;
-                    }
-                    return holds;
-                }
-
-                private static bool __IsPlainScalar(global::System.Type type) =>
-                    (type.IsPrimitive && type != typeof(double) && type != typeof(float)) || type == typeof(string) || type == typeof(decimal) || type == typeof({{EmittedFrameworkTypeNames.Guid}})
-                    || type == typeof({{EmittedFrameworkTypeNames.BigInteger}}) || type == typeof(global::Trulic.Runtime.Rational) || type == typeof({{EmittedTypeNames.TrulicBytes}});
-
-                private static bool __Owns(global::System.Text.Json.JsonSerializerOptions options, global::System.Text.Json.Serialization.JsonConverter[] wanted)
-                {
-                    if (options.Converters.Count < wanted.Length) return false;
-                    for (int i = 0; i < wanted.Length; i++)
-                        if (!global::System.Object.ReferenceEquals(options.Converters[i], wanted[i])) return false;
-                    return options.Converters.Count == wanted.Length || !__IsOwn(options.Converters[wanted.Length]);
-                }
-
-                private static bool __IsOwn(global::System.Text.Json.Serialization.JsonConverter converter)
-                {
-                    foreach (global::System.Text.Json.Serialization.JsonConverter own in __timeConverters)
-                        if (global::System.Object.ReferenceEquals(own, converter)) return true;
-                    return false;
-                }
-
-                private static global::System.Text.Json.JsonSerializerOptions __Derive(global::System.Text.Json.JsonSerializerOptions source, global::System.Text.Json.Serialization.JsonConverter[] wanted)
-                {
-                    global::System.Text.Json.JsonSerializerOptions derived = new global::System.Text.Json.JsonSerializerOptions(source);
-                    for (int i = derived.Converters.Count - 1; i >= 0; i--)
-                        if (__IsOwn(derived.Converters[i])) derived.Converters.RemoveAt(i);
-                    for (int i = wanted.Length - 1; i >= 0; i--) derived.Converters.Insert(0, wanted[i]);
-            #if NET8_0_OR_GREATER
-                    if (derived.TypeInfoResolver != null) derived.MakeReadOnly();
-            #endif
-                    return derived;
-                }
-
-                private static global::System.Text.Json.Serialization.JsonConverter[] __Join(global::System.Text.Json.Serialization.JsonConverter[] first, global::System.Text.Json.Serialization.JsonConverter[] second)
-                {
-                    global::System.Text.Json.Serialization.JsonConverter[] joined = new global::System.Text.Json.Serialization.JsonConverter[first.Length + second.Length];
-                    first.CopyTo(joined, 0);
-                    second.CopyTo(joined, first.Length);
-                    return joined;
-                }
-
-                private delegate bool __TryText<T>(object? raw, out T value);
-
-                private sealed class __TimeText<T> : global::System.Text.Json.Serialization.JsonConverter<T> where T : struct
-                {
-                    private readonly __TryText<T> _read;
-                    private readonly {{EmittedFrameworkTypeNames.Func}}<T, string> _text;
-                    private readonly string _refusal;
-                    internal __TimeText(__TryText<T> read, {{EmittedFrameworkTypeNames.Func}}<T, string> text, string refusal)
-                    {
-                        _read = read;
-                        _text = text;
-                        _refusal = refusal;
-                    }
-                    private T ParseValue(object? raw)
-                    {
-                        if (_read(raw, out T value)) return value;
-                        throw new global::System.Text.Json.JsonException(_refusal);
-                    }
-                    public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
-                    {
-                        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-                        return ParseValue(document.RootElement);
-                    }
-                    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteStringValue(_text(value));
-                    public override T ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => ParseValue(reader.GetString());
-                    public override void WriteAsPropertyName(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => writer.WritePropertyName(_text(value));
-                }
-
-            """;
+        """;
     }
 
     // -------------------------------------------------------------------------
@@ -1274,9 +1137,6 @@ public static class ParserEmitter
 
     private static string Quote(string s) => "\"" + CommonEmitter.EscapeStringLiteral(s) + "\"";
 
-    // The instant format arrays are RENDERED from `HostInstantFormats`, not
-    // written out here: the compile-time `LocalDateTime`-literal rule matches the
-    // same table, so a text the boundary refuses cannot compile as a literal.
     private static readonly string SupportClassBody = $$"""
         [{{EmittedFrameworkTypeNames.ExcludeFromCodeCoverageAttribute}}]
         internal static class __TrulicParseSupport
@@ -1433,118 +1293,11 @@ public static class ParserEmitter
                 value = 0; return false;
             }
 
-            internal static bool TryRational(object? raw, out global::Trulic.Runtime.Rational value)
-            {
-                raw = Unwrap(raw);
-                switch (raw)
-                {
-                    case {{EmittedFrameworkTypeNames.JsonElement}} number when number.ValueKind == {{EmittedFrameworkTypeNames.JsonValueKind}}.Number:
-                        return TryRational(number.GetRawText(), out value);
-                    case byte b: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)b); return true;
-                    case sbyte b: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)b); return true;
-                    case short sh: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)sh); return true;
-                    case ushort sh: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)sh); return true;
-                    case uint u: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)u); return true;
-                    case ulong u: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)u); return true;
-                    case global::Trulic.Runtime.Rational r: value = r; return true;
-                    case decimal d: value = global::Trulic.Runtime.Rational.FromDecimal(d); return true;
-                    case int i: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)i); return true;
-                    case long l: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)l); return true;
-                    case string s:
-                        try { value = global::Trulic.Runtime.Rational.ParseExact(s); return true; }
-                        catch (global::System.FormatException) { break; }
-                        catch (global::System.DivideByZeroException) { break; }
-                }
-                value = default; return false;
-            }
+            internal static bool TryRational(object? raw, out global::Trulic.Runtime.Rational value) =>
+                {{EmittedTypeNames.TrulicJson}}.TryRational(Unwrap(raw), out value);
 
-            internal static bool TryDecimal(object? raw, out decimal value)
-            {
-                if (TryRational(raw, out global::Trulic.Runtime.Rational rational))
-                {
-                    try { value = rational.ToDecimalExact(); return true; }
-                    catch (global::System.InvalidOperationException) { }
-                    catch (global::System.OverflowException) { }
-                }
-                value = default; return false;
-            }
-
-            private sealed class __ExactDecimal : global::System.Text.Json.Serialization.JsonConverter<decimal>
-            {
-                private static decimal ParseValue(object? raw)
-                {
-                    if (__TrulicParseSupport.TryDecimal(raw, out decimal value)) return value;
-                    throw new global::System.Text.Json.JsonException("not an exact Decimal");
-                }
-                public override decimal Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
-                {
-                    using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-                    return ParseValue(document.RootElement);
-                }
-                public override void Write(global::System.Text.Json.Utf8JsonWriter writer, decimal value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteNumberValue(value);
-                public override decimal ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => ParseValue(reader.GetString());
-                public override void WriteAsPropertyName(global::System.Text.Json.Utf8JsonWriter writer, decimal value, global::System.Text.Json.JsonSerializerOptions options) => writer.WritePropertyName(value.ToString({{EmittedFrameworkTypeNames.InvariantCulture}}));
-            }
-            private sealed class __ExactRational : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.Rational>
-            {
-                private static global::Trulic.Runtime.Rational ParseValue(object? raw)
-                {
-                    if (__TrulicParseSupport.TryRational(raw, out global::Trulic.Runtime.Rational value)) return value;
-                    throw new global::System.Text.Json.JsonException("not an exact Rational");
-                }
-                public override global::Trulic.Runtime.Rational Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
-                {
-                    using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-                    return ParseValue(document.RootElement);
-                }
-                public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.Rational value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
-                public override global::Trulic.Runtime.Rational ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => ParseValue(reader.GetString());
-                public override void WriteAsPropertyName(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.Rational value, global::System.Text.Json.JsonSerializerOptions options) => writer.WritePropertyName(value.ToString());
-            }
-            private sealed class __ExactBigInteger : global::System.Text.Json.Serialization.JsonConverter<{{EmittedFrameworkTypeNames.BigInteger}}>
-            {
-                private static {{EmittedFrameworkTypeNames.BigInteger}} ParseInteger(string? text)
-                {
-                    if ({{EmittedFrameworkTypeNames.BigInteger}}.TryParse(text, {{EmittedFrameworkTypeNames.NumberStyles}}.Integer, {{EmittedFrameworkTypeNames.InvariantCulture}}, out {{EmittedFrameworkTypeNames.BigInteger}} value)) return value;
-                    throw new global::System.Text.Json.JsonException("not an exact integer");
-                }
-                public override {{EmittedFrameworkTypeNames.BigInteger}} Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
-                {
-                    using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-                    global::System.Text.Json.JsonElement value = document.RootElement;
-                    return ParseInteger(value.ValueKind == global::System.Text.Json.JsonValueKind.String ? value.GetString()
-                        : value.ValueKind == global::System.Text.Json.JsonValueKind.Number ? value.GetRawText() : null);
-                }
-                public override void Write(global::System.Text.Json.Utf8JsonWriter writer, {{EmittedFrameworkTypeNames.BigInteger}} value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteRawValue(value.ToString({{EmittedFrameworkTypeNames.InvariantCulture}}));
-                public override {{EmittedFrameworkTypeNames.BigInteger}} ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => ParseInteger(reader.GetString());
-                public override void WriteAsPropertyName(global::System.Text.Json.Utf8JsonWriter writer, {{EmittedFrameworkTypeNames.BigInteger}} value, global::System.Text.Json.JsonSerializerOptions options) => writer.WritePropertyName(value.ToString({{EmittedFrameworkTypeNames.InvariantCulture}}));
-            }
-            private sealed class __UnsupportedNumberFactory : global::System.Text.Json.Serialization.JsonConverterFactory
-            {
-                public override bool CanConvert(global::System.Type type)
-                {
-                    if (type == typeof(double) || type == typeof(float)
-                        || type.FullName is "{{EmittedFrameworkTypeNames.Half.Substring("global::".Length)}}" or "{{EmittedFrameworkTypeNames.NFloat.Substring("global::".Length)}}" or "{{EmittedFrameworkTypeNames.Complex.Substring("global::".Length)}}") return true;
-                    bool numeric = false;
-                    foreach (global::System.Type contract in type.GetInterfaces())
-                        if (contract.IsGenericType && contract.GetGenericTypeDefinition().FullName == "{{EmittedFrameworkTypeNames.NumberBase.Substring("global::".Length)}}`1") numeric = true;
-                    if (!numeric || type == typeof(decimal) || type == typeof({{EmittedFrameworkTypeNames.BigInteger}})) return false;
-                    if (type.{{nameof(global::System.Type.Assembly)}} != typeof(decimal).{{nameof(global::System.Type.Assembly)}}) return true;
-                    if (type.FullName is "{{EmittedFrameworkTypeNames.Int128.Substring("global::".Length)}}" or "{{EmittedFrameworkTypeNames.UInt128.Substring("global::".Length)}}") return false;
-                    return global::System.Type.GetTypeCode(type) is not ({{EmittedFrameworkTypeNames.TypeCode}}.{{nameof(global::System.TypeCode.SByte)}} or {{EmittedFrameworkTypeNames.TypeCode}}.{{nameof(global::System.TypeCode.Byte)}}
-                        or {{EmittedFrameworkTypeNames.TypeCode}}.{{nameof(global::System.TypeCode.Int16)}} or {{EmittedFrameworkTypeNames.TypeCode}}.{{nameof(global::System.TypeCode.UInt16)}} or {{EmittedFrameworkTypeNames.TypeCode}}.{{nameof(global::System.TypeCode.Int32)}} or {{EmittedFrameworkTypeNames.TypeCode}}.{{nameof(global::System.TypeCode.UInt32)}}
-                        or {{EmittedFrameworkTypeNames.TypeCode}}.{{nameof(global::System.TypeCode.Int64)}} or {{EmittedFrameworkTypeNames.TypeCode}}.{{nameof(global::System.TypeCode.UInt64)}} or {{EmittedFrameworkTypeNames.TypeCode}}.{{nameof(global::System.TypeCode.Char)}});
-                }
-                public override global::System.Text.Json.Serialization.JsonConverter CreateConverter(global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) =>
-                    (global::System.Text.Json.Serialization.JsonConverter)global::System.Activator.CreateInstance(typeof(__NoApproximation<>).MakeGenericType(type), nonPublic: true)!;
-            }
-            private sealed class __NoApproximation<T> : global::System.Text.Json.Serialization.JsonConverter<T>
-            {
-                public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => throw new global::System.Text.Json.JsonException("numeric host type has no exact JSON codec");
-                public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => throw new global::System.Text.Json.JsonException("numeric host type has no exact JSON codec");
-                public override T ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => throw new global::System.Text.Json.JsonException("numeric host type has no exact JSON codec");
-                public override void WriteAsPropertyName(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => throw new global::System.Text.Json.JsonException("numeric host type has no exact JSON codec");
-            }
+            internal static bool TryDecimal(object? raw, out decimal value) =>
+                {{EmittedTypeNames.TrulicJson}}.TryDecimal(Unwrap(raw), out value);
 
             internal static bool TryBool(object? raw, out bool value)
             {
@@ -1575,76 +1328,11 @@ public static class ParserEmitter
                 value = default; return false;
             }
 
-            // The offset comes from the value, never from the machine (#724).
-            // A value that carries no zone denotes no instant, so it is refused
-            // as MissingTimeZone rather than stamped with the local offset.
-            internal static bool TryDateTimeOffset(object? raw, out {{EmittedFrameworkTypeNames.DateTimeOffset}} value, out string code)
-            {
-                raw = Unwrap(raw);
-                code = "InvalidFormat";
-                if (raw is {{EmittedFrameworkTypeNames.DateTimeOffset}} d) { value = d.ToUniversalTime(); return true; }
-                // JSON deserializers and DB drivers commonly hand back a System.DateTime
-                // with Kind.Unspecified, which names no instant. TimeSpan.Zero is
-                // explicit because the one-argument constructor, like the implicit
-                // conversion, takes the offset from the machine.
-                if (raw is {{EmittedFrameworkTypeNames.DateTime}} dt)
-                {
-                    if (dt.Kind == {{EmittedFrameworkTypeNames.DateTime}}Kind.Utc) { value = new {{EmittedFrameworkTypeNames.DateTimeOffset}}(dt, {{EmittedFrameworkTypeNames.TimeSpan}}.Zero); return true; }
-                    value = default; code = "MissingTimeZone"; return false;
-                }
-                if (raw is string s)
-                {
-                    // Both questions are answered by matching closed format sets.
-                    // A zoned format carries a designator, so a match proves the
-                    // text supplied its own offset; AssumeUniversal |
-                    // AdjustToUniversal then reads that offset from the text and
-                    // never from the machine.
-                    if ({{EmittedFrameworkTypeNames.DateTimeOffset}}.TryParseExact(s, ZonedInstantFormats, {{EmittedFrameworkTypeNames.InvariantCulture}}, InstantStyles, out {{EmittedFrameworkTypeNames.DateTimeOffset}} p)) { value = p; return true; }
-                    // The same shapes without a designator. A match here says the
-                    // zone is the one part the text is missing, which is the case
-                    // a host can act on.
-                    if ({{EmittedFrameworkTypeNames.DateTimeOffset}}.TryParseExact(s, ZonelessInstantFormats, {{EmittedFrameworkTypeNames.InvariantCulture}}, InstantStyles, out _)) code = "MissingTimeZone";
-                    value = default; return false;
-                }
-                value = default; return false;
-            }
+            internal static bool TryDateTimeOffset(object? raw, out {{EmittedFrameworkTypeNames.DateTimeOffset}} value, out string code) =>
+                {{EmittedTypeNames.TrulicJson}}.TryInstant(Unwrap(raw), out value, out code);
 
-            // A zoneless date-time names a `Date` and a `Time`, and no zone (ADR-0029).
-            // So Kind.Unspecified is the shape it takes, and a stated zone is refused.
-            internal static bool TryDateTime(object? raw, out {{EmittedFrameworkTypeNames.DateTime}} value)
-            {
-                raw = Unwrap(raw);
-                if (raw is {{EmittedFrameworkTypeNames.DateTime}} dt) { value = {{EmittedFrameworkTypeNames.DateTime}}.SpecifyKind(dt, {{EmittedFrameworkTypeNames.DateTime}}Kind.Unspecified); return true; }
-                if (raw is string s
-                    && {{EmittedFrameworkTypeNames.DateTime}}.TryParseExact(s, ZonelessInstantFormats, {{EmittedFrameworkTypeNames.InvariantCulture}}, {{EmittedFrameworkTypeNames.DateTimeStyles}}.None, out {{EmittedFrameworkTypeNames.DateTime}} p))
-                {
-                    value = {{EmittedFrameworkTypeNames.DateTime}}.SpecifyKind(p, {{EmittedFrameworkTypeNames.DateTime}}Kind.Unspecified); return true;
-                }
-                value = default; return false;
-            }
-
-            private const {{EmittedFrameworkTypeNames.DateTimeStyles}} InstantStyles =
-                {{Analysis.HostInstantFormats.RenderCSharpStyles(EmittedFrameworkTypeNames.DateTimeStyles)}};
-
-            // A text names an instant only when it gives a date, a time of day,
-            // and a zone. Every format here demands all three, so no zone-less
-            // text can match one. The set is closed and published (ISO 8601), and
-            // a text outside it is refused. That loses input — a sub-tick
-            // fraction and an RFC 1123 date among it. Reading the zone off the
-            // text instead would classify a format space this code does not own,
-            // and a misread there returns a wrong instant rather than a refusal.
-            private static readonly string[] ZonedInstantFormats =
-            {
-        {{Analysis.HostInstantFormats.RenderCSharpZonedFormats("        ")}}
-            };
-
-            // The zoned shapes above with the designator removed. These separate
-            // "the zone is missing" from "this is not a date at all", so the code
-            // a host branches on names the part it has to supply.
-            private static readonly string[] ZonelessInstantFormats =
-            {
-        {{Analysis.HostInstantFormats.RenderCSharpZonelessFormats("        ")}}
-            };
+            internal static bool TryDateTime(object? raw, out {{EmittedFrameworkTypeNames.DateTime}} value) =>
+                {{EmittedTypeNames.TrulicJson}}.TryLocalDateTime(Unwrap(raw), out value);
 
         """;
 
@@ -1659,7 +1347,7 @@ public static class ParserEmitter
                 if (raw is {{EmittedFrameworkTypeNames.DateOnly}} d) { value = d; return true; }
                 if (raw is {{EmittedFrameworkTypeNames.DateTime}} dt) { value = {{EmittedFrameworkTypeNames.DateOnly}}.FromDateTime(dt); return true; }
                 if (raw is {{EmittedFrameworkTypeNames.DateTimeOffset}} dto) { value = {{EmittedFrameworkTypeNames.DateOnly}}.FromDateTime(dto.UtcDateTime); return true; }
-                if (raw is string s && {{EmittedFrameworkTypeNames.DateOnly}}.TryParse(s, {{EmittedFrameworkTypeNames.InvariantCulture}}, {{EmittedFrameworkTypeNames.DateTimeStyles}}.None, out {{EmittedFrameworkTypeNames.DateOnly}} p)) { value = p; return true; }
+                if (raw is string s) return {{EmittedTypeNames.TrulicJson}}.TryCivilTime<{{EmittedFrameworkTypeNames.DateOnly}}>(s, out value);
                 value = default; return false;
             }
 
@@ -1669,7 +1357,7 @@ public static class ParserEmitter
                 if (raw is {{EmittedFrameworkTypeNames.TimeOnly}} t) { value = t; return true; }
                 if (raw is {{EmittedFrameworkTypeNames.DateTime}} dt) { value = {{EmittedFrameworkTypeNames.TimeOnly}}.FromDateTime(dt); return true; }
                 if (raw is {{EmittedFrameworkTypeNames.DateTimeOffset}} dto) { value = {{EmittedFrameworkTypeNames.TimeOnly}}.FromDateTime(dto.UtcDateTime); return true; }
-                if (raw is string s && {{EmittedFrameworkTypeNames.TimeOnly}}.TryParse(s, {{EmittedFrameworkTypeNames.InvariantCulture}}, {{EmittedFrameworkTypeNames.DateTimeStyles}}.None, out {{EmittedFrameworkTypeNames.TimeOnly}} p)) { value = p; return true; }
+                if (raw is string s) return {{EmittedTypeNames.TrulicJson}}.TryCivilTime<{{EmittedFrameworkTypeNames.TimeOnly}}>(s, out value);
                 value = default; return false;
             }
 

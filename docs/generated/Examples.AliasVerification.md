@@ -16,7 +16,7 @@
 
 **Verified construction:**
 
-- **boundary** _[verified]_
+- **boundary** _[verified]_ — listed examples checked
   - `0` rejects RadiusError.NotPositive
   - `1` == 1
 

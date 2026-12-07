@@ -422,6 +422,7 @@ public sealed class HostInstantAcceptanceTests
             ?? throw new InvalidOperationException("support class not emitted");
 
         var offenders = IlProbe.DeclaredMethodsDeep(support)
+            .Concat(IlProbe.DeclaredMethodsDeep(typeof(TrulicJson)))
             .SelectMany(IlProbe.Callees)
             .Where(AmbientZone.IsRead)
             .Select(m => $"{m.DeclaringType!.Name}.{m.Name}")
@@ -431,11 +432,10 @@ public sealed class HostInstantAcceptanceTests
 
         Assert.Empty(offenders);
 
-        // The styles and kinds that name the machine's zone are constants, so
-        // they leave no call for the walk above to see. One word covers all of
-        // them: DateTimeKind.Local, DateTimeStyles.AssumeLocal, ToLocalTime,
-        // TimeZoneInfo.Local, and DateTimeOffset.LocalDateTime.
-        Assert.DoesNotContain("Local", ParserEmitter.EmitSupportClass(includeDateAndTime: true), StringComparison.Ordinal);
+        // The IL walk cannot see enum constants that request the machine's zone.
+        var source = ParserEmitter.EmitSupportClass(includeDateAndTime: true);
+        Assert.DoesNotContain(".AssumeLocal", source, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Local", source, StringComparison.Ordinal);
     }
 
     // -------------------------------------------------------------------------

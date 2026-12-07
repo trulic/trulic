@@ -1,9 +1,11 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using System.Text.Json;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -18,6 +20,25 @@ namespace Trulic.Compiler.Tests.E2E;
 internal static class RoslynReferences
 {
     internal static readonly MetadataReference[] Shared = Build();
+    private static readonly string? JsonReferenceUnification = ExpectedJsonReferenceUnification();
+
+    internal static bool IsUnexpectedDiagnostic(Diagnostic diagnostic) =>
+        diagnostic.Severity is DiagnosticSeverity.Error
+        || diagnostic.Severity is DiagnosticSeverity.Warning
+        && (diagnostic.Id != "CS1701" || JsonReferenceUnification is null
+            || !diagnostic.GetMessage(CultureInfo.InvariantCulture).Contains(JsonReferenceUnification, StringComparison.Ordinal));
+
+    private static string? ExpectedJsonReferenceUnification()
+    {
+        // The SDK resolves this package reference to the framework assembly on .NET 10.
+        // A Roslyn compilation with raw references reports the same unification as a warning.
+        var runtime = typeof(Trulic.Runtime.Result).Assembly;
+        var framework = typeof(JsonSerializer).Assembly.GetName();
+        var package = runtime.GetReferencedAssemblies().SingleOrDefault(name => name.Name == framework.Name);
+        return package is { Version.Major: 9 } && framework.Version?.Major == 10
+            ? $"'{package.FullName}' used by '{runtime.GetName().Name}' matches identity '{framework.FullName}' of '{framework.Name}'"
+            : null;
+    }
 
     /// <summary>
     /// Compilation options that enforce the language's null-free guarantee on

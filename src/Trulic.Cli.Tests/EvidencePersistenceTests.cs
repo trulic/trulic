@@ -210,7 +210,7 @@ public sealed class EvidencePersistenceTests : IDisposable
 
             **Verified construction:**
 
-            - **boundary** _[verified]_
+            - **boundary** _[verified]_ — listed examples checked
               - `0` rejects Fault.Bad
               - `1` == 1
 

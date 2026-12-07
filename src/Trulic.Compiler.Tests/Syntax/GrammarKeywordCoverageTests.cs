@@ -61,7 +61,7 @@ public class GrammarKeywordCoverageTests
         var missing = Token.Keywords.Keys
             // A retired declaration keyword (#744) is still lexed, so analysis
             // can refuse it and `compile fix` can rewrite it, but the grammar
-            // gives it no scope (RetiredTransitionVocabularyTests holds that).
+            // gives it no scope.
             .Where(kw => !RetiredKeywords.Contains(kw))
             // A keyword is "covered" when it appears as a whole word in some
             // grammar pattern (a keyword/type/constant/operator alternation).

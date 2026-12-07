@@ -737,6 +737,7 @@ runtime/TrulicCivil | clean
 runtime/TrulicDuration | clean
 runtime/TrulicEnumAliasAttribute | clean
 runtime/TrulicEquality | clean
+runtime/TrulicJson | clean
 runtime/TrulicList | clean
 runtime/TrulicMap | clean
 runtime/TrulicMapProjections | clean

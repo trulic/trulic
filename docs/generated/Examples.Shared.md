@@ -45,15 +45,15 @@
 
 **Verified behaviors:**
 
-- **below minimum is clamped up** _[verified]_
+- **below minimum is clamped up** _[verified]_ — listed examples checked
   - `(value: 0, min: 10, max: 100)` == 10
-- **above maximum is clamped down** _[verified]_
+- **above maximum is clamped down** _[verified]_ — listed examples checked
   - `(value: 200, min: 0, max: 100)` == 100
-- **value in range is unchanged** _[verified]_
+- **value in range is unchanged** _[verified]_ — listed examples checked
   - `(value: 50, min: 0, max: 100)` == 50
-- **equal bounds give that bound** _[verified]_
+- **equal bounds give that bound** _[verified]_ — listed examples checked
   - `(value: 0, min: 0, max: 0)` == 0
-- **crossed bounds are rejected** _[verified]_
+- **crossed bounds are rejected** _[verified]_ — listed examples checked
   - `(value: 1, min: 1, max: 0)` rejects ClampError.BoundsCrossed
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
@@ -76,7 +76,7 @@
 
 **Verified construction:**
 
-- **money admits zero and refuses debt** _[verified]_
+- **money admits zero and refuses debt** _[verified]_ — listed examples checked
   - `-0.01` rejects InvalidMoney — inferred: `InvalidMoney: ValidationError`
   - `0.0` == 0.0
 
@@ -98,7 +98,7 @@
 
 **Verified construction:**
 
-- **positive** _[verified]_
+- **positive** _[verified]_ — listed examples checked
   - `0` rejects InvalidQuantity — inferred: `InvalidQuantity: ValidationError`
   - `1` == 1
 
@@ -120,7 +120,7 @@
 
 **Verified construction:**
 
-- **not empty** _[verified]_
+- **not empty** _[verified]_ — listed examples checked
   - `""` rejects InvalidSku — inferred: `InvalidSku: ValidationError`
   - `"A"` == "A"
 
@@ -142,7 +142,7 @@
 
 **Verified construction:**
 
-- **an address needs its separator** _[verified]_
+- **an address needs its separator** _[verified]_ — listed examples checked
   - `"local"` rejects InvalidEmail — inferred: `InvalidEmail: ValidationError`
   - `"a@b"` == "a@b"
 
@@ -164,7 +164,7 @@
 
 **Verified construction:**
 
-- **a zip code has five characters** _[verified]_
+- **a zip code has five characters** _[verified]_ — listed examples checked
   - `"1234"` rejects InvalidZipCode — inferred: `InvalidZipCode: ValidationError`
   - `"12345"` == "12345"
 
@@ -186,7 +186,7 @@
 
 **Verified construction:**
 
-- **both bounds belong to the range** _[verified]_
+- **both bounds belong to the range** _[verified]_ — listed examples checked
   - `-0.1` rejects InvalidRate — inferred: `InvalidRate: ValidationError`
   - `0.0` == 0.0
   - `1.0` == 1.0

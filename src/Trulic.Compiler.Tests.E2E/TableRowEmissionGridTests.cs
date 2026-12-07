@@ -20,15 +20,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class TableRowEmissionGridTests
 {
-    [AxisClosedAgainst(
-        "Trulic.Compiler.Analysis.MatchArmSubsumption.CoverageKind",
-        nameof(TheColumnFamilies_AreEveryCoverageKind))]
     public enum TableColumnFamily { Boolean, Option, Union, IntegerInterval, DecimalInterval, RationalInterval, Product, StringTotalMember }
 
-    [AxisWithNoOwner("a row set closes the column, closes it then repeats, leaves a value open, or closes it with a fallback")]
     public enum TableRowSet { Total, TotalDeadTail, Partial, PartialFallback }
 
-    [AxisWithNoOwner("one column, or two where a Boolean column splits the first row")]
     public enum TableWidth { One, Two }
 
     private sealed record Input(string Literal, long Total, long? Partial);
@@ -253,8 +248,7 @@ public class TableRowEmissionGridTests
         using var pe = new MemoryStream();
         var result = compilation.Emit(pe);
         var diagnostics = result.Diagnostics
-            .Where(d => d.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
-                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .Where(RoslynReferences.IsUnexpectedDiagnostic)
             .ToList();
         Assert.True(diagnostics.Count == 0, "Generated C# diagnostics:\n" + string.Join(
             Environment.NewLine, diagnostics.Select(d => d.ToString())));

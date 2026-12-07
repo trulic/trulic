@@ -42,9 +42,6 @@ public class EmissionBoundaryMatchGridTests
     /// <c>switch</c>, and were blind in the same positions. Deriving the axis
     /// rather than copying the table is what found them.
     /// </remarks>
-    [AxisClosedAgainst(
-        "Trulic.Compiler.Analysis.TransitionAnalyzer.CheckMatch",
-        nameof(TheRuleAxis_IsEveryCodeThePerMatchRuleLayerReports))]
     public enum MatchRule
     {
         /// <summary>TRULIC2049 — an arm a wildcard above it already answered.</summary>
@@ -78,9 +75,6 @@ public class EmissionBoundaryMatchGridTests
     /// reason <see cref="VerifyRowSurfaceOfDeclarationKind"/> exists.
     /// </para>
     /// </summary>
-    [AxisClosedAgainst(
-        "Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator",
-        nameof(TheRootConstructors_AreEachCrossedOrLogged))]
     public enum LoweredPosition
     {
         FunctionBody,

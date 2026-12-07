@@ -371,7 +371,12 @@ public static class ForeignVariantPatternAnalyzer
                             arm.Pattern, successUnion, $"the success value of {subjectText}", symbols, analysis,
                             injectionScope, Site.MatchArm, diagnostics, site.Binders);
                     else if (success is not null)
+                    {
+                        if (analysis.ResolveBaseType(success)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
+                            && (name == "Option" || SymbolTable.BuiltInTypeNames.Contains(name)))
+                            CheckQualifiedRejection(arm.Pattern, analysis, diagnostics);
                         CheckBareName(arm.Pattern, success, match.Subject, Site.MatchArm, analysis, symbols, diagnostics);
+                    }
                 }
                 return;
             }
@@ -395,8 +400,13 @@ public static class ForeignVariantPatternAnalyzer
                     // lowered verbatim (TRULIC2124).
                     CheckUntypedCallback(match, site, diagnostics);
                     if (noVariants is not null && !MayReject(match.Subject, site, analysis, symbols, functions, conversions))
+                    {
+                        var isOption = analysis.ResolveBaseType(noVariants)?.Base.Identity
+                            is BoundTypeIdentity.BuiltIn { Name: "Option" };
                         foreach (var arm in match.Arms)
                         {
+                            if (isOption)
+                                CheckQualifiedRejection(arm.Pattern, analysis, diagnostics);
                             CheckBareName(
                                 arm.Pattern, noVariants, match.Subject, Site.MatchArm, analysis, symbols, diagnostics, cause);
                             // An `Option` subject: a variant in its `Some(…)` payload answers to
@@ -407,6 +417,7 @@ public static class ForeignVariantPatternAnalyzer
                                 symbols, analysis, injectionScope, Site.MatchArm, diagnostics, site.Binders,
                                 nested: false, cause);
                         }
+                    }
                     return;
                 }
                 var subjectText =
@@ -464,6 +475,28 @@ public static class ForeignVariantPatternAnalyzer
                 return;
             }
         }
+    }
+
+    private static void CheckQualifiedRejection(
+        AstNode pattern, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        if (ExpressionTypes.CaseOf(pattern) is not QualifiedIdentifierExpr head)
+            return;
+
+        var isRejection = analysis.Typed.SymbolOf(head) switch
+        {
+            Symbol.Variant variant => analysis.ResolvedDeclarationOf(variant.Owner)?.Declaration is ErrorDecl,
+            Symbol.Member { Owner: null, ExampleOwner: null } =>
+                analysis.BindPatternQualifier(head) is { } owner
+                && analysis.DeclaresInlineRejection(owner, head.Parts[^1]),
+            _ => false,
+        };
+        if (isRejection)
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ForeignUnionVariantPattern,
+                $"Pattern '{string.Join(".", head.Parts)}' names a rejection that this match does not handle. "
+                + "The arm can never match.",
+                DiagnosticSeverity.Error, head.Location));
     }
 
     /// <summary>

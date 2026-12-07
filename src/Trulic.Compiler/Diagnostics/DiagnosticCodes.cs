@@ -2416,6 +2416,16 @@ public static class DiagnosticCodes
     /// </summary>
     public const string BinderSpellsCase = "TRULIC2190";
 
+    /// <summary>A decision-table row has a different number of cells than the table has columns.</summary>
+    public const string TableRowWidthMismatch = "TRULIC2191";
+
+    /// <summary>A state-taking transition declares a parameter named after its receiver.</summary>
+    public const string ReservedTransitionReceiverParameter = "TRULIC2192";
+
+    /// <summary>A recursive generic type grows a type argument. See
+    /// <see cref="Analysis.RecursiveGenericGrowthAnalyzer"/>.</summary>
+    public const string RecursiveGenericGrowth = "TRULIC2193";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
