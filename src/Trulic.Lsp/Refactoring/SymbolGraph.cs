@@ -1011,7 +1011,10 @@ internal sealed class DocumentSymbolWalker
     /// to it, or to none when the head is unresolved or ambiguous. A function
     /// or local the walk found there stays, and so does the walk of a
     /// qualified head the compiler does not resolve, whose written owner
-    /// names its own declaration. A head written under a value in scope
+    /// names its own declaration. A head resolved to a case with no source
+    /// key (a built-in error's, an extern's injected one, or one private to
+    /// another module) keeps only a walk reference to that same case. A head
+    /// written under a value in scope
     /// (<paramref name="isValue"/>: a check sees the parameters; a verify row
     /// sees none, and a <c>forall</c> block holds no <c>rejects</c> row) is a
     /// value path and keeps the ordinary walk.
@@ -1024,10 +1027,13 @@ internal sealed class DocumentSymbolWalker
             || form.Owner is { } written && isValue(written.Split('.')[0])
             || MemberSpan(head) is not { } span)
             return;
-        var key = reading.Owner is { DeclaringModule: { } module } owner
-            && !_analysis.RejectionScope.Domains.IsForeignPrivate(owner)
-            && DeclaredInSource(module, owner.Name, reading.Member!)
-                ? new SymbolKey(SymbolKind.Variant, module, owner.Name, reading.Member!)
+        var resolved = reading.Owner is { DeclaringModule: { } module } owner
+            ? new SymbolKey(SymbolKind.Variant, module, owner.Name, reading.Member!)
+            : null;
+        var key = resolved is not null
+            && !_analysis.RejectionScope.Domains.IsForeignPrivate(reading.Owner!)
+            && DeclaredInSource(resolved.Module, resolved.Container, resolved.Name)
+                ? resolved
                 : null;
         if (key is null && form.Owner is not null)
             return;
@@ -1037,7 +1043,7 @@ internal sealed class DocumentSymbolWalker
             var reference = _references[i];
             if (reference.Span.Line != span.Line || reference.Span.Column != span.Column)
                 continue;
-            if (reference.Key.Kind == SymbolKind.Variant && reference.Key != key)
+            if (reference.Key.Kind == SymbolKind.Variant && reference.Key != resolved)
                 _references.RemoveAt(i);
             else
                 attached = true;

@@ -266,6 +266,57 @@ public class RejectionHeadReferenceLspTests
         Assert.Null(RenameEngine.Rename(workspace, AppUri, 8, 21, "Other").Refusal);
     }
 
+    /// <summary>A case with no source declaration (an extern's injected
+    /// <c>Unexpected</c>, a member of an error private to its module) is no
+    /// reason to keep the ordinary walk's guess, a same-named alias
+    /// rejection.</summary>
+    [Fact]
+    public void AnUndeclaredOrPrivateCase_NeverReachesAnAliasOfTheSameName()
+    {
+        var injected = Open("""
+            module P.App
+
+            import P.Lib as L
+            import P.Host
+            import P.Range
+            pure F(n: Integer): Integer
+              rejects L.E
+              verify "f" { (1) == 1
+                (-1) rejects Unexpected }
+            { return Fetch(n); }
+            """);
+        injected.OpenDocument("file:///host.trulic", """
+            extern module P.Host impl "Host.impl.cs"
+
+            import P.Lib
+            public extern Fetch(n: Integer): Result<Integer, E>
+            """);
+        injected.OpenDocument(RangeUri, Range.Replace("Low", "Unexpected", StringComparison.Ordinal));
+
+        Assert.Null(DefinitionResolver.Resolve(injected, AppUri, 9, 18));
+        Assert.Equal(new[] { (RangeUri, 6, 17) }, References(injected, RangeUri, 4, 27));
+
+        var hidden = new TrulicWorkspace();
+        hidden.OpenDocument(LibUri, Lib.Replace("error E", "private error E", StringComparison.Ordinal));
+        hidden.OpenDocument(AppUri, App("L.E", "L.E.Low", "Low")
+            .Replace("import P.Lib as L", "import P.Lib as L\nimport P.Range", StringComparison.Ordinal));
+        hidden.OpenDocument(RangeUri, Range);
+
+        Assert.Null(DefinitionResolver.Resolve(hidden, AppUri, 9, 17));
+        Assert.Equal(new[] { (RangeUri, 6, 17) }, References(hidden, RangeUri, 4, 27));
+    }
+
+    /// <summary>A built-in error's case keeps the ordinary walk's reference,
+    /// and rename there is refused as for any built-in.</summary>
+    [Fact]
+    public void ACheckNamingABuiltInErrorCase_KeepsItsBuiltInReference()
+    {
+        var workspace = Open(App("CalendarShiftFault", "NoSuchDayInMonth", "NoSuchDayInMonth"));
+
+        Assert.Contains((AppUri, 6, 23), References(workspace, AppUri, 6, 23));
+        Assert.Equal("TRULIC5001", RenameEngine.Rename(workspace, AppUri, 6, 23, "Other").Refusal?.Code);
+    }
+
     /// <summary>An owner private to its module (TRULIC2176) names nothing
     /// another module can reach.</summary>
     [Fact]
