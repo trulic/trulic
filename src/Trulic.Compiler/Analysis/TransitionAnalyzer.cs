@@ -1146,10 +1146,8 @@ public static class TransitionAnalyzer
     // Decision table exhaustiveness and reachability analysis
     // -----------------------------------------------------------------------
 
-    /// <summary>The table rules over <paramref name="func"/>, with the
-    /// analysis that types each column's domain and its scalar patterns. The
-    /// emitter drops a dead row in a <c>verify</c> row as it does in the body,
-    /// so a table there takes TRULIC2013 too.</summary>
+    /// <summary>The table rules over <paramref name="func"/>. A <c>verify</c>
+    /// row takes only TRULIC2013, for the rows the emitter drops.</summary>
     internal static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(
         FunctionDecl func, ModuleAnalysis analysis)
     {
@@ -1241,19 +1239,19 @@ public static class TransitionAnalyzer
     private static int CheckUnreachableRows(TableExpr table, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
     {
         var closingRow = MatchArmSubsumption.ClosingRowIndex(table, analysis);
-        if (closingRow >= 0 && closingRow < table.Rows.Count - 1)
+        if (closingRow < 0 || closingRow >= table.Rows.Count - 1)
+            return closingRow;
+
+        var reason = MatchArmSubsumption.RowMatchesEveryValue(table, closingRow, analysis)
+            ? $"row {closingRow + 1} matches all cases"
+            : $"rows 1-{closingRow + 1} cover every case";
+        for (var i = closingRow + 1; i < table.Rows.Count; i++)
         {
-            var reason = MatchArmSubsumption.RowMatchesEveryValue(table, closingRow, analysis)
-                ? $"row {closingRow + 1} matches all cases"
-                : $"rows 1-{closingRow + 1} cover every case";
-            for (var i = closingRow + 1; i < table.Rows.Count; i++)
-            {
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.UnreachableTableRow,
-                    $"Table row {i + 1} is unreachable because {reason}",
-                    DiagnosticSeverity.Warning,
-                    table.Rows[i].Location));
-            }
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnreachableTableRow,
+                $"Table row {i + 1} is unreachable because {reason}",
+                DiagnosticSeverity.Warning,
+                table.Rows[i].Location));
         }
         return closingRow;
     }

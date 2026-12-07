@@ -4,11 +4,6 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.E2E;
 
-/// <summary>
-/// A table in a function's <c>verify</c> row drops each row after its closing
-/// row, as a table in the body does, so <c>TRULIC2013</c> reports each such row
-/// there too (#1518). The rows still run with the rows that stay.
-/// </summary>
 public class VerifyRowTableReachabilityE2ETests
 {
     private const string Source = """
@@ -26,36 +21,26 @@ public class VerifyRowTableReachabilityE2ETests
         }
         """;
 
-    /// <summary>The warning on the row <paramref name="row"/> spells on
-    /// <paramref name="line"/>, at the column the source puts it.</summary>
-    private static string Dead(int line, string row, int index, string reason)
-    {
-        var text = Source.Split('\n')[line - 1].TrimEnd('\r');
-        var column = text.IndexOf(row, StringComparison.Ordinal) + 1;
-        Assert.True(column > 0, $"line {line} spells no `{row}`");
-        return $"{line}:{column} Warning Table row {index} is unreachable because {reason}";
-    }
-
     [Fact]
     public void EachRowAfterTheClosingRow_IsTRULIC2013_InTheRowAndInTheBody()
     {
+        const string AfterWildcard = "Warning Table row 2 is unreachable because row 1 matches all cases";
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(Source)]);
 
         var warnings = analysis.Diagnostics
             .Where(d => d.Code == DiagnosticCodes.UnreachableTableRow)
-            .Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Severity} {d.Message}")
-            .Order(StringComparer.Ordinal);
+            .OrderBy(d => d.Location.Line)
+            .Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Severity} {d.Message}");
 
         Assert.Equal(
-            new[]
-            {
-                Dead(4, "(3) => 2", 2, "row 1 matches all cases"),
-                Dead(5, "(3) => 2", 2, "row 1 matches all cases"),
-                Dead(6, "(3) => 2", 2, "row 1 matches all cases"),
-                Dead(7, "(3) => 2", 2, "row 1 matches all cases"),
-                Dead(8, "(_) => 3", 3, "rows 1-2 cover every case"),
-                Dead(11, "(3) => 2", 2, "row 1 matches all cases"),
-            }.Order(StringComparer.Ordinal),
+            [
+                $"4:70 {AfterWildcard}",
+                $"5:58 {AfterWildcard}",
+                $"6:80 {AfterWildcard}",
+                $"7:63 {AfterWildcard}",
+                "8:84 Warning Table row 3 is unreachable because rows 1-2 cover every case",
+                $"11:47 {AfterWildcard}",
+            ],
             warnings);
     }
 
