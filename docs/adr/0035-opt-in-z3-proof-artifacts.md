@@ -45,7 +45,8 @@ clause and matches every assumption to a typed Boolean part of the original
 query. It folds exact numeric constants of the same SMT sort for this match.
 The eligible forms are unary minus, addition, multiplication, binary
 subtraction, Real division by a nonzero constant, and conversions between Int
-and Real. The inspection callback never runs in the self-check process because
+and Real. It fails closed on unsupported transformations. The inspection
+callback never runs in the self-check process because
 Z3 disables its checker when that callback is present.
 
 The requested artifact operation fails explicitly if no verified proof query
