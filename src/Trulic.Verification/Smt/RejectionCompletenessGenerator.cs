@@ -93,7 +93,8 @@ internal static class RejectionCompletenessGenerator
             // Two owners of the clause can each declare a member of one name.
             // Only those results take the member's declaring identity, the key
             // a witness already uses, so no alias or module order decides it.
-            var shared = family.CountBy(member => member.Subject.EntryName)
+            var shared = family.DistinctBy(member => (member.Subject.EntryName, member.Identity))
+                .CountBy(member => member.Subject.EntryName)
                 .Where(name => name.Value > 1)
                 .Select(name => name.Key)
                 .ToHashSet(System.StringComparer.Ordinal);

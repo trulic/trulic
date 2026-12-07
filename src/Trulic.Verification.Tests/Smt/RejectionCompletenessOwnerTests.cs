@@ -338,6 +338,49 @@ public class RejectionCompletenessOwnerTests
         Assert.Equal(["vc.reject.F.P.Lib.E.Low"], witnessed);
     }
 
+    /// <summary>A clause that names one owner twice owes its members twice,
+    /// as before. A name only that owner declares keeps its short form.</summary>
+    [Fact]
+    public void AnOwnerNamedTwice_KeepsItsNames_BesideAnotherOwner()
+    {
+        var modules = Clean(
+            """
+            module P.Lib
+
+            error E { Low }
+            """,
+            """
+            module P.App
+
+            import P.Lib as L
+
+            error E2 { Low, High }
+
+            pure F(n: Integer): Integer
+              rejects E2 | P.App.E2 | L.E
+              check n >= 0 rejects E2.Low
+              check n < 100 rejects E2.High
+              check n > 0 rejects L.E.Low
+              verify "f" {
+                (1) == 1
+                (-1) rejects E2.Low
+                (100) rejects E2.High
+                (0) rejects L.E.Low
+              }
+            {
+              return n;
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "vc.reject.F.P.App.E2.Low", "vc.reject.F.High",
+                "vc.reject.F.P.App.E2.Low", "vc.reject.F.High",
+                "vc.reject.F.P.Lib.E.Low",
+            ],
+            Completeness(modules).Select(r => r.Entry));
+    }
+
     private static List<ModuleDecl> HandingOn(string owner, string local = "", string body = "return C(n);")
     {
         var head = owner == "E" ? "error E { Low }" : "import P.Lib as L";
