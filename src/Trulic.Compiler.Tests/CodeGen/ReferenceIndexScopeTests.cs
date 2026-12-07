@@ -125,6 +125,72 @@ public class ReferenceIndexScopeTests
         }
     }
 
+    /// <summary>
+    /// A shape's or an entity's check names the error its owner resolves to
+    /// in the record's module, bare under a selective import or behind the
+    /// import's alias, in each module order. Another module's error of the
+    /// same name gets no entry.
+    /// </summary>
+    [Theory]
+    [InlineData("shape S", "import P.Lib { E }", "")]
+    [InlineData("shape S", "import P.Lib as L", "L.")]
+    [InlineData("entity S(K)", "import P.Lib { E }", "")]
+    [InlineData("entity S(K)", "import P.Lib as L", "L.")]
+    public void ARecordCheck_NamesTheErrorItsOwnerResolvesTo(string record, string import, string qualifier)
+    {
+        const string library = "module P.Lib\n\nerror E {\n  Low\n}\n";
+        const string other = "module P.Other\n\nerror E {\n  Low\n}\n";
+        var app = $"module P.App\n\n{import}\n\n{record} {{\n  K: Integer\n  check K > 0 rejects {qualifier}E.Low\n}}\n";
+        const string verify = "module P.Verify\n\nimport P.App { S }\nimport P.Lib { E }\n\npure F(n: Integer): Integer\n"
+            + "  rejects E\n  verify \"f\" {\n    (1) == 1\n    (0) rejects E.Low\n  }\n{\n  let s = S { K: n };\n  return s.K;\n}\n";
+        foreach (var order in new[] { new[] { library, other, app, verify }, [verify, app, other, library] })
+        {
+            var modules = order.Select(TrulicParser.Parse).ToList();
+            Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+            Assert.Equal(["P.App.S <- P.Verify", "P.Lib.E <- P.App, P.Verify"], Edges(modules));
+        }
+    }
+
+    /// <summary>
+    /// A record check that names the module's own error makes no entry, also
+    /// beside another module's error of the same name.
+    /// </summary>
+    [Fact]
+    public void ARecordCheck_OfALocalError_MakesNoEntry()
+    {
+        const string library = "module P.Lib\n\nerror E {\n  Low\n}\n";
+        const string app = "module P.App\n\nerror E {\n  Low\n}\n\nshape S {\n  K: Integer\n  check K > 0 rejects E.Low\n}\n";
+        foreach (var order in new[] { new[] { library, app }, [app, library] })
+        {
+            var modules = order.Select(TrulicParser.Parse).ToList();
+            Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+            Assert.Empty(Edges(modules));
+        }
+    }
+
+    /// <summary>
+    /// A transition's check and a command's <c>otherwise</c> name the error
+    /// they reject with, in each module order.
+    /// </summary>
+    [Theory]
+    [InlineData("    Go(k: Integer): A => B\n      check k > 0 rejects E.Low\n")]
+    [InlineData("    Go(k: Integer) {\n      A => B when k > 0\n      otherwise rejects E.Low\n    }\n")]
+    public void ACommandRejection_NamesItsError(string command)
+    {
+        const string library = "module P.Lib\n\nerror E {\n  Low\n}\n";
+        var app = "module P.App\n\nimport P.Lib { E }\n\nunion State {\n  A, B\n\n  transitions {\n    init A\n\n" + command
+            + "\n    verify \"go\" {\n      Go(A, 1) == B\n      Go(A, 0) rejects E.Low\n    }\n  }\n}\n";
+        foreach (var order in new[] { new[] { library, app }, [app, library] })
+        {
+            var modules = order.Select(TrulicParser.Parse).ToList();
+            Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+            Assert.Equal(["P.Lib.E <- P.App"], Edges(modules));
+        }
+    }
+
     private static string[] Edges(IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules) =>
         [.. CrossModuleGraph.Build(modules).Select(edge => $"{edge.Module}.{edge.Name} <- {string.Join(", ", edge.ReferencedBy)}")];
 }
