@@ -382,7 +382,7 @@ public static class AliasMixingAnalyzer
                 comparison.Location)
             {
                 Help = ConversionHelp(sourceType, targetType, form, analysis,
-                    converts => HelpPolicy.BuilderAdvice(sourceAlias, converts)),
+                    (_, converts) => HelpPolicy.BuilderAdvice(sourceAlias, converts)),
             });
             return true;
         }
@@ -401,7 +401,7 @@ public static class AliasMixingAnalyzer
                 comparison.Location)
             {
                 Help = ConversionHelp(sourceType, targetType, form, analysis,
-                    converts => HelpPolicy.BuilderAdvice(sourceAlias, converts)),
+                    (_, converts) => HelpPolicy.BuilderAdvice(sourceAlias, converts)),
             });
             return true;
         }
@@ -425,14 +425,29 @@ public static class AliasMixingAnalyzer
 
     /// <summary>The help of two sibling aliases at an equality. Unwrapping
     /// is offered where the raw values have an equality
-    /// (<see cref="ConversionLattice.ComparisonJoin"/>), and reaches the
-    /// elements where the unwrapped values still meet an alias refusal.</summary>
+    /// (<see cref="RawCompares"/>), and reaches the elements where the
+    /// unwrapped values still meet an alias refusal.</summary>
     private static string SiblingHelp(BoundType left, BoundType right, bool inside, ModuleAnalysis analysis)
     {
-        var comparable = ConversionLattice.ComparisonJoin(left, right, analysis) is not null;
+        var comparable = RawCompares(left, right, inside, analysis);
         var elements = comparable && AliasesBelow(Base(left, analysis), Base(right, analysis), analysis, []);
         return HelpPolicy.Text(HelpPolicy.SiblingAdvice(inside, elements, comparable),
             comparable ? "" : RawPair(left, right, analysis, []));
+    }
+
+    /// <summary>Whether the raw values of <paramref name="left"/> and
+    /// <paramref name="right"/> have an equality: a join of the two
+    /// (<see cref="ConversionLattice.ComparisonJoin"/>), or the declared-pair
+    /// rule's (<see cref="ScalarEqualityAnalyzer.DeclaredPairCompares"/>),
+    /// where a case's value compares with its union written after it. Elements
+    /// of two containers compare in either order.</summary>
+    private static bool RawCompares(BoundType left, BoundType right, bool inside, ModuleAnalysis analysis)
+    {
+        if (ConversionLattice.ComparisonJoin(left, right, analysis) is not null)
+            return true;
+        var (l, r) = (Raw(left, analysis, []), Raw(right, analysis, []));
+        return ScalarEqualityAnalyzer.DeclaredPairCompares(l, r, analysis)
+            || inside && ScalarEqualityAnalyzer.DeclaredPairCompares(r, l, analysis);
     }
 
     private static BoundType Base(BoundType type, ModuleAnalysis analysis) => analysis.ResolveBaseType(type)?.Base ?? type;
@@ -471,7 +486,7 @@ public static class AliasMixingAnalyzer
         if (IsComparisonContainer(l) && Equals(l.Identity, r.Identity) && l.TypeArguments.Count == r.TypeArguments.Count
             && open.Add(l.Type.Format() + " | " + r.Type.Format()))
             for (var i = 0; i < l.TypeArguments.Count; i++)
-                if (ConversionLattice.ComparisonJoin(l.TypeArguments[i], r.TypeArguments[i], analysis) is null)
+                if (!RawCompares(l.TypeArguments[i], r.TypeArguments[i], inside: true, analysis))
                     return RawPair(l.TypeArguments[i], r.TypeArguments[i], analysis, open);
         return $"{TypeProse.Describe(l.Type.Format())} and {TypeProse.Describe(r.Type.Format())}";
     }
@@ -498,13 +513,15 @@ public static class AliasMixingAnalyzer
     /// advice <paramref name="advise"/> gives where the source's raw value,
     /// its elements unwrapped too, lands at the target as a stored value does
     /// (<see cref="ConversionLattice.StoredLands"/>), so validating it can
-    /// succeed, and where it does not.</summary>
+    /// succeed, and where it does not. The advice also reads whether reaching
+    /// that raw value unwraps alias elements of the source.</summary>
     private static string ConversionHelp(
-        BoundType source, BoundType target, AstNode site, ModuleAnalysis analysis, System.Func<bool, Advice> advise)
+        BoundType source, BoundType target, AstNode site, ModuleAnalysis analysis, System.Func<bool, bool, Advice> advise)
     {
         var raw = Raw(source, analysis, []);
         var converts = ConversionLattice.StoredLands(raw, target, analysis);
-        return HelpPolicy.Text(advise(converts), converts ? ""
+        var elements = !string.Equals(raw.Type.Format(), Base(source, analysis).Type.Format(), System.StringComparison.Ordinal);
+        return HelpPolicy.Text(advise(elements, converts), converts ? ""
             : $"{TypeProse.Describe(raw.Type.Format())} does not convert to `{DisplayName(target, site, analysis)}`");
     }
 

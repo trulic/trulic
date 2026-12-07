@@ -2,9 +2,9 @@
   "version": "0.43",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 913,
+    "cc": 915,
     "coverage": {
-      "byExample": 918,
+      "byExample": 921,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 1095,
-      "byRow": 1003,
+      "variants": 1099,
+      "byRow": 1007,
       "byDefect": 7,
       "byAnalysis": 50,
       "byProof": 0,
@@ -4763,7 +4763,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-          "line": 45,
+          "line": 46,
           "column": 3,
           "kind": "If",
           "ordinal": 1
@@ -4786,7 +4786,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-          "line": 45,
+          "line": 46,
           "column": 3,
           "kind": "If",
           "ordinal": 0
@@ -4819,7 +4819,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-          "line": 48,
+          "line": 49,
           "column": 3,
           "kind": "If",
           "ordinal": 1
@@ -4842,7 +4842,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-          "line": 48,
+          "line": 49,
           "column": 3,
           "kind": "If",
           "ordinal": 0
@@ -4865,7 +4865,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-          "line": 49,
+          "line": 50,
           "column": 12,
           "kind": "If",
           "ordinal": 1
@@ -4883,7 +4883,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-          "line": 49,
+          "line": 50,
           "column": 12,
           "kind": "If",
           "ordinal": 0
@@ -4901,7 +4901,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-          "line": 51,
+          "line": 52,
           "column": 10,
           "kind": "If",
           "ordinal": 1
@@ -4919,7 +4919,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-          "line": 51,
+          "line": 52,
           "column": 10,
           "kind": "If",
           "ordinal": 0
@@ -4937,7 +4937,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-          "line": 64,
+          "line": 65,
           "column": 3,
           "kind": "If",
           "ordinal": 1
@@ -4960,7 +4960,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-          "line": 64,
+          "line": 65,
           "column": 3,
           "kind": "If",
           "ordinal": 0
@@ -4983,7 +4983,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-          "line": 67,
+          "line": 68,
           "column": 10,
           "kind": "If",
           "ordinal": 1
@@ -5001,7 +5001,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-          "line": 67,
+          "line": 68,
           "column": 10,
           "kind": "If",
           "ordinal": 0
@@ -5019,7 +5019,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-          "line": 81,
+          "line": 82,
           "column": 3,
           "kind": "If",
           "ordinal": 1
@@ -5042,7 +5042,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-          "line": 81,
+          "line": 82,
           "column": 3,
           "kind": "If",
           "ordinal": 0
@@ -5065,7 +5065,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-          "line": 84,
+          "line": 85,
           "column": 10,
           "kind": "If",
           "ordinal": 1
@@ -5083,7 +5083,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-          "line": 84,
+          "line": 85,
           "column": 10,
           "kind": "If",
           "ordinal": 0
@@ -5101,8 +5101,8 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
-          "line": 94,
-          "column": 10,
+          "line": 99,
+          "column": 3,
           "kind": "If",
           "ordinal": 1
         },
@@ -5111,7 +5111,12 @@
         "references": [
           {
             "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
-            "entry": "ArgumentAdvice_argument_advice_Case1",
+            "entry": "ArgumentAdvice_argument_advice_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+            "entry": "ArgumentAdvice_argument_advice_Case4",
             "kind": "row"
           }
         ]
@@ -5119,10 +5124,33 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
-          "line": 94,
-          "column": 10,
+          "line": 99,
+          "column": 3,
           "kind": "If",
           "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+            "entry": "ArgumentAdvice_argument_advice_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+            "entry": "ArgumentAdvice_argument_advice_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+          "line": 102,
+          "column": 10,
+          "kind": "If",
+          "ordinal": 1
         },
         "evidence": "ByExample",
         "requiresEvidence": true,
@@ -5136,8 +5164,26 @@
       },
       {
         "id": {
+          "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+          "line": 102,
+          "column": 10,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+            "entry": "ArgumentAdvice_argument_advice_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-          "line": 118,
+          "line": 127,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -5155,7 +5201,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-          "line": 118,
+          "line": 127,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -5173,7 +5219,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-          "line": 118,
+          "line": 127,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -5191,7 +5237,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-          "line": 118,
+          "line": 127,
           "column": 10,
           "kind": "Match",
           "ordinal": 3
@@ -5209,7 +5255,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-          "line": 118,
+          "line": 127,
           "column": 10,
           "kind": "Match",
           "ordinal": 4
@@ -5227,7 +5273,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-          "line": 118,
+          "line": 127,
           "column": 10,
           "kind": "Match",
           "ordinal": 5
@@ -5245,7 +5291,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-          "line": 118,
+          "line": 127,
           "column": 10,
           "kind": "Match",
           "ordinal": 6
@@ -5263,7 +5309,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-          "line": 118,
+          "line": 127,
           "column": 10,
           "kind": "Match",
           "ordinal": 7
@@ -5281,7 +5327,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-          "line": 118,
+          "line": 127,
           "column": 10,
           "kind": "Match",
           "ordinal": 8
@@ -5299,7 +5345,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-          "line": 118,
+          "line": 127,
           "column": 10,
           "kind": "Match",
           "ordinal": 9
@@ -5317,7 +5363,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-          "line": 118,
+          "line": 127,
           "column": 10,
           "kind": "Match",
           "ordinal": 10
@@ -5335,7 +5381,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-          "line": 118,
+          "line": 127,
           "column": 10,
           "kind": "Match",
           "ordinal": 11
@@ -5353,7 +5399,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-          "line": 118,
+          "line": 127,
           "column": 10,
           "kind": "Match",
           "ordinal": 12
@@ -5371,7 +5417,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-          "line": 118,
+          "line": 127,
           "column": 10,
           "kind": "Match",
           "ordinal": 13
@@ -5382,6 +5428,24 @@
           {
             "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
             "entry": "Text_advice_texts_Case14",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
+          "line": 127,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 14
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
+            "entry": "Text_advice_texts_Case15",
             "kind": "row"
           }
         ]
@@ -28840,8 +28904,8 @@
         "owners": [
           "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
         ],
-        "op": "ConditionNegation",
-        "edit": "if (converts) -> if (!converts)",
+        "op": "ParameterTransposition",
+        "edit": "(elements: Boolean, converts: Boolean) -> (converts: Boolean, elements: Boolean)",
         "occurrence": 1,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
@@ -28850,9 +28914,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 2,
+        "oracleRows": 4,
         "disqualifiedRows": 0,
-        "executedRows": 2,
+        "executedRows": 4,
         "siteReached": true,
         "inDenominator": true
       },
@@ -28861,8 +28925,8 @@
         "owners": [
           "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
         ],
-        "op": "VariantValueStep",
-        "edit": "AliasAdvice.PassOrRevalidate -> AliasAdvice.PassExpected",
+        "op": "GuardDeletion",
+        "edit": "if (!converts) { … } -> (removed)",
         "occurrence": 1,
         "verdict": "DistinguishedByRowFailure",
         "equivalence": null,
@@ -28871,9 +28935,30 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 2,
+        "oracleRows": 4,
         "disqualifiedRows": 0,
-        "executedRows": 1,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+        "owners": [
+          "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+        ],
+        "op": "NegationRemoval",
+        "edit": "!converts -> converts",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
         "siteReached": true,
         "inDenominator": true
       },
@@ -28892,7 +28977,70 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 2,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+        "owners": [
+          "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+        ],
+        "op": "ConditionNegation",
+        "edit": "if (elements) -> if (!elements)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+        "owners": [
+          "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+        ],
+        "op": "VariantValueStep",
+        "edit": "AliasAdvice.PassOrRevalidateElements -> AliasAdvice.PassExpected",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+        "owners": [
+          "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+        ],
+        "op": "VariantValueStep",
+        "edit": "AliasAdvice.PassOrRevalidate -> AliasAdvice.PassOrRevalidateElements",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -29438,7 +29586,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -29459,7 +29607,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -29480,7 +29628,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 14,
+        "oracleRows": 15,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -101759,9 +101907,9 @@
       "name": "Trulic.Compiler.Analysis.AliasHelpPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 27,
+        "cc": 29,
         "coverage": {
-          "byExample": 32,
+          "byExample": 35,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -101769,8 +101917,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 31,
-          "byRow": 31,
+          "variants": 35,
+          "byRow": 35,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -101784,7 +101932,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-              "line": 45,
+              "line": 46,
               "column": 3,
               "kind": "If",
               "ordinal": 1
@@ -101807,7 +101955,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-              "line": 45,
+              "line": 46,
               "column": 3,
               "kind": "If",
               "ordinal": 0
@@ -101840,7 +101988,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-              "line": 48,
+              "line": 49,
               "column": 3,
               "kind": "If",
               "ordinal": 1
@@ -101863,7 +102011,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-              "line": 48,
+              "line": 49,
               "column": 3,
               "kind": "If",
               "ordinal": 0
@@ -101886,7 +102034,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-              "line": 49,
+              "line": 50,
               "column": 12,
               "kind": "If",
               "ordinal": 1
@@ -101904,7 +102052,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-              "line": 49,
+              "line": 50,
               "column": 12,
               "kind": "If",
               "ordinal": 0
@@ -101922,7 +102070,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-              "line": 51,
+              "line": 52,
               "column": 10,
               "kind": "If",
               "ordinal": 1
@@ -101940,7 +102088,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-              "line": 51,
+              "line": 52,
               "column": 10,
               "kind": "If",
               "ordinal": 0
@@ -101958,7 +102106,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-              "line": 64,
+              "line": 65,
               "column": 3,
               "kind": "If",
               "ordinal": 1
@@ -101981,7 +102129,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-              "line": 64,
+              "line": 65,
               "column": 3,
               "kind": "If",
               "ordinal": 0
@@ -102004,7 +102152,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-              "line": 67,
+              "line": 68,
               "column": 10,
               "kind": "If",
               "ordinal": 1
@@ -102022,7 +102170,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-              "line": 67,
+              "line": 68,
               "column": 10,
               "kind": "If",
               "ordinal": 0
@@ -102040,7 +102188,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-              "line": 81,
+              "line": 82,
               "column": 3,
               "kind": "If",
               "ordinal": 1
@@ -102063,7 +102211,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-              "line": 81,
+              "line": 82,
               "column": 3,
               "kind": "If",
               "ordinal": 0
@@ -102086,7 +102234,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-              "line": 84,
+              "line": 85,
               "column": 10,
               "kind": "If",
               "ordinal": 1
@@ -102104,7 +102252,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-              "line": 84,
+              "line": 85,
               "column": 10,
               "kind": "If",
               "ordinal": 0
@@ -102122,8 +102270,8 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
-              "line": 94,
-              "column": 10,
+              "line": 99,
+              "column": 3,
               "kind": "If",
               "ordinal": 1
             },
@@ -102132,7 +102280,12 @@
             "references": [
               {
                 "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
-                "entry": "ArgumentAdvice_argument_advice_Case1",
+                "entry": "ArgumentAdvice_argument_advice_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                "entry": "ArgumentAdvice_argument_advice_Case4",
                 "kind": "row"
               }
             ]
@@ -102140,10 +102293,33 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
-              "line": 94,
-              "column": 10,
+              "line": 99,
+              "column": 3,
               "kind": "If",
               "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                "entry": "ArgumentAdvice_argument_advice_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                "entry": "ArgumentAdvice_argument_advice_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+              "line": 102,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 1
             },
             "evidence": "ByExample",
             "requiresEvidence": true,
@@ -102157,8 +102333,26 @@
           },
           {
             "id": {
+              "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+              "line": 102,
+              "column": 10,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                "entry": "ArgumentAdvice_argument_advice_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-              "line": 118,
+              "line": 127,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -102176,7 +102370,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-              "line": 118,
+              "line": 127,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -102194,7 +102388,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-              "line": 118,
+              "line": 127,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -102212,7 +102406,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-              "line": 118,
+              "line": 127,
               "column": 10,
               "kind": "Match",
               "ordinal": 3
@@ -102230,7 +102424,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-              "line": 118,
+              "line": 127,
               "column": 10,
               "kind": "Match",
               "ordinal": 4
@@ -102248,7 +102442,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-              "line": 118,
+              "line": 127,
               "column": 10,
               "kind": "Match",
               "ordinal": 5
@@ -102266,7 +102460,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-              "line": 118,
+              "line": 127,
               "column": 10,
               "kind": "Match",
               "ordinal": 6
@@ -102284,7 +102478,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-              "line": 118,
+              "line": 127,
               "column": 10,
               "kind": "Match",
               "ordinal": 7
@@ -102302,7 +102496,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-              "line": 118,
+              "line": 127,
               "column": 10,
               "kind": "Match",
               "ordinal": 8
@@ -102320,7 +102514,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-              "line": 118,
+              "line": 127,
               "column": 10,
               "kind": "Match",
               "ordinal": 9
@@ -102338,7 +102532,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-              "line": 118,
+              "line": 127,
               "column": 10,
               "kind": "Match",
               "ordinal": 10
@@ -102356,7 +102550,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-              "line": 118,
+              "line": 127,
               "column": 10,
               "kind": "Match",
               "ordinal": 11
@@ -102374,7 +102568,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-              "line": 118,
+              "line": 127,
               "column": 10,
               "kind": "Match",
               "ordinal": 12
@@ -102392,7 +102586,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-              "line": 118,
+              "line": 127,
               "column": 10,
               "kind": "Match",
               "ordinal": 13
@@ -102406,6 +102600,24 @@
                 "kind": "row"
               }
             ]
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
+              "line": 127,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 14
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
+                "entry": "Text_advice_texts_Case15",
+                "kind": "row"
+              }
+            ]
           }
         ],
         "variants": [
@@ -102414,8 +102626,8 @@
             "owners": [
               "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
             ],
-            "op": "ConditionNegation",
-            "edit": "if (converts) -> if (!converts)",
+            "op": "ParameterTransposition",
+            "edit": "(elements: Boolean, converts: Boolean) -> (converts: Boolean, elements: Boolean)",
             "occurrence": 1,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
@@ -102424,9 +102636,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 2,
+            "oracleRows": 4,
             "disqualifiedRows": 0,
-            "executedRows": 2,
+            "executedRows": 4,
             "siteReached": true,
             "inDenominator": true
           },
@@ -102435,8 +102647,8 @@
             "owners": [
               "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
             ],
-            "op": "VariantValueStep",
-            "edit": "AliasAdvice.PassOrRevalidate -> AliasAdvice.PassExpected",
+            "op": "GuardDeletion",
+            "edit": "if (!converts) { … } -> (removed)",
             "occurrence": 1,
             "verdict": "DistinguishedByRowFailure",
             "equivalence": null,
@@ -102445,9 +102657,30 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 2,
+            "oracleRows": 4,
             "disqualifiedRows": 0,
-            "executedRows": 1,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+            "owners": [
+              "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+            ],
+            "op": "NegationRemoval",
+            "edit": "!converts -> converts",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
             "siteReached": true,
             "inDenominator": true
           },
@@ -102466,7 +102699,70 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 2,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+            "owners": [
+              "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+            ],
+            "op": "ConditionNegation",
+            "edit": "if (elements) -> if (!elements)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+            "owners": [
+              "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+            ],
+            "op": "VariantValueStep",
+            "edit": "AliasAdvice.PassOrRevalidateElements -> AliasAdvice.PassExpected",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+            "owners": [
+              "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+            ],
+            "op": "VariantValueStep",
+            "edit": "AliasAdvice.PassOrRevalidate -> AliasAdvice.PassOrRevalidateElements",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -103012,7 +103308,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -103033,7 +103329,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -103054,7 +103350,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 14,
+            "oracleRows": 15,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -103094,7 +103390,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                  "line": 45,
+                  "line": 46,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 1
@@ -103117,7 +103413,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                  "line": 45,
+                  "line": 46,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 0
@@ -103150,7 +103446,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                  "line": 48,
+                  "line": 49,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 1
@@ -103173,7 +103469,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                  "line": 48,
+                  "line": 49,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 0
@@ -103196,7 +103492,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                  "line": 49,
+                  "line": 50,
                   "column": 12,
                   "kind": "If",
                   "ordinal": 1
@@ -103214,7 +103510,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                  "line": 49,
+                  "line": 50,
                   "column": 12,
                   "kind": "If",
                   "ordinal": 0
@@ -103232,7 +103528,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                  "line": 51,
+                  "line": 52,
                   "column": 10,
                   "kind": "If",
                   "ordinal": 1
@@ -103250,7 +103546,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                  "line": 51,
+                  "line": 52,
                   "column": 10,
                   "kind": "If",
                   "ordinal": 0
@@ -103555,7 +103851,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-                  "line": 64,
+                  "line": 65,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 1
@@ -103578,7 +103874,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-                  "line": 64,
+                  "line": 65,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 0
@@ -103601,7 +103897,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-                  "line": 67,
+                  "line": 68,
                   "column": 10,
                   "kind": "If",
                   "ordinal": 1
@@ -103619,7 +103915,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-                  "line": 67,
+                  "line": 68,
                   "column": 10,
                   "kind": "If",
                   "ordinal": 0
@@ -103798,7 +104094,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-                  "line": 81,
+                  "line": 82,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 1
@@ -103821,7 +104117,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-                  "line": 81,
+                  "line": 82,
                   "column": 3,
                   "kind": "If",
                   "ordinal": 0
@@ -103844,7 +104140,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-                  "line": 84,
+                  "line": 85,
                   "column": 10,
                   "kind": "If",
                   "ordinal": 1
@@ -103862,7 +104158,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-                  "line": 84,
+                  "line": 85,
                   "column": 10,
                   "kind": "If",
                   "ordinal": 0
@@ -104035,11 +104331,11 @@
           "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
           "kind": "function",
           "declaration": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
-          "cc": 2,
+          "cc": 3,
           "evidence": {
-            "cc": 2,
+            "cc": 3,
             "coverage": {
-              "byExample": 2,
+              "byExample": 4,
               "byProofOnly": 0,
               "sampledOnly": 0,
               "unverifiedOnly": 0,
@@ -104047,8 +104343,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 3,
-              "byRow": 3,
+              "variants": 7,
+              "byRow": 7,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -104062,7 +104358,53 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
-                  "line": 94,
+                  "line": 99,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                    "entry": "ArgumentAdvice_argument_advice_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                    "entry": "ArgumentAdvice_argument_advice_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                  "line": 99,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                    "entry": "ArgumentAdvice_argument_advice_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                    "entry": "ArgumentAdvice_argument_advice_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                  "line": 102,
                   "column": 10,
                   "kind": "If",
                   "ordinal": 1
@@ -104072,7 +104414,7 @@
                 "references": [
                   {
                     "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
-                    "entry": "ArgumentAdvice_argument_advice_Case1",
+                    "entry": "ArgumentAdvice_argument_advice_Case2",
                     "kind": "row"
                   }
                 ]
@@ -104080,7 +104422,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
-                  "line": 94,
+                  "line": 102,
                   "column": 10,
                   "kind": "If",
                   "ordinal": 0
@@ -104090,7 +104432,7 @@
                 "references": [
                   {
                     "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
-                    "entry": "ArgumentAdvice_argument_advice_Case2",
+                    "entry": "ArgumentAdvice_argument_advice_Case1",
                     "kind": "row"
                   }
                 ]
@@ -104102,8 +104444,8 @@
                 "owners": [
                   "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
                 ],
-                "op": "ConditionNegation",
-                "edit": "if (converts) -> if (!converts)",
+                "op": "ParameterTransposition",
+                "edit": "(elements: Boolean, converts: Boolean) -> (converts: Boolean, elements: Boolean)",
                 "occurrence": 1,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
@@ -104112,9 +104454,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 2,
+                "oracleRows": 4,
                 "disqualifiedRows": 0,
-                "executedRows": 2,
+                "executedRows": 4,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -104123,8 +104465,8 @@
                 "owners": [
                   "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
                 ],
-                "op": "VariantValueStep",
-                "edit": "AliasAdvice.PassOrRevalidate -> AliasAdvice.PassExpected",
+                "op": "GuardDeletion",
+                "edit": "if (!converts) { … } -> (removed)",
                 "occurrence": 1,
                 "verdict": "DistinguishedByRowFailure",
                 "equivalence": null,
@@ -104133,9 +104475,30 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 2,
+                "oracleRows": 4,
                 "disqualifiedRows": 0,
-                "executedRows": 1,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                "owners": [
+                  "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+                ],
+                "op": "NegationRemoval",
+                "edit": "!converts -> converts",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
                 "siteReached": true,
                 "inDenominator": true
               },
@@ -104154,7 +104517,70 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 2,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                "owners": [
+                  "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+                ],
+                "op": "ConditionNegation",
+                "edit": "if (elements) -> if (!elements)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                "owners": [
+                  "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+                ],
+                "op": "VariantValueStep",
+                "edit": "AliasAdvice.PassOrRevalidateElements -> AliasAdvice.PassExpected",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                "owners": [
+                  "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+                ],
+                "op": "VariantValueStep",
+                "edit": "AliasAdvice.PassOrRevalidate -> AliasAdvice.PassOrRevalidateElements",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -104162,18 +104588,18 @@
               }
             ]
           },
-          "lines": 1,
-          "outcomes": 2
+          "lines": 3,
+          "outcomes": 4
         },
         {
           "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
           "kind": "function",
           "declaration": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-          "cc": 14,
+          "cc": 15,
           "evidence": {
-            "cc": 14,
+            "cc": 15,
             "coverage": {
-              "byExample": 14,
+              "byExample": 15,
               "byProofOnly": 0,
               "sampledOnly": 0,
               "unverifiedOnly": 0,
@@ -104196,7 +104622,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -104214,7 +104640,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -104232,7 +104658,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -104250,7 +104676,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -104268,7 +104694,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -104286,7 +104712,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -104304,7 +104730,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 6
@@ -104322,7 +104748,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 7
@@ -104340,7 +104766,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 8
@@ -104358,7 +104784,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 9
@@ -104376,7 +104802,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 10
@@ -104394,7 +104820,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 11
@@ -104412,7 +104838,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 12
@@ -104430,7 +104856,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 13
@@ -104441,6 +104867,24 @@
                   {
                     "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
                     "entry": "Text_advice_texts_Case14",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
+                  "line": 127,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 14
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
+                    "entry": "Text_advice_texts_Case15",
                     "kind": "row"
                   }
                 ]
@@ -104462,7 +104906,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -104483,7 +104927,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -104504,7 +104948,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 14,
+                "oracleRows": 15,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -104512,8 +104956,8 @@
               }
             ]
           },
-          "lines": 15,
-          "outcomes": 14
+          "lines": 16,
+          "outcomes": 15
         }
       ],
       "rationale": "The help of a constrained-alias refusal (TRULIC2093, TRULIC2094). Help is\noffered only where following it analyzes, so the advice depends on what the\nbinder knows about the refused pair: where it stands, whether the values\nunder the aliases still hold aliases, whether the raw values have an\nequality, and whether the source's raw value converts to the target alias.\nThe analyzer reads those facts from the binder and this table picks the\nadvice. Compiled into Trulic.Compiler through the checked-in bootstrap\nsnapshot (ADR-0018).",
@@ -104581,8 +105025,12 @@
               "value": 12
             },
             {
-              "name": "PassExpected",
+              "name": "PassOrRevalidateElements",
               "value": 13
+            },
+            {
+              "name": "PassExpected",
+              "value": 14
             }
           ]
         }
@@ -104676,21 +105124,21 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                      "line": 45,
+                      "line": 46,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                      "line": 48,
+                      "line": 49,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                      "line": 51,
+                      "line": 52,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 0
@@ -104741,21 +105189,21 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                      "line": 45,
+                      "line": 46,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                      "line": 48,
+                      "line": 49,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                      "line": 51,
+                      "line": 52,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 1
@@ -104806,21 +105254,21 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                      "line": 45,
+                      "line": 46,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                      "line": 48,
+                      "line": 49,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                      "line": 49,
+                      "line": 50,
                       "column": 12,
                       "kind": "If",
                       "ordinal": 0
@@ -104871,21 +105319,21 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                      "line": 45,
+                      "line": 46,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                      "line": 48,
+                      "line": 49,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                      "line": 49,
+                      "line": 50,
                       "column": 12,
                       "kind": "If",
                       "ordinal": 1
@@ -104936,7 +105384,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                      "line": 45,
+                      "line": 46,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
@@ -104987,7 +105435,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
-                      "line": 45,
+                      "line": 46,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
@@ -105070,7 +105518,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-                      "line": 64,
+                      "line": 65,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
@@ -105112,7 +105560,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-                      "line": 64,
+                      "line": 65,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
@@ -105154,14 +105602,14 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-                      "line": 64,
+                      "line": 65,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-                      "line": 67,
+                      "line": 68,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 1
@@ -105203,14 +105651,14 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-                      "line": 64,
+                      "line": 65,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
-                      "line": 67,
+                      "line": 68,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 0
@@ -105293,14 +105741,14 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-                      "line": 81,
+                      "line": 82,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-                      "line": 84,
+                      "line": 85,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 1
@@ -105342,14 +105790,14 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-                      "line": 81,
+                      "line": 82,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 0
                     },
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-                      "line": 84,
+                      "line": 85,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 0
@@ -105391,7 +105839,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-                      "line": 81,
+                      "line": 82,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
@@ -105433,7 +105881,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
-                      "line": 81,
+                      "line": 82,
                       "column": 3,
                       "kind": "If",
                       "ordinal": 1
@@ -105446,7 +105894,7 @@
         },
         {
           "name": "ArgumentAdvice",
-          "docs": "The advice for an argument of a sibling alias of its parameter.",
+          "docs": "The advice for an argument of a sibling alias of its parameter.\nRevalidating helps only where the argument's raw value converts to the\nparameter's alias, and must reach the alias elements the argument holds.",
           "kind": "pure",
           "visibility": "public",
           "returns": "AliasAdvice",
@@ -105459,15 +105907,19 @@
           },
           "params": [
             {
+              "name": "elements",
+              "type": "Boolean"
+            },
+            {
               "name": "converts",
               "type": "Boolean"
             }
           ],
           "rule": {
-            "kind": "formula",
-            "text": {
+            "kind": "source",
+            "body": {
               "kind": "shown",
-              "text": "if (converts) { AliasAdvice.PassOrRevalidate } else { AliasAdvice.PassExpected }"
+              "text": "{\n    if (!converts) {\n        return AliasAdvice.PassExpected;\n    }\n    return if (elements) { AliasAdvice.PassOrRevalidateElements } else { AliasAdvice.PassOrRevalidate };\n}"
             }
           },
           "verifications": [
@@ -105480,6 +105932,15 @@
                 {
                   "inputs": [
                     {
+                      "path": "elements",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "converts",
                       "value": {
                         "kind": "shown",
                         "text": "true",
@@ -105488,6 +105949,7 @@
                     }
                   ],
                   "inputTypes": [
+                    "Boolean",
                     "Boolean"
                   ],
                   "expected": {
@@ -105502,7 +105964,63 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
-                      "line": 94,
+                      "line": 99,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                      "line": 102,
+                      "column": 10,
+                      "kind": "If",
+                      "ordinal": 0
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "elements",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "converts",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "AliasAdvice.PassOrRevalidateElements",
+                      "type": "AliasAdvice"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                      "line": 99,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                      "line": 102,
                       "column": 10,
                       "kind": "If",
                       "ordinal": 1
@@ -105512,6 +106030,15 @@
                 {
                   "inputs": [
                     {
+                      "path": "elements",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "converts",
                       "value": {
                         "kind": "shown",
                         "text": "false",
@@ -105520,6 +106047,7 @@
                     }
                   ],
                   "inputTypes": [
+                    "Boolean",
                     "Boolean"
                   ],
                   "expected": {
@@ -105534,10 +106062,52 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
-                      "line": 94,
-                      "column": 10,
+                      "line": 99,
+                      "column": 3,
                       "kind": "If",
-                      "ordinal": 0
+                      "ordinal": 1
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "elements",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "converts",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "AliasAdvice.PassExpected",
+                      "type": "AliasAdvice"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+                      "line": 99,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
                     }
                   ]
                 }
@@ -105586,7 +106156,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -105603,7 +106173,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -105620,7 +106190,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -105637,7 +106207,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -105654,7 +106224,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -105671,7 +106241,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -105688,7 +106258,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 6
@@ -105705,7 +106275,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 7
@@ -105722,7 +106292,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 8
@@ -105739,7 +106309,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 9
@@ -105756,7 +106326,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 10
@@ -105773,7 +106343,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 11
@@ -105790,10 +106360,27 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 12
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "AliasAdvice.PassOrRevalidateElements"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "\"pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias\""
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
+                  "line": 127,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 13
                 }
               },
               {
@@ -105807,10 +106394,10 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                  "line": 118,
+                  "line": 127,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 13
+                  "ordinal": 14
                 }
               }
             ]
@@ -105855,7 +106442,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                      "line": 118,
+                      "line": 127,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -105895,7 +106482,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                      "line": 118,
+                      "line": 127,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -105935,7 +106522,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                      "line": 118,
+                      "line": 127,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -105975,7 +106562,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                      "line": 118,
+                      "line": 127,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 3
@@ -106015,7 +106602,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                      "line": 118,
+                      "line": 127,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 4
@@ -106055,7 +106642,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                      "line": 118,
+                      "line": 127,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 5
@@ -106095,7 +106682,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                      "line": 118,
+                      "line": 127,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 6
@@ -106135,7 +106722,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                      "line": 118,
+                      "line": 127,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 7
@@ -106175,7 +106762,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                      "line": 118,
+                      "line": 127,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 8
@@ -106215,7 +106802,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                      "line": 118,
+                      "line": 127,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 9
@@ -106255,7 +106842,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                      "line": 118,
+                      "line": 127,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 10
@@ -106295,7 +106882,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                      "line": 118,
+                      "line": 127,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 11
@@ -106335,10 +106922,50 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                      "line": 118,
+                      "line": 127,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 12
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "AliasAdvice.PassOrRevalidateElements",
+                        "type": "AliasAdvice"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "AliasAdvice",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
+                      "line": 127,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 13
                     }
                   ]
                 },
@@ -106375,10 +107002,10 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
-                      "line": 118,
+                      "line": 127,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 13
+                      "ordinal": 14
                     }
                   ]
                 }

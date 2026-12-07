@@ -41,67 +41,67 @@ public static class TypeSpellingPolicyFunctions
             string @__trulic_match_subject0 = name;
             {
                 if (@__trulic_match_subject0 is "Int64")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 0) ? "write `Integer`; bound it with a `check` clause" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 0) ? "write `Integer`; bound it with a `check` clause" : default!));
             }
             {
                 if (@__trulic_match_subject0 is "Int32")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 1) ? "write `Integer`; bound it with a `check` clause" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 1) ? "write `Integer`; bound it with a `check` clause" : default!));
             }
             {
                 if (@__trulic_match_subject0 is "Byte")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 2) ? "write `Integer`; bound it with a `check` clause" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 2) ? "write `Integer`; bound it with a `check` clause" : default!));
             }
             {
                 if (@__trulic_match_subject0 is "int")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 3) ? "write `Integer`; bound it with a `check` clause" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 3) ? "write `Integer`; bound it with a `check` clause" : default!));
             }
             {
                 if (@__trulic_match_subject0 is "long")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 4) ? "write `Integer`; bound it with a `check` clause" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 4) ? "write `Integer`; bound it with a `check` clause" : default!));
             }
             {
                 if (@__trulic_match_subject0 is "short")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 5) ? "write `Integer`; bound it with a `check` clause" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 5) ? "write `Integer`; bound it with a `check` clause" : default!));
             }
             {
                 if (@__trulic_match_subject0 is "uint")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 6) ? "write `Integer`; bound it with a `check` clause" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 6) ? "write `Integer`; bound it with a `check` clause" : default!));
             }
             {
                 if (@__trulic_match_subject0 is "ulong")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 7) ? "write `Integer`; bound it with a `check` clause" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 7) ? "write `Integer`; bound it with a `check` clause" : default!));
             }
             {
                 if (@__trulic_match_subject0 is "DateTime")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 8) ? "it names no zone; write `LocalDateTime`, or `Instant` for a point in time" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 8) ? "it names no zone; write `LocalDateTime`, or `Instant` for a point in time" : default!));
             }
             {
                 if (@__trulic_match_subject0 is "Guid")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 9) ? "write `Uuid`" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 9) ? "write `Uuid`" : default!));
             }
             {
                 if (@__trulic_match_subject0 is "string")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 10) ? "write `String`" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 10) ? "write `String`" : default!));
             }
             {
                 if (@__trulic_match_subject0 is "bool")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 11) ? "write `Boolean`" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 11) ? "write `Boolean`" : default!));
             }
             {
                 if (@__trulic_match_subject0 is "decimal")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 12) ? "write `Decimal`" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 12) ? "write `Decimal`" : default!));
             }
             {
                 if (@__trulic_match_subject0 is "double")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 13) ? "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 13) ? "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)" : default!));
             }
             {
                 if (@__trulic_match_subject0 is "float")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 14) ? "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 14) ? "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)" : default!));
             }
             {
                 if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(62, 15) ? "" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 15) ? "" : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default
@@ -129,67 +129,67 @@ public static class TypeSpellingPolicyFunctions
             string @__trulic_match_subject1 = name;
             {
                 if (@__trulic_match_subject1 is "Boolean")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 0) ? "a" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 0) ? "a" : default!));
             }
             {
                 if (@__trulic_match_subject1 is "Bytes")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 1) ? "a" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 1) ? "a" : default!));
             }
             {
                 if (@__trulic_match_subject1 is "CalendarDuration")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 2) ? "a" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 2) ? "a" : default!));
             }
             {
                 if (@__trulic_match_subject1 is "Date")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 3) ? "a" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 3) ? "a" : default!));
             }
             {
                 if (@__trulic_match_subject1 is "DayOfWeek")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 4) ? "a" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 4) ? "a" : default!));
             }
             {
                 if (@__trulic_match_subject1 is "Decimal")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 5) ? "a" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 5) ? "a" : default!));
             }
             {
                 if (@__trulic_match_subject1 is "Duration")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 6) ? "a" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 6) ? "a" : default!));
             }
             {
                 if (@__trulic_match_subject1 is "Instant")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 7) ? "an" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 7) ? "an" : default!));
             }
             {
                 if (@__trulic_match_subject1 is "Integer")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 8) ? "an" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 8) ? "an" : default!));
             }
             {
                 if (@__trulic_match_subject1 is "LocalDateTime")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 9) ? "a" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 9) ? "a" : default!));
             }
             {
                 if (@__trulic_match_subject1 is "Rational")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 10) ? "a" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 10) ? "a" : default!));
             }
             {
                 if (@__trulic_match_subject1 is "String")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 11) ? "a" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 11) ? "a" : default!));
             }
             {
                 if (@__trulic_match_subject1 is "Time")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 12) ? "a" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 12) ? "a" : default!));
             }
             {
                 if (@__trulic_match_subject1 is "Uuid")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 13) ? "a" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 13) ? "a" : default!));
             }
             {
                 if (@__trulic_match_subject1 is "Zone")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 14) ? "a" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 14) ? "a" : default!));
             }
             {
                 if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(63, 15) ? "" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 15) ? "" : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default
@@ -217,15 +217,15 @@ public static class TypeSpellingPolicyFunctions
             string @__trulic_match_subject2 = name;
             {
                 if (@__trulic_match_subject2 is "Integer")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 0) ? "toIntegerExact()" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(65, 0) ? "toIntegerExact()" : default!));
             }
             {
                 if (@__trulic_match_subject2 is "Decimal")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 1) ? "toDecimalExact()" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(65, 1) ? "toDecimalExact()" : default!));
             }
             {
                 if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(64, 2) ? "" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(65, 2) ? "" : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default
@@ -256,31 +256,31 @@ public static class TypeSpellingPolicyFunctions
             string @__trulic_match_subject3 = kind;
             {
                 if (@__trulic_match_subject3 is "String")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(65, 0) ? "String" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(66, 0) ? "String" : default!));
             }
             {
                 if (@__trulic_match_subject3 is "Integer")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(65, 1) ? "Integer" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(66, 1) ? "Integer" : default!));
             }
             {
                 if (@__trulic_match_subject3 is "Decimal")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(65, 2) ? "Rational" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(66, 2) ? "Rational" : default!));
             }
             {
                 if (@__trulic_match_subject3 is "Boolean")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(65, 3) ? "Boolean" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(66, 3) ? "Boolean" : default!));
             }
             {
                 if (@__trulic_match_subject3 is "None")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(65, 4) ? "" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(66, 4) ? "" : default!));
             }
             {
                 if (@__trulic_match_subject3 is "HexByte")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(65, 5) ? "Integer" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(66, 5) ? "Integer" : default!));
             }
             {
                 if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(65, 6) ? "" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(66, 6) ? "" : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default

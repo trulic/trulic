@@ -126,21 +126,38 @@ to the target alias.
 
 <a id="/declarations/function/417267756d656e74416476696365"></a>
 
-### `pure ArgumentAdvice`(converts: `Boolean`): [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365)
+### `pure ArgumentAdvice`(elements: `Boolean`, converts: `Boolean`): [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365)
 
 The advice for an argument of a sibling alias of its parameter.
+Revalidating helps only where the argument's raw value converts to the
+parameter's alias, and must reach the alias elements the argument holds.
 
-**Rule:** `if (converts) { AliasAdvice.PassOrRevalidate } else { AliasAdvice.PassExpected }`
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (!converts) {
+        return AliasAdvice.PassExpected;
+    }
+    return if (elements) { AliasAdvice.PassOrRevalidateElements } else { AliasAdvice.PassOrRevalidate };
+}
+```
+
+</details>
 
 **Verified behaviors:**
 
 - **argument advice** _[verified]_ — listed examples checked
-  - `true` == AliasAdvice.PassOrRevalidate
-  - `false` == AliasAdvice.PassExpected
+  - `(elements: false, converts: true)` == AliasAdvice.PassOrRevalidate
+  - `(elements: true, converts: true)` == AliasAdvice.PassOrRevalidateElements
+  - `(elements: false, converts: false)` == AliasAdvice.PassExpected
+  - `(elements: true, converts: false)` == AliasAdvice.PassExpected
 
-**Evidence:** 2 outcomes · 2 by rows · CC 2
+**Evidence:** 4 outcomes · 4 by rows · CC 3
 
-**Mutation:** 3 variants · 3 by rows
+**Mutation:** 7 variants · 7 by rows
 
 <a id="/declarations/function/54657874"></a>
 
@@ -167,7 +184,8 @@ PassExpected. Every other advice reads no reason.
 | `AliasAdvice.UseOrRevalidate` | `"use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"` | ["advice texts", row 11](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/11) |
 | `AliasAdvice.UseExpected` | `["use a value of the expected alias; ", reason].join("")` | ["advice texts", row 12](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/12) |
 | `AliasAdvice.PassOrRevalidate` | `"pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias"` | ["advice texts", row 13](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/13) |
-| `AliasAdvice.PassExpected` | `["pass a value of the parameter's alias; ", reason].join("")` | ["advice texts", row 14](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/14) |
+| `AliasAdvice.PassOrRevalidateElements` | `"pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias"` | ["advice texts", row 14](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/14) |
+| `AliasAdvice.PassExpected` | `["pass a value of the parameter's alias; ", reason].join("")` | ["advice texts", row 15](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/15) |
 
 **Verified behaviors:**
 
@@ -185,9 +203,10 @@ PassExpected. Every other advice reads no reason.
   - <a id="/functions/Text/verify/1/row/11"></a>`(AliasAdvice.UseOrRevalidate, "")` == "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"
   - <a id="/functions/Text/verify/1/row/12"></a>`(AliasAdvice.UseExpected, "a `String` does not convert to `UserId`")` == "use a value of the expected alias; a `String` does not convert to `UserId`"
   - <a id="/functions/Text/verify/1/row/13"></a>`(AliasAdvice.PassOrRevalidate, "")` == "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias"
-  - <a id="/functions/Text/verify/1/row/14"></a>`(AliasAdvice.PassExpected, "a `String` does not convert to `UserId`")` == "pass a value of the parameter's alias; a `String` does not convert to `UserId`"
+  - <a id="/functions/Text/verify/1/row/14"></a>`(AliasAdvice.PassOrRevalidateElements, "")` == "pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias"
+  - <a id="/functions/Text/verify/1/row/15"></a>`(AliasAdvice.PassExpected, "a `String` does not convert to `UserId`")` == "pass a value of the parameter's alias; a `String` does not convert to `UserId`"
 
-**Evidence:** 14 outcomes · 14 by rows · CC 14
+**Evidence:** 15 outcomes · 15 by rows · CC 15
 
 **Mutation:** 3 variants · 3 by rows
 
@@ -214,13 +233,14 @@ The advice a refusal gives.
 | `UseOrRevalidate` | 10 | `UseOrRevalidate` |
 | `UseExpected` | 11 | `UseExpected` |
 | `PassOrRevalidate` | 12 | `PassOrRevalidate` |
-| `PassExpected` | 13 | `PassExpected` |
+| `PassOrRevalidateElements` | 13 | `PassOrRevalidateElements` |
+| `PassExpected` | 14 | `PassExpected` |
 
 ## Module evidence
 
-**Evidence:** 32 outcomes · 32 by rows · CC 27
+**Evidence:** 35 outcomes · 35 by rows · CC 29
 
-**Mutation:** 31 variants · 31 by rows
+**Mutation:** 35 variants · 35 by rows
 
 ## Trust
 

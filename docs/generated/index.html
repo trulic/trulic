@@ -179,7 +179,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 921 outcomes · 918 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 913; mutation: 1095 variants · 1003 by rows · 7 by defect · 50 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 924 outcomes · 921 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 915; mutation: 1099 variants · 1007 by rows · 7 by defect · 50 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -4177,20 +4177,34 @@ to the target alias.</p>
 </div>
 <div class="decl" id="d-Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice" data-name="argumentadvice">
 <p><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/function/417267756d656e74416476696365"></a></p>
-<h3><code>pure ArgumentAdvice</code>(converts: <code>Boolean</code>): <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/enum/416c696173416476696365">AliasAdvice</a></h3>
-<p>The advice for an argument of a sibling alias of its parameter.</p>
-<p><strong>Rule:</strong> <code>if (converts) { AliasAdvice.PassOrRevalidate } else { AliasAdvice.PassExpected }</code></p>
+<h3><code>pure ArgumentAdvice</code>(elements: <code>Boolean</code>, converts: <code>Boolean</code>): <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/enum/416c696173416476696365">AliasAdvice</a></h3>
+<p>The advice for an argument of a sibling alias of its parameter.
+Revalidating helps only where the argument's raw value converts to the
+parameter's alias, and must reach the alias elements the argument holds.</p>
+<p><strong>Rule:</strong></p>
+<details><summary>Source</summary>
+<pre class="code" data-lang="trulic">
+{
+    if (!converts) {
+        return AliasAdvice.PassExpected;
+    }
+    return if (elements) { AliasAdvice.PassOrRevalidateElements } else { AliasAdvice.PassOrRevalidate };
+}
+</pre>
+</details>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>argument advice</strong> <em>[verified]</em> — listed examples checked
 <ul>
-<li><code>true</code> == AliasAdvice.PassOrRevalidate</li>
-<li><code>false</code> == AliasAdvice.PassExpected</li>
+<li><code>(elements: false, converts: true)</code> == AliasAdvice.PassOrRevalidate</li>
+<li><code>(elements: true, converts: true)</code> == AliasAdvice.PassOrRevalidateElements</li>
+<li><code>(elements: false, converts: false)</code> == AliasAdvice.PassExpected</li>
+<li><code>(elements: true, converts: false)</code> == AliasAdvice.PassExpected</li>
 </ul>
 </li>
 </ul>
-<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · CC 2</p>
-<p><strong>Mutation:</strong> 3 variants · 3 by rows</p>
+<p><strong>Evidence:</strong> 4 outcomes · 4 by rows · CC 3</p>
+<p><strong>Mutation:</strong> 7 variants · 7 by rows</p>
 </div>
 <div class="decl" id="d-Trulic.Compiler.Analysis.AliasHelpPolicy.Text" data-name="text">
 <p><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/function/54657874"></a></p>
@@ -4217,7 +4231,8 @@ PassExpected. Every other advice reads no reason.</p>
 <tr><td><code>AliasAdvice.UseOrRevalidate</code></td><td><code>"use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/11">"advice texts", row 11</a></td></tr>
 <tr><td><code>AliasAdvice.UseExpected</code></td><td><code>["use a value of the expected alias; ", reason].join("")</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/12">"advice texts", row 12</a></td></tr>
 <tr><td><code>AliasAdvice.PassOrRevalidate</code></td><td><code>"pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias"</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/13">"advice texts", row 13</a></td></tr>
-<tr><td><code>AliasAdvice.PassExpected</code></td><td><code>["pass a value of the parameter's alias; ", reason].join("")</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/14">"advice texts", row 14</a></td></tr>
+<tr><td><code>AliasAdvice.PassOrRevalidateElements</code></td><td><code>"pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias"</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/14">"advice texts", row 14</a></td></tr>
+<tr><td><code>AliasAdvice.PassExpected</code></td><td><code>["pass a value of the parameter's alias; ", reason].join("")</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/15">"advice texts", row 15</a></td></tr>
 </tbody>
 </table>
 <p><strong>Verified behaviors:</strong></p>
@@ -4237,11 +4252,12 @@ PassExpected. Every other advice reads no reason.</p>
 <li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/11"></a><code>(AliasAdvice.UseOrRevalidate, "")</code> == "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"</li>
 <li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/12"></a><code>(AliasAdvice.UseExpected, "a </code>String<code>does not convert to</code>UserId<code>")</code> == "use a value of the expected alias; a <code>String</code> does not convert to <code>UserId</code>"</li>
 <li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/13"></a><code>(AliasAdvice.PassOrRevalidate, "")</code> == "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias"</li>
-<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/14"></a><code>(AliasAdvice.PassExpected, "a </code>String<code>does not convert to</code>UserId<code>")</code> == "pass a value of the parameter's alias; a <code>String</code> does not convert to <code>UserId</code>"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/14"></a><code>(AliasAdvice.PassOrRevalidateElements, "")</code> == "pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/15"></a><code>(AliasAdvice.PassExpected, "a </code>String<code>does not convert to</code>UserId<code>")</code> == "pass a value of the parameter's alias; a <code>String</code> does not convert to <code>UserId</code>"</li>
 </ul>
 </li>
 </ul>
-<p><strong>Evidence:</strong> 14 outcomes · 14 by rows · CC 14</p>
+<p><strong>Evidence:</strong> 15 outcomes · 15 by rows · CC 15</p>
 <p><strong>Mutation:</strong> 3 variants · 3 by rows</p>
 </div>
 <h2>Enums</h2>
@@ -4267,13 +4283,14 @@ PassExpected. Every other advice reads no reason.</p>
 <tr><td><code>UseOrRevalidate</code></td><td>10</td><td><code>UseOrRevalidate</code></td></tr>
 <tr><td><code>UseExpected</code></td><td>11</td><td><code>UseExpected</code></td></tr>
 <tr><td><code>PassOrRevalidate</code></td><td>12</td><td><code>PassOrRevalidate</code></td></tr>
-<tr><td><code>PassExpected</code></td><td>13</td><td><code>PassExpected</code></td></tr>
+<tr><td><code>PassOrRevalidateElements</code></td><td>13</td><td><code>PassOrRevalidateElements</code></td></tr>
+<tr><td><code>PassExpected</code></td><td>14</td><td><code>PassExpected</code></td></tr>
 </tbody>
 </table>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 32 outcomes · 32 by rows · CC 27</p>
-<p><strong>Mutation:</strong> 31 variants · 31 by rows</p>
+<p><strong>Evidence:</strong> 35 outcomes · 35 by rows · CC 29</p>
+<p><strong>Mutation:</strong> 35 variants · 35 by rows</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

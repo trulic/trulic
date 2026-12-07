@@ -18,10 +18,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "SiblingAdvice_sibling_advice_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 37,
+            Line: 38,
             Column: 5,
             Block: "sibling advice",
-            LogicHash: 6330349327200922293UL,
+            LogicHash: 10356532197623306261UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -48,10 +48,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "SiblingAdvice_sibling_advice_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 38,
+            Line: 39,
             Column: 5,
             Block: "sibling advice",
-            LogicHash: 6330349327200922293UL,
+            LogicHash: 10356532197623306261UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -78,10 +78,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "SiblingAdvice_sibling_advice_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 39,
+            Line: 40,
             Column: 5,
             Block: "sibling advice",
-            LogicHash: 6330349327200922293UL,
+            LogicHash: 10356532197623306261UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -108,10 +108,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "SiblingAdvice_sibling_advice_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 40,
+            Line: 41,
             Column: 5,
             Block: "sibling advice",
-            LogicHash: 6330349327200922293UL,
+            LogicHash: 10356532197623306261UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -138,10 +138,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "SiblingAdvice_sibling_advice_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 41,
+            Line: 42,
             Column: 5,
             Block: "sibling advice",
-            LogicHash: 6330349327200922293UL,
+            LogicHash: 10356532197623306261UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -168,10 +168,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "SiblingAdvice_sibling_advice_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 42,
+            Line: 43,
             Column: 5,
             Block: "sibling advice",
-            LogicHash: 6330349327200922293UL,
+            LogicHash: 10356532197623306261UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -198,10 +198,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "BaseAdvice_base_advice_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 58,
+            Line: 59,
             Column: 5,
             Block: "base advice",
-            LogicHash: 3107334230052938005UL,
+            LogicHash: 5873462539986143633UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -228,10 +228,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "BaseAdvice_base_advice_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 59,
+            Line: 60,
             Column: 5,
             Block: "base advice",
-            LogicHash: 3107334230052938005UL,
+            LogicHash: 5873462539986143633UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -258,10 +258,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "BaseAdvice_base_advice_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 60,
+            Line: 61,
             Column: 5,
             Block: "base advice",
-            LogicHash: 3107334230052938005UL,
+            LogicHash: 5873462539986143633UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -288,10 +288,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "BaseAdvice_base_advice_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 61,
+            Line: 62,
             Column: 5,
             Block: "base advice",
-            LogicHash: 3107334230052938005UL,
+            LogicHash: 5873462539986143633UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -318,10 +318,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "BuilderAdvice_builder_advice_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 75,
+            Line: 76,
             Column: 5,
             Block: "builder advice",
-            LogicHash: 12374698904685963258UL,
+            LogicHash: 2453427009163794634UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -348,10 +348,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "BuilderAdvice_builder_advice_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 76,
+            Line: 77,
             Column: 5,
             Block: "builder advice",
-            LogicHash: 12374698904685963258UL,
+            LogicHash: 2453427009163794634UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -378,10 +378,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "BuilderAdvice_builder_advice_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 77,
+            Line: 78,
             Column: 5,
             Block: "builder advice",
-            LogicHash: 12374698904685963258UL,
+            LogicHash: 2453427009163794634UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -408,10 +408,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "BuilderAdvice_builder_advice_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 78,
+            Line: 79,
             Column: 5,
             Block: "builder advice",
-            LogicHash: 12374698904685963258UL,
+            LogicHash: 2453427009163794634UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -438,16 +438,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentAdvice_argument_advice_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 90,
+            Line: 93,
             Column: 5,
             Block: "argument advice",
-            LogicHash: 15136323729626528841UL,
+            LogicHash: 5907141018756328149UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"), global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasHelpPolicyFunctions.ArgumentAdvice(true));
+                    global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"), global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasHelpPolicyFunctions.ArgumentAdvice(false, true));
                     global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice __actual = __result;
                     global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice __expected = global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassOrRevalidate;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -468,16 +468,76 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentAdvice_argument_advice_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 91,
+            Line: 94,
             Column: 5,
             Block: "argument advice",
-            LogicHash: 15136323729626528841UL,
+            LogicHash: 5907141018756328149UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"), global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasHelpPolicyFunctions.ArgumentAdvice(false));
+                    global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"), global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasHelpPolicyFunctions.ArgumentAdvice(true, true));
+                    global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice __actual = __result;
+                    global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice __expected = global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassOrRevalidateElements;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentAdvice_argument_advice_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
+            Line: 95,
+            Column: 5,
+            Block: "argument advice",
+            LogicHash: 5907141018756328149UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"), global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasHelpPolicyFunctions.ArgumentAdvice(false, false));
+                    global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice __actual = __result;
+                    global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice __expected = global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassExpected;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentAdvice_argument_advice_Case4",
+            SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
+            Line: 96,
+            Column: 5,
+            Block: "argument advice",
+            LogicHash: 5907141018756328149UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"), global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasHelpPolicyFunctions.ArgumentAdvice(true, false));
                     global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice __actual = __result;
                     global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice __expected = global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassExpected;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -498,10 +558,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Text_advice_texts_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 102,
+            Line: 110,
             Column: 5,
             Block: "advice texts",
-            LogicHash: 6433037122464161342UL,
+            LogicHash: 1529113710205893666UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -528,10 +588,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Text_advice_texts_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 103,
+            Line: 111,
             Column: 5,
             Block: "advice texts",
-            LogicHash: 6433037122464161342UL,
+            LogicHash: 1529113710205893666UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -558,10 +618,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Text_advice_texts_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 104,
+            Line: 112,
             Column: 5,
             Block: "advice texts",
-            LogicHash: 6433037122464161342UL,
+            LogicHash: 1529113710205893666UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -588,10 +648,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Text_advice_texts_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 105,
+            Line: 113,
             Column: 5,
             Block: "advice texts",
-            LogicHash: 6433037122464161342UL,
+            LogicHash: 1529113710205893666UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -618,10 +678,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Text_advice_texts_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 106,
+            Line: 114,
             Column: 5,
             Block: "advice texts",
-            LogicHash: 6433037122464161342UL,
+            LogicHash: 1529113710205893666UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -648,10 +708,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Text_advice_texts_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 107,
+            Line: 115,
             Column: 5,
             Block: "advice texts",
-            LogicHash: 6433037122464161342UL,
+            LogicHash: 1529113710205893666UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -678,10 +738,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Text_advice_texts_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 108,
+            Line: 116,
             Column: 5,
             Block: "advice texts",
-            LogicHash: 6433037122464161342UL,
+            LogicHash: 1529113710205893666UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -708,10 +768,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Text_advice_texts_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 109,
+            Line: 117,
             Column: 5,
             Block: "advice texts",
-            LogicHash: 6433037122464161342UL,
+            LogicHash: 1529113710205893666UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -738,10 +798,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Text_advice_texts_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 110,
+            Line: 118,
             Column: 5,
             Block: "advice texts",
-            LogicHash: 6433037122464161342UL,
+            LogicHash: 1529113710205893666UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -768,10 +828,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Text_advice_texts_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 111,
+            Line: 119,
             Column: 5,
             Block: "advice texts",
-            LogicHash: 6433037122464161342UL,
+            LogicHash: 1529113710205893666UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -798,10 +858,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Text_advice_texts_Case11",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 112,
+            Line: 120,
             Column: 5,
             Block: "advice texts",
-            LogicHash: 6433037122464161342UL,
+            LogicHash: 1529113710205893666UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -828,10 +888,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Text_advice_texts_Case12",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 113,
+            Line: 121,
             Column: 5,
             Block: "advice texts",
-            LogicHash: 6433037122464161342UL,
+            LogicHash: 1529113710205893666UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -858,10 +918,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Text_advice_texts_Case13",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 114,
+            Line: 122,
             Column: 5,
             Block: "advice texts",
-            LogicHash: 6433037122464161342UL,
+            LogicHash: 1529113710205893666UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -888,10 +948,40 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Text_advice_texts_Case14",
             SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
-            Line: 115,
+            Line: 123,
             Column: 5,
             Block: "advice texts",
-            LogicHash: 6433037122464161342UL,
+            LogicHash: 1529113710205893666UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.AliasHelpPolicy.Text"), global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasHelpPolicyFunctions.Text(global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice.PassOrRevalidateElements, ""));
+                    string __actual = __result;
+                    string __expected = "pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.AliasHelpPolicy.Text"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "Text_advice_texts_Case15",
+            SourceFile: "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic",
+            Line: 124,
+            Column: 5,
+            Block: "advice texts",
+            LogicHash: 1529113710205893666UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);

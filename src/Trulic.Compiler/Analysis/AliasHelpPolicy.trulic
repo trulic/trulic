@@ -26,6 +26,7 @@ enum AliasAdvice {
   UseOrRevalidate
   UseExpected
   PassOrRevalidate
+  PassOrRevalidateElements
   PassExpected
 }
 
@@ -85,13 +86,20 @@ pure BuilderAdvice(sourceAlias: Boolean, converts: Boolean): AliasAdvice
 }
 
 /// The advice for an argument of a sibling alias of its parameter.
-pure ArgumentAdvice(converts: Boolean): AliasAdvice
+/// Revalidating helps only where the argument's raw value converts to the
+/// parameter's alias, and must reach the alias elements the argument holds.
+pure ArgumentAdvice(elements: Boolean, converts: Boolean): AliasAdvice
   verify "argument advice" {
-    (true) == AliasAdvice.PassOrRevalidate
-    (false) == AliasAdvice.PassExpected
+    (elements: false, converts: true) == AliasAdvice.PassOrRevalidate
+    (elements: true, converts: true) == AliasAdvice.PassOrRevalidateElements
+    (elements: false, converts: false) == AliasAdvice.PassExpected
+    (elements: true, converts: false) == AliasAdvice.PassExpected
   }
 {
-  return if (converts) { AliasAdvice.PassOrRevalidate } else { AliasAdvice.PassExpected };
+  if (!converts) {
+    return AliasAdvice.PassExpected;
+  }
+  return if (elements) { AliasAdvice.PassOrRevalidateElements } else { AliasAdvice.PassOrRevalidate };
 }
 
 /// The help text of an advice. The reason says why no conversion helps: the
@@ -112,6 +120,7 @@ pure Text(advice: AliasAdvice, reason: String): String
     (AliasAdvice.UseOrRevalidate, "") == "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"
     (AliasAdvice.UseExpected, "a `String` does not convert to `UserId`") == "use a value of the expected alias; a `String` does not convert to `UserId`"
     (AliasAdvice.PassOrRevalidate, "") == "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias"
+    (AliasAdvice.PassOrRevalidateElements, "") == "pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias"
     (AliasAdvice.PassExpected, "a `String` does not convert to `UserId`") == "pass a value of the parameter's alias; a `String` does not convert to `UserId`"
   }
 {
@@ -129,6 +138,7 @@ pure Text(advice: AliasAdvice, reason: String): String
     AliasAdvice.UseOrRevalidate => "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"
     AliasAdvice.UseExpected => ["use a value of the expected alias; ", reason].join("")
     AliasAdvice.PassOrRevalidate => "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias"
+    AliasAdvice.PassOrRevalidateElements => "pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias"
     AliasAdvice.PassExpected => ["pass a value of the parameter's alias; ", reason].join("")
   };
 }

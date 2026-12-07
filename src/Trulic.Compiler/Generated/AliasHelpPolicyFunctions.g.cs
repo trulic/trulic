@@ -40,15 +40,15 @@ public static class AliasHelpPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(2, "comparable", comparable);
             #line default
-            __line = 45;
-            #line 45 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+            __line = 46;
+            #line 46 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
             if (!(comparable))
             {
                 #line default
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
                 #line default
-                __line = 46;
-                #line 46 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+                __line = 47;
+                #line 47 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
                 return global::Trulic.Runtime.Verification.VerificationContext.Exited<AliasAdvice>(__call, __stage, __line, AliasAdvice.NoEquality);
             }
             else
@@ -57,15 +57,15 @@ public static class AliasHelpPolicyFunctions
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
             }
             #line default
-            __line = 48;
-            #line 48 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+            __line = 49;
+            #line 49 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
             if (inside)
             {
                 #line default
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(1, 1);
                 #line default
-                __line = 49;
-                #line 49 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+                __line = 50;
+                #line 50 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
                 return global::Trulic.Runtime.Verification.VerificationContext.Exited<AliasAdvice>(__call, __stage, __line, (elements ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 1) ? AliasAdvice.UnwrapContainedAndElements : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 0) ? AliasAdvice.UnwrapContained : default!)));
             }
             else
@@ -74,8 +74,8 @@ public static class AliasHelpPolicyFunctions
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(1, 0);
             }
             #line default
-            __line = 51;
-            #line 51 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+            __line = 52;
+            #line 52 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<AliasAdvice>(__call, __stage, __line, (elements ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 1) ? AliasAdvice.UnwrapOperandsAndElements : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 0) ? AliasAdvice.UnwrapOperands : default!)));
             #line default
         }
@@ -103,15 +103,15 @@ public static class AliasHelpPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "container", container);
             #line default
-            __line = 64;
-            #line 64 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+            __line = 65;
+            #line 65 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
             if (inside)
             {
                 #line default
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(4, 1);
                 #line default
-                __line = 65;
-                #line 65 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+                __line = 66;
+                #line 66 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
                 return global::Trulic.Runtime.Verification.VerificationContext.Exited<AliasAdvice>(__call, __stage, __line, AliasAdvice.UnwrapContainedBase);
             }
             else
@@ -120,8 +120,8 @@ public static class AliasHelpPolicyFunctions
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(4, 0);
             }
             #line default
-            __line = 67;
-            #line 67 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+            __line = 68;
+            #line 68 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<AliasAdvice>(__call, __stage, __line, (container ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(5, 1) ? AliasAdvice.UnwrapContainerAlias : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(5, 0) ? AliasAdvice.UnwrapBase : default!)));
             #line default
         }
@@ -150,15 +150,15 @@ public static class AliasHelpPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "converts", converts);
             #line default
-            __line = 81;
-            #line 81 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+            __line = 82;
+            #line 82 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
             if (!(converts))
             {
                 #line default
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(6, 1);
                 #line default
-                __line = 82;
-                #line 82 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+                __line = 83;
+                #line 83 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
                 return global::Trulic.Runtime.Verification.VerificationContext.Exited<AliasAdvice>(__call, __stage, __line, AliasAdvice.UseExpected);
             }
             else
@@ -167,8 +167,8 @@ public static class AliasHelpPolicyFunctions
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(6, 0);
             }
             #line default
-            __line = 84;
-            #line 84 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+            __line = 85;
+            #line 85 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<AliasAdvice>(__call, __stage, __line, (sourceAlias ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 1) ? AliasAdvice.UseOrRevalidate : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 0) ? AliasAdvice.UseOrValidate : default!)));
             #line default
         }
@@ -180,22 +180,43 @@ public static class AliasHelpPolicyFunctions
 
     /// <summary>
     /// The advice for an argument of a sibling alias of its parameter.
+    /// Revalidating helps only where the argument&apos;s raw value converts to the
+    /// parameter&apos;s alias, and must reach the alias elements the argument holds.
     /// </summary>
-    public static AliasAdvice ArgumentAdvice(bool converts)
+    public static AliasAdvice ArgumentAdvice(bool elements, bool converts)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice", 0, new object?[] { converts }) : -1;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice", 0, new object?[] { elements, converts }) : -1;
         long __stage = 0;
         long __line = 0;
         try
         {
             #line default
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "converts", converts);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "elements", elements);
             #line default
-            __line = 94;
-            #line 94 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<AliasAdvice>(__call, __stage, __line, (converts ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(8, 1) ? AliasAdvice.PassOrRevalidate : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(8, 0) ? AliasAdvice.PassExpected : default!)));
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "converts", converts);
+            #line default
+            __line = 99;
+            #line 99 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+            if (!(converts))
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(8, 1);
+                #line default
+                __line = 100;
+                #line 100 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<AliasAdvice>(__call, __stage, __line, AliasAdvice.PassExpected);
+            }
+            else
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(8, 0);
+            }
+            #line default
+            __line = 102;
+            #line 102 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<AliasAdvice>(__call, __stage, __line, (elements ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 1) ? AliasAdvice.PassOrRevalidateElements : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 0) ? AliasAdvice.PassOrRevalidate : default!)));
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -223,64 +244,68 @@ public static class AliasHelpPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "reason", reason);
             #line default
-            __line = 118;
-            #line 118 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
+            __line = 127;
+            #line 127 "src/Trulic.Compiler/Analysis/AliasHelpPolicy.trulic"
             global::Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice @__trulic_match_subject0 = advice;
             {
                 if (@__trulic_match_subject0 is AliasAdvice.UnwrapOperands)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 0) ? "unwrap every alias layer on both operands before comparing the underlying values" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 0) ? "unwrap every alias layer on both operands before comparing the underlying values" : default!));
             }
             {
                 if (@__trulic_match_subject0 is AliasAdvice.UnwrapOperandsAndElements)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 1) ? "unwrap every alias layer on both operands and on each element they hold before comparing the underlying values" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 1) ? "unwrap every alias layer on both operands and on each element they hold before comparing the underlying values" : default!));
             }
             {
                 if (@__trulic_match_subject0 is AliasAdvice.UnwrapContained)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 2) ? "unwrap the contained alias chains to their raw bases before comparing the containers" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 2) ? "unwrap the contained alias chains to their raw bases before comparing the containers" : default!));
             }
             {
                 if (@__trulic_match_subject0 is AliasAdvice.UnwrapContainedAndElements)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 3) ? "unwrap the contained alias chains, and the alias elements inside them, to their raw bases before comparing the containers" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 3) ? "unwrap the contained alias chains, and the alias elements inside them, to their raw bases before comparing the containers" : default!));
             }
             {
                 if (@__trulic_match_subject0 is AliasAdvice.NoEquality)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 4) ? global::Trulic.Runtime.TrulicString.Join(global::Trulic.Runtime.TrulicList.Of<string>("these values cannot be compared: their raw values are ", reason, ", which have no equality"), "") : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 4) ? global::Trulic.Runtime.TrulicString.Join(global::Trulic.Runtime.TrulicList.Of<string>("these values cannot be compared: their raw values are ", reason, ", which have no equality"), "") : default!));
             }
             {
                 if (@__trulic_match_subject0 is AliasAdvice.UnwrapBase)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 5) ? "unwrap every alias layer before comparing the underlying values" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 5) ? "unwrap every alias layer before comparing the underlying values" : default!));
             }
             {
                 if (@__trulic_match_subject0 is AliasAdvice.UnwrapContainedBase)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 6) ? "unwrap the contained alias values through every alias layer before comparing the containers" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 6) ? "unwrap the contained alias values through every alias layer before comparing the containers" : default!));
             }
             {
                 if (@__trulic_match_subject0 is AliasAdvice.UnwrapContainerAlias)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 7) ? "unwrap every layer of the container alias before comparing the containers" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 7) ? "unwrap every layer of the container alias before comparing the containers" : default!));
             }
             {
                 if (@__trulic_match_subject0 is AliasAdvice.UnwrapBuilderSource)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 8) ? "unwrap every alias layer on the source value before building the operand" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 8) ? "unwrap every alias layer on the source value before building the operand" : default!));
             }
             {
                 if (@__trulic_match_subject0 is AliasAdvice.UseOrValidate)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 9) ? "use a value of the expected alias, or validate the source value for that alias" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 9) ? "use a value of the expected alias, or validate the source value for that alias" : default!));
             }
             {
                 if (@__trulic_match_subject0 is AliasAdvice.UseOrRevalidate)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 10) ? "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 10) ? "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias" : default!));
             }
             {
                 if (@__trulic_match_subject0 is AliasAdvice.UseExpected)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 11) ? global::Trulic.Runtime.TrulicString.Join(global::Trulic.Runtime.TrulicList.Of<string>("use a value of the expected alias; ", reason), "") : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 11) ? global::Trulic.Runtime.TrulicString.Join(global::Trulic.Runtime.TrulicList.Of<string>("use a value of the expected alias; ", reason), "") : default!));
             }
             {
                 if (@__trulic_match_subject0 is AliasAdvice.PassOrRevalidate)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 12) ? "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias" : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 12) ? "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias" : default!));
+            }
+            {
+                if (@__trulic_match_subject0 is AliasAdvice.PassOrRevalidateElements)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 13) ? "pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias" : default!));
             }
             {
                 if (@__trulic_match_subject0 is AliasAdvice.PassExpected)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 13) ? global::Trulic.Runtime.TrulicString.Join(global::Trulic.Runtime.TrulicList.Of<string>("pass a value of the parameter's alias; ", reason), "") : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 14) ? global::Trulic.Runtime.TrulicString.Join(global::Trulic.Runtime.TrulicList.Of<string>("pass a value of the parameter's alias; ", reason), "") : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default

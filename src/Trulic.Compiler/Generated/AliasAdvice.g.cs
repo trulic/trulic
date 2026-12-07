@@ -23,6 +23,7 @@ public enum AliasAdvice
     UseOrRevalidate,
     UseExpected,
     PassOrRevalidate,
+    PassOrRevalidateElements,
     PassExpected,
 }
 
@@ -49,6 +50,7 @@ public static class AliasAdviceBoundary
         AliasAdvice.UseOrRevalidate => "UseOrRevalidate",
         AliasAdvice.UseExpected => "UseExpected",
         AliasAdvice.PassOrRevalidate => "PassOrRevalidate",
+        AliasAdvice.PassOrRevalidateElements => "PassOrRevalidateElements",
         AliasAdvice.PassExpected => "PassExpected",
         _ => throw new global::System.InvalidOperationException(
             $"Value {(long)value} is not a declared member of AliasAdvice."),
@@ -70,6 +72,7 @@ public static class AliasAdviceBoundary
         "UseOrRevalidate" => global::Trulic.Runtime.Option.Some<AliasAdvice>(AliasAdvice.UseOrRevalidate),
         "UseExpected" => global::Trulic.Runtime.Option.Some<AliasAdvice>(AliasAdvice.UseExpected),
         "PassOrRevalidate" => global::Trulic.Runtime.Option.Some<AliasAdvice>(AliasAdvice.PassOrRevalidate),
+        "PassOrRevalidateElements" => global::Trulic.Runtime.Option.Some<AliasAdvice>(AliasAdvice.PassOrRevalidateElements),
         "PassExpected" => global::Trulic.Runtime.Option.Some<AliasAdvice>(AliasAdvice.PassExpected),
         _ => global::Trulic.Runtime.Option.None<AliasAdvice>(),
     };
@@ -111,10 +114,12 @@ public static class AliasAdviceBoundary
                     return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.UseExpected);
                 case "PassOrRevalidate":
                     return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.PassOrRevalidate);
+                case "PassOrRevalidateElements":
+                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.PassOrRevalidateElements);
                 case "PassExpected":
                     return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.PassExpected);
                 default:
-                    errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownEnumValue", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableValues"] = "UnwrapOperands, UnwrapOperandsAndElements, UnwrapContained, UnwrapContainedAndElements, NoEquality, UnwrapBase, UnwrapContainedBase, UnwrapContainerAlias, UnwrapBuilderSource, UseOrValidate, UseOrRevalidate, UseExpected, PassOrRevalidate, PassExpected" })); return global::Trulic.Runtime.ParseResult.Failure<AliasAdvice>(errors);
+                    errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownEnumValue", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableValues"] = "UnwrapOperands, UnwrapOperandsAndElements, UnwrapContained, UnwrapContainedAndElements, NoEquality, UnwrapBase, UnwrapContainedBase, UnwrapContainerAlias, UnwrapBuilderSource, UseOrValidate, UseOrRevalidate, UseExpected, PassOrRevalidate, PassOrRevalidateElements, PassExpected" })); return global::Trulic.Runtime.ParseResult.Failure<AliasAdvice>(errors);
             }
         }
         if (__TrulicParseSupport.TryLong(input, out long __number))
@@ -148,9 +153,11 @@ public static class AliasAdviceBoundary
                 case 12:
                     return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.PassOrRevalidate);
                 case 13:
+                    return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.PassOrRevalidateElements);
+                case 14:
                     return global::Trulic.Runtime.ParseResult.Success<AliasAdvice>(AliasAdvice.PassExpected);
                 default:
-                    errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownEnumValue", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableValues"] = "UnwrapOperands, UnwrapOperandsAndElements, UnwrapContained, UnwrapContainedAndElements, NoEquality, UnwrapBase, UnwrapContainedBase, UnwrapContainerAlias, UnwrapBuilderSource, UseOrValidate, UseOrRevalidate, UseExpected, PassOrRevalidate, PassExpected" })); return global::Trulic.Runtime.ParseResult.Failure<AliasAdvice>(errors);
+                    errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownEnumValue", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableValues"] = "UnwrapOperands, UnwrapOperandsAndElements, UnwrapContained, UnwrapContainedAndElements, NoEquality, UnwrapBase, UnwrapContainedBase, UnwrapContainerAlias, UnwrapBuilderSource, UseOrValidate, UseOrRevalidate, UseExpected, PassOrRevalidate, PassOrRevalidateElements, PassExpected" })); return global::Trulic.Runtime.ParseResult.Failure<AliasAdvice>(errors);
             }
         }
         errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<AliasAdvice>(errors);

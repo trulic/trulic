@@ -106,7 +106,7 @@ public class AliasHelpApplicabilityTests
             {
                 "sibling" => new("Takes(d.B)", $"let converted: UserId = d.B{suffix}; return Takes(converted)", AliasAdvice.PassOrRevalidate),
                 "outer" => new("TakesUsers(d.Orders)", $"let converted: Users = d.Orders{suffix}.map(item => item.Value); return TakesUsers(converted)",
-                    AliasAdvice.PassOrRevalidate),
+                    AliasAdvice.PassOrRevalidateElements),
                 _ => new("Takes(d.Label)", "Takes(d.One)", AliasAdvice.PassExpected, $"a `String` does not convert to `{prefix}UserId`"),
             };
         if (carrier == "payload")
@@ -292,6 +292,37 @@ public class AliasHelpApplicabilityTests
             .OfType<ReturnStatement>().Single().Value;
         var location = node is CallExpr call ? call.Arguments[0].Location : node.Location;
         return (SemanticAnalyzer.Analyze(route == "local" ? [core] : new[] { core, consumer }), location);
+    }
+
+    /// <summary>A case's alias beside its union's alias: the raw values
+    /// compare where the case's value comes first, as an equality of two
+    /// declared values reads them, and as elements of two lists in either
+    /// order. There the help unwraps, and the unwrapped comparison analyzes;
+    /// with the union first, it says the raw values have no equality, and
+    /// their comparison is refused.</summary>
+    [Theory]
+    [InlineData("c == p", "c.Value == p.Value", AliasAdvice.UnwrapOperands, "")]
+    [InlineData("p == c", "p.Value == c.Value", AliasAdvice.NoEquality, "a value of type `Payment` and a value of type `Card`")]
+    [InlineData("cs == ps", "cs.map(x => x.Value) == ps.map(y => y.Value)", AliasAdvice.UnwrapContained, "")]
+    [InlineData("ps == cs", "ps.map(y => y.Value) == cs.map(x => x.Value)", AliasAdvice.UnwrapContained, "")]
+    public void ACaseAliasBesideItsUnionAlias_GetsUnwrapAdvice_WhereTheRawValuesCompare(
+        string expression, string unwrapped, AliasAdvice advice, string reason)
+    {
+        static List<Diagnostic> Errors(string body) => [.. SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module App
+            shape Card {
+              N: Integer
+            }
+            union Payment(Card, String)
+            type C: Card
+            type P: Payment
+            pure F(c: C, p: P, cs: List<C>, ps: List<P>): Boolean {
+              return {{body}};
+            }
+            """)]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))];
+        Assert.Equal(AliasHelpPolicyFunctions.Text(advice, reason),
+            Assert.Single(Errors(expression), d => d.Code == DiagnosticCodes.DistinctAliasMixing).Help);
+        Assert.Equal(advice == AliasAdvice.NoEquality, Errors(unwrapped).Count > 0);
     }
 
     /// <summary>Two aliases that each name themselves inside a container have
