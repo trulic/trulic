@@ -177,7 +177,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 889 outcomes · 886 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 886; mutation: 1061 variants · 969 by rows · 7 by defect · 50 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 891 outcomes · 888 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 888; mutation: 1064 variants · 972 by rows · 7 by defect · 50 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -8468,40 +8468,46 @@ vacuously.</p>
 </div>
 <div class="decl" id="d-Trulic.Verification.VerificationPolicy.RejectionVerdict" data-name="rejectionverdict">
 <p><a id="m-Trulic.Verification.VerificationPolicy/declarations/function/52656a656374696f6e56657264696374"></a></p>
-<h3><code>pure RejectionVerdict</code>(hasWitness: <code>Boolean</code>, hasSite: <code>Boolean</code>, prod: <a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/50726f6475636962696c697479">Producibility</a>): <a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/52656a656374696f6e446973636861726765">RejectionDischarge</a></h3>
+<h3><code>pure RejectionVerdict</code>(hasWitness: <code>Boolean</code>, hasSite: <code>Boolean</code>, handedOn: <code>Boolean</code>, prod: <a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/50726f6475636962696c697479">Producibility</a>): <a href="#m-Trulic.Verification.VerificationPolicy/declarations/union/52656a656374696f6e446973636861726765">RejectionDischarge</a></h3>
 <p>Classify a rejection-completeness variant. A passing verify row that
-executes the kind is a concrete witness (no solver). Otherwise: a missing
-construction site is dead by the always-sound syntactic pre-pass; a present
-site is discharged symbolically — SAT is live, UNSAT is a dead contract
-member, unknown is refused with the reason recorded.</p>
+executes the kind is a concrete witness (no solver). Otherwise: a variant
+the body only hands on from a callee has no local site the solver can
+read, so it waits for the function's own row; a missing construction site
+is dead by the always-sound syntactic pre-pass; a present site is
+discharged symbolically — SAT is live, UNSAT is a dead contract member,
+unknown is refused with the reason recorded.</p>
 <p><strong>Rule:</strong> decision table</p>
 <table>
 <thead>
-<tr><th><code>hasWitness</code></th><th><code>hasSite</code></th><th><code>prod</code></th><th>result</th><th>shown by</th></tr>
+<tr><th><code>hasWitness</code></th><th><code>hasSite</code></th><th><code>handedOn</code></th><th><code>prod</code></th><th>result</th><th>shown by</th></tr>
 </thead>
 <tbody>
-<tr><td><code>true</code></td><td><code>_</code></td><td><code>_</code></td><td><code>RejectionDischarge.Witnessed</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/1">"Rejection discharge tiers", row 1</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/2">"Rejection discharge tiers", row 2</a></td></tr>
-<tr><td><code>_</code></td><td><code>false</code></td><td><code>_</code></td><td><code>RejectionDischarge.DeadNoSite</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/3">"Rejection discharge tiers", row 3</a></td></tr>
-<tr><td><code>_</code></td><td><code>_</code></td><td><code>Producible</code></td><td><code>RejectionDischarge.SymbolicLive</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/4">"Rejection discharge tiers", row 4</a></td></tr>
-<tr><td><code>_</code></td><td><code>_</code></td><td><code>Dead</code></td><td><code>RejectionDischarge.DeadUnsat</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/5">"Rejection discharge tiers", row 5</a></td></tr>
-<tr><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>RejectionDischarge.RefusedUnknown</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/6">"Rejection discharge tiers", row 6</a></td></tr>
+<tr><td><code>true</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>RejectionDischarge.Witnessed</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/1">"Rejection discharge tiers", row 1</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/2">"Rejection discharge tiers", row 2</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/3">"Rejection discharge tiers", row 3</a></td></tr>
+<tr><td><code>_</code></td><td><code>false</code></td><td><code>true</code></td><td><code>_</code></td><td><code>RejectionDischarge.HandedOnUnwitnessed</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/5">"Rejection discharge tiers", row 5</a></td></tr>
+<tr><td><code>_</code></td><td><code>false</code></td><td><code>_</code></td><td><code>_</code></td><td><code>RejectionDischarge.DeadNoSite</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/4">"Rejection discharge tiers", row 4</a></td></tr>
+<tr><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>Producible</code></td><td><code>RejectionDischarge.SymbolicLive</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/6">"Rejection discharge tiers", row 6</a>, <a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/7">"Rejection discharge tiers", row 7</a></td></tr>
+<tr><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>Dead</code></td><td><code>RejectionDischarge.DeadUnsat</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/8">"Rejection discharge tiers", row 8</a></td></tr>
+<tr><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>_</code></td><td><code>RejectionDischarge.RefusedUnknown</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/9">"Rejection discharge tiers", row 9</a></td></tr>
 </tbody>
 </table>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Rejection discharge tiers</strong> <em>[verified]</em> — listed examples checked
 <ul>
-<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/1"></a><code>(hasWitness: true, hasSite: true, prod: Producibility.Producible)</code> == RejectionDischarge.Witnessed</li>
-<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/2"></a><code>(hasWitness: true, hasSite: false, prod: Producibility.Dead)</code> == RejectionDischarge.Witnessed</li>
-<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/3"></a><code>(hasWitness: false, hasSite: false, prod: Producibility.Dead)</code> == RejectionDischarge.DeadNoSite</li>
-<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/4"></a><code>(hasWitness: false, hasSite: true, prod: Producibility.Producible)</code> == RejectionDischarge.SymbolicLive</li>
-<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/5"></a><code>(hasWitness: false, hasSite: true, prod: Producibility.Dead)</code> == RejectionDischarge.DeadUnsat</li>
-<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/6"></a><code>(hasWitness: false, hasSite: true, prod: Producibility.Unknown)</code> == RejectionDischarge.RefusedUnknown</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/1"></a><code>(hasWitness: true, hasSite: true, handedOn: false, prod: Producibility.Producible)</code> == RejectionDischarge.Witnessed</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/2"></a><code>(hasWitness: true, hasSite: false, handedOn: false, prod: Producibility.Dead)</code> == RejectionDischarge.Witnessed</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/3"></a><code>(hasWitness: true, hasSite: false, handedOn: true, prod: Producibility.Dead)</code> == RejectionDischarge.Witnessed</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/4"></a><code>(hasWitness: false, hasSite: false, handedOn: false, prod: Producibility.Dead)</code> == RejectionDischarge.DeadNoSite</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/5"></a><code>(hasWitness: false, hasSite: false, handedOn: true, prod: Producibility.Dead)</code> == RejectionDischarge.HandedOnUnwitnessed</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/6"></a><code>(hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Producible)</code> == RejectionDischarge.SymbolicLive</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/7"></a><code>(hasWitness: false, hasSite: true, handedOn: true, prod: Producibility.Producible)</code> == RejectionDischarge.SymbolicLive</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/8"></a><code>(hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Dead)</code> == RejectionDischarge.DeadUnsat</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionVerdict/verify/1/row/9"></a><code>(hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Unknown)</code> == RejectionDischarge.RefusedUnknown</li>
 </ul>
 </li>
 </ul>
-<p><strong>Evidence:</strong> 5 outcomes · 5 by rows · CC 5</p>
-<p><strong>Mutation:</strong> 6 variants · 6 by rows</p>
+<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 6</p>
+<p><strong>Mutation:</strong> 8 variants · 8 by rows</p>
 </div>
 <div class="decl" id="d-Trulic.Verification.VerificationPolicy.RejectionState" data-name="rejectionstate">
 <p><a id="m-Trulic.Verification.VerificationPolicy/declarations/function/52656a656374696f6e5374617465"></a></p>
@@ -8516,8 +8522,9 @@ member, unknown is refused with the reason recorded.</p>
 <tr><td><code>Witnessed</code></td><td><code>VerificationState.Verified</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/1">"Rejection discharge state", row 1</a></td></tr>
 <tr><td><code>SymbolicLive</code></td><td><code>VerificationState.Verified</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/2">"Rejection discharge state", row 2</a></td></tr>
 <tr><td><code>DeadNoSite</code></td><td><code>VerificationState.Failed</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/3">"Rejection discharge state", row 3</a></td></tr>
-<tr><td><code>DeadUnsat</code></td><td><code>VerificationState.Failed</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/4">"Rejection discharge state", row 4</a></td></tr>
-<tr><td><code>RefusedUnknown</code></td><td><code>VerificationState.Refused</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/5">"Rejection discharge state", row 5</a></td></tr>
+<tr><td><code>HandedOnUnwitnessed</code></td><td><code>VerificationState.Failed</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/4">"Rejection discharge state", row 4</a></td></tr>
+<tr><td><code>DeadUnsat</code></td><td><code>VerificationState.Failed</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/5">"Rejection discharge state", row 5</a></td></tr>
+<tr><td><code>RefusedUnknown</code></td><td><code>VerificationState.Refused</code></td><td><a href="#m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/6">"Rejection discharge state", row 6</a></td></tr>
 </tbody>
 </table>
 <p><strong>Verified behaviors:</strong></p>
@@ -8527,13 +8534,14 @@ member, unknown is refused with the reason recorded.</p>
 <li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/1"></a><code>RejectionDischarge.Witnessed</code> == VerificationState.Verified</li>
 <li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/2"></a><code>RejectionDischarge.SymbolicLive</code> == VerificationState.Verified</li>
 <li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/3"></a><code>RejectionDischarge.DeadNoSite</code> == VerificationState.Failed</li>
-<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/4"></a><code>RejectionDischarge.DeadUnsat</code> == VerificationState.Failed</li>
-<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/5"></a><code>RejectionDischarge.RefusedUnknown</code> == VerificationState.Refused</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/4"></a><code>RejectionDischarge.HandedOnUnwitnessed</code> == VerificationState.Failed</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/5"></a><code>RejectionDischarge.DeadUnsat</code> == VerificationState.Failed</li>
+<li><a id="m-Trulic.Verification.VerificationPolicy/functions/RejectionState/verify/1/row/6"></a><code>RejectionDischarge.RefusedUnknown</code> == VerificationState.Refused</li>
 </ul>
 </li>
 </ul>
-<p><strong>Evidence:</strong> 5 outcomes · 5 by rows · CC 5</p>
-<p><strong>Mutation:</strong> 5 variants · 5 by rows</p>
+<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 6</p>
+<p><strong>Mutation:</strong> 6 variants · 6 by rows</p>
 </div>
 <div class="decl" id="d-Trulic.Verification.VerificationPolicy.FailingCount" data-name="failingcount">
 <p><a id="m-Trulic.Verification.VerificationPolicy/declarations/function/4661696c696e67436f756e74"></a></p>
@@ -8711,13 +8719,15 @@ contract member), and an undecided solver result is Unknown.</p>
 <h3><code>RejectionDischarge</code></h3>
 <p>The discharge form for one rejection-completeness variant (ADR-0010),
 witness-first then symbolic. Witnessed and SymbolicLive are Verified; the
-two Dead forms are Failed ("No Dead Contract Members"); RefusedUnknown is
-Refused. The form is retained so consumers can tell a witnessed VC from a
-symbolic one, and a syntactically-dead variant from a UNSAT-dead one.</p>
+two Dead forms and HandedOnUnwitnessed are Failed ("No Dead Contract
+Members"); RefusedUnknown is Refused. The form is retained so consumers can
+tell a witnessed VC from a symbolic one, a syntactically-dead variant from a
+UNSAT-dead one, and a variant only a callee raises from either.</p>
 <ul>
 <li><strong><code>Witnessed</code></strong></li>
 <li><strong><code>SymbolicLive</code></strong></li>
 <li><strong><code>DeadNoSite</code></strong></li>
+<li><strong><code>HandedOnUnwitnessed</code></strong></li>
 <li><strong><code>DeadUnsat</code></strong></li>
 <li><strong><code>RefusedUnknown</code></strong></li>
 </ul>
@@ -8736,8 +8746,8 @@ symbolic one, and a syntactically-dead variant from a UNSAT-dead one.</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 84 outcomes · 84 by rows · CC 81</p>
-<p><strong>Mutation:</strong> 81 variants · 79 by rows · 2 equivalent (Z3)</p>
+<p><strong>Evidence:</strong> 86 outcomes · 86 by rows · CC 83</p>
+<p><strong>Mutation:</strong> 84 variants · 82 by rows · 2 equivalent (Z3)</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

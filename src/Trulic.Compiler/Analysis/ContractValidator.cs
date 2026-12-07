@@ -574,7 +574,8 @@ public sealed class ContractValidator
     private static ChannelObligations? ChannelObligationsOf(
         FunctionDecl func, ModuleAnalysis analysis,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, bool includeSingleOwner = false,
-        Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>>? aliasEntryOnly = null)
+        Dictionary<FunctionDecl, IReadOnlyList<RejectionKind>>? aliasEntryOnly = null,
+        HashSet<CallExpr>? skippedCalls = null)
     {
         if (ExternContracts.GetEffectiveRejects(func) is null)
             return null;
@@ -630,6 +631,8 @@ public sealed class ContractValidator
         var handedOn = new List<RejectionKind>();
         foreach (var site in RejectionSites.UnhandledInFunction(func, conversions).Calls)
         {
+            if (skippedCalls?.Contains(site.Call) == true)
+                continue;
             if (analysis.Typed.SymbolOf(site.Call.Target) is not Binding.Symbol.Declaration declaration
                 || analysis.ModuleNamed(declaration.Module) is not { } calleeModule
                 || calleeModule.Declarations.OfType<FunctionDecl>()
@@ -688,6 +691,19 @@ public sealed class ContractValidator
             .GroupBy(kind => kind.Identity, StringComparer.Ordinal)
             .Select(group => group.First()).ToList();
     }
+
+    /// <summary>The kinds a call in <paramref name="function"/> hands on
+    /// unhandled from its callee, without the callee's host-entry-only
+    /// kinds, and without the calls in <paramref name="skipped"/>.</summary>
+    internal static IReadOnlyList<RejectionKind> HandedOnRejections(
+        FunctionDecl function, ModuleAnalysis analysis,
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, HashSet<CallExpr> skipped) =>
+        ChannelObligationsOf(function, analysis, conversions, includeSingleOwner: true, skippedCalls: skipped)?.HandedOn ?? [];
+
+    /// <summary>The module's temporal conversions by call, which
+    /// <see cref="HandedOnRejections"/> reads.</summary>
+    internal static IReadOnlyDictionary<CallExpr, TemporalMembers.Member> TemporalConversions(ModuleAnalysis analysis) =>
+        TemporalRejectionSites.Collect(analysis.Module, analysis).ByNode;
 
     internal static IReadOnlyList<RejectionKind> AliasEntryOnlyRejections(
         FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis) =>

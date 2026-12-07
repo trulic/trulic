@@ -6846,18 +6846,26 @@ public static partial class ExpressionEmitter
     /// reads them. A reader outside emission that holds the written tree passes
     /// <paramref name="keptArms"/>, the arms the emitter kept, which only the
     /// rewritten tree or the emitted branch site tells; where it answers null
-    /// the arms are read as without it.
+    /// the arms are read as without it. With <paramref name="literalConditions"/>,
+    /// an <c>if</c> whose condition is a <c>true</c> or <c>false</c> literal
+    /// is read by the side it takes; emission and <c>TRULIC2185</c> keep both
+    /// sides, as the host does.
     /// </summary>
     internal static AstNode? FallOff(
         AstNode body, Analysis.ModuleAnalysis? analysis,
-        Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms = null) => body switch
+        Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms = null,
+        bool literalConditions = false) => body switch
     {
         ReturnStatement or RejectStatement => null,
-        Block block => BlockFallOff(block, analysis, keptArms),
+        Block block => BlockFallOff(block, analysis, keptArms, literalConditions),
+        IfStatement { Condition: LiteralExpr { Kind: LiteralKind.Boolean } literal } taken when literalConditions =>
+            literal.RawValue is "true"
+                ? FallOff(taken.ThenBlock, analysis, keptArms, literalConditions)
+                : taken.ElseBlock is { } elseBlock ? FallOff(elseBlock, analysis, keptArms, literalConditions) : body,
         IfStatement { ElseBlock: { } elseBlock } closed =>
-            FallOff(closed.ThenBlock, analysis, keptArms) ?? FallOff(elseBlock, analysis, keptArms),
-        ExprStatement { Expression: MatchExpr match } => MatchFallOff(match, analysis, keptArms),
-        MatchExpr match => MatchFallOff(match, analysis, keptArms),
+            FallOff(closed.ThenBlock, analysis, keptArms, literalConditions) ?? FallOff(elseBlock, analysis, keptArms, literalConditions),
+        ExprStatement { Expression: MatchExpr match } => MatchFallOff(match, analysis, keptArms, literalConditions),
+        MatchExpr match => MatchFallOff(match, analysis, keptArms, literalConditions),
         _ => body,
     };
 
@@ -6865,25 +6873,27 @@ public static partial class ExpressionEmitter
     /// falls off where its last statement does, or at itself when empty. Each
     /// statement is read once, so nested open branches stay linear.</summary>
     private static AstNode? BlockFallOff(
-        Block block, Analysis.ModuleAnalysis? analysis, Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms)
+        Block block, Analysis.ModuleAnalysis? analysis, Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms,
+        bool literalConditions)
     {
         AstNode? open = block;
         foreach (var statement in block.Statements)
-            if ((open = FallOff(statement, analysis, keptArms)) is null)
+            if ((open = FallOff(statement, analysis, keptArms, literalConditions)) is null)
                 return null;
         return block.TrailingExpr switch
         {
-            MatchExpr trailing when BlockReturnSemantics.IsStatementShaped(trailing) => FallOff(trailing, analysis, keptArms),
+            MatchExpr trailing when BlockReturnSemantics.IsStatementShaped(trailing) => FallOff(trailing, analysis, keptArms, literalConditions),
             not null => null,
             _ => open,
         };
     }
 
     private static AstNode? MatchFallOff(
-        MatchExpr match, Analysis.ModuleAnalysis? analysis, Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms) =>
+        MatchExpr match, Analysis.ModuleAnalysis? analysis, Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms,
+        bool literalConditions) =>
         (keptArms?.Invoke(match)
             ?? (analysis is null ? Analysis.MatchArmSubsumption.LiveArms(match) : Analysis.MatchArmSubsumption.LiveArms(match, analysis)))
-            .Select(live => FallOff(live.Arm.Body, analysis, keptArms))
+            .Select(live => FallOff(live.Arm.Body, analysis, keptArms, literalConditions))
             .FirstOrDefault(point => point is not null);
 
     /// <summary>

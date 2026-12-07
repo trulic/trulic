@@ -508,42 +508,51 @@ union Producibility {
 
 /// The discharge form for one rejection-completeness variant (ADR-0010),
 /// witness-first then symbolic. Witnessed and SymbolicLive are Verified; the
-/// two Dead forms are Failed ("No Dead Contract Members"); RefusedUnknown is
-/// Refused. The form is retained so consumers can tell a witnessed VC from a
-/// symbolic one, and a syntactically-dead variant from a UNSAT-dead one.
+/// two Dead forms and HandedOnUnwitnessed are Failed ("No Dead Contract
+/// Members"); RefusedUnknown is Refused. The form is retained so consumers can
+/// tell a witnessed VC from a symbolic one, a syntactically-dead variant from a
+/// UNSAT-dead one, and a variant only a callee raises from either.
 union RejectionDischarge {
   Witnessed
   SymbolicLive
   DeadNoSite
+  HandedOnUnwitnessed
   DeadUnsat
   RefusedUnknown
 }
 
 /// Classify a rejection-completeness variant. A passing verify row that
-/// executes the kind is a concrete witness (no solver). Otherwise: a missing
-/// construction site is dead by the always-sound syntactic pre-pass; a present
-/// site is discharged symbolically — SAT is live, UNSAT is a dead contract
-/// member, unknown is refused with the reason recorded.
+/// executes the kind is a concrete witness (no solver). Otherwise: a variant
+/// the body only hands on from a callee has no local site the solver can
+/// read, so it waits for the function's own row; a missing construction site
+/// is dead by the always-sound syntactic pre-pass; a present site is
+/// discharged symbolically — SAT is live, UNSAT is a dead contract member,
+/// unknown is refused with the reason recorded.
 pure RejectionVerdict(
   hasWitness: Boolean,
   hasSite: Boolean,
+  handedOn: Boolean,
   prod: Producibility
 ): RejectionDischarge
   verify "Rejection discharge tiers" {
-    (hasWitness: true, hasSite: true, prod: Producibility.Producible) == RejectionDischarge.Witnessed
-    (hasWitness: true, hasSite: false, prod: Producibility.Dead) == RejectionDischarge.Witnessed
-    (hasWitness: false, hasSite: false, prod: Producibility.Dead) == RejectionDischarge.DeadNoSite
-    (hasWitness: false, hasSite: true, prod: Producibility.Producible) == RejectionDischarge.SymbolicLive
-    (hasWitness: false, hasSite: true, prod: Producibility.Dead) == RejectionDischarge.DeadUnsat
-    (hasWitness: false, hasSite: true, prod: Producibility.Unknown) == RejectionDischarge.RefusedUnknown
+    (hasWitness: true, hasSite: true, handedOn: false, prod: Producibility.Producible) == RejectionDischarge.Witnessed
+    (hasWitness: true, hasSite: false, handedOn: false, prod: Producibility.Dead) == RejectionDischarge.Witnessed
+    (hasWitness: true, hasSite: false, handedOn: true, prod: Producibility.Dead) == RejectionDischarge.Witnessed
+    (hasWitness: false, hasSite: false, handedOn: false, prod: Producibility.Dead) == RejectionDischarge.DeadNoSite
+    (hasWitness: false, hasSite: false, handedOn: true, prod: Producibility.Dead) == RejectionDischarge.HandedOnUnwitnessed
+    (hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Producible) == RejectionDischarge.SymbolicLive
+    (hasWitness: false, hasSite: true, handedOn: true, prod: Producibility.Producible) == RejectionDischarge.SymbolicLive
+    (hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Dead) == RejectionDischarge.DeadUnsat
+    (hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Unknown) == RejectionDischarge.RefusedUnknown
   }
 {
-  return table (hasWitness, hasSite, prod) {
-    (true, _, _) => RejectionDischarge.Witnessed
-    (_, false, _) => RejectionDischarge.DeadNoSite
-    (_, _, Producible) => RejectionDischarge.SymbolicLive
-    (_, _, Dead) => RejectionDischarge.DeadUnsat
-    (_, _, _) => RejectionDischarge.RefusedUnknown
+  return table (hasWitness, hasSite, handedOn, prod) {
+    (true, _, _, _) => RejectionDischarge.Witnessed
+    (_, false, true, _) => RejectionDischarge.HandedOnUnwitnessed
+    (_, false, _, _) => RejectionDischarge.DeadNoSite
+    (_, _, _, Producible) => RejectionDischarge.SymbolicLive
+    (_, _, _, Dead) => RejectionDischarge.DeadUnsat
+    (_, _, _, _) => RejectionDischarge.RefusedUnknown
   };
 }
 
@@ -553,6 +562,7 @@ pure RejectionState(discharge: RejectionDischarge): VerificationState
     (RejectionDischarge.Witnessed) == VerificationState.Verified
     (RejectionDischarge.SymbolicLive) == VerificationState.Verified
     (RejectionDischarge.DeadNoSite) == VerificationState.Failed
+    (RejectionDischarge.HandedOnUnwitnessed) == VerificationState.Failed
     (RejectionDischarge.DeadUnsat) == VerificationState.Failed
     (RejectionDischarge.RefusedUnknown) == VerificationState.Refused
   }
@@ -561,6 +571,7 @@ pure RejectionState(discharge: RejectionDischarge): VerificationState
     Witnessed => VerificationState.Verified
     SymbolicLive => VerificationState.Verified
     DeadNoSite => VerificationState.Failed
+    HandedOnUnwitnessed => VerificationState.Failed
     DeadUnsat => VerificationState.Failed
     RefusedUnknown => VerificationState.Refused
   };
