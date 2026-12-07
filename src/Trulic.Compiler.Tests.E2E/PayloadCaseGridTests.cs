@@ -642,12 +642,13 @@ public sealed class PayloadCaseGridTests
 
     /// <summary>An owner no import names, beside a shape of the case's name:
     /// the bare brace is the shape and the owner's name names nothing, so the
-    /// message names the case in prose and <c>compile fix</c> leaves the
-    /// call.</summary>
+    /// message names the case in prose and the help writes no record
+    /// literal.</summary>
     [Fact]
-    public void AHiddenOwnerBesideASameNamedShape_IsNamedInProse()
+    public void AHiddenOwnerBesideASameNamedShape_IsNamedInProse_WithNoLiteral()
     {
         Assert.Equal([Prose(HiddenShapeConsumer, "return ", "Shape.Rect", "W, H")], AnalysisErrors(HiddenShapeRight, HiddenShapeConsumer));
+        TheHelpWritesNone(HiddenShapeConsumer, HiddenShapeRight);
     }
 
     private const string TransitiveRight = """
@@ -724,7 +725,7 @@ public sealed class PayloadCaseGridTests
     /// A positional case under a generic owner with explicit type arguments
     /// (R-R13, the review's Probe.G), with no slot and no field that uses the
     /// parameter: a literal without the arguments cannot infer it, so the
-    /// message names the case in prose and <c>compile fix</c> leaves the call.
+    /// message names the case in prose and the help writes no record literal.
     /// </summary>
     [Theory]
     [InlineData("Box<Integer>.Pair(1, 2)")]
@@ -732,6 +733,7 @@ public sealed class PayloadCaseGridTests
     {
         var source = GenericBox(value);
         Assert.Equal([Prose(source, "let p = ", "Box.Pair", "X, Y")], AnalysisErrors(source));
+        TheHelpWritesNone(source);
     }
 
     private static string BareGeneric(string cases, string value) => $$"""
@@ -755,10 +757,10 @@ public sealed class PayloadCaseGridTests
     /// <summary>
     /// A bare call of a generic union's case with no slot (R-R17, the review's
     /// gph and gmix): the call and the brace infer the parameter differently,
-    /// so the bare brace the fixer would write is another error, TRULIC2157
-    /// where no field uses the parameter and TRULIC2115 where the brace takes
-    /// it from the first field. The message names the case in prose, and
-    /// <c>compile fix</c> leaves the call.
+    /// so the bare brace is another error, TRULIC2157 where no field uses the
+    /// parameter and TRULIC2115 where the brace takes it from the first
+    /// field. The message names the case in prose, and the help writes no
+    /// record literal.
     /// </summary>
     [Theory]
     [InlineData("Pair(X: Integer, Y: Integer)\n  Full(V: T)", "Pair(1, 2)", "Pair { X: 1, Y: 2 }", "TRULIC2157")]
@@ -767,6 +769,7 @@ public sealed class PayloadCaseGridTests
     {
         var source = BareGeneric(cases, value);
         Assert.Equal([Prose(source, "let p = ", "Box.Pair", "X, Y")], AnalysisErrors(source));
+        TheHelpWritesNone(source);
 
         Assert.Contains(AnalysisErrors(BareGeneric(cases, brace)), error => error.StartsWith(braceCode, StringComparison.Ordinal));
     }
