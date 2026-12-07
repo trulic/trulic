@@ -484,8 +484,12 @@ internal sealed class DocumentSymbolWalker
 
         WithLocals(function.Name, locals, () =>
         {
+            var channels = RejectionChannels.Of(function, _analysis.RejectionDomains);
             foreach (var check in function.Checks)
-                WalkCheck(check);
+            {
+                WalkExpr(check.Condition);
+                WalkRejectionHead(check.RejectsExpr, channels, isCheck: true);
+            }
 
             // The predicate subject's whole type, with its arguments, so a
             // built-in member is typed as the compiler types it.
@@ -493,8 +497,11 @@ internal sealed class DocumentSymbolWalker
             var subjectType = Trulic.Compiler.Analysis.ExternContracts.GetSuccessType(function);
             var previousSubjectType = _predicateSubjectTypeRef;
             _predicateSubjectTypeRef = subjectType;
+            var rowChannels = channels.IsEmpty && function.Checks.Count > 0
+                ? RejectionHeads.ThrowingCheckKinds(function, _analysis)
+                : channels;
             foreach (var verify in function.VerifyBlocks)
-                WalkVerify(verify, subjectType.Name);
+                WalkVerify(verify, subjectType.Name, rowChannels);
 
             foreach (var forall in function.ForallBlocks)
             {
@@ -850,7 +857,7 @@ internal sealed class DocumentSymbolWalker
     /// being walked, or null outside one.</summary>
     private TypeRef? _predicateSubjectTypeRef;
 
-    private void WalkVerify(VerifyBlock verify, string? subjectTypeName)
+    private void WalkVerify(VerifyBlock verify, string? subjectTypeName, ChannelSet? rejectionChannels = null)
     {
         WalkFulfills(verify.Fulfills, verify.Location);
 
@@ -858,7 +865,7 @@ internal sealed class DocumentSymbolWalker
         _inVerify = true;
 
         foreach (var assertion in verify.Assertions)
-            WalkAssertion(assertion, subjectTypeName);
+            WalkAssertion(assertion, subjectTypeName, rejectionChannels);
 
         _inVerify = wasInVerify;
     }
@@ -895,7 +902,8 @@ internal sealed class DocumentSymbolWalker
         _inVerify = wasInVerify;
     }
 
-    private void WalkAssertion(VerifyAssertion assertion, string? subjectTypeName)
+    private void WalkAssertion(
+        VerifyAssertion assertion, string? subjectTypeName, ChannelSet? rejectionChannels = null)
     {
         // The row-leading subject application is destructured into Inputs, so it
         // carries no ItExpr. When it was written explicitly as `it(args)`
@@ -915,8 +923,13 @@ internal sealed class DocumentSymbolWalker
         var expected = assertion.Expected;
         if (expected.EqualityValue is not null)
             WalkExpr(expected.EqualityValue);
-        if (expected.RejectsValue is not null)
-            WalkExpr(expected.RejectsValue);
+        if (expected.RejectsValue is { } head)
+        {
+            if (rejectionChannels is null)
+                WalkExpr(head);
+            else
+                WalkRejectionHead(head, rejectionChannels, isCheck: false);
+        }
         if (expected.EmitsValues is not null)
         {
             foreach (var emit in expected.EmitsValues)
@@ -954,6 +967,95 @@ internal sealed class DocumentSymbolWalker
     {
         WalkExpr(check.Condition);
         WalkExpr(check.RejectsExpr);
+    }
+
+    private void WalkRejectionHead(AstNode head, ChannelSet channels, bool isCheck)
+    {
+        RejectionForm? form;
+        VariantDomain? owner;
+        if (isCheck && channels.IsEmpty)
+        {
+            var reading = _analysis.ClauseFreeReject(head);
+            form = reading.Form;
+            owner = reading.Judged is { Verdict: HeadVerdict.Resolved, Kind: { } kind } ? kind.Group : null;
+        }
+        else
+        {
+            var target = RejectionForms.ResolveTarget(head, channels, _analysis.RejectionScope);
+            form = target.Kind == RejectionTargetKind.NoForm ? null : target.Form;
+            owner = target.IsResolved ? target.Domain : null;
+        }
+
+        var walked = _references.Count;
+        WalkExpr(head);
+        // Check heads can name parameters. Verify rows bind without them.
+        if (form is not { } written
+            || isCheck && written.Owner is { } prefix && _locals.ContainsKey(prefix.Split('.')[0])
+            || RejectionMemberSpan(head, written) is not { } span)
+            return;
+
+        var resolved = owner is { DeclaringModule: { } module }
+            && !_analysis.RejectionScope.Domains.IsForeignPrivate(owner)
+                ? new SymbolKey(SymbolKind.Variant, module, owner.Name, written.Variant)
+                : null;
+        var key = resolved is not null && DeclaredInSource(resolved.Module, resolved.Container, resolved.Name)
+            ? resolved
+            : null;
+        // A qualified head with no source case keeps the ordinary walk of its written path.
+        if (key is null && written.Owner is not null)
+            return;
+
+        // Preserve value references and any existing reference to the resolved case, including a built-in case.
+        // A type of the case's name gives way to the case the compiler resolved.
+        // A case the walk placed before the member token sits in the head's
+        // written name, such as its type argument (`E<Empty>.Empty`): the
+        // member token is the case's only place in the head.
+        var attached = false;
+        for (var i = _references.Count - 1; i >= walked; i--)
+        {
+            var reference = _references[i];
+            var atMember = reference.Span.Line == span.Line && reference.Span.Column == span.Column;
+            var before = reference.Span.Line < span.Line
+                || reference.Span.Line == span.Line && reference.Span.Column < span.Column;
+            if (!atMember && !before)
+                continue;
+            if (before
+                    ? reference.Key == resolved
+                    : reference.Key.Kind == SymbolKind.Variant && reference.Key != resolved
+                        || reference.Key.Kind == SymbolKind.Type && resolved is not null)
+                _references.RemoveAt(i);
+            else if (atMember)
+                attached = true;
+        }
+        if (key is not null && !attached)
+            _references.Add(new SymbolReference(key, span, Effective(UsageKind.ValuePosition)));
+    }
+
+    private SymbolSpan? RejectionMemberSpan(AstNode head, RejectionForm form)
+    {
+        // A dotted head carries the span of each name it writes, so a type
+        // argument that repeats the member's name (`L.E<Empty>.Empty`) is
+        // never taken for it.
+        if ((head is CallExpr { Target: var target } ? target : head) is QualifiedIdentifierExpr qualified
+            && qualified.PartSpan(qualified.Parts.Count - 1) is { Start: var start })
+            return new SymbolSpan(_uri, start.Line, start.Column, RawSpanLengthAt(start, form.Variant));
+        var from = head switch
+        {
+            CallExpr call => call.Target.Location,
+            ConstructExpr construct => construct.Type.Location,
+            QualifiedIdentifierExpr path => path.PartSpan(0)?.Start ?? path.Location,
+            _ => head.Location,
+        };
+        if (form.Owner is { } owner)
+        {
+            foreach (var part in owner.Split('.'))
+            {
+                if (FindNameSpan(from, part) is not { } span)
+                    return null;
+                from = new SourceLocation(span.Line, span.Column + span.Length);
+            }
+        }
+        return FindNameSpan(from, form.Variant);
     }
 
     private void WalkFulfills(IReadOnlyList<string> ids, SourceLocation from)
