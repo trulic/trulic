@@ -56,6 +56,11 @@ internal static class CrossModuleGraph
                         if (analysis.VisibleTypeHead(TypeRef.Simple(head, channel.Written.Location)) is { } bound)
                             AddBound(owner.IsAliasRejection ? bound : analysis.ResolveBaseType(bound)?.Base ?? bound);
                     }
+            foreach (var check in module.Declarations.SelectMany(RecordChecks))
+                if (RejectionForms.DeclaredOwner(check, analysis) is ({ Owner: { } spelling } form, _)
+                    && RejectionForms.WrittenOwner(form, analysis.RejectionScope) is { } owner
+                    && analysis.VisibleTypeHead(TypeRef.Simple(spelling, check.RejectsExpr.Location)) is { } bound)
+                    AddBound(owner.IsAliasRejection ? bound : analysis.ResolveBaseType(bound)?.Base ?? bound);
             foreach (var group in TransitionRejections.BlocksOf(module).SelectMany(block => block.Handles))
                 if (TransitionRejections.FactChannelPayload(group, analysis.Typed) is { } payload)
                 {
@@ -94,8 +99,14 @@ internal static class CrossModuleGraph
             .ToList();
     }
 
-    private readonly record struct Written(TypeRef Type, ModuleDecl? In);
+    private static IReadOnlyList<CheckClause> RecordChecks(AstNode declaration) => declaration switch
+    {
+        ShapeDecl shape => shape.Checks,
+        EntityDecl entity => entity.Checks,
+        _ => [],
+    };
 
+    private readonly record struct Written(TypeRef Type, ModuleDecl? In);
     private static IEnumerable<Written> CollectReferencedTypeNames(
         ModuleDecl module, VariantDomains.InjectionScope scope, Func<TypeRef, (ModuleDecl Module, UnionDecl Union)?> unionNamed)
     {

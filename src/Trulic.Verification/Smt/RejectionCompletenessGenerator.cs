@@ -32,15 +32,28 @@ internal static class RejectionCompletenessGenerator
             // An extern's channel is its host's, which no body produces.
             if (decl is not FunctionDecl { Rejects: not null } fn) continue;
             var constructions = RejectionConstructions.For(fn, analysis.RejectionScope);
+            var family = new List<(ModuleVcSubject Subject, string Identity)>();
             foreach (var entry in constructions.Channels.Entries)
             {
                 if (entry is { Member: null, Group: { IsError: true, IsAliasRejection: false } whole }
                     && DeclaredVariants(whole, analysis) is { } variants)
                 {
                     var at = whole.DeclaringModule == module.Name ? null : entry.Written.Location;
-                    CollectFunction(module, sourceFile, fn, whole, entry.Written.Name, variants, at, constructions, analysis, conversions, subjects);
+                    CollectFunction(module, sourceFile, fn, whole, entry.Written.Name, variants, at, constructions, analysis, conversions, family);
                 }
             }
+
+            // Two owners of the clause can each declare a member of one name.
+            // Only those results take the member's declaring identity, the key
+            // a witness already uses, so no alias or module order decides it.
+            var shared = family.DistinctBy(member => (member.Subject.EntryName, member.Identity))
+                .CountBy(member => member.Subject.EntryName)
+                .Where(name => name.Value > 1)
+                .Select(name => name.Key)
+                .ToHashSet(System.StringComparer.Ordinal);
+            subjects.AddRange(family.Select(member => shared.Contains(member.Subject.EntryName)
+                ? member.Subject with { EntryName = $"vc.reject.{fn.Name}.{member.Identity}" }
+                : member.Subject));
         }
 
         return subjects;
@@ -57,7 +70,7 @@ internal static class RejectionCompletenessGenerator
         RejectionConstructions constructions,
         ModuleAnalysis analysis,
         System.Lazy<IReadOnlyDictionary<CallExpr, TemporalMembers.Member>> conversions,
-        List<ModuleVcSubject> subjects)
+        List<(ModuleVcSubject Subject, string Identity)> family)
     {
         var constructed = new HashSet<string>(System.StringComparer.Ordinal);
         var shapeEntityNames = new HashSet<string>(System.StringComparer.Ordinal);
@@ -104,7 +117,7 @@ internal static class RejectionCompletenessGenerator
                 continue;
             var hasSite = constructed.Contains(kind.Identity);
 
-            subjects.Add(new ModuleVcSubject(
+            family.Add((new ModuleVcSubject(
                 EntryName: $"vc.reject.{fn.Name}.{variant.Name}",
                 SourceFile: sourceFile,
                 Line: (at ?? variant.Location).Line,
@@ -113,7 +126,7 @@ internal static class RejectionCompletenessGenerator
                 Claim: ModuleVcClaim.RejectionCompleteness,
                 Tier: hasSite ? VcTier.Fast : VcTier.Instant,
                 Discharge: (s, ctx) => DischargeVariant(
-                    s, module, fn, kind, spelled, analysis, hasSite, handedOn, ctx)));
+                    s, module, fn, kind, spelled, analysis, hasSite, handedOn, ctx)), kind.Identity));
         }
     }
 

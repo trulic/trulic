@@ -2686,7 +2686,9 @@ internal sealed partial class Typer
                     else if (node is TableExpr)
                         Hole(node, "the rows of this `table` share no type", branchJoin: true);
                     else
-                        Hole(node, $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here");
+                        Hole(node, $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here"
+                            + (expected is null && node is ConstructExpr { Type.TypeArgs.Count: 0 } brace
+                                && !brace.Type.Name.Contains('.') ? HiddenCaseOwnerHint(brace) : null));
                 }
                 if (expected is not null && type is not null
                     && ConversionLattice.Between(type, expected, _analysis) is { } conversion)
@@ -3043,7 +3045,7 @@ internal sealed partial class Typer
             {
                 var start = _holes.Count;
                 foreach (var value in ParameterisedFields(construct.Assignments, payload)) { Inherit(value); _givenByPeers.Add(value); }
-                BraceVariantFields(construct, env, payload, null);
+                BraceVariantFields(construct, variant, env, payload, null);
                 var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
                 var refused = false;
                 var asControl = JoinsAsItsControl(construct, start);
@@ -3066,7 +3068,7 @@ internal sealed partial class Typer
                         && !MentionsTypeParameter(_analysis.Instantiated(declared, partial));
                     RefusedConstructions[construct] = [.. ParameterisedFields(construct.Assignments.Where(assignment => !Agrees(assignment)), payload)];
                     RetractHolesWithin(start, construct.Assignments.Where(Agrees).Select(assignment => assignment.Value).ToList());
-                    BraceVariantFields(construct, env, payload, partial, Agrees);
+                    BraceVariantFields(construct, variant, env, payload, partial, Agrees);
                     return null;
                 }
                 foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value[0])).Select(binding => binding.Key).ToList())
@@ -3098,25 +3100,26 @@ internal sealed partial class Typer
                 instance = owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter][0])] };
             }
             instance = _analysis.Relocate(instance, construct.Location);
-            BraceVariantFields(construct, env, payload, instance);
+            BraceVariantFields(construct, variant, env, payload, instance);
             return instance;
         }
 
         private void BraceVariantFields(
-            ConstructExpr construct, ImmutableDictionary<string, Symbol> env, IReadOnlyList<FieldDecl>? payload, BoundType? instance,
+            ConstructExpr construct, Symbol.Variant variant, ImmutableDictionary<string, Symbol> env,
+            IReadOnlyList<FieldDecl>? payload, BoundType? instance,
             Func<FieldAssignment, bool>? only = null)
         {
             if (only is null) _typed.RecordType(construct.Type, instance);
+            var variantName = $"{(instance ?? variant.Owner).Type.Name}.{variant.Name}";
             foreach (var assignment in construct.Assignments.Where(only ?? (_ => true)))
             {
                 var field = assignment.Path.Count == 1
                     ? payload?.FirstOrDefault(declared => declared.Name == assignment.Path[0])
                     : null;
-                var slot = instance is null || field is null || _analysis.BindType(field.Type) is not { } declared
-                    ? null
-                    : _analysis.Instantiated(declared, instance);
+                var declared = field is null ? null : _analysis.BindType(field.Type);
+                var slot = instance is null || declared is null ? declared : _analysis.Instantiated(declared, instance);
                 if (slot is not null && MentionsTypeParameter(slot)) slot = null;
-                if (slot is not null) _payloadSlots[assignment.Value] = $"payload field '{field!.Name}' of variant '{instance!.Type.Name}.{construct.Type.Name.Split('.')[^1]}'";
+                if (slot is not null) _payloadSlots[assignment.Value] = $"payload field '{field!.Name}' of variant '{variantName}'";
                 Value(assignment.Value, env, slot);
             }
         }
@@ -3510,6 +3513,47 @@ internal sealed partial class Typer
                 return ExpressionTypes.VariantReferenceOf(
                     construct, _current?.Scope ?? new Dictionary<string, string>(), _analysis);
             return typer.VariantOf(construct.Type.Name, expected) is Symbol.Variant variant ? variant.Owner : null;
+        }
+
+        private string? HiddenCaseOwnerHint(ConstructExpr construct)
+        {
+            var name = construct.Type.Name;
+            if (typer.VisibleVariantOwners(name).Count > 0)
+                return null;
+            // The binder's injection scope decides the cases, so an extern's `Unexpected` counts.
+            var owners = (
+                    from module in _analysis.VisibleModules
+                    from declaration in module.Declarations
+                    where declaration is UnionDecl or ErrorDecl && VisibilityRules.IsImportable(declaration)
+                    let owner = VariantDomains.DeclaredTypeName(declaration)!
+                    where typer._module.Imports.Any(import =>
+                            import.ModulePath == module.Name && import.TypeList.Count > 0 && !import.TypeList.Contains(owner))
+                        && _analysis.BindTypeIn(TypeRef.Simple(owner, construct.Location), module.Name) is { } type
+                        && _analysis.VariantDomainOf(type, typer.InjectionScope) is { } domain
+                        && domain.TypeCaseOf(name) is null && domain.PayloadOf(name) is { Count: > 0 }
+                    select new BoundTypeIdentity.Declared(module.Name, owner))
+                .Distinct()
+                .OrderBy(owner => $"{owner.ModuleName}.{owner.Name}", StringComparer.Ordinal)
+                .ToList();
+            if (owners.Count == 0)
+                return null;
+
+            List<string?> spellings = [.. owners.Select(owner => typer._module.Imports
+                .Where(import => import.ModulePath == owner.ModuleName).SelectMany(ImportBindings.QualifiersOf)
+                .Select(qualifier => $"{qualifier}.{owner.Name}.{name}")
+                .FirstOrDefault(path => TypeRef.Simple(path, construct.Type.Location) is var spelled
+                    && (_analysis.ConstructType(spelled) ?? ConstructedVariant(construct with { Type = spelled }, expected: null))?.Identity
+                        == owner))];
+            var modules = owners.Select(owner => owner.ModuleName).Distinct().ToList();
+            return $": `{name}` is a case of {Join(owners.Select(owner => $"{owner.ModuleName}.{owner.Name}"))}, which the import "
+                + $"{(modules.Count == 1 ? "list" : "lists")} of {Join(modules)} {(modules.Count == 1 ? "leaves" : "leave")} out"
+                + (spellings.Contains(null) ? "" : "; write " + string.Join(" or ", spellings.Select(spelling => $"`{spelling} {{ … }}`")));
+
+            static string Join(IEnumerable<string> labels)
+            {
+                var list = labels.Select(label => $"`{label}`").ToList();
+                return list.Count == 1 ? list[0] : string.Join(", ", list.Take(list.Count - 1)) + " and " + list[^1];
+            }
         }
 
         private bool ExpectedRejection(AstNode form, ImmutableDictionary<string, Symbol> env, BoundType? channel)

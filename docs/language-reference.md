@@ -2815,8 +2815,8 @@ A merge whose results are generic constructions around refused ones, as
 `Map { "a": W { X: R }, "b": W { X: RF } }`, reports the TRULIC2093s alone,
 where the control reports TRULIC2146, TRULIC2121 or TRULIC2157. A refused
 merge that is both in a construction's field and in another merge's result
-joins as it did before: the TRULIC2093s stand alone, or beside the empty
-result's own TRULIC2157, where the control reports TRULIC2157 at the
+joins as it did before: the TRULIC2093s stand alone, or beside TRULIC2157 at
+an empty result with no slot, where the control reports TRULIC2157 at the
 construction. So `W { X: if (b) { [if (b) { R } else { RF }] } else { [] } }`
 reports TRULIC2157 at `[]`, and
 `match n { 1 => [W { X: if (b) { R } else { RF } }], _ => [] }`,
@@ -5683,15 +5683,19 @@ pure Pick(c: Boolean, n: Integer): Option<Integer>
   nothing pins is `TRULIC2157` at the variant, naming the parameter and the
   spelling to write. The brace form pins them the same way, reading its
   fields by name: with `union Pair<A, B> { Neither  Both(X: A, Y: B) }`,
-  `let p = Pair.Both { X: n, Y: "x" }` is a `Pair<Integer, String>`. A
-  payload is checked against the instance's fields, as a variant of a union
+  `let p = Pair.Both { X: n, Y: "x" }` is a `Pair<Integer, String>`.
+  In a brace variant, a fixed field names none of the union's type parameters
+  in its declared type. It gives its value the declared slot while the compiler
+  infers the type arguments. For example, `Tag: Choice` gives each branch of an
+  `if` at `Tag` the `Choice` slot (§3.3.1). A payload is
+  checked against the instance's fields, as a variant of a union
   that is not generic is checked against its declared ones: `Full("x")` or
   `Full { V: "x" }` at a `Box<Integer>` is `TRULIC2115`, and a declared
   value there is `TRULIC2147`. A payload that pins the instance itself is
   checked against it too: where one field names a parameter twice, an
   argument that gives it two types is `TRULIC2146` at the argument, naming
-  both. A hole inside the payload (`[]`, `None`, `Map { }`) takes
-  the instance's type argument.
+  both. A hole (`[]`, `None`, `Map { }`) in a field that names a type parameter
+  takes its slot from the instance.
 - **Constructions of a generic shape or entity** take their type arguments
   the same way: from the slot, from their fields' values, or from a later
   use of the `let` they are bound to (§3.15.3). With
@@ -5745,6 +5749,7 @@ error TRULIC2157: `Integer` names a type, not a value
 error TRULIC2157: the branches of this `if` share no type
 error TRULIC2157: the state of `Counter` has no type: declare `shape Counter` with its fields
 error TRULIC2157: `E.Neg` carries a payload, so it is no value on its own: write `E.Neg(…)`
+error TRULIC2157: the type of `Held { N: 1 }` cannot be inferred here: `Held` is a case of `P.Lib.Status`, which the import list of `P.Lib` leaves out; write `Right.Status.Held { … }`
 ```
 
 A variant with fields, written without them, is no value. That holds in a
@@ -8959,7 +8964,11 @@ rejection that a landing raises (§3.3) as they count a `reject` statement and a
 the callees, or the host entry checks is **`TRULIC3003`**, an error by default.
 `diagnostics` in `trulic.json` can change its severity. Rejection
 completeness (`vc.reject.*`, ADR-0010) runs for each channel that names a whole
-declared error. A kind the function only hands on from a call has no site of
+declared error. Its result for a member is `vc.reject.F.Low`. When two owners in
+the clause each owe a result for a member of that name, as in `rejects E2 | L.E`
+with `L` for `P.Lib`, those results name the declaring module and owner:
+`vc.reject.F.P.App.E2.Low` and `vc.reject.F.P.Lib.E.Low`
+(`RejectionCompletenessOwnerTests.ResultsThatShareAName_TakeTheirDeclaringOwner`). A kind the function only hands on from a call has no site of
 its own for the solver to read, so only a passing row of the function that
 rejects with it verifies its completeness claim. A row of the callee does not.
 Without the row, the claim fails and names the row to add
