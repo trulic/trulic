@@ -27,15 +27,15 @@ Restricts a raw integer to a valid range using UFCS syntax.
 
 **Verified behaviors:**
 
-- **below range is clamped up** _[verified]_
+- **below range is clamped up** _[verified]_ — listed examples checked
   - `(raw: 0, lo: 10, hi: 100)` == 10
-- **above range is clamped down** _[verified]_
+- **above range is clamped down** _[verified]_ — listed examples checked
   - `(raw: 200, lo: 0, hi: 100)` == 100
-- **value in range is unchanged** _[verified]_
+- **value in range is unchanged** _[verified]_ — listed examples checked
   - `(raw: 50, lo: 0, hi: 100)` == 50
-- **equal bounds give that bound** _[verified]_
+- **equal bounds give that bound** _[verified]_ — listed examples checked
   - `(raw: 0, lo: 0, hi: 0)` == 0
-- **crossed bounds are rejected** _[verified]_
+- **crossed bounds are rejected** _[verified]_ — listed examples checked
   - `(raw: 1, lo: 1, hi: 0)` rejects ClampError.BoundsCrossed
 
 **Evidence:** no decision · CC 1
@@ -56,11 +56,11 @@ Same semantics using the qualified call form (module alias prefix).
 
 **Verified behaviors:**
 
-- **qualified call below range** _[verified]_
+- **qualified call below range** _[verified]_ — listed examples checked
   - `(raw: 0, lo: 10, hi: 100)` == 10
   - `(raw: 0, lo: 0, hi: 0)` == 0
   - `(raw: 1, lo: 1, hi: 0)` rejects ClampError.BoundsCrossed
-- **qualified call above range** _[verified]_
+- **qualified call above range** _[verified]_ — listed examples checked
   - `(raw: 200, lo: 0, hi: 100)` == 100
 
 **Evidence:** no decision · CC 1

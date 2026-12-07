@@ -44,6 +44,7 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 - [`CodeGen.TypeMappingPolicy`](Trulic.Compiler.CodeGen.TypeMappingPolicy.md) _[verified]_ — The ABI contract for scalar types: which C# type each Trulic scalar emits as.
 - [`Config.ConfigSeverityPolicy`](Trulic.Compiler.Config.ConfigSeverityPolicy.md) _[verified]_ — Single source of truth for the trulic.json diagnostic-severity rules: which severity tokens are recognized, how an override renders as a diagnostic severity, which diagnostic codes may be overridden at all (band 1 syntax and band 2 semantic codes are locked, with documented exceptions), and what applying an override does to a diagnostic.
+- [`Docs.ClaimScopePolicy`](Trulic.Compiler.Docs.ClaimScopePolicy.md) _[verified]_ — A page states the evidence the recorded claim result supports.
 - [`TemporalRejectionPolicy`](Trulic.Compiler.TemporalRejectionPolicy.md) _[verified]_
 
 #### `Trulic.Compiler.Analysis`
@@ -81,4 +82,4 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 ## System evidence
 
-**Evidence:** 877 outcomes · 874 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 876; mutation: 1063 variants · 969 by rows · 7 by defect · 52 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)
+**Evidence:** 891 outcomes · 888 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 888; mutation: 1064 variants · 972 by rows · 7 by defect · 50 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)

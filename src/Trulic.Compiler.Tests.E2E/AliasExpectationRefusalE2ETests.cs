@@ -1,6 +1,7 @@
 using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
@@ -1189,10 +1190,12 @@ public class AliasExpectationRefusalE2ETests
             var index = emitted.FindIndex(file => file.HintName == "Positive.g.cs");
             Assert.True(index >= 0);
             var file = emitted[index];
-            var factory = new System.Text.RegularExpressions.Regex(@"(private static Positive Checked\([^)]* value\)\s*\{)");
-            Assert.Single(factory.Matches(file.SourceText));
-            emitted[index] = (file.HintName, factory.Replace(file.SourceText,
-                "$1\n        if (value < 0) throw new global::System." + injectedOperationalFailure + "(\"injected operational failure\");"));
+            var guard = Assert.Single(CSharpSyntaxTree.ParseText(file.SourceText).GetRoot()
+                .DescendantNodes().OfType<MethodDeclarationSyntax>(),
+                method => method.Identifier.ValueText == "__Check");
+            Assert.NotNull(guard.Body);
+            emitted[index] = (file.HintName, file.SourceText.Insert(guard.Body.OpenBraceToken.Span.End,
+                "\n        if (value < 0) throw new global::System." + injectedOperationalFailure + "(\"injected operational failure\");"));
         }
 
         var compilation = CSharpCompilation.Create(

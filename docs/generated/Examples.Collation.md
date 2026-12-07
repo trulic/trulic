@@ -22,11 +22,11 @@ Sorts names through the order supplied for this invocation.
 
 **Verified behaviors:**
 
-- **å follows z in Swedish** _[verified]_
+- **å follows z in Swedish** _[verified]_ — listed examples checked
   - `(["Åke", "Zed"], "sv-SE")` == ["Zed", "Åke"]
-- **Swedish differs from ordinal** _[verified]_
+- **Swedish differs from ordinal** _[verified]_ — listed examples checked
   - `(["Zed", "aron"], "sv-SE")` == ["aron", "Zed"]
-- **English differs from ordinal** _[verified]_
+- **English differs from ordinal** _[verified]_ — listed examples checked
   - `(["Zed", "Åke"], "en")` == ["Åke", "Zed"]
 
 **Evidence:** no decision · CC 1

@@ -6077,17 +6077,9 @@ public static partial class ExpressionEmitter
     private static (FieldAssignment Node, string Name)? _ownedArgument;
 
     /// <summary>
-    /// Emits <c>Aggregate</c> arguments, uncurrying the trailing lambda.
-    /// When a targeted position determined the accumulator width
-    /// (<see cref="IntrinsicCallSlots.FoldSeedWidth"/>, set by <see cref="EmitCoerced"/> for the
-    /// built-in numeric scalars), a seeded fold's integer-literal seed —
-    /// negation included, the same shapes
-    /// <c>ManifestEmitter.LiteralCastType</c> coerces (322cbf0) and
-    /// <see cref="EmitList"/> pins for list elements — is cast to that width,
-    /// so the bare-<c>int</c> seed cannot fix TAccumulate against
-    /// <c>long</c>/<c>decimal</c> elements. Any other seed declines: a
-    /// decimal literal already carries the <c>m</c> suffix, and a non-literal
-    /// seed carries its own declared type.
+    /// Emits <c>Aggregate</c> arguments and uncurries the trailing lambda.
+    /// A fold emits a literal seed or step result at the accumulator's type,
+    /// including when a destination alias wraps the completed fold.
     /// </summary>
     private static string EmitAggregateArgs(
         IReadOnlyList<AstNode> arguments, IntrinsicCallSlots slots, Analysis.BoundType? accumulator)
@@ -6105,27 +6097,32 @@ public static partial class ExpressionEmitter
                 { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" } } option
                 ? option
                 : null;
-        // The step's result is the next accumulator, so a result of another
-        // type lands there as a value at a slot does (#1467): a stored
-        // container, or a builder of one, whose own type is not the
-        // accumulator's. A step of the accumulator's type emits as written.
+        // A decimal literal emits as Rational without a Decimal slot.
+        var decimalAccumulator = accumulator is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Decimal" } }
+            ? accumulator : null;
         var stepSlot = noneSeedSlot
             ?? (accumulator is not null && arguments.Count == 2
                 && arguments[1] is LambdaExpr { Body: LambdaExpr step }
                 && (HoldsStoredOfAnotherType(step.Body, accumulator)
-                    || Analysis.Binding.ResultFlow.Leaves(step.Body).Any(result => IsContainerOfAnotherType(result, accumulator)))
+                    || Analysis.Binding.ResultFlow.Leaves(step.Body).Any(result =>
+                        (decimalAccumulator is not null && ExactLiteralText(result) is not null)
+                        || IsContainerOfAnotherType(result, accumulator)))
                     ? accumulator
                     : null);
+        var listSeedSlot = slots.ResultSlot ?? (ListElementOf(accumulator) is not null ? accumulator : null);
         for (var i = 0; i < arguments.Count; i++)
         {
             parts[i] = i == arguments.Count - 1 && arguments[i] is LambdaExpr lam
                 ? EmitUncurriedBinaryLambda(lam, stepSlot)
                 : i == 0 && noneSeedSlot is not null
                     ? TypedNone(arguments[0], CommonEmitter.SpellBoundType(noneSeedSlot, BoundTypeNamespace))
-                : i == 0 && arguments.Count == 2 && slots.ResultSlot is { } resultSlot
-                   && EmitSeedAtListSlot(arguments[0], resultSlot) is { } seed
+                : i == 0 && arguments.Count == 2 && listSeedSlot is not null
+                   && EmitSeedAtListSlot(arguments[0], listSeedSlot) is { } seed
                     ? seed
-                    : Emit(arguments[i]);
+                    : i == 0 && arguments.Count == 2 && decimalAccumulator is not null
+                        && ExactLiteralText(arguments[0]) is not null
+                        ? EmitCoerced(arguments[0], decimalAccumulator)
+                        : Emit(arguments[i]);
         }
         if (slots.FoldSeedWidth is { } seedWidth && arguments.Count == 2 && IsIntegerLiteralShaped(arguments[0]))
             parts[0] = $"({seedWidth})({parts[0]})";
@@ -6849,18 +6846,26 @@ public static partial class ExpressionEmitter
     /// reads them. A reader outside emission that holds the written tree passes
     /// <paramref name="keptArms"/>, the arms the emitter kept, which only the
     /// rewritten tree or the emitted branch site tells; where it answers null
-    /// the arms are read as without it.
+    /// the arms are read as without it. With <paramref name="literalConditions"/>,
+    /// an <c>if</c> whose condition is a <c>true</c> or <c>false</c> literal
+    /// is read by the side it takes; emission and <c>TRULIC2185</c> keep both
+    /// sides, as the host does.
     /// </summary>
     internal static AstNode? FallOff(
         AstNode body, Analysis.ModuleAnalysis? analysis,
-        Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms = null) => body switch
+        Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms = null,
+        bool literalConditions = false) => body switch
     {
         ReturnStatement or RejectStatement => null,
-        Block block => BlockFallOff(block, analysis, keptArms),
+        Block block => BlockFallOff(block, analysis, keptArms, literalConditions),
+        IfStatement { Condition: LiteralExpr { Kind: LiteralKind.Boolean } literal } taken when literalConditions =>
+            literal.RawValue is "true"
+                ? FallOff(taken.ThenBlock, analysis, keptArms, literalConditions)
+                : taken.ElseBlock is { } elseBlock ? FallOff(elseBlock, analysis, keptArms, literalConditions) : body,
         IfStatement { ElseBlock: { } elseBlock } closed =>
-            FallOff(closed.ThenBlock, analysis, keptArms) ?? FallOff(elseBlock, analysis, keptArms),
-        ExprStatement { Expression: MatchExpr match } => MatchFallOff(match, analysis, keptArms),
-        MatchExpr match => MatchFallOff(match, analysis, keptArms),
+            FallOff(closed.ThenBlock, analysis, keptArms, literalConditions) ?? FallOff(elseBlock, analysis, keptArms, literalConditions),
+        ExprStatement { Expression: MatchExpr match } => MatchFallOff(match, analysis, keptArms, literalConditions),
+        MatchExpr match => MatchFallOff(match, analysis, keptArms, literalConditions),
         _ => body,
     };
 
@@ -6868,25 +6873,27 @@ public static partial class ExpressionEmitter
     /// falls off where its last statement does, or at itself when empty. Each
     /// statement is read once, so nested open branches stay linear.</summary>
     private static AstNode? BlockFallOff(
-        Block block, Analysis.ModuleAnalysis? analysis, Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms)
+        Block block, Analysis.ModuleAnalysis? analysis, Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms,
+        bool literalConditions)
     {
         AstNode? open = block;
         foreach (var statement in block.Statements)
-            if ((open = FallOff(statement, analysis, keptArms)) is null)
+            if ((open = FallOff(statement, analysis, keptArms, literalConditions)) is null)
                 return null;
         return block.TrailingExpr switch
         {
-            MatchExpr trailing when BlockReturnSemantics.IsStatementShaped(trailing) => FallOff(trailing, analysis, keptArms),
+            MatchExpr trailing when BlockReturnSemantics.IsStatementShaped(trailing) => FallOff(trailing, analysis, keptArms, literalConditions),
             not null => null,
             _ => open,
         };
     }
 
     private static AstNode? MatchFallOff(
-        MatchExpr match, Analysis.ModuleAnalysis? analysis, Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms) =>
+        MatchExpr match, Analysis.ModuleAnalysis? analysis, Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms,
+        bool literalConditions) =>
         (keptArms?.Invoke(match)
             ?? (analysis is null ? Analysis.MatchArmSubsumption.LiveArms(match) : Analysis.MatchArmSubsumption.LiveArms(match, analysis)))
-            .Select(live => FallOff(live.Arm.Body, analysis, keptArms))
+            .Select(live => FallOff(live.Arm.Body, analysis, keptArms, literalConditions))
             .FirstOrDefault(point => point is not null);
 
     /// <summary>
@@ -7768,6 +7775,15 @@ public static partial class ExpressionEmitter
                 && _constructFieldTypes.TryGetValue(ctor.Type.Name, out var aggregateFields)
                     ? aggregateFields
                     : Array.Empty<FieldDecl>());
+        // The subject can be an alias of the aggregate. A synthesized alias
+        // wrapper has its own head and already reads through Value.
+        var boundAggregate = variant is null
+            && _typeAnalysis?.Typed.TypeOf(ctor) is { } owner
+            && _typeAnalysis.ResolveBaseType(owner)?.Base is
+                { Identity: Analysis.BoundTypeIdentity.Declared declaration } aggregate
+            && _typeAnalysis.DeclarationOf(aggregate)?.Declaration is ShapeDecl or EntityDecl
+            && string.Equals(ctor.Type.Name,
+                CommonEmitter.ResolveDeclaredTypeName(declaration.ModuleName, declaration.Name), StringComparison.Ordinal);
         return EmitPropertyPattern(
             typeName,
             ctor.Assignments.Select(a =>
@@ -7777,7 +7793,8 @@ public static partial class ExpressionEmitter
                 if (fieldType is not null)
                     fieldType = FieldTypeAt(ctor, name, fieldType);
                 return (name, fieldType, a.Value);
-            }));
+            }),
+            useBoundSlots: boundAggregate);
     }
 
     /// <summary>
@@ -7788,12 +7805,15 @@ public static partial class ExpressionEmitter
     /// sub-pattern. Emitting <c>var 3</c> for a literal would be uncompilable.
     /// </summary>
     private static string EmitPropertyPattern(
-        string typeName, IEnumerable<(string Field, TypeRef? Type, AstNode Pattern)> fields)
+        string typeName, IEnumerable<(string Field, TypeRef? Type, AstNode Pattern)> fields,
+        bool useBoundSlots = false)
     {
         var parts = fields.Select(f =>
         {
             var field = f.Field;
-            var target = f.Type is null ? null : _typeAnalysis?.BindType(f.Type);
+            var target = f.Type is not null ? _typeAnalysis?.BindType(f.Type)
+                : useBoundSlots ? _typeAnalysis?.Typed.PatternSlotOf(f.Pattern)
+                : null;
             if (PatternNeedsPrimitive(f.Pattern) && target is not null
                 && _typeAnalysis?.ResolveBaseType(target) is { AliasHops: > 0 } resolved)
             {

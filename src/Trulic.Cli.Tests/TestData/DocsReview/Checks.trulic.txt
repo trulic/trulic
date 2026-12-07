@@ -1,0 +1,25 @@
+module Demo.Checks
+
+error Fault { Bad }
+
+union State {
+  Draft
+  Paid
+  Closed
+  transitions {
+    Pay(n: Integer, s: String) {
+      Draft => Paid when n > 0
+        check s != "x" rejects Fault.Bad
+      Draft => Paid
+        check s != "`" rejects Fault.Bad
+    }
+    Close: Draft => Closed
+
+    verify "pay" {
+      Pay(Draft, 1, "x") rejects Fault.Bad
+      Pay(Draft, 1, "ok") == Paid
+      Pay(Draft, 0, "z") == Paid
+      Pay(Draft, 0, "`") rejects Fault.Bad
+    }
+  }
+}

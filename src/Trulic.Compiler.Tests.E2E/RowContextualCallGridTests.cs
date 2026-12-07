@@ -26,19 +26,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class RowContextualCallGridTests
 {
-    [AxisWithNoOwner(
-        "the function kinds §2.1 names, split by how many capabilities a contextual function "
-        + "declares: none, which is callable anywhere, one, and more than one")]
     public enum Callee { Pure, ContextualWithNoCapability, ContextualWithOne, ContextualWithTwo }
 
-    [AxisWithNoOwner(
-        "the places a row evaluates a call (§6.1): an input, the expected value, an operand "
-        + "under it, an `is` field, an `is` predicate and a lambda body")]
     public enum Position { Leading, Expected, Nested, Field, Predicate, Lambda }
 
-    [AxisWithNoOwner(
-        "the ways a call could pass a capability: not at all, past the parameters, or by a "
-        + "label, as a row's leading inputs do")]
     public enum Supply { None, Positional, Labelled }
 
     public static TheoryData<Callee, Position, Supply> Cells()

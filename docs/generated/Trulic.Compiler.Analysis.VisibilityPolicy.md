@@ -14,7 +14,7 @@ Whether another Trulic module can import the declaration.
 
 **Verified behaviors:**
 
-- **import visibility** _[verified]_
+- **import visibility** _[verified]_ — listed examples checked
   - `DeclarationVisibility.Public` == true
   - `DeclarationVisibility.Internal` == true
   - `DeclarationVisibility.Private` == false
@@ -35,7 +35,7 @@ Whether the host can name the emitted declaration.
 
 **Verified behaviors:**
 
-- **host visibility** _[verified]_
+- **host visibility** _[verified]_ — listed examples checked
   - `DeclarationVisibility.Public` == true
   - `DeclarationVisibility.Internal` == false
   - `DeclarationVisibility.Private` == false
@@ -56,7 +56,7 @@ The accessibility keyword of the emitted declaration.
 
 **Verified behaviors:**
 
-- **emitted accessibility** _[verified]_
+- **emitted accessibility** _[verified]_ — listed examples checked
   - `DeclarationVisibility.Public` == "public"
   - `DeclarationVisibility.Internal` == "internal"
   - `DeclarationVisibility.Private` == "internal"
@@ -81,7 +81,7 @@ The visibility recorded in documentation.
 
 **Verified behaviors:**
 
-- **documented visibility** _[verified]_
+- **documented visibility** _[verified]_ — listed examples checked
   - <a id="/functions/DocName/verify/1/row/1"></a>`DeclarationVisibility.Public` == "public"
   - <a id="/functions/DocName/verify/1/row/2"></a>`DeclarationVisibility.Internal` == "internal"
   - <a id="/functions/DocName/verify/1/row/3"></a>`DeclarationVisibility.Private` == "private"

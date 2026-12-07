@@ -4,12 +4,12 @@ Read the relevant sections before adding tests, diagnostics, output surfaces, pr
 
 ## Output validation
 
-- Output-producing code must be pinned by the **whole output**, never only non-emptiness or a substring. Use an exact golden (`GoldenFile.AssertMatches` / `CodegenSnapshotTests`), a structural dump (`TokenStreamGoldenTests` / `AstDumpGoldenTests`), emit-compile-execute assertions (`EmittedCodeExecutionTests`), or schema validation plus semantic assertions for JSON (`DocArtifactSchemaTests`). Read `docs/testing/output-validation-inventory.md` before adding an output surface.
-- **State the property. Keep a golden only where the property cannot be stated.** Prefer assertions for width, indentation, whitespace, final newlines, idempotence, and round-trip equality. Before retaining a golden over about 500 lines, render at its pinned width and identify in the PR which characters only that golden checks. Review regenerated output; `UPDATE_GOLDENS=1` accepts current behavior. See `docs/testing/output-validation-inventory.md`.
+- Output-producing code must be pinned by the **whole output**, never only non-emptiness or a substring. Use an exact golden (`GoldenFile.AssertMatches` / `CodegenSnapshotTests`), a structural dump (`TokenStreamGoldenTests` / `AstDumpGoldenTests`), emit-compile-execute assertions (`EmittedCodeExecutionTests`), or schema validation plus semantic assertions for JSON (`DocArtifactSchemaTests`).
+- **State the property. Keep a golden only where the property cannot be stated.** Prefer assertions for width, indentation, whitespace, final newlines, idempotence, and round-trip equality. Before retaining a golden over about 500 lines, render at its pinned width and identify in the PR which characters only that golden checks. Review regenerated output; `UPDATE_GOLDENS=1` accepts current behavior.
 
 ## Verification fixtures
 
-- New verification-engine tests **assert their fixture is analysis-clean** before invoking the component, as production does in `VerifyRunner.cs`. `AnalysisResult.Modules` retains the original ASTs; `ModuleVcGenerator` performs its own UFCS rewrite. Each claim family also needs a pipeline-level fixture, as in `MatchExhaustivenessPipelineTests`. See `docs/testing/harness-altitude-audit.md`.
+- New verification-engine tests **assert their fixture is analysis-clean** before invoking the component, as production does in `VerifyRunner.cs`. `AnalysisResult.Modules` retains the original ASTs; `ModuleVcGenerator` performs its own UFCS rewrite. Each claim family also needs a pipeline-level fixture, as in `MatchExhaustivenessPipelineTests`.
 - A **verification-outcome flip is owner-level**, and needs a differential test. `Verified` on a newly-typed obligation may mean "typed", not "proved" — pair it with the same fixture narrowed to leave a real hole and assert it reports `Failed`. Changes to `ExpressionTypes` or `CodeRootEnumerator` move VCs and fingerprints for every consumer (`DecisionTableGenerator.ResolveColumn` classifies a column from the declared type; `CodeRootEnumerator` drives VC enumeration), so treat those as owner-level too.
 
 ## Test matrices

@@ -217,9 +217,10 @@ public sealed class IncrementalDriver : IIncrementalDriver, IMutationBaselineSou
         // `ModuleOf` there yields a bogus `Module.Shape`. That bogus name
         // narrows both this set and `requestedVcModules` below to a module that
         // doesn't exist; for a module-VC-only batch it would leave phase D with
-        // no real module and starve proofs-as-axioms. The file map is exact for
-        // every kind, so use it uniformly (falling back to ModuleOf only if a
-        // descriptor's file is somehow unknown to the driver).
+        // no real module and an index of proven claims without the module's
+        // claims (no discharge reads the index yet, ADR-0003). The file map is
+        // exact for every kind, so use it uniformly (falling back to ModuleOf
+        // only if a descriptor's file is somehow unknown to the driver).
         var moduleByFile = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var snapshot in _modules)
             moduleByFile[snapshot.FilePath] = snapshot.Module.Name;
@@ -357,9 +358,9 @@ public sealed class IncrementalDriver : IIncrementalDriver, IMutationBaselineSou
             // proof / witness context.
             if (requestedModuleVcKeys.Count > 0)
             {
-                // The verified-proof index is built from this run's proof
-                // results so axioms admit only currently-Verified proofs
-                // (ADR-0003 §Proofs as axioms).
+                // The index of proven claims is built from this run's proof
+                // results. Every discharge gets it, but none reads it yet
+                // (ADR-0003).
                 var verifiedProofs = VerifyRunner.BuildVerifiedProofIndex(propOutput.Results);
                 // ADR-0010: witness-first rejection completeness. A passing
                 // `(args) rejects Err.V` verify row witnesses V, letting the VC

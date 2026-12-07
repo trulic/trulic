@@ -39,7 +39,7 @@ increment literal of a rounding `by` one.
 
 **Verified behaviors:**
 
-- **Text per operator** _[verified]_
+- **Text per operator** _[verified]_ — listed examples checked
   - <a id="/functions/TextOf/verify/1/row/1"></a>`(EditOperator.RelationalSwap, false)` == EditText.Operator
   - <a id="/functions/TextOf/verify/1/row/2"></a>`(EditOperator.ArithmeticSwap, false)` == EditText.Operator
   - <a id="/functions/TextOf/verify/1/row/3"></a>`(EditOperator.BooleanConnectiveSwap, false)` == EditText.Operator
@@ -83,7 +83,7 @@ placeholder; a value at a tagged field is masked apart from this.
 
 **Verified behaviors:**
 
-- **Shown unless it can state a protected result** _[verified]_
+- **Shown unless it can state a protected result** _[verified]_ — listed examples checked
   - <a id="/functions/ShowsEdit/verify/1/row/1"></a>`(EditText.Expression, EditPosition.Value, true)` == false
   - <a id="/functions/ShowsEdit/verify/1/row/2"></a>`(EditText.Expression, EditPosition.Value, false)` == true
   - <a id="/functions/ShowsEdit/verify/1/row/3"></a>`(EditText.Expression, EditPosition.Condition, true)` == true

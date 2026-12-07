@@ -271,18 +271,29 @@ internal static class MarkdownHtml
             trimmed = trimmed.Substring(0, trimmed.Length - 1);
         var cells = new List<string>();
         var cell = new StringBuilder();
-        var inCode = false;
         for (var k = 0; k < trimmed.Length; k++)
         {
             var c = trimmed[k];
-            if (c == '\\' && k + 1 < trimmed.Length && trimmed[k + 1] == '|')
+            if (c == '\\' && k + 1 < trimmed.Length && IsEscapable(trimmed[k + 1]))
             {
-                cell.Append("\\|");
-                k++;
+                cell.Append(c).Append(trimmed[++k]);
                 continue;
             }
-            if (c == '`') inCode = !inCode;
-            if (c == '|' && !inCode)
+            if (c == '`')
+            {
+                var run = RunLength(trimmed, k, '`');
+                var close = FindRun(trimmed, k + run, '`', run);
+                if (close >= 0)
+                {
+                    cell.Append(trimmed, k, close + run - k);
+                    k = close + run - 1;
+                    continue;
+                }
+                cell.Append(trimmed, k, run);
+                k += run - 1;
+                continue;
+            }
+            if (c == '|')
             {
                 cells.Add(cell.ToString().Trim());
                 cell.Clear();

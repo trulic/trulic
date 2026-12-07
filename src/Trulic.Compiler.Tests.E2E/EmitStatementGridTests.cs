@@ -28,20 +28,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class EmitStatementGridTests
 {
-    [AxisWithNoOwner(
-        "the ways an `emit` can name its case: bare, through its union, through an alias of the "
-        + "union, through an import qualifier, and through a generic union")]
     public enum EmitForm { Bare, Qualified, AliasQualified, ImportQualified, Generic }
 
-    [AxisWithNoOwner("the payload forms an emitted case writes: by name, by position, and none")]
     public enum EmitPayload { Named, Positional, None }
 
-    [AxisWithNoOwner(
-        "the two shapes a union's generated code takes (§3.5): inline cases only, and inline "
-        + "cases beside a type case, where a struct wraps each case's record")]
     public enum EmitUnionShape { InlineOnly, WithATypeCase }
 
-    [AxisWithNoOwner("the declarations that could emit an event: a function, and a transition")]
     public enum Emitter { Function, Transition }
 
     public static TheoryData<EmitForm, EmitPayload, EmitUnionShape, Emitter> Cells()

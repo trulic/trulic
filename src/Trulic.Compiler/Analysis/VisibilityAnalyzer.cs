@@ -29,12 +29,12 @@ internal static class VisibilityAnalyzer
     {
         var typed = analysis.Typed;
         var found = new Dictionary<SourceLocation, Diagnostic>();
-        void Refuse(SourceLocation at, string declaringModule, string name)
+        void Refuse(SourceLocation at, string declaringModule, string name, ReferenceKind kind = ReferenceKind.Type)
         {
             if (string.Equals(declaringModule, module.Name, StringComparison.Ordinal)
                 || refusedAt.Contains(at)
                 || found.ContainsKey(at)
-                || !IsPrivate(analysis.ModuleNamed(declaringModule), name))
+                || !IsPrivate(analysis.ModuleNamed(declaringModule), name, kind))
                 return;
             found[at] = SymbolTable.PrivateReference(name, declaringModule, at);
         }
@@ -55,8 +55,14 @@ internal static class VisibilityAnalyzer
         {
             switch (symbol)
             {
+                case Symbol.Declaration declaration when node is CallExpr call:
+                    if (analysis.AliasCall(call.Target) is { } alias)
+                        RefuseType(call.Target, alias.AliasType);
+                    else
+                        Refuse(call.Target.Location, declaration.Module, declaration.Name, ReferenceKind.Function);
+                    break;
                 case Symbol.Declaration declaration:
-                    Refuse(node.Location, declaration.Module, declaration.Name);
+                    Refuse(node.Location, declaration.Module, declaration.Name, ReferenceKind.Declaration);
                     break;
                 case Symbol.Variant variant:
                     RefuseType(node, variant.Owner);
@@ -244,9 +250,23 @@ internal static class VisibilityAnalyzer
         }
     }
 
-    private static bool IsPrivate(ModuleDecl? module, string name) =>
-        module is not null
-        && module.Declarations.Any(d =>
-            VisibilityRules.Of(d) == Visibility.Private
-            && string.Equals(VariantDomains.DeclaredTypeName(d) ?? (d as FunctionDecl)?.Name, name, StringComparison.Ordinal));
+    private enum ReferenceKind { Type, Function, Declaration }
+
+    private static bool IsPrivate(ModuleDecl? module, string name, ReferenceKind kind = ReferenceKind.Type)
+    {
+        if (module is null) return false;
+
+        // A resolved declaration name can denote either a function or a type.
+        // Cross-module resolution gives an importable declaration precedence.
+        var declarations = module.Declarations.Where(declaration => string.Equals(
+            (kind, declaration) switch
+            {
+                (ReferenceKind.Type, FunctionDecl) => null,
+                (_, FunctionDecl function) => function.Name,
+                (ReferenceKind.Function, _) => null,
+                _ => VariantDomains.DeclaredTypeName(declaration),
+            }, name, StringComparison.Ordinal)).ToList();
+        return declarations.Any(declaration => VisibilityRules.Of(declaration) == Visibility.Private)
+            && (kind != ReferenceKind.Declaration || !declarations.Any(VisibilityRules.IsImportable));
+    }
 }

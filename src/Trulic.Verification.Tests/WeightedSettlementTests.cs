@@ -78,13 +78,12 @@ public class WeightedSettlementTests
         source = Change(source, "let second = total - first;", "let second = " + second + ";");
         if (!offGrid)
         {
+            // A failed concrete row would stop the claim on Allocate from running.
+            source = source.Replace("Second: 6.67,", "Second: 6.66,", StringComparison.Ordinal);
+            source = Change(source, "First: 0.0, Second: 0.01, ExactFirst: 0.005",
+                "First: 0.0, Second: 0.0, ExactFirst: 0.005");
             source = Change(source, """verify "conservation" forall (total, firstWeight, secondWeight)""",
                 """verify "conservation" forall (total, firstWeight, secondWeight) where total.Value == 0.01 && firstWeight == 1.0 && secondWeight == 1.0""");
-            foreach (var row in new[]
-            {
-                "(10.0, firstWeight: 1.0, secondWeight: 2.0) == true",
-                "(0.01, firstWeight: 1.0, secondWeight: 1.0) == true",
-            }) source = Change(source, row, row.Replace("== true", "== false", StringComparison.Ordinal));
         }
         var directory = Path.Combine(Path.GetTempPath(), "settlement-control-" + Guid.NewGuid());
         Directory.CreateDirectory(directory);
@@ -100,8 +99,10 @@ public class WeightedSettlementTests
             Assert.Equal(2, landings.Length);
             Assert.Equal(offGrid ? 1 : 2, landings.Count(row => row.State == VerificationState.Verified));
             Assert.Equal(offGrid ? 1 : 0, landings.Count(row => row.State == VerificationState.Failed));
-            var conservation = Assert.Single(result.Results, row => row.EntryName == "forall_Conserves_conservation");
+            var conservation = Assert.Single(result.Results, row => row.EntryName == "forall_Allocate_conservation");
             Assert.Equal(offGrid ? VerificationState.Unverified : VerificationState.Failed, conservation.State);
+            if (!offGrid)
+                Assert.Equal(CrossCheckKind.Confirmed, conservation.CrossCheck?.Kind);
         }
         finally { Directory.Delete(directory, recursive: true); }
     }
@@ -123,22 +124,19 @@ public class WeightedSettlementTests
         var report = runner.Run(baseline.Value, new Trulic.Verification.Mutation.MutationRunOptions
         {
             MaxDegreeOfParallelism = 1,
-            TargetFilter = target => target is "Examples.WeightedSettlement.Entitlement" or "Examples.WeightedSettlement.Allocate" or "Examples.WeightedSettlement.Conserves",
+            TargetFilter = target => target is "Examples.WeightedSettlement.Entitlement" or "Examples.WeightedSettlement.Allocate",
         });
         var arithmetic = Assert.Single(report.Variants, variant => variant.Variant.TargetFqn == "Examples.WeightedSettlement.Entitlement"
             && variant.Variant.Op == Trulic.Compiler.Analysis.Mutation.MutationOp.ArithmeticSwap && variant.Variant.Original == "*");
         Assert.Equal(Trulic.Verification.Mutation.MutationVariantOutcome.DistinguishedByAnalysis, arithmetic.Outcome);
         Assert.False(arithmetic.CountsInDenominator);
         Assert.Equal(0, arithmetic.ExecutedRowCount);
-        var changedConservation = Assert.Single(report.Variants, variant => variant.Variant.TargetFqn == "Examples.WeightedSettlement.Conserves"
-            && variant.Variant.Op == Trulic.Compiler.Analysis.Mutation.MutationOp.ArithmeticSwap && variant.Variant.Original == "+");
-        Assert.Equal(Trulic.Verification.Mutation.MutationVariantOutcome.DistinguishedByRowFailure, changedConservation.Outcome);
         var rounding = Assert.Single(report.Variants, variant => variant.Variant.TargetFqn == "Examples.WeightedSettlement.Allocate"
             && variant.Variant.Op == Trulic.Compiler.Analysis.Mutation.MutationOp.RoundingModeFlip);
         Assert.Equal(Trulic.Verification.Mutation.MutationVariantOutcome.DistinguishedByRowFailure, rounding.Outcome);
         var census = string.Join(", ", report.Variants.GroupBy(variant => variant.Outcome)
             .OrderBy(group => group.Key).Select(group => group.Key + "=" + group.Count()));
-        Assert.Equal("DistinguishedByRowFailure=12, DistinguishedByAnalysis=10", census);
+        Assert.Equal("DistinguishedByRowFailure=8, DistinguishedByAnalysis=10", census);
         var survivors = report.Variants.Where(variant => variant.Outcome == Trulic.Verification.Mutation.MutationVariantOutcome.Indistinguishable).ToArray();
         Assert.True(survivors.Length == 0, string.Join("\n", survivors.Select(variant => variant.Variant.ToString())));
     }
@@ -155,6 +153,12 @@ public class WeightedSettlementTests
         var failures = result.Results.Where(row => row.State != VerificationState.Verified).ToArray();
         Assert.True(failures.Length == 0, string.Join("\n", failures.Select(row => row.EntryName + ": " + row.State + " " + row.Message)));
         Assert.Equal(3, result.Results.Count(row => row.EntryName.StartsWith("forall_", StringComparison.Ordinal)));
+        foreach (var name in new[] { "forall_Allocate_conservation", "forall_Entitlement_variable_divisor" })
+        {
+            var claim = Assert.Single(result.Results, row => row.EntryName == name);
+            Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind);
+            Assert.True(claim.CrossCheck?.Cases > 0);
+        }
         Assert.Equal(2, result.Results.Count(row => row.Claim == ModuleVcClaim.AliasLanding
             && row.TargetFunction == "Examples.WeightedSettlement.Allocate"));
     }

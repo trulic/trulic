@@ -31,7 +31,7 @@ none for a private one.
 
 **Verified behaviors:**
 
-- **Own rows per visibility** _[verified]_
+- **Own rows per visibility** _[verified]_ — listed examples checked
   - `true` == 1
   - `false` == 0
 
@@ -65,7 +65,7 @@ rows of its own than it owes has nothing guarding it.
 
 **Verified behaviors:**
 
-- **Own rows before the run** _[verified]_
+- **Own rows before the run** _[verified]_ — listed examples checked
   - `(true, 0)` == HappyPathObligation.MissingHappyPath
   - `(true, 1)` == HappyPathObligation.Satisfied
   - `(true, 3)` == HappyPathObligation.Satisfied
@@ -100,7 +100,7 @@ regardless of visibility or the number of rows that ran the body.
 
 **Verified behaviors:**
 
-- **Obligation after the rows ran** _[verified]_
+- **Obligation after the rows ran** _[verified]_ — listed examples checked
   - `0` == HappyPathObligation.Satisfied
   - `1` == HappyPathObligation.UntakenOutcomes(1)
   - `2` == HappyPathObligation.UntakenOutcomes(2)
@@ -119,7 +119,7 @@ An alias or record rejection outside a function's clause is not a false claim.
 
 **Verified behaviors:**
 
-- **Row owner boundary** _[verified]_
+- **Row owner boundary** _[verified]_ — listed examples checked
   - `(isFunction: false, isForeign: false, isOwned: false)` == false
   - `(isFunction: false, isForeign: false, isOwned: true)` == false
   - `(isFunction: false, isForeign: true, isOwned: false)` == false
@@ -143,7 +143,7 @@ A rejection value must be an error whose members the clause carries.
 
 **Verified behaviors:**
 
-- **Value rejection boundary** _[verified]_
+- **Value rejection boundary** _[verified]_ — listed examples checked
   - `(isError: false, carriesEveryMember: false)` == false
   - `(isError: false, carriesEveryMember: true)` == false
   - `(isError: true, carriesEveryMember: false)` == false
@@ -163,7 +163,7 @@ Function checks read members of bound values without admitting bare parameter he
 
 **Verified behaviors:**
 
-- **Function check member values** _[verified]_
+- **Function check member values** _[verified]_ — listed examples checked
   - `(isMemberAccess: false, isBoundValuePath: false)` == false
   - `(isMemberAccess: false, isBoundValuePath: true)` == true
   - `(isMemberAccess: true, isBoundValuePath: false)` == true

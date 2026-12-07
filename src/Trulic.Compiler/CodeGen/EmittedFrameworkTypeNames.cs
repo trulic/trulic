@@ -10,14 +10,6 @@ internal static class EmittedFrameworkTypeNames
     internal const string ArgumentException = "global::System.ArgumentException";
     internal const string ArgumentNullException = "global::System.ArgumentNullException";
     internal const string Array = "global::System.Array";
-    internal const string BigInteger = "global::System.Numerics.BigInteger";
-    internal const string TypeCode = "global::System.TypeCode";
-    internal const string Half = "global::System.Half";
-    internal const string NFloat = "global::System.Runtime.InteropServices.NFloat";
-    internal const string Complex = "global::System.Numerics.Complex";
-    internal const string Int128 = "global::System.Int128";
-    internal const string UInt128 = "global::System.UInt128";
-    internal const string NumberBase = "global::System.Numerics.INumberBase";
     internal const string Convert = "global::System.Convert";
     internal const string DateOnly = "global::System.DateOnly";
     internal const string DateTime = "global::System.DateTime";
@@ -80,14 +72,6 @@ internal static class EmittedFrameworkTypeNames
         ArgumentNullException,
         Array,
         Convert,
-        BigInteger,
-        TypeCode,
-        Half,
-        NFloat,
-        Complex,
-        Int128,
-        UInt128,
-        NumberBase,
         DateOnly,
         DateTime,
         DateTimeOffset,

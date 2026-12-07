@@ -1,0 +1,9 @@
+module NumericPattern.Lib
+
+/// A pair of a number and text.
+shape Pair {
+  A: Rational
+  B: String
+}
+
+type Copy: Pair

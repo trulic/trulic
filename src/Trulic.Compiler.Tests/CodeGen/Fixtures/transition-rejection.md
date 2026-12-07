@@ -32,7 +32,7 @@
 
 | State | `Close` |
 | --- | --- |
-| `Open` | → `Shut` |
+| `Open` | → `Shut` `check n > 0 rejects Fault.Bad(0)` |
 | `Shut` | not allowed |
 
 **State transitions:**

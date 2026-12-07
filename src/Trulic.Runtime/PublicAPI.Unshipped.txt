@@ -463,3 +463,19 @@ static Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(Syst
 
 Trulic.Runtime.TrulicAliasValidatorAttribute
 Trulic.Runtime.TrulicAliasValidatorAttribute.TrulicAliasValidatorAttribute() -> void
+Trulic.Runtime.TrulicJson
+static Trulic.Runtime.TrulicJson.ArgumentOptions(System.Text.Json.JsonSerializerOptions! options, System.Type! type, bool civilTime) -> System.Text.Json.JsonSerializerOptions!
+static Trulic.Runtime.TrulicJson.ExactOptions(System.Text.Json.JsonSerializerOptions! options) -> System.Text.Json.JsonSerializerOptions!
+static Trulic.Runtime.TrulicJson.FormatInstant(System.DateTimeOffset value) -> string!
+static Trulic.Runtime.TrulicJson.InstantStyles.get -> System.Globalization.DateTimeStyles
+static Trulic.Runtime.TrulicJson.OptionsFor(System.Text.Json.JsonSerializerOptions! options, System.Type! type, bool civilTime) -> System.Text.Json.JsonSerializerOptions!
+static Trulic.Runtime.TrulicJson.TryCivilTime<T>(string? text, out T value) -> bool
+static Trulic.Runtime.TrulicJson.TryDecimal(object? raw, out decimal value) -> bool
+static Trulic.Runtime.TrulicJson.TryInstant(object? raw, out System.DateTimeOffset value, out string! code) -> bool
+static Trulic.Runtime.TrulicJson.TryLocalDateTime(object? raw, out System.DateTime value) -> bool
+static Trulic.Runtime.TrulicJson.TryRational(object? raw, out Trulic.Runtime.Rational value) -> bool
+Trulic.Runtime.TrulicJson.CivilTimeOperation
+Trulic.Runtime.TrulicJson.CivilTimeOperation.Dispose() -> void
+static Trulic.Runtime.TrulicJson.BeginOperation(bool civilTime) -> Trulic.Runtime.TrulicJson.CivilTimeOperation
+Trulic.Runtime.TrulicJson.CivilTimeOperation.CivilTimeOperation() -> void
+static Trulic.Runtime.TrulicJson.WriteInteger(System.Text.Json.Utf8JsonWriter! writer, long value, System.Text.Json.JsonSerializerOptions! options, bool listElement = false) -> void

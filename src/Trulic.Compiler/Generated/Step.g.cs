@@ -10,6 +10,7 @@ namespace Trulic.Compiler.Analysis.ConversionLatticePolicy;
 /// positive statement that no step exists, not &quot;unknown&quot;.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic4StepWireForm))]
 public abstract record Step : global::System.IComparable<Step>
 {
     private Step() { }
@@ -177,5 +178,52 @@ public abstract record Step : global::System.IComparable<Step>
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Identity, Widen, ToBase, ToAlias, ToTrait, ToCase, Refused" }));
                 return global::Trulic.Runtime.ParseResult.Failure<Step>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic4StepWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step>
+{
+    public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step> parsed = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Step");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Identity __w0:
+                writer.WriteString("$type", "Identity");
+                break;
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Widen __w1:
+                writer.WriteString("$type", "Widen");
+                break;
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToBase __w2:
+                writer.WriteString("$type", "ToBase");
+                break;
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToAlias __w3:
+                writer.WriteString("$type", "ToAlias");
+                break;
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToTrait __w4:
+                writer.WriteString("$type", "ToTrait");
+                break;
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.ToCase __w5:
+                writer.WriteString("$type", "ToCase");
+                break;
+            case global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Variants.Refused __w6:
+                writer.WriteString("$type", "Refused");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

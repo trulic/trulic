@@ -133,6 +133,40 @@ pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean
   };
 }
 
+/// Fields whose wire form needs the boundary parser in a shape or entity,
+/// or in a generic union case.
+pure NeedsBoundaryFieldConverter(name: String, genericCase: Boolean): Boolean
+  verify "host fields" {
+    ("Option", false) == true
+    ("List", false) == true
+    ("String", false) == true
+    ("Integer", false) == true
+    ("Boolean", false) == true
+    ("Uuid", false) == true
+    ("Map", false) == false
+    ("Zone", false) == false
+    ("Option", true) == true
+    ("List", true) == true
+    ("Map", true) == true
+    ("String", true) == false
+    ("Integer", true) == false
+    ("Boolean", true) == false
+    ("Uuid", true) == false
+    ("Zone", true) == false
+  }
+{
+  return match name {
+    "Option" => true
+    "List" => true
+    "Map" => genericCase
+    "String" => !genericCase
+    "Integer" => !genericCase
+    "Boolean" => !genericCase
+    "Uuid" => !genericCase
+    _ => false
+  };
+}
+
 /// The time scalars, whose boundary text rule (an Instant only with an
 /// offset, a LocalDateTime only without one, an ISO 8601 Duration) the
 /// host's own JSON converter does not follow.

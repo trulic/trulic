@@ -28,15 +28,8 @@ public sealed class VariantPatternFieldTests : IDisposable
         catch (UnauthorizedAccessException) { /* best-effort */ }
     }
 
-    [AxisWithNoOwner(
-        "the positions a by-name variant pattern stands in, from §4.7.6 and §4.2: the top of an "
-        + "arm of match in the expression and the statement form, a table cell, the payload of "
-        + "Some, and the payload of another variant")]
     public enum PatternPosition { MatchExpression, MatchStatement, TableCell, OptionPayload, VariantPayload }
 
-    [AxisWithNoOwner(
-        "the head spellings of a by-name pattern, from §4.7.6's grammar: bare, qualified by its "
-        + "union, and a case followed by a name")]
     public enum PatternHead { Bare, Qualified, Named }
 
     private const string Message = "Pattern 'Shape.Rect' does not name field 'H'. Write `H: _` to ignore it.";
@@ -79,10 +72,6 @@ public sealed class VariantPatternFieldTests : IDisposable
         Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
     }
 
-    [AxisWithNoOwner(
-        "the other places a by-name variant pattern stands, from §4.7.6, §4.2 and §4.11: an arm "
-        + "of the handling form that names a kind, the source of a transition arrow, the head of "
-        + "a fact handler, and a pattern that names no field at all")]
     public enum FieldPatternSite { KindArm, ArrowSource, FactHead, NoField }
 
     public static TheoryData<FieldPatternSite> Sites() => new(Enum.GetValues<FieldPatternSite>());
@@ -247,9 +236,6 @@ public sealed class VariantPatternFieldTests : IDisposable
             Analyze(source).Where(d => d.Severity == DiagnosticSeverity.Error).Select(Render));
     }
 
-    [AxisWithNoOwner(
-        "the places a by-name variant construction stands: a return, an annotated let, a call "
-        + "argument, and the target of a transition arrow")]
     public enum ConstructionPlace { Return, AnnotatedLet, Argument, ArrowTarget }
 
     public static TheoryData<ConstructionPlace> Builds() => new(Enum.GetValues<ConstructionPlace>());

@@ -136,6 +136,69 @@ public class TransitionDecorationTests
         Assert.Equal(formatted, Formatter.FormatOrThrow(formatted));
     }
 
+    [Theory]
+    [InlineData(false, "condition")]
+    [InlineData(false, "rejection")]
+    [InlineData(false, "update")]
+    [InlineData(true, "condition")]
+    [InlineData(true, "rejection")]
+    [InlineData(true, "update")]
+    public void TablesInTransitionClauses_ReportEachWrongWidthOnce(bool copied, string position)
+    {
+        var result = position switch
+        {
+            "condition" => "amount == Total",
+            "rejection" => "OrderError.WrongAmount",
+            "update" => "amount",
+            _ => throw new ArgumentOutOfRangeException(nameof(position)),
+        };
+        var table = $"table (amount) {{ () => {result}, (1, 2) => {result}, (_) => {result} }}";
+        var clause = "check amount == Total rejects OrderError.WrongAmount";
+        var decorated = position switch
+        {
+            "condition" => FixtureText.ReplaceOnce(Clauses, clause, $"check {table} rejects OrderError.WrongAmount"),
+            "rejection" => FixtureText.ReplaceOnce(Clauses, clause, $"check amount == Total rejects {table}"),
+            _ => FixtureText.ReplaceOnce(Clauses, "PaidAmount: amount", $"PaidAmount: {table}"),
+        };
+        var source = Order(decorated);
+        if (copied)
+            source = source.Replace("Pay: Draft => Paid", "Pay { Draft => Paid\n    Paid => Paid }",
+                StringComparison.Ordinal);
+        var module = TrulicParser.Parse(source);
+        var expanded = TransitionDecoration.Expand([module]).Single();
+        var shape = expanded.Declarations.OfType<ShapeDecl>().Single();
+        var arrows = shape.Transitions!.Entries.Single(entry => entry.Name == "Pay").Arrows;
+        Assert.Equal(copied ? new[] { false, true } : new[] { false }, arrows.Select(arrow => arrow.ClauseCopy));
+
+        var lines = source.Split('\n');
+        var line = Array.FindIndex(lines, text => text.Contains(table, StringComparison.Ordinal));
+        var errors = Errors(source).Where(diagnostic => diagnostic.Code == DiagnosticCodes.TableRowWidthMismatch);
+        Assert.Collection(errors,
+            error => AssertWidth(error, "() =>", "Table row has 0 cells, but the table has 1 column."),
+            error => AssertWidth(error, "(1, 2)", "Table row has 2 cells, but the table has 1 column."));
+
+        void AssertWidth(Diagnostic error, string row, string message)
+        {
+            Assert.Equal(new SourceLocation(line + 1, lines[line].IndexOf(row, StringComparison.Ordinal) + 1), error.Location);
+            Assert.Equal(message, error.Message);
+        }
+    }
+
+    [Fact]
+    public void ATableInARefusedClause_StillReportsItsWidth()
+    {
+        var source = Order("""
+                Refund(amount: Integer)
+                  with { PaidAmount: table (amount) { (1, 2) => amount, (_) => 0 } }
+            """);
+
+        var errors = Errors(source);
+        Assert.Equal(2, errors.Count);
+        Assert.Single(errors, error => error.Code == DiagnosticCodes.UndefinedSymbol);
+        var width = Assert.Single(errors, error => error.Code == DiagnosticCodes.TableRowWidthMismatch);
+        Assert.Equal("Table row has 2 cells, but the table has 1 column.", width.Message);
+    }
+
     [Fact]
     public void ADecoratingBlock_AnalysesClean()
     {

@@ -1,0 +1,4 @@
+module Review.Cases
+
+private pure BadSome(n: Integer): Option<List<Integer>> { return Some(n); }
+private pure BadList(n: Integer): List<Option<Integer>> { return [n]; }

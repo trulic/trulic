@@ -28,7 +28,7 @@ representable literal can only make a boundary comparison dead.
 
 **Verified behaviors:**
 
-- **Range outcomes** _[verified]_
+- **Range outcomes** _[verified]_ — listed examples checked
   - <a id="/functions/Judge/verify/1/row/1"></a>`(outsideHostRange: false, deadBoundary: false)` == RangeJudgment.Accepted
   - <a id="/functions/Judge/verify/1/row/2"></a>`(outsideHostRange: false, deadBoundary: true)` == RangeJudgment.DeadBoundary
   - <a id="/functions/Judge/verify/1/row/3"></a>`(outsideHostRange: true, deadBoundary: false)` == RangeJudgment.Unrepresentable

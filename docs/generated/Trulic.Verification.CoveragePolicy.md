@@ -32,7 +32,7 @@ row, any of them before a dead path, and a dead path before nothing
 
 **Verified behaviors:**
 
-- **Evidence precedence over every combination** _[verified]_
+- **Evidence precedence over every combination** _[verified]_ — listed examples checked
   - `(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
   - `(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
   - `(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
@@ -87,7 +87,7 @@ evidence as covered: what ran, ran.
 
 **Verified behaviors:**
 
-- **Report credit per evidence kind** _[verified]_
+- **Report credit per evidence kind** _[verified]_ — listed examples checked
   - <a id="/functions/CountsInReport/verify/1/row/1"></a>`OutcomeEvidence.ByExample` == true
   - <a id="/functions/CountsInReport/verify/1/row/2"></a>`OutcomeEvidence.ByProofOnly` == true
   - <a id="/functions/CountsInReport/verify/1/row/3"></a>`OutcomeEvidence.SampledOnly` == true
@@ -117,7 +117,7 @@ row meets none: a crash is no evidence of the outcome's result.
 
 **Verified behaviors:**
 
-- **Obligation credit per evidence kind** _[verified]_
+- **Obligation credit per evidence kind** _[verified]_ — listed examples checked
   - <a id="/functions/MeetsObligation/verify/1/row/1"></a>`OutcomeEvidence.ByExample` == true
   - <a id="/functions/MeetsObligation/verify/1/row/2"></a>`OutcomeEvidence.ByProofOnly` == true
   - <a id="/functions/MeetsObligation/verify/1/row/3"></a>`OutcomeEvidence.SampledOnly` == true
