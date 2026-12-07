@@ -19,7 +19,7 @@
 
 **Verified behaviors:**
 
-- **Attachment size** _[verified]_
+- **Attachment size** _[verified]_ — listed examples checked
   - `Attachment.Tiny` == 2
 
 **Evidence:** no decision · CC 1
@@ -40,7 +40,7 @@
 
 **Verified behaviors:**
 
-- **Discount tiers** _[verified]_
+- **Discount tiers** _[verified]_ — listed examples checked
   - <a id="/functions/DiscountTier/verify/1/row/1"></a>`1000.00` == "platinum"
   - <a id="/functions/DiscountTier/verify/1/row/2"></a>`100.00` == "gold"
   - <a id="/functions/DiscountTier/verify/1/row/3"></a>`0.00` == "standard"
@@ -59,7 +59,7 @@
 
 **Verified behaviors:**
 
-- **Audit stamp** _[verified]_
+- **Audit stamp** _[verified]_ — listed examples checked
   - `("user-1", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001")` == "user-1"
 
 **Evidence:** no decision · CC 1
@@ -83,7 +83,7 @@ Page<Product> {
 
 **Verified behaviors:**
 
-- **First page envelope** _[verified]_
+- **First page envelope** _[verified]_ — listed examples checked
   - `[Product.Widget]` is { PageNumber: 1, PageSize: 50, TotalCount: 1 }
 
 **Evidence:** no decision · CC 1
@@ -104,7 +104,7 @@ Page<Product> {
 
 **Verified construction:**
 
-- **not empty** _[verified]_
+- **not empty** _[verified]_ — listed examples checked
   - `""` rejects InvalidUserId — inferred: `InvalidUserId: ValidationError`
   - `"u"` == "u"
 

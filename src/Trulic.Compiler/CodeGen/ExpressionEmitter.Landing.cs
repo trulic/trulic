@@ -108,8 +108,13 @@ public static partial class ExpressionEmitter
     private static string EmitMatchSubject(MatchExpr match)
     {
         if (match.Handling is null)
+        {
+            var subject = Emit(match.Subject);
+            if (match.EmissionSubjectAliasHops > 0)
+                return UnwrapAlias(subject, match.EmissionSubjectAliasHops);
             return PatternSubjectTypeOf(match.Subject) is { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" } }
-                ? $"((long)({Emit(match.Subject)}))" : Emit(match.Subject);
+                ? $"((long)({subject}))" : subject;
+        }
         var outer = _handlingSubject;
         _handlingSubject = match.Subject;
         try

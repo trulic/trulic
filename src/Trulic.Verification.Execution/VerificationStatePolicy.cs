@@ -77,8 +77,8 @@ public static class VerificationStatePolicy
 
     /// <summary>
     /// True for a forall row Z3 proved. A sampled row is Verified too, but the
-    /// sampler held over finitely many cases, so it is no proof: it never
-    /// becomes an axiom for another claim (ADR-0003 §Proofs as axioms).
+    /// sampler held over finitely many cases, so it is no proof and stays out
+    /// of the index of proven claims (ADR-0003 §Proofs as axioms).
     /// </summary>
     public static bool IsProven(VerificationResult result) =>
         IsForall(result)

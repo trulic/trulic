@@ -767,7 +767,7 @@ internal sealed partial class Typer
     {
         if (arrow.Inherited)
             return;
-        var roots = ArrowRoots(arrow);
+        var roots = ExpressionRootEnumerator.ArrowNodes(arrow).ToList();
         var patterns = new List<(AstNode Pattern, BoundType? Subject, bool Seeds)>();
         // A fact's head is typed once, with its first arrow.
         if (fact?.HeadPattern is { } head and not IdentifierExpr && ReferenceEquals(arrow, fact.Arrows[0]))
@@ -874,23 +874,6 @@ internal sealed partial class Typer
     }
 
     private readonly List<(AstNode Binder, Diagnostic Diagnostic)> _binderCollisions = [];
-
-    /// <summary>The roots of one arrow: its guard, target, checks and
-    /// <c>with</c> values.</summary>
-    private static List<AstNode> ArrowRoots(TransitionArrow arrow)
-    {
-        var roots = new List<AstNode>();
-        if (arrow.Guard is { } guard) roots.Add(guard);
-        if (arrow.TargetVariant is { } target) roots.Add(target);
-        foreach (var check in arrow.Checks)
-        {
-            roots.Add(check.Condition);
-            roots.Add(check.RejectsExpr);
-        }
-        foreach (var update in arrow.WithUpdates)
-            roots.Add(update.Value);
-        return roots;
-    }
 
     private sealed record TransitionPattern(AstNode Pattern, BoundType? Subject, IReadOnlyList<AstNode> Roots);
 
@@ -2456,6 +2439,8 @@ internal sealed partial class Typer
                 }
                 else if (type is not null && expected is not null && PayloadSlotMisfit(type, expected, node) is { } payloadMisfit)
                     SlotHole(node, payloadMisfit);
+                else if (type is not null && expected is not null && ContainerSlotMisfit(type, expected, node) is { } containerMisfit)
+                    SlotHole(node, (DiagnosticCodes.ScalarSlotTypeMismatch, containerMisfit));
                 else if (type is null)
                 {
                     if (foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
@@ -4578,7 +4563,7 @@ internal sealed partial class Typer
                                && ListBuilders.Leaves(member.Object).Any())
                         && IntrinsicCallSignatures.CollectionOperation(member.MemberName) is
                             { ResultKind: CollectionResultKind.Receiver }
-                            ? (IsBuiltIn(expected, "List") ? _analysis.ResolveBaseType(expected)?.Base : expected)
+                            ? _analysis.ResolveBaseType(expected)?.Base
                             : EmptyListAtItsContract(member);
                     // `x.F()` types `x` at `F`'s first parameter, as `F(x)`
                     // types its argument: the UFCS rewrite spells it so, and
@@ -5757,6 +5742,18 @@ internal sealed partial class Typer
         /// one by one, so its own type is neither a misfit nor evidence.</summary>
         private static bool LandsPartByPart(AstNode node) =>
             node is SomeExpr or IfExpr or MatchExpr or TableExpr or Block || ListBuilders.Builds(node);
+
+        private string? ContainerSlotMisfit(BoundType type, BoundType slot, AstNode node)
+        {
+            if (_typed.IsOperand(node) || typer._rowComparisons.Contains(node)
+                || typer._rejectionTargets.Contains(node) || ResultFlow.Branches(node)
+                || ConversionLattice.ContainerKindClash(type, slot, _analysis) is not { } clash)
+                return null;
+            var where = typer.SourceOf(node) is { } source ? $"here by {source}" : "here";
+            return $"A value of type `{type.Type.Format()}` cannot fill the `{slot.Type.Format()}` slot required {where}: "
+                + $"`{clash.Value.Type.Format()}` and `{clash.Slot.Type.Format()}` have incompatible kinds. "
+                + $"Pass a value of type `{slot.Type.Format()}`.";
+        }
 
         private (string Code, string Message)? ScalarSlotMisfit(BoundType type, BoundType slot, AstNode node)
         {

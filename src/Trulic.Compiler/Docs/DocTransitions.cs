@@ -279,4 +279,7 @@ public sealed record DocCoverageArrow(
     string? Pattern,
     [property: DocOptional]
     [property: Description("The rendered `when` guard. Omitted for an unguarded arrow.")]
-    string? When);
+    string? When,
+    [property: DocOptional]
+    [property: Description("The checks of this arrow, in source order.")]
+    IReadOnlyList<DocCheck> Checks);

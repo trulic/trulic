@@ -33,7 +33,7 @@ Parse a lowercased trulic.json severity token.
 
 **Verified behaviors:**
 
-- **Recognized tokens** _[verified]_
+- **Recognized tokens** _[verified]_ — listed examples checked
   - <a id="/functions/ParseSeverityToken/verify/1/row/1"></a>`"error"` == SeverityParse.Recognized(ConfigSeverity.Error)
   - <a id="/functions/ParseSeverityToken/verify/1/row/2"></a>`"warning"` == SeverityParse.Recognized(ConfigSeverity.Warning)
   - <a id="/functions/ParseSeverityToken/verify/1/row/3"></a>`"info"` == SeverityParse.Recognized(ConfigSeverity.Info)
@@ -64,7 +64,7 @@ maps to the weakest severity to keep the function total.
 
 **Verified behaviors:**
 
-- **Severity rendering** _[verified]_
+- **Severity rendering** _[verified]_ — listed examples checked
   - <a id="/functions/RenderSeverity/verify/1/row/1"></a>`ConfigSeverity.Error` == RenderedSeverity.Error
   - <a id="/functions/RenderSeverity/verify/1/row/2"></a>`ConfigSeverity.Warning` == RenderedSeverity.Warning
   - <a id="/functions/RenderSeverity/verify/1/row/3"></a>`ConfigSeverity.Info` == RenderedSeverity.Info
@@ -91,7 +91,7 @@ What applying a configured override does to a diagnostic.
 
 **Verified behaviors:**
 
-- **Override effect** _[verified]_
+- **Override effect** _[verified]_ — listed examples checked
   - <a id="/functions/ApplyOverride/verify/1/row/1"></a>`ConfigSeverity.Suppressed` == OverrideEffect.Dropped
   - <a id="/functions/ApplyOverride/verify/1/row/2"></a>`ConfigSeverity.Error` == OverrideEffect.Adjusted(RenderedSeverity.Error)
   - <a id="/functions/ApplyOverride/verify/1/row/3"></a>`ConfigSeverity.Warning` == OverrideEffect.Adjusted(RenderedSeverity.Warning)
@@ -154,7 +154,7 @@ compile).
 
 **Verified behaviors:**
 
-- **Override bands** _[verified]_
+- **Override bands** _[verified]_ — listed examples checked
   - <a id="/functions/IsOverridable/verify/1/row/1"></a>`(1, "TRULIC1001")` == false
   - <a id="/functions/IsOverridable/verify/1/row/2"></a>`(2, "TRULIC2030")` == true
   - <a id="/functions/IsOverridable/verify/1/row/3"></a>`(2, "TRULIC2051")` == true

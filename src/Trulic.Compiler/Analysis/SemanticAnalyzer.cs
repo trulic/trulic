@@ -91,6 +91,9 @@ public sealed class SemanticAnalyzer
         modules = resolvedModules;
         moduleDiagnostics.AddRange(identityDiagnostics);
 
+        foreach (var module in modules)
+            AddModuleDiagnostics(module.Name, TableRowWidthAnalyzer.Analyze(module));
+
         // Phase -0.6: `projection` is retired (#744, D4 A): a read model is a
         // shape's `transitions` block that `handles` its union. Each
         // declaration is TRULIC2160, and no later pass reads it: the parser
@@ -121,6 +124,8 @@ public sealed class SemanticAnalyzer
         // clauses only; what it may not hold is reported on the blocks as
         // written, and every later pass reads the field machine the union's
         // graph and those clauses make.
+        foreach (var module in modules)
+            AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckWrittenParameters(module));
         moduleDiagnostics.AddRange(TransitionDecoration.Check(modules));
         modules = TransitionDecoration.Expand(modules);
 
@@ -340,7 +345,7 @@ public sealed class SemanticAnalyzer
         // targeted `fold` accumulates at, and the binder gives every later
         // analyzer that accumulator (#1217). Its diagnostics are reported at
         // Phase 18.
-        var slotOwnerArray = new IReadOnlyList<Diagnostic>[rewrittenModules.Count];
+        var slotOwnerArray = new (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> AfterTyping)[rewrittenModules.Count];
         if (rewrittenModules.Count >= 4)
         {
             System.Threading.Tasks.Parallel.For(0, rewrittenModules.Count, i =>
@@ -359,7 +364,6 @@ public sealed class SemanticAnalyzer
                     module, tables[module.Name], rewrittenModules, analyses.For(module));
             }
         }
-        var slotOwnerDiagnostics = new List<IReadOnlyList<Diagnostic>>(slotOwnerArray);
 
         // Phase 2.9: an alias chain must end (#968, TRULIC2127). The emitters
         // and later phases assume it does.
@@ -372,6 +376,11 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 RecursiveValueLayoutAnalyzer.Analyze(module, analyses.For(module)));
+
+        // Phase 2.11: recursive generic growth (TRULIC2193).
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                RecursiveGenericGrowthAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 3: type checking
         if (rewrittenModules.Count >= 4)
@@ -759,7 +768,7 @@ public sealed class SemanticAnalyzer
 
         // Slot diagnostics use the same rewritten binding map as emission.
         for (var moduleIndex = 0; moduleIndex < rewrittenModules.Count; moduleIndex++)
-            AddModuleDiagnostics(rewrittenModules[moduleIndex].Name, slotOwnerDiagnostics[moduleIndex]);
+            AddModuleDiagnostics(rewrittenModules[moduleIndex].Name, slotOwnerArray[moduleIndex].Diagnostics);
 
         // Phase 19: forbid `==` / `!=` on a trait-typed operand (#397 case 4).
         // Traits lower to bare interfaces with no declared equality, so the
@@ -921,6 +930,10 @@ public sealed class SemanticAnalyzer
         foreach (var (moduleName, diagnostic, branchJoin) in typingErrors)
             if (branchJoin is null || !replacedJoins.Any(head => ResultFlow.Reaches(head, branchJoin)))
                 AddModuleDiagnostics(moduleName, [diagnostic]);
+        // A generic case payload literal's range error explains no typing
+        // error, so it joins after the typing pass's errors are chosen.
+        for (var moduleIndex = 0; moduleIndex < rewrittenModules.Count; moduleIndex++)
+            AddModuleDiagnostics(rewrittenModules[moduleIndex].Name, slotOwnerArray[moduleIndex].AfterTyping);
 
         // A decorating block's clause stands on every arrow and overload of
         // its transition (#744, Q5), each a copy at the clause's position, so

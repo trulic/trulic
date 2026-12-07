@@ -81,15 +81,17 @@ which no feed has.
 
 ## Consequences
 
-- **A first build needs `github.com`.** A clean tree fetches 62 MiB before the
-  restore resolves, then skips the fetch, so it costs one download per tree
-  rather than one per build. A CI run is not one tree: each job checks out its
-  own, and no workflow caches `artifacts/`, so a pull request pulls the asset
-  once per job whose restore graph reaches `Trulic.Verification` — five or six
-  times. An outage of the release asset therefore reddens every solver job, with
-  three retries as the whole tolerance. The feed is content-addressed by the
-  pinned checksum, so a cache keyed on it would make the "once" literal.
-  `CONTRIBUTING.md` states the local cost.
+- **A cold build needs `github.com`.** A clean local tree fetches 62 MiB before
+  the restore resolves, then skips the fetch on later builds, so it costs one
+  download per tree rather than one per build. In CI, every workflow job whose
+  restore graph reaches `Trulic.Verification` caches `artifacts/z3-feed/`
+  through `.github/actions/cache-z3-feed` keyed on `runner.os`, the pinned
+  `Microsoft.Z3` version, and `Z3PackageSha256`. A warm cache avoids pulling the
+  release asset on each job and insulates solver jobs from GitHub Releases
+  hiccups; only a cache miss (a new pin or an evicted cache) reaches
+  `github.com`, with three retries. `AcquireZ3Package` still hashes the restored
+  file against `Z3PackageSha256` on every restore, so a cache hit never bypasses
+  the checksum gate. `CONTRIBUTING.md` states the local cost.
 - **The tool ships all six runtime identifiers.** The native payload grows
   2.26x, from 70,512,392 bytes over three identifiers to 159,286,784 bytes over
   six.

@@ -49,7 +49,7 @@ tier. A running build measuring the declaration outranks every live state
 
 **Verified behaviors:**
 
-- **build and live precedence** _[verified]_
+- **build and live precedence** _[verified]_ — listed examples checked
   - `(hasBuildCurrent: true, buildMeasuringNow: false, hasBuildStale: false, liveState: LiveEvidenceState.Unmeasured)` == FeedbackDisplay.BuildCurrent
   - `(hasBuildCurrent: true, buildMeasuringNow: true, hasBuildStale: false, liveState: LiveEvidenceState.Current)` == FeedbackDisplay.BuildCurrent
   - `(hasBuildCurrent: false, buildMeasuringNow: true, hasBuildStale: true, liveState: LiveEvidenceState.Pending)` == FeedbackDisplay.BuildMeasuring
@@ -106,7 +106,7 @@ Workspace-level blockers take precedence over closure and row blockers.
 
 **Verified behaviors:**
 
-- **admission priority** _[verified]_
+- **admission priority** _[verified]_ — listed examples checked
   - `(hasRoot: false, folderModuleNames: false, hasClosureErrors: false, ownRowsFailed: false)` == AdmissionKind.UnavailableNoRoot
   - `(hasRoot: false, folderModuleNames: true, hasClosureErrors: true, ownRowsFailed: true)` == AdmissionKind.UnavailableNoRoot
   - `(hasRoot: true, folderModuleNames: true, hasClosureErrors: false, ownRowsFailed: false)` == AdmissionKind.UnavailableFolderModuleNames
@@ -151,7 +151,7 @@ because host scopes compile the whole system uncached.
 
 **Verified behaviors:**
 
-- **all four lanes** _[verified]_
+- **all four lanes** _[verified]_ — listed examples checked
   - `(inEditedFile: true, hasHostCode: false)` == SchedulePriority.EditedPure
   - `(inEditedFile: false, hasHostCode: false)` == SchedulePriority.AffectedPure
   - `(inEditedFile: true, hasHostCode: true)` == SchedulePriority.EditedHost
@@ -173,7 +173,7 @@ match the workspace as it stands now.
 
 **Verified behaviors:**
 
-- **every freshness axis matters** _[verified]_
+- **every freshness axis matters** _[verified]_ — listed examples checked
   - `(sameSnapshot: true, sameLogicHash: true, sameRowsHash: true, sameHostStamp: true)` == true
   - `(sameSnapshot: false, sameLogicHash: true, sameRowsHash: true, sameHostStamp: true)` == false
   - `(sameSnapshot: true, sameLogicHash: false, sameRowsHash: true, sameHostStamp: true)` == false

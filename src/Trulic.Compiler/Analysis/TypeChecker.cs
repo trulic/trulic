@@ -1463,6 +1463,14 @@ public sealed partial class TypeChecker
                 break;
             }
 
+            case ChannelProblem.UnresolvedOwner:
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UndefinedType,
+                    $"Function '{func.Name}' rejects '{channel.Name}', but '{entry.Owner!.Value.Owner}' is not a declared error type.",
+                    DiagnosticSeverity.Error,
+                    channel.Location));
+                break;
+
             case ChannelProblem.UnknownMember:
             {
                 var dot = channel.Name.LastIndexOf('.');

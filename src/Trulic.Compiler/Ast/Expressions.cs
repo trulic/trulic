@@ -236,6 +236,10 @@ public record MatchExpr(
     /// unwrapping, recorded by the rewrite pass for code generation.</summary>
     internal object? EmissionSubjectType { get; init; }
 
+    /// <summary>Alias wrappers the emitter reads before a record match. An AST
+    /// member access could resolve to the record's own field named <c>Value</c>.</summary>
+    internal int EmissionSubjectAliasHops { get; init; }
+
     /// <summary>
     /// The handling form (language reference §4.2), when the subject is a
     /// rejecting call: its arms name the kinds of <see cref="RejectionHandling.Errors"/>

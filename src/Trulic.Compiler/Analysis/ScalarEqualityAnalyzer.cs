@@ -275,9 +275,27 @@ public static class ScalarEqualityAnalyzer
         {
             if (row && ReportIfExpectedInstanceDoesNotLand(left, right, node.Right, analysis, diagnostics))
                 return;
+            var built = Builds(node.Left) || Builds(node.Right);
+            if (!built && !row)
+            {
+                var trait = ConversionLattice.IsStoredTraitBesideItsShape(left, right, analysis) ? node.Left
+                    : ConversionLattice.IsStoredTraitBesideItsShape(right, left, analysis) ? node.Right
+                    : null;
+                if (trait is not null)
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.DeclaredTypeMismatch,
+                        $"`{left.Type.Format()} {node.Operator} {right.Type.Format()}` is not an equality this language defines: "
+                        + "a stored container of a shape and one of its trait have different element types. "
+                        + "Compare two values of one type.",
+                        DiagnosticSeverity.Error,
+                        trait.Location));
+                    return;
+                }
+            }
             if (!ForeignBareVariant(node.Left, right, analysis) && !ForeignBareVariant(node.Right, left, analysis))
                 ReportIfDeclarationsDiffer(left, right, node.Operator, node.Location, analysis, diagnostics,
-                    built: Builds(node.Left) || Builds(node.Right));
+                    built);
             return;
         }
         if ((left ?? right) is not { } typed)

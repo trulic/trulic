@@ -31,7 +31,7 @@ public sealed record DocSystem(
     IReadOnlyDictionary<string, string> Trackers)
 {
     /// <summary>The version of the artifact shape.</summary>
-    public const string ArtifactVersion = "0.42";
+    public const string ArtifactVersion = "0.43";
 
     /// <summary>The numeric model every module of the system uses.</summary>
     public const string ExactNumericModel = "exact-rational-v1";
@@ -174,7 +174,7 @@ public sealed record DocCheck(
     [property: DocOptional]
     [property: Description("The author's label, written between `check` and the condition.")]
     string? Label,
-    [property: Description("Stable anchor fragment: the label when the check has one (`#/types/Age/check/at-least-18`), else its position (`#/types/Age/check/0`).")]
+    [property: Description("Stable anchor fragment: the label when the check has one (`#/types/Age/check/at-least-18`), else its position (`#/types/Age/check/0`). Repeated transition routes add `/arrow/N` before `/check`, in source order. Graph and coverage use the same fragment.")]
     string Anchor,
     [property: Description("The guard, as written.")]
     string Condition,

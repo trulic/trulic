@@ -1,0 +1,58 @@
+name: Cache Z3 package feed
+description: Cache artifacts/z3-feed keyed on runner OS and the pinned Microsoft.Z3 version and SHA-256.
+
+runs:
+  using: composite
+  steps:
+    - name: Read Z3 package pin
+      id: pin
+      shell: python
+      run: |
+        import os
+        import xml.etree.ElementTree as ET
+        from pathlib import Path
+
+        workspace = Path(os.environ.get("GITHUB_WORKSPACE", ".")).resolve()
+
+        targets = ET.parse(workspace / "src" / "Z3Acquisition.targets").getroot()
+        sha_nodes = [
+            (e.text or "").strip().lower()
+            for e in targets.iter()
+            if e.tag.split("}")[-1] == "Z3PackageSha256" and (e.text or "").strip()
+        ]
+        if len(sha_nodes) != 1:
+            raise SystemExit(
+                f"Expected exactly one Z3PackageSha256 in src/Z3Acquisition.targets, found {len(sha_nodes)}"
+            )
+        sha256 = sha_nodes[0]
+        if len(sha256) != 64 or any(c not in "0123456789abcdef" for c in sha256):
+            raise SystemExit(f"Invalid Z3PackageSha256 in src/Z3Acquisition.targets: {sha256!r}")
+
+        props = ET.parse(workspace / "src" / "Directory.Packages.props").getroot()
+        ver_nodes = [
+            (e.attrib.get("Version") or "").strip()
+            for e in props.iter()
+            if e.tag.split("}")[-1] == "PackageVersion"
+            and e.attrib.get("Include") == "Microsoft.Z3"
+            and (e.attrib.get("Version") or "").strip()
+        ]
+        if len(ver_nodes) != 1:
+            raise SystemExit(
+                f"Expected exactly one Microsoft.Z3 PackageVersion in src/Directory.Packages.props, found {len(ver_nodes)}"
+            )
+        version = ver_nodes[0]
+
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            output.write(f"version={version}\n")
+            output.write(f"sha256={sha256}\n")
+
+    # AcquireZ3Package still hashes the restored package against Z3PackageSha256
+    # on every restore, so a cache hit skips only the upstream download and never
+    # bypasses checksum verification.
+    - name: Cache artifacts/z3-feed
+      uses: actions/cache@v4
+      with:
+        path: |
+          artifacts/z3-feed
+          !artifacts/z3-feed/*.download
+        key: z3-feed-${{ runner.os }}-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.sha256 }}

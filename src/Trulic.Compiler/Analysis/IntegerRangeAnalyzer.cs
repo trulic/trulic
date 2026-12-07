@@ -31,7 +31,7 @@ public static class IntegerRangeAnalyzer
         return diagnostics;
     }
 
-    private static void CheckSlotLiterals(
+    internal static void CheckSlotLiterals(
         AstNode value,
         BoundType target,
         ModuleAnalysis analysis,

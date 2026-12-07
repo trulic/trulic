@@ -5,8 +5,7 @@ namespace Trulic.Compiler.Syntax;
 /// vocabulary (#744). The parser still reads each old word so that it
 /// builds the AST the fix rewrites; analysis refuses it with
 /// <see cref="Diagnostics.DiagnosticCodes.RetiredTransitionSpelling"/>. This file
-/// is the one place the old words are spelled, which
-/// <c>RetiredTransitionVocabularyTests</c> holds.
+/// is the one place the old words are spelled.
 /// </summary>
 public static class RetiredTransitionSpellings
 {
