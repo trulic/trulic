@@ -3,14 +3,6 @@ using Trulic.Lsp.Refactoring;
 
 namespace Trulic.Lsp.Tests.Refactoring;
 
-/// <summary>
-/// A function's check and a verify row name an error member as the compiler
-/// resolves it (language reference §4.2): behind an import qualifier
-/// (<c>L.E.Low</c>), or bare where the clause's one channel carries it. The
-/// editor reaches that member from the head, and from the member to every
-/// head that names it; a head the compiler leaves unresolved or ambiguous,
-/// and a namesake in another error, stay apart.
-/// </summary>
 public class RejectionHeadReferenceLspTests
 {
     private const string LibUri = "file:///lib.trulic";
@@ -22,7 +14,16 @@ public class RejectionHeadReferenceLspTests
         error E { Low }
         """;
 
-    /// <summary>The check's head ends on line 6, the row's on line 8.</summary>
+    private static readonly string PrivateLib = Lib.Replace("error E", "private error E", StringComparison.Ordinal);
+
+    private const string HostUri = "file:///host.trulic";
+    private const string Host = """
+        extern module P.Host impl "Host.impl.cs"
+
+        import P.Lib
+        public extern Fetch(n: Integer): Result<Integer, E>
+        """;
+
     private static string App(string channel, string check, string row, string rest = "") => $$"""
         module P.App
 
@@ -36,10 +37,10 @@ public class RejectionHeadReferenceLspTests
         {{rest}}
         """;
 
-    private static TrulicWorkspace Open(string app)
+    private static TrulicWorkspace Open(string app, string lib = Lib)
     {
         var workspace = new TrulicWorkspace();
-        workspace.OpenDocument(LibUri, Lib);
+        workspace.OpenDocument(LibUri, lib);
         workspace.OpenDocument(AppUri, app);
         return workspace;
     }
@@ -107,17 +108,14 @@ public class RejectionHeadReferenceLspTests
     public void AHeadWithAPayload_IsAReferenceOfItsMember(
         string channel, string check, string row, int checkColumn, int rowColumn)
     {
-        var workspace = new TrulicWorkspace();
-        workspace.OpenDocument(LibUri, Lib.Replace("Low", "Low(Code: Integer)", StringComparison.Ordinal));
-        workspace.OpenDocument(AppUri, App(channel, check, row));
+        var workspace = Open(App(channel, check, row),
+            Lib.Replace("Low", "Low(Code: Integer)", StringComparison.Ordinal));
 
         Assert.Equal(
             new[] { (AppUri, 6, checkColumn), (AppUri, 8, rowColumn) },
             References(workspace, LibUri, 3, 11));
     }
 
-    /// <summary>G's clause selects the local namesake for its bare heads, on
-    /// lines 14 and 16; F's selects the imported member.</summary>
     [Fact]
     public void ANamesakeInAnotherError_KeepsItsOwnReferences()
     {
@@ -159,10 +157,9 @@ public class RejectionHeadReferenceLspTests
     [Fact]
     public void AHeadBehindAHiddenOwner_StaysUnattached()
     {
-        var workspace = new TrulicWorkspace();
-        workspace.OpenDocument(LibUri, Lib + "\n\nerror Extra { Bad }");
-        workspace.OpenDocument(AppUri, App("Extra", "L.E.Low", "L.E.Low")
-            .Replace("import P.Lib as L", "import P.Lib as L { Extra }", StringComparison.Ordinal));
+        var workspace = Open(App("Extra", "L.E.Low", "L.E.Low")
+            .Replace("import P.Lib as L", "import P.Lib as L { Extra }", StringComparison.Ordinal),
+            Lib + "\n\nerror Extra { Bad }");
 
         Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 6, 27));
         Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 8, 21));
@@ -192,7 +189,6 @@ public class RejectionHeadReferenceLspTests
 
     private const string RangeUri = "file:///range.trulic";
 
-    /// <summary>An alias rejection that shares the name, on Range 4:27.</summary>
     private const string Range = """
         module P.Range
 
@@ -254,12 +250,7 @@ public class RejectionHeadReferenceLspTests
                 (-1) rejects Unexpected }
             { return Fetch(n); }
             """);
-        workspace.OpenDocument("file:///host.trulic", """
-            extern module P.Host impl "Host.impl.cs"
-
-            import P.Lib
-            public extern Fetch(n: Integer): Result<Integer, E>
-            """);
+        workspace.OpenDocument(HostUri, Host);
 
         Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 8, 21));
         Assert.Empty(References(workspace, AppUri, 9, 18));
@@ -285,21 +276,14 @@ public class RejectionHeadReferenceLspTests
                 (-1) rejects Unexpected }
             { return Fetch(n); }
             """);
-        injected.OpenDocument("file:///host.trulic", """
-            extern module P.Host impl "Host.impl.cs"
-
-            import P.Lib
-            public extern Fetch(n: Integer): Result<Integer, E>
-            """);
+        injected.OpenDocument(HostUri, Host);
         injected.OpenDocument(RangeUri, Range.Replace("Low", "Unexpected", StringComparison.Ordinal));
 
         Assert.Null(DefinitionResolver.Resolve(injected, AppUri, 9, 18));
         Assert.Equal(new[] { (RangeUri, 6, 17) }, References(injected, RangeUri, 4, 27));
 
-        var hidden = new TrulicWorkspace();
-        hidden.OpenDocument(LibUri, Lib.Replace("error E", "private error E", StringComparison.Ordinal));
-        hidden.OpenDocument(AppUri, App("L.E", "L.E.Low", "Low")
-            .Replace("import P.Lib as L", "import P.Lib as L\nimport P.Range", StringComparison.Ordinal));
+        var hidden = Open(App("L.E", "L.E.Low", "Low")
+            .Replace("import P.Lib as L", "import P.Lib as L\nimport P.Range", StringComparison.Ordinal), PrivateLib);
         hidden.OpenDocument(RangeUri, Range);
 
         Assert.Null(DefinitionResolver.Resolve(hidden, AppUri, 9, 17));
@@ -322,18 +306,14 @@ public class RejectionHeadReferenceLspTests
     [Fact]
     public void AHeadBehindAPrivateOwner_StaysUnattached()
     {
-        var workspace = new TrulicWorkspace();
-        workspace.OpenDocument(LibUri, Lib.Replace("error E", "private error E", StringComparison.Ordinal));
-        workspace.OpenDocument(AppUri, App("L.E", "L.E.Low", "L.E.Low"));
+        var workspace = Open(App("L.E", "L.E.Low", "L.E.Low"), PrivateLib);
 
         Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 6, 27));
         Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 8, 21));
         Assert.Empty(References(workspace, LibUri, 3, 19));
 
-        var bare = new TrulicWorkspace();
-        bare.OpenDocument(LibUri, Lib.Replace("error E", "private error E", StringComparison.Ordinal));
-        bare.OpenDocument(AppUri, App("E", "Low", "Low")
-            .Replace("import P.Lib as L", "import P.Lib", StringComparison.Ordinal));
+        var bare = Open(App("E", "Low", "Low")
+            .Replace("import P.Lib as L", "import P.Lib", StringComparison.Ordinal), PrivateLib);
 
         Assert.Null(DefinitionResolver.Resolve(bare, AppUri, 6, 23));
         Assert.Null(DefinitionResolver.Resolve(bare, AppUri, 8, 17));
