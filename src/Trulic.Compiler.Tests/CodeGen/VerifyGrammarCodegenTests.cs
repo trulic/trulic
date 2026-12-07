@@ -27,7 +27,6 @@ public class VerifyGrammarCodegenTests
             ["ExpressionEmitter._handlingSubject"] = "A handling-match scope closes before an emitted file is yielded.",
             ["ExpressionEmitter._hoisted"] = "A hoist scope closes before an emitted file is yielded.",
             ["ExpressionEmitter._liftableAliases"] = "The fixture has no liftable collection alias.",
-            ["ExpressionEmitter._openAliasWalks"] = "Only recursive alias entry checks populate this registry.",
             ["ExpressionEmitter._ownEmits"] = "The fixture has no emitted event.",
             ["ExpressionEmitter._rejectsSourceName"] = "A rejecting-function scope closes before an emitted file is yielded.",
             ["ExpressionEmitter._returnExitOpen"] = "A return-exit scope closes before an emitted file is yielded.",
@@ -172,14 +171,10 @@ public class VerifyGrammarCodegenTests
         AssertCodeGenThreadStaticReferencesReleased();
     }
 
-    /// <summary>
-    /// An alias entry check once left an empty alias-walk registry on the
-    /// thread, so a later lifecycle check on that thread saw a live reference.
-    /// </summary>
     [Theory]
-    [InlineData("type Accounts: List<Account>", "Accounts", "Account.__Verify(")]
-    [InlineData("type Pile: Map<Account, Pile>", "Pile", "__walk0(")]
-    public void CSharpEmitter_ReleasesTheAliasWalkRegistry_AfterAnAliasEntryCheck(
+    [InlineData("type Accounts: List<Account>", "Accounts", "Account.__Verify(__item0);")]
+    [InlineData("type Pile: Map<Account, Pile>", "Pile", "Pile.__Verify(__entry0.Value);")]
+    public void CSharpEmitter_ReleasesCodeGenReferences_AfterAnAliasEntryCheck(
         string alias, string aliasName, string walkMarker)
     {
         var module = TrulicParser.Parse($$"""
@@ -197,9 +192,9 @@ public class VerifyGrammarCodegenTests
 
         var emitted = string.Concat(CSharpEmitter.Emit(module).Select(output => output.SourceText));
 
+        Assert.Contains($"{aliasName}.__Verify(a);", emitted, StringComparison.Ordinal);
         Assert.Contains(walkMarker, emitted, StringComparison.Ordinal);
-        var registry = typeof(ExpressionEmitter).GetField("_openAliasWalks", BindingFlags.NonPublic | BindingFlags.Static)!;
-        Assert.Null(registry.GetValue(null));
+        AssertCodeGenThreadStaticReferencesReleased();
     }
 
     private static void AssertCodeGenThreadStaticReferencesReleased()

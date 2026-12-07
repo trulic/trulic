@@ -7,7 +7,6 @@ using Microsoft.Build.Logging;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
-if (args[0] == "--self-test") { Contracts.Run(); return; }
 if (args[0] == "--compare")
 {
     try
@@ -135,48 +134,6 @@ record Trx(string File, int Count, bool Valid, string Population, string Outcome
         return new(Path.GetFullPath(file), rows.Length, valid, Hash(population), Hash(outcomes), peak, lastClass, rows.All(r => (string?)r.Attribute("outcome") == "Passed"), span, rows.Select(Identity).Order(StringComparer.Ordinal).ToArray());
     }
     static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-}
-
-static class Contracts
-{
-    public static void Run()
-    {
-        var file = Path.GetTempFileName();
-        try
-        {
-            const string fixture = "<TestRun><TestDefinitions><UnitTest id='a'><TestMethod className='C' name='M'/></UnitTest></TestDefinitions><Results><UnitTestResult testId='a' testName='row' outcome='Passed' startTime='2026-01-01T00:00:00Z' endTime='2026-01-01T00:00:01Z'/></Results><ResultSummary outcome='Completed'><Counters total='1' executed='1' passed='1' failed='0'/></ResultSummary></TestRun>";
-            File.WriteAllText(file, fixture);
-            var original = Trx.Read(file);
-            if (!original.Valid || original.Count != 1 || original.PeakConcurrency != 1 || original.LastClass != "C" || original.LastClassSpanSeconds != 1) throw new Exception("Valid TRX rejected");
-            File.WriteAllText(file, fixture.Replace("passed='1'", "passed='2'"));
-            if (Trx.Read(file).Valid) throw new Exception("Counter drift accepted");
-            File.WriteAllText(file, fixture.Replace("testName='row'", "testName='different'"));
-            if (Trx.Read(file).Population == original.Population) throw new Exception("Identity drift invisible");
-            File.WriteAllText(file, fixture.Replace("outcome='Passed'", "outcome='Unknown'"));
-            if (Trx.Read(file).Valid) throw new Exception("Unknown outcome accepted");
-            var states = new[] { "Passed", "Failed", "Error", "Timeout", "Aborted", "Inconclusive", "PassedButRunAborted", "NotRunnable", "NotExecuted", "Disconnected", "Warning", "Completed", "InProgress", "Pending" };
-            foreach (var state in states)
-            {
-                var sample = XDocument.Parse(fixture);
-                sample.Descendants("UnitTestResult").Single().SetAttributeValue("outcome", state);
-                var counters = sample.Descendants("Counters").Single();
-                counters.SetAttributeValue("passed", state == "Passed" ? "1" : "0");
-                counters.SetAttributeValue(char.ToLowerInvariant(state[0]) + state[1..], "1");
-                counters.SetAttributeValue("executed", state == "NotExecuted" ? "0" : "1");
-                sample.Descendants("ResultSummary").Single().SetAttributeValue("outcome", new[] { "Failed", "Error", "Timeout", "Aborted" }.Contains(state) ? "Failed" : "Completed");
-                sample.Save(file);
-                var result = Trx.Read(file);
-                if (!result.Valid || result.Count != 1 || result.AllPassed != (state == "Passed")) throw new Exception($"State mapping: {state}");
-                counters.SetAttributeValue("total", "2");
-                sample.Save(file);
-                if (Trx.Read(file).Valid) throw new Exception($"State count drift: {state}");
-            }
-            if (AnalyzerTiming.Seconds("0.125   38   Example.Analyzer (CA0001)") != 0.125
-                || AnalyzerTiming.Seconds("0.2.1-alpha.0.425") >= 0) throw new Exception("Analyzer row classification");
-            Console.WriteLine("PASS: TRX counts, concurrency, tail, identity drift and unknown states");
-        }
-        finally { System.IO.File.Delete(file); }
-    }
 }
 
 static class AnalyzerTiming

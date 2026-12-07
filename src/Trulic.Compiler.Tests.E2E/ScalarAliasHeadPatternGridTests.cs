@@ -13,19 +13,13 @@ namespace Trulic.Compiler.Tests.E2E;
 
 public class ScalarAliasHeadPatternGridTests
 {
-    [AxisWithNoOwner("A base-chain head or no head is accepted; a sibling head is refused.")]
     public enum ScalarAliasHeadSpelling { Base, Alias, AliasOfAlias, Headless, Sibling }
-    [AxisWithNoOwner("These are all scalar-pattern positions whose lowering consumes the typed meaning.")]
     public enum ScalarAliasPatternPosition { TopLevel, Payload, PositionalPayload, Some, ShapeField, DecisionTable }
-    [AxisWithNoOwner("The scalar pattern either closes its position or constrains one member.")]
     public enum ScalarAliasPatternCompleteness { Total, Partial }
-    [AxisWithNoOwner("A whole-value binder exercises alias lowering beside the scalar pattern.")]
     public enum ScalarAliasBinderArm { None, Binder }
-    [AxisWithNoOwner("A tail after the closing arm must be diagnosed and omitted from emission.")]
     public enum ScalarAliasDeadTail { None, DeadTail }
     // A headless pattern has no head to write a name after, so the Inside
     // cells cross the three head spellings only.
-    [AxisWithNoOwner("A name inside the scalar pattern binds the whole value at the head's type.")]
     public enum ScalarAliasWholeName { None, Inside }
 
     private sealed record Cell(
@@ -122,9 +116,7 @@ public class ScalarAliasHeadPatternGridTests
             analysis.Modules, ["AliasScalarHeads.trulic"], null, out var branchTables);
         var compilation = RoslynReferences.CreateCompilation(
             emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)));
-        Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
-            diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
-                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+        Assert.DoesNotContain(compilation.GetDiagnostics(), RoslynReferences.IsUnexpectedDiagnostic);
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "alias-written scalar-pattern grid");
         var functions = Assembly.Load(pe.ToArray()).GetType(

@@ -1,0 +1,29 @@
+module Review.Scope
+
+error Fault {
+  Negative
+}
+
+pure Admit(n: Integer): Integer
+  rejects Fault
+  check n >= 0 rejects Fault.Negative
+  verify "admission" {
+    (0) == 0
+    (-1) rejects Fault.Negative
+  }
+{
+  return n;
+}
+
+pure Nonnegative(n: Integer): Boolean
+  rejects Fault
+  verify "both paths" {
+    (0) == true
+    (-1) rejects Fault.Negative
+  }
+  verify "result" forall (n) {
+    (n) == true
+  }
+{
+  return Admit(n) >= 0;
+}

@@ -58,6 +58,7 @@ public static class EmittedTypeNames
     public const string TrulicSequence = RuntimeNamespace + "TrulicSequence";
     public const string TrulicString = RuntimeNamespace + "TrulicString";
     public const string TrulicText = RuntimeNamespace + "TrulicText";
+    public const string TrulicJson = RuntimeNamespace + "TrulicJson";
     public const string TrulicTagAttribute = RuntimeNamespace + "TrulicTagAttribute";
     public const string ValidationError = RuntimeNamespace + "ValidationError";
     public const string Zone = RuntimeNamespace + "Zone";

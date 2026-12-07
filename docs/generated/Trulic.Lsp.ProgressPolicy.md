@@ -23,7 +23,7 @@ that crashed or was killed.
 
 **Verified behaviors:**
 
-- **process and age** _[verified]_
+- **process and age** _[verified]_ — listed examples checked
   - `(processRunning: true, secondsSinceUpdate: 0)` == true
   - `(processRunning: true, secondsSinceUpdate: 30)` == true
   - `(processRunning: true, secondsSinceUpdate: 31)` == false

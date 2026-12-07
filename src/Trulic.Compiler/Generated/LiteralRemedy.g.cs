@@ -16,6 +16,7 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 /// explicitly declined.</para>
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13LiteralRemedyWireForm))]
 public abstract record LiteralRemedy : global::System.IComparable<LiteralRemedy>
 {
     private LiteralRemedy() { }
@@ -115,5 +116,40 @@ public abstract record LiteralRemedy : global::System.IComparable<LiteralRemedy>
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "LiteralOrComparison, LiteralOnly, NoLiteral" }));
                 return global::Trulic.Runtime.ParseResult.Failure<LiteralRemedy>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic13LiteralRemedyWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy>
+{
+    public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy> parsed = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a LiteralRemedy");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison __w0:
+                writer.WriteString("$type", "LiteralOrComparison");
+                break;
+            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.Variants.LiteralOnly __w1:
+                writer.WriteString("$type", "LiteralOnly");
+                break;
+            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.Variants.NoLiteral __w2:
+                writer.WriteString("$type", "NoLiteral");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

@@ -6,6 +6,7 @@ using Trulic.Runtime;
 namespace Trulic.Compiler.Analysis.IntegerRangePolicy;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13RangeJudgmentWireForm))]
 public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
 {
     private RangeJudgment() { }
@@ -105,5 +106,40 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Accepted, Unrepresentable, DeadBoundary" }));
                 return global::Trulic.Runtime.ParseResult.Failure<RangeJudgment>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic13RangeJudgmentWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment>
+{
+    public override global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment> parsed = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a RangeJudgment");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Accepted __w0:
+                writer.WriteString("$type", "Accepted");
+                break;
+            case global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.Unrepresentable __w1:
+                writer.WriteString("$type", "Unrepresentable");
+                break;
+            case global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Variants.DeadBoundary __w2:
+                writer.WriteString("$type", "DeadBoundary");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

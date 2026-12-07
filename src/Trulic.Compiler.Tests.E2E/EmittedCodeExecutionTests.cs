@@ -18,6 +18,46 @@ namespace Trulic.Compiler.Tests.E2E;
 public class EmittedCodeExecutionTests
 {
     [Fact]
+    public void TablesWithZeroOneAndTwoColumns_ExecuteTheirRows()
+    {
+        const string source = """
+            module Test.Tables
+            pure Zero(): Integer
+              verify "output" { () == 7 }
+            {
+              return table () { () => 7 };
+            }
+            pure One(a: Boolean): Integer
+              verify "output" {
+                (true) == 1
+                (false) == 2
+              }
+            {
+              return table (a) {
+                (true) => 1
+                (false) => 2
+              };
+            }
+            pure Two(a: Boolean, b: Boolean): Integer
+              verify "output" {
+                (a: true, b: false) == 3
+                (a: false, b: true) == 4
+              }
+            {
+              return table (a, b) {
+                (true, false) => 3
+                (_, _) => 4
+              };
+            }
+            """;
+
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        var rows = VerifyPredicateEmitGridTests.RunVerifyRows(source);
+        Assert.Equal(5, rows.Count);
+        Assert.All(rows, row => Assert.Equal(VerifyOutcome.Pass, row.Outcome));
+    }
+
+    [Fact]
     public void PipeDocumentationFixture_CompilesAndRunsEveryDeclaredRow()
     {
         var source = """

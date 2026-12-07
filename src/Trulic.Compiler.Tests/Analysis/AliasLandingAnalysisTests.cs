@@ -112,17 +112,21 @@ public class AliasLandingAnalysisTests
         """)]
     public void ALiteralPatternOverAnAliasSubject_RaisesNothing_SoTheClauseIsDead(string body)
     {
-        // A pattern binds; it builds no WireId, so it is no landing in the
-        // contract obligations either (#751): the declared rejection is one
-        // nothing raises, not one that is raised and owes a row.
+        // A callee supplies the alias so the entry has no alias argument to check.
         var diagnostics = Analyze($$"""
-            pure Pick(w: WireId): Integer
+            pure Seed(): WireId
+              verify "seeds" { () == 1 }
+            {
+              return 1;
+            }
+
+            pure Pick(): Integer
               rejects WireId.OutOfRange
               verify "picks" {
-                (1) == 1
-                (0) == 0
+                () == 1
               }
             {
+              let w = Seed();
               {{body}}
             }
             """);

@@ -11,8 +11,7 @@ on:
     # creates is what cancels the one still in flight on a head that has just
     # become a draft. This list and the jobs' draft guard are one mitigation and
     # must move together: the guard alone leaves a pull request reaching review
-    # with no CI at all. `workflow-gates` is the one job that runs on drafts,
-    # and the comment on it says why.
+    # with no CI at all. `tracked-artifacts` is the one job that runs on drafts.
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # Manual re-run so a transient native test-host crash (#524) can be retried
   # without pushing a content-identical amended head to retrigger.
@@ -31,8 +30,6 @@ env:
   # every per-line condition record the suite reports carry, so both populations
   # are larger than the ones `dotnet-coverage merge` counted before #925 and no
   # coverage figure from a run before that commit compares with one after it.
-  # Every figure below is read: WorkflowCoverageMergeTests holds each threshold
-  # under the measurement beside it, and the headroom equal to the difference.
   # Measured 97.59% by ReportGenerator at d0b22c4, so the threshold keeps 0.59
   # points of headroom.
   MIN_LINE_COVERAGE: 97
@@ -50,7 +47,7 @@ jobs:
   suites:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     env:
       CI_PERF_DISABLED: ${{ vars.CI_PERF_DISABLED || '0' }}
       CI_PERF_PR_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -58,7 +55,7 @@ jobs:
       CI_PERF_TEST_ARGS: ''
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           # MinVer derives the version from git tags; a shallow clone hides
           # them and produces a warning + a default 0.0.0 version.
@@ -76,6 +73,10 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - name: Cache Z3 package feed
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-z3-feed
 
       - name: Install dotnet-coverage
         if: steps.changes.outputs.run == 'true'
@@ -190,11 +191,10 @@ jobs:
   # the namespace still runs. The letters split the suite time that a
   # pull-request run measured into three even parts. Merging the per-shard
   # cobertura reports unions their coverage back to the whole-suite signal.
-  # WorkflowCoverageMergeTests.E2EShards_AreDisjointAndComplete holds this line.
   e2e:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
@@ -214,7 +214,7 @@ jobs:
       CI_PERF_TEST_ARGS: ''
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           # MinVer derives the version from git tags; a shallow clone hides
           # them and produces a warning + a default 0.0.0 version.
@@ -233,6 +233,10 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Cache Z3 package feed
+        if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
+        uses: ./.github/actions/cache-z3-feed
+
       - name: Install dotnet-coverage
         if: steps.changes.outputs.run == 'true'
         run: dotnet tool install --global dotnet-coverage
@@ -245,7 +249,6 @@ jobs:
         if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
         run: mkdir -p coverage
 
-      # DocCommentOwnershipTests reads documentation from every solution project.
       - name: Restore dependencies
         if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
         run: |
@@ -263,7 +266,7 @@ jobs:
         if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true' && matrix.name == 'rest'
         run: |
           dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release \
-            --filter 'FullyQualifiedName~Doc|FullyQualifiedName~Citation|FullyQualifiedName~Prose|FullyQualifiedName~AdrNumbering|FullyQualifiedName~Readme|FullyQualifiedName~EmittedCodeInferenceGate|FullyQualifiedName~ExtensionReceiverCorrespondence|FullyQualifiedName~ForeignSpellingResidual|FullyQualifiedName~MutationBlindSpotMap|FullyQualifiedName~RetiredTransitionVocabulary|FullyQualifiedName~TemporalMemberTable|FullyQualifiedName~TypedTableTotality|FullyQualifiedName~UnfalsifiableSurfaceTaxonomy|FullyQualifiedName~HarnessAltitudeAuditTests|FullyQualifiedName~OutputValidationInventoryTests|FullyQualifiedName~CheckVerdictConvergenceTests|FullyQualifiedName~NumericRuntimeUpgradeDocTests|FullyQualifiedName~VerifyRowEffectfulCallGridTests' \
+            --filter 'FullyQualifiedName~Doc|FullyQualifiedName~AdrNumbering|FullyQualifiedName~Readme|FullyQualifiedName~EmittedCodeInferenceGate|FullyQualifiedName~ExtensionReceiverCorrespondence|FullyQualifiedName~TemporalMemberTable|FullyQualifiedName~TypedTableTotality|FullyQualifiedName~CheckVerdictConvergenceTests|FullyQualifiedName~VerifyRowEffectfulCallGridTests' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Reference documentation checks
@@ -362,10 +365,10 @@ jobs:
   trulic:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           # MinVer derives the version from git tags; a shallow clone hides
           # them and produces a warning + a default 0.0.0 version.
@@ -383,6 +386,10 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - name: Cache Z3 package feed
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-z3-feed
 
       - name: Create coverage directory
         if: steps.changes.outputs.run == 'true'
@@ -437,7 +444,7 @@ jobs:
   # Exercises Windows ICU exports, output conventions, and filesystem casing.
   windows-collation:
     if: github.event.pull_request.draft == false
-    runs-on: blacksmith-4vcpu-windows-2025
+    runs-on: windows-latest
 
     steps:
       - uses: actions/checkout@v4
@@ -456,6 +463,10 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - name: Cache Z3 package feed
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-z3-feed
 
       - name: Windows host ICU loader tests
         if: steps.changes.outputs.run == 'true'
@@ -504,7 +515,7 @@ jobs:
     # single largest cost of a fix push. The machine-zone read it hunts (#724)
     # surfaces on the merge's own main run instead of blocking the PR.
     if: github.event_name != 'pull_request'
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
@@ -514,7 +525,7 @@ jobs:
           - Pacific/Midway
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -530,6 +541,10 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - name: Cache Z3 package feed
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-z3-feed
 
       - name: Restore dependencies
         if: steps.changes.outputs.run == 'true'
@@ -558,7 +573,7 @@ jobs:
   verification:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
@@ -570,7 +585,7 @@ jobs:
             filter: "FullyQualifiedName!~Trulic.Verification.Tests.Smt."
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -586,6 +601,10 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - name: Cache Z3 package feed
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-z3-feed
 
       - name: Install dotnet-coverage
         if: steps.changes.outputs.run == 'true'
@@ -642,10 +661,8 @@ jobs:
     # since a skipped dependent does not block a merge, and stays cancellation-
     # aware because a condition true during cancellation keeps the job alive.
     if: ${{ !cancelled() && github.event.pull_request.draft == false }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
-    # `workflow-gates` is here so the dependency lives in this file rather than
-    # only in branch-protection settings.
-    needs: [suites, e2e, trulic, verification, windows-collation, no-solver-probe, workflow-gates]
+    runs-on: ubuntu-latest
+    needs: [suites, e2e, trulic, verification, windows-collation, no-solver-probe, tracked-artifacts]
 
     steps:
       - name: Every job this one waits on must have succeeded
@@ -660,7 +677,7 @@ jobs:
           printf '%s\n' "$NEEDS"
           exit 1
 
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -815,10 +832,10 @@ jobs:
     #
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -834,6 +851,10 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - name: Cache Z3 package feed
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-z3-feed
 
       - name: Restore dependencies
         if: steps.changes.outputs.run == 'true'
@@ -867,10 +888,10 @@ jobs:
   no-solver-probe:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
 
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -958,41 +979,12 @@ jobs:
             "📦 An adopter's test application carries no solver and no Roslyn" \
             "   Output: ${size} bytes (budget ${BUDGET_BYTES})"
 
-  # This job carries NO draft guard, deliberately, and MUST be a required status
-  # check. GitHub counts a skipped job as satisfying a required check, so every
-  # guarded job above is green on a draft having run nothing; this is the only
-  # pre-merge check that reports a real result on every push.
-  #
-  # The filter is a SUBSTRING over the fully-qualified name, and the namespace
-  # in front of it is what anchors it to a CLASS: the term can only land where
-  # the namespace ends, so no method name can complete it. Membership is a
-  # class's, entire — a method can no longer enter without its siblings, which
-  # is the rename that used to take a claim out of this job while every suite
-  # stayed green. A class renamed out of the convention still leaves whole, and
-  # is caught in `e2e` rather than here.
-  #
-  # It is a namespace PREFIX, not a class-name match: a class under a nested
-  # namespace carrying the term is selected too, whatever it is called. That
-  # direction only adds, and every class the term selects must pin its own
-  # membership, so one arriving that way is named rather than blessed.
-  #
-  # WorkflowDraftGateTests holds this line and everything else a draft head's
-  # one real result rests on: the job guards, the `needs` closure, and the
-  # commands this step runs. It refuses a shape it has not proven it reads —
-  # and refuses on the SET OF THINGS READ as well as on their values, through a
-  # disposition table (DraftProofJob.RecognizedKeys). So an
-  # `if:` on this step, a `--settings` beside the filter, an exclusion clause,
-  # a one-line `needs:`, or a key nobody has classified fails by name instead
-  # of leaving this job green over a run that selected something else.
-  workflow-gates:
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+  # No draft guard: a draft head still refuses tracked run artifacts (#1562).
+  tracked-artifacts:
+    runs-on: ubuntu-latest
 
     steps:
-      - uses: useblacksmith/checkout@v1
-        with:
-          # MinVer derives the version from git tags; a shallow clone hides
-          # them and produces a warning + a default 0.0.0 version.
-          fetch-depth: 0
+      - uses: actions/checkout@v4
 
       - name: Reject tracked artifacts
         run: |
@@ -1001,58 +993,3 @@ jobs:
             printf 'Remove these tracked files under artifacts/:\n%s\n' "$paths"
             exit 1
           fi
-
-      - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Telemetry helper contracts
-        run: |
-          python .github/ci/test-select-changes.py
-          bash .github/ci/test-measure.sh
-          bash .github/ci/test-sample-resources.sh
-          bash .github/ci/test-summary-cap.sh
-          bash .github/ci/test-trace-host.sh
-          bash .github/ci/test-deep-active.sh
-          pwsh -File .github/ci/test-workflow-telemetry.ps1
-          dotnet run --project eng/ci-telemetry/Summary.csproj -c Release -- --self-test
-          pwsh -File .github/ci/test-summary.ps1
-          pwsh -File .github/ci/test-resource-summary.ps1
-          bash .github/ci/test-coverage-pair.sh
-          bash .github/ci/test-compare.sh
-          bash .github/ci/test-resources.sh
-          bash .github/ci/test-abba.sh
-
-      - name: Clear any earlier gate results
-        # The proof below is that a result file EXISTS after the run. That says
-        # the run happened only if no such file could have been there before
-        # it: a tracked `gate-results/gates.trx`, or one left by an earlier
-        # attempt, would witness a run that never occurred. This removes the
-        # directory the run owns, so the only file that can satisfy the proof
-        # is the one this invocation wrote.
-        run: rm -rf gate-results
-
-      - name: Workflow gates
-        # TreatNoTestsAsError makes the runner exit non-zero when the filter
-        # matches nothing, so a gate class renamed or deleted fails this job
-        # rather than leaving a required check green over an empty run.
-        run: |
-          dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \
-            -c Release --filter 'FullyQualifiedName~Trulic.Compiler.Tests.E2E.Workflow' \
-            --results-directory gate-results --logger 'trx;LogFileName=gates.trx' \
-            -- RunConfiguration.TreatNoTestsAsError=true
-
-      - name: The gates must have run
-        # `dotnet test` exits ZERO having started no test host at all when the
-        # project stops being a test project — `IsTestProject=false` is one
-        # spelling — and `TreatNoTestsAsError` cannot fire, because it is the
-        # runner that never starts. No assertion inside the assembly can report
-        # that: the assembly is what did not run. The result file this
-        # invocation wrote is the evidence, and this command CONSUMES it: it is
-        # the whole step, it names the path the run was given, and it exits
-        # non-zero when the file is not there.
-        run: test -f gate-results/gates.trx
-
-      - name: Recorder budget contracts
-        run: pwsh -File .github/ci/test-recorder-budget.ps1

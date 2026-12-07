@@ -17,7 +17,7 @@
 
 **Verified behaviors:**
 
-- **Strict ceiling** _[verified]_
+- **Strict ceiling** _[verified]_ — listed examples checked
   - `(cc: 5, maximum: 6)` == false
   - `(cc: 6, maximum: 6)` == false
   - `(cc: 7, maximum: 6)` == true

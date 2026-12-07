@@ -32,6 +32,8 @@ internal static class TransitionCoverage
     internal sealed record Step(string Target, bool Unchanged, string? When, string? Pattern = null, bool Plain = false)
     {
         public IReadOnlyList<DocEvidenceReference> References { get; init; } = [];
+        public IReadOnlyList<CheckClause> Checks { get; init; } = [];
+        public string CheckScope { get; init; } = "";
     }
 
     /// <summary>What <see cref="Command"/> does from <see cref="State"/>.</summary>
@@ -92,15 +94,18 @@ internal static class TransitionCoverage
                 .ToList();
             foreach (var arrow in chain)
             {
+                var to = arrow.EnteredCase ?? (arrow.TargetVariant is { } entered ? CommonEmitter.ResolveVariantName(entered) : state);
                 steps.Add(new Step(
                     // An arrow entering a type case (#1241, D8) names the
                     // value it holds; the cell reads the state it enters.
-                    arrow.EnteredCase ?? (arrow.TargetVariant is { } to ? CommonEmitter.ResolveVariantName(to) : state),
+                    to,
                     arrow.IsUnchanged,
                     arrow.Guard is { } guard ? TrulicExpressionFormatter.Format(guard) : null,
                     fromInit ? null : SourcePattern(arrow, state), TransitionChains.IsPlain(arrow))
                 {
                     References = evidence?.At(owner, arrow.Location.Line, arrow.Location.Column) ?? [],
+                    Checks = arrow.Checks,
+                    CheckScope = CheckAnchor.TransitionScope(block, entry, arrow, state, to),
                 });
                 uncertified |= uncertifiedArrows is not null
                     && uncertifiedArrows.Contains(DocVerificationStatus.KeyFor(

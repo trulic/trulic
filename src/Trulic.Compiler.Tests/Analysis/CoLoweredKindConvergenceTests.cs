@@ -38,11 +38,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// node kind, only that it has an opinion about it. It names no program: a
 /// half-reached class is a NECESSARY condition on coverage, never a sufficient
 /// one, and the five Phase 2 defects measured against it were red on none. The limits of what IL can
-/// see — a name-keyed emitter dispatch above all — are recorded in
-/// <c>docs/testing/unfalsifiable-surface-taxonomy.md</c> § "Cannot generate the
-/// input", which also records that five Phase 2 defects were measured against
-/// this shape and none of them was red before its fix. The gate is a NECESSARY
-/// condition on an analyzer's coverage, never a sufficient one.
+/// see — a name-keyed emitter dispatch above all.
 /// </para>
 /// </summary>
 public partial class CoLoweredKindConvergenceTests
@@ -1054,6 +1050,8 @@ public partial class CoLoweredKindConvergenceTests
                 "walks alias declarations to their base types and looks for a cycle (#968)",
             ["RecursiveValueLayoutAnalyzer"] =
                 "walks alias declarations and inline container arguments for a storage cycle (#1076)",
+            ["RecursiveGenericGrowthAnalyzer"] =
+                "walks the declared types the boundary writer writes for a type argument that grows (#1576)",
             ["CheckLabelAnalyzer"] =
                 "judges a check clause's LABEL, which is a string beside the condition (#210)",
             ["EmitNamespaceCollisionAnalyzer"] =

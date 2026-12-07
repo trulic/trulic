@@ -41,7 +41,8 @@ public static class UnionEmitter
         if (!string.IsNullOrEmpty(nestedMembers))
             parsers = (parsers is null ? "" : parsers + "\n") + nestedMembers;
         var converters = WireFormWriter.RecordConverters(
-            [decl.Name], decl.Name, decl.TypeParams, variants.Select(variant => (variant.Name, variant.Fields)), parserRegistry);
+            [decl.Name], decl.Name, decl.TypeParams, variants.Select(variant => (variant.Name, variant.Fields)), parserRegistry,
+            unionCases: true);
         if (decl.TypeCases.Count > 0)
         {
             var write = parserRegistry is not null && decl.TypeParams.Count == 0
@@ -50,9 +51,10 @@ public static class UnionEmitter
             return EmitTypeUnion(decl, isDomainEvent, parsers, write, docCrefs, isTrait ?? (_ => false), converters.Attributes)
                 + converters.Classes;
         }
+        var wireForm = WireFormWriter.InlineUnionConverter(decl, parserRegistry);
         return EmitAbstractUnion(decl.Name, decl.TypeParams, variants, decl.Doc, isDomainEvent, parsers, docCrefs,
             declared, rechecked: ExpressionEmitter.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true,
-            fieldAttributes: converters.Attributes) + converters.Classes;
+            fieldAttributes: converters.Attributes, converterAttribute: wireForm?.Attribute) + wireForm?.Class + converters.Classes;
     }
 
     /// <summary>
@@ -300,6 +302,7 @@ public static class UnionEmitter
         sb.AppendLine("        writer.WriteStartObject();");
         sb.AppendLine("        writer.WriteString(\"case\", value.Case);");
         sb.AppendLine("        writer.WritePropertyName(\"value\");");
+        sb.AppendLine($"        using {EmittedTypeNames.TrulicJson}.CivilTimeOperation __civilTime = {EmittedTypeNames.ParseSupportClass}.BeginJsonOperation();");
         sb.AppendLine($"        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value.Value, value.Value?.GetType() ?? typeof(object), {EmittedTypeNames.ParseSupportClass}.OptionsFor(options, value.Value?.GetType() ?? typeof(object)));");
         sb.AppendLine("        writer.WriteEndObject();");
         sb.AppendLine("    }");
@@ -446,7 +449,8 @@ public static class UnionEmitter
         bool rechecked = false,
         Visibility visibility = Visibility.Public,
         bool declaredVariants = false,
-        Func<string, string, string>? fieldAttributes = null)
+        Func<string, string, string>? fieldAttributes = null,
+        string? converterAttribute = null)
     {
         var sb = new StringBuilder();
         var typeParamStr = typeParams.Count > 0
@@ -461,6 +465,8 @@ public static class UnionEmitter
             baseTypes.Add(ExpressionEmitter.RecheckedInterface);
         var baseList = $" : {string.Join(", ", baseTypes)}";
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
+        if (converterAttribute is not null)
+            sb.AppendLine(converterAttribute);
         sb.AppendLine($"{visibility.CSharpAccessibility()} abstract record {name}{typeParamStr}{baseList}");
         sb.AppendLine("{");
         sb.AppendLine($"    private {name}() {{ }}");

@@ -8,7 +8,7 @@
 <p><strong>Rule:</strong> <code>n</code></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
-<li><strong>verified rows</strong> <em>[verified]</em>
+<li><strong>verified rows</strong> <em>[verified]</em> — listed examples checked
 <ul>
 <li><code>1</code> == 1</li>
 </ul>
@@ -36,13 +36,13 @@
 </ul>
 <p><strong>Forall claims:</strong></p>
 <ul>
-<li><strong>proven claim</strong> <em>[proven]</em> — <code>forall (n)</code>
+<li><strong>proven claim</strong> <em>[proven]</em> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (n)</code>
 <ul>
 <li>Assumption evidence: assumptions of the proven claim</li>
 <li><code>n</code> == n — inferred: <code>n: Integer</code></li>
 </ul>
 </li>
-<li><strong>sampled claim</strong> <em>[sampled(40)]</em> — <code>forall (n) where n &gt; 1</code>
+<li><strong>sampled claim</strong> <em>[sampled(40)]</em> — random samples checked; not a proof — <code>forall (n) where n &gt; 1</code>
 <ul>
 <li><code>n</code> == n — inferred: <code>n: Integer</code></li>
 </ul>
@@ -62,7 +62,7 @@
 <p><strong>Rule:</strong> <code>[redacted]</code></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
-<li><strong>keys</strong> <em>[verified]</em>
+<li><strong>keys</strong> <em>[verified]</em> — listed examples checked
 <ul>
 <li><code>(key: [redacted], label: "[redacted]")</code> == true</li>
 </ul>

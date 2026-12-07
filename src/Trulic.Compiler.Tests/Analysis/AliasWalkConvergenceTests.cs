@@ -282,7 +282,7 @@ public class AliasWalkConvergenceTests
                     + "(no chain is followed), and the one domain lookup reads the "
                     + "handling form's error union by its own name (DomainOf on the resolved entry, no "
                     + "chain) so a kind's payload binding is typed from the union's EffectiveVariants, "
-                    + "an injected kind included, as VariantOwnershipRatchetTests requires"),
+                    + "an injected kind included"),
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
                 (11, 4, "two SEPARATE questions in one file, not one walk: the type-resolution family "
                     + "(base resolution, declared identity, slot compatibility and equality, all retaining each TypeRef's "

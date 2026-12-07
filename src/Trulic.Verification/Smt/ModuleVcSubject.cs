@@ -44,8 +44,8 @@ internal sealed record ModuleVcSubject(
 
 /// <summary>
 /// Runtime inputs a <see cref="ModuleVcSubject.Discharge"/> closure needs but
-/// that enumeration deliberately lacks: the currently-Verified proof index
-/// (proofs-as-axioms, ADR-0003), the witnessed rejection variants
+/// that enumeration deliberately lacks: the index of proven claims (no
+/// discharge reads it yet, ADR-0003), the witnessed rejection variants
 /// (witness-first, ADR-0010), and a sink for encoder-failure diagnostics
 /// (<c>TRULIC8001</c>).
 /// </summary>

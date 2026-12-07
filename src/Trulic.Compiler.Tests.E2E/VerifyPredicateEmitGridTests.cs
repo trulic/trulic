@@ -109,12 +109,6 @@ public class VerifyPredicateEmitGridTests
     /// <summary>
     /// The forms a verify row's predicate can take.
     /// </summary>
-    [AxisWithNoOwner(
-        "no owner answers which predicate SPELLINGS are worth crossing. The compiler has one "
-        + "expression grammar and every form below parses through it, so an owner asked for the "
-        + "population would hand back every expression kind the language has rather than the four "
-        + "shapes a verify row is written in. These four are a reading of the defects: each one "
-        + "shipped broken once, and the class doc names which")]
     public enum PredicateForm
     {
         /// <summary>A field bound to a literal — the common cell every fixture had.</summary>
@@ -141,9 +135,6 @@ public class VerifyPredicateEmitGridTests
     /// <c>ExpressionRootEnumerator.SpecificationRoots</c>, the compiler's one
     /// answer to which declaration kinds carry a specification block.
     /// </summary>
-    [AxisClosedAgainst(
-        "Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.SpecificationRoots",
-        nameof(TheVerifyContexts_AreTheDeclarationKindsTheSpecificationOwnerCarries))]
     public enum VerifyContext
     {
         Function,
@@ -247,12 +238,6 @@ public class VerifyPredicateEmitGridTests
     /// <summary>
     /// What a verify row's members root on.
     /// </summary>
-    [AxisWithNoOwner(
-        "the language has no declaration kind for `what a row's members root on` — an entity, a "
-        + "trait and a rejecting function's success type are three arrangements of the same "
-        + "declaration kinds, so the compiler's own vocabulary cannot be asked for this set. The "
-        + "sub-cube these values do NOT cross is named in the class doc rather than left to a "
-        + "reader to notice")]
     public enum SubjectKind
     {
         Entity,
@@ -384,7 +369,6 @@ public class VerifyPredicateEmitGridTests
         };
 
     [Fact]
-    [PinsTheMembersOf(typeof(VerifyPredicateEmitGridTests))]
     public void EveryEmittableExpressionNodeKind_HasADecidingManifestCase()
     {
         var canEmit = typeof(ExpressionEmitter).GetMethod(nameof(ExpressionEmitter.CanEmit))

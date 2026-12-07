@@ -28,11 +28,6 @@ namespace Trulic.Compiler.Tests.E2E;
 public sealed partial class PatternPositionGridTests
 {
     /// <summary>The arm forms of the pattern grammar (§4.7.6).</summary>
-    [AxisWithNoOwner(
-        "the forms are the productions of the pattern grammar the language reference writes in "
-        + "§4.7.6, and no compiler type lists them: a form is a node kind AND a spelling (a name "
-        + "that binds and a case are both a bare name, told apart by case; a guard is any form "
-        + "with `when`), so the AST's node kinds would hand back a different population")]
     private enum ArmForm
     {
         Wildcard,
@@ -47,10 +42,6 @@ public sealed partial class PatternPositionGridTests
     }
 
     /// <summary>Where a form is written: the top of an arm, or a payload.</summary>
-    [AxisWithNoOwner(
-        "the two places a form can stand are the grammar's, top of arm and inside a payload; the "
-        + "per-position walk (PatternPositionGridTests.Position) crosses the payload positions "
-        + "one by one, and this grid asks only whether each form reads the same at either place")]
     private enum GrammarPosition
     {
         Top,

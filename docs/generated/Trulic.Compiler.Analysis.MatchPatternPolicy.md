@@ -65,7 +65,7 @@ through unnoticed.
 
 **Verified behaviors:**
 
-- **Scalar classes of type names** _[verified]_
+- **Scalar classes of type names** _[verified]_ — listed examples checked
   - <a id="/functions/ClassOfType/verify/1/row/1"></a>`"Boolean"` == ScalarClass.Bool
   - <a id="/functions/ClassOfType/verify/1/row/2"></a>`"Integer"` == ScalarClass.Integral
   - <a id="/functions/ClassOfType/verify/1/row/3"></a>`"Decimal"` == ScalarClass.Fractional
@@ -84,7 +84,7 @@ through unnoticed.
   - <a id="/functions/ClassOfType/verify/1/row/16"></a>`"Option"` == ScalarClass.Unclassified
   - <a id="/functions/ClassOfType/verify/1/row/17"></a>`"List"` == ScalarClass.Unclassified
   - <a id="/functions/ClassOfType/verify/1/row/18"></a>`"Invoice"` == ScalarClass.Unclassified
-- **The declined built-ins, so a decline is a decision** _[verified]_
+- **The declined built-ins, so a decline is a decision** _[verified]_ — listed examples checked
   - <a id="/functions/ClassOfType/verify/2/row/1"></a>`"ExternFault"` == ScalarClass.Unclassified
   - <a id="/functions/ClassOfType/verify/2/row/2"></a>`"DaylightSavingFault"` == ScalarClass.Unclassified
   - <a id="/functions/ClassOfType/verify/2/row/3"></a>`"CalendarShiftFault"` == ScalarClass.Unclassified
@@ -116,7 +116,7 @@ Integer literal does. None declines because the parser never builds one:
 
 **Verified behaviors:**
 
-- **Scalar classes of literal kinds** _[verified]_
+- **Scalar classes of literal kinds** _[verified]_ — listed examples checked
   - <a id="/functions/ClassOfLiteral/verify/1/row/1"></a>`"Boolean"` == ScalarClass.Bool
   - <a id="/functions/ClassOfLiteral/verify/1/row/2"></a>`"Integer"` == ScalarClass.Integral
   - <a id="/functions/ClassOfLiteral/verify/1/row/3"></a>`"HexByte"` == ScalarClass.Integral
@@ -166,7 +166,7 @@ second answer, rather than per-width classes squaring this table.
 
 **Verified behaviors:**
 
-- **Literal pattern fit, all 36 pairs** _[verified]_
+- **Literal pattern fit, all 36 pairs** _[verified]_ — listed examples checked
   - <a id="/functions/ClassifyLiteralPattern/verify/1/row/1"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Bool)` == LiteralPatternFit.Compatible
   - <a id="/functions/ClassifyLiteralPattern/verify/1/row/2"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
   - <a id="/functions/ClassifyLiteralPattern/verify/1/row/3"></a>`(literal: ScalarClass.Bool, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
@@ -240,7 +240,7 @@ ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
 
 **Verified behaviors:**
 
-- **Which domains the value-match rule owns** _[verified]_
+- **Which domains the value-match rule owns** _[verified]_ — listed examples checked
   - <a id="/functions/ClosableByWildcard/verify/1/row/1"></a>`ScalarClass.Bool` == true
   - <a id="/functions/ClosableByWildcard/verify/1/row/2"></a>`ScalarClass.Integral` == true
   - <a id="/functions/ClosableByWildcard/verify/1/row/3"></a>`ScalarClass.Fractional` == true
@@ -275,7 +275,7 @@ TRULIC2101, for every built-in subject in each covered class.
 
 **Verified behaviors:**
 
-- **Which remedies compile, per subject class** _[verified]_
+- **Which remedies compile, per subject class** _[verified]_ — listed examples checked
   - <a id="/functions/RemediesFor/verify/1/row/1"></a>`ScalarClass.Bool` == LiteralRemedy.LiteralOnly
   - <a id="/functions/RemediesFor/verify/1/row/2"></a>`ScalarClass.Text` == LiteralRemedy.LiteralOnly
   - <a id="/functions/RemediesFor/verify/1/row/3"></a>`ScalarClass.Integral` == LiteralRemedy.LiteralOrComparison
@@ -300,7 +300,7 @@ two spellings differ only in case.
 
 **Verified behaviors:**
 
-- **A binder spells a case when only the case of a letter differs** _[verified]_
+- **A binder spells a case when only the case of a letter differs** _[verified]_ — listed examples checked
   - `(binder: "draft", caseName: "Draft")` == true
   - `(binder: "inReview", caseName: "InReview")` == true
   - `(binder: "inreview", caseName: "InReview")` == true
@@ -328,7 +328,7 @@ The word a message uses for a case of each owner.
 
 **Verified behaviors:**
 
-- **One noun for each owner** _[verified]_
+- **One noun for each owner** _[verified]_ — listed examples checked
   - <a id="/functions/CaseNoun/verify/1/row/1"></a>`CaseOwner.Variant` == "variant"
   - <a id="/functions/CaseNoun/verify/1/row/2"></a>`CaseOwner.Member` == "member"
   - <a id="/functions/CaseNoun/verify/1/row/3"></a>`CaseOwner.TypeCase` == "case"

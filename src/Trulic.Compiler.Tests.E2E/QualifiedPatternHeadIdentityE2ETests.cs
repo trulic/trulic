@@ -28,13 +28,6 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class QualifiedPatternHeadIdentityE2ETests
 {
-    [AxisWithNoOwner(
-        "the spellings that reach the payload union Inner from the consuming module: its "
-        + "own declaration, a selective or whole import, a module alias, the module path's "
-        + "last segment or full path, a type alias declared here or imported, and a bare or "
-        + "qualified head over a field union the module does not import. They are the "
-        + "qualifier routes of docs/language-reference.md 'Qualified names' plus the alias "
-        + "rule and the unimported union")]
     public enum HeadRoute
     {
         Own,
@@ -49,28 +42,12 @@ public class QualifiedPatternHeadIdentityE2ETests
         HiddenQualified,
     }
 
-    [AxisWithNoOwner(
-        "where the head sits: the arm itself, inside one or two destructuring patterns, "
-        + "or inside Some(...) over an Option payload field. Two is the first depth where "
-        + "the head's field belongs to a sub-pattern rather than to the subject's union")]
     public enum HeadDepth { Top, One, Two, OneInSome }
 
-    [AxisWithNoOwner(
-        "the two destructuring spellings ADR-0013 defines, and a qualified nullary variant "
-        + "under a positional or a named outer pattern; no owner enumerates pattern "
-        + "spellings, because a pattern parses through the whole expression grammar")]
     public enum HeadSpelling { Positional, Named, Nullary, NamedNullary }
 
-    [AxisWithNoOwner(
-        "the two constructs whose patterns the rewriter and TRULIC2098 judge against a "
-        + "declared type: a match arm and a table row column")]
     public enum HeadSite { Match, Table }
 
-    [AxisWithNoOwner(
-        "the ways a head can fail to name a variant of its position's union: a different "
-        + "union that shares the simple name (declared here, through a type alias of it, or "
-        + "in another module under its module alias), and the right union with a variant "
-        + "it does not declare")]
     public enum RefusedHeadRoute
     {
         LocalSameName,

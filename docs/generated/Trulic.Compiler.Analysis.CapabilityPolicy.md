@@ -28,7 +28,7 @@ which is the order a row's positional capability inputs pair against.
 
 **Verified behaviors:**
 
-- **the closed set** _[verified]_
+- **the closed set** _[verified]_ — listed examples checked
   - `()` == ["Moment", "CauseId", "Collation"]
 
 **Evidence:** no decision · CC 1
@@ -54,7 +54,7 @@ The declared capability a written spelling names, or "" when it names none.
 
 **Verified behaviors:**
 
-- **a spelling resolves to the declared name** _[verified]_
+- **a spelling resolves to the declared name** _[verified]_ — listed examples checked
   - <a id="/functions/DeclaredCapability/verify/1/row/1"></a>`"Moment"` == "Moment"
   - <a id="/functions/DeclaredCapability/verify/1/row/2"></a>`"moment"` == ""
   - <a id="/functions/DeclaredCapability/verify/1/row/3"></a>`"MOMENT"` == ""
@@ -90,7 +90,7 @@ parameter's host type is the mapping of.
 
 **Verified behaviors:**
 
-- **a capability's slot type** _[verified]_
+- **a capability's slot type** _[verified]_ — listed examples checked
   - <a id="/functions/SlotType/verify/1/row/1"></a>`"Moment"` == "Instant"
   - <a id="/functions/SlotType/verify/1/row/2"></a>`"moment"` == ""
   - <a id="/functions/SlotType/verify/1/row/3"></a>`"CauseId"` == "Uuid"
@@ -111,7 +111,7 @@ Whether a built-in type exists only as a synthesized capability slot.
 
 **Verified behaviors:**
 
-- **only Collation is capability-only** _[verified]_
+- **only Collation is capability-only** _[verified]_ — listed examples checked
   - `"Collation"` == true
   - `"Instant"` == false
   - `"Uuid"` == false

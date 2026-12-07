@@ -40,7 +40,7 @@
 
 **Verified behaviors:**
 
-- **all intrinsic contracts** _[verified]_
+- **all intrinsic contracts** _[verified]_ — listed examples checked
   - <a id="/functions/Lookup/verify/1/row/1"></a>`"toIntegerExact"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NumericReceiver, Arguments: [], Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
   - <a id="/functions/Lookup/verify/1/row/2"></a>`"toDecimalExact"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NumericReceiver, Arguments: [], Returns: ResultContract.Exact("Decimal"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
   - <a id="/functions/Lookup/verify/1/row/3"></a>`"mod"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("Integer"), Arguments: [ArgumentContract.Exact("Integer")], Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("rem") })
@@ -100,7 +100,7 @@
 
 **Verified behaviors:**
 
-- **all emitted collection contracts** _[verified]_
+- **all emitted collection contracts** _[verified]_ — listed examples checked
   - <a id="/functions/CollectionOperationOf/verify/1/row/1"></a>`"add"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })
   - <a id="/functions/CollectionOperationOf/verify/1/row/2"></a>`"set"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 2, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })
   - <a id="/functions/CollectionOperationOf/verify/1/row/3"></a>`"filter"` == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false })
@@ -141,7 +141,7 @@ Whether this call shape is the contextual linguistic sort overload.
 
 **Verified behaviors:**
 
-- **only the collated sort form** _[verified]_
+- **only the collated sort form** _[verified]_ — listed examples checked
   - `("sort", 2)` == true
   - `("sort", 1)` == false
   - `("map", 2)` == false
@@ -202,7 +202,7 @@ kind does not carry, or one whose argument is a callback, is Unknown.
 
 **Verified behaviors:**
 
-- **every argument-taking member of every kind** _[verified]_
+- **every argument-taking member of every kind** _[verified]_ — listed examples checked
   - <a id="/functions/ArgumentsOf/verify/1/row/1"></a>`(kind: "Integer", member: "toIntegerExact")` == ArgumentLookup.Found([])
   - <a id="/functions/ArgumentsOf/verify/1/row/2"></a>`(kind: "Decimal", member: "toIntegerExact")` == ArgumentLookup.Found([])
   - <a id="/functions/ArgumentsOf/verify/1/row/3"></a>`(kind: "Rational", member: "toIntegerExact")` == ArgumentLookup.Found([])
@@ -282,7 +282,7 @@ collection operation states one. A member a kind does not carry is Unknown.
 
 **Verified behaviors:**
 
-- **every result the keyed rows state** _[verified]_
+- **every result the keyed rows state** _[verified]_ — listed examples checked
   - <a id="/functions/ResultOf/verify/1/row/1"></a>`(kind: "Integer", member: "toIntegerExact")` == ResultLookup.Found(ResultContract.Exact("Integer"))
   - <a id="/functions/ResultOf/verify/1/row/2"></a>`(kind: "Decimal", member: "toIntegerExact")` == ResultLookup.Found(ResultContract.Exact("Integer"))
   - <a id="/functions/ResultOf/verify/1/row/3"></a>`(kind: "Rational", member: "toIntegerExact")` == ResultLookup.Found(ResultContract.Exact("Integer"))
@@ -351,7 +351,7 @@ the Trulic member's job: `Replace` is ordinal and case-sensitive, and
 
 **Verified behaviors:**
 
-- **every host spelling** _[verified]_
+- **every host spelling** _[verified]_ — listed examples checked
   - <a id="/functions/HostSpelling/verify/1/row/1"></a>`(name: "Select", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("map")
   - <a id="/functions/HostSpelling/verify/1/row/2"></a>`(name: "Where", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("filter")
   - <a id="/functions/HostSpelling/verify/1/row/3"></a>`(name: "Aggregate", comparison: "", arguments: 2, onString: false)` == HostSpellingLookup.Found("fold")

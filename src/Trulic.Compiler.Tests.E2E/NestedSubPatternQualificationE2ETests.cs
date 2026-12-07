@@ -31,36 +31,16 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class NestedSubPatternQualificationE2ETests
 {
-    [AxisWithNoOwner(
-        "the two destructuring spellings ADR-0013 defines; no owner enumerates pattern "
-        + "spellings, because a sub-pattern parses through the whole expression grammar")]
     public enum Spelling { Positional, Named }
 
-    [AxisWithNoOwner(
-        "nesting depth has no finite population; two is the first depth where a "
-        + "sub-pattern's own field type differs from the one its parent was qualified against")]
     public enum Depth { One, Two }
 
-    [AxisWithNoOwner(
-        "the two constructs whose patterns the rewriter qualifies against a declared type: "
-        + "a match arm and a table row column. A new pattern-hosting construct needs a value")]
     public enum Site { Match, Table }
 
-    [AxisWithNoOwner(
-        "how the author spells the variant head: bare, or with its union. A module- or "
-        + "alias-qualified head takes the same owner rule as a top-level pattern and is not "
-        + "crossed here")]
     public enum Head { Bare, Qualified }
 
-    [AxisWithNoOwner(
-        "whether a second visible union declares the same variant names, which is the one "
-        + "state where a lookup by variant name alone has two answers")]
     public enum Collision { Unique, SharedWithRival }
 
-    [AxisWithNoOwner(
-        "the declared route from a payload field to its union: plain, one alias hop, "
-        + "or two alias hops. Three is the bounded subcube that distinguishes no wrapper "
-        + "from the first wrapper and chain continuation")]
     public enum PayloadType { Plain, DirectAlias, ChainedAlias }
 
     public static TheoryData<Spelling, Depth, Site, Head, Collision, PayloadType> Cells()

@@ -22,12 +22,12 @@ Whether a built-in constructor rules out all kinds of a temporal rejection.
 
 **Verified behaviors:**
 
-- **Constructors that rule out rejection** _[verified]_
+- **Constructors that rule out rejection** _[verified]_ — listed examples checked
   - <a id="/functions/RulesOutRejection/verify/1/row/1"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Days", zeroMonthCounts: false)` == true
   - <a id="/functions/RulesOutRejection/verify/1/row/2"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Of", zeroMonthCounts: true)` == true
   - <a id="/functions/RulesOutRejection/verify/1/row/3"></a>`(channel: "DaylightSavingFault", constructor: "Zone.Utc", zeroMonthCounts: false)` == true
   - <a id="/functions/RulesOutRejection/verify/1/row/4"></a>`(channel: "DaylightSavingFault", constructor: "Zone.FixedOffset", zeroMonthCounts: false)` == true
-- **Arguments that keep the declared channel** _[verified]_
+- **Arguments that keep the declared channel** _[verified]_ — listed examples checked
   - <a id="/functions/RulesOutRejection/verify/2/row/1"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Of", zeroMonthCounts: false)` == false
   - <a id="/functions/RulesOutRejection/verify/2/row/2"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Months", zeroMonthCounts: true)` == false
   - <a id="/functions/RulesOutRejection/verify/2/row/3"></a>`(channel: "CalendarShiftFault", constructor: "CalendarDuration.Years", zeroMonthCounts: true)` == false

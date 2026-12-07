@@ -235,7 +235,7 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             **Verified behaviors:**
 
-            - **below zero** _[verified]_
+            - **below zero** _[verified]_ — listed examples checked
               - `-5` == 0
               - `500` rejects GateError.TooBig
 
@@ -292,7 +292,7 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             **Verified behaviors:**
 
-            - **mask** _[verified]_
+            - **mask** _[verified]_ — listed examples checked
               - `([redacted], 5)` == 5
 
             **Verified through callers:** 2 outcomes · 2 by example (1 through callers: Login "login")
