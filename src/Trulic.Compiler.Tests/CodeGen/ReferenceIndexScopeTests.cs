@@ -14,7 +14,8 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// another, or declares its own (AQ-R5). A function's rejection channel names
 /// the error its owner resolves to, written bare or behind a module qualifier,
 /// as a whole error or a member, or an alias's rejection, which names the
-/// alias (AQ-R6, AQ-R7).
+/// alias (AQ-R6, AQ-R7). A shape's or an entity's check names its owner the
+/// same way.
 /// </summary>
 public class ReferenceIndexScopeTests
 {
@@ -149,6 +150,25 @@ public class ReferenceIndexScopeTests
             Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
             Assert.Equal(["P.App.S <- P.Verify", "P.Lib.E <- P.App, P.Verify"], Edges(modules));
+        }
+    }
+
+    /// <summary>
+    /// A record check that names an alias's rejection names the alias, which
+    /// declares it, in each module order.
+    /// </summary>
+    [Fact]
+    public void ARecordCheck_NamesTheAliasWhoseRejectionItNames()
+    {
+        const string library = "module P.Lib\n\ntype Amount: Integer\n  check value > 0 rejects Neg\n"
+            + "  verify \"a\" {\n    (1) == 1\n    (0) rejects Neg\n  }\n";
+        const string app = "module P.App\n\nimport P.Lib { Amount }\n\nshape S {\n  K: Integer\n  check K > 0 rejects Amount.Neg\n}\n";
+        foreach (var order in new[] { new[] { library, app }, [app, library] })
+        {
+            var modules = order.Select(TrulicParser.Parse).ToList();
+            Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+            Assert.Equal(["P.Lib.Amount <- P.App"], Edges(modules));
         }
     }
 
