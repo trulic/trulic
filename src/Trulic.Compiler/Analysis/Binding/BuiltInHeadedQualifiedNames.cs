@@ -2,18 +2,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
-/// <summary>
-/// Two-segment paths whose head is the built-in type it spells. No value binds
-/// the head at the site unless the value's type is that built-in (Color Color),
-/// and no function claims the spelling (#706, #976).
-/// <para>
-/// A match-arm pattern is no <see cref="BoundSites"/> site, so a path in one
-/// takes the enclosing site's answer. A call target that
-/// <see cref="ColorColorCalls.TwoReadings"/> answers is not a site: a
-/// function that takes the value first answers it too, and
-/// <c>TRULIC2130</c> refuses it (#1088).
-/// </para>
-/// </summary>
 internal static class BuiltInHeadedQualifiedNames
 {
     internal static IReadOnlyCollection<ValueHeadedQualifiedNames.Site> Collect(
@@ -74,10 +62,6 @@ internal static class BuiltInHeadedQualifiedNames
         return !ClaimedByFunction(path, analysis);
     }
 
-    /// <summary>Whether a function the module can name answers the whole
-    /// spelling, as <c>Zone.Named</c> does under <c>import Lib as Zone</c>
-    /// when <c>Lib</c> declares <c>Named</c>. The head is then an import
-    /// qualifier, not the built-in.</summary>
     internal static bool ClaimedByFunction(QualifiedIdentifierExpr path, ModuleAnalysis analysis) =>
         analysis.CallParameterSlots(path) is not null;
 }

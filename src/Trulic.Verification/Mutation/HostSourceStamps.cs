@@ -7,11 +7,6 @@ using Trulic.Verification.Internal;
 
 namespace Trulic.Verification.Mutation;
 
-/// <summary>
-/// Content-based stamps for bound host C# <c>impl</c> files. Hashing file
-/// bytes instead of reading last-write-time detects edits that land within the
-/// same filesystem timestamp tick.
-/// </summary>
 internal static class HostSourceStamps
 {
     public const string MissingStamp = "<missing>";

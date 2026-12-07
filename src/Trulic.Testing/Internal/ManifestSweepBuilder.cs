@@ -6,13 +6,8 @@ using Trulic.Verification;
 
 namespace Trulic.Testing.Internal;
 
-/// <summary>
-/// Aggregates <see cref="ManifestLoader.Discover"/> over every domain assembly
-/// beside the test assembly.
-/// </summary>
 internal static class ManifestSweepBuilder
 {
-    /// <summary>Probes <paramref name="directory"/> and reads every manifest it finds.</summary>
     public static ManifestSweep Sweep(string directory)
     {
         var problems = new List<DiscoveryProblem>();
@@ -20,10 +15,6 @@ internal static class ManifestSweepBuilder
         return From(directory, assemblies, problems);
     }
 
-    /// <summary>
-    /// Reads the manifests of <paramref name="assemblies"/>, keeping the
-    /// problems the probe already recorded.
-    /// </summary>
     public static ManifestSweep From(
         string directory,
         IReadOnlyList<Assembly> assemblies,

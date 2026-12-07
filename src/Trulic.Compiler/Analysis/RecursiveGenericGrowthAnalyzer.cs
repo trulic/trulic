@@ -5,16 +5,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Finds expanding cycles (ECMA-335 §II.9.2) in the type parameter bindings
-/// that <see cref="CodeGen.WireFormWriter"/> reaches.
-/// </summary>
-/// <remarks>
-/// An argument gives an edge from each parameter it mentions to the parameter
-/// it fills, and the edge grows when the argument wraps that parameter.
-/// The writer reaches types inside an argument only if it writes a value of
-/// the parameter that the argument fills.
-/// </remarks>
 internal static class RecursiveGenericGrowthAnalyzer
 {
     public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
@@ -49,8 +39,6 @@ internal static class RecursiveGenericGrowthAnalyzer
         BoundType Argument,
         Member Site);
 
-    /// <summary>The strongly connected component of each parameter (Kosaraju,
-    /// without recursion): an edge lies on a cycle when its ends share one.</summary>
     private static Dictionary<BoundTypeIdentity.TypeParameter, int> Components(List<Edge> edges)
     {
         var next = edges.GroupBy(edge => edge.From).ToDictionary(group => group.Key, group => group.Select(edge => edge.To).ToList());

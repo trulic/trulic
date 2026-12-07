@@ -15,15 +15,6 @@ using VerificationPolicyFunctions = Trulic.Verification.VerificationPolicy.Verif
 
 namespace Trulic.Cli.Commands;
 
-/// <summary>
-/// <c>trulic compile</c>, the build (#922): parses every source of the system
-/// once, analyzes it, runs every claim (ADR-0002) with the proof cache the
-/// language server shares, renders the docs into <c>docs/generated</c>, writes
-/// the reports <c>--report</c> asks for, runs the mutation step, and exits 1
-/// when anything failed. A failed claim still renders, with its badge, before
-/// the build exits 1 (#939). Which verification states fail the build is
-/// <c>verify.failOn</c> in <c>trulic.json</c>.
-/// </summary>
 public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 {
     public sealed class Settings : CommandSettings
@@ -43,10 +34,6 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 
     private static readonly AsyncLocal<bool> SkipClaimsOverride = new();
 
-    /// <summary>
-    /// Test seam: builds in this call context analyze and render docs without
-    /// running claims or mutation analysis. Dispose to restore.
-    /// </summary>
     internal static IDisposable WithoutClaims()
     {
         var previous = SkipClaimsOverride.Value;
@@ -54,8 +41,6 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         return new Restore(() => SkipClaimsOverride.Value = previous);
     }
 
-    /// <summary>The exit code of a build that Ctrl+C cancelled: 128 + SIGINT,
-    /// as a shell reports a process that SIGINT ended.</summary>
     public const int CancelledExitCode = 130;
 
     protected override async Task<int> ExecuteAsync(
@@ -74,8 +59,6 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 
     private static async Task<int> BuildAsync(Settings settings, CancellationToken cancellationToken)
     {
-        // The command line is checked before the tree is read, so a bad
-        // option reports itself and writes no report.
         if (!ReportRequests.TryParse(settings.Reports, CommandInput.StartDirectory, out var reports, out var reportError))
         {
             AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(reportError)}");
@@ -93,8 +76,6 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
         if (system.HasErrors)
         {
-            // A config diagnostic that reached a token carries its position;
-            // one that failed before any token carries line 0.
             var firstError = system.Diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
             var cause = CommandInput.ErrorCause(system);
             ResultOutput.WriteAbortReports(
@@ -112,8 +93,6 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         var verifies = !SkipClaimsOverride.Value;
         var sw = Stopwatch.StartNew();
 
-        // Parse once: the run reuses these trees, and the formatting check
-        // reuses the lexing.
         var formatting = config.Formatting ?? FormattingOptions.Default;
         var sources = new List<ParsedSource>(system.Sources.Count);
         var formatDiagnostics = new List<(Diagnostic Diagnostic, string? SourceFile)>();
@@ -130,8 +109,6 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             var formatted = Formatter.FormatParsed(text, lex, module, formatting);
             if (formatted.Output is null)
             {
-                // The formatter refused (TRULIC9002, a comment it would drop),
-                // so the file is not reported clean.
                 foreach (var d in formatted.Diagnostics)
                     formatDiagnostics.Add((d, relative));
             }
@@ -168,11 +145,6 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         foreach (var (diag, sourceFile) in attributed)
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile);
 
-        // Errors before any claim ran mean the system did not compile, and
-        // there is nothing to render. A run that stopped before it ran a row
-        // or claim it carries always lands here: what stops a run is an error
-        // the project leaves one, and a code that means nothing could run
-        // cannot be lowered (VerifyRun.StoppedBeforeRunning; #1276 pass 9).
         if (run.Results.Count == 0 && attributed.Any(a => a.Diagnostic.Severity == DiagnosticSeverity.Error))
         {
             var first = attributed.First(a => a.Diagnostic.Severity == DiagnosticSeverity.Error);
@@ -188,8 +160,6 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         }
 
         var errors = attributed.Count(a => a.Diagnostic.Severity == DiagnosticSeverity.Error);
-        // An untaken outcome fails the build and leaves the run a baseline:
-        // the mutation step leaves out the variants inside it (#302).
         var untaken = attributed.Count(a => a.Diagnostic.Severity == DiagnosticSeverity.Error
             && a.Diagnostic.Code == DiagnosticCodes.UntakenOutcome);
         foreach (var (diag, sourceFile) in formatDiagnostics)
@@ -280,8 +250,6 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 $"Docs: {docs.Artifacts} file(s) written to [blue]{Markup.Escape(docs.OutputDirectory)}[/].");
         }
 
-        // A state present but outside the failing set does not fail the
-        // build, and the verdict names it so a green line hides nothing.
         var excluded = new List<string>();
         if (failed > 0 && !failOn.Contains(VerificationState.Failed)) excluded.Add($"{failed} failed");
         if (unverified > 0 && !failOn.Contains(VerificationState.Unverified)) excluded.Add($"{unverified} unverified");
@@ -315,8 +283,6 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         return 0;
     }
 
-    // "sampled" is a Verified result with sampled cases, so it maps to no
-    // state of its own; failOnSampled reads it.
     private static IEnumerable<VerificationState> ToState(string name) => name switch
     {
         "failed" => [VerificationState.Failed],
@@ -326,7 +292,6 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, "the loader admits no other state"),
     };
 
-    /// <summary>Writes the proof artifacts and returns the number of failures.</summary>
     private static async Task<int> WriteProofArtifactsAsync(
         ReportRequests reports, List<VerifiedProofQuery> queries, CancellationToken cancellationToken)
     {

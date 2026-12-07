@@ -11,29 +11,10 @@ using Trulic.Verification.Smt;
 
 namespace Trulic.Verification.Mutation;
 
-/// <summary>
-/// Turns the input Z3 found for a disproved equivalence into the verify row
-/// that kills the variant (#922): the input, and what the ORIGINAL function
-/// does there, read by running it. A row is offered only when every value
-/// has a literal form here: whole numbers, <c>Decimal</c>, <c>Boolean</c>,
-/// <c>String</c>, and shapes and entities built of those (the encoder gives
-/// such a parameter as its fields' values). Otherwise the input is still
-/// named and the row is left to the author.
-/// </summary>
 internal static class EquivalenceWitness
 {
-    /// <summary>Base types whose values the row can spell, by the literal kind
-    /// the interpreter carries for them.</summary>
     private static readonly HashSet<string> WholeNumbers = new(StringComparer.Ordinal) { "Integer" };
 
-    /// <summary>
-    /// The witness value of each named slot (a parameter or a forall
-    /// binding), as the interpreter carries it, or null when one cannot be
-    /// read: its base type has no literal form here, or the model left it out
-    /// while dropping bindings past its cap. A slot the model leaves
-    /// unconstrained takes its type's zero, and <c>Complete</c> is then false,
-    /// so the assignment is not wholly the model's.
-    /// </summary>
     public static (IReadOnlyDictionary<string, object>? Values, bool Complete) Values(
         IEnumerable<(string Name, TypeRef Type)> slots, ModuleAnalysis analysis, WitnessModel? witness)
     {
@@ -59,10 +40,6 @@ internal static class EquivalenceWitness
         return (values, complete);
     }
 
-    /// <summary>A witness value read at <paramref name="type"/>: a record
-    /// from its fields, anything else from its primitive text. The type is
-    /// the one the binder resolves, and a record's field the type its own
-    /// declaration names, read in its own module (Codex P2 on #1286).</summary>
     private static object? Value(WitnessModel witness, BoundType? type, ModuleAnalysis analysis)
     {
         if (type is null || analysis.ResolveBaseType(type) is not { } resolved)
@@ -90,8 +67,6 @@ internal static class EquivalenceWitness
             : null;
     }
 
-    /// <summary>The witness as the message names it: <c>n = 10, m = 2</c>, in
-    /// parameter order.</summary>
     public static string Describe(FunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments) =>
         string.Join(", ", NamedValues(function, analysis, arguments).Select(value => $"{value.Name} = {value.Display}"));
 
@@ -114,8 +89,6 @@ internal static class EquivalenceWitness
         _ => "has an unknown outcome " + Display(outcome.Value),
     };
 
-    /// <summary>A rejected outcome as display text. Executable rows use
-    /// <see cref="SourceRejection"/> and validate that source separately.</summary>
     internal static string Rejection(
         ConjectureSampler.VariantValue rejected, RejectionKind? kind, string? aliasOwner)
     {
@@ -136,8 +109,6 @@ internal static class EquivalenceWitness
             : member + " { " + string.Join(", ", payload.Select(field => field.Name + ": " + field.Text)) + " }";
     }
 
-    /// <summary>A rejection in executable row syntax, or null when one of its
-    /// payload values has no source spelling in this owner.</summary>
     internal static string? SourceRejection(
         ConjectureSampler.VariantValue rejected, RejectionKind? kind, ModuleAnalysis analysis, string? aliasOwner)
     {
@@ -172,8 +143,6 @@ internal static class EquivalenceWitness
             _ => null,
         };
 
-    /// <summary>A model value, as Z3 prints it, read as the interpreter's
-    /// value for <paramref name="baseType"/>.</summary>
     internal static object? Read(string? text, string baseType)
     {
         if (text is null) return null;
@@ -188,9 +157,6 @@ internal static class EquivalenceWitness
         return ToDecimal(numerator, denominator);
     }
 
-    /// <summary>The literal for a value at <paramref name="type"/>, as
-    /// written in its function: each field of a record at the type its own
-    /// declaration names (Codex P2 on #1286).</summary>
     internal static string? Literal(object value, TypeRef type, ModuleAnalysis analysis) =>
         Literal(value, analysis.BindType(type), analysis);
 
@@ -250,10 +216,6 @@ internal static class EquivalenceWitness
                 type.TypeArguments.Select(argument => argument.Type).ToArray(), type.Type.Location))?.Identity == declared);
     }
 
-    /// <summary>The literal for a value: a whole number as written, a
-    /// <c>Decimal</c> always with a point, a <c>Boolean</c> as its keyword, a
-    /// <c>String</c> quoted (null when it holds a character a literal must
-    /// escape beyond a quote or a backslash).</summary>
     internal static string? Literal(object value, string baseType) => value switch
     {
         BigInteger whole when baseType == "Decimal" => whole.ToString(CultureInfo.InvariantCulture) + ".0",
@@ -281,19 +243,8 @@ internal static class EquivalenceWitness
         return result.Append('"').ToString();
     }
 
-    /// <summary>
-    /// Reads a Z3 string value: an element of the encoder's opaque String
-    /// sort, or a quoted string literal (a doubled quote standing for one, and
-    /// <c>\u{…}</c> for a code point Z3 does not print bare).
-    /// </summary>
     internal static string? ReadString(string text)
     {
-        // The encoder models a String as an element of an opaque sort, so the
-        // model names the element, not its characters. Equality is all the
-        // encoder knows of such a string, and distinct elements are distinct
-        // strings, so each element stands for its own letter: the row keeps
-        // every equality the witness has, and the interpreter, which cannot
-        // read a string any other way, decides the expected side from it.
         var opaque = SmtTypeMapping.OpaqueSortPrefix + "String!val!";
         if (text.StartsWith(opaque, StringComparison.Ordinal))
         {
@@ -344,10 +295,6 @@ internal static class EquivalenceWitness
         { return null; }
     }
 
-    /// <summary>
-    /// Reads a Z3 numeral: <c>5</c>, <c>-5</c>, <c>1.5</c>, <c>(- 5)</c>,
-    /// <c>(/ 1.0 2.0)</c> and <c>1/2</c>, nested as Z3 prints them.
-    /// </summary>
     internal static bool TryReadRational(string text, out BigInteger numerator, out BigInteger denominator)
     {
         var tokens = text.Replace("(", " ( ", StringComparison.Ordinal)
@@ -396,8 +343,6 @@ internal static class EquivalenceWitness
     private static bool TryAtom(string token, out (BigInteger Num, BigInteger Den) value)
     {
         value = (BigInteger.Zero, BigInteger.One);
-        // The witness renderer prints a negative number as `-100`, not as
-        // Z3's `(- 100)`.
         if (token.Length > 1 && token[0] == '-')
         {
             if (!TryAtom(token[1..], out var magnitude)) return false;

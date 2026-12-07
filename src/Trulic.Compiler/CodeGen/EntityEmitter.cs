@@ -3,28 +3,14 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Emits entity declarations as sealed record types with identity-based equality.
-/// The generated record overrides <c>Equals</c> and <c>GetHashCode</c> using only the
-/// resolved identity field(s), making two instances equal when their identities match
-/// regardless of other field values.
-/// </summary>
 public static class EntityEmitter
 {
-    /// <summary>
-    /// The names an entity cannot take (TRULIC2169): the members of the
-    /// record it emits as, as for a shape (<see cref="ShapeEmitter.ReservedNames"/>):
-    /// each would sit beside the type's own name (CS0542). <c>HostMemberNameTests</c>
-    /// compiles each against the emitted record.
-    /// </summary>
     internal static readonly IReadOnlyCollection<string> ReservedNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
         "Parse", "ParseDraft", "ParseAt", "Create",
     };
 
-    /// <summary>The member names the record of <paramref name="decl"/>
-    /// declares, as for a shape (<see cref="ShapeEmitter.RecordMemberNames"/>).</summary>
     internal static IEnumerable<string> EmittedMemberNames(EntityDecl decl) =>
         ShapeEmitter.RecordMemberNames(ReservedNames, decl.Name, decl.Fields, decl.Checks, decl.Examples);
 
@@ -53,9 +39,6 @@ public static class EntityEmitter
         string? SubstituteTypeParameter(string source) =>
             GenericParameterEmission.Substitute(genericParameterNames, source);
 
-        // Record parameters (positional constructor); a field whose type
-        // holds a map, a number or a time value is written and read in the
-        // form its parser reads.
         var converters = WireFormWriter.FieldConverters([name], decl.TypeParams, decl.Fields, parserRegistry);
         string PropertyAttributes(FieldDecl f) => CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls)
             + (converters.Attributes.TryGetValue(f.Name, out var converter) ? converter : "");
@@ -81,18 +64,12 @@ public static class EntityEmitter
         // Explicit interface implementations for aliased trait fields
         EmitAliasedTraitFields(sb, decl, traits, context, SubstituteTypeParameter);
 
-        // Identity-based equality overrides — skipped when identity resolution failed
-        // (semantic analysis will have already reported a diagnostic). Falling back to
-        // the record's default structural equality keeps the emitted C# compilable even
-        // for invalid entities, so the user sees the semantic error, not a codegen crash.
         if (identityFields.Count > 0)
         {
             EmitEquality(sb, name, typeParamStr, identityFields, decl.Fields,
                 field => CommonEmitter.ResolveType(field.Type, context, SubstituteTypeParameter), PropertyAttributes);
         }
 
-        // The fail-fast guard, Create, and the rejections the checks name
-        // inline (#751); a generic entity's rejections are on its companion.
         ShapeEmitter.EmitGuard(
             sb, name, name + typeParamStr, decl.TypeParams,
             decl.Fields.Select(f => (f.Name, CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter))).ToList(),
@@ -117,8 +94,6 @@ public static class EntityEmitter
             sb.Append(parsers);
         }
 
-        // Members another emitter nests in the type: a transitions block's
-        // command union (#744).
         if (!string.IsNullOrEmpty(nestedMembers))
         {
             sb.AppendLine();
@@ -143,9 +118,6 @@ public static class EntityEmitter
     {
         CommonEmitter.EmitInstantNormalization(sb, allFields, attributes: attributes);
 
-        // An entity is equal by IDENTITY, so only the identity fields reach the
-        // comparison — the domain rule, and the one the SMT model reads through
-        // `ModuleAnalysis.AggregateEquality`.
         var members = identityFields
             .Select(f => (f, render(allFields.First(field => field.Name == f))))
             .ToList();
@@ -153,12 +125,6 @@ public static class EntityEmitter
             sb, $"{name}{typeParamStr}", members, derived: false);
         CommonEmitter.EmitValueRendering(
             sb, allFields.Select(f => f.Name).ToList(), derived: false);
-    }
-
-    private static string ResolveFieldType(string fieldName, IReadOnlyList<FieldDecl> fields)
-    {
-        var field = fields.FirstOrDefault(f => f.Name == fieldName);
-        return field is not null ? CommonEmitter.ResolveType(field.Type) : "object";
     }
 
     private static void EmitAliasedTraitFields(

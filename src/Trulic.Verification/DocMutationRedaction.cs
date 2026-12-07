@@ -8,19 +8,6 @@ using Policy = Trulic.Verification.MutationDisclosurePolicy;
 
 namespace Trulic.Verification;
 
-/// <summary>
-/// The text of a mutation variant as the docs show it (ADR-0017, #1392). The
-/// run writes an edit, Z3's witness, the row it names and the cause as
-/// source text, and that text can hold a value at a field or a parameter
-/// that carries <c>@Secret</c> or another <c>blocks</c> tag. A text that
-/// renders a tagged field (<see cref="DocTaggedFields.Renders"/>) reads as
-/// the placeholder whole, and so does each text that states the inputs or
-/// the result of a function whose parameter or return carries such a tag.
-/// An edit prints source, and <c>MutationDisclosurePolicy.trulic</c> decides
-/// from its operator and its position whether it can state such a result.
-/// The mutation baseline keeps the identity the run measured; only the
-/// docs projection changes.
-/// </summary>
 internal sealed class DocMutationRedaction
 {
     private readonly IReadOnlyList<ModuleDecl> _modules;
@@ -47,7 +34,6 @@ internal sealed class DocMutationRedaction
             }
     }
 
-    /// <summary><paramref name="variant"/> with each text that may show a tagged value read as the placeholder.</summary>
     public DocMutationVariant Shown(DocMutationVariant variant)
     {
         // A witness, a row and a cause state the subject's inputs and result.
@@ -74,14 +60,6 @@ internal sealed class DocMutationRedaction
         };
     }
 
-    /// <summary>
-    /// Whether a page shows <paramref name="variant"/>'s edit. The answer is
-    /// read off the variant its identity names in the current source
-    /// (<see cref="MutationRatchet.Identities"/>, as the editor places a
-    /// stored survivor), so a variant this run measured and one the
-    /// baseline kept for unchanged source classify alike. An identity the
-    /// source no longer holds reads as an expression in a value position.
-    /// </summary>
     private bool ShowsEdit(DocMutationVariant variant)
     {
         var module = _modules
@@ -117,9 +95,6 @@ internal sealed class DocMutationRedaction
         return edits;
     }
 
-    /// <summary>The deepest node of <paramref name="function"/> written at
-    /// exactly the edit's span, and where it stands; a value position when
-    /// none is.</summary>
     private static (Policy.EditPosition Position, AstNode? Node) Locate(FunctionDecl function, SourceLocation at, SourceLocation? end)
     {
         foreach (var check in function.Checks)
@@ -139,9 +114,6 @@ internal sealed class DocMutationRedaction
         }
     }
 
-    /// <summary>Where <paramref name="child"/> stands under <paramref name="parent"/>:
-    /// a condition, a pattern and a table key state no result, and a rejection
-    /// no returned value.</summary>
     private static Policy.EditPosition PositionOf(AstNode parent, AstNode child, Policy.EditPosition position)
     {
         if (position != Policy.EditPosition.Value) return position;
@@ -158,7 +130,6 @@ internal sealed class DocMutationRedaction
         };
     }
 
-    /// <summary>The policy's name for <paramref name="op"/>.</summary>
     internal static Policy.EditOperator OperatorOf(MutationOp op) => op switch
     {
         MutationOp.RelationalSwap => Policy.EditOperator.RelationalSwap,

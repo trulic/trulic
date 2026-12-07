@@ -5,21 +5,8 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// An inline rejection named like a function the module calls bare (review
-/// N7), or like its own owner: <c>rejects Neg("…")</c> beside a function
-/// <c>Neg</c> reads as a call to the function, and <c>rejects Low("…")</c> in
-/// an alias <c>Low</c> as a conversion to the alias, and every pass that types
-/// a call reports one at it. The clash is the fault (TRULIC2003, in
-/// <see cref="TypeChecker"/>), so what another pass reports inside the
-/// rejection's span is the clash read again and is not reported.
-/// </summary>
 internal static class InlineRejectionClash
 {
-    /// <summary>The functions <paramref name="module"/> calls by their bare
-    /// name, as the symbol table binds them: its own, and the importable ones
-    /// of each module it imports, with or without an alias, by the import's
-    /// list where it gives one.</summary>
     public static HashSet<string> BareFunctionNames(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -41,9 +28,6 @@ internal static class InlineRejectionClash
         return names;
     }
 
-    /// <summary>The spans, by module, of the inline rejections of
-    /// <paramref name="modules"/>' shapes, entities and aliases that are named
-    /// like a function the module calls bare or like their owner.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<(SourceLocation Start, SourceLocation End)>> Spans(
         IReadOnlyList<ModuleDecl> modules)
     {

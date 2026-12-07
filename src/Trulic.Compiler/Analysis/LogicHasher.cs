@@ -11,30 +11,8 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Computes the <b>Logic Hash</b> of a function — a stable content hash over
-/// its normalized AST (source locations, comments, doc-comments, and
-/// specification blocks stripped), folded across its transitive call-closure.
-/// The hash is purely source-derived (ADR-0011); codegen injects no capability
-/// defaults for it to fold. Two functions with the same
-/// Logic Hash have identical executable logic.
-/// <para>
-/// This is the single hashing primitive: the source generator
-/// stamps <c>VerifyEntry.LogicHash</c> with it, and the verification runtime
-/// reuses it to key the forall-claim discharge cache and to seed the
-/// sampler. Living in <c>Trulic.Compiler</c> (netstandard2.0, no
-/// native dependency) keeps it usable from inside the source generator, whose
-/// analyzer package cannot ship <c>System.IO.Hashing</c>.
-/// </para>
-/// </summary>
 public static partial class LogicHasher
 {
-    // ---------------------------------------------------------------------
-    // xxHash64 (seed 0) — hand-rolled so the primitive carries no package
-    // dependency the source-generator analyzer package would have to bundle.
-    // Matches the canonical algorithm bit-for-bit (cross-checked against
-    // System.IO.Hashing.XxHash64 in Trulic.Verification.Tests).
-    // ---------------------------------------------------------------------
 
     private const ulong Prime1 = 0x9E3779B185EBCA87UL;
     private const ulong Prime2 = 0xC2B2AE3D27D4EB4FUL;
@@ -42,14 +20,12 @@ public static partial class LogicHasher
     private const ulong Prime4 = 0x85EBCA77C2B2AE63UL;
     private const ulong Prime5 = 0x27D4EB2F165667C5UL;
 
-    /// <summary>xxHash64 of <paramref name="data"/> with the default seed (0).</summary>
     public static ulong XxHash64(byte[] data)
     {
         if (data is null) throw new ArgumentNullException(nameof(data));
         return XxHash64(data, 0UL);
     }
 
-    /// <summary>xxHash64 of <paramref name="data"/> with an explicit seed.</summary>
     public static ulong XxHash64(byte[] data, ulong seed)
     {
         if (data is null) throw new ArgumentNullException(nameof(data));
@@ -179,11 +155,6 @@ public static partial class LogicHasher
         }
     }
 
-    /// <summary>
-    /// Mix two 64-bit hashes into one, order-sensitively. Used to combine a
-    /// function's transitive Logic Hash with a specific forall
-    /// block's content hash to form that claim's cache key.
-    /// </summary>
     public static ulong Combine(ulong a, ulong b)
     {
         unchecked
@@ -193,22 +164,6 @@ public static partial class LogicHasher
         }
     }
 
-    // ---------------------------------------------------------------------
-    // AST normalization — reflection-based so every node kind is covered
-    // without an explicit per-node switch that could silently miss a type.
-    // ---------------------------------------------------------------------
-
-    // Properties skipped when normalizing logic: source spans and comments
-    // carry no logic; specification blocks (verify, with or without forall, and
-    // examples) and traceability (fulfills) are not part of a function's
-    // executable logic and must not invalidate its cache when edited.
-    // `MatchExpr.Handling` is derived from the callee, whose own hash the
-    // transitive fold already carries. `VerifyAssertion.StartsFromState`
-    // says how to read a row's second input, which the hash already reads
-    // (#744); hashing it would move every specified hash, and with them
-    // every recorded result in a mutation baseline.
-    /// <summary>The name of the flag a function's visibility replaced
-    /// (#1247), which its hash still spells.</summary>
     private const string LegacyIsPublicName = "IsPublic";
 
     private static readonly HashSet<string> SkippedPropertyNames = new(StringComparer.Ordinal)
@@ -220,37 +175,18 @@ public static partial class LogicHasher
         "ForallBlocks",
         "Examples",
         "Fulfills",
-        // A transition's or an arrow's `because` (#744) is documentation, as
-        // `Fulfills` is; a check's `Because` stays in the hash as it was.
         "StatedRationale",
-        // The type case an arrow's target enters (#744 with #1241, D8) is
-        // read off the target, which the hash already reads.
         "EnteredCase",
-        // Whether a row wrote `is` for `==` (#744; local review N6) is
-        // spelling; ComparisonOp holds the operator.
         "SpelledIs",
         nameof(Block.IsElseIf),
     };
 
-    /// <summary>
-    /// Content hash of an arbitrary AST node (locations / comments / spec
-    /// blocks stripped). Used to hash an individual <c>verify … forall</c>
-    /// block for its per-claim cache key.
-    /// </summary>
     public static ulong NodeHash(AstNode node)
     {
         if (node is null) throw new ArgumentNullException(nameof(node));
         return NodeHash(node, PropertiesOf);
     }
 
-    /// <summary>
-    /// The normal form <see cref="NodeHash(AstNode)"/> hashes: the node's
-    /// structure, names, operators and literals, with locations and comments
-    /// stripped. Two nodes have the same normal form exactly when they say
-    /// the same thing in the same scope, so a caller that compares
-    /// expressions written in one scope compares these strings rather than
-    /// keeping a second comparer (#744).
-    /// </summary>
     internal static string NormalForm(AstNode node)
     {
         if (node is null) throw new ArgumentNullException(nameof(node));
@@ -259,12 +195,6 @@ public static partial class LogicHasher
         return sb.ToString();
     }
 
-    /// <summary>
-    /// <see cref="NormalForm(AstNode)"/> with a hook: for each node, before it
-    /// is normalized, <paramref name="intercept"/> may return the text that
-    /// stands for it instead. The hook gets the normalizer, so it can build
-    /// that text from the node's children.
-    /// </summary>
     internal static string NormalForm(AstNode node, Func<AstNode, Func<AstNode, string>, string?> intercept)
     {
         if (node is null) throw new ArgumentNullException(nameof(node));
@@ -291,22 +221,6 @@ public static partial class LogicHasher
         return XxHash64(Encoding.UTF8.GetBytes(sb.ToString()));
     }
 
-    /// <summary>
-    /// Fold into <paramref name="seed"/> the transitive Logic Hash of every
-    /// declaration in <paramref name="targetHashes"/> — other than
-    /// <paramref name="self"/> — whose simple name is referenced by a name
-    /// token inside <paramref name="block"/>, combined in Ordinal name order.
-    /// <para>
-    /// A declaration's transitive Logic Hash deliberately excludes its
-    /// specification blocks (<c>verify</c> (with or without <c>forall</c>),
-    /// see <see cref="SkippedPropertyNames"/>), so a helper referenced only
-    /// from such a block is invisible to it. Editing that helper must still
-    /// move the block's cache key / dirty-detection hash, or a stale result is
-    /// replayed. References use the binder identities in the source scope
-    /// retained by <see cref="ComputeTargetHashes"/>. Field labels and unrelated
-    /// declarations of the same simple name add no dependency.
-    /// </para>
-    /// </summary>
     public static ulong FoldReferencedDependencies(
         ulong seed,
         AstNode block,
@@ -337,10 +251,6 @@ public static partial class LogicHasher
                 break;
             case AstNode node:
                 sb.Append(node.GetType().Name).Append('{');
-                // Visibility is no executable logic (#1247): `private` moves no
-                // hash, and a function hashes as it did when it carried the
-                // `IsPublic` flag (false only for a bare extern, ADR-0005), at
-                // that flag's place in the ordinal property order.
                 var legacyIsPublic = node is FunctionDecl function
                     ? function.Visibility != Visibility.Internal
                     : (bool?)null;
@@ -354,16 +264,10 @@ public static partial class LogicHasher
                     }
                     if (prop.IsVisibility)
                         continue;
-                    // A name with no type arguments written hashes as it did
-                    // before the spelling existed (#1241, D2).
                     if (prop.IsHeadTypeArguments && node is QualifiedIdentifierExpr { HeadTypeArguments.Count: 0 })
                         continue;
-                    // The rewrite writes a bare `{ … }`'s type in, so it
-                    // hashes as the construction that names it (#1241, D14).
                     if (prop.IsBare && node is ConstructExpr)
                         continue;
-                    // A `rejects` clause of one channel hashes as it did
-                    // before `|` existed (#751).
                     if (prop.IsMoreRejects && node is FunctionDecl { MoreRejects.Count: 0 })
                         continue;
                     sb.Append(prop.Name).Append('=');
@@ -424,9 +328,6 @@ public static partial class LogicHasher
         }
     }
 
-    // Reflection metadata is stable per type; cache the filtered, ordered
-    // property set and compiled getters so repeated normalization across a
-    // large module set avoids reflection overhead.
     private static readonly ConcurrentDictionary<Type, PropAccessor[]> ReadablePropertyCache = new();
     private static readonly ConcurrentDictionary<Type, PropAccessor[]> PropertyCache = new();
     private static readonly ConcurrentDictionary<Type, PropAccessor[]> SpecifiedPropertyCache = new();
@@ -457,14 +358,8 @@ public static partial class LogicHasher
             .Where(p => p.CanRead && p.GetIndexParameters().Length == 0)
             .Where(p => p.PropertyType != typeof(SourceLocation))
             .Where(p => p.PropertyType != typeof(DocComment))
-            // An extern's justification is prose about the host body, which
-            // the hash never sees: editing it re-proves and re-mutates nothing.
             .Where(p => !(p.DeclaringType == typeof(FunctionDecl) && p.Name == nameof(FunctionDecl.Because)))
             .OrderBy(p => p.Name, StringComparer.Ordinal);
-
-    // ---------------------------------------------------------------------
-    // Transitive per-target hashing.
-    // ---------------------------------------------------------------------
 
     private const int HashCachePerHead = 4;
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModuleDecl, List<HashCacheEntry>> TargetHashCache = new();
@@ -517,11 +412,6 @@ public static partial class LogicHasher
         return true;
     }
 
-    /// <summary>
-    /// Compute the Logic Hash of every named declaration across
-    /// <paramref name="modules"/>, keyed by module-qualified name
-    /// (<c>"Module.Function"</c>, <c>"Module.Shape"</c>, …).
-    /// </summary>
     public static IReadOnlyDictionary<string, ulong> ComputeTargetHashes(
         IReadOnlyList<ModuleDecl> modules) =>
         GetOrComputeCached(TargetHashCache, modules, static ms =>
@@ -531,14 +421,6 @@ public static partial class LogicHasher
             return new SourceHashes(TransitiveHashes(ownHash, refs), rewritten);
         });
 
-    /// <summary>
-    /// <see cref="ComputeTargetHashes"/> with the specification blocks
-    /// (<c>verify</c>, with or without <c>forall</c>, examples) of every
-    /// declaration in the closure included, and the names they reference
-    /// followed. The mutation outcome cache keys a row's subject by it, so an
-    /// edit to a row, to an example a row reads, or to a helper only a row
-    /// names moves the key.
-    /// </summary>
     public static IReadOnlyDictionary<string, ulong> ComputeSpecifiedHashes(
         IReadOnlyList<ModuleDecl> modules) =>
         GetOrComputeCached(SpecifiedHashCache, modules, static ms =>
@@ -548,19 +430,6 @@ public static partial class LogicHasher
             return new SourceHashes(TransitiveHashes(ownHash, refs), rewritten);
         });
 
-    /// <summary>
-    /// The <b>rows hash</b> of every declaration (#922): a hash over the
-    /// specification blocks (<c>verify</c>, <c>proof</c>, <c>conjecture</c>,
-    /// examples) that can judge a variant of it — its own, and those of every
-    /// declaration whose logic reaches it, since a caller's row runs the
-    /// callee. Each block also folds the Logic Hash of the names it references,
-    /// so an edit to a helper only a row names moves it. The mutation baseline
-    /// stores it beside the Logic Hash: a declaration whose logic is unchanged
-    /// but whose judges changed must be mutated again, because a new row can
-    /// kill a survivor the old rows let stand. Over-approximate in the same
-    /// direction as the Logic Hash closure: it can move without need, never
-    /// stay put when a judge changed.
-    /// </summary>
     public static IReadOnlyDictionary<string, ulong> ComputeRowHashes(IReadOnlyList<ModuleDecl> modules) =>
         GetOrComputeCached(RowHashCache, modules, ComputeRowHashesCore);
 
@@ -593,8 +462,6 @@ public static partial class LogicHasher
             }
         }
 
-        // Who can judge whom: a declaration's rows judge every declaration in
-        // its logic closure.
         var judges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var judge in specification.Keys.OrderBy(k => k, StringComparer.Ordinal))
         {
@@ -633,8 +500,6 @@ public static partial class LogicHasher
         return result;
     }
 
-    // Every specification block under a declaration, at any depth (a
-    // transition arrow carries its own), in source order.
     private static void CollectSpecificationBlocks(object? value, List<AstNode> blocks)
     {
         switch (value)
@@ -676,13 +541,6 @@ public static partial class LogicHasher
             new SourceHashes(TransitiveHashes(specifiedOwnHash, specifiedRefs), rewritten));
     }
 
-    /// <summary>
-    /// Precomputed baseline hashing state over an immutable module list so
-    /// single-module substitutions (e.g. mutation variants) only re-rewrite and
-    /// re-hash the substituted module and its transitive importers while
-    /// producing hashes bit-for-bit identical to
-    /// <see cref="ComputeTargetAndSpecifiedHashes"/>.
-    /// </summary>
     internal static BaselineHashState CreateBaselineHashState(IReadOnlyList<ModuleDecl> modules) =>
         new(modules);
 
@@ -910,14 +768,6 @@ public static partial class LogicHasher
         }
     }
 
-    /// <summary>
-    /// The two halves of <see cref="ComputeTargetHashes"/>: each declaration's
-    /// own (non-transitive) content hash, and the name-reference edges between
-    /// declarations. Split out so the transitive fold
-    /// (<see cref="TransitiveHashes"/>) can be exercised — and compared against a
-    /// naive reference walk — over a real module set without re-deriving the
-    /// graph in a consumer.
-    /// </summary>
     internal static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
         BuildReferenceGraph(IReadOnlyList<ModuleDecl> modules) => BuildReferenceGraph(modules, PropertiesOf);
 
@@ -929,9 +779,6 @@ public static partial class LogicHasher
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
 
-        // Normalization and binding use the same visible source scope.
-        // Share default rewrites through PreRewriteCache so LogicHasher and
-        // downstream consumers reuse one rewritten tree and its TypedTables.
         var logicCalleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
         var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
         return modules
@@ -961,9 +808,6 @@ public static partial class LogicHasher
             string[]? logicTokens = null;
             if (includeLogic)
             {
-                // ADR-0011: the Logic Hash is purely source-derived — it no
-                // longer folds "active capability defaults", because codegen no
-                // longer injects them (the host supplies capabilities).
                 logicHash = Combine(NodeHash(decl, PropertiesOf), importFingerprint);
                 var tokens = new HashSet<string>(StringComparer.Ordinal);
                 CollectBoundReferences(decl, analysis, tokens, PropertiesOf);
@@ -1044,9 +888,6 @@ public static partial class LogicHasher
                 }
                 if (hasQualifiedCollision && hasSelf)
                 {
-                    // A shared string key normally suppresses self-edges. Retain
-                    // one only when nested source mentions the shared name; omit
-                    // the declaration's own Name so a collision alone adds none.
                     edges.Add(c.Qualified);
                 }
                 if (refs.TryGetValue(c.Qualified, out var existing)) existing.UnionWith(edges);
@@ -1067,29 +908,10 @@ public static partial class LogicHasher
         return AssembleReferenceGraph(perModule, specified: isSpecified);
     }
 
-    /// <summary>
-    /// For every declaration, the fold of own-hashes over its transitive
-    /// reference closure (including itself) in Ordinal name order — the value
-    /// the old per-node walk produced, but shared across the graph instead of
-    /// recomputed from scratch for each declaration.
-    ///
-    /// <para>Declarations are condensed into strongly-connected components (a
-    /// reference cycle between types is one component); each component's
-    /// reachable-declaration set is built once by OR-ing its successors' sets in
-    /// reverse-topological order, and the fold is evaluated once per component
-    /// and shared by its members. The closure is a bitset indexed by
-    /// Ordinal-sorted declaration position, so enumerating its set bits
-    /// low-to-high reproduces the old <c>OrderBy(Ordinal)</c> fold order
-    /// exactly. The output is byte-identical to the per-node walk — it keys the
-    /// #207 proof cache and #276's affected-target selection, so it must not
-    /// drift — but the per-node BFS + sort (O(declarations²)) is gone.</para>
-    /// </summary>
     internal static Dictionary<string, ulong> TransitiveHashes(
         Dictionary<string, ulong> ownHash,
         Dictionary<string, HashSet<string>> refs)
     {
-        // Declarations indexed in Ordinal order; the index doubles as the fold
-        // order, so a closure bitset enumerated low-to-high folds in name order.
         var ordered = ownHash.Keys.OrderBy(q => q, StringComparer.Ordinal).ToArray();
         var n = ordered.Length;
         var result = new Dictionary<string, ulong>(n, StringComparer.Ordinal);
@@ -1098,8 +920,6 @@ public static partial class LogicHasher
         var indexOf = new Dictionary<string, int>(n, StringComparer.Ordinal);
         for (var i = 0; i < n; i++) indexOf[ordered[i]] = i;
 
-        // Adjacency in index space. Every edge target is a declaration name (the
-        // edges are built from the same name table), so all resolve.
         var adj = new int[n][];
         for (var i = 0; i < n; i++)
         {
@@ -1116,24 +936,14 @@ public static partial class LogicHasher
             }
         }
 
-        // Condense into SCCs. Component ids are assigned in reverse-topological
-        // order: a component is finalized only after every component it points
-        // to, so a successor always has a smaller id than its predecessor.
         var (comp, componentCount) = StronglyConnectedComponents(adj);
 
         var members = new List<int>[componentCount];
         for (var c = 0; c < componentCount; c++) members[c] = new List<int>();
         for (var v = 0; v < n; v++) members[comp[v]].Add(v);
 
-        // Build each component's closure bitset and fold it. Ascending component
-        // id is a valid reverse-topological order, so a successor's closure is
-        // always ready when its predecessor is processed.
         var words = (n + 63) / 64;
         var reach = new ulong[componentCount][];
-        // Each successor component is OR-ed in at most once per component, even
-        // when several of c's vertices point into it. mergedInto[cw] == c marks
-        // "already merged during this c" — a reused timestamp array, so no
-        // per-component allocation.
         var mergedInto = new int[componentCount];
         for (var i = 0; i < componentCount; i++) mergedInto[i] = -1;
         for (var c = 0; c < componentCount; c++)
@@ -1152,8 +962,6 @@ public static partial class LogicHasher
                 }
             reach[c] = bits;
 
-            // Fold own-hashes over the closure, enumerating set bits ascending
-            // (== Ordinal name order), matching the old OrderBy(Ordinal) fold.
             var acc = 0UL;
             for (var k = 0; k < words; k++)
             {
@@ -1172,13 +980,6 @@ public static partial class LogicHasher
         return result;
     }
 
-    /// <summary>
-    /// Iterative Tarjan SCC over an index-space adjacency list. Returns the
-    /// component id per vertex and the component count. Iterative (explicit
-    /// stack) so a deep reference chain cannot overflow the call stack.
-    /// Component ids are assigned in reverse-topological order of the
-    /// condensation (successors before predecessors).
-    /// </summary>
     private static (int[] Comp, int Count) StronglyConnectedComponents(int[][] adj)
     {
         var n = adj.Length;
@@ -1248,11 +1049,6 @@ public static partial class LogicHasher
         return (comp, componentCount);
     }
 
-    /// <summary>
-    /// Index of the lowest set bit of <paramref name="value"/> (which must be
-    /// non-zero). A binary-search fallback for netstandard2.0, which has no
-    /// <c>System.Numerics.BitOperations</c>.
-    /// </summary>
     private static int TrailingZeroCount(ulong value)
     {
         var c = 0;
@@ -1265,14 +1061,6 @@ public static partial class LogicHasher
         return c;
     }
 
-
-    /// <summary>
-    /// Stable fingerprint of a module's import set — each import's resolved
-    /// module path, its binding alias, and any selective type list. Sorted so
-    /// the fingerprint is order-independent (reordering imports is not a logic
-    /// change), but any change to what is imported (or how it is aliased)
-    /// shifts the hash and invalidates that module's cached claims.
-    /// </summary>
     private static ulong ImportFingerprint(ModuleDecl module)
     {
         var entries = module.Imports
@@ -1290,8 +1078,6 @@ public static partial class LogicHasher
         return XxHash64(Encoding.UTF8.GetBytes(string.Join(";", entries)));
     }
 
-    /// <summary>The name a declaration is keyed by (<c>Module.Name</c>), or
-    /// null for a node that is no declaration the hasher keys.</summary>
     internal static string? DeclName(AstNode decl) => decl switch
     {
         FunctionDecl f => f.Name,

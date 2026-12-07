@@ -3,22 +3,8 @@ using System.Text.RegularExpressions;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Renders the Markdown the doc emitters write as HTML for the single docs
-/// page (#922, #165). It covers the subset those pages use — ATX headings,
-/// paragraphs, block quotes, nested lists, pipe tables, fenced code (a
-/// <c>mermaid</c> fence becomes a diagram) and the inline code, emphasis and
-/// link forms, and a labelled check's <c>&lt;a id&gt;</c> anchor — and
-/// escapes everything else as text, so a doc comment can never inject markup. The output is line-oriented: each block and each
-/// table row or list item starts a line, so a docs diff shows the lines that
-/// changed.
-/// </summary>
 internal static class MarkdownHtml
 {
-    /// <summary>What a converter call needs from its page.</summary>
-    /// <param name="LinkTarget">Maps a relative link (<c>Foo.md</c>) to the page's anchor, or null to drop the link and keep its text.</param>
-    /// <param name="Declaration">For a declaration anchor, or raw level-3 heading when no anchor exists, the block's attributes or null.</param>
-    /// <param name="AnchorPrefix">Put before each <c>&lt;a id&gt;</c> anchor's id, so a check anchor stays unique across the pages of one document.</param>
     internal sealed record Options(
         Func<string, string?> LinkTarget,
         Func<string, string?>? Declaration = null,
@@ -30,12 +16,8 @@ internal static class MarkdownHtml
     private static readonly Regex Anchor = new(@"\G<a id=""([^""<>]*)""></a>", RegexOptions.CultureInvariant);
     private static readonly Regex Fence = new(@"^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)", RegexOptions.CultureInvariant);
 
-    /// <summary>The line that opens a function's collapsed source (#1384).
-    /// It becomes an element only around one fenced block that
-    /// <see cref="SourceClose"/> follows; anywhere else it is text.</summary>
     internal const string SourceOpen = "<details><summary>Source</summary>";
 
-    /// <summary>The line that closes a function's collapsed source.</summary>
     internal const string SourceClose = "</details>";
 
     public static string Render(string markdown, Options options)
@@ -182,10 +164,6 @@ internal static class MarkdownHtml
         }
     }
 
-    /// <summary>The line of the <see cref="SourceClose"/> that ends the
-    /// collapsed source starting at <paramref name="start"/>: one fenced
-    /// block, then the close, with only blank lines between. Null when the
-    /// lines hold anything else.</summary>
     private static int? CollapsedSourceEnd(string[] lines, int start, int end)
     {
         int NextText(int from)
@@ -215,8 +193,6 @@ internal static class MarkdownHtml
             || (line.TrimStart().StartsWith("|", StringComparison.Ordinal) && i + 1 < end && TableSeparator.IsMatch(lines[i + 1]));
     }
 
-    /// <summary>Renders the list items in [start, end), nesting an item under
-    /// the previous one when it is indented further.</summary>
     private static void RenderList(string[] lines, int start, int end, Options options, List<string> output)
     {
         var first = ListItem.Match(lines[start]);
@@ -316,8 +292,6 @@ internal static class MarkdownHtml
     private static string AlignAt(List<string?> alignments, int index) =>
         index < alignments.Count && alignments[index] is { } align ? $" style=\"text-align:{align}\"" : "";
 
-    /// <summary>Renders inline Markdown: code spans, links, strong and
-    /// emphasis, and backslash escapes. Everything else is escaped text.</summary>
     internal static string Inline(string text, Options options, bool tableCell = false)
     {
         var sb = new StringBuilder(text.Length + 16);
@@ -407,8 +381,6 @@ internal static class MarkdownHtml
         return true;
     }
 
-    /// <summary>The <c>)</c> that closes a link destination opened just
-    /// before <paramref name="from"/>, counting nested parentheses, or -1.</summary>
     private static int ClosingParen(string text, int from)
     {
         var depth = 0;
@@ -420,8 +392,6 @@ internal static class MarkdownHtml
         return -1;
     }
 
-    /// <summary>Where a link may point: the web, mail, a fragment, or the
-    /// page's anchor for a relative page link. Any other scheme is dropped.</summary>
     private static string? Target(string url, Options options)
     {
         if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
@@ -433,8 +403,6 @@ internal static class MarkdownHtml
         return options.LinkTarget(url);
     }
 
-    /// <summary>The next <paramref name="delimiter"/> at or after
-    /// <paramref name="from"/> outside a code span, or -1.</summary>
     private static int FindDelimiter(string text, int from, string delimiter)
     {
         var i = from;
@@ -480,11 +448,9 @@ internal static class MarkdownHtml
 
     private static bool IsEscapable(char c) => "\\`*_{}[]()#+-.!|<>".IndexOf(c) >= 0;
 
-    /// <summary>Escapes text for an element's content.</summary>
     internal static string Text(string text) =>
         text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
-    /// <summary>Escapes text for a double-quoted attribute value.</summary>
     internal static string Attribute(string text) =>
         Text(text).Replace("\"", "&quot;");
 }

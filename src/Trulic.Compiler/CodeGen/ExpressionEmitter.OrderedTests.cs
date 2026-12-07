@@ -7,29 +7,12 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// The ordered-test lowering a <c>match</c> and a <c>table</c> share (#1340):
-/// each subject is staged once, each live arm or row is an independent test
-/// in source order, and the non-exhaustive throw follows the last test. The
-/// lowering never asks what C# would judge exhaustive. A match has one
-/// subject; a table has one per column, and a row's test is the conjunction
-/// of its cells' tests. The dead arms and rows are already gone: the coverage
-/// owner (<see cref="MatchArmSubsumption.LiveArms(MatchExpr, ModuleAnalysis)"/>,
-/// <see cref="MatchArmSubsumption.LiveRows"/>) decides which run.
-/// </summary>
 public static partial class ExpressionEmitter
 {
-    /// <summary>A staged subject: its C# type, its temp and its value.</summary>
     private readonly record struct OrderedSubject(string Type, string Name, string Value);
 
-    /// <summary>A live arm or row: its source index (the branch outcome), its
-    /// test over the staged subjects, and its body. The test is emitted when
-    /// the lowering reaches the arm, so names and branch ids keep the order
-    /// the source gives them.</summary>
     private readonly record struct OrderedArm(int Index, Func<string> Test, AstNode Body);
 
-    /// <summary>The decision as an expression: a local function body that
-    /// returns the first arm whose test holds.</summary>
     private static string EmitOrderedValue(
         IReadOnlyList<OrderedSubject> subjects, IReadOnlyList<OrderedArm> arms,
         string resultType, int branchId, Func<AstNode, string>? emitBody)
@@ -55,8 +38,6 @@ public static partial class ExpressionEmitter
         return sb.ToString();
     }
 
-    /// <summary>The decision as the value of a <c>return</c>: each arm returns
-    /// from the function, so nothing is allocated.</summary>
     private static string EmitOrderedReturn(
         IReadOnlyList<OrderedSubject> subjects, IReadOnlyList<OrderedArm> arms, string indent,
         int branchId, string? resultReturnType, string? resultErrorType)
@@ -80,9 +61,6 @@ public static partial class ExpressionEmitter
         return sb.ToString();
     }
 
-    /// <summary>The decision as the value of a <c>let</c>: the first arm whose
-    /// test holds assigns <paramref name="target"/>, so nothing is
-    /// allocated.</summary>
     private static string EmitOrderedAssignment(
         IReadOnlyList<OrderedSubject> subjects, IReadOnlyList<OrderedArm> arms, string target,
         string matchedName, string indent, int branchId, Func<AstNode, string> emitArm)
@@ -108,7 +86,6 @@ public static partial class ExpressionEmitter
         return sb.ToString();
     }
 
-    /// <summary>A match's live arms, each tested against its one subject.</summary>
     private static IReadOnlyList<OrderedArm> MatchArms(
         MatchExpr match, IReadOnlyList<(MatchArm Arm, int Index)> liveArms, string subjectName) =>
         [.. liveArms.Select(live => new OrderedArm(live.Index, () =>
@@ -117,9 +94,6 @@ public static partial class ExpressionEmitter
             return IndependentArmTest(match, live.Arm.Pattern, subjectName, pattern, guard);
         }, live.Arm.Body))];
 
-    /// <summary>The test of one cell against its staged subject: a wildcard
-    /// holds, a leading comparison compares, and any other pattern is an
-    /// <c>is</c> test.</summary>
     private static string IndependentTest(bool handled, AstNode sourcePattern, string subject, string pattern) =>
         pattern == "_" ? "true"
             : !handled
@@ -128,23 +102,13 @@ public static partial class ExpressionEmitter
                 ? $"{subject} {op} {pattern[(op.Length + 1)..]}"
                 : $"{subject} is {pattern}";
 
-    // -------------------------------------------------------------------
-    // Tables
-    // -------------------------------------------------------------------
-
-    /// <summary>The rows a table runs (<see cref="MatchArmSubsumption.LiveRows"/>).</summary>
     private static IReadOnlyList<(TableRow Row, int Index)> LiveRows(TableExpr table) =>
         MatchArmSubsumption.LiveRows(table, _typeAnalysis);
 
-    /// <summary>Registers a table's decision point: one outcome per live row,
-    /// at the row's result, as a match registers its live arms.</summary>
     private static void RecordTableSite(int branchId, TableExpr table, IReadOnlyList<(TableRow Row, int Index)> liveRows) =>
         BranchTableCollector.Record(new EmittedBranchSite(branchId, BranchSiteKind.Table, table.Location,
             [.. liveRows.Select(live => new BranchOutcome(live.Index, live.Row.Result.Location, live.Row.Result.End))]));
 
-    /// <summary>The type a column is matched at: the type the rewrite unwraps
-    /// it to (<see cref="TableExpr.EmissionColumnTypes"/>), else the binder's
-    /// type of the column.</summary>
     private static BoundType? ColumnType(TableExpr table, int column) =>
         table.EmissionColumnTypes?[column] as BoundType ?? PatternSubjectTypeOf(table.InputVars[column]);
 
@@ -155,7 +119,6 @@ public static partial class ExpressionEmitter
                 ? CommonEmitter.ResolveType(bound)
                 : "var";
 
-    /// <summary>Each column staged once, in column order.</summary>
     private static List<OrderedSubject> TableSubjects(TableExpr table)
     {
         var subjects = new List<OrderedSubject>();
@@ -167,10 +130,6 @@ public static partial class ExpressionEmitter
         return subjects;
     }
 
-    /// <summary>A table's live rows, each the conjunction of its cells' tests
-    /// and the member tests its scalar patterns add. Direct emission that
-    /// bypasses analysis retains every cell in a tuple pattern if the row
-    /// width differs from the column count.</summary>
     private static IReadOnlyList<OrderedArm> TableRows(
         TableExpr table, IReadOnlyList<(TableRow Row, int Index)> liveRows, IReadOnlyList<OrderedSubject> subjects) =>
         [.. liveRows.Select(live => new OrderedArm(live.Index, () =>
@@ -194,9 +153,6 @@ public static partial class ExpressionEmitter
             return when.Length == 0 ? test : $"{test} && ({when[6..]})";
         }, live.Row.Result))];
 
-    /// <summary>Whether a table is a match's direct Boolean switch: one
-    /// Boolean column and exactly its two literal rows, both live. C# sees
-    /// that switch as exhaustive, and it allocates nothing.</summary>
     private static bool CanEmitDirectBooleanTable(TableExpr table, IReadOnlyList<(TableRow Row, int Index)> liveRows)
     {
         if (table.InputVars.Count != 1 || table.Rows.Count != 2 || liveRows.Count != 2

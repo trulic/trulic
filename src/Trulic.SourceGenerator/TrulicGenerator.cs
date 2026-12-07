@@ -8,17 +8,9 @@ using CompilerSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 
 namespace Trulic.SourceGenerator;
 
-/// <summary>
-/// Incremental source generator that compiles .trulic files into C# source and xUnit tests.
-/// </summary>
 [Generator]
 public sealed class TrulicGenerator : IIncrementalGenerator
 {
-    // Each Trulic diagnostic is reported under its own TRULICxxxx code so the
-    // generator and the `trulic compile` CLI surface the *same* code, severity,
-    // and source position for a given input (#234). Descriptors are cached by
-    // (code, severity); the id is the real Trulic code rather than a fixed
-    // catch-all, so consumers can target a specific diagnostic in editorconfig.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Code, CompilerSeverity Severity), DiagnosticDescriptor> Descriptors = new();
 
     private static DiagnosticDescriptor DescriptorFor(CompilerDiagnostic diag) =>
@@ -35,13 +27,6 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             },
             isEnabledByDefault: true));
 
-    // Apply the project's trulic.json severity overrides to a diagnostic for
-    // *reporting*, through the same dogfooded ConfigSeverityPolicy decision
-    // the CLI applies (TrulicProjectConfigLoader.TryApplyOverride, #234).
-    // Returns null when the code is overridden to "none" (suppressed).
-    // Emission stays gated on the intrinsic (pre-override) severity, matching
-    // the CLI, which still compiles a project whose only "errors" are
-    // escalated suggestions.
     private static CompilerDiagnostic? ApplyOverride(
         CompilerDiagnostic diag, Trulic.Compiler.Config.TrulicProjectConfig? config)
     {
@@ -52,15 +37,6 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             : null;
     }
 
-    // Trulic's SourceLocation carries a 1-based line/column but no character
-    // offset, so we project it onto an external Location. When the file's text
-    // is available (parse diagnostics) we compute the absolute character offset
-    // for the TextSpan so IDE consumers that use it place the squiggle at the
-    // right spot rather than at char 0; <paramref name="filePath"/> makes it
-    // navigable. Semantic diagnostics span the whole module set, carry no file,
-    // and pass null text (the CLI shows the same line/column either way, keeping
-    // the two paths in parity on position). A diagnostic with no usable position
-    // (line/column < 1) reports at Location.None.
     private static Location LocationFor(
         CompilerDiagnostic diag, string? filePath, Microsoft.CodeAnalysis.Text.SourceText? sourceText)
     {
@@ -83,8 +59,6 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             lineSpan: new Microsoft.CodeAnalysis.Text.LinePositionSpan(pos, pos));
     }
 
-    // A host that does not name the project folder leaves every
-    // trulic.json a candidate for the root.
     private static bool IsAtOrAboveProject(string configPath, string? projectDirectory)
     {
         if (projectDirectory is null)
@@ -123,9 +97,6 @@ public sealed class TrulicGenerator : IIncrementalGenerator
 
         var collected = parsed.Collect();
 
-        // trulic.json rides along as an AdditionalFile (the generator cannot
-        // touch the filesystem). It supplies project-wide settings — today the
-        // namespace_prefix (#306) that codegen folds into emit namespaces.
         var configs = context.AdditionalTextsProvider
             .Where(static file => System.IO.Path.GetFileName(file.Path)
                 .Equals(Trulic.Compiler.Config.TrulicProjectConfigLoader.FileName, System.StringComparison.OrdinalIgnoreCase))
@@ -163,21 +134,10 @@ public sealed class TrulicGenerator : IIncrementalGenerator
         {
             var ((modules, configEntries), (projectDir, productionEmit)) = input;
 
-            // Each diagnostic is paired with the file it came from (null when it
-            // spans the whole module set) so it can be reported against the right
-            // source — parse diagnostics carry their originating .trulic path and
-            // text (for an accurate location), semantic ones carry neither.
             var allDiagnostics = new System.Collections.Generic.List<(CompilerDiagnostic Diag, string? Path, Microsoft.CodeAnalysis.Text.SourceText? Text)>();
             var parsedModules = new System.Collections.Generic.List<ModuleDecl>();
-            // Parallel list of source-file paths so ManifestEmitter can
-            // stamp every VerifyEntry with the originating .trulic path.
             var modulePaths = new System.Collections.Generic.List<string>();
 
-            // The props add the root trulic.json from the walk up, and each
-            // trulic.json below the project folder so a nested root can claim
-            // its directory. Only a file at or above the project folder can be
-            // the root; with none, the project has no root. Only the root's
-            // settings apply, and only its diagnostics are reported.
             Trulic.Compiler.Config.TrulicProjectConfig? config = null;
             string? configDirectory = null;
             string? sourceRoot = null;
@@ -189,17 +149,12 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             var nestedConfigs = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
             if (rootEntry.Path is not null)
             {
-                // trulic.json's own diagnostics are reported as written, as
-                // `trulic compile` prints them: the overrides it states cannot
-                // lower what it reports about itself (#1276 pass 8, N16).
                 foreach (var diag in rootEntry.Diagnostics)
                 {
                     spc.ReportDiagnostic(Microsoft.CodeAnalysis.Diagnostic.Create(
                         DescriptorFor(diag), LocationFor(diag, rootEntry.Path, rootEntry.Text), diag.Message));
                 }
                 config = rootEntry.Config;
-                // The directory holding trulic.json anchors a relative
-                // module_names root (ADR-0014).
                 configDirectory = System.IO.Path.GetDirectoryName(rootEntry.Path);
                 // A bare file name has no folder to read the files against.
                 if (!string.IsNullOrEmpty(configDirectory))
@@ -223,8 +178,6 @@ public sealed class TrulicGenerator : IIncrementalGenerator
 
             foreach (var entry in modules)
             {
-                // Every .trulic file passes the CLI's own source rule (#922),
-                // whether the props' glob added it or the project listed it.
                 if (sourceRoot is not null
                     && config is not null
                     && Trulic.Compiler.Config.TrulicSources.RelativeToRoot(sourceRoot, entry.Path) is { } relative
@@ -242,10 +195,6 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                 }
             }
 
-            // Run semantic analysis. These diagnostics span the analysed module
-            // set rather than one file, so they carry no path/text. Analysis
-            // resolves module identities (ADR-0014); emit consumes the resolved
-            // modules so the source generator and CLI agree byte-for-byte.
             var modulesToEmit = (System.Collections.Generic.IReadOnlyList<ModuleDecl>)parsedModules;
             if (parsedModules.Count > 0)
             {
@@ -255,15 +204,6 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                     allDiagnostics.Add((diag, null, null));
             }
 
-            // Report diagnostics under their real Trulic codes + positions, with
-            // trulic.json severity overrides applied so the generator surfaces
-            // the same severities the CLI renders (#234). Emission is gated on
-            // the *effective* error, as the CLI runner is (#1276): an error
-            // trulic.json lowers (or turns off) no longer stops codegen, one it
-            // leaves an error does, and a suggestion escalated to error does
-            // not stop it (it was never an error in the program). An error in
-            // trulic.json itself stops codegen whatever it says, as it stops
-            // the CLI before it reads any source; it was reported above.
             var hasErrors = rootEntry.Diagnostics?.Any(static d => d.Severity == CompilerSeverity.Error) == true;
             foreach (var (diag, path, text) in allDiagnostics)
             {
@@ -282,11 +222,6 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             if (hasErrors)
                 return;
 
-            // Emit domain C# + verification manifests through the shared
-            // orchestration (#234) so this generator and the `trulic compile`
-            // CLI path produce byte-identical output for the same input. The
-            // originating .trulic paths (for #344/#345 source mapping) flow in
-            // via modulePaths.
             foreach (var (hintName, sourceText) in
                 CodeGenPipeline.EmitProject(modulesToEmit, modulePaths, config,
                     productionEmit ? EmitMode.Production : EmitMode.Verification))

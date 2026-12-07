@@ -8,34 +8,11 @@ using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification.Mutation;
 
-/// <summary>
-/// The outcomes code needs taken that no decision's span holds (Copilot
-/// r4441051816, review N17), read from each function's body:
-/// <list type="bullet">
-///   <item>the statements after an <c>if</c> with no <c>else</c> whose then
-///   block always leaves the function (a <c>return</c> or a <c>reject</c> on
-///   every path) run only on its false side: <c>if (n &gt; 0) { return n + 1; }
-///   return n - 1;</c>;</item>
-///   <item>a leaf of a guard's <c>&amp;&amp;</c>/<c>||</c> spine runs only when
-///   the operand before it let evaluation go on: the right of <c>a &amp;&amp;
-///   b</c> needs <c>a</c> true, the right of <c>a || b</c> needs <c>a</c>
-///   false. An operand that is itself an <c>&amp;&amp;</c> needs each of its
-///   leaves true, an <c>||</c> each false; any other mix needs one of
-///   several, which names no single outcome, so nothing.</item>
-/// </list>
-/// Each is a span of the source and the outcomes of one decision, named by
-/// its kind and location, that every execution reaching the span took.
-/// </summary>
 internal static class ControlPrerequisites
 {
-    /// <summary>One span and what it needs.</summary>
     internal sealed record Prerequisite(
         BranchSiteKind Kind, SourceLocation Site, SourceLocation From, SourceLocation To, IReadOnlyList<int> Outcomes);
 
-    /// <summary>The prerequisites of every function with a body, by
-    /// <c>Module.Function</c>. Whether a then block exits is read from the
-    /// arms the emitter kept, which <paramref name="branchTables"/> records
-    /// (<see cref="EmittedArms"/>): an arm it drops never runs.</summary>
     public static Dictionary<string, List<Prerequisite>> Of(
         IReadOnlyList<ModuleDecl> modules, IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables)
     {
@@ -87,8 +64,6 @@ internal static class ControlPrerequisites
         Spine(guard, [], guard.Location, index, found, kind);
     }
 
-    /// <summary>Walks the spine under <paramref name="node"/>, every leaf of
-    /// which needs <paramref name="needed"/>.</summary>
     private static void Spine(
         AstNode node, List<int> needed, SourceLocation site, Dictionary<AstNode, int> index, List<Prerequisite> found, BranchSiteKind kind)
     {
@@ -105,8 +80,6 @@ internal static class ControlPrerequisites
             found.Add(new Prerequisite(kind, site, node.Location, end, needed));
     }
 
-    /// <summary>The leaf outcomes that make <paramref name="node"/> evaluate
-    /// to <paramref name="value"/>, when one set does; else null.</summary>
     private static List<int>? Evaluates(AstNode node, bool value, Dictionary<AstNode, int> index)
     {
         if (node is BinaryExpr { Operator: "&&" or "||" } bin)

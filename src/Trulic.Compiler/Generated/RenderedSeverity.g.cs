@@ -54,28 +54,7 @@ public abstract record RenderedSeverity : global::System.IComparable<RenderedSev
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
-        {
-            (Variants.Error left, Variants.Error right) => CompareVariant0(left, right),
-            (Variants.Warning left, Variants.Warning right) => CompareVariant1(left, right),
-            (Variants.Info left, Variants.Info right) => CompareVariant2(left, right),
-            _ => 0
-        };
-
-        static int CompareVariant0(Variants.Error left, Variants.Error right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.Warning left, Variants.Warning right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.Info left, Variants.Info right)
-        {
-            return 0;
-        }
+        return 0;
     }
 
     public static readonly RenderedSeverity Error = new Variants.Error();

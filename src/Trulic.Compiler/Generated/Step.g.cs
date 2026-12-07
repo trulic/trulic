@@ -79,52 +79,7 @@ public abstract record Step : global::System.IComparable<Step>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
-        {
-            (Variants.Identity left, Variants.Identity right) => CompareVariant0(left, right),
-            (Variants.Widen left, Variants.Widen right) => CompareVariant1(left, right),
-            (Variants.ToBase left, Variants.ToBase right) => CompareVariant2(left, right),
-            (Variants.ToAlias left, Variants.ToAlias right) => CompareVariant3(left, right),
-            (Variants.ToTrait left, Variants.ToTrait right) => CompareVariant4(left, right),
-            (Variants.ToCase left, Variants.ToCase right) => CompareVariant5(left, right),
-            (Variants.Refused left, Variants.Refused right) => CompareVariant6(left, right),
-            _ => 0
-        };
-
-        static int CompareVariant0(Variants.Identity left, Variants.Identity right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.Widen left, Variants.Widen right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.ToBase left, Variants.ToBase right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant3(Variants.ToAlias left, Variants.ToAlias right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant4(Variants.ToTrait left, Variants.ToTrait right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant5(Variants.ToCase left, Variants.ToCase right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant6(Variants.Refused left, Variants.Refused right)
-        {
-            return 0;
-        }
+        return 0;
     }
 
     public static readonly Step Identity = new Variants.Identity();

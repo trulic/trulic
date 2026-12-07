@@ -6,26 +6,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Refuses a call-spelled time member the table has no row for (#795, #796,
-/// ADR-0029).
-/// <para>
-/// Every call name in <see cref="TemporalMembers.CallNames"/> is reserved, so
-/// every receiver and every argument reaches the emitter. Only a row the table
-/// carries has C# to lower. A call with no row would emit a host member that
-/// does not exist. That is a program which passes analysis and fails at
-/// Roslyn, the shape #791 measures.
-/// </para>
-/// <para>
-/// Three questions, in this order. The argument COUNT is syntactic, so it is
-/// known where no type is. The RECEIVER decides which row applies. The
-/// ARGUMENT type then decides whether that row's C# takes the value given.
-/// </para>
-/// <para>
-/// POSITIVE determination only. A type that does not resolve is not refused.
-/// Declining only un-types. Refusing states a fault that may not be there.
-/// </para>
-/// </summary>
 public static class TemporalMemberAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(
@@ -64,10 +44,6 @@ public static class TemporalMemberAnalyzer
         var name = target.MemberName;
         var subject = ExpressionTypes.DescribeInput(target.Object);
 
-        // ARITY FIRST, because an argument count is syntactic. It is known
-        // where the receiver's type is not. So this fires on a receiver the
-        // rule below declines to judge. Without it `at.in()` reaches the
-        // emitter and names a host member that does not exist.
         if (TemporalMembers.ArityOf(name) is { } arity && call.Arguments.Count != arity)
         {
             diagnostics.Add(new Diagnostic(
@@ -79,8 +55,6 @@ public static class TemporalMemberAnalyzer
             return;
         }
 
-        // A whole map entry has no declared base, so it is named by its bound
-        // type, as a receiver of any other type is refused (#1143).
         var receiver = ExpressionTypes.BaseOrAggregateName(target.Object, scope, analysis);
         if (receiver is null) return;
 
@@ -109,13 +83,9 @@ public static class TemporalMemberAnalyzer
             call.Location));
     }
 
-    /// <summary>The argument type a member takes, read from the table so the
-    /// message names it rather than a count alone.</summary>
     private static string Argument(string name) =>
         TemporalMembers.ArgumentOf(name) is { } type ? $"`{type}`" : "argument";
 
-    /// <summary>The receiver types a member is defined on, read from the table
-    /// and rendered as English.</summary>
     private static string Carriers(string name)
     {
         var receivers = TemporalMembers.ReceiversCarrying(name)
@@ -126,12 +96,6 @@ public static class TemporalMemberAnalyzer
             : string.Join(", ", receivers.Take(receivers.Count - 1)) + " and " + receivers[^1];
     }
 
-    /// <summary>
-    /// What the author can write instead. One sentence for each call-spelled
-    /// member, because the advice that lands is the one that names the domain.
-    /// A member with no entry adds no sentence, rather than a general one that
-    /// helps nobody.
-    /// </summary>
     private static string Remedy(string name) => name switch
     {
         "in" => "A `Date`, a `Time` and a `LocalDateTime` carry no zone already, so they need no "
@@ -140,7 +104,6 @@ public static class TemporalMemberAnalyzer
             + "values for the window between them.",
         _ => string.Empty,
     };
-
 
     private static bool IsTemporalMemberCall(AstNode node) =>
         node is CallExpr { Target: MemberAccessExpr member }

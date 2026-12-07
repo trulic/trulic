@@ -9,14 +9,6 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Trulic.Verification.Mutation;
 
-/// <summary>
-/// Mutant schemata over emitted C# (ADR-0037). A variant edits one Trulic
-/// declaration, so its emitted project differs from the baseline's in a few
-/// static methods. <see cref="Build"/> adds each such method to the baseline
-/// as a renamed copy, and the original method dispatches to the copy while
-/// <see cref="SwitchTypeName"/>'s <c>Active</c> names the variant on the
-/// current thread. One compilation then serves every spliced variant.
-/// </summary>
 internal static class MutationSchema
 {
     public const string SwitchTypeName = "TrulicMutationSchema.VariantSwitch";
@@ -35,13 +27,10 @@ internal static class MutationSchema
         }
         """;
 
-    /// <summary>One method a variant changes: its file, its key in that file, and its variant text.</summary>
     public sealed record Edit(string HintName, string MethodKey, MethodDeclarationSyntax VariantMethod);
 
-    /// <summary>Every method a variant changes.</summary>
     public sealed record Splice(IReadOnlyList<Edit> Edits);
 
-    /// <summary>Why <see cref="Find"/> refuses a variant; the variant then compiles on its own.</summary>
     public enum Refusal
     {
         None,
@@ -54,7 +43,6 @@ internal static class MutationSchema
         CopyNameInUse,
     }
 
-    /// <summary>The baseline's files, compared and parsed once for every variant.</summary>
     public sealed class Baseline
     {
         private readonly ConcurrentDictionary<int, (SyntaxNode Root, Dictionary<string, MethodDeclarationSyntax> Methods)> _parsed = new();
@@ -70,15 +58,10 @@ internal static class MutationSchema
             UsesCopyNames = sources.Any(s => s.SourceText.Contains(CopyMarker, StringComparison.Ordinal));
         }
 
-        /// <summary>A baseline name already contains the copy marker, so a copy
-        /// could become an overload of an existing method.</summary>
         public bool UsesCopyNames { get; }
 
         public IReadOnlyList<(string HintName, string SourceText)> Sources { get; }
 
-        /// <summary>Simple names that static initialization can reach: from a
-        /// static initializer or static constructor, through every member of
-        /// that name, transitively.</summary>
         public IReadOnlySet<string> StaticallyReached { get; }
 
         public string ComparableText(int index) => _comparable[index];
@@ -93,11 +76,6 @@ internal static class MutationSchema
             });
     }
 
-    /// <summary>
-    /// The splice for a variant, or null with the refusal. A variant splices
-    /// when its files differ from the baseline only inside static methods that
-    /// can take a dispatcher.
-    /// </summary>
     public static Splice? Find(
         Baseline baselineFiles,
         IReadOnlyList<(string HintName, string SourceText)> variant,
@@ -155,8 +133,6 @@ internal static class MutationSchema
                     refusal = Refusal.UnsupportedMethod;
                     return null;
                 }
-                // Static state is computed once per assembly, so it would keep the
-                // value of whichever variant first touched it.
                 if (baselineFiles.StaticallyReached.Contains(method.Identifier.ValueText))
                 {
                     refusal = Refusal.ReachedFromStaticState;
@@ -168,10 +144,6 @@ internal static class MutationSchema
         return new Splice(edits);
     }
 
-    /// <summary>
-    /// The baseline sources with every splice added under its variant id, plus
-    /// the switch type.
-    /// </summary>
     public static List<(string HintName, string SourceText)> Build(
         IReadOnlyList<(string HintName, string SourceText)> baseline,
         IReadOnlyList<(int Id, Splice Splice)> splices) =>
@@ -281,9 +253,6 @@ internal static class MutationSchema
 
     private static HashSet<string> NamesReachedFromStaticState(IReadOnlyList<SyntaxNode> roots)
     {
-        // Every member body by simple name. A type name stands for what C# can
-        // run without naming it: constructors, operators, indexers, instance
-        // initializers and its base types.
         var bodies = new Dictionary<string, List<SyntaxNode>>(StringComparer.Ordinal);
         void Add(string name, SyntaxNode body)
         {
@@ -348,8 +317,6 @@ internal static class MutationSchema
         }
     }
 
-    // The verification manifest stores row lambdas that only the runner calls;
-    // any other lambda may run while the type initializes.
     private static IEnumerable<string> NamesIn(SyntaxNode body)
     {
         var deferred = body.Ancestors().OfType<ClassDeclarationSyntax>()
@@ -379,8 +346,6 @@ internal static class MutationSchema
             .WithBody(body.WithStatements(body.Statements.Insert(0, dispatch)));
     }
 
-    // A manifest stamps each row with its subject's Logic Hash, and a doc
-    // comment restates a check's source; no row reads either while it runs.
     private static readonly Regex LogicHashStamp = new(@"LogicHash: \d+UL,", RegexOptions.Compiled);
 
     private static readonly Regex DocCommentLine = new(@"^[ \t]*///.*$", RegexOptions.Compiled | RegexOptions.Multiline);

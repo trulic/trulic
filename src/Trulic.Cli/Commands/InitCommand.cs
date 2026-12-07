@@ -6,20 +6,6 @@ using Trulic.Verification;
 
 namespace Trulic.Cli.Commands;
 
-/// <summary>
-/// <c>trulic init</c> — scaffolds a buildable, toolchain-wired Trulic project
-/// (#342). It writes a host <c>.csproj</c> referencing
-/// <c>Trulic.SourceGenerator</c> (which flows <c>Trulic.Runtime</c> to the
-/// generated code), a local tool manifest pinning the <c>trulic</c> CLI, the
-/// root <c>trulic.json</c> (the schema link alone, so every setting keeps its
-/// default), a starter domain module and a <c>.gitignore</c> that leaves out the
-/// rendered <c>docs/generated</c>.
-/// After <c>init</c>, <c>dotnet tool restore &amp;&amp; dotnet build</c> emits the
-/// domain code with no manual wiring, and <c>dotnet trulic compile</c> verifies
-/// it and renders its docs. <c>--no-csproj</c> adds Trulic to an existing
-/// project. It writes no CI workflow: <c>trulic compile</c> is the gate,
-/// wherever a project runs it.
-/// </summary>
 public sealed class InitCommand : Command<InitCommand.Settings>
 {
     public sealed class Settings : CommandSettings
@@ -62,14 +48,10 @@ public sealed class InitCommand : Command<InitCommand.Settings>
             }
 
             System.IO.Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-            // Emit LF line endings and no BOM regardless of host OS so the
-            // scaffold is byte-identical across platforms and reviews cleanly.
             File.WriteAllText(full, contents, new UTF8Encoding(false));
             created.Add(relativePath);
         }
 
-        // Starter domain module: a verified pure function, so the first
-        // `trulic compile` has a claim to run.
         WriteFile(
             Path.Combine("domain", "Sample.trulic"),
             StarterModule());
@@ -81,9 +63,6 @@ public sealed class InitCommand : Command<InitCommand.Settings>
 
         WriteFile(Path.Combine(".config", "dotnet-tools.json"), ToolManifest(version));
 
-        // .gitignore is appended-to rather than overwritten so an existing one
-        // (e.g. from `dotnet new gitignore`) keeps its entries; only the Trulic
-        // lines are added, and only if absent.
         EnsureGitignore(targetDir, created, skipped);
 
         PrintSummary(targetDir, settings.Directory, projectName, created, skipped);
@@ -148,8 +127,6 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         """;
 
     private static string ToolManifest(string version) =>
-        // The tool key is the (lowercased) NuGet package id; the command it
-        // exposes is `trulic`. `dotnet tool restore` reads this file.
         $$"""
         {
           "version": 1,
@@ -202,11 +179,6 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         created.Add(".gitignore (updated)");
     }
 
-    /// <summary>
-    /// Reduces an arbitrary directory name to a valid MSBuild/C# project name:
-    /// identifier segments joined by dots, each starting with a letter or
-    /// underscore. Falls back to <c>Domain</c> when nothing usable remains.
-    /// </summary>
     private static string SanitizeProjectName(string raw)
     {
         var segments = raw.Split('.', StringSplitOptions.RemoveEmptyEntries);

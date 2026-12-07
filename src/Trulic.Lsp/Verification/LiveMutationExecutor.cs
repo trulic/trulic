@@ -15,17 +15,6 @@ using Trulic.Verification.Mutation;
 
 namespace Trulic.Lsp.Verification;
 
-/// <summary>
-/// Production <see cref="ILiveMutationExecutor"/>: reuses the live row
-/// pipeline's warm instrumented <see cref="IncrementalDriver"/> when a single
-/// shard covers the batch's <see cref="MutationScope.RunNames"/> and its
-/// module hashes match the requested snapshot (zero second baseline compile),
-/// falling back to a scoped whole-workspace baseline otherwise. Executes
-/// rows-only mutation (<c>IncludeProofTier = false</c>,
-/// <c>CheckEquivalence = false</c>, <c>IncludeHostCallEdges = true</c>)
-/// through <see cref="MutationRunner"/> with the shared outcome cache under
-/// <c>&lt;root&gt;/.trulic/mutation-cache/</c>.
-/// </summary>
 internal sealed class LiveMutationExecutor : ILiveMutationExecutor
 {
     private readonly Func<IReadOnlySet<string>, string?, CancellationToken, Task<WarmMutationBaseline?>> _captureWarmBaseline;
@@ -73,9 +62,6 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
 
         var baselineStart = Stopwatch.GetTimestamp();
         WarmMutationBaseline? warm = null;
-        // Reuse the warm driver only for pure scopes without a namespace prefix:
-        // host C# impls can hold mutable static readonly arrays (PurityGate), so
-        // host scopes always execute in an isolated fallback assembly.
         if (request.Config?.NamespacePrefix is null && request.BoundImplFiles.Count == 0)
         {
             warm = await _captureWarmBaseline(
@@ -194,13 +180,6 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
             Timings: timings);
     }
 
-    /// <summary>
-    /// Require the warm driver's loaded modules to match the requested
-    /// workspace snapshot on every declaration in <see cref="LiveMutationBatchRequest.RunModuleNames"/>
-    /// (and on bound host impl stamps) before reusing it. If the warm driver
-    /// has not yet received an edit or rescan, fall back to compiling from
-    /// <see cref="LiveMutationBatchRequest.AllModules"/>.
-    /// </summary>
     private static bool WarmBaselineMatchesRequest(
         WarmMutationBaseline warm,
         LiveMutationBatchRequest request,
@@ -274,9 +253,6 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
     {
         var loadCount = Interlocked.Increment(ref _fallbackBaselineLoads);
 
-        // Scope fallback analysis and compilation to request.RunModuleNames so
-        // an error in a disconnected module never poisons a pure scope (while
-        // host C# scopes already carry the full system in RunModuleNames).
         var modules = new List<ModuleDecl>();
         var paths = new List<string>();
         for (var i = 0; i < request.AllModules.Count && i < request.AllModulePaths.Count; i++)

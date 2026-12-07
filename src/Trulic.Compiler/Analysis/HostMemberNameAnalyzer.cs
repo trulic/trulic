@@ -4,46 +4,13 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Refuses a name the host type a declaration emits as cannot carry
-/// (TRULIC2169, #1241). A C# member may not share its enclosing type's name
-/// (CS0542), and a member a type inherits from <c>object</c> hides the type
-/// where the generated code names it (CS0119), so a declaration named after
-/// a member of the type it emits as, or a field named after its own shape,
-/// entity or inline case, passed check and failed C#; so did a field of a
-/// positional record (a shape's, an entity's, a case's, or a transition
-/// parameter in its <c>Command</c> record) named after a member its record
-/// declares (<see cref="CommonEmitter.PositionalRecordMembers"/>). A member of
-/// <c>object</c> is reserved for such a field
-/// (<see cref="CommonEmitter.ReservedObjectMembers"/>). Each kind's table
-/// sits beside its emitter, and <c>HostMemberNameTests</c> compiles every name in it against
-/// that emitter's output, so a member the emitter adds is a test failure
-/// until its table holds it. A <c>transitions</c> block adds members of its
-/// own (#744): the nested <c>Command</c> union where the block generates one
-/// (<see cref="TransitionEmitter.ReservedCommandNames"/>), and a status
-/// column's <c>Name</c> and <c>Parse</c>
-/// (<see cref="UnionEmitter.ReservedStatusColumnNames"/>), so those names are
-/// held only by a declaration that generates them. So are the nested types
-/// the checks of an alias, a shape or an entity generate
-/// (<see cref="TypeEmitter.GeneratedTypeNames"/>).
-/// </summary>
 internal static class HostMemberNameAnalyzer
 {
-    /// <param name="module">The module whose declarations are read.</param>
-    /// <param name="governedUnions">The key (<see cref="TransitionOwnership.Key"/>)
-    /// of every union a shape's or an entity's block governs, across the
-    /// compilation: such a union with no payload is a status column.</param>
-    /// <param name="named">The rejection a check names where the module
-    /// resolves its owner (<see cref="RejectionForms.DeclaredOwner"/>): an owner
-    /// it does not resolve is no owner of a nested type. The caller resolves
-    /// it, so this analyzer judges names and classifies no expression.</param>
     public static IEnumerable<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyCollection<string> governedUnions, Func<CheckClause, (RejectionForm Form, string Owner)?> named)
     {
         foreach (var declaration in module.Declarations)
         {
-            // A function is a static method of the module's functions class;
-            // without an argument it hides `object`'s method of its name.
             if (declaration is FunctionDecl { IsCheckOwnerProjection: false } function
                 && FunctionEmitter.EmitsParameterlessMethod(function)
                 && CommonEmitter.ParameterlessObjectMethods.Contains(function.Name))
@@ -91,8 +58,6 @@ internal static class HostMemberNameAnalyzer
                     + $", and a type cannot declare a member of its own name. Rename the {kind}.",
                     DiagnosticSeverity.Error,
                     declaration.Location);
-            // A generic record's nested types sit on its companion class,
-            // apart from its fields.
             IReadOnlyCollection<string> declared = generic ? reserved : [.. reserved, .. nested];
             foreach (var field in fields ?? [])
             {
@@ -103,11 +68,6 @@ internal static class HostMemberNameAnalyzer
                              declared, field.Location) is { } refusal)
                     yield return refusal;
             }
-            // An example is a static member of the record's class, beside its
-            // fields, the members the record declares and the nested types its
-            // checks and its block generate. A generic record's examples sit on
-            // its companion class, with the nested types its checks generate; a
-            // generic block generates no `Command`.
             var examples = declaration switch
             {
                 ShapeDecl shape => shape.Examples,
@@ -135,8 +95,6 @@ internal static class HostMemberNameAnalyzer
                     yield return HidesObjectMember(
                         $"the example `{example.Name}` of {kind} `{name}`", example.Name, "example", example.Location);
             }
-            // An inline case emits as a record of its own, whose payload
-            // fields are its members.
             var cases = declaration switch
             {
                 UnionDecl union => union.Variants,
@@ -144,9 +102,6 @@ internal static class HostMemberNameAnalyzer
                 _ => (IReadOnlyList<UnionVariant>)[],
             };
             var typeUnion = declaration is UnionDecl { TypeCases.Count: > 0 };
-            // A case without a payload is a static member of the union's own
-            // record, beside its boundary parsers; an error has none.
-            // A status column's `Parse` is TRULIC2058's (ReservedVariantNameAnalyzer).
             IReadOnlyCollection<string> holderMethods = declaration is UnionDecl && !typeUnion
                 ? [.. UnionEmitter.ParserMemberNames.Where(parser => !byBlock.Contains(parser))]
                 : [];
@@ -167,17 +122,11 @@ internal static class HostMemberNameAnalyzer
                         yield return refusal;
                 }
             }
-            // A transition is a record in its block's `Command` union, and its
-            // parameter is a field of that record.
             var (typeParams, block) = TransitionsOf(declaration);
             if (block is null)
                 continue;
             if (!TransitionOwnership.GeneratesCommands(block, typeParams))
             {
-                // Without `Command`, an entry is only a static method of the
-                // transitions class, which hides `object`'s method of its name
-                // where it takes no argument. With `Command`, its record
-                // hides it, below.
                 foreach (var entry in block.Entries.Where(entry =>
                              TransitionEmitter.EmitsParameterlessMethod(entry, typeParams, block)
                              && CommonEmitter.ParameterlessObjectMethods.Contains(entry.Name)))
@@ -207,24 +156,6 @@ internal static class HostMemberNameAnalyzer
         }
     }
 
-    /// <summary>
-    /// The refusal of a case of a union or an error, or a transition, by its
-    /// name (TRULIC2169). Each emits as a C# record of its own name, which
-    /// declares the members of a record (<see cref="CommonEmitter.RecordMembers"/>)
-    /// and, with fields, <c>Deconstruct</c>: a record may not declare a member
-    /// of its own name. Where the record sits in another record
-    /// (<paramref name="inRecord"/>, so not in a union with type cases, which
-    /// emits as a struct), <c>Clone</c> is not a legal member name either
-    /// (<see cref="CommonEmitter.RecordForbiddenMember"/>). A union with type
-    /// cases refuses the members of its struct itself
-    /// (<see cref="UnionEmitter.WrapperMemberNames"/>), so those are not
-    /// reported twice. A case without a payload is a static member of the
-    /// holder's record, so it may not take the name of a method the holder
-    /// declares (<paramref name="holderMethods"/>); with a payload it is a
-    /// factory method, an overload of it. A case or a transition may not take
-    /// a member of <c>object</c> its record or factory would hide
-    /// (<see cref="CommonEmitter.HiddenObjectMembers"/>).
-    /// </summary>
     private static Diagnostic? CaseNameRefusal(
         string caseName, bool hasFields, string subject, string noun, string holder, bool inRecord,
         IReadOnlyCollection<string> holderMethods, SourceLocation at)
@@ -259,17 +190,6 @@ internal static class HostMemberNameAnalyzer
         return null;
     }
 
-    /// <summary>
-    /// The refusal of a field of a positional record (TRULIC2169): a name the
-    /// record declares cannot sit beside it, and a member of <c>object</c>
-    /// (<see cref="CommonEmitter.ReservedObjectMembers"/>) is refused where
-    /// <paramref name="reserveObjectMembers"/>: a positional parameter binds
-    /// to the inherited member (CS8866), while an example, a static member,
-    /// only hides it. <c>Clone</c> is refused where
-    /// the member sits in a C# record (<paramref name="inRecord"/>,
-    /// <see cref="CommonEmitter.RecordForbiddenMember"/>). Null for any other
-    /// name.
-    /// </summary>
     private static Diagnostic? RecordFieldRefusal(
         string field, string subject, string noun, string record, IReadOnlyCollection<string> declared,
         SourceLocation at, bool reserveObjectMembers = true, bool inRecord = true)
@@ -307,9 +227,6 @@ internal static class HostMemberNameAnalyzer
             _ => ([], null),
         };
 
-    /// <summary>The nested types the checks of an alias, a shape or an entity
-    /// add to the type it emits as (<see cref="TypeEmitter.GeneratedTypeNames"/>),
-    /// counting the owners <paramref name="named"/> reads.</summary>
     private static IEnumerable<string> GeneratedByChecks(
         AstNode declaration, string module, Func<CheckClause, (RejectionForm Form, string Owner)?> named) =>
         declaration switch
@@ -323,8 +240,6 @@ internal static class HostMemberNameAnalyzer
             _ => [],
         };
 
-    /// <summary>The members a declaration's <c>transitions</c> block, or a
-    /// block that governs it, adds to the type it emits as.</summary>
     private static List<string> GeneratedByTransitions(
         ModuleDecl module, AstNode declaration, IReadOnlyCollection<string> governedUnions)
     {
@@ -338,11 +253,6 @@ internal static class HostMemberNameAnalyzer
         return generated;
     }
 
-    /// <summary>The refusal of a name whose member would hide one that
-    /// <c>object</c> gives the class around it (<see cref="CommonEmitter.HiddenObjectMembers"/>,
-    /// TRULIC2169), naming the warning C# gives it
-    /// (<see cref="CommonEmitter.HidingWarning"/>): a method that hides a
-    /// virtual method is CS0114.</summary>
     private static Diagnostic HidesObjectMember(
         string subject, string name, string noun, SourceLocation at, bool byMethod = false) =>
         new(

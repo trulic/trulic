@@ -19,10 +19,6 @@ internal sealed class EquivalenceChecker(
     IEquivalenceProver? prover = null,
     Func<EquivalenceAssessment>? sampleOverride = null) : IEquivalenceProver
 {
-    /// <summary>
-    /// Sampled agreement establishes equivalence only after a solver refusal.
-    /// After a solver disproof, sampling may confirm the disproof but cannot erase it.
-    /// </summary>
     private enum SamplingPremise { Refusal, Disproof }
 
     internal const string AliasProjectionName = "__TrulicEquivalenceAlias";
@@ -73,13 +69,9 @@ internal sealed class EquivalenceChecker(
                 assessment, originalModule, allModules, variant, cancellationToken),
             _ => assessment,
         };
-        // Z3's input values are the prover's hand-off to the cross-check; the
-        // witness text carries the same input onward.
         return checkedAssessment with { Arguments = null, ArgumentsComplete = false };
     }
 
-    /// <summary>Samples a variant Z3 refused to decide, so the variant is
-    /// equivalent by sampling or told apart at a drawn input.</summary>
     private EquivalenceAssessment SampleRefusal(EquivalenceAssessment assessment, ModuleDecl originalModule,
         IReadOnlyList<ModuleDecl> allModules, MutationVariant variant, CancellationToken cancellationToken)
     {
@@ -108,13 +100,6 @@ internal sealed class EquivalenceChecker(
         };
     }
 
-    /// <summary>
-    /// Samples a variant Z3 proved equivalent (#1049). Sampling that agrees
-    /// stays a proof, with the samples as its cross-check; sampling that
-    /// cannot run stays a proof, with the reason in the evidence; a drawn input
-    /// that tells the two apart makes the variant a survivor at that input,
-    /// with <c>TRULIC3024</c>, because Z3 and the run disagree.
-    /// </summary>
     private EquivalenceAssessment CrossCheckProof(EquivalenceAssessment assessment, ModuleDecl originalModule,
         IReadOnlyList<ModuleDecl> allModules, MutationVariant variant, CancellationToken cancellationToken)
     {
@@ -133,12 +118,6 @@ internal sealed class EquivalenceChecker(
             : assessment with { Sampling = sampled.Sampling, EvidenceKind = null };
     }
 
-    /// <summary>
-    /// Replays the predicates at Z3's input before it confirms a check edit
-    /// (#1049). A confirmed operand drop then compares the whole subjects and
-    /// samples them when that input is masked. Only an equivalent sample can
-    /// support deletion guidance; a sampled difference supplies a killing row.
-    /// </summary>
     private EquivalenceAssessment CrossCheckDisproof(EquivalenceAssessment assessment, ModuleDecl originalModule,
         IReadOnlyList<ModuleDecl> allModules, MutationVariant variant, CancellationToken cancellationToken)
     {
@@ -328,9 +307,6 @@ internal sealed class EquivalenceChecker(
         return null;
     }
 
-    /// <summary>The original and variant functions, or synthetic functions for
-    /// an alias's whole check list, each lowered in its own scope as the
-    /// sampler runs them. <c>Tainted</c> is true when either reaches an extern.</summary>
     private static (Pair? Pair, bool Tainted) Prepare(ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules,
         MutationVariant variant)
     {

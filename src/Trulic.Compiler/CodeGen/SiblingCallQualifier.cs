@@ -6,49 +6,8 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Qualifies a bare call to a SIBLING function of the module into the emitted
-/// functions class, inside the verify-row expressions <see cref="ManifestEmitter"/>
-/// lowers (#663). The manifest is a static class of its own, so a bare
-/// <c>Bump(4)</c> in a row's input or expected expression named nothing there:
-/// the row analysed clean and failed the host compile (TRULIC0001 at verify
-/// time). Predicates inside <c>is { … }</c> already get this qualification from
-/// <see cref="ManifestEmitter.RootSubjectMembers"/>; this walk covers the value
-/// positions — inputs, equality/emits expectations, and pattern-item field
-/// values.
-/// <para>
-/// Guarded the #593 way — determine positively, or decline:
-/// <list type="bullet">
-///   <item>only a call whose target is a BARE identifier that names a
-///   module-level function is qualified; a dotted target's head may be a value
-///   (a member path), so it is never touched;</item>
-///   <item>a name that any visible union/error also declares as a VARIANT is
-///   declined up front — a bare <c>Ready(1)</c> with identical syntax is a
-///   payload variant construction, and qualifying it would re-bind it —
-///   unless the typed table resolved the call's head to the function
-///   (<see cref="Context.CallsFunction"/>, #744; Codex 4408706838 sweep), as
-///   the body, the proof tier and the sampler read it (probe 763), where the
-///   bare call named nothing in the manifest's class (TRULIC0001);</item>
-///   <item>a binding in scope at the call site (lambda parameter, match-arm or
-///   table-row payload binding, <c>let</c> local — read through the binder's
-///   own reader, <see cref="ExpressionTypes.ArmBoundNames"/>) shadows the
-///   sibling and declines the rewrite for that scope (#616's failure mode is a
-///   silently re-bound reference);</item>
-///   <item>a node kind this walk does not positively model is declined WHOLE —
-///   returned unchanged, children unvisited — because an unmodeled construct
-///   could bind names; the sibling call inside it stays bare and fails loudly
-///   at the host compiler, exactly the pre-#663 behavior.</item>
-/// </list>
-/// Match-arm and table-row PATTERNS are never rewritten: a pattern
-/// <c>Variant(binding)</c> is syntactically a call but binds, it does not
-/// invoke.
-/// </para>
-/// </summary>
 internal static class SiblingCallQualifier
 {
-    /// <summary>The module-level facts the rewrite needs: the sibling function
-    /// names, the emitted functions class they resolve in, and the visible
-    /// variant names that veto a qualification.</summary>
     internal readonly struct Context
     {
         public Context(
@@ -65,10 +24,6 @@ internal static class SiblingCallQualifier
         public ISet<string> VariantNames { get; }
         public string FunctionsClass { get; }
 
-        /// <summary>Whether the typed table resolved a call's head to a
-        /// function (<see cref="TransitionTargets.CallsBy"/>): such a call is
-        /// qualified though a visible variant shares its name. Null keeps the
-        /// variant veto whole.</summary>
         public Func<AstNode, bool>? CallsFunction { get; }
 
         public static Context For(
@@ -87,8 +42,6 @@ internal static class SiblingCallQualifier
         }
     }
 
-    /// <summary>Rewrites a function, alias or transitions verify row: every input and
-    /// the expectation's value positions.</summary>
     public static VerifyAssertion RewriteRow(VerifyAssertion assertion, in Context ctx)
     {
         var inputs = RewriteAll(assertion.Inputs, ctx, EmptyShadow);
@@ -98,11 +51,6 @@ internal static class SiblingCallQualifier
             : assertion with { Inputs = inputs, Expected = expected };
     }
 
-    /// <summary>Rewrites a transition verify row. The row's shape is a call to
-    /// the TRANSITION (<c>Go(Doc.Start, …)</c>) whose target names the
-    /// transition entry, not a function — <see cref="ManifestEmitter"/> reads
-    /// that name back off the identifier — so only the call's ARGUMENTS and the
-    /// expectation are rewritten.</summary>
     public static VerifyAssertion RewriteTransitionRow(VerifyAssertion assertion, in Context ctx)
     {
         var inputs = assertion.Inputs;
@@ -121,19 +69,6 @@ internal static class SiblingCallQualifier
             : assertion with { Inputs = inputs, Expected = expected };
     }
 
-    /// <summary>
-    /// Rewrites the expectation's VALUE positions: the equality value, the
-    /// <c>emits [ … ]</c> events, <c>is { Field: value }</c> field values, and
-    /// the <c>rejects</c> value. Predicates are owned by
-    /// <see cref="ManifestEmitter.RootSubjectMembers"/> (which already qualifies
-    /// bare local calls) and are not touched here.
-    /// <para>
-    /// A <c>rejects</c> payload is a value position like any other, so a sibling
-    /// call written in one (<c>rejects Err.Bad(Bump(-2))</c>) takes the same
-    /// qualifier this pass gives a value anywhere else. Its HEAD is a member,
-    /// and <see cref="RewriteRejection"/> keeps the rewrite off it by POSITION.
-    /// </para>
-    /// </summary>
     private static VerifyExpectation RewriteExpectation(VerifyExpectation expected, in Context ctx)
     {
         var equality = expected.EqualityValue is null
@@ -181,43 +116,12 @@ internal static class SiblingCallQualifier
             };
     }
 
-    /// <summary>
-    /// A rejection expectation: its HEAD names an error member and its payload
-    /// is an ordinary value position. Both facts are decided BY POSITION.
-    /// <para>
-    /// The head is left alone because of where it sits, so a member is safe here
-    /// whatever else shares its spelling. Everything UNDER it is a value, and
-    /// takes the same walk a value in a body construction takes — a sibling call
-    /// nested at any depth (<c>Bad { Max: Bump(-2) + 1 }</c>) is qualified here,
-    /// not by a second rule.
-    /// </para>
-    /// <para>
-    /// EXACTLY ONE position in a payload is decided by a SLOT: the payload
-    /// item's own root, where <c>ManifestEmitter.BindPayloadValue</c> knows the
-    /// field's declared type and a name that is both a variant of that type and
-    /// a module function is the variant (ADR-0030). That root is therefore left
-    /// bare here.
-    /// </para>
-    /// <para>
-    /// BELOW that root there is no slot, and the rule is the BODY's rule: a
-    /// bare call-with-arguments is the function. <c>ExpressionEmitter</c> lowers
-    /// <c>Bump(6) + 1</c> inside a body construction by emitting it verbatim,
-    /// where it binds to the sibling method — so the manifest, which emits into
-    /// a different class, owes it the qualifier. This walk's ordinary by-name
-    /// veto is a rule the body does not have, so the sub-expression walk runs
-    /// with that veto OFF.
-    /// </para>
-    /// </summary>
     private static AstNode RewriteRejection(AstNode value, in Context ctx)
     {
-        // Below a payload root the body's rule applies, and the body has no
-        // variant veto.
         var below = new Context(ctx.LocalFunctions, NoVariantNames, ctx.FunctionsClass, ctx.CallsFunction);
 
         switch (value)
         {
-            // The four rejection spellings, head-first. Only the payload travels
-            // into the walk.
             case IdentifierExpr or QualifiedIdentifierExpr:
                 return value;
 
@@ -249,12 +153,6 @@ internal static class SiblingCallQualifier
         }
     }
 
-    /// <summary>
-    /// One payload item. Its ROOT is the slot-decided position and is left for
-    /// <c>ManifestEmitter.BindPayloadValue</c>; everything under it takes the
-    /// body's rule. A root that is not a bare name or a bare call names no
-    /// candidate variant, so the whole of it is under the body's rule.
-    /// </summary>
     private static AstNode RewritePayloadValue(AstNode value, in Context below) =>
         value switch
         {
@@ -287,13 +185,6 @@ internal static class SiblingCallQualifier
 
     private static readonly ISet<string> EmptyShadow = new HashSet<string>(StringComparer.Ordinal);
 
-    /// <summary>
-    /// The recursive rewrite. <paramref name="shadowed"/> carries every name a
-    /// binder between the row root and this position has bound; a call head in
-    /// that set belongs to the binding, never the sibling. Returns the ORIGINAL
-    /// node (reference-equal) whenever nothing under it qualifies, so an
-    /// untouched row emits byte-identically.
-    /// </summary>
     internal static AstNode Rewrite(AstNode node, in Context ctx, ISet<string> shadowed)
     {
         switch (node)
@@ -443,8 +334,6 @@ internal static class SiblingCallQualifier
                 for (var i = 0; i < match.Arms.Count; i++)
                 {
                     var arm = match.Arms[i];
-                    // The pattern binds (never invokes) — it is not rewritten;
-                    // its bindings shadow the guard and body.
                     var armShadow = Extend(shadowed, ExpressionTypes.ArmBoundNames(arm.Pattern, RejectionSites.HandlingOf(match)));
                     var guard = arm.Guard is null ? null : Rewrite(arm.Guard, ctx, armShadow);
                     var body = Rewrite(arm.Body, ctx, armShadow);
@@ -483,8 +372,6 @@ internal static class SiblingCallQualifier
 
             case Block block:
             {
-                // Lets shadow onward within the block, so statements are
-                // threaded in order.
                 var blockShadow = shadowed;
                 List<AstNode>? statements = null;
                 for (var i = 0; i < block.Statements.Count; i++)

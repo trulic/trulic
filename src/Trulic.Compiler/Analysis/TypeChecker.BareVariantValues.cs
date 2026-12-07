@@ -4,58 +4,18 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// A variant written without its union in a VALUE position (<c>Nothing</c>,
-/// <c>Holds(3)</c>, <c>Holds { Slot: 3 }</c>) takes its union from the slot it
-/// fills. The slots are the positions the foreign-variant rule
-/// (<see cref="DiagnosticCodes.ForeignUnionVariantValue"/>) resolves to a
-/// declared union, read by the same walk, plus the other operand of
-/// <c>==</c> / <c>!=</c>, an intrinsic argument the policy types, a
-/// <c>fold</c> seed, and the expected side of a verify row, in verify,
-/// <c>verify … forall</c> rows alike. A slot whose
-/// union declares the variant resolves it; a slot whose union does not is
-/// TRULIC2099; a bare variant no slot resolves is
-/// <see cref="DiagnosticCodes.BareVariantValueWithoutUnion"/>.
-/// <para>
-/// A name bound at the position (a parameter, a <c>let</c>, a lambda parameter,
-/// an arm or row binding, a <c>forall</c> binding, a subject member in an
-/// <c>is { … }</c> predicate) is that value, never a variant. So is a function,
-/// a transition row's entry, or a type of the same name.
-/// </para>
-/// <para>
-/// Which union <see cref="UfcsRewriter"/> writes in is the typing pass's
-/// answer (<see cref="BareVariants"/>); this rule refuses the bare variants
-/// that answer leaves out.
-/// </para>
-/// </summary>
 public sealed partial class TypeChecker
 {
-    /// <summary>Name locations of the bare variants a slot judged: resolved, or
-    /// refused with TRULIC2099. Keyed by location because
-    /// <see cref="BoundSites"/> rebuilds a root that mentions <c>self</c>, so
-    /// node identity differs between two walks of one root.</summary>
     private readonly HashSet<SourceLocation> _judgedBareVariants = new();
 
-    /// <summary>The names bound at the site being checked
-    /// (<see cref="BoundSite.Binders"/>). The typed scope omits a binder whose
-    /// type does not resolve, and an untyped binder still shadows a
-    /// variant.</summary>
     private ISet<string>? _siteBinders;
 
-    /// <summary>The rules of this walk that judge the position being read.</summary>
     private enum ValueRules
     {
-        /// <summary>Every rule.</summary>
         All,
 
-        /// <summary>The expected side of a verify row: every rule but the
-        /// foreign-variant rule, which declines there
-        /// (<see cref="CheckVerifyRowInputs"/>). A value there still lands at
-        /// a typed slot, so the literal-text rule judges it.</summary>
         ExpectedSide,
 
-        /// <summary>A comparison operand or an intrinsic argument: the
-        /// bare-variant rule alone.</summary>
         BareOnly,
     }
 
@@ -64,23 +24,14 @@ public sealed partial class TypeChecker
     private List<VariantDomain>? _visibleDomains;
     private Dictionary<string, FunctionDecl>? _bareModuleFunctions;
 
-    /// <summary>Whether any evaluated position of <paramref name="module"/>
-    /// spells a variant name a visible union declares — the cheap gate before
-    /// the slot walk.</summary>
     internal static bool HasBareVariantCandidate(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl> scope,
         IReadOnlyDictionary<string, ModuleDecl>? lookup)
     {
         var slotted = SlottedBareRejections(module);
-        // A bare rejection head is judged against its subject's channels,
-        // whatever names the visible domains hold, so no population decides
-        // whether it reaches the binder.
         if (slotted.Count > 0)
             return true;
-        // A slot reaches a union the import list leaves out, through an alias
-        // (`type SB: Status`) or a field, so the names are those of every
-        // union the import closure declares, as the binder reads a slot.
         var variantNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var domain in VariantDomains.BuildIndex(module, scope, lookup).Domains
                      .Concat(VariantDomains.BuildIndex(ImportClosure(module, scope, lookup), module).Domains))
@@ -109,9 +60,6 @@ public sealed partial class TypeChecker
         return false;
     }
 
-    /// <summary><paramref name="module"/> and every module it imports,
-    /// directly or through another, found in <paramref name="lookup"/> or
-    /// else in <paramref name="scope"/>.</summary>
     private static List<ModuleDecl> ImportClosure(
         ModuleDecl module, IReadOnlyList<ModuleDecl> scope, IReadOnlyDictionary<string, ModuleDecl>? lookup)
     {
@@ -132,21 +80,10 @@ public sealed partial class TypeChecker
         return closure;
     }
 
-    /// <summary>
-    /// Every root a bare variant value can sit in: what an emitter lowers, and
-    /// the <c>forall</c> rows, which the solver and the sampler read through
-    /// the same rewrite, in the claim's scope.
-    /// </summary>
     internal static IEnumerable<ExpressionRoot> BareVariantRoots(ModuleDecl module) =>
         ExpressionRootEnumerator.EmittedRoots(module)
             .Concat(ExpressionRootEnumerator.ClaimRoots(module));
 
-    /// <summary>
-    /// The variant name a value spells WITHOUT a union, or null: a bare name,
-    /// a positional construction <c>Name(…)</c>, or a named-record construction
-    /// <c>Name { … }</c>. Whether the name is a variant at all is
-    /// <see cref="BareVariantOwners"/>' question.
-    /// </summary>
     internal static string? BareVariantSpelling(AstNode value) => value switch
     {
         IdentifierExpr { Name: not "_" } id => id.Name,
@@ -157,21 +94,9 @@ public sealed partial class TypeChecker
         _ => null,
     };
 
-    /// <summary>The location of the variant NAME a bare spelling writes — the
-    /// key every consumer of <see cref="BareVariants"/> reads.</summary>
     internal static SourceLocation BareVariantNameLocation(AstNode value) =>
         value is CallExpr call ? call.Target.Location : value.Location;
 
-    /// <summary>
-    /// The rejection heads the binder slots (language reference §4.2): each
-    /// check of a function, or of an extern whose result names its error, and
-    /// each <c>reject</c> in a function's body. A declared clause gives a bare
-    /// member the one channel that carries it; a function with no clause gives
-    /// its check's head the one visible case
-    /// (<see cref="RejectionHeads.JudgeUnclosed"/>), which may be a union's. A
-    /// transitions block declares no error type, so its heads have no slot
-    /// (TRULIC2095).
-    /// </summary>
     internal static HashSet<SourceLocation> SlottedBareRejections(ModuleDecl module)
     {
         var locations = new HashSet<SourceLocation>();
@@ -195,17 +120,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>
-    /// The heads a bare name may spell without being a variant VALUE: a
-    /// rejection form (<c>rejects InvalidQuantity</c>, <c>reject E</c>, a verify
-    /// row's <c>rejects</c>), a row's expected event, which the manifest reads
-    /// from the typed table, a transition target, which its emitter qualifies
-    /// from the state field, and a transition row's entry
-    /// (<see cref="VerifyAssertion.TransitionHead"/>). Their payload values are
-    /// still values. An <c>emit</c>'s event is a value: a bare case there takes
-    /// the one visible union that declares it, and the rewrite writes it in
-    /// (#1374).
-    /// </summary>
     internal static HashSet<SourceLocation> HeadLocations(ModuleDecl module)
     {
         var heads = new HashSet<SourceLocation>();
@@ -264,10 +178,6 @@ public sealed partial class TypeChecker
 
     private HashSet<SourceLocation>? _rejectionHeadLocations;
 
-    /// <summary>The locations of the rejection heads <paramref name="module"/>
-    /// writes: each check's and <c>otherwise</c>'s, each <c>reject</c>'s and
-    /// each row's <c>rejects</c> value — the positions where a name is read as
-    /// a rejection kind rather than as a type.</summary>
     private HashSet<SourceLocation> RejectionHeadLocations(ModuleDecl module)
     {
         if (_rejectionHeadLocations is not null)
@@ -304,12 +214,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>
-    /// The visible unions that declare the variant <paramref name="value"/>
-    /// spells, or null when the spelling is not a bare variant here: the name is
-    /// bound at the position, names a function or a type, or no visible union
-    /// declares it.
-    /// </summary>
     private List<VariantDomain>? BareVariantOwners(
         AstNode value,
         string name,
@@ -331,9 +235,6 @@ public sealed partial class TypeChecker
         if (_symbols.ResolveType(name, includeErrorTypes: true) is not null)
             return null;
 
-        // The unions the symbol table makes visible here — the set
-        // TRULIC2002 accepts a bare variant name from, so a name this rule
-        // reads as a variant is never also undefined.
         _visibleDomains ??= _symbols.AllTypes
             .Select(entry => VariantDomains.DomainOf(entry, _symbols))
             .OfType<VariantDomain>()
@@ -348,12 +249,6 @@ public sealed partial class TypeChecker
         return owners;
     }
 
-    /// <summary>
-    /// Judges a bare variant against the union its slot requires: the slot's
-    /// union declares it (resolved, and its payload values are slots of the
-    /// variant's fields), or not (TRULIC2099). A slot that types to no union
-    /// leaves it unjudged, for <see cref="ReportUnresolvedBareVariants"/>.
-    /// </summary>
     private void JudgeBareVariant(
         AstNode value,
         string name,
@@ -380,8 +275,6 @@ public sealed partial class TypeChecker
         ReportForeignVariant(value, name, owners, required, position);
     }
 
-    /// <summary>The payload values of a resolved bare construction fill the
-    /// variant's declared fields, as a qualified construction's do.</summary>
     private void CheckBarePayload(
         AstNode value,
         UnionVariant variant,
@@ -417,13 +310,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>
-    /// A bare variant in a position no slot resolves to one union: an
-    /// un-annotated <c>let</c>, an untyped callback argument, a position typed
-    /// by no union, or a slot whose union is undetermined. Reads every position
-    /// an emitter lowers (<see cref="ExpressionRootEnumerator.EmittedRoots"/>),
-    /// because the emitted C# would name nothing there.
-    /// </summary>
     private void ReportUnresolvedBareVariants(ModuleDecl module, ModuleAnalysis analysis)
     {
         var heads = HeadLocations(module);
@@ -475,9 +361,6 @@ public sealed partial class TypeChecker
             DiagnosticSeverity.Error,
             BareVariantNameLocation(value))
         {
-            // The name as written, which is wider than its NFC value when it
-            // is spelled decomposed: a call's target, and a construction's
-            // type, never its payload.
             Length = (value switch
                      {
                          CallExpr call => call.Target,
@@ -492,8 +375,6 @@ public sealed partial class TypeChecker
         });
     }
 
-    /// <summary>Union names for a message, qualified by module where two of
-    /// them share a name.</summary>
     private static List<string> OwnerLabels(IReadOnlyList<VariantDomain> owners) =>
         owners.Select(owner =>
                 owners.Count(o => string.Equals(o.Name, owner.Name, StringComparison.Ordinal)) > 1
@@ -507,10 +388,6 @@ public sealed partial class TypeChecker
             ? $"'{labels[0]}'"
             : string.Join(", ", labels.Take(labels.Count - 1).Select(l => $"'{l}'")) + $" and '{labels[^1]}'";
 
-    /// <summary>
-    /// In <c>==</c> and <c>!=</c>, an operand whose declared type is a union is
-    /// the slot of a bare variant on the other side.
-    /// </summary>
     private void CheckComparisonOperand(
         AstNode operand, AstNode other, BoundSite site, ModuleAnalysis analysis)
     {
@@ -524,16 +401,6 @@ public sealed partial class TypeChecker
             boundNames: null, origin: null, unionRule: false));
     }
 
-    /// <summary>
-    /// The expected side of a verify row: <c>== value</c> / <c>is value</c>
-    /// against the row's result type, each <c>is { Field: value }</c> item
-    /// against that field, a <c>rejects</c> payload against the fields of the
-    /// member it names in <paramref name="rejectsChannel"/> (resolved as
-    /// <paramref name="rejectsChannels"/> where the caller holds it), and the
-    /// calls, constructions and lambdas nested in any of them, in an
-    /// <c>is { … }</c> predicate or in an <c>emits</c> event. Read under
-    /// <see cref="ValueRules.ExpectedSide"/>.
-    /// </summary>
     private void CheckExpectationValues(
         VerifyExpectation expected,
         TypeRef? resultType,
@@ -560,8 +427,6 @@ public sealed partial class TypeChecker
         {
             if (expected.RejectsValue is { } rejected)
             {
-                // A payload the member resolves is judged at its fields once;
-                // only the values nested in it are walked again.
                 var rootJudged = CheckRejectionPayload(rejected, rejectsChannel, scope, subject, rejectsChannels);
                 CheckNested(rejected, skipRoot: rootJudged);
             }
@@ -601,12 +466,6 @@ public sealed partial class TypeChecker
         });
     }
 
-    /// <summary>The payload values of a <c>rejects</c> expectation fill the
-    /// fields of the member it names, resolved against the subject's channels
-    /// by <see cref="RejectionForms.ResolveTarget(AstNode, ChannelSet, RejectionScope)"/>
-    /// — every channel of a function's clause, as the row's own check and its
-    /// manifest read. True when the member resolved and its payload was
-    /// judged.</summary>
     private bool CheckRejectionPayload(
         AstNode rejected, string? channel, IReadOnlyDictionary<string, string> scope, FunctionDecl? subject,
         ChannelSet? channels = null)
@@ -668,8 +527,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>A bare transition target's payload values fill the target
-    /// variant's fields; the target takes the state field's union.</summary>
     private void CheckTransitionTargetPayload(
         TransitionArrow arrow,
         TypeRef? stateType,
@@ -689,17 +546,8 @@ public sealed partial class TypeChecker
         CheckBarePayload(arrow.TargetVariant, variant, union, scope, boundNames: null);
     }
 
-    /// <summary>The names a verify row's <c>is { … }</c> predicate roots at the
-    /// row's subject, by location: a subject member is that member, never a
-    /// variant.</summary>
     private readonly HashSet<SourceLocation> _subjectMembers = new();
 
-    /// <summary>
-    /// Records the subject members of every predicate item, as the binder's
-    /// shared decision (<see cref="SubjectMemberBindings"/>) selects them for
-    /// the manifest. The subject is the row's result: a function's success
-    /// type or a transition row's declaration.
-    /// </summary>
     private void CollectSubjectMembers(ModuleDecl module, ModuleAnalysis analysis)
     {
         void Collect(IEnumerable<VerifyBlock> blocks, TypeRef? subjectType)
@@ -749,13 +597,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>
-    /// An intrinsic call's arguments fill the slots the policy keyed by the
-    /// receiver's kind and the member gives them
-    /// (<see cref="IntrinsicCallAnalyzer.ArgumentSlots"/>), such as a list's
-    /// element in <c>contains</c>. A member the policy gives no argument type
-    /// leaves its arguments unjudged.
-    /// </summary>
     private void CheckIntrinsicArguments(BoundSite site, ModuleAnalysis analysis)
     {
         foreach (var (argument, slot, member) in IntrinsicCallAnalyzer.ArgumentSlots(site, analysis))
@@ -771,18 +612,12 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>Whether <see cref="CheckValueFlow"/> can reach a bare variant
-    /// in <paramref name="value"/>: a bare spelling, a result-flow construct, a
-    /// container literal, or a <c>fold</c> whose seed is its result.</summary>
     private static bool MayHoldBareVariant(AstNode value) =>
         BareVariantSpelling(value) is not null
         || value is MatchExpr or IfExpr or TableExpr or ListExpr or SomeExpr
         || (value is CallExpr { Target: MemberAccessExpr member } call
             && FoldSeedArgument(member.MemberName, call) is not null);
 
-    /// <summary>The seed of a <c>fold</c>-shaped intrinsic call, whose result
-    /// is the seed's type (<see cref="CollectionResultKind.FoldSeed"/>), or
-    /// null.</summary>
     private static AstNode? FoldSeedArgument(string member, CallExpr call) =>
         IntrinsicMemberCalls.IsReserved(member)
         && IntrinsicCallSignatures.CollectionOperation(member) is

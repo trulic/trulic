@@ -16,13 +16,7 @@ public static class Lexer
         int pos = 0;
         int line = 1;
         int col = 1;
-        // Position of the most recently skipped unknown character. A contiguous
-        // run of unknown characters reports a single diagnostic, not one per
-        // character (matches the parser's cascade-suppression behaviour).
         int lastUnknownCharPos = int.MinValue;
-        // Newlines seen since the last non-whitespace content; the second one
-        // in a run marks a blank line. Reset below for anything that isn't
-        // whitespace or a newline — including comments, which break a run.
         int consecutiveNewlines = 0;
 
         while (pos < source.Length)
@@ -59,8 +53,6 @@ public static class Lexer
                 continue;
             }
 
-            // Anything past this point is content (a token or a comment), so
-            // it ends any run of blank-line newlines.
             consecutiveNewlines = 0;
 
             // Comments and slash
@@ -92,8 +84,6 @@ public static class Lexer
                     continue;
                 }
 
-                // Line comment // — dropped from the token stream, kept as
-                // side-channel trivia for the formatter.
                 if (pos + 1 < source.Length && source[pos + 1] == '/')
                 {
                     int startCol = col;
@@ -112,8 +102,6 @@ public static class Lexer
                     continue;
                 }
 
-                // Block comment /* */ — dropped from the token stream, kept
-                // as side-channel trivia for the formatter.
                 if (pos + 1 < source.Length && source[pos + 1] == '*')
                 {
                     int startLine = line;
@@ -186,10 +174,6 @@ public static class Lexer
                 var sb = new StringBuilder();
                 while (pos < source.Length && source[pos] != '"' && source[pos] != '\n' && source[pos] != '\r')
                 {
-                    // A `\` immediately before a line terminator is not an escape:
-                    // the newline ends the (unterminated) string. Leaving it to the
-                    // outer loop keeps `line` in sync — consuming it here as part of
-                    // a `\<newline>` escape desynced every later line number (#483).
                     if (source[pos] == '\\' && pos + 1 < source.Length
                         && source[pos + 1] != '\n' && source[pos + 1] != '\r')
                     {
@@ -225,8 +209,6 @@ public static class Lexer
                                         + $" after '\\{esc}'",
                                         DiagnosticSeverity.Error,
                                         new SourceLocation(line, escCol)));
-                                    // Recover: keep the escape letter, drop the
-                                    // backslash, and continue lexing the string.
                                     sb.Append(esc);
                                     pos += 2;
                                     col += 2;
@@ -240,8 +222,6 @@ public static class Lexer
                                     + @"\n \t \r \0 \\ \"" \xNN \uXXXX",
                                     DiagnosticSeverity.Error,
                                     new SourceLocation(line, escCol)));
-                                // Recover: keep the intended character, drop the
-                                // backslash (the string is already in error).
                                 sb.Append(esc);
                                 pos += 2;
                                 col += 2;
@@ -273,20 +253,10 @@ public static class Lexer
                             + "use `\\n` for a line break",
                     });
                 }
-                // The literal VALUE is NFC-normalized (#375) so `value == "café"`
-                // behaves identically whether the editor saved the source as NFC
-                // or NFD — the span still covers the raw source characters, and
-                // ill-formed UTF-16 (a lone surrogate escape) passes through
-                // unchanged rather than failing the lex.
                 tokens.Add(new Token(TokenKind.StringLiteral, TrulicString.Nfc(sb.ToString()), line, startCol, line, col));
                 continue;
             }
 
-            // Numbers (integer, decimal, hex). Underscores may separate digits
-            // (`1_000`, `0xDEAD_BEEF`, `3.141_592`); they are stripped from the
-            // stored value so every downstream consumer (range analysis, codegen,
-            // SMT) sees a clean numeric string, while the token span still covers
-            // the separators.
             if (IsAsciiDigit(c))
             {
                 int startCol = col;
@@ -305,11 +275,6 @@ public static class Lexer
                     string hexDigits = source.Substring(hexDigitsStart, pos - hexDigitsStart);
                     if (hexDigits.Length == 0 || !hexDigits.Any(IsHexDigit))
                     {
-                        // `0x` with no hex digits (or followed by a non-hex char):
-                        // a malformed literal. Report it and suppress the token —
-                        // emitting a digit-less `HexLiteral` would violate the
-                        // token's contract and fail confusingly in later phases
-                        // (constant folding / codegen emit the raw `0x` text).
                         diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.InvalidLiteral,
                             "Hexadecimal literal needs at least one digit after '0x'",
@@ -360,11 +325,6 @@ public static class Lexer
                 continue;
             }
 
-            // Leading-dot decimal (`.5` → `0.5`), but only in value position. A
-            // `.` right after something that ends a primary expression (an
-            // identifier, closer, or literal) is member/path access — e.g. the
-            // deep-path segment `X.5` in a `with` block — and must stay a `Dot`
-            // so the parser reports the real "field name after `.`" error.
             if (c == '.' && StartsFractionDigits(source, pos + 1)
                 && !PrevTokenEndsPrimary(tokens))
             {
@@ -384,10 +344,6 @@ public static class Lexer
                 continue;
             }
 
-            // Identifiers and keywords. A `_` starts an identifier when followed
-            // by a letter, digit, or another underscore; the double-underscore
-            // case is scanned as one word here (and diagnosed below) rather than
-            // splitting into a stray wildcard plus an identifier (#483).
             if (char.IsLetter(c)
                 || c == '_' && pos + 1 < source.Length
                     && (char.IsLetterOrDigit(source[pos + 1]) || source[pos + 1] == '_'))
@@ -399,19 +355,8 @@ public static class Lexer
                     pos++;
                     col++;
                 }
-                // The identifier VALUE is NFC-normalized (#579), mirroring string
-                // literals (#375): a name declared in NFC and referenced in NFD
-                // (editors differ) is one symbol, not two visually identical
-                // ones. Combining marks are accepted in continue position above
-                // so the NFD spelling scans as one word; the span still covers
-                // the raw source characters, which is why every consumer sizes
-                // an identifier edit from EndColumn - Column, never Value.Length.
                 string word = TrulicIdentifier.Canonicalize(source.Substring(startPos, pos - startPos));
 
-                // `__`-prefixed names are reserved; report and recover as an
-                // identifier so downstream parsing continues (#483).
-                // The row blank is the one `__` word that lexes as a name:
-                // analysis reports it (TrulicIdentifier.RowBlank).
                 if (word.StartsWith("__", StringComparison.Ordinal)
                     && !string.Equals(word, TrulicIdentifier.RowBlank, StringComparison.Ordinal))
                 {
@@ -432,12 +377,6 @@ public static class Lexer
                 {
                     tokens.Add(new Token(keyword, word, line, startCol, line, col));
 
-                    // Rationale body is opaque to the rest of the grammar —
-                    // capture its raw text so whitespace and punctuation
-                    // spacing round-trip exactly (#172). Falls through to the
-                    // normal lexer loop if the block is malformed (e.g. no
-                    // `{` follows); the downstream parser will surface the
-                    // proper diagnostic.
                     if (keyword == TokenKind.Rationale)
                         TryLexRationaleBody(source, ref pos, ref line, ref col, tokens);
                 }
@@ -518,11 +457,6 @@ public static class Lexer
                 continue;
             }
 
-            // Unknown character: report it (so pasted invisibles / stray symbols
-            // surface at the cause) and skip to recover. A contiguous run of
-            // unknown characters collapses to one diagnostic. A non-BMP character
-            // is a UTF-16 surrogate pair: consume both code units and decode the
-            // full code point so the diagnostic reports the real character.
             int charLength =
                 char.IsHighSurrogate(c) && pos + 1 < source.Length
                 && char.IsLowSurrogate(source[pos + 1])
@@ -546,13 +480,6 @@ public static class Lexer
         return new LexResult(tokens, diagnostics, trivia);
     }
 
-    /// <summary>
-    /// Records one source newline. The first newline of a run becomes a single
-    /// collapsed <see cref="TokenKind.Newline"/> token; later newlines in the
-    /// same run collapse into it. The second newline of a run additionally
-    /// emits one <see cref="TriviaKind.BlankLine"/> trivia entry — recorded
-    /// once, so a run of three or more newlines still yields a single entry.
-    /// </summary>
     private static void RecordNewline(
         List<Token> tokens,
         List<TriviaToken> trivia,
@@ -560,9 +487,6 @@ public static class Lexer
         int line,
         int col)
     {
-        // Collapse multiple consecutive newlines into one token. The end sits one
-        // column past the line-break marker; newline tokens aren't used for AST
-        // spans, so a zero-width-style end is sufficient.
         if (tokens.Count == 0 || tokens[tokens.Count - 1].Kind != TokenKind.Newline)
             tokens.Add(new Token(TokenKind.Newline, "\n", line, col, line, col + 1));
 
@@ -579,16 +503,6 @@ public static class Lexer
     private static bool IsHexDigit(char c) =>
         IsAsciiDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 
-    /// <summary>
-    /// True when the run of <c>[0-9_]</c> characters starting at
-    /// <paramref name="start"/> contains at least one digit — i.e. the text
-    /// after a <c>.</c> is a fraction, including a malformed one whose separator
-    /// sits next to the point (<c>3._5</c>). Such a fraction enters the decimal
-    /// path so <see cref="ValidDigitGroup"/> reports it, rather than silently
-    /// lexing as member access on an integer (#512). A run with no digit (e.g.
-    /// <c>3._foo</c>, <c>3.abc</c>) is genuine member/path access and stays a
-    /// <see cref="TokenKind.Dot"/>.
-    /// </summary>
     private static bool StartsFractionDigits(string source, int start)
     {
         for (int i = start; i < source.Length && (IsAsciiDigit(source[i]) || source[i] == '_'); i++)
@@ -599,10 +513,6 @@ public static class Lexer
         return false;
     }
 
-    /// <summary>
-    /// True when a scanned run of digits uses digit separators legally: no
-    /// leading, trailing, or doubled underscore. The run must be non-empty.
-    /// </summary>
     private static bool ValidDigitGroup(string digits)
     {
         if (digits.Length == 0 || digits[0] == '_' || digits[digits.Length - 1] == '_')
@@ -613,12 +523,6 @@ public static class Lexer
         return true;
     }
 
-    /// <summary>
-    /// True when the most recent non-newline token can end a primary expression
-    /// (an identifier, a closing bracket/brace/paren, or a literal) — meaning a
-    /// following <c>.</c> is member/path access, not the start of a leading-dot
-    /// decimal.
-    /// </summary>
     private static bool PrevTokenEndsPrimary(List<Token> tokens)
     {
         for (int i = tokens.Count - 1; i >= 0; i--)
@@ -640,9 +544,6 @@ public static class Lexer
         DiagnosticSeverity.Error,
         new SourceLocation(line, col));
 
-    /// <summary>True when <paramref name="count"/> characters starting at
-    /// <paramref name="start"/> are all hex digits (caller guarantees the span
-    /// is in bounds).</summary>
     private static bool AllHexDigits(string source, int start, int count)
     {
         for (int i = 0; i < count; i++)
@@ -651,9 +552,6 @@ public static class Lexer
         return true;
     }
 
-    /// <summary>Parses <paramref name="count"/> hex digits starting at
-    /// <paramref name="start"/> into an integer (caller guarantees they are
-    /// valid hex digits).</summary>
     private static int ParseHex(string source, int start, int count)
     {
         int value = 0;
@@ -667,20 +565,6 @@ public static class Lexer
         return value;
     }
 
-    /// <summary>
-    /// After the lexer emits a <see cref="TokenKind.Rationale"/> keyword, peek
-    /// forward for the opening <c>{</c> and capture the raw source text up to
-    /// the matching <c>}</c> as a single <see cref="TokenKind.RationaleText"/>
-    /// token. This bypasses normal tokenization for the body so whitespace,
-    /// punctuation spacing, hyphens, and other characters that would
-    /// otherwise be re-tokenized round-trip verbatim.
-    /// <para>
-    /// No-ops silently if the structure doesn't match (no following <c>{</c>
-    /// or unbalanced <c>}</c>) — the downstream parser's <c>LBrace</c>
-    /// requirement will surface the proper diagnostic when the next pass
-    /// runs.
-    /// </para>
-    /// </summary>
     private static void TryLexRationaleBody(
         string source, ref int pos, ref int line, ref int col, List<Token> tokens)
     {
@@ -689,10 +573,6 @@ public static class Lexer
         int savedLine = line;
         int savedCol = col;
 
-        // 1. Skip trivia (whitespace plus line/block comments) between
-        //    `rationale` and `{`. The main lexer skips `//` and `/* */`
-        //    like whitespace, so keep the rationale pre-scan consistent:
-        //    `rationale /* note */ { ... }` must still work.
         while (pos < source.Length)
         {
             char c = source[pos];
@@ -707,8 +587,6 @@ public static class Lexer
             }
             else if (c == '/' && pos + 1 < source.Length && source[pos + 1] == '/')
             {
-                // Line comment: run to the next CR/LF (which the outer
-                // loop will then consume).
                 pos += 2;
                 col += 2;
                 while (pos < source.Length && source[pos] != '\n' && source[pos] != '\r')
@@ -739,8 +617,6 @@ public static class Lexer
                 }
                 else
                 {
-                    // Unterminated block comment — restore and let the main
-                    // lexer surface its own diagnostic.
                     pos = savedPos;
                     line = savedLine;
                     col = savedCol;
@@ -753,8 +629,6 @@ public static class Lexer
             }
         }
 
-        // 2. Expect `{`. If we don't see one, restore state and let the normal
-        //    tokenizer run.
         if (pos >= source.Length || source[pos] != '{')
         {
             pos = savedPos;
@@ -768,10 +642,6 @@ public static class Lexer
         pos++;
         col++;
 
-        // 3. Capture raw body up to the matching `}`. Supports nested braces
-        //    so a rationale can quote a `{...}` snippet if it wants. Braces
-        //    inside a quoted string do not count toward nesting, so prose like
-        //    `note about "{" characters` stays balanced (#512).
         int bodyStart = pos;
         int bodyLine = line;
         int bodyCol = col;
@@ -782,9 +652,6 @@ public static class Lexer
             char c = source[pos];
             if (c == '"')
             {
-                // Skip a quoted string wholesale: its `{`/`}` are text, not
-                // structure. `\"` stays inside the string; a line terminator
-                // ends it (matching the main string lexer's single-line rule).
                 pos++;
                 col++;
                 while (pos < source.Length && source[pos] != '"'
@@ -841,10 +708,6 @@ public static class Lexer
             return;
         }
 
-        // 4. Emit LBrace, RationaleText (with raw body), RBrace. The body runs
-        //    from its start to the closing `}` (here at line/col), so its end is
-        //    that position — and it is the one token that may legitimately span
-        //    multiple lines (EndLine > Line).
         tokens.Add(new Token(TokenKind.LBrace, "{", lbraceLine, lbraceCol, lbraceLine, lbraceCol + 1));
         var body = source.Substring(bodyStart, pos - bodyStart);
         tokens.Add(new Token(TokenKind.RationaleText, body, bodyLine, bodyCol, line, col));
@@ -853,14 +716,6 @@ public static class Lexer
         col++;
     }
 
-    /// <summary>
-    /// Advances past a CR, LF, or CRLF sequence at <paramref name="pos"/>
-    /// and updates <paramref name="line"/> / <paramref name="col"/> to
-    /// match. Assumes the caller has already confirmed the current
-    /// character is <c>'\r'</c> or <c>'\n'</c>. Centralizes the CR/LF/CRLF
-    /// handling so the two raw-scan loops in
-    /// <see cref="TryLexRationaleBody"/> stay in sync.
-    /// </summary>
     private static void AdvanceNewline(string source, ref int pos, ref int line, ref int col)
     {
         if (source[pos] == '\r')

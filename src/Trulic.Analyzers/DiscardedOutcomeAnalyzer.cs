@@ -6,7 +6,6 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace Trulic.Analyzers;
 
-/// <summary>Warns when a host implicitly discards a whole Trulic call result.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class DiscardedOutcomeAnalyzer : DiagnosticAnalyzer
 {

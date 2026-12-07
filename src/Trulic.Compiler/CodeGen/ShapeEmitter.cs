@@ -3,44 +3,17 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Emits shape declarations as sealed record types with trait implementations and examples.
-/// </summary>
 public static class ShapeEmitter
 {
-    /// <summary>
-    /// The names a shape cannot take (TRULIC2169): the members of the record
-    /// it emits as, each of which would sit beside the type's own name
-    /// (CS0542). The record declares <c>Equals</c>, <c>GetHashCode</c>,
-    /// <c>ToString</c>, <c>PrintMembers</c>, <c>EqualityContract</c> and
-    /// <c>Deconstruct</c>, the boundary parsers <c>Parse</c>,
-    /// <c>ParseDraft</c> and <c>ParseAt</c>, and <c>Create</c> once the
-    /// shape has a <c>check</c>; the name is held for a shape without one, so
-    /// a check added later cannot break it. <c>CompareTo</c> is implemented
-    /// explicitly and stays free. <c>HostMemberNameTests</c> compiles each
-    /// against the emitted record, so the table follows the emitter.
-    /// </summary>
     internal static readonly IReadOnlyCollection<string> ReservedNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
         "Parse", "ParseDraft", "ParseAt", "Create",
     };
 
-    /// <summary>
-    /// The member names the record of <paramref name="decl"/> declares
-    /// (<see cref="RecordMemberNames"/>). Inside the record a type of one of
-    /// these names means the member, so it is spelled from <c>global::</c>.
-    /// </summary>
     internal static IEnumerable<string> EmittedMemberNames(ShapeDecl decl) =>
         RecordMemberNames(ReservedNames, decl.Name, decl.Fields, decl.Checks, decl.Examples);
 
-    /// <summary>
-    /// The member names a shape's or an entity's record declares: the
-    /// <paramref name="reserved"/> table, its examples, what its checks
-    /// generate, and each field whose property hides a type of its name. A
-    /// field typed by the type it is named after does not: C# reads
-    /// <c>Kind.Lo</c> through either, as a value or as the type.
-    /// </summary>
     internal static IEnumerable<string> RecordMemberNames(
         IReadOnlyCollection<string> reserved,
         string name,
@@ -55,10 +28,6 @@ public static class ShapeEmitter
                     && string.Equals(field.Type.Name, field.Name, StringComparison.Ordinal)))
                 .Select(field => field.Name));
 
-    /// <param name="docCrefs">
-    /// The names a backticked span in the <c>///</c> comment links to
-    /// (<see cref="XmlDocMarkdown.CrefsOf"/>); null links nothing.
-    /// </param>
     public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyDictionary<string, string>? docCrefs = null, EmitContext? context = null, IReadOnlyDictionary<string, string>? genericParameterNames = null, string? nestedMembers = null, Func<AstNode, string?>? rejectionIdentity = null)
     {
         context ??= new EmitContext(
@@ -74,8 +43,6 @@ public static class ShapeEmitter
         string? SubstituteTypeParameter(string source) =>
             GenericParameterEmission.Substitute(genericParameterNames, source);
 
-        // Record parameters; a field whose type holds a map, a number or a
-        // time value is written and read in the form its parser reads.
         var converters = WireFormWriter.FieldConverters([name], decl.TypeParams, decl.Fields, parserRegistry);
         string PropertyAttributes(FieldDecl f) => CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls)
             + (converters.Attributes.TryGetValue(f.Name, out var converter) ? converter : "");
@@ -111,8 +78,6 @@ public static class ShapeEmitter
         // Explicit interface implementations for aliased trait fields
         EmitAliasedTraitFields(sb, decl, traits, context, SubstituteTypeParameter);
 
-        // The fail-fast guard, Create, and the rejections the checks name
-        // inline (#751); a generic record's rejections are on its companion.
         EmitGuard(sb, name, name + typeParamStr, decl.TypeParams, members, decl.Checks, rejectionIdentity);
         // The walk an entry point re-checks a host's value with (Q1 = B).
         if (ExpressionEmitter.EmittingModuleName is { } module)
@@ -134,8 +99,6 @@ public static class ShapeEmitter
             sb.Append(parsers);
         }
 
-        // Members another emitter nests in the type: a transitions block's
-        // command union (#744).
         if (!string.IsNullOrEmpty(nestedMembers))
         {
             sb.AppendLine();
@@ -149,12 +112,6 @@ public static class ShapeEmitter
         return sb.ToString();
     }
 
-    /// <summary>
-    /// A generic declaration's examples are values of one instantiation each
-    /// (<c>example One: Box&lt;Integer&gt;</c>), so they live in a non-generic
-    /// <c>static partial class</c> of the same name, where <c>Box.One</c>
-    /// resolves. Each field takes the type the spelled arguments give it.
-    /// </summary>
     internal static void EmitExampleCompanion(
         StringBuilder sb,
         string name,
@@ -188,14 +145,6 @@ public static class ShapeEmitter
         sb.AppendLine("}");
     }
 
-    /// <summary>
-    /// A generic record's inline rejections (#751) are not of one
-    /// instantiation, so they live in the non-generic <c>static partial
-    /// class</c> of the same name, beside its examples, where
-    /// <c>Box.Empty</c> and <c>Box.Rejection</c> resolve. The coverage
-    /// exclusion stands on one part of that class only, so where the examples'
-    /// part carries it (<paramref name="hasExamples"/>) this part does not.
-    /// </summary>
     internal static void EmitRejectionCompanion(
         StringBuilder sb, string name, Visibility visibility, IReadOnlyList<string> typeParams, IReadOnlyList<CheckClause> checks,
         bool hasExamples)
@@ -218,12 +167,6 @@ public static class ShapeEmitter
         sb.AppendLine("}");
     }
 
-    /// <summary>
-    /// The record's fail-fast guard and <c>Create</c>
-    /// (<see cref="RecordGuardEmitter"/>), with the rejections its checks
-    /// name inline and the union <c>Create</c> rejects with, for a non-generic
-    /// record. Nothing for a record without checks.
-    /// </summary>
     internal static void EmitGuard(
         StringBuilder sb, string name, string type, IReadOnlyList<string> typeParams,
         IReadOnlyList<(string Name, string Type)> fields, IReadOnlyList<CheckClause> checks,
@@ -300,22 +243,6 @@ public static class ShapeEmitter
         }
     }
 
-    /// <summary>
-    /// Emits one example as a static member. Its summary is
-    /// <c>Example: Name - doc</c>, the doc's Markdown rendered as every other
-    /// summary renders it (#922).
-    /// <para>
-    /// The member is a property that builds the example on its first read and
-    /// keeps it (#751). A record's guard runs its checks wherever one is
-    /// built, and a field initializer would build every example of the type
-    /// in its type initializer, so one example that fails would fail the
-    /// type's first touch, as a <c>TypeInitializationException</c> that names
-    /// no example. Built on its own read, an example that fails throws its
-    /// own guard's exception there, and the type's other examples still read.
-    /// The build reads each example it cannot judge from constants
-    /// (<see cref="ManifestEmitter"/>), so a failing one does not build.
-    /// </para>
-    /// </summary>
     internal static void EmitExample(StringBuilder sb, string shapeName, ExampleBlock example,
         IReadOnlyList<FieldDecl> fields, IReadOnlyDictionary<string, string>? crefs = null)
     {
@@ -341,7 +268,6 @@ public static class ShapeEmitter
         sb.AppendLine();
     }
 
-    /// <summary>The private field that keeps an example once it is built.</summary>
     internal static string ExampleCacheField(string exampleName) => $"__example_{exampleName}";
 
 }

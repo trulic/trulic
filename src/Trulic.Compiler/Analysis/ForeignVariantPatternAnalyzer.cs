@@ -7,98 +7,11 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Refuses a <c>match</c> arm — or a <c>table</c> row pattern — that cannot name
-/// a value of the subject's union. Two disjoint refusals over one walk:
-/// <list type="bullet">
-///   <item>#597 / <see cref="DiagnosticCodes.ForeignUnionVariantPattern"/>
-///   (TRULIC2098): the pattern names a variant of a union OTHER than the
-///   subject's (<c>Other.Bumped(a)</c> over an <c>Ev</c> subject). The branch is
-///   dead: the verification tier types the arm's payload bindings from the
-///   foreign union and reports a green <c>Verified</c> for an obligation no
-///   execution can exercise, while codegen refuses the same program with a raw
-///   Roslyn CS8121.</item>
-///   <item>#592 / <see cref="DiagnosticCodes.UnknownVariantPattern"/>
-///   (TRULIC2100): the pattern names a variant NO union declares — the union it
-///   answers to (its own qualifier, or the subject's when bare) has no such
-///   member. The branch is equally dead, and codegen lowered the name verbatim:
-///   CS0103 bare, CS0246 + CS0103 positional, CS0117 union-qualified. The
-///   same code refuses a bare name over a subject whose type declares no
-///   variants at all (#674); see <see cref="CheckBareName"/>.</item>
-/// </list>
-/// One located diagnostic replaces the host error in both cases, naming the
-/// variant and the union it answers to. The two partition the space — a name
-/// some visible union declares is foreign, one none declares is unknown — so
-/// exactly one fires per pattern.
-/// <para>
-/// This is a GATE, not a repair. The tier still PRODUCES the vacuous
-/// <c>Verified</c> — <c>ExtendWithArmBindings</c> takes
-/// <c>PatternUnionOwner(pattern) ?? subjectOwner</c>, so a qualified pattern
-/// types its bindings from the foreign union whether or not the subject pins —
-/// and this error simply stops the pipeline before that outcome can be
-/// reported. Where the subject does NOT pin (below), the tier's behaviour is
-/// unchanged and the vacuous <c>Verified</c> remains, contained only by
-/// <c>IncrementalDriver</c>'s early returns on semantic and Roslyn errors,
-/// which is why no green row was ever surfaced through the CLI or LSP. Closing
-/// the class needs the OWNER to reconcile the pattern's qualifier with the
-/// subject's union; that is not this analyzer.
-/// </para>
-/// <para>
-/// SCOPE — the load-bearing restriction inherited from #587/#598: a pattern is
-/// judged only against a subject whose union is <b>positively</b> determined
-/// from its declared type, resolved by the binder
-/// (<see cref="ExpressionTypes.Read"/>) over the scope and owned
-/// type facts <see cref="BoundSites"/> threads, so a <c>let</c> rebinding, a lambda
-/// parameter, or an arm payload binding is honoured rather than shadowed by the
-/// root's parameter of the same name — and a call result types by the callee's
-/// declared return type (#603). Where the subject does not type — a
-/// generic-returning or ambiguous callee, a <c>let</c> whose initializer is
-/// itself untypeable — the analyzer stays SILENT, and such a module still
-/// passes analysis and emits the CS8121 this code exists to
-/// replace. An ALIAS-typed subject
-/// (<c>type EvA: Ev</c>) is not in that set: it resolves through its
-/// chain to the union it renames, matching the value rule (TRULIC2099).
-/// It never infers the subject's union
-/// from the arm names: that
-/// approach produces both a false positive and a false negative, with the extra
-/// weight that this code is a hard, non-overridable error.
-/// </para>
-/// <para>
-/// Two neighbours are deliberately not this analyzer's business.
-/// A transition arrow whose target is
-/// qualified with a foreign union is reported by
-/// <c>TransitionAnalyzer.CheckExhaustiveness</c> under TRULIC2006, which
-/// already owns arrow-variant validity. A foreign variant in VALUE position
-/// (<c>d with { S: Other.Active }</c>, <c>return Other.Draft</c>) is #612: an
-/// assignability question over the declared target type, with no dead branch
-/// and no obligation discharged — owned by <see cref="TypeChecker"/>
-/// (TRULIC2099, <c>TypeChecker.ForeignVariantValues.cs</c>) rather than by
-/// this pattern-scoped walk.
-/// </para>
-/// </summary>
 public static class ForeignVariantPatternAnalyzer
 {
-    /// <summary>Single-module entry point (tests and single-file tooling).</summary>
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable symbols) =>
         Analyze(module, symbols, [module]);
 
-    /// <summary>
-    /// Walks every expression <see cref="ExpressionRootEnumerator"/> enumerates
-    /// — the executable roots (function bodies and <c>check</c> clauses, shape /
-    /// entity checks, transition arrows and facts, refined-alias checks) PLUS the specification blocks
-    /// (<c>verify</c>, with or without <c>forall</c>), <c>example</c>
-    /// assignment values, and <c>@Tag(…)</c> arguments — so a pattern is caught
-    /// wherever an emitter would lower it, including in a declaration that
-    /// lowers no executable code at all (a shape with examples and no
-    /// functions). <paramref name="allModules"/> is the analysis set, used to
-    /// type members declared in imported modules.
-    /// <para>
-    /// Not <see cref="CodeRootEnumerator"/>: that answers "what must be proved",
-    /// and these rules exist to replace a raw Roslyn error over emitted C#, so
-    /// the question is "what text will be lowered". See the comment at the walk
-    /// for which surfaces that adds and which of them can fire today.
-    /// </para>
-    /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules)
         => Analyze(module, symbols, allModules, ModuleAnalysis.Build(module, allModules));
@@ -114,21 +27,7 @@ public static class ForeignVariantPatternAnalyzer
 
         var diagnostics = new List<Diagnostic>();
         CheckTransitionPatterns(module, symbols, analysis, VariantDomains.InjectionScope.Build(allModules), diagnostics);
-        // EVERY expression the module carries, not just the executable ones.
-        // These rules exist to replace a raw Roslyn error over emitted C#, so
-        // the question is "what text will be lowered" — which is
-        // ExpressionRootEnumerator's, not CodeRootEnumerator's. Reading VC
-        // roots would miss `verify` inputs and `example` values, both of which
-        // ManifestEmitter / ShapeEmitter lower through the same
-        // ExpressionEmitter as a function body, and would also skip a ROOTLESS
-        // declaration entirely (a shape with examples and no functions). It
-        // also reaches `verify … forall` rows, whose `forall` bindings
-        // supply a TYPED scope — the one non-executable position where a
-        // pattern's subject positively types today, and so the position that
-        // makes this widening observable rather than theoretical.
         var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
-        // A module carrying no expressions at all never pays for the
-        // member-typing index.
         if (roots.Count == 0)
             return diagnostics;
 
@@ -143,13 +42,6 @@ public static class ForeignVariantPatternAnalyzer
         return diagnostics;
     }
 
-    /// <summary>
-    /// The union each <c>match</c> subject and <c>table</c> input of
-    /// <paramref name="module"/> positively denotes, keyed by the subject node.
-    /// It is the reading TRULIC2098 and TRULIC2100 judge a pattern against, so a
-    /// consumer that resolves a bare variant pattern agrees with them. A subject
-    /// that types to no union is absent. The LSP symbol graph reads it (#611).
-    /// </summary>
     internal static IReadOnlyDictionary<AstNode, VariantDomain> SubjectUnions(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
         ModuleAnalysis analysis)
@@ -181,17 +73,6 @@ public static class ForeignVariantPatternAnalyzer
 
     private static bool IsPatternSite(AstNode node) => node is MatchExpr or TableExpr;
 
-    /// <summary>
-    /// A fact's head and an arrow's source (#744 with #1241, D16) are
-    /// patterns of the <c>match</c> grammar, over the group's union and the
-    /// block's state union, and are judged as an arm's pattern is (Codex
-    /// 4407730446): a qualifier that names another union is TRULIC2098,
-    /// whether or not the pattern binds, where it was read past and the
-    /// arrow became one of this machine's. A bare name is the block's own,
-    /// which <c>TransitionAnalyzer</c> checks; only its payload is judged
-    /// here. A qualifier that names nothing is the typing pass's TRULIC2157.
-    /// An inherited arrow's patterns are its union's.
-    /// </summary>
     private static void CheckTransitionPatterns(
         ModuleDecl module, SymbolTable symbols, ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope, List<Diagnostic> diagnostics)
@@ -304,20 +185,12 @@ public static class ForeignVariantPatternAnalyzer
         {
             case MatchExpr match when RejectionSites.HandlingOf(match) is { } handling:
             {
-                // The handling form: a kind arm answers to the callee's error
-                // union, and a value arm to its success value (#1241, D16): a
-                // case there answers to the success type as it would over a
-                // subject of that type, so a misspelled kind is a name nothing
-                // declares rather than a binding.
                 var subjectText = $"match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'";
                 var success = analysis.BindType(handling.Success);
                 var successUnion = success is null ? null : analysis.VariantDomainOf(success, injectionScope);
                 foreach (var arm in match.Arms)
                 {
                     if (ExpressionTypes.IsWildcard(arm.Pattern)) continue;
-                    // A member read off a case (`Fault.Bad.Text`) is a value,
-                    // neither a kind nor a case of the success value; a member
-                    // its value lacks is the member rule's (TRULIC2123).
                     if (ExpressionTypes.CaseOf(arm.Pattern) is QualifiedIdentifierExpr read
                         && analysis.Typed.SymbolOf(read) is not Symbol.Variant
                         && analysis.CaseMemberReadOf(read.Parts) is { } caseRead)
@@ -334,10 +207,6 @@ public static class ForeignVariantPatternAnalyzer
                     }
                     if (!RejectionSites.IsValueArm(handling, arm.Pattern, analysis))
                     {
-                        // Over a call of several owners, each arm answers to
-                        // the owner its qualifier names (#751). A bare name
-                        // two owners declare answers to neither: TRULIC2170
-                        // reports it.
                         if (RejectionSites.ErrorDomainOfArm(handling, arm.Pattern, moduleLookup) is not { } errors)
                         {
                             if (handling.Owners is null)
@@ -348,10 +217,6 @@ public static class ForeignVariantPatternAnalyzer
                         CheckPattern(
                             arm.Pattern, errors, subjectText, symbols, analysis, injectionScope,
                             Site.MatchArm, diagnostics, site.Binders);
-                        // A member of the error that the call never rejects
-                        // with (#751): the union declares it, so the pattern
-                        // rules pass it, and the emitted arm would name a
-                        // value where a kind pattern belongs.
                         if (diagnostics.Count == before
                             && MatchArmSubsumption.VariantName(arm.Pattern) is { } kind
                             && !errors.EffectiveVariants.Any(v => string.Equals(v.Name, kind, StringComparison.Ordinal)))
@@ -394,10 +259,6 @@ public static class ForeignVariantPatternAnalyzer
                     analysis, symbols, moduleLookup, consumingModule, injectionScope);
                 if (union is null)
                 {
-                    // The subject types to no union. Where it is a CALLBACK
-                    // parameter the call could not type, that is a decision and
-                    // not a gap, so a variant arm over it is refused rather than
-                    // lowered verbatim (TRULIC2124).
                     CheckUntypedCallback(match, site, diagnostics);
                     if (noVariants is not null && !MayReject(match.Subject, site, analysis, symbols, functions, conversions))
                     {
@@ -409,8 +270,6 @@ public static class ForeignVariantPatternAnalyzer
                                 CheckQualifiedRejection(arm.Pattern, analysis, diagnostics);
                             CheckBareName(
                                 arm.Pattern, noVariants, match.Subject, Site.MatchArm, analysis, symbols, diagnostics, cause);
-                            // An `Option` subject: a variant in its `Some(…)` payload answers to
-                            // the type argument, as one in a variant payload answers to the field.
                             CheckSubPattern(
                                 arm.Pattern, noVariants,
                                 $"the payload of match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'",
@@ -431,9 +290,6 @@ public static class ForeignVariantPatternAnalyzer
 
             case TableExpr table:
             {
-                // Each input var is its own subject: column i's patterns answer
-                // to column i's union, never to a neighbour's.
-                // A column is a name, never a call, so no column can reject.
                 var columns = table.InputVars
                     .Select(v => (
                         Subject: v,
@@ -499,13 +355,6 @@ public static class ForeignVariantPatternAnalyzer
                 DiagnosticSeverity.Error, head.Location));
     }
 
-    /// <summary>
-    /// The subject TRULIC2131 judges a pattern against: the binder's bound type
-    /// of the subject expression, so an intrinsic result, an alias whose base an
-    /// import hides and an <c>Option</c>'s type argument all type. A subject
-    /// that may be a rejecting call declines (<see cref="MayReject"/>),
-    /// because its arms may name the rejection kinds (language reference §4.2).
-    /// </summary>
     private static DeclaredTypeSubject? ValuePathSubjectOf(
         AstNode subjectExpr,
         BoundSite site,
@@ -520,16 +369,6 @@ public static class ForeignVariantPatternAnalyzer
             ? DeclaredTypeSubjects.ResolveBound(bound, analysis, injectionScope)
             : null;
 
-    /// <summary>
-    /// Refuse a qualified name at a pattern position whose subject has no
-    /// variants (TRULIC2131). The positions and their types are the typing
-    /// pass's (<see cref="PatternPositions"/>): the subject itself, each
-    /// payload a variant pattern destructures, and a <c>Some(…)</c> payload. A
-    /// position is judged only where its type is positively a built-in scalar or
-    /// a declared shape or entity, so an untyped subject, a type parameter and a
-    /// generic type decline. A comparison's operand is a value and not a
-    /// pattern; this rule does not read it.
-    /// </summary>
     private static void CheckValuePaths(
         AstNode pattern,
         AstNode subjectExpr,
@@ -550,9 +389,6 @@ public static class ForeignVariantPatternAnalyzer
             positions.Add(new PatternPosition(pattern, subject.Bound, null));
         Gather(pattern, subject.Bound, null);
 
-        // A qualified case with a payload is a position of its own, and the
-        // walk still descends below it where its head agrees with the slot: a
-        // payload under a case of the subject's own union is a position too.
         void Gather(AstNode node, BoundType? slot, string? describes)
         {
             var found = new List<PatternPosition>();
@@ -581,8 +417,6 @@ public static class ForeignVariantPatternAnalyzer
                 && !binders.Contains(ambiguous.Parts[0])
                 && analysis.HasTwoExampleRoots(ambiguous.Parts))
                 continue;
-            // An enum member through a holder has its own refusal, the one
-            // mistake (UndefinedReferenceAnalyzer, TRULIC2002).
             if (slot.Node is QualifiedIdentifierExpr holder
                 && analysis.EnumReadThroughAHolder(holder.Parts, at.Slot ?? analysis.Typed.PatternSlotOf(holder)) is not null)
                 continue;
@@ -591,8 +425,6 @@ public static class ForeignVariantPatternAnalyzer
                 ReportLiteralOverAggregate(literal, slot, pattern, subjectExpr, where, diagnostics);
                 continue;
             }
-            // A member a case's value lacks is the member rule's, the one
-            // mistake (UndefinedReferenceAnalyzer, TRULIC2123).
             if (slot.Node is QualifiedIdentifierExpr reads
                 && analysis.Typed.SymbolOf(reads) is not Binding.Symbol.Variant
                 && analysis.CaseMemberReadOf(reads.Parts) is { Lacks: not null })
@@ -613,8 +445,6 @@ public static class ForeignVariantPatternAnalyzer
                   + $"'{TransitionAnalyzer.DescribeSubject(subjectExpr)}'"
                 : $"the pattern position '{slot.Describes}'";
 
-            // A union or an enum: a qualified name there is a variant, which
-            // TRULIC2098 and TRULIC2100 judge, unless it is a value path.
             if (slot.Subject?.Identity is { HasVariants: true, UnionName: { } union } && isValue)
             {
                 var forms = atTopLevel
@@ -649,12 +479,6 @@ public static class ForeignVariantPatternAnalyzer
         }
     }
 
-    /// <summary>
-    /// A literal at a position whose type is a shape, an entity or a map's
-    /// entry can never match, and the host refuses its case label
-    /// (TRULIC2101). A position of a built-in scalar is
-    /// <c>TransitionAnalyzer</c>'s, which reads the scalar classes.
-    /// </summary>
     private static void ReportLiteralOverAggregate(
         LiteralExpr literal,
         Slot slot,
@@ -685,9 +509,6 @@ public static class ForeignVariantPatternAnalyzer
             literal.Location));
     }
 
-    /// <summary>The text of a member path rooted at a name bound at the match,
-    /// such as <c>h.St</c> over a parameter <c>h</c>, or null for any other
-    /// member access.</summary>
     private static string? MemberPathText(MemberAccessExpr member, ISet<string> binders) =>
         member.Object switch
         {
@@ -697,13 +518,6 @@ public static class ForeignVariantPatternAnalyzer
             _ => null,
         };
 
-    /// <summary>A path that is a value, which no union declares as a variant:
-    /// one rooted at a declared example (<c>Holder.Sample.Count</c>), one that
-    /// reads a member off a case (<c>Color.Red.Text</c>), or one rooted at a
-    /// name bound at the match, such as a parameter or a <c>let</c>
-    /// (<c>h.St</c>, #1130). A path whose qualifier names a union or an enum
-    /// is that union's variant even under a value of the same name, as the
-    /// rewriter reads it, and TRULIC2098 and TRULIC2100 judge it.</summary>
     private static bool IsValuePath(
         QualifiedIdentifierExpr path,
         ISet<string> binders,
@@ -716,11 +530,6 @@ public static class ForeignVariantPatternAnalyzer
             && (analysis.BindPatternQualifier(path) is not { } qualifier
                 || analysis.VariantDomainOf(qualifier, injectionScope) is null));
 
-    /// <summary>The patterns a value of <paramref name="typeName"/> takes, when
-    /// the type positively has no variants: a built-in scalar, whose literal and
-    /// comparison remedies are <c>MatchPatternPolicy.RemediesFor</c>'s, or a
-    /// shape or entity. A payload position also binds a name; the top level of
-    /// an arm does not. Null for every other type.</summary>
     private static string? RemedyFor(string typeName, TerminalKind kind, bool atTopLevel)
     {
         var forms = new List<string>();
@@ -749,34 +558,6 @@ public static class ForeignVariantPatternAnalyzer
             : string.Join(", ", forms.Take(forms.Count - 1)) + " or " + forms[forms.Count - 1];
     }
 
-    /// <summary>
-    /// Refuse a variant arm whose subject is a callback lambda parameter the
-    /// call could not type (TRULIC2124).
-    /// </summary>
-    /// <remarks>
-    /// <para>The predicate is <see cref="BoundSite.UntypedCallbacks"/> and
-    /// nothing wider. A <c>let</c> can never enter that set — only the binder's
-    /// lambda walk adds to it — so a <c>let</c> over an untypeable initializer
-    /// stays silent BY CONSTRUCTION rather than by a list of exceptions. An
-    /// earlier attempt used "bound and untyped", which fired on such a
-    /// <c>let</c>.</para>
-    /// <para>The grammar says the same thing one step earlier, which is the
-    /// complete answer to "could a <c>let</c> ever shadow a name already in the
-    /// set". It could not: a lambda body is an EXPRESSION. A block-bodied
-    /// lambda does not parse (TRULIC1001), and a block-bodied arm in expression
-    /// position is refused (TRULIC2050), so there is no position inside a
-    /// lambda body where a <c>let</c> can be written.</para>
-    /// <para>Why a callback parameter is different from every other untypeable
-    /// subject: the call is what supplies the type, and a call over an untyped
-    /// receiver supplies none. Nothing further out can close it, so silence
-    /// would only postpone the same CS0103. A callback over a typed <c>Map</c>
-    /// receives an entry (#1103), and TRULIC2100 judges a variant arm over
-    /// it.</para>
-    /// <para>Only a BARE name fires it. Trulic has no identifier BINDING
-    /// pattern — the non-variant arm grammar is the wildcard, a literal and a
-    /// comparison — so a bare name in a pattern IS a variant reference. A
-    /// wildcard or literal arm over the same subject lowers, and stays silent.</para>
-    /// </remarks>
     private static void CheckUntypedCallback(
         MatchExpr match,
         BoundSite site,
@@ -798,9 +579,6 @@ public static class ForeignVariantPatternAnalyzer
         }
     }
 
-    /// <summary>The bare variant name a pattern writes, or null when the
-    /// pattern is not one — a wildcard, a literal, a comparison, or an
-    /// already-qualified variant, which answers to its own union.</summary>
     private static string? BareVariantName(AstNode pattern) => ExpressionTypes.CaseOf(pattern) switch
     {
         IdentifierExpr id when !ExpressionTypes.IsValueName(id.Name) => id.Name,
@@ -808,23 +586,16 @@ public static class ForeignVariantPatternAnalyzer
         _ => null,
     };
 
-    /// <summary>A position of a pattern with the subject its value denotes,
-    /// read from the typed table (<see cref="PatternPositions"/>).</summary>
     private readonly record struct Slot(AstNode Node, DeclaredTypeSubject? Subject, string? Describes);
 
-    /// <summary>The construct the pattern sits in — vocabulary for the message.</summary>
     private enum Site
     {
         MatchArm,
         TableRow,
-        /// <summary>An arrow's source (#744, D16).</summary>
         Source,
-        /// <summary>A fact's head (#744, D16).</summary>
         Head,
     }
 
-    /// <summary>What the pattern is, in the message: the arm, the row, the
-    /// source or the head that can never match.</summary>
     private static string NounOf(Site site) => site switch
     {
         Site.MatchArm => "arm",
@@ -833,7 +604,6 @@ public static class ForeignVariantPatternAnalyzer
         _ => "head",
     };
 
-    /// <summary>What the pattern matches, in the message.</summary>
     private static string SubjectNounOf(Site site) => site switch
     {
         Site.MatchArm => "match subject",
@@ -842,26 +612,6 @@ public static class ForeignVariantPatternAnalyzer
         _ => "fact",
     };
 
-    /// <summary>
-    /// The union a subject expression denotes, or null when it does not
-    /// positively type to one. Typing is the binder's
-    /// (<see cref="ExpressionTypes.Read"/>); turning its resolved
-    /// identity into a variant domain is <c>ModuleAnalysis.VariantDomainOf</c>'s,
-    /// so the effective error variants (with the extern faults) are the
-    /// same set the exhaustiveness tier sees.
-    /// A refined alias over a union resolves THROUGH its chain to that union,
-    /// via the shared walk <see cref="VariantDomains.ResolveThroughAliases"/> —
-    /// the alias renames the union, so its subject admits exactly that union's
-    /// variants, and the pattern rule follows the VALUE rule (TRULIC2099).
-    /// <para>
-    /// <c>includeErrorTypes</c> matches the exhaustiveness tier's own strategy-1
-    /// lookup so a built-in error subject (<c>ExternFault</c>) is admitted. It
-    /// happens to be unobservable today — <c>ExternFault</c> is also in the
-    /// built-in TYPE set — so a mutant flipping it survives; it is kept because
-    /// a future built-in error name that is not also a type would otherwise be
-    /// skipped silently.
-    /// </para>
-    /// </summary>
     private static VariantDomain? SubjectUnionOf(
         AstNode subject,
         IReadOnlyDictionary<string, string> scope,
@@ -876,14 +626,6 @@ public static class ForeignVariantPatternAnalyzer
             subject, scope, types, boundTypes, analysis, symbols, moduleLookup, consumingModule,
             injectionScope).Union;
 
-    /// <summary>
-    /// <see cref="SubjectUnionOf"/>, together with the subject's bound type when
-    /// that type positively declares no variants: its alias chain ends at a
-    /// built-in that is no variant domain, or at a declared shape or entity. A
-    /// type parameter, a trait, or a type the binder cannot follow is neither,
-    /// so both halves are null. A <c>Result</c> is neither too: its arms may
-    /// name the rejection kinds of its error union.
-    /// </summary>
     private static (VariantDomain? Union, BoundType? NoVariants) SubjectTypingOf(
         AstNode subject,
         IReadOnlyDictionary<string, string> scope,
@@ -923,26 +665,11 @@ public static class ForeignVariantPatternAnalyzer
                 declared, symbols, moduleLookup, consumingModule), null);
     }
 
-    /// <summary>Whether a call is a member call: its target is a member access,
-    /// or a dotted name whose head is a value.</summary>
     private static bool IsMemberCall(AstNode subject, IReadOnlyDictionary<string, string> scope) =>
         subject is CallExpr { Target: MemberAccessExpr }
         || subject is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } path }
             && scope.ContainsKey(path.Parts[0]);
 
-    /// <summary>
-    /// Whether a match subject may be a call that rejects. A subject that is not
-    /// the handling form (an alias construction, or a call the rewriter could not
-    /// resolve) then declines, because its arms may name rejection kinds while the
-    /// binder types the call by its success type. The answer comes from the two owners the rejection
-    /// call graph reads: <see cref="RejectionSites"/> for a function, and
-    /// <see cref="TemporalRejectionSites"/> for a member call, so an intrinsic or
-    /// temporal member that does not reject is judged and <c>day.plus(span)</c> is
-    /// not. A call that names no function and no member, such as an alias
-    /// construction, declines. A call of a function that rejects declines
-    /// unless the typing pass reads it as its success value, which it does for
-    /// a call that is no handling form (<see cref="RejectionSites.WhyNoHandlingForm"/>).
-    /// </summary>
     internal static bool MayReject(
         AstNode subject,
         BoundSite site,
@@ -963,17 +690,8 @@ public static class ForeignVariantPatternAnalyzer
                     && analysis.ResolveBaseType(read)?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "Result" });
     }
 
-    /// <summary>
-    /// Why a refused pattern under a <c>match</c> subject cannot handle a
-    /// rejection: the subject calls a function that rejects and is no handling
-    /// form (<see cref="RejectionSites.WhyNoHandlingForm"/>), so its rejection
-    /// propagates. <see cref="Owners"/> are the error domains the callee's
-    /// clause names, read in the callee's module.
-    /// </summary>
     private sealed record CallCause(string Text, IReadOnlyList<VariantDomain> Owners)
     {
-        /// <summary>The cause of a call that is no handling form; null for
-        /// any other subject.</summary>
         public static CallCause? Of(
             AstNode subject,
             IReadOnlyDictionary<string, string> scope,
@@ -998,14 +716,6 @@ public static class ForeignVariantPatternAnalyzer
                 RejectionChannels.Of(callee, calleeScope).Groups);
         }
 
-        /// <summary>
-        /// The sentence, where <paramref name="pattern"/> names a member of one
-        /// of the owners: a qualified head by the owner the binder resolves
-        /// its qualifier to (the variant the typing pass recorded, or the type
-        /// a brace head's qualifier binds), a bare name by an owner declaring
-        /// it. Null for a pattern that names no rejection of the callee, whose
-        /// refusal keeps the advice for its position's type.
-        /// </summary>
         public string? For(AstNode pattern, ModuleAnalysis analysis)
         {
             pattern = ExpressionTypes.CaseOf(pattern);
@@ -1051,15 +761,6 @@ public static class ForeignVariantPatternAnalyzer
         };
     }
 
-    /// <summary>
-    /// The qualified head of a case written with a payload, <c>E.Bad(w)</c>
-    /// or <c>E.Bad { Why: w }</c>, as written; null for any other node. A
-    /// call head counts when the typing pass resolved it to a variant. A brace
-    /// head counts when it names no type and its qualifier binds a type whose
-    /// variants hold its last segment (through an alias, as <c>Alias.Bad</c>
-    /// over <c>type Alias: E</c>), so neither a shape destructure nor a head
-    /// that names nothing (<c>TRULIC2001</c>'s) is one.
-    /// </summary>
     private static string? QualifiedCaseHead(AstNode node, ModuleAnalysis analysis) => node switch
     {
         CallExpr { Target: QualifiedIdentifierExpr target }
@@ -1075,15 +776,11 @@ public static class ForeignVariantPatternAnalyzer
         _ => null,
     };
 
-    /// <summary>Whether a brace pattern's bare head names no type and some
-    /// visible union declares it, so it is a case (<c>Bad { Why: w }</c>) and
-    /// neither a destructure nor an undefined type.</summary>
     private static bool BraceCaseHead(ConstructExpr construct, ModuleAnalysis analysis, SymbolTable symbols) =>
         !construct.Bare && construct.Type.Name.Length > 0 && !construct.Type.Name.Contains('.')
         && analysis.ConstructType(construct.Type) is null
         && UnionsDeclaring(construct.Type.Name, symbols).Count > 0;
 
-    /// <summary>The visible unions that declare <paramref name="member"/>, by name.</summary>
     private static SortedSet<string> UnionsDeclaring(string member, SymbolTable symbols)
     {
         var owners = new SortedSet<string>(StringComparer.Ordinal);
@@ -1093,13 +790,6 @@ public static class ForeignVariantPatternAnalyzer
         return owners;
     }
 
-    /// <summary>
-    /// Refuses a case at the top of a pattern over a subject whose type
-    /// declares no variants (#674, #1241 D16). A PascalCase name is a case,
-    /// and the subject has none, so the arm can never match: a name another
-    /// union declares is <c>TRULIC2098</c>, and one nothing declares is
-    /// <c>TRULIC2100</c>. A lowercase name binds and is not judged here.
-    /// </summary>
     private static void CheckBareName(
         AstNode pattern,
         BoundType subjectType,
@@ -1116,12 +806,6 @@ public static class ForeignVariantPatternAnalyzer
             site, analysis, symbols, diagnostics, cause);
     }
 
-    /// <summary>The same refusal at any position: <paramref name="described"/>
-    /// names the position (<c>match subject 'n'</c>, <c>payload field 'V' of
-    /// 'Gold'</c>) and <paramref name="subjectNoun"/> what it is.
-    /// <paramref name="cause"/> replaces the remedy where the subject is a
-    /// call no match handles and the pattern names one of its rejections
-    /// (<see cref="CallCause"/>).</summary>
     private static void CheckBareName(
         AstNode pattern,
         BoundType subjectType,
@@ -1152,8 +836,6 @@ public static class ForeignVariantPatternAnalyzer
             return;
         }
 
-        // A case with a payload names its case by its head; a brace head
-        // that names no type is a case too.
         var head = matched switch
         {
             CallExpr { Target: IdentifierExpr target } => target,
@@ -1171,9 +853,6 @@ public static class ForeignVariantPatternAnalyzer
             _ => null,
         };
         var owners = UnionsDeclaring(name.Name, symbols);
-        // A call of a function or of a built-in type's constructor is a value
-        // the pattern would compare with, and the typing pass refuses it as
-        // no constant (TRULIC2158), which says more than "no case".
         if (owners.Count == 0 && matched is CallExpr
             && (analysis.FunctionsByName.ContainsKey(name.Name)
                 || SymbolTable.IsBuiltInTypeName(name.Name)))
@@ -1191,8 +870,6 @@ public static class ForeignVariantPatternAnalyzer
             return;
         }
 
-        // Another type's name is no case either: a bare type is not a
-        // pattern (D16), and "names nothing" would be false about it.
         if (owners.Count == 0 && symbols.ResolveType(name.Name, includeErrorTypes: true) is not null)
         {
             diagnostics.Add(new Diagnostic(
@@ -1235,14 +912,8 @@ public static class ForeignVariantPatternAnalyzer
         ISet<string> binders,
         CallCause? cause = null)
     {
-        // Wildcards, literals, and comparison patterns name no variant. The
-        // early return is a clarity guard rather than a behavioural one: without
-        // it the owner lookup below simply finds nothing for a null name, so a
-        // mutant removing it is equivalent.
         pattern = ExpressionTypes.CaseOf(pattern);
         var variant = MatchArmSubsumption.VariantName(pattern);
-        // A destructure with no head names no case; the typing pass refuses
-        // a field the union does not hold (TRULIC2123).
         if (variant is null || variant.Length == 0)
             return;
 
@@ -1253,9 +924,6 @@ public static class ForeignVariantPatternAnalyzer
         var verdict = Classify(pattern, variant, subjectUnion, symbols, analysis, injectionScope);
         if (verdict.Kind == VerdictKind.Silent)
         {
-            // A Silent verdict also covers a qualifier that names nothing; its
-            // payload is then not the subject's, so the descent waits for a bare
-            // head or one the rewriter would re-root onto this union.
             var namesSubjectUnion = ExpressionTypes.PatternUnionOwner(pattern, analysis) is null
                 || analysis.PatternQualifierNames(pattern, subjectUnion.Name, subjectUnion.DeclaringModule);
             if (namesSubjectUnion && subjectUnion.PayloadOf(variant) is { } payload)
@@ -1281,13 +949,6 @@ public static class ForeignVariantPatternAnalyzer
         if (verdict.Kind == VerdictKind.Foreign)
         {
             var ownerText = string.Join(" or ", verdict.Owners.Select(o => $"'{o}'"));
-            // Under a NAME COLLISION the spelling is already right and the
-            // declaration is wrong, so "qualify it with 'Status'" names no fix
-            // the author can act on — the value rule words this case the same
-            // way. Otherwise: the subject's union may carry a SAME-NAMED
-            // variant (the #597 repro: both unions declare `Bumped`), in which
-            // case re-qualifying is the fix; failing that the name is simply
-            // not part of the domain being matched.
             var fix = verdict.NameCollision
                 ? $"they are different declarations that share a name — the pattern must name a " +
                   $"variant of '{verdict.SubjectLabel}'"
@@ -1308,11 +969,6 @@ public static class ForeignVariantPatternAnalyzer
             return;
         }
 
-        // UNKNOWN (#592): the pattern names a variant of the union it claims —
-        // its own qualifier, or the subject's when it is bare — and that union
-        // declares no such variant. Every claim in the message is read off a
-        // declaration, so an unresolved import (which contributes no union and
-        // is its own TRULIC2009) cannot make it false.
         var claimed = verdict.Owners[0];
         var claimText = verdict.ClaimIsSubjectUnion
             ? $"'{claimed}' — the declared union of {subjectText}"
@@ -1326,17 +982,6 @@ public static class ForeignVariantPatternAnalyzer
             pattern.Location));
     }
 
-    /// <summary>
-    /// Judges each nested variant pattern against the declared type of the
-    /// payload field it sits in, read in the module that declared the field:
-    /// <c>Holds(Inner.Box(r))</c> answers to <c>Holds</c>'s field type, not to
-    /// the subject's union. The positions are the ones
-    /// <c>UfcsRewriter.QualifySubPattern</c> qualifies: positional arguments,
-    /// single-segment named fields, and a pattern inside <c>Some(…)</c> over an
-    /// <c>Option</c> field. A qualified nullary leaf (<c>Holds(Inner.Empty)</c>)
-    /// is a head too. A bare name leaf binds, and a field that types to no
-    /// union has nothing to judge against.
-    /// </summary>
     private static void CheckSubPatterns(
         AstNode pattern,
         string variant,
@@ -1388,11 +1033,6 @@ public static class ForeignVariantPatternAnalyzer
         subPattern = ExpressionTypes.CaseOf(subPattern);
         switch (subPattern)
         {
-            // A PascalCase name in a payload is a case, as at the top (D16):
-            // over a union it names one of its variants, and over a type with
-            // no variants it can never match. The top of a pattern is the
-            // caller's (`CheckBareName` over the subject), so only a nested
-            // position is judged here.
             case IdentifierExpr { Name: not "_" } name
                 when nested && !ExpressionTypes.IsValueName(name.Name)
                      && analysis.VariantDomainOf(fieldType, injectionScope) is { } nameUnion:
@@ -1426,9 +1066,6 @@ public static class ForeignVariantPatternAnalyzer
                 CheckBareName(
                     braceCase, fieldType, "payload field", fieldText, site, analysis, symbols, diagnostics, cause);
                 break;
-            // A shape or entity destructure: each field answers to its declared
-            // type, as a variant payload field does (#1130). The shared walk
-            // decides the head, the owner and the scope of each field.
             case ConstructExpr ctor
                 when DeclaredTypeSubjects.ResolveBound(fieldType, analysis, injectionScope)
                     is { Terminal: TerminalKind.Aggregate } aggregate:
@@ -1448,19 +1085,12 @@ public static class ForeignVariantPatternAnalyzer
         }
     }
 
-    /// <summary>What a pattern is, once judged against the subject's union.</summary>
     private enum VerdictKind
     {
-        /// <summary>Nothing true to say — see <see cref="Classify"/>.</summary>
         Silent,
 
-        /// <summary>The variant exists, in a union that is not the subject's
-        /// (TRULIC2098). <c>Owners</c> names the union(s) that declare it.</summary>
         Foreign,
 
-        /// <summary>The union the pattern claims declares no such variant
-        /// (TRULIC2100, #592). <c>Owners</c> holds exactly the claimed
-        /// union.</summary>
         Unknown,
 
         NonUnionQualifier,
@@ -1484,32 +1114,14 @@ public static class ForeignVariantPatternAnalyzer
 
         public VerdictKind Kind { get; }
 
-        /// <summary>Empty for <see cref="VerdictKind.Silent"/>; the declaring
-        /// union(s) for <see cref="VerdictKind.Foreign"/>; the single claimed
-        /// union for <see cref="VerdictKind.Unknown"/>. Each is a RENDERED
-        /// label — module-qualified where a bare name would collide with the
-        /// subject's (see <see cref="Label"/>).</summary>
         public IReadOnlyList<string> Owners { get; }
 
-        /// <summary>How the subject's own union is rendered in the message,
-        /// qualified on the same terms as <see cref="Owners"/> so the two
-        /// sides of "is a variant of X, not of Y" can never read alike.</summary>
         public string SubjectLabel { get; }
 
-        /// <summary>Whether the union an UNKNOWN pattern claims IS the
-        /// subject's declaration — decided by <see cref="VariantDomain.SameAs"/>
-        /// where both domains are in hand, never by comparing the rendered
-        /// names, which two distinct declarations can share.</summary>
         public bool ClaimIsSubjectUnion { get; }
 
-        /// <summary>Whether a FOREIGN owner shares the subject union's simple
-        /// name while being a different declaration — the case where
-        /// re-qualifying cannot help.</summary>
         public bool NameCollision { get; }
 
-        /// <summary>Whether the owner an UNKNOWN pattern claims is an alias's
-        /// or a record's own rejections, so the message calls it a type, not
-        /// a union.</summary>
         public bool ClaimIsAType { get; private init; }
 
         public static readonly Verdict Silent =
@@ -1530,25 +1142,6 @@ public static class ForeignVariantPatternAnalyzer
             new(VerdictKind.NonUnionQualifier, [qualifier], string.Empty, claimIsSubjectUnion: false, nameCollision: false);
     }
 
-    /// <summary>
-    /// Judges one pattern against the subject's union. Both refusals are
-    /// positively determined; everything else is silent.
-    /// <list type="bullet">
-    ///   <item>A QUALIFIED pattern answers to the union its qualifier names in
-    ///   this module, compared by declaration; a type alias names the union it
-    ///   renames. That union declaring the variant makes it correct (same union) or dead
-    ///   (foreign, TRULIC2098); that union NOT declaring it makes the pattern
-    ///   unknown (TRULIC2100) — the qualifier itself is the evidence, so the
-    ///   claim holds whichever union the subject has.</item>
-    ///   <item>A BARE pattern answers to the subject's union. Declared there,
-    ///   it is correct; declared by some other VISIBLE union, it is foreign;
-    ///   declared nowhere visible, it is unknown.</item>
-    /// </list>
-    /// SILENT cases, each for a reason that is true rather than merely
-    /// convenient: an unresolved qualifier supplies no declaration; a value
-    /// path belongs to <see cref="CheckValuePaths"/>. A resolved non-union
-    /// qualifier is refused rather than mistaken for an unresolved one.
-    /// </summary>
     private static Verdict Classify(
         AstNode pattern,
         string variant,
@@ -1557,24 +1150,11 @@ public static class ForeignVariantPatternAnalyzer
         ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope)
     {
-        // The owner comes from the SAME extractor the verification tier's
-        // `ExtendWithArmBindings` uses to type the arm's payload bindings, so
-        // this refuses exactly the patterns that tier would otherwise type from
-        // the wrong union — the defect #597 reports.
         var qualifier = ExpressionTypes.PatternUnionOwner(pattern, analysis);
         if (qualifier is not null)
         {
-            // The prefix and the owner are ONE question, answered in this
-            // module by the binder (`ModuleAnalysis.BindPatternQualifier`): a
-            // prefix must bind the module that declares the owner, and a type
-            // alias resolves to the union it renames. The rewriter re-roots a
-            // pattern on the same answer, so the two cannot disagree about
-            // which declaration a spelling names.
             var bound = analysis.BindPatternQualifier(pattern);
             var owner = bound is not null ? analysis.VariantDomainOf(bound, injectionScope) : null;
-            // An alias or a record whose checks name rejections of its own
-            // (#751) owns those rejections: they are its variants here, so a
-            // same-spelled owner of another module is another declaration.
             if (owner is null
                 && bound?.Identity is BoundTypeIdentity.Declared { ModuleName: { } declaring } declared
                 && analysis.DomainsOfModule(declaring)?.AliasRejectionsOf(declared.Name) is { } rejections
@@ -1585,15 +1165,6 @@ public static class ForeignVariantPatternAnalyzer
                     ? Verdict.NonUnion(qualifier)
                     : Verdict.Silent;
 
-            // NOMINAL IDENTITY IS NOT ENOUGH. The qualifier resolves in the
-            // CONSUMER's scope while an alias-typed subject resolves in the
-            // module that declared the alias, so the two lookups can reach
-            // DIFFERENT declarations that share a simple name — a dependency's
-            // hidden `Status` and an unrelated `B.Status`. Comparing names
-            // equated them and this rule went silent on exactly the arm it
-            // exists to refuse: analysis clean, then CS0029 over generated C#.
-            // `SameAs` compares declaring module + name, the identity the
-            // shared owner carries and the one the VALUE twin already used.
             var sameDeclaration = owner.SameAs(subjectUnion);
             var collision = !sameDeclaration
                 && string.Equals(owner.Name, subjectUnion.Name, StringComparison.Ordinal);
@@ -1609,37 +1180,6 @@ public static class ForeignVariantPatternAnalyzer
         if (subjectUnion.Declares(variant))
             return Verdict.Silent;
 
-        // A bare pattern the subject's union does not declare. It is FOREIGN
-        // when some visible union POSITIVELY declares it, and UNKNOWN (#592)
-        // otherwise — a typo, or a name that belongs to no variant domain at
-        // all. Reached only on the error path, so the scan never sits on the
-        // compile hot path.
-        //
-        // Every candidate goes through the SAME `VariantDomains.DomainOf` the qualified
-        // path above uses, so both spellings of one arm answer to one variant
-        // set. Reading `ErrorDecl.Variants` raw here instead would miss the
-        // extern faults, and a bare arm naming one
-        // would find no owner and pass silently — the raw-vs-effective split
-        // in a second place.
-        //
-        // No need to exclude the subject's own union: it is here precisely
-        // because that union does NOT declare the variant, and both sides now
-        // read the same effective set.
-        //
-        // A NAME COLLISION IS REACHABLE HERE TOO, and the reason is not the one
-        // "a module cannot see two same-named unions" would suggest. That is
-        // true of the CANDIDATES — this scan reads `symbols.AllTypes`, which is
-        // one module's own name table, and a second `Status` in it is refused
-        // (TRULIC2003 against a local declaration, TRULIC2082 between two
-        // imports). But the SUBJECT does not come from that table: an
-        // alias-typed subject resolves in the module that DECLARED the alias.
-        // So the PAIR can straddle two declarations sharing a name — a
-        // consumer's own `Status` and a dependency's `Status` reached through
-        // an imported alias whose base the consumer never imports.
-        //
-        // Measured: that program produced "Pattern 'Archived' is a variant of
-        // 'Status', not of 'Status'". The labels are therefore qualified on the
-        // same terms as the qualified path.
         var candidates = new List<VariantDomain>();
         var bareCollision = false;
         foreach (var entry in symbols.AllTypes)
@@ -1652,8 +1192,6 @@ public static class ForeignVariantPatternAnalyzer
                 && string.Equals(owner.Name, subjectUnion.Name, StringComparison.Ordinal);
         }
 
-        // With no candidate the claim IS the subject's union, by construction —
-        // nothing else was consulted — so the message may say so.
         if (candidates.Count == 0)
             return Verdict.Unknown(subjectUnion.Name, subjectUnion.Name, claimIsSubjectUnion: true);
 
@@ -1663,10 +1201,6 @@ public static class ForeignVariantPatternAnalyzer
         return Verdict.Foreign(found.ToList(), Label(subjectUnion, bareCollision), bareCollision);
     }
 
-    /// <summary>How a domain is NAMED in a message. Under a collision — a
-    /// different declaration sharing the subject union's simple name — the
-    /// declaring module is prefixed, so the two sides of "is a variant of X,
-    /// not of Y" cannot render alike. Mirrors the value rule's labelling.</summary>
     private static string Label(VariantDomain domain, bool collision) =>
         collision && domain.DeclaringModule is not null
             ? $"{domain.DeclaringModule}.{domain.Name}"

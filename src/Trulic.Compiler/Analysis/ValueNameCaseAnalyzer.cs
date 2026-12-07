@@ -5,26 +5,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// A value name spelled PascalCase is refused, once, at its declaration
-/// (<see cref="DiagnosticCodes.PascalCaseValueName"/>, #1241, D16). The
-/// message names the rename, which <c>trulic compile fix</c> applies to the
-/// declaration and every read of it (<see cref="ValueNameCaseRewriter"/>),
-/// and which the editor offers as a quick fix.
-/// <para>
-/// Runs on the original AST: the sites are surface syntax
-/// (<see cref="ValueNameCase.Sites"/>). The reads keep resolving as they did,
-/// so a program with a PascalCase parameter gets this one error rather than a
-/// cascade from every place it is read.
-/// </para>
-/// <para>
-/// A value named <c>___</c> is refused here too
-/// (<see cref="DiagnosticCodes.DoubleUnderscoreIdentifier"/>): the lexer takes
-/// that one <c>__</c> word as a name so that a suggested row's blank parses
-/// (<see cref="Syntax.TrulicIdentifier.RowBlank"/>), and a declaration is
-/// where it is no blank.
-/// </para>
-/// </summary>
 public static class ValueNameCaseAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
@@ -63,8 +43,6 @@ public static class ValueNameCaseAnalyzer
         return diagnostics;
     }
 
-    /// <summary>The name's width as written, which is wider than its NFC
-    /// value when it is spelled decomposed.</summary>
     private static int Width(ValueNameSite site) =>
         site.NameEnd is { } end && end.Line == site.Location.Line
             ? end.Column - site.Location.Column

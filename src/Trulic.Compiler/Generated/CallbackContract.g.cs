@@ -125,17 +125,11 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.NoCallback left, Variants.NoCallback right) => CompareVariant0(left, right),
             (Variants.Element left, Variants.Element right) => CompareVariant1(left, right),
             (Variants.Fold left, Variants.Fold right) => CompareVariant2(left, right),
             (Variants.Reduce left, Variants.Reduce right) => CompareVariant3(left, right),
             _ => 0
         };
-
-        static int CompareVariant0(Variants.NoCallback left, Variants.NoCallback right)
-        {
-            return 0;
-        }
 
         static int CompareVariant1(Variants.Element left, Variants.Element right)
         {

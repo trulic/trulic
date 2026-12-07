@@ -65,9 +65,6 @@ internal static class Orderability
                         resolved, analysis, injectionScope, visiting, classifyArguments);
                 break;
             case EnumDecl:
-                // Ordinal comparison over enum members is deferred (#353): no
-                // order is defined between a declaration's position and its
-                // discriminant yet, so no ordering is claimed.
                 result = new(false, $"enum `{resolved.Type.Format()}` is not orderable");
                 break;
             case EntityDecl:
@@ -91,9 +88,6 @@ internal static class Orderability
         VariantDomains.InjectionScope injectionScope,
         bool classifyArguments)
     {
-        // Recursive generic spellings can grow forever, while orderability only
-        // changes when an argument's eligibility changes. The identity guard
-        // bounds the subsidiary classification that computes those states.
         var arguments = classifyArguments
             ? type.TypeArguments.Select(argument => argument.Identity.ToString())
             : type.TypeArguments.Select(argument =>
@@ -200,11 +194,6 @@ internal static class OrderabilityAnalyzer
         }
     }
 
-    /// <summary>
-    /// The <c>TRULIC2126</c> refusal of an ordering, or null when the ordering
-    /// is defined or an operand has no type. An ordering with an <c>Option</c>
-    /// operand is <see cref="OptionOrdering.Judge"/>'s. Two scalars order.
-    /// </summary>
     private static Diagnostic? Refusal(
         BinaryExpr comparison, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis)
     {
@@ -266,8 +255,6 @@ internal static class OrderabilityAnalyzer
         foreach (var site in BoundSites.CollectMemberOperations(root, analysis, node => node is CallExpr))
         {
             var attempt = IntrinsicOperations.Resolve(site, analysis);
-            // `min` and `max` order their key as `sort` does (#750), so the
-            // same rule judges it.
             if (attempt?.Member.MemberName is not ("sort" or "min" or "max") || attempt.Arguments.Count != 1
                 || attempt.Arguments[0] is not LambdaExpr selector
                 || attempt.ResolvedCollectionReceiver?.Element is not { } element

@@ -2,15 +2,8 @@ using Trulic.Verification.Mutation;
 
 namespace Trulic.Lsp.Verification;
 
-/// <summary>
-/// What a running <c>trulic compile</c> measures, read from
-/// <see cref="MutationProgressFile"/> under the root. A snapshot counts only
-/// while <c>ProgressPolicy.MutationProgressIsLive</c> says its build still runs.
-/// </summary>
 internal static class MutationProgressStatus
 {
-    /// <summary>The live snapshot under <paramref name="root"/>, or null when
-    /// no build is measuring there.</summary>
     public static MutationProgressFile? Live(
         string root, DateTimeOffset now, Func<MutationProgressFile, bool>? processRunning = null)
     {
@@ -24,8 +17,6 @@ internal static class MutationProgressStatus
             : null;
     }
 
-    /// <summary>Whether a running build is measuring
-    /// <paramref name="moduleName"/>.<paramref name="declarationName"/>.</summary>
     public static bool MeasuringNow(TrulicWorkspace workspace, string moduleName, string declarationName)
     {
         ArgumentNullException.ThrowIfNull(workspace);
@@ -35,8 +26,6 @@ internal static class MutationProgressStatus
     }
 }
 
-/// <summary>Where <see cref="MutationProgressMonitor"/> shows a build's
-/// progress: the client's work-done progress, or a test's recorder.</summary>
 internal interface IMutationProgressSink
 {
     void Begin(string message);
@@ -46,12 +35,6 @@ internal interface IMutationProgressSink
     void End();
 }
 
-/// <summary>
-/// Shows a running build's mutation progress in the editor. It reads the
-/// snapshot when the file watcher reports a change, and every
-/// <see cref="Recheck"/> while a progress is shown, so a build that crashed
-/// and left its snapshot behind ends the progress.
-/// </summary>
 internal sealed class MutationProgressMonitor : IDisposable
 {
     internal static readonly TimeSpan Recheck = TimeSpan.FromSeconds(10);
@@ -65,8 +48,6 @@ internal sealed class MutationProgressMonitor : IDisposable
     private string? _shown;
     private bool _disposed;
 
-    /// <param name="root">The system root, read at each refresh: a reload of
-    /// <c>trulic.json</c> can move it.</param>
     public MutationProgressMonitor(
         Func<string?> root, IMutationProgressSink sink, TimeProvider time, Func<MutationProgressFile, bool>? processRunning = null)
     {
@@ -76,7 +57,6 @@ internal sealed class MutationProgressMonitor : IDisposable
         _processRunning = processRunning;
     }
 
-    /// <summary>Reads the snapshot again and begins, reports or ends the progress.</summary>
     public void Refresh()
     {
         lock (_gate)

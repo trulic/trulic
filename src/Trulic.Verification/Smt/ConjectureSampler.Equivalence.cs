@@ -313,17 +313,6 @@ public sealed partial class ConjectureSampler
         return "equivalence interpreter cannot compare: " + string.Join("; ", details);
     }
 
-    /// <summary>
-    /// Runs the original and the candidate at one input Z3 chose to tell them
-    /// apart (#1049), observed as <see cref="SampleEquivalence"/> observes a
-    /// drawn input. <see cref="ReplayKind.Falsified"/> means the two differ
-    /// there, as Z3 says; <see cref="ReplayKind.Held"/> means they agree.
-    /// An input outside a parameter's type is <see cref="ReplayKind.OutsideDomain"/>.
-    /// For a variant that edits check <paramref name="editedCheck"/>, Z3
-    /// compared that check's condition wherever the checks before it pass, so
-    /// the two conditions are run instead, and an input the earlier checks
-    /// refuse is <see cref="ReplayKind.OutsideDomain"/>.
-    /// </summary>
     internal static ReplayResult ReplayEquivalence(
         FunctionDecl original, FunctionDecl candidate, ModuleAnalysis originalAnalysis, ModuleAnalysis candidateAnalysis,
         IReadOnlyDictionary<string, object> arguments, int? editedCheck, string? aliasOwner = null)
@@ -387,10 +376,6 @@ public sealed partial class ConjectureSampler
         }
     }
 
-    /// <summary>Renders the original whole-subject outcome as a verify row,
-    /// parses that row, and runs it in equivalence mode against both subjects.
-    /// The row is returned only when it passes the original and fails the
-    /// candidate.</summary>
     internal static string? ValidatedEquivalenceRow(
         FunctionDecl original, FunctionDecl candidate, ModuleAnalysis originalAnalysis, ModuleAnalysis candidateAnalysis,
         IReadOnlyDictionary<string, object> arguments, ReplayResult compared, string? aliasOwner)
@@ -612,9 +597,6 @@ public sealed partial class ConjectureSampler
     {
         var declaring = DeclaringModuleOf(function, analysis);
         var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
-        // A function's row names a member of the function's clause: the head
-        // is judged by the one owner of that judgment, so a bare row resolves
-        // in the clause's channels and a qualified one by its owner pair.
         if (aliasOwner is null)
             return RejectionForms.Resolve(rejection) is { } form
                 && RejectionHeads.Judge(form, RejectionChannels.Of(function, scope.Domains), scope)
@@ -691,8 +673,6 @@ public sealed partial class ConjectureSampler
                     && declaring.Declarations.OfType<TypeAliasDecl>().SingleOrDefault(alias => alias.Name == aliasOwner) is { } alias)
                     kind = AliasRejectionKinds.KindOf(rejected.Check, declaring.Name, alias, scope);
                 else
-                    // The head is judged by the one owner of that judgment, in
-                    // the scope of the module that writes it.
                     kind = RejectionHeads.Judge(form, RejectionChannels.Of(rejected.Owner, scope.Domains), scope)
                         is { Verdict: HeadVerdict.Resolved, Kind: { } resolved } ? resolved : null;
                 if (kind is null) return new(SubjectOutcomeKind.Unknown, "ambiguous rejection identity");

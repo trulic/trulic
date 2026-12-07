@@ -7,38 +7,11 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Refuses <c>==</c> / <c>!=</c> over two DIFFERENT governed scalars (#789).
-///
-/// <para>The emitter lowers every equality through
-/// <c>TrulicEquality.AreEqual&lt;T&gt;</c>. Mismatched operand types leave
-/// <c>T</c> with no inference, so the author reads CS0411 naming a C# helper
-/// nothing in the source spells. One refusal at the equality site closes every
-/// pair; the legal-pair table is <see cref="ConversionLattice.EqualityAccepts"/> —
-/// identity or an exact numeric common representation (after alias chains).</para>
-///
-/// <para>Sites: expression <see cref="BinaryExpr"/> comparisons, and verify /
-/// forall row equality expectations
-/// (<see cref="VerifyExpectation.EqualityValue"/> against the subject's success
-/// type). A row's <c>==</c> is never a <see cref="BinaryExpr"/>, so the walk
-/// over expression roots alone would miss it.</para>
-///
-/// <para>Positive determination on BOTH operands. An untyped or non-governed
-/// side declines, because over-fire is the expensive failure for a
-/// non-overridable error. Sibling-alias pairs
-/// (<see cref="DiagnosticCodes.DistinctAliasMixing"/>) keep that cause alone —
-/// this pass declines where alias mixing already owns the site.</para>
-/// </summary>
 public static class ScalarEqualityAnalyzer
 {
     private static readonly HashSet<string> Operators =
         new(System.StringComparer.Ordinal) { "==", "!=" };
 
-    /// <summary>
-    /// Walks every expression <see cref="ExpressionRootEnumerator"/> enumerates,
-    /// plus each verify-shaped row's own equality expectation against the
-    /// subject's success type.
-    /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
         => Analyze(module, ModuleAnalysis.Build(module, allModules));
@@ -104,9 +77,6 @@ public static class ScalarEqualityAnalyzer
     private static bool IsCandidate(AstNode node) =>
         node is BinaryExpr binary && Operators.Contains(binary.Operator);
 
-    /// <summary>The row subject's declared type, by the binding a lowered row
-    /// names it with, so a <c>Some(&lt;literal&gt;)</c> expectation has an
-    /// element to read (#970). A name-keyed scope carries <c>Option</c> alone.</summary>
     private static ExpressionTypes.SiteTypes SubjectSite(TypeRef subject) =>
         new(
             new Dictionary<string, TypeRef>(System.StringComparer.Ordinal)
@@ -143,16 +113,6 @@ public static class ScalarEqualityAnalyzer
         }
     }
 
-    /// <summary>
-    /// A rounded term or a quotient compared with a number is compared as it
-    /// was before the binder typed both terms where they stand (#749). The
-    /// host compares a <c>long</c> or a <c>decimal</c> with any number, and
-    /// the decision on #749 keeps such an equality as lenient as it was. Each
-    /// result of both operands, read at its own site, must be a number or
-    /// type as nothing, so a branch with a result of another kind is judged
-    /// (<see cref="CheckDeclaredPair"/>). A list or an option built from one
-    /// is compared by its type.
-    /// </summary>
     private static bool NumberBesideARoundedOrDividedValue(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
@@ -192,17 +152,10 @@ public static class ScalarEqualityAnalyzer
             return;
         if (NumberBesideARoundedOrDividedValue(node, scope, site, analysis))
             return;
-        // The bound types a `Some(<literal>)` payload is read against (#970):
-        // a body site carries its own, and a lowered row carries its subject.
         var (left, right) = ExpressionTypes.OperandBaseTypes(
             node, scope, site.Types, site.BoundTypes, analysis, site.Binders);
-        // A payload the element's host type cannot hold is refused before
-        // any other reading (#1160): the payload is converted to the element,
-        // where a bare `b == 300` compares two values.
         if (OptionPayloadOutsideElementRange(node, scope, site, analysis) is { } outside)
         {
-            // The element's base is a built-in the article table knows; a
-            // declared element is named without one (`TypeProse.Describe`).
             var article = TypeProse.ArticleFor(outside.ElementBase) ?? "a";
             var holds = string.Equals(outside.Element, outside.ElementBase, System.StringComparison.Ordinal)
                 ? $"{article} `{outside.ElementBase}` holds {outside.Range}"
@@ -247,18 +200,6 @@ public static class ScalarEqualityAnalyzer
             CheckDeclaredPair(node, scope, site, analysis, diagnostics, row);
     }
 
-    /// <summary>
-    /// Two operands of different declared types, or of two instantiations of
-    /// one generic type, have no common type for the equality helper to infer
-    /// (#1198, #1205); <see cref="Binding.ConversionLattice.Judge"/> judges the pair as it
-    /// judges a value at a slot. An operand that types as nothing as a whole
-    /// (<c>a == (if (flag) { a } else { b })</c>, <c>o == Some(if …)</c>) is
-    /// each of its results at the operand that types
-    /// (<see cref="Binding.TypedModule.ResultsAt"/>), and when
-    /// neither types, each result of the right against the results of the
-    /// left (<c>(if (p) { a } else { b }) == (if (q) { b } else { a })</c>).
-    /// A trait operand is <see cref="TraitEqualityAnalyzer"/>'s.
-    /// </summary>
     private static void CheckDeclaredPair(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
@@ -300,12 +241,6 @@ public static class ScalarEqualityAnalyzer
         }
         if ((left ?? right) is not { } typed)
         {
-            // Neither operand types as a whole: each result of the right is
-            // judged against the results of the left as the value it is,
-            // inside the containers it sits in, both read in their own
-            // scopes. An operand whose own branches give no common type is
-            // the typing pass's refusal (TypedModule.DisagreementsBelow,
-            // #1216), so the pair is not judged again.
             if (analysis.Typed.DisagreementsBelow(node.Left).Count > 0
                 || analysis.Typed.DisagreementsBelow(node.Right).Count > 0)
             {
@@ -339,21 +274,12 @@ public static class ScalarEqualityAnalyzer
         }
     }
 
-    /// <summary>Each result of an operand that types, as the table types it,
-    /// inside the containers it sits in (<see cref="ResultFlow.Results"/>).</summary>
     private static IEnumerable<(AstNode Node, BoundType Whole)> Wholes(AstNode operand, ModuleAnalysis analysis) =>
         ResultFlow.Results(operand)
             .Select(result => (result, Type: analysis.Typed.TypeOf(result.Node)))
             .Where(entry => entry.Type is not null)
             .Select(entry => (entry.result.Node, entry.result.Whole(entry.Type!, analysis)));
 
-    /// <summary>
-    /// A built-in result beside a built-in of another kind: a text, a
-    /// <c>Boolean</c> or another scalar beside a number, or two scalars that
-    /// are not numbers. The host lands the result at the typed operand and
-    /// converts neither to the other. Two numbers of other widths are the
-    /// host's join, as before.
-    /// </summary>
     private static void ReportIfScalarKindsDiffer(
         BoundType left, BoundType right, string op, SourceLocation location,
         ModuleAnalysis analysis, List<Diagnostic> diagnostics)
@@ -365,17 +291,12 @@ public static class ScalarEqualityAnalyzer
         CheckPair(leftBase, rightBase, op, location, null, null, analysis, diagnostics);
     }
 
-    /// <summary>A bare variant beside a union that does not declare it is
-    /// the foreign-variant refusal (TRULIC2099), not a second one here.</summary>
     private static bool ForeignBareVariant(AstNode operand, BoundType other, ModuleAnalysis analysis) =>
         (operand is CallExpr { Target: IdentifierExpr target } ? target : operand) is IdentifierExpr name
         && analysis.Typed.SymbolOf(name) is Symbol.Variant variant
         && analysis.VariantDomainOf(other, analysis.VariantInjectionScope()) is { } domain
         && !domain.Declares(variant.Name);
 
-    /// <summary>Whether an operand is a builder the emitter builds at the
-    /// other operand's type (<c>Some(3)</c>, a list or map literal,
-    /// <c>None</c>), so it lands there as a value at a slot does.</summary>
     private static bool Builds(AstNode operand) =>
         operand is SomeExpr or NoneExpr || ListBuilders.Builds(operand)
         || operand is ConstructExpr { Type.Name: "Map" or "Set" or "List" };
@@ -384,17 +305,9 @@ public static class ScalarEqualityAnalyzer
         BoundType left, BoundType right, string op, SourceLocation location,
         ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool built = false)
     {
-        // A builder lands at the other operand's type as at a slot, an
-        // instance in it at no other instance of its declaration
-        // (ConversionLattice.BuiltLands); two stored values compare as they
-        // are (ConversionLattice.StoredCompares).
         Func<BoundType, BoundType, ModuleAnalysis, bool> compares =
             built ? ConversionLattice.BuiltLands : ConversionLattice.StoredCompares;
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
-        // A case written before its union fills it only at a slot; an
-        // equality converts neither operand, so where the host cannot
-        // compare the two (a trait case, or two cases) it is refused. The
-        // union written first is another declaration (Judge, below).
         if (CaseNotCompared(left, right, analysis) is { } uncompared)
         {
             diagnostics.Add(new Diagnostic(
@@ -405,16 +318,10 @@ public static class ScalarEqualityAnalyzer
                 location));
             return;
         }
-        // Two stored containers are judged both ways: a stored element that
-        // enters a case of the other side's union disagrees in neither
-        // (ConversionLattice.ElementCase). Outside a container a union
-        // beside one of its cases is judged as written.
         if (ConversionLattice.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch
             || ExpressionTypes.IsStoredContainer(left, analysis) && ExpressionTypes.IsStoredContainer(right, analysis)
                && compares(right, left, analysis))
         {
-            // A declared value beside a built-in one (#1241): the host's
-            // equality helper takes one type, and neither converts.
             if (DeclaredBesideBuiltIn(left, right, analysis) || DeclaredBesideBuiltIn(right, left, analysis))
             {
                 diagnostics.Add(new Diagnostic(
@@ -424,8 +331,6 @@ public static class ScalarEqualityAnalyzer
                     DiagnosticSeverity.Error,
                     location));
             }
-            // The same one element down, where neither stored container
-            // lands at the other (ConversionLattice.ElementClash).
             else if (ConversionLattice.ElementClash(left, right, analysis) is { } leftClash
                 && ConversionLattice.ElementClash(right, left, analysis) is { } rightClash
                 && !compares(left, right, analysis)
@@ -452,15 +357,6 @@ public static class ScalarEqualityAnalyzer
             location));
     }
 
-    /// <summary>
-    /// A row's expected value is written at the function's result type, so a
-    /// stored instance of another instance of the result's declaration, bare
-    /// or in a container, lands there as a returned one does (§3.9), and the
-    /// manifest converts it; one that does not land is refused at the
-    /// expected value as a returned one is. Whether the pair is such an
-    /// instance pair, judged here; false for any other pair, which the
-    /// equality rule judges.
-    /// </summary>
     private static bool ReportIfExpectedInstanceDoesNotLand(
         BoundType result, BoundType expected, AstNode value, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
@@ -479,10 +375,6 @@ public static class ScalarEqualityAnalyzer
         return true;
     }
 
-    /// <summary>Why a value that fills a case of <paramref name="union"/>
-    /// at a slot is still no operand beside it: it fills the case only
-    /// through a trait, or converts to two cases. Null for any other
-    /// pair.</summary>
     private static string? CaseNotCompared(BoundType value, BoundType union, ModuleAnalysis analysis)
     {
         if (ModuleAnalysis.SameType(value, union)
@@ -502,8 +394,6 @@ public static class ScalarEqualityAnalyzer
             : null;
     }
 
-    /// <summary>A declared value beside a built-in one; a trait value is
-    /// <see cref="TraitEqualityAnalyzer"/>'s.</summary>
     private static bool DeclaredBesideBuiltIn(BoundType declared, BoundType builtIn, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(declared)?.Base is { } declaredBase
         && ConversionLattice.IsDeclaredKind(declaredBase, analysis)
@@ -511,13 +401,6 @@ public static class ScalarEqualityAnalyzer
         && analysis.ResolveBaseType(builtIn)?.Base is { } builtInBase
         && ConversionLattice.IsJudgedBuiltIn(builtInBase);
 
-    /// <summary>
-    /// The <c>Some(&lt;constant&gt;)</c> payload of <paramref name="node"/>
-    /// that the compared element's host type cannot hold, with the element,
-    /// its base and the range it holds (#1160); <c>null</c> where there is no
-    /// such payload or it fits. The alias rule declines a payload this names,
-    /// so a site reports the one refusal: the payload cannot be built at all.
-    /// </summary>
     internal static (AstNode Payload, int Depth, string Compared, string Element, string ElementBase, string Range)?
         OptionPayloadOutsideElementRange(
             BinaryExpr node,
@@ -530,13 +413,6 @@ public static class ScalarEqualityAnalyzer
                 : null
             : FoldedPayloadOutsideElementRange(node, scope, site, analysis);
 
-    /// <summary>
-    /// <see cref="OptionPayloadOutsideElementRange"/> for a payload of
-    /// constant arithmetic (#1219): <c>o == Some(9223372036854775807 + 1)</c>
-    /// with <c>o: Option&lt;Integer&gt;</c> is judged by its folded value
-    /// (<see cref="WholeNumberConstants.Fold"/>), as the literal
-    /// <c>Some(9223372036854775808)</c> is.
-    /// </summary>
     private static (AstNode Payload, int Depth, string Compared, string Element, string ElementBase, string Range)?
         FoldedPayloadOutsideElementRange(
             BinaryExpr node,
@@ -594,9 +470,6 @@ public static class ScalarEqualityAnalyzer
                 : null;
     }
 
-    /// <summary>The operand as written: the payload, sign included, in its
-    /// <c>Some</c> layers: a literal, a signed literal, or constant
-    /// arithmetic.</summary>
     private static string Spelling(AstNode payload, int depth)
     {
         var inner = payload switch
@@ -635,10 +508,6 @@ public static class ScalarEqualityAnalyzer
             AddNone(rightNone);
             return;
         }
-        // A constant takes the other operand's element type, so only a pair of
-        // two container kinds is judged beside one (#1440). A row's constant
-        // expectation of another kind is not judged: the row compares unequal
-        // at run time, so an `==` row fails and a `!=` row passes.
         var constant = IsComparisonConstant(node.Left) != IsComparisonConstant(node.Right);
         if (constant && (row || left is null || right is null))
             return;
@@ -817,14 +686,10 @@ public static class ScalarEqualityAnalyzer
         BoundType left, BoundType right, ModuleAnalysis analysis, string? position = null,
         List<(BoundType Left, BoundType Right)>? seen = null, bool kindsOnly = false)
     {
-        // One type has one equality; this also ends the walk through a
-        // recursive alias (`type A: Option<A>`).
         if (ModuleAnalysis.SameType(left, right))
             return null;
         if (ConversionLattice.Siblings(left, right, analysis) is not null)
             return null;
-        // A pair met again below itself ends the walk through two recursive
-        // aliases (`type Pile: List<Result<Account, Pile>>`).
         seen ??= [];
         if (seen.Any(pair => ModuleAnalysis.SameType(pair.Left, left) && ModuleAnalysis.SameType(pair.Right, right)))
             return null;
@@ -849,8 +714,6 @@ public static class ScalarEqualityAnalyzer
                     _ => null,
                 };
             }
-            // Two built-in containers of different kinds have no equality at
-            // any depth: the host converts none to another (#1440).
             var kinds = leftName is "List" or "Option" or "Map" or "Result"
                 && rightName is "List" or "Option" or "Map" or "Result";
             if (kindsOnly && !kinds)
@@ -895,20 +758,9 @@ public static class ScalarEqualityAnalyzer
             location));
     }
 
-    /// <summary>
-    /// An equality of an aggregate, a container or a map's entry, with a
-    /// governed scalar (#1143). The aggregate is named by its bound type
-    /// (<see cref="ExpressionTypes.ArithmeticOperand"/>), because a name-keyed
-    /// scope names no entry. Both sides must be determined, and a literal is
-    /// the scalar it spells: it takes no aggregate's type. A rule that judges
-    /// an aggregate operand cites this method.
-    /// </summary>
     private static void CheckAggregate(
         BinaryExpr node, BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
-        // An arithmetic operand is typed by a guess when one of its own
-        // operands has no type, and the arithmetic rules judge it. A
-        // comparison or a logical operator gives a `Boolean`.
         if (IsArithmetic(node.Left) || IsArithmetic(node.Right)) return;
         var left = Operand(node.Left);
         var right = Operand(node.Right);
@@ -918,8 +770,6 @@ public static class ScalarEqualityAnalyzer
         var scalar = leftAggregate ? right : left;
         if (!ConversionLattice.Governs(scalar, scalar)) return;
 
-        // The message names an alias the author wrote, such as `Money` or
-        // `Tags`, not its base.
         left = AliasName(node.Left) ?? left;
         right = AliasName(node.Right) ?? right;
         diagnostics.Add(new Diagnostic(

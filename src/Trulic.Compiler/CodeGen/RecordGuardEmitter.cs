@@ -4,33 +4,8 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// The run-time guard of a shape or an entity that has checks (§3.6). It is
-/// fail-fast: the first check the fields fail decides, and its rejection is
-/// what the caller sees.
-/// <list type="bullet">
-/// <item>The positional constructor validates: a field initializer runs the
-/// guard over the constructor's arguments and throws
-/// <c>RecordValidationException</c> carrying the typed rejection. Every
-/// construction runs it: a Trulic record literal, an example, a host
-/// <c>new</c> and System.Text.Json.</item>
-/// <item><c>Create</c> returns the record, or the rejection of the first check
-/// it fails.</item>
-/// <item>A host C# <c>with</c> runs the copy constructor and no check; Trulic's
-/// own <c>with</c> re-runs every check through <c>__Rechecked</c>.</item>
-/// <item>Draft parsing uses <c>__Unguarded</c> for intermediate values so it
-/// can defer completeness and cross-field checks.</item>
-/// </list>
-/// The accumulating <c>Parse</c> is unchanged, and the old accumulating
-/// <c>Validate()</c> is gone.
-/// </summary>
 internal static class RecordGuardEmitter
 {
-    /// <summary>Emits the guard, <c>Create</c> and the helpers into the record
-    /// body. Nothing for a record without checks.</summary>
-    /// <param name="type">The record's C# type, with its type parameters.</param>
-    /// <param name="createError">The C# type <c>Create</c> rejects with, as the
-    /// record body spells it.</param>
     public static void Emit(
         StringBuilder sb,
         string name,
@@ -110,11 +85,6 @@ internal static class RecordGuardEmitter
         sb.AppendLine("        return this;");
         sb.AppendLine("    }");
         sb.AppendLine();
-        // A record built in a function whose clause carries a rejection its
-        // checks name lands there (#751): the guard's failure with such a
-        // rejection leaves the function as its error. The arguments, and a
-        // `with`'s fields, are evaluated before the guard runs, so a callee's
-        // throw is never converted.
         var accepts = $"global::System.Func<object, bool> __accepts";
         var landed = $"catch ({EmittedTypeNames.RecordValidationException} __failed) when (__failed.Rejection is {{ }} __kind && __accepts(__kind))";
         var rethrow = $"throw new {EmittedTypeNames.LandingRejectionException}(__kind, __failed);";
@@ -144,9 +114,6 @@ internal static class RecordGuardEmitter
         sb.AppendLine("    }");
     }
 
-    /// <summary>The value <c>Create</c> returns for a failed check: the
-    /// rejection it names, its text, or, for a form whose owner nothing
-    /// declares, the check's message (the form's own spelling without one).</summary>
     private static string CreateValueOf(CheckClause check, string name)
     {
         if (TypeEmitter.NamedRejectionOf(check) is not null)
@@ -157,18 +124,11 @@ internal static class RecordGuardEmitter
         return $"\"{CommonEmitter.EscapeStringLiteral(text)}\"";
     }
 
-    /// <summary>
-    /// The C# type <c>Create</c> rejects with, spelled in the record body,
-    /// and the members (the <c>CreateRejection</c> union, when the checks name
-    /// several owners) to emit beside the record's own rejections.
-    /// </summary>
     public static (string CreateError, string Members) CreateErrorOf(
         string name, IReadOnlyList<CheckClause> checks, bool generic)
     {
         var members = new StringBuilder();
         var error = TypeEmitter.EmitCreateRejection(members, name, checks);
-        // A generic record's own rejections live on its non-generic
-        // companion, so the record body names them through it.
         if (generic && error is "Rejection" or "CreateRejection")
             error = $"{name}.{error}";
         return (error, members.ToString());

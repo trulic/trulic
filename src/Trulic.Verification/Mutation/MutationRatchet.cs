@@ -11,33 +11,14 @@ using Trulic.Compiler.Docs;
 
 namespace Trulic.Verification.Mutation;
 
-/// <summary>
-/// Typed mutation evidence pinned to the declaration logic, judging rows and
-/// edit catalog. Unchanged declarations retain verdicts and sample provenance.
-/// </summary>
 internal static class MutationRatchet
 {
     public const string SchemaVersion = "0.4";
 
-    /// <summary>
-    /// The version of the edit catalog the baseline was measured with. Bump it
-    /// when the generator derives a variant it did not derive before: a stored
-    /// baseline of another version re-measures every declaration once, so
-    /// code the old catalog measured meets the new edits. Bump it too when a
-    /// verdict needs evidence a stored one lacks: version 5 combines exact Rational evidence
-    /// with the run of every stored Z3 verdict (#1049), and version 6 fails a forall claim
-    /// on a Z3 defect model the run confirms, where a sampler could hold (#1261). Every build re-measures every
-    /// declaration until <c>trulic compile --update-baseline</c> records the
-    /// new version.
-    /// <c>MutationRatchetTests.TheCatalogVersion_MovesWithTheOperatorSet</c>
-    /// holds it beside the operator set.
-    /// </summary>
     public const int CatalogVersion = 8;
 
-    /// <summary>The file, at the root beside the root <c>trulic.json</c>.</summary>
     public const string FileName = "mutation-baseline.json";
 
-    /// <summary>A hash as the baseline spells it: 16 lowercase hex digits.</summary>
     public static string FormatLogicHash(ulong hash) =>
         hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -46,24 +27,17 @@ internal static class MutationRatchet
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DocMutationCounts? Verdicts = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<DocMutationVariant>? Variants = null);
 
-    /// <summary>The versioned typed evidence file.</summary>
     internal sealed record BaselineFile(
         string SchemaVersion,
         int? Catalog,
         IReadOnlyDictionary<string, Entry> Declarations);
 
-    /// <summary>A stored baseline: its entries and the catalog that measured
-    /// them.</summary>
     internal sealed record Stored(IReadOnlyDictionary<string, Entry> Entries, int Catalog);
 
-    /// <summary>Why a stored file could not be read.</summary>
     internal enum ReadProblem
     {
-        /// <summary>Not a baseline this reader understands.</summary>
         Malformed,
 
-        /// <summary>A schema-0.1 file, which stored only Logic Hashes and
-        /// accepted every survivor of an unchanged declaration silently.</summary>
         OlderSchema,
         RetiredAcceptance,
     }
@@ -73,18 +47,11 @@ internal static class MutationRatchet
         WriteIndented = true,
         Converters = { new JsonStringEnumConverter() },
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        // The indent break is pinned. Left at its default the writer takes
-        // Environment.NewLine, so the same modules produce different bytes on
-        // Windows and on Linux, and a regeneration on the other platform
-        // rewrites every line of a file nothing changed.
         NewLine = "\n",
         // An edit is read by people: `>` stays `>`.
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    /// <summary>Each position a node of <paramref name="declaration"/>'s
-    /// body begins at, numbered in the order a walk of the body first meets
-    /// it (review N22).</summary>
     private static Dictionary<(int Line, int Column), int> Places(FunctionDecl declaration)
     {
         var places = new Dictionary<(int, int), int>();
@@ -99,18 +66,6 @@ internal static class MutationRatchet
         }
     }
 
-    /// <summary>The current hashes of every declaration the Logic Hasher
-    /// covers, before mutation measures its variants.
-    /// <para>A declaration with outcomes in <paramref name="untakenOutcomes"/>
-    /// (those TRULIC3005 names, <see cref="MutationBaseline.UntakenOutcomes"/>)
-    /// is measured without the variants inside them, so its rows hash folds
-    /// them in: when the set changes — a row takes one, or the project
-    /// switches TRULIC3005 off — the stored hash no longer matches and the
-    /// declaration is measured again (review r4438976672). A key enters by
-    /// its decision's place among the declaration's syntax, so an edit that
-    /// moves the keys but not the outcomes (lines above the declaration, a
-    /// comment inside it) does not (review N18, N22). A declaration with
-    /// none keeps its plain rows hash.</para></summary>
     public static IReadOnlyDictionary<string, Entry> Current(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>>? untakenOutcomes = null)
@@ -137,13 +92,6 @@ internal static class MutationRatchet
         return current;
     }
 
-    // FNV-1a over the rows hash and the untaken outcomes in a fixed order, so
-    // the same set gives the same bytes on every run and platform. A key's
-    // decision is named by its place among the positions the declaration's
-    // syntax begins at (Places): the Logic Hash and the rows hash ignore
-    // layout, and so does this. A comment or a blank line adds no node, and
-    // an edit that adds one changes the Logic Hash. A key at no node's
-    // position (none is known) keeps its line from the declaration's first.
     private static ulong WithUntaken(ulong rowsHash, IReadOnlySet<Coverage.OutcomeKey> untaken, FunctionDecl? declaration)
     {
         var places = declaration is null ? new Dictionary<(int, int), int>() : Places(declaration);
@@ -165,16 +113,6 @@ internal static class MutationRatchet
         return hash;
     }
 
-    /// <summary>The baseline file content: declarations in ordinal order, so
-    /// the file is deterministic and diff-friendly.
-    /// <para>
-    /// The text ends with a final newline, which <c>.editorconfig</c> asks of
-    /// every committed file. The writer appends it rather than a person adding
-    /// it to the file, because a committed baseline must reproduce byte for
-    /// byte from <c>trulic compile --update-baseline</c>. Every break is
-    /// a bare line feed, the indent breaks above included, so a run on Windows
-    /// and a run on Linux write the same bytes.
-    /// </para></summary>
     public static string Write(IReadOnlyDictionary<string, Entry> declarations)
     {
         ArgumentNullException.ThrowIfNull(declarations);
@@ -184,7 +122,6 @@ internal static class MutationRatchet
         return JsonSerializer.Serialize(new BaselineFile(SchemaVersion, CatalogVersion, sorted), JsonOptions) + "\n";
     }
 
-    /// <summary>Read complete typed evidence, or refuse malformed and retired data.</summary>
     public static (Stored? Stored, ReadProblem? Problem) Read(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
@@ -260,8 +197,6 @@ internal static class MutationRatchet
         return false;
     }
 
-    /// <summary>Exactly 16 lowercase hex digits — the shape
-    /// <see cref="FormatLogicHash"/> writes.</summary>
     private static bool IsHash(string? value)
     {
         if (value is null || value.Length != 16) return false;
@@ -272,12 +207,6 @@ internal static class MutationRatchet
         return true;
     }
 
-    /// <summary>
-    /// Whether <paramref name="target"/> must be mutated: the stored baseline
-    /// has never seen it, or either stored hash differs from the current one.
-    /// A declaration the current hasher does not cover counts as changed — the
-    /// step must fail loudly rather than silently tolerate what it cannot key.
-    /// </summary>
     public static bool IsChanged(
         string target,
         IReadOnlyDictionary<string, Entry> current,
@@ -298,15 +227,8 @@ internal static class MutationRatchet
                         && string.IsNullOrWhiteSpace(variant.VariantRejectionDisplay)));
     }
 
-    /// <summary>The edit identity shared by storage and diagnostics.</summary>
     public static string EditOf(MutationVariant variant) => $"{variant.Original} -> {variant.Replacement}";
 
-    /// <summary>
-    /// One module's generated variants in the run's order: by where the edit
-    /// starts, then in generation order. <see cref="Identities"/> counts
-    /// occurrences in this order, so the editor, which places a stored
-    /// survivor by its identity, orders the same way.
-    /// </summary>
     public static IReadOnlyList<MutationVariant> InRunOrder(IReadOnlyList<MutationVariant> generated)
     {
         ArgumentNullException.ThrowIfNull(generated);
@@ -319,11 +241,6 @@ internal static class MutationRatchet
             .ToList();
     }
 
-    /// <summary>
-    /// Each variant's identity within its declaration: its operator, its edit
-    /// and which occurrence of that pair it is, counted in the order given
-    /// (the run's deterministic source order, <see cref="InRunOrder"/>).
-    /// </summary>
     public static IReadOnlyDictionary<MutationVariant, (string Op, string Edit, int Occurrence)> Identities(
         IEnumerable<MutationVariant> variants)
     {

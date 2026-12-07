@@ -3,39 +3,16 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Emits an <c>enum</c> declaration (#353) as a C# <c>enum</c> plus the static
-/// companion <c>{Name}Boundary</c> that carries what a C# enum cannot hold:
-/// the accumulating boundary parsers (<c>Parse</c> / <c>ParseDraft</c> /
-/// <c>ParseAt</c>), the total text conversion <c>Format</c>, and the total
-/// <c>TryParse</c> that answers an <c>Option</c>.
-/// </summary>
 public static class EnumEmitter
 {
-    /// <summary>
-    /// The names an enum cannot take (TRULIC2169): a C# <c>enum</c> inherits
-    /// <c>Equals</c>, <c>GetHashCode</c>, <c>ToString</c>, <c>GetType</c>,
-    /// <c>MemberwiseClone</c>, <c>ReferenceEquals</c> and <c>Finalize</c>,
-    /// and inside it, where the companion's code names the enum, the member
-    /// would hide the type (CS0119). <c>HostMemberNameTests</c> compiles each
-    /// against the emitted enum.
-    /// </summary>
     internal static readonly IReadOnlyCollection<string> ReservedNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Equals", "GetHashCode", "ToString", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize",
     };
 
-    /// <summary>
-    /// The member names the <c>Boundary</c> companion declares. Inside it a
-    /// type of one of these names, the enum itself among them, means the
-    /// member, so it is spelled from <c>global::</c>.
-    /// </summary>
     internal static readonly IReadOnlyCollection<string> EmittedMemberNames =
         ["Format", "TryParse", "Parse", "ParseDraft", "ParseAt"];
 
-    /// <summary>The enum as its <c>Boundary</c> companion names it: from
-    /// <c>global::</c> where a member of the companion has its name. A member
-    /// it inherits from <c>object</c> stays in <see cref="ReservedNames"/>.</summary>
     internal static string SelfInBoundary(EnumDecl decl) =>
         EmittedMemberNames.Contains(decl.Name) ? ExpressionEmitter.QualifiedInEmittingModule(decl.Name) : decl.Name;
 
@@ -92,9 +69,6 @@ public static class EnumEmitter
         sb.AppendLine("    {");
         foreach (var member in decl.Members)
             sb.AppendLine($"        {self}.{member.Name} => {Quote(member.WireString)},");
-        // A value no member declares reaches here only through a host cast,
-        // which the Trulic surface never performs (§3.5.2): a defect, not a
-        // rejection.
         sb.AppendLine($"        _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}(");
         sb.AppendLine($"            $\"Value {{(long)value}} is not a declared member of {decl.Name}.\"),");
         sb.AppendLine("    };");

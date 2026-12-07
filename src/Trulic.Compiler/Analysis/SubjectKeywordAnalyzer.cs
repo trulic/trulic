@@ -5,15 +5,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Enforces where the subject keyword <c>it</c> (ADR-0012) may appear: only
-/// inside the verify rows of the function it is attached
-/// to, where it denotes that function's subject. Anywhere else — a function
-/// body, a <c>check</c>, a field default, a transition arrow or fact, or a
-/// transitions verify row (which names its subject explicitly) — <c>it</c> is unresolved and is reported as
-/// <see cref="DiagnosticCodes.SubjectKeywordOutsideVerify"/> (TRULIC2069),
-/// rather than reaching codegen as an internal error on invalid input.
-/// </summary>
 public static class SubjectKeywordAnalyzer
 {
     public static IEnumerable<Diagnostic> Analyze(ModuleDecl module)
@@ -61,8 +52,6 @@ public static class SubjectKeywordAnalyzer
         foreach (var c in checks) { Flag(c.Condition, false, diagnostics); Flag(c.RejectsExpr, false, diagnostics); }
         if (transitions is not null)
         {
-            // The record seed and a fact's arrows (#744) lower code as a
-            // command's arrows do, and `it` is no subject of theirs either.
             foreach (var assignment in transitions.InitRecord ?? [])
                 Flag(assignment, false, diagnostics);
             foreach (var arrow in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts))
@@ -117,8 +106,6 @@ public static class SubjectKeywordAnalyzer
                 it.Location));
             return;
         }
-        // `it` stays valid (or invalid) throughout the subtree, so carry the
-        // flag down. Shared traversal so a new node kind can't hide an `it`.
         foreach (var child in AstWalk.Children(node))
             Flag(child, allowed, diagnostics);
     }

@@ -7,26 +7,6 @@ using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Lsp.Verification;
 
-/// <summary>
-/// Workspace-scoped wiring for live verification (ADR-0004). Holds the
-/// <see cref="IncrementalDriver"/> + <see cref="VerificationScheduler"/>
-/// + <see cref="VerificationStateStore"/> as a single unit, exposes a
-/// document-event surface the LSP's text-sync handler drives, and emits
-/// batched <c>trulic/liveDecorations</c> notifications as results land.
-///
-/// <para>Results land in two waves: the Instant tier resolves before
-/// <see cref="VerificationScheduler.ApplyEditAsync"/> returns, and the
-/// Fast / Background tiers resolve asynchronously afterwards. The
-/// coordinator publishes a fresh per-file decoration snapshot whenever a
-/// result lands (so async tiers reach the client) and once after the edit
-/// settles to surface the <c>Running</c> placeholders for work still in
-/// flight. It also pushes verification failures into the Problems panel by
-/// asking the server to re-publish merged diagnostics for the file.</para>
-///
-/// <para>One coordinator instance per workspace; the LSP server owns its
-/// lifecycle. Disposing the coordinator disposes the underlying scheduler
-/// and driver.</para>
-/// </summary>
 public sealed class LiveVerificationCoordinator : IDisposable
 {
     private readonly ILiveDecorationPublisher _publisher;
@@ -39,37 +19,17 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private readonly object _gate = new();
     private DriverPool? _pool;
     private readonly Dictionary<string, ModuleDecl> _modules = new(StringComparer.Ordinal);
-    // Latest decoration per (file → entry name). The scheduler feeds Running
-    // placeholders and resolved rows here; PublishFile flushes the file's
-    // current set as one notification.
     private readonly Dictionary<string, Dictionary<string, LiveDecoration>> _decorationsByFile =
         new(StringComparer.Ordinal);
-    // Tool-internal diagnostics from the last discharge that triggered for a
-    // file — generated-C# compile failures (TRULIC0001) and encoder failures
-    // (TRULIC8xxx). These aren't produced by the workspace's per-file semantic
-    // analysis or projected from verify results, so without surfacing them
-    // here they'd never reach the Problems panel.
     private readonly Dictionary<string, IReadOnlyList<CompilerDiagnostic>> _runDiagnosticsByFile =
         new(StringComparer.Ordinal);
-    // The dead-outcome reports (TRULIC3022, #1276) by file, then by target:
-    // the latest answer of each function's DeadOutcomes entry. Shown only
-    // while the entry still has the hash it was asked with, so a finding
-    // never points at text an edit has moved or changed. A closed file keeps
-    // its reports (review r4438957998): its rows still credit the functions
-    // they call while the workspace holds the text they ran.
     private readonly CallerContext _callerContext = new();
     private long _historyGeneration;
     private IReadOnlyList<ModuleDecl>? _callerWorkspace;
     private readonly Dictionary<string, Dictionary<string, DeadOutcomeReport>> _deadOutcomesByFile =
         new(StringComparer.Ordinal);
-    // The outcomes each proven claim reached when it last ran, by
-    // VerifyRun.ClaimKey: the outcome obligation (#302) credits them.
     private readonly Dictionary<string, IReadOnlyList<OutcomeKey>> _claimOutcomes =
         new(StringComparer.Ordinal);
-    // The row Z3 named for each untaken outcome (or none), by target, for the
-    // text its dead-outcome report's hash names (review N4): every
-    // diagnostics publish judges the obligation again, and over the same
-    // text the rows are the same.
     private readonly Dictionary<string, (ulong Hash, Dictionary<OutcomeKey, RowSuggestion.Suggested?> Rows)> _suggestions =
         new(StringComparer.Ordinal);
     private int _suggestionSolves;
@@ -108,38 +68,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
         get { lock (_gate) return Task.WhenAll(_pendingClosedRuns.Select(r => r.Completion.Task)); }
     }
 
-    /// <summary>How many times the obligation asked Z3 for rows: once per
-    /// text whose untaken outcomes it had not asked about.</summary>
     internal int SuggestionSolves => Volatile.Read(ref _suggestionSolves);
 
-    /// <summary>
-    /// Construct a coordinator. <paramref name="maxParallelSmt"/> is the
-    /// scheduler's worker-pool ceiling; when null the scheduler picks
-    /// <see cref="VerificationScheduler.DefaultWorkerCount"/>.
-    /// </summary>
-    /// <param name="publisher">Sink for <c>trulic/liveDecorations</c> notifications.</param>
-    /// <param name="maxParallelSmt">Worker-pool ceiling, or null for the default.</param>
-    /// <param name="onResultsChanged">
-    /// Invoked with a file URI whenever that file's verification results
-    /// change, so the server can re-publish merged (parse + verify)
-    /// diagnostics. Null in tests that only assert on the decoration channel.
-    /// </param>
-    /// <param name="cacheRoot">
-    /// Workspace root for the proof-discharge cache (#207, ADR-0002).
-    /// Passed straight to the driver, which writes
-    /// <c>&lt;root&gt;/.trulic/proof-cache/</c> — the same location
-    /// <c>trulic compile</c> uses, so live and CLI runs share cache hits.
-    /// Null disables the cache (every discharge runs fresh).
-    /// </param>
-    /// <param name="collectProofEvidence">
-    /// Runs the separate proof-evidence solve after a verified discharge.
-    /// </param>
-    /// <param name="configuredSeverities">
-    /// The project's current <c>trulic.json</c>, read at each run for its
-    /// <c>diagnostics</c> overrides, so an error the project lowers does not
-    /// stop live verification, as it does not stop <c>trulic compile</c>
-    /// (#1276). Null judges by the raw severities.
-    /// </param>
     public LiveVerificationCoordinator(
         ILiveDecorationPublisher publisher,
         Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities,
@@ -156,37 +86,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
         _configuredSeverities = configuredSeverities;
     }
 
-    /// <summary>
-    /// Read-only access to the latest result store. The CodeLens and
-    /// diagnostics handlers query this on demand.
-    /// </summary>
     public VerificationStateStore States => _store;
 
-    /// <summary>
-    /// Diagnostics the LSP must surface that aren't already produced by the
-    /// workspace's own semantic analysis — the outcome obligation (TRULIC3005,
-    /// #302) over the rows the current dead-outcome reports ran
-    /// (<see cref="OutcomeObligation"/>), and the landing-run failures.
-    /// Recomputed on every diagnostics publish, so it clears automatically
-    /// once the user adds a row that takes the outcome.
-    /// </summary>
-    /// <param name="resolutionClosure">
-    /// Produces the parsed modules the checker resolves imports through — the
-    /// WORKSPACE's parsed file set when the caller has one
-    /// (<c>TrulicLanguageServer.BuildMergedDiagnostics</c> passes it), because
-    /// the coordinator's own mirror tracks open documents and drops a file on
-    /// <c>didClose</c>: with the mirror as the closure, closing the tab of an
-    /// imported file made this file's import stop resolving and its TRULIC3005
-    /// vanish while <c>trulic compile</c> still reported it. Null falls back to
-    /// the mirror (callers with no workspace, e.g. coordinator-level tests).
-    /// <para>
-    /// A FACTORY, not a list, because this runs on every diagnostics publish
-    /// and both early returns below are the common case: an untracked file, or
-    /// one with no stored results, needed the whole workspace materialised to
-    /// discover it needed nothing. The factory is invoked at most once, after
-    /// the last early return.
-    /// </para>
-    /// </param>
     public IReadOnlyList<CompilerDiagnostic> ExtraDiagnosticsForFile(
         string filePath, Func<IReadOnlyList<ModuleDecl>>? resolutionClosure = null)
     {
@@ -195,10 +96,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
         long generation;
         lock (_gate)
         {
-            // The tracked module IS the one the stored results were computed
-            // from — `OnDocumentChangedAsync` writes both — and it is kept, not
-            // merely tested for, because the results below are only meaningful
-            // against it.
             if (!_modules.TryGetValue(filePath, out target))
                 return Array.Empty<CompilerDiagnostic>();
             generation = _historyGeneration;
@@ -206,11 +103,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
         var results = _store.SnapshotForFile(filePath);
         if (results.Count == 0) return Array.Empty<CompilerDiagnostic>();
 
-        // Every tracked document, not just this one: the checker types a match
-        // subject through the module's imports, and a single-document set left
-        // an imported Boolean alias unresolved. Only this file has stored
-        // results, so only its functions are reported on either way; the rest
-        // are the resolution closure.
         IReadOnlyList<ModuleDecl> supplied;
         if (resolutionClosure is not null)
         {
@@ -222,18 +114,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 supplied = _modules.Values.ToList();
         }
 
-        // The TARGET is this coordinator's own module; the closure supplies
-        // only the OTHERS. The two are not interchangeable: the workspace is
-        // updated and published from before `OnDocumentChangedAsync` runs, so
-        // mid-edit it holds the NEXT version of this file while `results` still
-        // describes the previous one. Resolving the requirement against the new
-        // arms and comparing it to the old traces reports a TRULIC3005 the CLI
-        // does not — and the reverse edit hides a real one.
-        //
-        // Pairing them here makes that structural rather than a property of
-        // handler ordering, which the next edit to the handler could silently
-        // take away. The workspace copy is dropped BY NAME, so the checker's
-        // first-wins dedup cannot pick it up behind this one.
         var closure = new List<ModuleDecl>(supplied.Count + 1) { target };
         foreach (var module in supplied)
         {
@@ -246,12 +126,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
         var diagnostics = OutcomeObligation(closure, filePath, resolutionClosure is not null, generation);
 
-        // A row that threw at a landing (#751, R2.4), by the rule
-        // `trulic compile` reads it with: a row input that fails its
-        // parameter's alias is a sure failure (TRULIC2173), and a throw where
-        // the gate proved the function's landings of that alias is the
-        // soundness alarm (TRULIC3021). Only this file's rows are stored, so
-        // only the target's path is named.
         var paths = closure.Select((_, i) => i == 0 ? filePath : string.Empty).ToList();
         diagnostics.AddRange(VerifyRunner.LandingRunFailures(
                 results, results, closure, paths)
@@ -259,11 +133,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return diagnostics;
     }
 
-    /// <summary>
-    /// Initial workspace seed: every open document's parsed module gets
-    /// fed in here on LSP startup so the driver opens with the right
-    /// warm state.
-    /// </summary>
     public void Initialize(IReadOnlyList<(string FilePath, ModuleDecl Module)> modules)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -277,13 +146,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
         }
     }
 
-    /// <summary>
-    /// Called on every <c>didChange</c> after the workspace's parser
-    /// produced a new AST. The coordinator applies the edit through the
-    /// scheduler (which handles cancel-by-Logic-Hash-diff and tier
-    /// dispatch), reconciles its per-file state against the obligations
-    /// that still exist, then publishes the resulting decoration set.
-    /// </summary>
     public Task OnDocumentChangedAsync(
         string filePath, ModuleDecl module, CancellationToken cancellationToken = default)
     {
@@ -309,20 +171,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return RunAndPublishAsync(pool, snapshot, filePath, module, cancellationToken);
     }
 
-    /// <summary>
-    /// Called when an edit leaves a document unparsable (no <see cref="ModuleDecl"/>).
-    /// Drops all live verification state for the file — stored results and
-    /// decorations — and publishes an empty decoration set plus a diagnostics
-    /// refresh, so stale Problems entries / gutter dots don't linger on a file
-    /// that no longer has those obligations until a valid parse returns.
-    ///
-    /// <para>The file's last-valid module is also removed from the workspace
-    /// mirror and the driver: while the document doesn't parse its obligations
-    /// don't exist, and leaving the stale AST in the driver would let an edit
-    /// in another file (or an already-running discharge) keep compiling and
-    /// publishing against a version the user has already edited away. A later
-    /// valid parse re-adds it through <see cref="OnDocumentChangedAsync"/>.</para>
-    /// </summary>
     public async Task InvalidateFileAsync(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
@@ -340,19 +188,11 @@ public sealed class LiveVerificationCoordinator : IDisposable
             pool = _pool;
             remaining = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
         }
-        // Serialised through the pool so it can't race an in-flight discharge;
-        // awaited so the didChange path stays responsive.
         if (pool is not null)
             await pool.RemoveModuleAsync(remaining, filePath).ConfigureAwait(false);
         PublishFile(filePath);
     }
 
-    /// <summary>
-    /// Called on <c>didClose</c> when the user closes a file. The
-    /// module is dropped from the workspace mirror so its entries no
-    /// longer participate in subsequent discharges, and an empty
-    /// decoration set is published so the client clears the file's dots.
-    /// </summary>
     public async Task OnDocumentClosedAsync(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
@@ -365,40 +205,15 @@ public sealed class LiveVerificationCoordinator : IDisposable
             _historyGeneration++;
             hadDecorations = _decorationsByFile.Remove(filePath);
             _runDiagnosticsByFile.Remove(filePath);
-            // The dead-outcome reports stay: a callee's obligation reads the
-            // rows they ran, each only while its hash matches the workspace's
-            // text, and the file's own TRULIC3022s show only for an entry the
-            // driver still has.
             pool = _pool;
             remaining = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
-            // The store keeps prior results for the closed file so a
-            // re-open within the session sees them; they'll be replaced
-            // by a fresh discharge on the next edit.
         }
-        // Route removal through the pool so it serialises with any in-flight
-        // discharge rather than mutating the driver concurrently. Awaited (not
-        // blocking) so the LSP didClose thread stays responsive.
         if (pool is not null)
             await pool.RemoveModuleAsync(remaining, filePath).ConfigureAwait(false);
-        // Publish the now-empty decoration set so the client drops the file's
-        // gutter/inline dots. Without this the VS Code extension keeps the
-        // prior session's rows in liveDecorationsByUri and can reapply them on
-        // reopen (especially if the reopened content doesn't parse, where
-        // didOpen never invalidates).
         if (hadDecorations)
             PublishFile(filePath);
     }
 
-    /// <summary>
-    /// Called after a <c>trulic.json</c> reload: re-run every entry of every
-    /// live shard, over the modules each holds now
-    /// (<see cref="DriverPool.ExecuteAllAsync"/>). The configured severities
-    /// decide which errors stop a run (#1276), and a reload changes no Logic
-    /// Hash, so without this an entry that a lowered error used to stop kept
-    /// its "could not run" state until its function was edited. An edit or a
-    /// close made meanwhile stands: no module is replayed. The files still
-    /// tracked then publish, so the placeholders of work in flight show.
-    /// </summary>
     public async Task ReverifyAllAsync(CancellationToken cancellationToken = default)
     {
         DriverPool? pool;
@@ -427,16 +242,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
         ModuleDecl module,
         CancellationToken cancellationToken)
     {
-        // Instant-tier results publish synchronously via OnResult below;
-        // Fast/Background tiers publish later as they land. The pool routes the
-        // edit to the file's import-closure shard.
         await pool.ApplyEditAsync(snapshot, filePath, module, cancellationToken).ConfigureAwait(false);
 
-        // Reconcile against the obligations that still exist after the edit
-        // (authoritative, lock-free snapshot from the pool). Drops the cached
-        // state of any deleted / renamed block so it stops republishing, and
-        // surfaces a final snapshot carrying the Running placeholders for work
-        // still in flight.
         var currentEntries = pool.CurrentEntries;
         var liveNames = currentEntries
             .Where(e => string.Equals(e.SourceFile, filePath, StringComparison.Ordinal))
@@ -456,29 +263,16 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 .SelectMany(report => report.OperationalLosses).Select(result => result.EntryName));
             resultsPruned = _store.RetainForFile(filePath, liveNames);
             decorationsPruned = PruneDecorationsLocked(filePath, liveNames);
-            // A location-only edit (e.g. a comment inserted above a verify)
-            // leaves the Logic Hash stable, so nothing re-dispatches — but the
-            // entries' lines shifted. Move the cached decorations to the new
-            // positions from the descriptor snapshot so they don't render at
-            // stale lines until the next semantic edit.
             repositioned = RepositionDecorationsLocked(filePath, currentEntries);
             runningPending = _decorationsByFile.TryGetValue(filePath, out var map)
                 && map.Values.Any(d => d.State == LiveDecorationState.Running);
             deadOutcomesPruned = PruneDeadOutcomesLocked(filePath, currentEntries);
         }
 
-        // A dead-outcome report whose entry is gone or was re-hashed is
-        // dropped here, and the file is republished: a function whose only
-        // entry was its DeadOutcomes one prunes no result and no decoration,
-        // and the publish on the edit ran before the driver dropped the
-        // entry, so it kept the TRULIC3022 (Copilot r4441173439).
         if (resultsPruned || decorationsPruned || repositioned || runningPending || deadOutcomesPruned)
             PublishFile(filePath);
     }
 
-    /// <summary>Drops the reports of <paramref name="filePath"/> that
-    /// <see cref="CurrentDeadOutcomes"/> no longer shows: their entry is gone
-    /// or carries another hash. True when one was dropped.</summary>
     private bool PruneDeadOutcomesLocked(string filePath, IReadOnlyList<EntryDescriptor> currentEntries)
     {
         if (!_deadOutcomesByFile.TryGetValue(filePath, out var byTarget)) return false;
@@ -516,12 +310,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 map[name] = deco with { Line = pos.Line, Column = pos.Column };
                 changed = true;
 
-                // Keep the cached result's location in lockstep with the
-                // decoration. Diagnostics are projected from the store
-                // (VerifyDiagnosticsConverter), so a location-only edit that
-                // shifts a verify must move its stored result too — otherwise
-                // the Problems-panel entry / squiggle points at the pre-edit
-                // line even though the decoration moved.
                 var result = _store.TryGet(filePath, name);
                 if (result is not null && (result.Line != pos.Line || result.Column != pos.Column))
                     _store.Update(result with { Line = pos.Line, Column = pos.Column });
@@ -534,8 +322,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
     {
         lock (_gate)
         {
-            // A file closed or invalidated while a run that listed it was in
-            // flight shows nothing of that run (pass-8 review B13).
             if (!_modules.ContainsKey(decoration.SourceFile)) return;
             if (!_decorationsByFile.TryGetValue(decoration.SourceFile, out var map))
                 _decorationsByFile[decoration.SourceFile] = map = new(StringComparer.Ordinal);
@@ -545,11 +331,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
     private void OnResult(VerificationResult result)
     {
-        // The matching FromResult decoration was already recorded by the
-        // scheduler's publishDecoration call immediately before this; flush
-        // the file so the resolved row (and any async tier's result) reaches
-        // the client, and refresh diagnostics. A file closed meanwhile is not
-        // published: its close published its empty set (pass-8 review B13).
         bool tracked;
         lock (_gate)
         {
@@ -577,10 +358,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private bool PruneDecorationsLocked(string filePath, HashSet<string> liveNames)
     {
         if (!_decorationsByFile.TryGetValue(filePath, out var map)) return false;
-        // Mirror VerificationStateStore.RetainForFile: any decoration whose
-        // entry name no longer exists in the live descriptor list is stale.
-        // Module-VC decorations are enumerated (EntryKind.ModuleVc, #311), so
-        // they reconcile here like every other kind — no claim-based exemption.
         var stale = map.Keys
             .Where(name => !liveNames.Contains(name))
             .ToList();
@@ -604,7 +381,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return _pool;
     }
 
-    /// <summary>Record the outcomes the run's proven claims reached (#302).</summary>
     private void OnCoverage(DriverRun run)
     {
         lock (_gate)
@@ -617,12 +393,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
         }
     }
 
-    /// <summary>
-    /// The functions with a body, and the declarations whose transitions
-    /// carry rows, that call each function of <paramref name="closure"/>,
-    /// directly or through others: those whose rows can run it. Keyed
-    /// <c>Module.Function</c> (<c>Module.Decl</c> for a transitions block).
-    /// </summary>
     private static Dictionary<string, HashSet<string>> CallersOf(IReadOnlyList<ModuleDecl> closure)
     {
         var bodied = closure
@@ -640,8 +410,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
             foreach (var (name, block, _) in IncrementalDriver.TransitionRowOwners(module))
             {
                 var references = LogicHasher.BoundReferences(block, analysis);
-                // A function of the same name is one entry with the block
-                // (review B8): its rows' target is theirs too.
                 var key = $"{module.Name}.{name}";
                 IEnumerable<string> names = [.. references.Where(bodied.Contains)];
                 starts[key] = starts.TryGetValue(key, out var function) ? [.. function, .. names] : names;
@@ -673,24 +441,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return callers;
     }
 
-    /// <summary>
-    /// The outcome obligation (TRULIC3005, #302) of the functions of
-    /// <paramref name="closure"/>'s first module, as <c>trulic compile</c>
-    /// judges it: over the rows of every current dead-outcome report (each
-    /// ran its function's rows against the text it names, and a row credits
-    /// every function it runs, #1278), the claims that answered, and the
-    /// outcomes Z3 proved dead.
-    /// <para>
-    /// A function is judged only once all of that is current, so the editor
-    /// never names an outcome a row it has not run yet takes: its own report
-    /// is current and was computed from the text in the closure, each of its
-    /// claims has a result, and every row that credits it ran against a build
-    /// whose decisions in it sit where they sit now. A closure that does not
-    /// resolve runs no row, so it reports nothing here (TRULIC3001 is
-    /// analysis's). Until then the function shows no TRULIC3005.
-    /// </para>
-    /// </summary>
-
     private (IReadOnlyList<FunctionCoverage> Coverage, Dictionary<string, ulong> Hashes)? CurrentOutcomeCoverage(
         List<ModuleDecl> closure, string filePath, bool completePopulation = false, long? requestGeneration = null)
     {
@@ -715,9 +465,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
         }
         if (pool is null || closure.Count == 0) return null;
 
-        // A report is current while its hash is the one its entry has over
-        // the closure, which is the workspace's modules: closing a tab does
-        // not change the text the rows ran against.
         var entries = pool.CurrentEntries;
         BeforeOutcomeCoverage?.Invoke(closure);
         var deadHashes = IncrementalDriver.DeadOutcomeHashes(closure);
@@ -778,18 +525,12 @@ public sealed class LiveVerificationCoordinator : IDisposable
         }
         if (judged.Count == 0) return null;
 
-        // A row of any function that calls the target credits it (#1278 D),
-        // so the target waits until every caller's rows ran against the
-        // current text: each caller with a body has a current report.
         var callers = CallersOf(closure);
         foreach (var target in judged.ToList())
             if (callers.GetValueOrDefault(target) is { } of && of.Any(caller => !current.ContainsKey(caller)))
                 judged.Remove(target);
         if (judged.Count == 0) return null;
 
-        // A row credits a judged function only when the build it ran against
-        // put that function's decisions where they are now; otherwise its
-        // keys name other text, and the function waits for the row to run again.
         var hosts = semanticClosure.SelectMany(TransitionOwners.Of).GroupBy(owner => owner.Target, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First().Host, StringComparer.Ordinal);
         var rows = new List<RowOutcomes>();
@@ -850,8 +591,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 : f.Diagnostic)];
     }
 
-    /// <summary>Private rejection counts over the same current reports as
-    /// diagnostics. A workspace copy from another edit gets no measurement.</summary>
     internal IReadOnlyDictionary<string, FunctionObligations> MeasuredObligationsForFile(
         string filePath, ModuleDecl expected, Func<IReadOnlyList<ModuleDecl>> resolutionClosure)
     {
@@ -869,7 +608,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
             : new Dictionary<string, FunctionObligations>();
     }
 
-    /// <summary>Refresh closed reports with one current run per target.</summary>
     private void RunClosedAgain(
         List<ModuleDecl> closure, List<DeadOutcomeReport> stale, IReadOnlyDictionary<string, ulong> hashes)
     {
@@ -949,8 +687,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
         _closedHashes = new Dictionary<string, ulong>();
     }
 
-    /// <summary>The rows for <paramref name="asked"/>: those named before for
-    /// the same hash, and Z3's answer for the rest.</summary>
     private RowSuggestion.RowBatch SuggestedRows(
         IReadOnlyList<ModuleDecl> closure,
         IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>> asked,
@@ -1004,22 +740,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return true;
     }
 
-    /// <summary>
-    /// Record each function's latest dead-outcome report (#1276) and
-    /// re-publish the files they name, so a finding appears, moves or clears
-    /// as its entry is answered. The open files of the functions the
-    /// report's rows ran, before and after, are re-published too (review
-    /// r4438958005): a caller's row credits its callee, so a new caller
-    /// report can add or clear the callee's TRULIC3005.
-    /// </summary>
     private void OnDeadOutcomes(IReadOnlyList<DeadOutcomeReport> reports) => RecordDeadOutcomes(reports, open: true);
 
-    /// <summary>
-    /// <see cref="OnDeadOutcomes"/> for the reports of open files, or, with
-    /// <paramref name="open"/> false, of closed files run again over the
-    /// workspace text (<see cref="RunClosedAgain"/>): each is kept only while
-    /// its file is still open, or still closed, as it was run.
-    /// </summary>
     private void RecordDeadOutcomes(IReadOnlyList<DeadOutcomeReport> reports, bool open, ClosedRun? owner = null)
     {
         var files = new HashSet<string>(StringComparer.Ordinal);
@@ -1029,9 +751,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
             var credited = new HashSet<string>(StringComparer.Ordinal);
             foreach (var report in reports)
             {
-                // A file closed or invalidated meanwhile keeps nothing from
-                // its shard, and one opened meanwhile nothing from a run
-                // over the workspace text.
                 if (_modules.ContainsKey(report.SourceFile) != open) continue;
                 if (!open)
                 {
@@ -1065,16 +784,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
             _onResultsChanged?.Invoke(file);
     }
 
-    /// <summary>The functions a report's rows ran: those whose outcomes a
-    /// row took, and those it called.</summary>
     private static IEnumerable<string> Ran(DeadOutcomeReport report) =>
         report.Rows.SelectMany(row => row.Taken.Keys.Concat((row.Row.Calls ?? []).Select(call => call.Function)));
 
-    /// <summary>
-    /// The reports of <paramref name="filePath"/> whose entry still has the
-    /// hash it was asked with: a function an edit changed, moved or deleted
-    /// shows nothing until its entry is answered again.
-    /// </summary>
     private List<DeadOutcomeReport> CurrentDeadOutcomes(string filePath)
     {
         DriverPool? pool;
@@ -1093,32 +805,15 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return [.. reports.Where(r => current.TryGetValue((r.EntryName, r.TargetFunction), out var hash) && hash == r.LogicHash)];
     }
 
-    /// <summary>
-    /// The dead outcomes (TRULIC3022, #1276) the editor's DeadOutcomes entries
-    /// found in <paramref name="filePath"/>, as <c>trulic compile</c> reports
-    /// them, for the server to merge into <c>textDocument/publishDiagnostics</c>.
-    /// </summary>
     public IReadOnlyList<CompilerDiagnostic> DeadOutcomeDiagnosticsForFile(string filePath) =>
         [.. DeadOutcomeFindingsForFile(filePath).Select(f => f.Diagnostic)];
 
-    /// <summary>
-    /// The findings behind <see cref="DeadOutcomeDiagnosticsForFile"/>, each
-    /// with the span of its dead code (<see cref="DeadOutcomeRule.Finding.End"/>),
-    /// which the server greys.
-    /// </summary>
     public IReadOnlyList<DeadOutcomeRule.Finding> DeadOutcomeFindingsForFile(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
         return [.. CurrentDeadOutcomes(filePath).SelectMany(r => r.Findings)];
     }
 
-    /// <summary>
-    /// The current finding behind a TRULIC3022 diagnostic at
-    /// (<paramref name="line"/>, <paramref name="column"/>) with
-    /// <paramref name="message"/>, and the report it came from, or null when
-    /// none is current. The quick fix reads it, so it removes exactly what
-    /// Z3 proved dead.
-    /// </summary>
     public (DeadOutcomeReport Report, DeadOutcomeRule.Finding Finding)? DeadOutcomeFindingAt(
         string filePath, int line, int column, string message)
     {
@@ -1131,15 +826,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return null;
     }
 
-    /// <summary>
-    /// Record the tool-internal diagnostics from a discharge (generated-C#
-    /// compile failures, encoder failures) for the file that triggered it,
-    /// then re-publish that file's merged diagnostics so they reach the
-    /// Problems panel. Semantic / contract diagnostics in the run are dropped
-    /// here — they're already owned by the workspace's per-file analysis and
-    /// the verify-result projection, so re-surfacing them would duplicate (and,
-    /// since driver diagnostics carry no file, could mis-attribute) them.
-    /// </summary>
     private void OnRunDiagnostics(string filePath, IReadOnlyList<CompilerDiagnostic> diagnostics)
     {
         var toolInternal = diagnostics.Where(d => IsToolInternal(d.Code)).ToList();
@@ -1153,17 +839,10 @@ public sealed class LiveVerificationCoordinator : IDisposable
         _onResultsChanged?.Invoke(filePath);
     }
 
-    // Generated-code compile failures (TRULIC0001) and tool-internal encoder
-    // failures (TRULIC8xxx) — the categories no per-file channel publishes.
     private static bool IsToolInternal(string code) =>
         code.StartsWith("TRULIC0", StringComparison.Ordinal) ||
         code.StartsWith("TRULIC8", StringComparison.Ordinal);
 
-    /// <summary>
-    /// Tool-internal diagnostics (generated-C# compile / encoder failures)
-    /// recorded for <paramref name="filePath"/> by the most recent discharge,
-    /// for the server to merge into <c>textDocument/publishDiagnostics</c>.
-    /// </summary>
     public IReadOnlyList<CompilerDiagnostic> RunDiagnosticsForFile(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
@@ -1175,11 +854,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
         }
     }
 
-    /// <summary>
-    /// Reuse a warm shard's instrumented execution stage to capture a mutation
-    /// baseline covering <paramref name="runModuleNames"/> without a second
-    /// baseline compile. Returns null when no warm shard covers the scope.
-    /// </summary>
     internal Task<Trulic.Verification.Mutation.WarmMutationBaseline?> TryCaptureMutationBaselineAsync(
         IReadOnlySet<string> runModuleNames,
         string? configDirectory,
@@ -1197,7 +871,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
             : pool.TryCaptureMutationBaselineAsync(runModuleNames, configDirectory, cancellationToken);
     }
 
-    /// <inheritdoc/>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;

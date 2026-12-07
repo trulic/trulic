@@ -3,36 +3,19 @@ using System.Collections.Generic;
 
 namespace Trulic.Verification;
 
-/// <summary>
-/// Outcome states produced by the unified verification runtime
-/// (ADR-0002). The four-state model is locked from #200's grilling.
-/// </summary>
 public enum VerificationState
 {
-    /// <summary>Runner executed and assertion held.</summary>
     Verified,
 
-    /// <summary>Runner executed and assertion did not hold.</summary>
     Failed,
 
-    /// <summary>
-    /// A claim without a certified answer; see ADR-0002's four-state model.
-    /// </summary>
     Unverified,
 
-    /// <summary>
-    /// Encoder or runner deliberately declined (e.g. raw-<c>String</c> sampling refusal).
-    /// </summary>
     Refused,
 }
 
-/// <summary>An encoded source precondition considered by an unsat-core solve.</summary>
 public sealed record ProofAssumption(string Name, int Line, int Column);
 
-/// <summary>
-/// Unsat-core evidence for one assertion in a verified proof. A vacuous
-/// obligation has a core that excludes the negated assertion goal.
-/// </summary>
 public sealed record ProofObligationEvidence(
     int Line,
     int Column,
@@ -40,159 +23,29 @@ public sealed record ProofObligationEvidence(
     IReadOnlyList<ProofAssumption> CoreAssumptions,
     IReadOnlyList<ProofAssumption> UnusedAssumptions);
 
-/// <summary>Whether the requested evidence solve produced a complete result.</summary>
 public enum ProofEvidenceAvailability
 {
     Available,
     Unavailable,
 }
 
-/// <summary>
-/// The result of an explicitly requested evidence solve. A null report means
-/// that the caller did not request evidence.
-/// </summary>
 public sealed record ProofEvidenceReport(
     ProofEvidenceAvailability Availability,
     IReadOnlyList<ProofObligationEvidence> Obligations);
 
-/// <summary>What the run said about a forall claim Z3 answered (#1049).</summary>
 public enum CrossCheckKind
 {
-    /// <summary>The run agrees with Z3: its counterexample fails when run, or
-    /// every sample of a proven claim holds.</summary>
     Confirmed,
 
-    /// <summary>The run contradicts Z3. The toolchain is at fault, and
-    /// <c>TRULIC3024</c> reports it.</summary>
     Disputed,
 
-    /// <summary>The run could not answer, and <see cref="CrossCheck.Detail"/>
-    /// says why.</summary>
     NotRun,
 
-    /// <summary>No sample reached a proven claim's domain, and Z3 finds no
-    /// input in it either: the claim holds vacuously, and <c>TRULIC3025</c>
-    /// reports it.</summary>
     EmptyDomain,
 }
 
-/// <summary>
-/// The cross-check of a forall claim Z3 answered against the sampler's
-/// interpreter (#1049): Z3's counterexample replayed, or the proven claim
-/// sampled. Null on a claim Z3 did not answer and on every other row.
-/// </summary>
-/// <param name="Cases">The runs that agreed with Z3: one for a confirmed
-/// counterexample or a domain input Z3 supplied, the sampled cases for a
-/// proven claim. Null when nothing ran, the run disagreed, or the domain is
-/// empty.</param>
 public sealed record CrossCheck(CrossCheckKind Kind, string Detail, int? Cases = null);
 
-/// <summary>
-/// The runtime's result record per executed verification entry. One
-/// record per <c>verify</c> assertion, per <c>verify … forall</c>
-/// claim, and per whole-module VC (ADR-0003). Severity rendering happens
-/// at diagnostic emission, not here.
-/// </summary>
-/// <param name="EntryName">Manifest entry name (function or transition + block label).</param>
-/// <param name="SourceFile">Path to the <c>.trulic</c> source file.</param>
-/// <param name="Line">Source line of the verify block / assertion.</param>
-/// <param name="Column">Source column of the verify block / assertion.</param>
-/// <param name="State">Four-state outcome.</param>
-/// <param name="Message">Optional human-readable detail (failure reason, refusal cause, etc.).</param>
-/// <param name="Actual">Actual value rendered for <c>failed</c> outcomes; null otherwise.</param>
-/// <param name="Expected">Expected value rendered for <c>failed</c> outcomes; null otherwise.</param>
-/// <param name="TraceHashes">
-/// xxHash64 trace hashes recorded during execution (#42). <see langword="null"/>
-/// when the Run delegate emitted no <c>RecordBranch</c> calls (a function
-/// without branch sites or whose verify did not trigger any branch).
-/// Part of the result's identity; source coverage and the outcome
-/// obligation read <paramref name="BranchPath"/> instead.
-/// </param>
-/// <param name="TargetFunction">Outcome owner key; see Outcome owners and entry domains in the language reference.</param>
-/// <param name="Claim">
-/// Module-VC claim family this row belongs to (ADR-0003). <see cref="ModuleVcClaim.None"/>
-/// for verify and forall rows.
-/// </param>
-/// <param name="Reason">
-/// Why a non-<c>Verified</c> outcome occurred. Null on <c>Verified</c>,
-/// except on a sampled forall claim (<see cref="SampledCases"/> set), where it
-/// names why Z3 refused the proof, and on a proven forall claim whose outcome
-/// query stopped on a resource limit, where it is
-/// <see cref="VerificationFailureReason.OperationalResourceFailure"/>: the
-/// proof stands, and the claim credits no outcome.
-/// Populated by both the unified runtime (refused / unverified paths)
-/// and the module-VC generator (every failure / refusal / encoder error).
-/// <para>
-/// One kind of row is the exception, and it is named rather than closed: an
-/// EXECUTED <c>verify</c> assertion reports through <see cref="Actual"/> and
-/// <see cref="Expected"/>, which is a different shape from a reason. A reason
-/// says which tier declined and what work closes the row; a verify row was not
-/// declined, it ran (#897).
-/// </para>
-/// </param>
-/// <param name="Witness">
-/// Counter-example value on SAT-failure (invariant violated, match input
-/// uncovered). Null on UNSAT-failures and on verified / refused rows.
-/// </param>
-/// <param name="ConsumedSymbols">
-/// Symbols whose definition the discharge consumed; null on rows that
-/// did not enter the Z3 path (verify-block rows). A proposed input to #207's
-/// cache key; no discharge sets it yet (ADR-0003).
-/// </param>
-/// <param name="ConsumedProofs">
-/// Verified proofs whose conclusions were asserted as axioms during this
-/// discharge (ADR-0003 §Proofs as axioms — verified only). No discharge
-/// asserts one, so no discharge sets it.
-/// </param>
-/// <param name="ProofEvidence">
-/// Per-assertion unsat-core evidence for a verified proof. Null when evidence
-/// was not requested; an unavailable report means the separate solve returned
-/// unknown.
-/// </param>
-/// <param name="Tier">Tier classification metadata for #276's scheduler.</param>
-/// <param name="BranchPath">
-/// The ordered (branchId, outcomeId) sequence recorded while this entry's
-/// Run delegate executed; null when no branch fired (straight-line body)
-/// or the row never executed (cache hit, refused). Source-level coverage
-/// aggregates it into per-decision taken-outcome sets against the
-/// emission-time branch table. Excluded from equality for the same reason
-/// as <paramref name="Trace"/>.
-/// </param>
-/// <param name="Trace">
-/// Value-level execution trace (#344) — the branch path taken and the
-/// rendered binding values captured during an on-failure re-run. Null on
-/// normal runs (capture is paid only when re-running a failed entry).
-/// Diagnostic-only: deliberately excluded from <see cref="Equals(VerificationResult?)"/>
-/// and <see cref="GetHashCode"/> so a captured trace never perturbs a
-/// result's equality or #207's cache identity.
-/// </param>
-/// <param name="Calls">
-/// The body-entry record of every call of an instrumented function the
-/// entry's run made, in call order (#1281); null when the run called none
-/// (a row whose input fails its alias before the call) or never executed.
-/// Source-level coverage reads from it which functions a row ran, and how
-/// far. Excluded from equality for the same reason as
-/// <paramref name="BranchPath"/>.
-/// </param>
-/// <param name="Subject">
-/// Which of <paramref name="Calls"/> the row's subject made, as its run
-/// marked them (review B6): the function row's call of its function and the
-/// calls inside it, or the calls a transition row's guards and updates made.
-/// Alias rows mark the conversion after their input evaluates.
-/// Null when the run marked no subject: a row whose input
-/// threw before its subject began, or a run that never executed. Coverage
-/// credits a function only with the calls inside it. Excluded from equality
-/// with <paramref name="Calls"/>.
-/// </param>
-/// <param name="SampledCases">
-/// The cases the sampler ran for a forall claim Z3 refused; null when Z3
-/// answered the claim, and on every other row. Its presence is what makes a
-/// Verified forall claim "sampled" rather than "proven".
-/// </param>
-/// <param name="CrossCheck">
-/// What the sampler's interpreter said about a forall claim Z3 answered
-/// (#1049); null on every other row.
-/// </param>
 public sealed record VerificationResult(
     string EntryName,
     string SourceFile,
@@ -218,19 +71,6 @@ public sealed record VerificationResult(
     CallSpan? Subject = null,
     CrossCheck? CrossCheck = null)
 {
-    /// <summary>
-    /// Value equality on every property, with element-wise comparison of
-    /// the collection-typed fields. The compiler-generated record equality
-    /// falls back to reference equality on <c>IReadOnlyList&lt;T&gt;</c>,
-    /// which would make two rows with identical trace sequences in
-    /// separate lists unequal.
-    ///
-    /// <para><see cref="TraceHashes"/> is compared as an ordered sequence
-    /// (execution order is part of the trace's identity for #42), while
-    /// <see cref="ConsumedSymbols"/> and <see cref="ConsumedProofs"/> are
-    /// compared as multi-sets. The order of the dependency references
-    /// does not affect equality or hashing.</para>
-    /// </summary>
     public bool Equals(VerificationResult? other)
     {
         if (other is null) return false;
@@ -279,8 +119,6 @@ public sealed record VerificationResult(
             foreach (var h in TraceHashes)
                 hash.Add(h);
         }
-        // ConsumedSymbols / ConsumedProofs are multi-sets; XOR is
-        // commutative + associative so the fold is invariant under order.
         hash.Add(ConsumedRefsBagHash(ConsumedSymbols));
         hash.Add(ConsumedRefsBagHash(ConsumedProofs));
         if (ProofEvidence is not null)
@@ -351,9 +189,6 @@ public sealed record VerificationResult(
         if (ReferenceEquals(a, b)) return true;
         if (a is null || b is null) return false;
         if (a.Count != b.Count) return false;
-        // Multi-set comparison: group both sides by ConsumedRef value and
-        // require identical counts. ConsumedRef is a record so Equals /
-        // GetHashCode already give value semantics for the grouping key.
         var counts = new Dictionary<ConsumedRef, int>(a.Count);
         foreach (var r in a)
         {
@@ -371,12 +206,6 @@ public sealed record VerificationResult(
     private static int ConsumedRefsBagHash(IReadOnlyList<ConsumedRef>? refs)
     {
         if (refs is null) return 0;
-        // Per-entry hashes XOR-folded into one value so the result is
-        // invariant under enumeration order while still distinguishing
-        // distinct multi-sets. Cardinality is seeded into the accumulator
-        // so {x} and {x, x} differ (an entry that appears twice XORs to
-        // zero on its own). The element type is non-nullable, so this and
-        // ConsumedRefsBagEqual do not check for a null entry.
         int acc = refs.Count;
         foreach (var r in refs)
         {

@@ -9,11 +9,6 @@ using Trulic.Verification.Mutation;
 
 namespace Trulic.Lsp.Verification;
 
-/// <summary>
-/// Per-stage durations (in milliseconds) for one live mutation check, used by
-/// tests and <c>LiveEditorMutationBenchmarks</c> to attribute latency across
-/// every stage of the live pipeline.
-/// </summary>
 internal sealed record LiveMutationStageTimings(
     double PlanMs,
     double BaselineRowsMs,
@@ -24,10 +19,6 @@ internal sealed record LiveMutationStageTimings(
     double AssessMs,
     double PublishMs);
 
-/// <summary>
-/// Input to one batch execution of <see cref="ILiveMutationExecutor"/>: one
-/// priority-ordered group of declarations sharing a scope.
-/// </summary>
 internal sealed record LiveMutationBatchRequest(
     long SnapshotVersion,
     string? RootPath,
@@ -40,9 +31,6 @@ internal sealed record LiveMutationBatchRequest(
     IReadOnlyDictionary<string, string> InitialHostStamps,
     int MaxVariantParallelism);
 
-/// <summary>
-/// Result of one <see cref="ILiveMutationExecutor.ExecuteAsync"/> batch.
-/// </summary>
 internal sealed record LiveMutationBatchOutput(
     bool BaselineUnavailable,
     IReadOnlyDictionary<string, DocMutationCounts> CountsByTarget,
@@ -56,9 +44,6 @@ internal sealed record LiveMutationBatchOutput(
     int VariantExecutedRowCount,
     LiveMutationStageTimings Timings);
 
-/// <summary>
-/// Completed batch telemetry for tests and benchmarks.
-/// </summary>
 internal sealed record LiveMutationRunRecord(
     long SnapshotVersion,
     IReadOnlyList<string> Targets,
@@ -70,13 +55,6 @@ internal sealed record LiveMutationRunRecord(
     bool Published,
     LiveMutationStageTimings Timings);
 
-/// <summary>
-/// Execution seam for live editor mutation checks. Production uses
-/// <see cref="LiveMutationExecutor"/> (warm driver baseline + rows-only
-/// <see cref="MutationRunner"/>); concurrency tests inject a gated fake to
-/// assert cancel-on-edit, bounded concurrency, freshness rejection, and
-/// shutdown drain deterministically without Roslyn compilation.
-/// </summary>
 internal interface ILiveMutationExecutor : IDisposable
 {
     Task<LiveMutationBatchOutput> ExecuteAsync(

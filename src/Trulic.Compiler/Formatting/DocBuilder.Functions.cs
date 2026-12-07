@@ -20,10 +20,6 @@ internal sealed partial class DocBuilder
         Forall,
     }
 
-    // -------------------------------------------------------------------------
-    // Functions
-    // -------------------------------------------------------------------------
-
     private Doc BuildFunction(FunctionDecl f)
     {
         var prefix = PrivatePrefix(f.Visibility) + f.Kind switch
@@ -122,16 +118,8 @@ internal sealed partial class DocBuilder
     private static Doc FulfillsClause(IReadOnlyList<string> refs) =>
         T("fulfills(" + string.Join(", ", refs.Select(Quote)) + ")");
 
-    // -------------------------------------------------------------------------
-    // Check clauses
-    // -------------------------------------------------------------------------
-
     private Doc BuildCheckClause(CheckClause c)
     {
-        // The optional label (#210) renders as a leading string literal between
-        // `check` and the condition. A condition whose first token the parser
-        // would read as a continuation of that string takes parentheses, or the
-        // re-parse binds it to the label instead.
         var head = c.Label is null ? T("check ") : T("check " + Quote(c.Label) + " ");
         var condition = c.Label is not null && ContinuesTheLabel(c.Condition)
             ? Doc.Concat(T("("), Expr(c.Condition), T(")"))
@@ -147,21 +135,6 @@ internal sealed partial class DocBuilder
         return Doc.Concat(main, Doc.Indent(Doc.Concat(Doc.Hardline, T("because " + Quote(c.Because)))));
     }
 
-    /// <summary>
-    /// Whether the first token of the printed condition is one
-    /// <see cref="Syntax.Parsing.Parser.StringContinuesAsCondition"/> reads as a
-    /// continuation of the label's string literal. The printer asks the parser's
-    /// own question, on the bytes it is about to write, rather than keeping a
-    /// second list that the two owners could drift apart.
-    /// <para>
-    /// Text the lexer cannot read answers YES. Parentheses always re-parse as a
-    /// labelled check and a bare condition may not, so the answer this method
-    /// cannot determine is the one that keeps the program. The input is a render
-    /// of an expression the parser already produced, so no source reaches that
-    /// branch: it is unreachable rather than conservative, and
-    /// <c>CheckLabelContinuationTests</c> covers the determined answers only.
-    /// </para>
-    /// </summary>
     private static bool ContinuesTheLabel(AstNode condition)
     {
         var lexed = Lexer.Tokenize(Formatter.FormatExpression(condition));
@@ -169,10 +142,6 @@ internal sealed partial class DocBuilder
             || lexed.Tokens.Count == 0
             || Parser.StringContinuesAsCondition(lexed.Tokens[0]);
     }
-
-    // -------------------------------------------------------------------------
-    // Verify blocks
-    // -------------------------------------------------------------------------
 
     private enum VerifyInputStyle { Function, Transition, Projection }
 
@@ -188,8 +157,6 @@ internal sealed partial class DocBuilder
             BracedMembers(header, v.Location.Line, assertions, v.End?.Line ?? v.Location.Line));
     }
 
-    /// <summary>A verify row as its block prints it: a function's row, or,
-    /// with <paramref name="function"/> false, a transition's.</summary>
     internal Doc BuildRowLine(VerifyAssertion a, bool function) =>
         BuildAssertion(a, function ? VerifyInputStyle.Function : VerifyInputStyle.Transition);
 
@@ -199,16 +166,11 @@ internal sealed partial class DocBuilder
         if (style == VerifyInputStyle.Function)
         {
             var items = a.Inputs.Select(Expr).ToList();
-            // The leading subject application (ADR-0012): render the explicit
-            // `it(args)` when the author wrote it, else the terse `(args)` sugar.
             var head = a.SubjectExplicit ? T("it(") : T("(");
             inputs = Doc.Concat(head, Doc.Join(T(", "), items), T(")"));
         }
         else
         {
-            // Transition (a call) and fact-row (an event list) inputs render
-            // as a single self-delimiting expression; a row of facts that
-            // names its starting state follows the list with `from State`.
             inputs = a.Inputs.Count > 0 ? Expr(a.Inputs[0]) : T("()");
             if (Trulic.Compiler.Analysis.TransitionFacts.FromStateOf(a) is { } from)
                 inputs = Doc.Concat(inputs, T(" from "), Expr(from));
@@ -217,14 +179,6 @@ internal sealed partial class DocBuilder
         return Doc.Concat(inputs, T(" "), BuildExpectation(a.Expected));
     }
 
-    /// <summary>
-    /// Renders one <c>is { … }</c> entry: a <c>Field: value</c> equality, a
-    /// colon-bound comparison chain (<c>Total: &gt; 30.00 &amp;&amp; &lt; 100.00</c>),
-    /// a nested structural block (<c>Line: { Qty: 2 }</c>), or a bare
-    /// whole-subject predicate (<c>Items.contains(x)</c>).
-    /// <see cref="ComparisonPatterns"/> owns the inverse of each desugaring, so
-    /// this method never factors a field out of an entry that does not hold it.
-    /// </summary>
     private Doc BuildPatternItem(VerifyPatternItem item)
     {
         if (item.Field is not null)
@@ -236,17 +190,12 @@ internal sealed partial class DocBuilder
             return Doc.Concat(T(string.Join(".", item.BoundPath) + ": "), FieldRelative(entries));
         }
 
-        // A colon-bound item with no path is a nested structural block. The
-        // parser keeps no record of where the block was, so the inverse reads
-        // it back out of the paths the entries share.
         if (item is { ColonBound: true, BoundPath: null }
             && ComparisonPatterns.AsNestedExpectation(item.Predicate!) is { } nested)
         {
             return BuildNestedExpectation(nested);
         }
 
-        // A predicate the colon form cannot spell prints whole, as the bare
-        // pattern item the same braces also accept. That keeps every term.
         return Expr(item.Predicate!);
     }
 
@@ -260,19 +209,12 @@ internal sealed partial class DocBuilder
     {
         var name = T(string.Join(".", entry.Path) + ": ");
 
-        // A lone equality reads back as the plain value form the author most
-        // likely wrote, and builds the same comparison the parser synthesized.
         if (entry.Expectation is [{ Connector: "", Comparison: { Operator: "==" } only }])
             return Doc.Concat(name, Expr(only.Operand));
 
         return Doc.Concat(name, FieldRelative(entry.Expectation));
     }
 
-    /// <summary>Renders a colon-bound comparison chain relative to its field:
-    /// <c>Field &gt; 30 &amp;&amp; Field &lt; 100</c> becomes <c>&gt; 30 &amp;&amp; &lt; 100</c>.
-    /// <see cref="ComparisonPatterns.FieldExpectationEntries"/> decides which
-    /// entries lose the field, so an entry it does not factor keeps both
-    /// operands.</summary>
     private Doc FieldRelative(IReadOnlyList<ComparisonPatterns.FieldExpectationEntry> entries)
     {
         var parts = new List<Doc>();
@@ -281,11 +223,6 @@ internal sealed partial class DocBuilder
             if (parts.Count > 0)
                 parts.Add(T(" " + entry.Connector + " "));
 
-            // ParseOneFieldComparison reads the operand with ParseAddSub, thus
-            // an operand below the additive level needs its parentheses:
-            // `Flag: > (a && b)` prints `> a && b`, which the chain loop reads
-            // as `(Flag > a) && b`. An unfactored entry is read with ParseExpr,
-            // which needs none.
             parts.Add(entry.Comparison is { } cmp
                 ? Doc.Concat(T(cmp.Operator + " "), ParenIf(cmp.Operand, Prec(cmp.Operand) < AdditiveLevel))
                 : Expr(entry.Whole));
@@ -323,10 +260,6 @@ internal sealed partial class DocBuilder
         return Doc.Concat(T(CodeGen.VerifyExpectationFormatter.Keyword(e) + " "), Expr(e.EqualityValue!));
     }
 
-    // -------------------------------------------------------------------------
-    // Forall
-    // -------------------------------------------------------------------------
-
     private Doc BuildForall(ForallBlock block, VerifyInputStyle style) =>
         BuildForall(block.Name, block.Bindings, block.Where, block.Assertions, block.Fulfills,
             block.OpeningBraceLocation?.Line ?? block.Location.Line, block.End?.Line ?? block.Location.Line, style);
@@ -359,10 +292,6 @@ internal sealed partial class DocBuilder
         return BracedMembers(header, headerLine, rows, closingLine);
     }
 
-    // -------------------------------------------------------------------------
-    // Transitions
-    // -------------------------------------------------------------------------
-
     private Doc BuildTransitions(TransitionsBlock t)
     {
         var header = T(t.TargetField is null ? "transitions" : "transitions on " + t.TargetField);
@@ -387,12 +316,6 @@ internal sealed partial class DocBuilder
                 () => BuildTransitionEntry(e)));
         foreach (var group in t.Handles)
             members.Add(new MemberItem(group.Location.Line, group.Location.Line, () => BuildHandlesGroup(group)));
-        // A legacy block of retired claims prints as one `never` line per
-        // claim (#744); a claim inside it sits on its own line, so each is a
-        // member of the block rather than of the retired header. The header
-        // goes away, so a comment after the retired header's `{` moves to the end of the
-        // block's first claim. A one-line claim keeps its own comment: the
-        // member takes it from the claim's line.
         var takenHeaders = new HashSet<int>();
         foreach (var claim in t.Never)
         {
@@ -413,37 +336,21 @@ internal sealed partial class DocBuilder
             members.Add(new MemberItem(p.Location.Line, p.Location.Line,
                 () => BuildForall(p, VerifyInputStyle.Transition)));
         members.Sort((a, b) => a.TopLine.CompareTo(b.TopLine));
-        // Blank lines are the author's (#744): one-line transitions read as a
-        // table, so the printer keeps the source's grouping rather than
-        // separating every member.
         return BracedMembers(header, t.Location.Line, members, t.End?.Line ?? t.Location.Line);
     }
 
-    /// <summary>
-    /// A transition with one arrow prints on one line,
-    /// <c>Name(params): From =&gt; To</c>, its clauses indented below; one with
-    /// several arrows prints as a block (#744). A parameterless transition
-    /// prints no parentheses. A one-arrow block that holds a comment keeps the
-    /// block, so the comment keeps its line.
-    /// </summary>
     private Doc BuildTransitionEntry(TransitionEntry e)
     {
-        // A fact's head is a pattern (#744, #1241 D16), printed as a
-        // `match` arm's is.
         var header = e.HeadPattern is { } head ? BuildPattern(head)
             : e.Binding is { } binding ? T(e.Name + " " + binding)
             : e.Params.Count == 0 ? T(e.Name)
             : Doc.Concat(T(e.Name), ParamList(e.Params));
-        // The header's `because` (#744) opens a block, so such a transition
-        // keeps its block even with one arrow.
         if (e.StatedRationale is { } rationale)
             header = Doc.Concat(header, T(" because " + Quote(rationale)));
         var endLine = e.End?.Line ?? e.Location.Line;
         Doc body;
         if (e.Clauses is { } clauses)
         {
-            // A clauses-only transition (#744, Q5): the header, then its
-            // clauses indented below it.
             var extras = ClauseDocs(clauses.Checks, clauses.WithUpdates, clauses.WithTrailingComma, clauses.Fulfills);
             body = extras.Count == 0
                 ? header
@@ -467,9 +374,6 @@ internal sealed partial class DocBuilder
         return WithDocAndTags(e.Doc, System.Array.Empty<TagApplication>(), body);
     }
 
-    /// <summary>A group of facts (#744): its union's name and one fact per
-    /// member. Its error union is the one its facts' checks name, so the
-    /// head writes none.</summary>
     private Doc BuildHandlesGroup(HandlesGroup group)
     {
         var header = T(TypeRefText(group.Union));
@@ -493,8 +397,6 @@ internal sealed partial class DocBuilder
             head = Doc.Concat(head, T(" when "), Expr(guard));
 
         var extras = ClauseDocs(arrow.Checks, arrow.TargetOmitted ? [] : arrow.WithUpdates, arrow.WithTrailingComma, arrow.Fulfills);
-        // The arrow's own `because` (#744) is its first clause: one after a
-        // `check` would be that check's.
         if (arrow.StatedRationale is { } rationale)
             extras.Insert(0, T("because " + Quote(rationale)));
         if (extras.Count == 0)
@@ -528,8 +430,6 @@ internal sealed partial class DocBuilder
         return doc;
     }
 
-    /// <summary>An arrow's sources as written: a source that binds is a
-    /// pattern (#744, #1241 D16), printed as a <c>match</c> arm's is.</summary>
     private Doc SourceDoc(TransitionArrow arrow)
     {
         if (arrow.SourcePatterns is not { } written)
@@ -542,8 +442,6 @@ internal sealed partial class DocBuilder
             : Doc.Concat(T("["), Doc.Join(T(", "), parts), T("]"));
     }
 
-    /// <summary>A source list as written: one name bare, several bracketed,
-    /// <c>init</c> first when the entry is a source.</summary>
     private static string SourceList(IReadOnlyList<string> sources, bool fromInit)
     {
         var names = fromInit ? sources.Prepend("init").ToList() : sources.ToList();

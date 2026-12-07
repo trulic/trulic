@@ -8,10 +8,6 @@ using Trulic.Verification.Internal;
 
 namespace Trulic.Verification.Mutation;
 
-/// <summary>
-/// One declaration scheduled for live editor mutation measurement, with its
-/// scope metadata and priority inputs.
-/// </summary>
 internal sealed record LiveMutationTarget(
     string TargetFqn,
     string ModuleName,
@@ -21,17 +17,8 @@ internal sealed record LiveMutationTarget(
     IReadOnlySet<string> RunModuleNames,
     IReadOnlyList<string> BoundImplFiles);
 
-/// <summary>
-/// Pure planning helpers for scoped live editor mutation: compute per-target
-/// scopes and bound host files once per workspace snapshot, and expand
-/// invalidations when host C# files or host-referencing modules change.
-/// </summary>
 internal static class LiveMutationPlanner
 {
-    /// <summary>
-    /// Plan scope metadata for every target in <paramref name="dirtyTargets"/>
-    /// over the workspace's analyzed modules.
-    /// </summary>
     public static IReadOnlyList<LiveMutationTarget> Plan(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
@@ -84,14 +71,6 @@ internal static class LiveMutationPlanner
         return targets;
     }
 
-    /// <summary>
-    /// Every declaration whose <see cref="MutationScope"/> binds any impl file
-    /// in <paramref name="changedImplPaths"/>, or whose scope includes a host
-    /// module in <paramref name="changedHostModules"/> (a host C# file can call
-    /// a Trulic module without a Trulic import, so editing the host module's
-    /// verify rows or impl file can change whether the callee's variants are
-    /// distinguished).
-    /// </summary>
     public static HashSet<string> AffectedByHostChanges(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
@@ -132,10 +111,6 @@ internal static class LiveMutationPlanner
         return affected;
     }
 
-    /// <summary>
-    /// Every bound host impl file resolved from <paramref name="modules"/> and
-    /// their aligned <paramref name="modulePaths"/>.
-    /// </summary>
     public static IReadOnlyList<string> BoundImplFilesOf(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths)

@@ -51,28 +51,7 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
-        {
-            (Variants.Accepted left, Variants.Accepted right) => CompareVariant0(left, right),
-            (Variants.Unrepresentable left, Variants.Unrepresentable right) => CompareVariant1(left, right),
-            (Variants.DeadBoundary left, Variants.DeadBoundary right) => CompareVariant2(left, right),
-            _ => 0
-        };
-
-        static int CompareVariant0(Variants.Accepted left, Variants.Accepted right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.Unrepresentable left, Variants.Unrepresentable right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.DeadBoundary left, Variants.DeadBoundary right)
-        {
-            return 0;
-        }
+        return 0;
     }
 
     public static readonly RangeJudgment Accepted = new Variants.Accepted();

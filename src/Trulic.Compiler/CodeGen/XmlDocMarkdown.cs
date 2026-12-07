@@ -4,27 +4,8 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Renders the Markdown of a <c>///</c> comment or a <c>rationale</c> block
-/// into XML doc content (#922): a code span becomes <c>&lt;c&gt;</c>, or
-/// <c>&lt;see cref&gt;</c> when it names a declaration the generated C#
-/// holds; paragraphs become <c>&lt;para&gt;</c> and lists <c>&lt;list&gt;</c>.
-/// Everything else is XML-escaped text.
-/// </summary>
 internal static class XmlDocMarkdown
 {
-    /// <summary>
-    /// The crefs a module's doc comments may name: each type-like declaration
-    /// under its C# type name — a generic one with its type parameters in
-    /// cref braces, <c>Box{T}</c> — and each function under its functions
-    /// class. A name an import brings in binds through the imported module's
-    /// generated namespace, under every spelling the import gives it: bare,
-    /// and qualified by the alias, the path's last segment or the full path.
-    /// A name with two meanings is left out, so a cref never binds to the
-    /// wrong one. Every cref is fully qualified from <c>global::</c>: a comment
-    /// on a type has that type's members in cref scope, so a bare <c>Sku</c>
-    /// on a shape with a field <c>Sku</c> would bind to the field.
-    /// </summary>
     public static IReadOnlyDictionary<string, string> CrefsOf(
         ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null, Config.TrulicProjectConfig? config = null)
     {
@@ -67,8 +48,6 @@ internal static class XmlDocMarkdown
     private static string Qualifier(ModuleDecl module, Config.TrulicProjectConfig? config) =>
         "global::" + EmitNamespaceResolver.Resolve(module, config) + ".";
 
-    /// <summary>Each declaration of <paramref name="module"/> a cref can name,
-    /// with its cref, prefixed by <paramref name="qualifier"/>.</summary>
     private static IEnumerable<(string Name, string Cref)> DeclaredCrefs(ModuleDecl module, string qualifier)
     {
         var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
@@ -96,12 +75,6 @@ internal static class XmlDocMarkdown
     private static string Generic(string name, IReadOnlyList<string> typeParams) =>
         typeParams.Count == 0 ? name : name + "{" + string.Join(",", typeParams) + "}";
 
-    /// <summary>
-    /// Renders <paramref name="markdown"/> into the lines of an XML doc
-    /// element body, without the <c>///</c> prefix. One paragraph renders
-    /// bare unless <paramref name="paragraphs"/> is set; anything more
-    /// renders each paragraph as a <c>&lt;para&gt;</c>.
-    /// </summary>
     public static IReadOnlyList<string> Render(
         string markdown, IReadOnlyDictionary<string, string>? crefs, bool paragraphs = false)
     {
@@ -136,10 +109,6 @@ internal static class XmlDocMarkdown
         return lines;
     }
 
-    /// <summary>
-    /// Renders one line of Markdown: code spans become <c>&lt;c&gt;</c> or a
-    /// <c>&lt;see cref&gt;</c>, and the rest is XML-escaped.
-    /// </summary>
     public static string RenderInline(string text, IReadOnlyDictionary<string, string>? crefs)
     {
         var sb = new StringBuilder();

@@ -69,7 +69,6 @@ public abstract record CollectionOperationLookup : global::System.IComparable<Co
         return (this, other) switch
         {
             (Variants.Found left, Variants.Found right) => CompareVariant0(left, right),
-            (Variants.Unknown left, Variants.Unknown right) => CompareVariant1(left, right),
             _ => 0
         };
 
@@ -77,11 +76,6 @@ public abstract record CollectionOperationLookup : global::System.IComparable<Co
         {
             int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<CollectionOperationContract>(left.Value, right.Value);
             if (comparison0 != 0) return comparison0;
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.Unknown left, Variants.Unknown right)
-        {
             return 0;
         }
     }

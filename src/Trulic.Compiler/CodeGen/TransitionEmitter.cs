@@ -4,20 +4,8 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Emits the <c>{Type}Transitions</c> class of a <c>transitions</c> block: one
-/// method per entry, which matches the current state, runs the arrow's checks
-/// and returns the next value or the block's rejection
-/// (<c>TransitionRejection&lt;State, E&gt;</c>, #744), and <c>IsTerminal</c>.
-/// </summary>
 public static class TransitionEmitter
 {
-    /// <summary>
-    /// Emits transition methods for a shape's transitions block.
-    /// These are generated as static methods that take the shape and return a Result.
-    /// <paramref name="stateUnion"/> is the union the governed field declares;
-    /// without it <c>IsTerminal</c> knows no final state.
-    /// </summary>
     public static string Emit(ShapeDecl shape, EmitContext? context = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
         IReadOnlyDictionary<string, string>? declarationTypeParameterNames = null,
@@ -41,9 +29,6 @@ public static class TransitionEmitter
         }
     }
 
-    /// <summary>
-    /// Emits transition methods for an entity's transitions block.
-    /// </summary>
     public static string Emit(EntityDecl entity, EmitContext? context = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
         IReadOnlyDictionary<string, string>? declarationTypeParameterNames = null,
@@ -67,22 +52,13 @@ public static class TransitionEmitter
         }
     }
 
-    /// <summary>Whether the type whose block is being emitted carries a
-    /// <c>__Verify</c>: an entry then re-checks the state a host hands it
-    /// (§3.6, Q1 = B).</summary>
     [ThreadStatic] private static bool _ownerVerifies;
 
     private static bool OwnerVerifies(AstNode owner) =>
         ExpressionEmitter.EmittingModuleName is { } module && ExpressionEmitter.DeclarationVerifies(module, owner);
 
-    /// <summary>Whether the record whose block is being emitted has checks:
-    /// its arrows' <c>with</c> then re-runs them (§3.6).</summary>
     [ThreadStatic] private static bool _ownerChecked;
 
-    /// <summary>
-    /// Emits transition methods for a union's own block: each entry takes the
-    /// union value and returns the next one.
-    /// </summary>
     public static string Emit(UnionDecl union, EmitContext? context = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null)
     {
@@ -101,20 +77,8 @@ public static class TransitionEmitter
         }
     }
 
-    /// <summary>
-    /// The entry re-check of a block (§3.6, Q1 = B): the state a host hands
-    /// an entry, <c>Apply</c> or <c>Replay</c> is walked once, and each
-    /// entry's, command's or fact's own arguments once each. Where nothing
-    /// the block reads can hold a record with checks, it is null and the
-    /// block emits as it did.
-    /// </summary>
     private sealed record EntryChecks(int TypeParameterCount, bool State, bool Commands)
     {
-        /// <summary>The statement that walks <paramref name="value"/>, a
-        /// state of <paramref name="selfType"/>, or nothing. A generic
-        /// owner's state walks itself, so the records its type argument holds
-        /// are walked as the host's instantiation has them (Codex P2 on
-        /// #1286).</summary>
         public string StateCheck(string selfType, string value, string indent) =>
             !State ? ""
             : TypeParameterCount > 0 ? ExpressionEmitter.RuntimeEntryWalk(value, indent)
@@ -133,10 +97,6 @@ public static class TransitionEmitter
             : null;
     }
 
-    /// <summary>The arguments of an entry whose values can hold checks,
-    /// each with whether its walk needs the type at run time: a
-    /// type parameter of the owner (<c>v: T</c>, <c>xs: List&lt;T&gt;</c>)
-    /// is the host's instantiation (Codex P2 on #1286).</summary>
     private static List<(ParamDecl Param, BoundType Type, bool AtRunTime)> CheckedParams(IReadOnlyList<ParamDecl> parameters)
     {
         var found = new List<(ParamDecl, BoundType, bool)>();
@@ -154,21 +114,12 @@ public static class TransitionEmitter
         return found;
     }
 
-    /// <summary>The walk of an entry's own arguments.</summary>
     private static string ParamChecks(IReadOnlyList<ParamDecl> parameters, string indent) =>
         string.Concat(CheckedParams(parameters).Select(entry =>
             entry.AtRunTime
                 ? ExpressionEmitter.RuntimeEntryWalk(CommonEmitter.EscapeCSharpIdentifier(entry.Param.Name), indent)
                 : ExpressionEmitter.EntryWalk(entry.Type, CommonEmitter.EscapeCSharpIdentifier(entry.Param.Name), indent)));
 
-    /// <summary>
-    /// The union a shape or entity block governs: the governed field's type,
-    /// found by the variant-domain owner's visibility walk (this module, then
-    /// its imports with their selective lists). Null when the block governs no
-    /// field or the type is not a visible union. The generated
-    /// <c>IsTerminal</c> and the docs' start and final states both read it, so
-    /// a union imported from another module is the same union to each.
-    /// </summary>
     internal static UnionDecl? GovernedUnion(
         IReadOnlyList<FieldDecl> fields,
         TransitionsBlock? transitions,
@@ -183,13 +134,6 @@ public static class TransitionEmitter
             .FirstOrDefault(d => VariantDomains.DeclaredTypeName(d) == simple) as UnionDecl;
     }
 
-    /// <summary>
-    /// The author's error type inside a block's channel (#744): the one error
-    /// its arrows reject, never with a member added, or <c>NoRejection</c>
-    /// for a block that rejects nothing. A name the module does not see as
-    /// that declaration, such as an error a field's value has, is spelled
-    /// from its module.
-    /// </summary>
     internal static string AuthorErrorOf(TransitionsBlock transitions)
     {
         var analysis = EmittingAnalysis();
@@ -198,20 +142,12 @@ public static class TransitionEmitter
             : EmittedTypeNames.NoRejection;
     }
 
-    /// <summary>
-    /// The C# error type of a group of facts (#744), the error its first
-    /// check rejects with (<see cref="TransitionRejections.FactError"/>), or
-    /// null for a group that rejects nothing.
-    /// </summary>
     internal static string? FactErrorOf(HandlesGroup group)
     {
         var analysis = EmittingAnalysis();
         return TransitionRejections.FactError(group, analysis) is { } error ? ErrorTypeName(error, analysis) : null;
     }
 
-    /// <summary>A declared error as C# names it, spelled from its module
-    /// where the module that emits does not see that declaration by its
-    /// name.</summary>
     internal static string ErrorTypeName(VariantDomain error, ModuleAnalysis analysis)
     {
         var seen = RejectionForms.DeclaredErrorDomainFor(error.Name, analysis.RejectionDomains);
@@ -224,11 +160,6 @@ public static class TransitionEmitter
         CommonEmitter.TypeAnalysis
         ?? throw new InvalidOperationException("A transitions block's channel is emitted inside an emission, whose analysis types the block.");
 
-    /// <summary>
-    /// A rejection payload as the channel's error. A value of an alias of
-    /// the error reads down the alias chain (<c>.Value</c> per alias), since
-    /// C# applies at most one user-defined conversion.
-    /// </summary>
     private static string RejectionValue(AstNode payload)
     {
         var emitted = ExpressionEmitter.Emit(payload);
@@ -242,11 +173,6 @@ public static class TransitionEmitter
         return emitted;
     }
 
-    /// <summary>
-    /// The C# error type of a block's entries (#744):
-    /// <c>TransitionRejection&lt;State, E&gt;</c>, with <c>NotAllowed</c> beside
-    /// the author's members.
-    /// </summary>
     internal static string ChannelTypeOf(TransitionsBlock transitions, string stateType) =>
         $"{EmittedTypeNames.TransitionRejection}<{stateType}, {AuthorErrorOf(transitions)}>";
 
@@ -268,8 +194,6 @@ public static class TransitionEmitter
         var outerChecks = _entryChecks;
         var outerLends = _unionLends;
         _entryChecks = EntryChecksOf(typeParams, trans);
-        // A decorating block passes on the union's rejection as it is where
-        // the block's error is the declaration the union lends.
         _unionLends = trans.Decorating
             && TransitionRejections.LentError(trans, EmittingAnalysis()) is { } lent
             && TransitionRejections.BlockError(trans, EmittingAnalysis()) is { } own
@@ -308,7 +232,6 @@ public static class TransitionEmitter
         _conditions.Add(condition, emitted);
         return emitted;
     }
-
 
     private static int OutcomeId(AstNode node, BranchSiteKind kind)
     {
@@ -389,11 +312,6 @@ public static class TransitionEmitter
 
         foreach (var entry in trans.Entries)
         {
-            // #628: the entry METHOD carries the declaring type's parameters.
-            // The `{Name}Transitions` class does not carry them. Each call
-            // site therefore infers them from `self`. Each call site stays a
-            // plain `{Name}Transitions.{Entry}(…)`. The verification manifest
-            // holds one of those call sites.
             var renames = RenamedTypeParams(
                 typeParams, entry, trans.Capabilities, declarationTypeParameterNames);
             var typeParamList = TypeParameterList(typeParams, renames);
@@ -454,22 +372,6 @@ public static class TransitionEmitter
             }
     }
 
-    /// <summary>
-    /// What a block emits beside its entries and their <c>Can</c> questions
-    /// (#744). <see cref="EmitBlock"/> emits from it, and TRULIC2104 reads
-    /// <see cref="EmittedBlockMembers"/> built from it, so each condition is
-    /// written once.
-    /// </summary>
-    /// <param name="IsTerminal">A whole record is one state, with no final one to ask about.</param>
-    /// <param name="InitialRecord">The block seeds a record, <c>Initial</c>.</param>
-    /// <param name="SeedState">The block's declared <c>init</c> state seeds <c>Replay</c>; a field
-    /// machine's <c>init State</c> is its start node only.</param>
-    /// <param name="Commands">The block generates its <c>Command</c> union, <c>Apply</c> and
-    /// <c>Replay</c>: not for a generic owner, whose type arguments are the host's to name per call,
-    /// nor for entries that overload a name, which have no one command each (probe 839).</param>
-    /// <param name="CommandReplay"><c>Replay(commands)</c>: from a seed, or from a creation entry.</param>
-    /// <param name="Facts">Each group of facts emits <c>Apply(state, fact)</c> and
-    /// <c>Replay(state, facts)</c>, whether or not the block generates commands.</param>
     internal sealed record BlockPlan(
         bool IsTerminal, bool InitialRecord, bool SeedState, bool Commands, bool CommandReplay, bool Facts);
 
@@ -488,13 +390,6 @@ public static class TransitionEmitter
             Facts: typeParams.Count == 0 && block.Handles.Count > 0);
     }
 
-    /// <summary>
-    /// The members a block emits beside its entries, each with what it is: the
-    /// class its entries sit in, <c>IsTerminal</c>, <c>Initial</c>, the
-    /// facts' and the commands' <c>Apply</c> and <c>Replay</c>, <c>Command</c>,
-    /// and each entry's <c>Can</c> question (<see cref="PlanOf"/>). A
-    /// transition may not take one of these names (TRULIC2104).
-    /// </summary>
     internal static IReadOnlyDictionary<string, string> EmittedBlockMembers(
         string declName, IReadOnlyList<string> typeParams, TransitionsBlock block)
     {
@@ -531,16 +426,8 @@ public static class TransitionEmitter
 
     internal const string StateParameterName = "self";
 
-    /// <summary>What one argument of the static method an entry emits is.</summary>
     internal enum EntryArgumentKind { State, Parameter, Capability }
 
-    /// <summary>
-    /// The arguments of the static method an entry emits, in order: the state
-    /// it takes unless it creates one, its parameters, then the block's
-    /// capabilities. <see cref="EmitTransitionMethod"/> and <see cref="EmitCan"/>
-    /// build their parameter and argument lists from it, and
-    /// <see cref="EmitsParameterlessMethod"/> reads it, so the list is stated once.
-    /// </summary>
     internal static IEnumerable<(EntryArgumentKind Kind, int Index)> EntryArguments(
         TransitionEntry entry, IReadOnlyList<string> capabilities)
     {
@@ -552,7 +439,6 @@ public static class TransitionEmitter
             yield return (EntryArgumentKind.Capability, i);
     }
 
-    /// <summary>An entry argument as a call passes it on.</summary>
     private static string EntryArgumentReference(
         TransitionEntry entry, IReadOnlyList<string> capabilities, (EntryArgumentKind Kind, int Index) argument) =>
         argument.Kind switch
@@ -562,16 +448,10 @@ public static class TransitionEmitter
             _ => CommonEmitter.CapabilityReference(capabilities[argument.Index]),
         };
 
-    /// <summary>
-    /// Whether the static method an entry emits takes no argument
-    /// (<see cref="EntryArguments"/>) and no type parameter: the method
-    /// carries the declaring type's parameters.
-    /// </summary>
     internal static bool EmitsParameterlessMethod(
         TransitionEntry entry, IReadOnlyList<string> typeParams, TransitionsBlock block) =>
         typeParams.Count == 0 && !EntryArguments(entry, block.Capabilities).Any();
 
-    /// <summary><c>Initial</c> (#744): the record a block's <c>init { … }</c> seeds.</summary>
     private static void EmitInitial(
         StringBuilder sb, string selfType, IReadOnlyList<FieldDecl> fields, IReadOnlyList<FieldAssignment> record)
     {
@@ -585,15 +465,6 @@ public static class TransitionEmitter
         sb.AppendLine();
     }
 
-    /// <summary>
-    /// A <c>handles</c> group's host API (#744): <c>Apply(state, event)</c>,
-    /// which takes each fact's first arrow whose source matches and whose
-    /// guard holds and returns the state, or <c>Result&lt;State, E&gt;</c>
-    /// under the group's <c>rejects</c>; <c>Replay(state, events)</c>; and,
-    /// with a seed, <c>Replay(events)</c>. Both stop at the first rejection.
-    /// A state is read as an entry reads it (<see cref="StatePattern"/>), so
-    /// a union with type cases is read through the value it holds (#1241, D8).
-    /// </summary>
     private static void EmitFacts(
         StringBuilder sb, string selfType, IReadOnlyList<FieldDecl> fields, StateAccess state,
         HandlesGroup group, string? seed, UnionDecl? stateUnion)
@@ -625,9 +496,6 @@ public static class TransitionEmitter
         foreach (var variant in TransitionFacts.VariantsNamed(group))
         {
             var arrows = TransitionFacts.ArrowsOf(group, variant);
-            // A type case's member binds the value the union holds, a value
-            // of its type (#1241, D8); a union with type cases is read
-            // through its `Value`, as a match arm reads it.
             var backing = ExpressionEmitter.TypeCaseValueType(group.Union, variant)
                 ?? CommonEmitter.VariantBackingType($"{eventType}.{variant}");
             var eventUnion = ExpressionEmitter.UnionDeclarationOf(group.Union);
@@ -635,11 +503,6 @@ public static class TransitionEmitter
                 eventUnion is null
                     ? $"{backing} {designation}"
                     : ExpressionEmitter.TypeUnionValuePattern(eventUnion, $"{backing} {designation}");
-            // Each member is its own scope, so siblings may bind one name in
-            // different shapes (Codex 4397022536): `Captured c` beside
-            // `Captured(c)`, or beside a source `Hold(c)`. A whole binding
-            // (D2 A) no arm's pattern declares is declared once for the case;
-            // one an arm's pattern declares too is matched in its own arm.
             var patternNames = new HashSet<string>(
                 arrows.SelectMany(pair => TransitionPatterns.Binders(BindingHead(pair.Fact))
                         .Concat((pair.Arrow.SourcePatterns ?? []).SelectMany(TransitionPatterns.Binders)))
@@ -653,10 +516,6 @@ public static class TransitionEmitter
             // Typed, as every local the emitter writes is: the host infers no type.
             foreach (var binding in hoisted)
                 sb.AppendLine($"                {backing} {CommonEmitter.EscapeCSharpIdentifier(binding)} = __fact;");
-            // A head that binds by position or by field (#744, #1241 D16),
-            // and a whole binding an arm's pattern declares too, is matched
-            // with the state, each arm declaring the names its own patterns
-            // bind: the switch reads the state and the fact together.
             string? HeadOf(TransitionEntry fact) =>
                 BindingHead(fact) is { } binds ? ExpressionEmitter.EmitTransitionPattern(binds)
                 : fact.Binding is { } whole && patternNames.Contains(whole) ? FactPattern(CommonEmitter.EscapeCSharpIdentifier(whole))
@@ -708,9 +567,6 @@ public static class TransitionEmitter
         sb.AppendLine("    }");
         sb.AppendLine();
 
-        // A total fold has no rejection to stop at, so only a group with a
-        // `rejects` contract says the first rejection is the result. A fold
-        // from a given state needs no seed; one from the block's `init` does.
         string stops = errorType is null ? "" : "; the first rejection is the result";
         sb.AppendLine($"    /// <summary>Takes <paramref name=\"events\"/> in order into <paramref name=\"state\"/>{stops}.</summary>");
         sb.AppendLine($"    public static {stepType} Replay({selfType} state, {EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events)");
@@ -748,8 +604,6 @@ public static class TransitionEmitter
         sb.AppendLine();
     }
 
-    /// <summary>A fact arrow's outcome (#744): its checks as a ternary chain
-    /// into the group's own error union, then the new state.</summary>
     private static void EmitFactOutcome(
         StringBuilder sb, TransitionArrow arrow, string success, string selfType, string? errorType, string indent)
     {
@@ -783,13 +637,6 @@ public static class TransitionEmitter
         sb.Append($"{EmittedTypeNames.Result}.Ok<{selfType}, {errorType}>({success})");
     }
 
-    /// <summary>
-    /// The nested <c>Command</c> union of a block (#744) — one record per
-    /// transition, with its parameters — and the JSON converters of its
-    /// records' time fields, which the file holds beside the type
-    /// (<see cref="WireFormWriter.RecordConverters"/>). Empty when the block
-    /// generates none (<see cref="TransitionOwnership.GeneratesCommands"/>).
-    /// </summary>
     public static (string Members, string Classes) EmitCommands(
         IReadOnlyList<string> typeParams, TransitionsBlock? transitions, EmitContext? context,
         string owner, ParserEmitter.Registry? registry)
@@ -809,10 +656,6 @@ public static class TransitionEmitter
         return (sb.ToString().TrimEnd() + "\n", classes);
     }
 
-    /// <summary>
-    /// <c>Can&lt;Entry&gt;</c> (#744): whether the entry succeeds for the same
-    /// arguments, so a check that rejects answers false as the entry does.
-    /// </summary>
     private static void EmitCan(
         StringBuilder sb, TransitionEntry entry, string typeParamList, string paramStr,
         IReadOnlyList<string> capabilities)
@@ -824,19 +667,11 @@ public static class TransitionEmitter
 
     private static string CanName(string entry) => TransitionOwnership.CanName(entry);
 
-    /// <summary>The method that holds an entry's body where the block
-    /// re-checks what a host hands it.</summary>
     private static string BodyName(string entry) => entry + "__Body";
 
-    /// <summary>The members a block declares whatever its entries are named:
-    /// <c>Apply</c> becomes the public check over <c>Apply__Body</c> when the
-    /// block re-checks a record.</summary>
     private static readonly string[] BlockMemberNames =
         ["Initial", "Apply", "Apply__Body", "Replay", "IsTerminal", "__VerifyCommand", CommandUnion];
 
-    /// <summary>The member names emitted for the entries handed to emission.
-    /// <see cref="CodeGenPipeline"/> and the standalone <see cref="CSharpEmitter.Emit"/>
-    /// overload expand governed blocks first.</summary>
     internal static IEnumerable<string> EmittedMemberNames(ModuleDecl module)
     {
         foreach (var declaration in module.Declarations)
@@ -863,20 +698,8 @@ public static class TransitionEmitter
 
     private const string CommandUnion = TransitionOwnership.CommandUnion;
 
-    /// <summary>
-    /// The names a shape, entity or union cannot take while its
-    /// <c>transitions</c> block generates the nested command union
-    /// (<see cref="TransitionOwnership.GeneratesCommands"/>), TRULIC2169: the
-    /// nested type would share the type's name (CS0542).
-    /// <c>HostMemberNameTests</c> compiles it against the emitted type.
-    /// </summary>
     internal static readonly IReadOnlyCollection<string> ReservedCommandNames = [TransitionOwnership.CommandUnion];
 
-    /// <summary>
-    /// The property a command record carries for a transition parameter: the
-    /// parameter's name in Pascal case, or as written when that would take
-    /// the record's own name (CS0542).
-    /// </summary>
     internal static string CommandField(TransitionEntry entry, ParamDecl parameter)
     {
         var pascal = CommonEmitter.ToPascalCase(parameter.Name);
@@ -885,11 +708,6 @@ public static class TransitionEmitter
             : pascal;
     }
 
-    /// <summary>
-    /// <c>Command</c> (#744): one record per transition that takes a state,
-    /// carrying the transition's parameters, for a host that queues or
-    /// stores commands and applies them later.
-    /// </summary>
     private static void EmitCommandUnion(
         StringBuilder sb, IReadOnlyList<TransitionEntry> commands, EmitContext? context,
         Func<TransitionEntry, string, string> attributes)
@@ -901,10 +719,6 @@ public static class TransitionEmitter
         sb.AppendLine($"        private {CommandUnion}() {{ }}");
         foreach (var entry in commands)
         {
-            // A field named after another transition's record would bind the
-            // positional parameter to that inherited type (CS8866), so the
-            // field declares its property and hides the type; that property
-            // carries the field's attributes.
             var hiding = entry.Params
                 .Where(p => commands.Any(other => !ReferenceEquals(other, entry) && other.Name == CommandField(entry, p)))
                 .ToList();
@@ -930,12 +744,6 @@ public static class TransitionEmitter
         sb.AppendLine();
     }
 
-    /// <summary>
-    /// <c>Apply(state, command)</c> (#744): runs the transition the command
-    /// names, with its result, so a refused command is the entry's own
-    /// rejection. A creation command meets a state that already exists, so it
-    /// is not allowed there.
-    /// </summary>
     private static void EmitApply(
         StringBuilder sb, string selfType, string channel, string commandType, List<TransitionEntry> commands,
         IReadOnlyList<string> capabilities, StateAccess state)
@@ -967,10 +775,6 @@ public static class TransitionEmitter
         sb.AppendLine("    {");
         foreach (var entry in commands)
         {
-            // Each case is a declaration pattern (`X.Command.Go _`), which C#
-            // binds as a type: a bare type pattern is read as an expression
-            // first, where a type named after a member of `object` (`shape
-            // GetType`) would be that method (CS0119).
             if (entry.IsCreation)
             {
                 sb.AppendLine($"        {commandType}.{entry.Name} _ => {EmittedTypeNames.Result}.Error<{selfType}, {channel}>(new {channel}.NotAllowed({state.Read}, \"{entry.Name}\")),");
@@ -988,10 +792,6 @@ public static class TransitionEmitter
         sb.AppendLine();
     }
 
-    /// <summary>
-    /// The walk of a command a host hands <c>Apply</c> or <c>Replay</c>: the
-    /// arguments it carries for its transition (§3.6, Q1 = B).
-    /// </summary>
     private static void EmitVerifyCommand(StringBuilder sb, string commandType, List<TransitionEntry> commands)
     {
         sb.AppendLine($"    private static void __VerifyCommand({commandType} command)");
@@ -1013,10 +813,6 @@ public static class TransitionEmitter
         sb.AppendLine();
     }
 
-    /// <summary>
-    /// <c>Replay(commands)</c> (#744): applies the commands in order from the
-    /// block's declared <c>init</c> state and stops at the first rejection.
-    /// </summary>
     private static void EmitReplay(
         StringBuilder sb, string selfType, string channel, string commandType, string seed, IReadOnlyList<string> capabilities)
     {
@@ -1044,15 +840,6 @@ public static class TransitionEmitter
         sb.AppendLine();
     }
 
-    /// <summary>
-    /// <c>Replay(commands)</c> on a union block whose entry is a creation
-    /// transition (#744): the first command must be a creation command, which
-    /// enters the first state, and the rest apply in order from it; the first
-    /// rejection is the result. Before anything is created there is no state,
-    /// so a first command that does not create, or an empty list, is
-    /// <c>NotAllowed</c> with a null state, under the command's name or
-    /// <c>init</c>.
-    /// </summary>
     private static void EmitReplayFromCreation(
         StringBuilder sb, string selfType, string channel, string commandType,
         List<TransitionEntry> commands, IReadOnlyList<string> capabilities)
@@ -1069,8 +856,6 @@ public static class TransitionEmitter
         sb.AppendLine($"    public static {result} Replay({string.Join(", ", parameters)})");
         sb.AppendLine("    {");
         EmitSubjectMark(sb, replay: true);
-        // A flag, not a null state: a union with type cases is a struct
-        // (#1241), whose `T?` is Nullable<T> and passes to no `T` slot.
         sb.AppendLine($"        {selfType} __state = default!;");
         sb.AppendLine("        bool __created = false;");
         sb.AppendLine($"        foreach ({commandType} __command in commands)");
@@ -1089,8 +874,6 @@ public static class TransitionEmitter
             var target = _entryChecks is null ? entry.Name : BodyName(entry.Name);
             sb.AppendLine($"                    {commandType}.{entry.Name}{binder} => {target}({string.Join(", ", args)}),");
         }
-        // A command that does not create meets no state yet: not allowed,
-        // under its own name, spelled per command as Apply spells it.
         foreach (var entry in commands.Where(e => !e.IsCreation))
             sb.AppendLine($"                    {commandType}.{entry.Name} _ => {NotAllowed($"\"{entry.Name}\"")},");
         sb.AppendLine($"                    _ => throw new {EmittedFrameworkTypeNames.ArgumentException}(\"not a command of this block\", nameof(commands)),");
@@ -1104,20 +887,11 @@ public static class TransitionEmitter
         sb.AppendLine();
     }
 
-    /// <summary>The C# type of the state a block governs (#744): the union
-    /// itself on a union block, the governed field's type on a shape or
-    /// entity block.</summary>
     internal static string StateTypeOf(string selfType, IReadOnlyList<FieldDecl> fields, string? statusField) =>
         StateOf(selfType, fields, statusField).Type;
 
-    /// <summary>The state an entry reads: the union value itself on a union
-    /// block, the governed field on a shape or entity block.</summary>
     private readonly record struct StateAccess(string Type, string Read, string? Field);
 
-    /// <summary>The block's owner as the transitions class names it in a
-    /// state, a pattern and the seed: from <c>global::</c> where a member
-    /// of the module's generated classes (that class's <c>Replay</c> among
-    /// them) has its name.</summary>
     private static string OwnerSpelling(string selfType)
     {
         var generic = selfType.IndexOf('<');
@@ -1136,28 +910,16 @@ public static class TransitionEmitter
         return new StateAccess(type, $"self.{statusField}", statusField);
     }
 
-    /// <summary>The pattern an arrow leaves <paramref name="variant"/> by:
-    /// its source pattern where it binds (#744, #1241 D16), a <c>match</c>
-    /// arm's pattern over the state, else the state's own.</summary>
     private static string SourcePattern(StateAccess state, TransitionArrow arrow, string variant, UnionDecl? stateUnion) =>
         TransitionPatterns.SourceFor(arrow, variant) is { } written && TransitionPatterns.Binds(written)
             ? ExpressionEmitter.EmitTransitionPattern(written)
             : StatePattern(state, variant, stateUnion);
 
-    /// <summary>A fact's head where it binds by position or by field
-    /// (#744, #1241 D16); a whole-value binding is declared from the case's
-    /// value instead.</summary>
     private static AstNode? BindingHead(TransitionEntry fact) =>
         fact.HeadPattern is { } head && head is not BindingPattern && TransitionPatterns.Binds(head) ? head : null;
 
-    /// <summary>The pattern that reads one state: the variant's record, read
-    /// through the union value as a match arm reads a case
-    /// (<see cref="ExpressionEmitter.TypeUnionValuePattern"/>), so a union
-    /// with type cases reads it from its <c>Value</c> (#1241, D8; review S1).</summary>
     private static string StatePattern(StateAccess state, string variant, UnionDecl? stateUnion)
     {
-        // A type case is a state named by its type (#744 with #1241, D8):
-        // the union holds a value of that type.
         var record = stateUnion is { TypeCases.Count: > 0 }
             && ExpressionEmitter.TypeCaseValueType(TypeRef.Simple(stateUnion.Name), variant) is { } held
                 ? held
@@ -1165,10 +927,6 @@ public static class TransitionEmitter
         return stateUnion is null ? record : ExpressionEmitter.TypeUnionValuePattern(stateUnion, record);
     }
 
-    /// <summary>
-    /// <c>IsTerminal(self)</c>: whether the state is final in the block's
-    /// graph (<see cref="TransitionGraph.FinalStates"/>, #936).
-    /// </summary>
     private static void EmitIsTerminal(
         StringBuilder sb,
         string declName,
@@ -1201,49 +959,6 @@ public static class TransitionEmitter
         sb.AppendLine();
     }
 
-    /// <summary>
-    /// The declaring type's parameters one entry method must re-spell, each
-    /// mapped to its emitted name. A parameter no local claims stays out of
-    /// the map, and keeps its source name.
-    /// <para>
-    /// An entry method is the one check host emitted as a GENERIC METHOD. C#
-    /// refuses a local that shares a name with the method's own type
-    /// parameter (CS0412). A claimed type parameter therefore moves behind
-    /// the reserved <c>__</c> prefix, which the lexer refuses in a Trulic
-    /// identifier. An arm binder cannot reach this set, because
-    /// <c>MatchBindingShadowRenamer</c> claims the declaring type's
-    /// parameters for a transition entry.
-    /// </para>
-    /// <para>
-    /// Only an ENTRY PARAMETER can claim a name. The set below also holds
-    /// <c>self</c> and the capability references, but a type parameter lexes
-    /// as <c>TokenKind.TypeIdentifier</c> and starts with an upper-case
-    /// letter, while both of those are lower-case. Those two members are
-    /// unreachable, and are kept so the set stays the whole claim if a name
-    /// ever changes case.
-    /// </para>
-    /// <para>
-    /// The map is the one source for every mention of a type parameter. The
-    /// entry method spells the DECLARING TYPE in four positions: the return
-    /// type, the <c>self</c> parameter, each <c>Result.Ok</c> and each
-    /// <c>Result.Error</c>. It also spells the type parameters in its own
-    /// parameter list and in each entry parameter type.
-    /// </para>
-    /// <para>
-    /// The two name spaces meet when ONE entry declares both.
-    /// <c>CheckHostScopeTests.EntryParamCells</c> therefore crosses a
-    /// parameter that takes a type parameter's NAME with a second parameter
-    /// that the same type parameter TYPES. The emitted type parameter must
-    /// move, and that second parameter's type must move with it.
-    /// </para>
-    /// <para>
-    /// This map covers ONE direction: a value name claiming a type parameter.
-    /// The body also spells two type names in MEMBER position — the state
-    /// union and the error channel — which an entry parameter or a type
-    /// parameter can capture instead. Nothing here can fix that, because
-    /// neither claimant can be re-spelled; TRULIC2104 refuses it at analysis.
-    /// </para>
-    /// </summary>
     private static Dictionary<string, string> RenamedTypeParams(
         IReadOnlyList<string> typeParams,
         TransitionEntry entry,
@@ -1278,11 +993,6 @@ public static class TransitionEmitter
         return renames;
     }
 
-    /// <summary>
-    /// The entry method's own type parameter list, at its declaration site.
-    /// The caller appends it to the declaring name to spell the constructed
-    /// self type.
-    /// </summary>
     private static string TypeParameterList(
         IReadOnlyList<string> typeParams, IReadOnlyDictionary<string, string> renames) =>
         typeParams.Count == 0
@@ -1292,15 +1002,6 @@ public static class TransitionEmitter
     private static string? Respell(IReadOnlyDictionary<string, string> renames, string name) =>
         renames.TryGetValue(name, out var renamed) ? renamed : null;
 
-    /// <summary>
-    /// Marks in a verification run where a transition's body, or a
-    /// <c>Replay</c>, begins (review B6): a transition row's subject is the
-    /// transition it calls, which records no call of its own, so the calls
-    /// its guards and updates make are those after the mark, and the calls
-    /// that built the row's inputs are those before. A <c>Replay</c> pins the
-    /// mark, so the transitions it runs are its own. Outside a run it reads
-    /// one static flag.
-    /// </summary>
     private static void EmitSubjectMark(StringBuilder sb, bool replay)
     {
         if (ExpressionEmitter.IsProductionEmit) return;
@@ -1321,25 +1022,12 @@ public static class TransitionEmitter
         bool decorated = false,
         UnionDecl? stateUnion = null)
     {
-        // A creation transition (`Start: init => X`, union blocks only) takes
-        // no state: it enters its target from nothing.
         var creation = entry.IsCreation;
 
-        // Build parameters from the entry's arguments: the current value (closed
-        // over the declaring type's parameters), transition params, capabilities.
         var arguments = EntryArguments(entry, capabilities).ToList();
         string Parameter(ParamDecl p)
         {
-            // #417: governance tags on the parameter emit the same attribute(s)
-            // as the equivalent field tags, so parameter-level governance is as
-            // introspectable as field-level governance.
             var tagAttrs = CommonEmitter.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
-            // #465: source spelling, keyword-escaped — matches how the guard /
-            // with-update bodies reference the parameter (EmitIdentifier).
-            // The EmitContext is threaded into ResolveType so a trait-typed
-            // parameter resolves to its emitted interface (`Billable` →
-            // `IBillable`), exactly as FunctionEmitter does — a raw trait name
-            // is not a real C# type and would not compile.
             var paramType = CommonEmitter.ResolveType(p.Type, context, n => Respell(renames, n));
             return $"{tagAttrs}{paramType} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}";
         }
@@ -1353,14 +1041,9 @@ public static class TransitionEmitter
         var paramStr = string.Join(", ", parameters);
         var result = $"{EmittedTypeNames.Result}<{selfType}, {errorType}>";
 
-        // A decorated union's entries are internal (#744, Q5): the shape that
-        // holds the data produces its states, and the union keeps the
-        // questions, which read them, and its own verify rows.
         var access = decorated ? "internal" : "public";
         if (_entryChecks is { } checks)
         {
-            // The entry re-checks what a host hands it, then runs the body,
-            // which Apply and Replay reach directly (§3.6, Q1 = B).
             var args = arguments.Select(argument => EntryArgumentReference(entry, capabilities, argument));
             sb.AppendLine($"    {access} static {result} {entry.Name}{typeParamList}({paramStr})");
             sb.AppendLine("    {");
@@ -1375,12 +1058,7 @@ public static class TransitionEmitter
         var methodName = _entryChecks is null ? entry.Name : BodyName(entry.Name);
         sb.AppendLine($"    {access} static {result} {methodName}{typeParamList}({paramStr})");
         sb.AppendLine("    {");
-        // The offset comes from the value, never from the machine (#724). An
-        // entry method is a generated ingress, so its instant-bearing
-        // parameters normalize before any guard or `with` update reads them.
         sb.Append(CommonEmitter.EmitInstantParameterNormalization(entry.Params, "        "));
-        // ADR-0011: capabilities are required host-supplied parameters; the
-        // `with` updates and guards reference them directly, no default injected.
         sb.Append(CommonEmitter.EmitCapabilityInstantNormalization(capabilities, "        "));
         EmitSubjectMark(sb, replay: false);
         OpenFrame(sb, result, Enumerable.Repeat("self", creation ? 0 : 1).Concat(entry.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name))), $"{selfType}, {errorType}");
@@ -1409,10 +1087,6 @@ public static class TransitionEmitter
         sb.AppendLine($"        return {state.Read} switch");
         sb.AppendLine("        {");
 
-        // A C# switch expression reads its arms top down and takes the first
-        // whose pattern and `when` hold: the first-match rule of a guarded
-        // chain (#744). The analyzer refuses an arm an earlier unguarded arm
-        // of the same source shadows, which C# would reject (CS8510).
         var closedAll = false;
         foreach (var arrow in entry.Arrows)
         {
@@ -1457,9 +1131,6 @@ public static class TransitionEmitter
             }
         }
 
-        // A listed source whose guards all fail takes `otherwise rejects`;
-        // `NotAllowed` is only for a source the transition does not list.
-        // A whole record's open chain (`_`) closes the switch on it.
         if (entry.OtherwiseRejects is { } otherwise)
             foreach (var source in TransitionChains.OpenSources(entry))
             {
@@ -1479,22 +1150,10 @@ public static class TransitionEmitter
         EmitCan(sb, entry, typeParamList, paramStr, capabilities);
     }
 
-    /// <summary>
-    /// The body of a decorating block's entry (#744, Q5): the union's own
-    /// entry moves the governed field, with the union's guards, checks and
-    /// <c>otherwise</c> read where they were written, and passes on its
-    /// rejection; then the shape's own checks, each arrow's alike, and the
-    /// new state with the shape's own <c>with</c> updates. The block's
-    /// channel is the union's when the union rejects (one error union per
-    /// block), so a rejection passes through; otherwise the union can only
-    /// say <c>NotAllowed</c>, which the shape says in its own channel.
-    /// </summary>
     private static void EmitDecoratingEntry(
         StringBuilder sb, TransitionEntry entry, IReadOnlyList<FieldDecl> fields, StateAccess state,
         string selfType, string errorType, UnionDecl stateUnion, TransitionsBlock unionBlock)
     {
-        // A generic union's entries are generic methods: the shape calls the
-        // one at the instance its field holds (`BoxTransitions.Fill<long>`).
         var generic = state.Type.IndexOf('<');
         var unionTransitions = (generic < 0 ? state.Type : state.Type[..generic]) + "Transitions";
         var instance = generic < 0 ? "" : state.Type[generic..];
@@ -1502,9 +1161,6 @@ public static class TransitionEmitter
         args.AddRange(entry.Params.Take(TransitionDecoration.LentParameterCount(entry, stateUnion))
             .Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
         args.AddRange(unionBlock.Capabilities.Select(CommonEmitter.CapabilityReference));
-        // The union's channel is the one it lends the block, so a rejection
-        // passes on as it is; a union that rejects nothing says only
-        // NotAllowed, which the shape says in its own channel.
         var lends = _unionLends;
         var unionChannel = lends ? errorType : $"{EmittedTypeNames.TransitionRejection}<{state.Type}, {EmittedTypeNames.NoRejection}>";
         var passedOn = lends
@@ -1519,12 +1175,6 @@ public static class TransitionEmitter
         sb.AppendLine(";");
     }
 
-    /// <summary>
-    /// A creation transition's chain (#744): it takes no state, so its guards
-    /// read as a ternary chain, first match wins. The chain closes on an
-    /// unguarded arrow or on <c>otherwise rejects</c>; the analyzer refuses
-    /// one that closes on neither (TRULIC2097) and an arrow after the close.
-    /// </summary>
     private static void EmitCreationChain(
         StringBuilder sb, TransitionEntry entry, IReadOnlyList<FieldDecl> fields, StateAccess state,
         string selfType, string errorType, UnionDecl? stateUnion)
@@ -1563,13 +1213,6 @@ public static class TransitionEmitter
             ? value
             : $"((__line = {at.Line}) >= 0 ? {value} : throw new global::System.InvalidOperationException())";
 
-    /// <summary>
-    /// The value an arrow that passes its checks produces: the target state
-    /// (the whole value on a union block, the governed field and the
-    /// <c>with</c> updates on a shape block), or the current value for
-    /// <c>unchanged</c>. <paramref name="movedTo"/> is the state a decorating
-    /// entry's union already moved to.
-    /// </summary>
     private static string Success(
         TransitionArrow arrow, IReadOnlyList<FieldDecl> fields, StateAccess state, string selfType,
         string? movedTo = null, TransitionEntry? entry = null, UnionDecl? stateUnion = null)
@@ -1581,14 +1224,6 @@ public static class TransitionEmitter
         }
         else if (arrow.TargetVariant is { } targetVariant)
         {
-            // Qualify the target variant with the union type so the generated
-            // C# can resolve it (e.g. OrderStatus.Confirmed, not just Confirmed).
-            // A value that enters a type case (#744 with #1241, D8) is
-            // itself, which the union converts.
-            // The union converts it, spelled at the state's slot where the
-            // typed table reads the value's type.
-            // A record literal of a case (#744, local review N5) is typed
-            // at that slot too.
             var target = arrow.EnteredCase is not null || targetVariant is ConstructExpr
                     || NamesAValue(entry, arrow, targetVariant)
                 ? StateSlot(state, fields, stateUnion) is { } slot
@@ -1605,8 +1240,6 @@ public static class TransitionEmitter
             return "self";
         }
 
-        // Paths that share a first field rebuild it once (#1353), as an
-        // expression's `with` does.
         foreach (var group in arrow.WithUpdates.GroupBy(update => update.Path[0]))
         {
             List<ExpressionEmitter.WithPath> paths = [.. group.Select(update => ExpressionEmitter.PathOf(
@@ -1632,12 +1265,6 @@ public static class TransitionEmitter
         return _ownerChecked ? $"({built}).__Rechecked()" : built;
     }
 
-    /// <summary>
-    /// One arrow's outcome: each <c>check … rejects</c> clause as a
-    /// right-associated ternary, so the first failing check wins and the
-    /// success value is built only once every check holds. Each
-    /// <c>because</c> note stays next to the condition it explains.
-    /// </summary>
     private static void EmitOutcome(
         StringBuilder sb, TransitionArrow arrow, string success, string selfType, string errorType, string indent)
     {
@@ -1671,39 +1298,21 @@ public static class TransitionEmitter
         sb.Append($"{EmittedTypeNames.Result}.Ok<{selfType}, {errorType}>({success})");
     }
 
-    /// <summary>The type of the slot an arrow's target fills: the governed
-    /// field's, or the union of a union's own block; null where neither is
-    /// known.</summary>
     private static TypeRef? StateSlot(StateAccess state, IReadOnlyList<FieldDecl> fields, UnionDecl? stateUnion) =>
         state.Field is { } field
             ? fields.FirstOrDefault(f => f.Name == field)?.Type
-            // The typing pass reads a union block's slot as the union's own
-            // type, unlocated, so the conversion it records is the one spelled.
             : stateUnion is { } union
                 ? union.TypeParams.Count == 0
                     ? TypeRef.Simple(union.Name)
                     : new TypeRef(union.Name, [.. union.TypeParams.Select(p => TypeRef.Simple(p))], new SourceLocation(0, 0))
                 : null;
 
-    /// <summary>Whether <paramref name="target"/> names a value in the
-    /// arrow's scope, a parameter of the entry or a name a pattern binds
-    /// (<c>Park(h: Hold): Submitted =&gt; h</c>, #744 with #1241 D8). Such a
-    /// target enters a type case as itself, which the union converts; this
-    /// holds for a module emitted without the analysis that writes
-    /// <see cref="TransitionArrow.EnteredCase"/>.</summary>
     private static bool NamesAValue(TransitionEntry? entry, TransitionArrow arrow, AstNode target) =>
         entry is not null
         && target is IdentifierExpr { Name: var name }
         && (entry.Params.Any(p => string.Equals(p.Name, name, StringComparison.Ordinal))
             || TransitionPatterns.BindersAt(entry, arrow).Any(b => string.Equals(b.Name, name, StringComparison.Ordinal)));
 
-    /// <summary>
-    /// Qualifies a transition target variant with its union type only when needed.
-    /// Plain identifiers (<c>Confirmed</c>) become <c>OrderStatus.Confirmed</c>. Call expressions
-    /// with a plain identifier target (<c>Cancelled(reason)</c>) become
-    /// <c>OrderStatus.Cancelled(reason)</c>. Already-qualified expressions
-    /// (<c>OrderStatus.Confirmed</c>, <c>OrderStatus.Cancelled(reason)</c>) are emitted as-is.
-    /// </summary>
     private static string QualifyTargetVariant(AstNode targetVariant, string statusUnionType)
     {
         return targetVariant switch
@@ -1711,8 +1320,6 @@ public static class TransitionEmitter
             IdentifierExpr id => $"{statusUnionType}.{id.Name}",
             CallExpr { Target: IdentifierExpr id } call =>
                 $"{statusUnionType}.{id.Name}({ExpressionEmitter.EmitVariantArguments(call, $"{statusUnionType}.{id.Name}")})",
-            // Already qualified (QualifiedIdentifierExpr, CallExpr on a qualified target,
-            // MemberAccessExpr, etc.) — emit verbatim.
             _ => ExpressionEmitter.Emit(targetVariant)
         };
     }

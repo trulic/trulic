@@ -5,12 +5,6 @@ using TrulicCompletionKind = Trulic.Lsp.Handlers.CompletionItemKind;
 
 namespace Trulic.Lsp;
 
-/// <summary>
-/// Bridges the completion engine's kind vocabulary onto the rendering
-/// decision in <c>LspPolicy.trulic</c> (<c>CompletionRendering</c>). These
-/// methods translate representations only; the mapping lives in the policy
-/// module.
-/// </summary>
 internal static class CompletionItemKindMapper
 {
     public static LspCompletionKind Map(TrulicCompletionKind kind) =>
@@ -18,8 +12,6 @@ internal static class CompletionItemKindMapper
             ? FromPolicy(policyKind.CompletionRendering())
             : LspCompletionKind.Text;
 
-    // An out-of-range enum value (never produced by the completion engine)
-    // stays outside the policy vocabulary and falls back to Text.
     private static CompletionKind? ToPolicy(TrulicCompletionKind kind) => kind switch
     {
         TrulicCompletionKind.Keyword => CompletionKind.Keyword,

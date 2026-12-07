@@ -4,27 +4,8 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// The writing half of a type union's wire form (#1241, D8): the
-/// <c>Write</c> of its JSON converter writes each case's value in the form
-/// the union's parser reads, so that a value written by the host's
-/// <c>JsonSerializer</c> reads back through <c>Parse</c>, <c>ParseDraft</c>
-/// and <c>JsonSerializer</c> alike. The host's own serialization of a value
-/// is not that form: an alias is a record with a <c>Value</c> property, an
-/// inline union is a record without its <c>$type</c> tag, an enum is its
-/// number. So the writer follows the parser type by type: a scalar as its
-/// parser reads it; an alias as its base; a shape or an entity as the map of
-/// its fields; an enum as its wire string; an inline union tagged with
-/// <c>$type</c> beside its payload fields; a union with type cases as
-/// <c>{ "case": …, "value": … }</c>; a list, a map and an option through
-/// their elements. A type the parser reads only as a host value (a trait, an
-/// error) is written as the host writes it.
-/// </summary>
 internal static class WireFormWriter
 {
-    /// <summary>The <c>Write</c> override of the converter of
-    /// <paramref name="decl"/>, and the writers it calls; null when the
-    /// union does not bind in the registry's module.</summary>
     internal static string? EmitWrite(UnionDecl decl, ParserEmitter.Registry registry)
     {
         if (registry.Bind(new TypeRef(decl.Name, [], decl.Location)) is not { } union)
@@ -55,23 +36,6 @@ internal static class WireFormWriter
         return ($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}))]", classes.ToString());
     }
 
-    /// <summary>
-    /// The JSON converters of a shape's or an entity's fields whose type holds
-    /// a type that requires its boundary parser, and the attribute that puts
-    /// each on its field. The converter reads through that parser and writes
-    /// its wire form.
-    /// </summary>
-    /// <remarks>
-    /// A generic declaration's converter is generic over the type parameters
-    /// its field's type uses, in declaration order (<c>__T0</c>, …), and the
-    /// attribute names a factory that closes it over the arguments the
-    /// field's type is instantiated with, since an attribute cannot name a
-    /// type parameter. A field whose type uses none has a converter that is
-    /// not generic, named by the attribute itself. A value of a type parameter is
-    /// written and read as the host's <c>JsonSerializer</c> writes and reads
-    /// the type argument, as it does a field of that type; a type parameter is
-    /// never a map key (it orders nothing, TRULIC2125).
-    /// </remarks>
     internal static (IReadOnlyDictionary<string, string> Attributes, string Classes) FieldConverters(
         IReadOnlyList<string> declaration, IReadOnlyList<string> typeParams, IReadOnlyList<FieldDecl> fields, ParserEmitter.Registry? registry,
         string? label = null, bool timeOnly = false, bool genericCase = false)
@@ -84,10 +48,6 @@ internal static class WireFormWriter
         {
             if (registry.Bind(field.Type) is not { } type)
                 continue;
-            // The converter is generic over the parameters its field's type
-            // uses, in declaration order, and over none when it uses none:
-            // the factory closes it by matching the field's type, so a
-            // parameter the type does not use has nothing to match.
             var used = typeParams.Where(p => Uses(field.Type, p)).ToList();
             if (!TakesConverter(field, type, registry.Analysis, timeOnly, genericCase && used.Count > 0))
                 continue;
@@ -143,14 +103,6 @@ internal static class WireFormWriter
     private static IntegerFormatting DeclaredFieldFormatting(BoundType type, ModuleAnalysis analysis) =>
         ReadingOf(type, analysis).TakesFieldConverter ? IntegerFormatting.Canonical : IntegerFormatting.Field;
 
-    /// <summary>
-    /// The JSON converters for a family of nested records (inline union cases,
-    /// error cases, or transition commands), on each field that holds a time
-    /// value its parser reads, on a bare type parameter, and on an open
-    /// container field of a generic union case. Returns a
-    /// <c>(recordName, fieldName) -&gt; attribute</c> lookup and the converter
-    /// classes to append beside the enclosing type.
-    /// </summary>
     internal static (Func<string, string, string> Attributes, string Classes) RecordConverters(
         IReadOnlyList<string> owner, string labelPrefix, IReadOnlyList<string> typeParams,
         IEnumerable<(string Name, IReadOnlyList<FieldDecl> Fields)> records,
@@ -173,31 +125,14 @@ internal static class WireFormWriter
             classes.ToString());
     }
 
-    /// <summary>
-    /// The name of a converter class, from the names of the declarations and
-    /// the field it serves: each part prefixed with its length, so two lists
-    /// of parts never give one name, though a Trulic name may hold <c>_</c>
-    /// (<c>Ev</c>'s case <c>Seen</c> beside a shape <c>Ev_Seen</c>). A name
-    /// starts with a letter or <c>_</c>, never a digit, so the length's digits
-    /// end where the name begins.
-    /// </summary>
     private static string ConverterName(IReadOnlyList<string> parts, string suffix) =>
         "__Trulic" + string.Concat(parts.Select(part => part.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + part)) + suffix;
 
-    /// <summary>Whether any of <paramref name="fields"/> gets a JSON converter
-    /// (<see cref="FieldConverters"/>).</summary>
     internal static bool HasFieldConverters(IEnumerable<FieldDecl> fields, ParserEmitter.Registry? registry, bool timeOnly = false) =>
         registry is not null
         && fields.Any(field => registry.Bind(field.Type) is { } type
             && TakesConverter(field, type, registry.Analysis, timeOnly));
 
-    /// <summary>
-    /// Whether <paramref name="field"/> gets a JSON converter. With
-    /// <paramref name="timeOnly"/>, only a case, error or command field that
-    /// holds a time value its parser reads, a bare type parameter, or an open
-    /// container in a generic union case. Otherwise, a shape or entity field
-    /// whose wire form requires the boundary parser.
-    /// </summary>
     private static bool TakesConverter(FieldDecl field, BoundType type, ModuleAnalysis analysis, bool timeOnly, bool genericCase = false)
     {
         var reading = ReadingOf(type, analysis);
@@ -210,13 +145,6 @@ internal static class WireFormWriter
             || ((reading.ReadsTime || (genericCase && readsField)) && BoundaryParserTypeAnalyzer.HasBoundaryParser(field.Type, analysis));
     }
 
-    /// <summary>
-    /// The converter of a generic case's field whose type is the type
-    /// parameter: a time argument is read and written by the parser's text
-    /// rule (<c>OptionsFor</c>), and any other argument with the host's own
-    /// options, unchanged, so it is read and written as the host's
-    /// <c>JsonSerializer</c> does.
-    /// </summary>
     private static void EmitArgumentPassthrough(StringBuilder sb, string name)
     {
         var options = $"{EmittedTypeNames.ParseSupportClass}.ArgumentOptions(options, typeof(__T0))";
@@ -238,10 +166,6 @@ internal static class WireFormWriter
         sb.AppendLine("}");
     }
 
-    /// <summary>
-    /// The JSON converter and attribute for an alias that reads a time base
-    /// or checks a scalar base. It reads and writes the base value directly.
-    /// </summary>
     internal static (string Attribute, string Class)? AliasConverter(TypeAliasDecl decl, ParserEmitter.Registry? registry)
     {
         if (registry is null || registry.Bind(decl.BaseType) is not { } baseType
@@ -249,9 +173,6 @@ internal static class WireFormWriter
             || !(ReadingOf(alias, registry.Analysis).ReadsTime || IsConstrainedScalar(alias, registry.Analysis)))
             return null;
         var name = ConverterName([decl.Name], "WireForm");
-        // The converter's members (`Read`, `Type`, …) hide an alias of that
-        // name, so the alias is spelled as the registry spells a type, from
-        // `global::`.
         var self = registry.Render(alias);
         var writers = new Writers(registry);
         var classes = new StringBuilder();
@@ -299,41 +220,14 @@ internal static class WireFormWriter
         sb.AppendLine("}");
     }
 
-    /// <summary>What the wire-form policy and boundary parser make of a value
-    /// of a type: whether the policy requires a non-time converter (a map, an
-    /// exact number or a type parameter), whether it holds a time scalar,
-    /// whether the parser reads it from boundary input rather than taking only
-    /// a host value, and whether it reaches an alias over an <c>Option</c>,
-    /// which the parser takes only as a host value.</summary>
     private readonly record struct TypeReading(
         bool NeedsBaseConverter, bool HoldsTime, bool ParserReads, bool ReachesOptionAlias = false)
     {
-        /// <summary>A time value the parser reads, which a converter can
-        /// read by the parser's text rule.</summary>
         public bool ReadsTime => HoldsTime && ParserReads;
 
-        /// <summary>Whether a shape's or an entity's field of this type gets a
-        /// converter: a map, an exact number or a type parameter, or a time
-        /// value that does not reach an alias over an <c>Option</c>.</summary>
         public bool TakesFieldConverter => NeedsBaseConverter || (HoldsTime && !ReachesOptionAlias);
     }
 
-    /// <summary>
-    /// The single recursive walk over a type that answers
-    /// <see cref="TypeReading"/>, through aliases, containers and type
-    /// arguments. A scalar checks the policy
-    /// (<see cref="TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter"/>
-    /// and <see cref="TypeMappingPolicy.TypeMappingPolicyFunctions.IsTimeScalar"/>)
-    /// and whether it has a scalar parser; an <c>Option</c>, a <c>List</c> and
-    /// a <c>Map</c> are read when their arguments are; an alias is what its
-    /// base is, except an alias over an <c>Option</c>, which its parser takes
-    /// only as a host value, so it and anything that holds it is not read;
-    /// another declaration with a parser is read, and holds a time or
-    /// converter-bearing type only through its type arguments (its own fields
-    /// carry their own converters). Only an alias can reach itself, through its
-    /// base, so only the aliases on the current path are tracked, and a cycle
-    /// adds nothing.
-    /// </summary>
     private static TypeReading ReadingOf(BoundType type, ModuleAnalysis analysis, HashSet<BoundTypeIdentity>? activeAliases = null)
     {
         activeAliases ??= [];
@@ -392,13 +286,6 @@ internal static class WireFormWriter
         return new(needsBase, holds, reads, optionAlias);
     }
 
-    /// <summary>
-    /// <c>ReadArgument</c>: a value of a type parameter read as the host's
-    /// <c>JsonSerializer</c> reads the type argument, with the options
-    /// <c>OptionsFor</c> gives it: a time argument by its boundary text rule,
-    /// a host type by the host's. The value arrives as the parser hands it
-    /// on, a scalar unwrapped or a JSON element.
-    /// </summary>
     private static void EmitReadArgument(StringBuilder sb)
     {
         sb.AppendLine();
@@ -425,12 +312,6 @@ internal static class WireFormWriter
 
     }
 
-    /// <summary>
-    /// The factory the attribute of a generic declaration's map field names:
-    /// it matches the field's type, as the converter writes it over its own
-    /// type parameters, against the type the host asks for, and closes the
-    /// converter over the arguments that match.
-    /// </summary>
     private static void EmitFactory(StringBuilder sb, string converter, string open)
     {
         var definition = $"typeof({converter}{open})";
@@ -476,21 +357,12 @@ internal static class WireFormWriter
         sb.AppendLine("}");
     }
 
-    /// <summary>Whether <paramref name="type"/> names the type parameter
-    /// <paramref name="parameter"/>, itself or in a type argument.</summary>
     private static bool Uses(TypeRef type, string parameter) =>
         string.Equals(type.Name, parameter, StringComparison.Ordinal) || type.TypeArgs.Any(t => Uses(t, parameter));
 
-    /// <summary>A scalar written as a JSON string, as its parser reads
-    /// it; null for a scalar that is no string. <c>OptionsFor</c> writes a
-    /// time value of a type parameter in the same text.</summary>
     private static string? ScalarText(string scalar, string expr) =>
         ScalarTexts.TryGetValue(scalar, out var text) ? text(expr) : null;
 
-    /// <summary>Each scalar its parser reads from a JSON string, with the
-    /// text it is written as. A table rather than a <c>switch</c>: a
-    /// string switch compiles to hash and length tests whose
-    /// combinations no input reaches.</summary>
     private static readonly Dictionary<string, Func<string, string>> ScalarTexts = new(StringComparer.Ordinal)
     {
         ["String"] = expr => expr,
@@ -521,8 +393,6 @@ internal static class WireFormWriter
                 sb.AppendLine();
                 if (key)
                 {
-                    // A shape or union key is the JSON text of its own form,
-                    // which the map's parser reads back (ParseSupport.KeyValue).
                     sb.AppendLine($"    private static string {name}({Render(type)} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
                     sb.AppendLine("    {");
                     sb.AppendLine($"        {EmittedFrameworkTypeNames.MemoryStream} buffer = new {EmittedFrameworkTypeNames.MemoryStream}();");
@@ -538,8 +408,6 @@ internal static class WireFormWriter
             }
         }
 
-        /// <summary>The statement that writes <paramref name="expr"/>, a
-        /// value of <paramref name="type"/>.</summary>
         public string Write(BoundType type, string expr, IntegerFormatting formatting = IntegerFormatting.Canonical,
             BoundType? declaredType = null)
         {
@@ -569,8 +437,6 @@ internal static class WireFormWriter
             return $"{Method(type, key: false, declaredFields: formatting != IntegerFormatting.Canonical, declaredType: declaredType)}(writer, {expr}, options);";
         }
 
-        /// <summary>The generated method that writes a value of
-        /// <paramref name="type"/>, or its text as a map key.</summary>
         private string Method(BoundType type, bool key, bool declaredFields = false, BoundType? declaredType = null)
         {
             var arguments = declaredType is null ? null : ArgumentPositions(declaredType);
@@ -653,9 +519,6 @@ internal static class WireFormWriter
             HostForm(sb, ind, type);
         }
 
-        /// <summary>What a declaration is written as. Read apart from the
-        /// writing, so that no helper is reached from two declaration kinds
-        /// of one dispatch.</summary>
         private enum Kind
         {
             Other,
@@ -679,9 +542,6 @@ internal static class WireFormWriter
         private static IReadOnlyList<FieldDecl> FieldsOf(AstNode record) =>
             record is ShapeDecl shape ? shape.Fields : ((EntityDecl)record).Fields;
 
-        /// <summary>A union with type cases: <c>{ "case": tag, "value": … }</c>,
-        /// the value in its own case's form and an inline case's value the
-        /// map of its payload fields.</summary>
         public void TaggedBody(StringBuilder sb, string ind, BoundType union, UnionDecl decl, BoundType? declaredUnion = null)
         {
             var module = _analysis.DeclaringModuleOf(union)?.Name;
@@ -726,8 +586,6 @@ internal static class WireFormWriter
             sb.AppendLine($"{ind}writer.WriteEndObject();");
         }
 
-        /// <summary>An inline union: its <c>$type</c> tag beside the payload
-        /// fields of its variant.</summary>
         private void InlineBody(StringBuilder sb, string ind, BoundType union, UnionDecl decl, string module,
             BoundType? declaredUnion)
         {
@@ -786,7 +644,6 @@ internal static class WireFormWriter
             sb.AppendLine($"{ind}writer.WriteEndObject();");
         }
 
-        /// <summary>A map key as the text its parser reads.</summary>
         private string KeyText(BoundType type, string expr)
         {
             if (type.Identity is BoundTypeIdentity.BuiltIn { Name: var scalar } && type.TypeArguments.Count == 0)
@@ -807,10 +664,6 @@ internal static class WireFormWriter
                 && _analysis.DeclarationOf(type) is { Declaration: TypeAliasDecl alias } declaration
                 && _analysis.BindTypeIn(alias.BaseType, declaration.Module.Name) is { } aliasBase)
                 return KeyText(aliasBase, expr + ".Value");
-            // Every other key that orders is a shape, a union or an error:
-            // the JSON text of the form Write gives it, which the boundary
-            // parser reads back for a shape or a union (an error is read only
-            // as a host value, as anywhere else).
             return $"{Method(type, key: true)}({expr}, options)";
         }
 

@@ -12,45 +12,13 @@ using Obligation = Trulic.Compiler.Analysis.ObligationPolicy;
 
 namespace Trulic.Verification;
 
-/// <summary>
-/// The outcome obligation (#302, <see cref="DiagnosticCodes.UntakenOutcome"/>):
-/// after the rows ran, every outcome of every recorded decision of a function
-/// body has evidence that meets the obligation
-/// (<see cref="OutcomeCoverage.MeetsObligation"/>): a <c>Verified</c> row took
-/// it, a proven claim reaches it, or a sampled claim ran it. One TRULIC3005
-/// names each outcome that has none, at its line. A dead outcome
-/// (TRULIC3022) owes nothing. The judgement is <c>ObligationPolicy.JudgeRun</c>;
-/// this class measures its inputs and words the findings. Shared by
-/// <c>trulic compile</c> and the editor, so both name the same outcomes.
-/// </summary>
 public static class OutcomeObligationRule
 {
-    /// <summary>One untaken outcome, or (with <see cref="Key"/> null) a
-    /// rejection kind without evidence.</summary>
-    /// <param name="ModuleIndex">Index of the module in the list the rule was given.</param>
-    /// <param name="Target"><c>Module.Function</c>.</param>
-    /// <param name="Key">The untaken outcome; null for a rejection obligation.</param>
-    /// <param name="Diagnostic">The diagnostic.</param>
     public sealed record Finding(int ModuleIndex, string Target, OutcomeKey? Key, CompilerDiagnostic Diagnostic)
     {
-        /// <summary>The row the suggestion writes for <see cref="Key"/>
-        /// (#1276 Q2), or null: none was asked for, or the verifier named no input a
-        /// row can write.</summary>
         public RowSuggestion.Suggested? Row { get; init; }
     }
 
-    /// <summary>
-    /// The findings over <paramref name="coverage"/>, which
-    /// <see cref="TrulicCoverage"/> computed over <paramref name="modules"/>.
-    /// A function the coverage does not hold is not judged, so a caller that
-    /// computes coverage for some functions judges only those. A function name
-    /// a module declares twice (a module mid-edit) is left out.
-    /// <para>With <paramref name="suggest"/>, Z3 is asked for inputs that
-    /// reach each untaken outcome (<see cref="RowSuggestion"/>), and each
-    /// TRULIC3005 says which row <c>trulic compile fix</c> adds, or that it
-    /// adds none. <paramref name="rows"/> answers in its place when given:
-    /// the editor keeps the rows Z3 named for a text it has not changed.</para>
-    /// </summary>
     public static IReadOnlyList<Finding> Check(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<FunctionCoverage> coverage,
@@ -102,9 +70,6 @@ public static class OutcomeObligationRule
                         var decisions = Decisions.Of(fn);
                         foreach (var key in untaken)
                         {
-                            // An outcome at no decision the body holds is still
-                            // named, by its position (review N6): the build
-                            // fails closed rather than passing it.
                             var (what, at) = decisions.Describe(key) is { } described
                                 ? ($"{described.What} (line {described.At.Line})", described.At)
                                 : ($"outcome {key.OutcomeId} of the decision at {key.Line}:{key.Column}", new SourceLocation(key.Line, key.Column));
@@ -156,8 +121,6 @@ public static class OutcomeObligationRule
         })];
     }
 
-    /// <summary>Measured private rejection obligations, sharing the semantic
-    /// analysis, conversion sites and static obligation map once per module.</summary>
     internal static IReadOnlyDictionary<string, FunctionObligations> PrivateRejectionObligations(
         IReadOnlyList<ModuleDecl> modules, IReadOnlyList<FunctionCoverage> coverage,
         Trulic.Compiler.Config.TrulicProjectConfig? config = null)
@@ -235,9 +198,6 @@ public static class OutcomeObligationRule
                 + "a row of a function that calls `" + fn.Name + "` counts too",
         };
 
-    /// <summary>The decisions of a body as the coverage keys name them: an
-    /// <c>if</c> (statement or expression), a match, a match guard and a
-    /// table, by position and kind.</summary>
     private sealed class Decisions
     {
         private readonly Dictionary<(SourceLocation, BranchSiteKind), AstNode> _at = new();

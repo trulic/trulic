@@ -8,27 +8,6 @@ using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Verification.Coverage;
 
-/// <summary>
-/// Which arguments of a row's recorded calls hold a redacting value, read
-/// at each call's site (review B5): a caller quote on a doc page must not
-/// show a value the caller's own page redacts, wherever the value went.
-/// <para>A call's argument holds one when it is bound to a parameter of the
-/// callee that carries <c>@Secret</c> or another <c>blocks</c> tag, or when
-/// the argument's expression at the call site reads such a value: a
-/// parameter of the calling function that holds one (it carries the tag, or
-/// its own caller passed one), a local bound from such a value (a
-/// <c>let</c>, a pattern binding of a match over it, a lambda's parameter
-/// over it), a field that carries the tag, or the result of a call whose
-/// return type carries it, however the call is written: bare, by its
-/// qualified name, or receiver-style (review B7). A pattern binds a tagged
-/// value at a tagged field, by name or by position (review N20). The caller
-/// is the call that was open when the call began, as the run recorded it
-/// (<see cref="CallRecord.Parent"/>), and its call sites are those its
-/// <c>check</c> clauses and its body write (review B7). Where the site cannot
-/// be read (no call of the callee is written in the caller, or the caller has
-/// no body), every argument holds one as soon as the caller holds any: the
-/// rule fails closed.</para>
-/// </summary>
 internal sealed class CallSiteSecrets
 {
     private readonly IReadOnlyList<ModuleDecl> _modules;
@@ -36,8 +15,6 @@ internal sealed class CallSiteSecrets
     private readonly DocTaggedFields _taggedFields;
     private readonly HashSet<string> _taggedReturns = new(StringComparer.Ordinal);
 
-    /// <summary>A name no identifier spells: an expression reads a tagged
-    /// field or a tagged return.</summary>
     private const string Tagged = "@tagged";
 
     public CallSiteSecrets(IReadOnlyList<ModuleDecl> modules, IReadOnlyCollection<string> redacting)
@@ -51,16 +28,10 @@ internal sealed class CallSiteSecrets
                     _taggedReturns.Add(fn.Name);
     }
 
-    /// <summary>The fields that carry a redacting tag
-    /// (<see cref="DocTaggedFields"/>).</summary>
     public DocTaggedFields TaggedFields => _taggedFields;
 
-    /// <summary>The tags whose values never reach a page.</summary>
     public IReadOnlyCollection<string> RedactingTagNames => _redacting;
 
-    /// <summary>For each of <paramref name="row"/>'s calls, in its order,
-    /// the positions of its arguments that hold a redacting value; null when
-    /// every position does.</summary>
     public IReadOnlyList<HashSet<int>?> Of(VerificationResult row)
     {
         var calls = row.Calls ?? [];
@@ -72,8 +43,6 @@ internal sealed class CallSiteSecrets
             var parent = calls[j].Parent;
             if (parent < 0 || parent >= j)
             {
-                // A call the row makes itself: its arguments are the row's
-                // inputs, redacted by the callee's tags.
                 secret.Add(declared);
                 continue;
             }
@@ -89,8 +58,6 @@ internal sealed class CallSiteSecrets
         return secret;
     }
 
-    /// <summary>The positions of <paramref name="decl"/>'s parameters that
-    /// carry a redacting tag.</summary>
     public HashSet<int> Declared(FunctionDecl? decl)
     {
         var positions = new HashSet<int>();
@@ -101,10 +68,6 @@ internal sealed class CallSiteSecrets
         return positions;
     }
 
-    /// <summary>The argument positions of the calls of <paramref name="callee"/>
-    /// written in <paramref name="caller"/>'s body that read a redacting value
-    /// when the caller's parameters at <paramref name="held"/> hold one (null:
-    /// all of them); null when the sites cannot be read and something is held.</summary>
     private HashSet<int>? AtCallSites(FunctionDecl? caller, HashSet<int>? held, string callee)
     {
         var anyHeld = held is null || held.Count > 0;
@@ -113,8 +76,6 @@ internal sealed class CallSiteSecrets
         for (var i = 0; i < caller.Params.Count; i++)
             if (held is null || held.Contains(i))
                 flow.Secret.Add(caller.Params[i].Name);
-        // The frame runs the check clauses before the body: their calls are
-        // call sites too (review B7).
         foreach (var check in caller.Checks)
         {
             flow.Walk(check.Condition);
@@ -162,9 +123,6 @@ internal sealed class CallSiteSecrets
         return module?.Declarations.OfType<FunctionDecl>().FirstOrDefault(f => f.Name == fqn[(dot + 1)..]);
     }
 
-    /// <summary>What each name of one body is bound from, and which names
-    /// hold a redacting value. Names are read by spelling over the whole
-    /// body, which only widens what is redacted.</summary>
     private sealed class Flow(CallSiteSecrets owner)
     {
         private readonly Dictionary<string, HashSet<string>> _boundFrom = new(StringComparer.Ordinal);
@@ -186,8 +144,6 @@ internal sealed class CallSiteSecrets
                     {
                         foreach (var name in Names(arm.Pattern))
                             Bind(name, subject);
-                        // A name bound at a tagged field holds the secret,
-                        // whatever the subject holds (review N20).
                         foreach (var name in TaggedNames(arm.Pattern))
                             Bind(name, [Tagged]);
                     }
@@ -199,8 +155,6 @@ internal sealed class CallSiteSecrets
                     var lambdas = call.Arguments.OfType<LambdaExpr>().ToList();
                     if (lambdas.Count > 0)
                     {
-                        // A lambda's parameter runs over what the call reads:
-                        // its receiver and its other arguments.
                         var over = Reads(call.Target);
                         foreach (var argument in call.Arguments)
                             if (argument is not LambdaExpr) over.UnionWith(Reads(argument));
@@ -219,7 +173,6 @@ internal sealed class CallSiteSecrets
             set.UnionWith(from);
         }
 
-        /// <summary>Closes <see cref="Secret"/> over the bindings.</summary>
         public void Close()
         {
             Secret.Add(Tagged);
@@ -238,8 +191,6 @@ internal sealed class CallSiteSecrets
 
         public bool ReadsTagged(AstNode node) => Reads(node).Contains(Tagged);
 
-        /// <summary>The names <paramref name="node"/> reads, and
-        /// <see cref="Tagged"/> when it reads a tagged field or return.</summary>
         private HashSet<string> Reads(AstNode node)
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
@@ -259,11 +210,6 @@ internal sealed class CallSiteSecrets
                     case MemberAccessExpr member when owner._taggedFields.Contains(member.MemberName):
                         names.Add(Tagged);
                         break;
-                    // A tagged return, however the call is written: the
-                    // binder resolves `Token(n)`, `Probe.Token(n)` and
-                    // `n.Token()` to the same function (review B7). A name
-                    // another module's untagged function shares only
-                    // redacts more.
                     case CallExpr call when CalleeName(call.Target) is { } callee && owner._taggedReturns.Contains(callee):
                         names.Add(Tagged);
                         break;
@@ -280,9 +226,6 @@ internal sealed class CallSiteSecrets
             _ => null,
         };
 
-        /// <summary>The names a pattern binds at a tagged field: under a
-        /// field it names (<c>User { Pin: p }</c>), or at a variant's
-        /// position (<c>Card(n)</c>).</summary>
         private List<string> TaggedNames(AstNode pattern)
         {
             var names = new List<string>();
@@ -312,7 +255,6 @@ internal sealed class CallSiteSecrets
             }
         }
 
-        /// <summary>The names a pattern binds, read as every identifier in it.</summary>
         private static List<string> Names(AstNode pattern)
         {
             var names = new List<string>();

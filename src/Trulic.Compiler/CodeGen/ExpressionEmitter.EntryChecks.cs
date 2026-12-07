@@ -7,38 +7,12 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// The entry re-check (§3.6, Q1 = B). A host may copy a record with C#'s
-/// <c>with</c>, which runs no check, so a value a host hands to a generated
-/// entry point may hold a record whose checks fail, at any depth: a field, an
-/// item of a list, the payload of a union case. Each entry walks its record
-/// arguments before it runs and re-runs every check it reaches, fail-fast.
-/// A default C# alias can also bypass its constructor. The same walk runs
-/// each alias's checks after it walks its base.
-/// Inside Trulic every value was built by a guarded constructor or re-checked
-/// by <c>with</c>, so a call from Trulic does not walk again.
-/// <para>
-/// The walk of a declared type is the static <c>__Verify</c> it carries: a
-/// shape or an entity re-runs its own checks and walks its fields, a union
-/// walks the payload of the case it holds. A generic declaration takes one
-/// verifier per type parameter, null where the argument holds no checks.
-/// </para>
-/// </summary>
 public static partial class ExpressionEmitter
 {
-    /// <summary>The type analysis of the module being emitted, or null outside
-    /// one.</summary>
     internal static ModuleAnalysis? TypeAnalysis => _typeAnalysis;
 
-    /// <summary><see cref="ModuleAnalysis.StringAliasHops"/> in the module
-    /// being emitted, or null when no analysis is in scope.</summary>
     internal static int? StringAliasHops(TypeRef type) => _typeAnalysis?.StringAliasHops(type);
 
-    /// <summary>
-    /// Whether a value of <paramref name="type"/> can hold an alias or
-    /// record with checks. With <paramref name="typeParametersCarry"/>, a type
-    /// parameter counts as one that can (a generic declaration's own walk).
-    /// </summary>
     internal static bool CarriesChecks(BoundType type, bool typeParametersCarry = false) =>
         _typeAnalysis is { } analysis
         && Carries(type, analysis, typeParametersCarry, new HashSet<string>(StringComparer.Ordinal));
@@ -53,13 +27,9 @@ public static partial class ExpressionEmitter
         && Carries(type, analysis, typeParametersCarry: true, new HashSet<string>(StringComparer.Ordinal),
             static (_, _) => false);
 
-    /// <summary>Whether the declaration <paramref name="declaration"/> of
-    /// <paramref name="module"/> carries a <c>__Verify</c>: its checks, or a
-    /// field or a case payload that can hold a record with checks.</summary>
     internal static bool DeclarationVerifies(string module, AstNode declaration) =>
         OpenInstance(module, declaration) is { } open && CarriesChecks(open, typeParametersCarry: true);
 
-    /// <summary>The declaration applied to its own type parameters.</summary>
     private static BoundType? OpenInstance(string module, AstNode declaration)
     {
         var (name, typeParameters) = declaration switch
@@ -83,8 +53,6 @@ public static partial class ExpressionEmitter
             arguments);
     }
 
-    /// <summary>Kinds a host-supplied argument can raise at the public entry.
-    /// A Trulic call reaches the body directly, so it owes no row for these.</summary>
     internal static IReadOnlyList<RejectionKind> EntryRejections(
         FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis, bool includeRecordChecks = true)
     {
@@ -112,10 +80,6 @@ public static partial class ExpressionEmitter
         }
         if (analysis.ResolveBaseType(type) is not { } resolved)
             return false;
-        // An alias joins the cycle guard too: one may name itself through a
-        // list or a map (`type Tree: List<Tree>`). A generic declaration
-        // whose fields instantiate it ever deeper has no fixed point; the cap
-        // stops that walk, which finds nothing new past it.
         var key = Key(type);
         if (visiting.Count > MaxCarriesDepth || !visiting.Add(key))
             return false;
@@ -150,7 +114,6 @@ public static partial class ExpressionEmitter
 
     private const int MaxCarriesDepth = 64;
 
-    /// <summary>A stable key for one instance of a type, for the cycle guard.</summary>
     private static string Key(BoundType type) => type.Identity switch
     {
         BoundTypeIdentity.Declared declared => $"{declared.ModuleName}.{declared.Name}"
@@ -161,9 +124,6 @@ public static partial class ExpressionEmitter
         _ => type.Type.Name,
     };
 
-    /// <summary>One case of a union, with the C# type a value of the case is
-    /// held as and the payload a walk reads: a type case's value whole
-    /// (<c>Member</c> null), an inline case's fields by name.</summary>
     private sealed record UnionCaseWalk(
         string Name,
         bool TypeCase,
@@ -195,13 +155,6 @@ public static partial class ExpressionEmitter
         return cases;
     }
 
-    /// <summary>
-    /// The statements that walk <paramref name="value"/>, a value of
-    /// <paramref name="type"/>, re-running every check of every record it
-    /// holds; empty where it holds none. <paramref name="verifierOf"/> names
-    /// the delegate a type parameter's values are walked with, inside a
-    /// generic declaration's own walk.
-    /// </summary>
     internal static string EntryWalk(
         BoundType type,
         string value,
@@ -313,30 +266,17 @@ public static partial class ExpressionEmitter
 
     private static string Spell(BoundType type) => CommonEmitter.SpellBoundType(type, BoundTypeNamespace);
 
-    /// <summary>Whether <paramref name="declaration"/> emits a
-    /// <c>__Verify</c> (<see cref="EmitDeclarationVerify"/>), and so
-    /// implements <c>Trulic.Runtime.IRechecked</c>: a generic entry walks a
-    /// value of its type parameter through it at run time (Codex P2 on
-    /// #1286).</summary>
     internal static bool DeclarationVerifies(AstNode declaration) =>
         _typeAnalysis is not null
         && EmittingModuleName is { } module
         && OpenInstance(module, declaration) is { } open
         && CarriesChecks(open, typeParametersCarry: true);
 
-    /// <summary>The runtime interface a value with checks implements.</summary>
     internal const string RecheckedInterface = EmittedTypeNames.IRechecked;
 
-    /// <summary>The runtime walk of a value whose type an entry knows only
-    /// through a type parameter.</summary>
     internal static string RuntimeEntryWalk(string value, string indent) =>
         $"{indent}{EmittedTypeNames.EntryVerify}.Value({value});\n";
 
-    /// <summary>
-    /// The <c>__Verify</c> of a shape, an entity or a union whose values can
-    /// hold a record with checks; nothing for any other. Emitted into the
-    /// type's body, where <paramref name="self"/> spells it.
-    /// </summary>
     internal static void EmitDeclarationVerify(StringBuilder sb, string module, AstNode declaration, string self, bool ownChecks)
     {
         if (_typeAnalysis is not { } analysis
@@ -397,15 +337,12 @@ public static partial class ExpressionEmitter
                 break;
         }
         sb.AppendLine("    }");
-        // A generic entry knows a value of its type parameter only at run
-        // time: the value walks itself, its own type arguments resolved there.
         var runtimeVerifiers = string.Concat(typeParameters.Select(parameter =>
             $", {EmittedTypeNames.EntryVerify}.For<{Spell(new BoundType(TypeRef.Simple(parameter.Name), parameter, []))}>()"));
         sb.AppendLine();
         sb.AppendLine($"    void {RecheckedInterface}.Recheck() => __Verify(this{runtimeVerifiers});");
     }
 
-    /// <summary>An alias's static and runtime entry walks share one verifier.</summary>
     internal static string EmitAliasRecheck(TypeAliasDecl alias)
     {
         if (_typeAnalysis is not { } analysis
@@ -429,8 +366,6 @@ public static partial class ExpressionEmitter
 
 public static partial class ExpressionEmitter
 {
-    /// <summary>The parameters of a function whose values can hold an alias or record
-    /// with checks, with their types: the arguments its public entry walks.</summary>
     internal static IReadOnlyList<(ParamDecl Param, BoundType Type)> EntryCheckedParams(IReadOnlyList<ParamDecl> parameters)
     {
         if (_typeAnalysis is not { } analysis)
@@ -442,17 +377,8 @@ public static partial class ExpressionEmitter
         return checkedParams;
     }
 
-    /// <summary>The method that holds the body of a function whose entry
-    /// re-checks its arguments; a call from Trulic calls it directly.</summary>
     internal static string EntryBodyName(string function) => function + "__Body";
 
-    /// <summary>
-    /// The call target a Trulic call to <paramref name="calleeName"/> uses:
-    /// the body method where the callee's entry re-checks its arguments, which
-    /// a value built in Trulic has already passed. A target this does not
-    /// recognize keeps the public entry, which re-checks and gives the same
-    /// result.
-    /// </summary>
     private static string EntryCallTarget(CallExpr call, string target, string? calleeName)
     {
         if (calleeName is null

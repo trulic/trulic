@@ -4,15 +4,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Refuses a call to a declared callable whose argument count differs from the
-/// declaration (<c>TRULIC2128</c>, #1036). It runs on the rewritten program, so
-/// a call written on a receiver has become the call the emitter lowers, with
-/// the receiver as its first argument. <see cref="ModuleAnalysis.CallParameterSlots"/>
-/// answers which function a spelling names, from the same index the emitter
-/// coerces arguments through. A subject application in a function's rows is
-/// judged against the function under test (<see cref="SubjectApplications"/>).
-/// </summary>
 public static class CallArityAnalyzer
 {
     internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
@@ -31,15 +22,6 @@ public static class CallArityAnalyzer
         return diagnostics;
     }
 
-    /// <summary>
-    /// The subject keyword in a function's rows, a <c>forall</c> row too, past
-    /// the leading application the row-input rules judge: <c>it(args)</c>
-    /// takes the count the row's inputs take, one argument for each parameter
-    /// and then up to one for each capability
-    /// (<see cref="Typer.PositionalRowSlot(FunctionDecl, int)"/>), and a bare
-    /// <c>it</c> that <see cref="SubjectApplicationLowerer.AppliedFunction"/>
-    /// does not apply is refused rather than read as a call.
-    /// </summary>
     private static void SubjectApplications(ModuleDecl module, List<Diagnostic> diagnostics)
     {
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
@@ -105,8 +87,6 @@ public static class CallArityAnalyzer
             Walk(child, analysis, binders, diagnostics);
     }
 
-    /// <summary>The parameters of the function the call names, from the
-    /// owner. A member-access target counts its receiver.</summary>
     private static IReadOnlyList<ParamDecl?>? Declared(
         CallExpr call, ModuleAnalysis analysis, ISet<string> binders) =>
         call.Target switch
@@ -130,9 +110,6 @@ public static class CallArityAnalyzer
             _ => "",
         };
         var message = $"'{name}' takes {Count(declared)}, and this call passes {Written(call)}.";
-        // The rewrite puts the receiver first and keeps the call's location,
-        // which is where the receiver starts. A written argument starts after
-        // the call.
         return call.Target is MemberAccessExpr
             || call.Arguments.Count > 0 && !Before(call.Location, call.Arguments[0].Location)
             ? message + " A receiver written before the name is the first argument."

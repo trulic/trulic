@@ -3,29 +3,8 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Generates input binding facade methods that accept host primitives,
-/// validate them, and delegate to Trulic functions.
-/// </summary>
 public static class FacadeEmitter
 {
-    /// <summary>
-    /// Emits a facade class for functions that have typed-alias parameters.
-    /// Returns null if no facade is needed.
-    /// </summary>
-    /// <param name="inferredEmits">
-    /// The module's function-name → inferred-emit-type map (see
-    /// <see cref="Analysis.IntentInferrer.InferEmits"/>). A function present in
-    /// this map returns <c>DomainOutcome&lt;T&gt;</c> (or
-    /// <c>Result&lt;DomainOutcome&lt;T&gt;, E&gt;</c> when it also rejects), so the
-    /// facade's success payload — and every <c>Result&lt;…&gt;</c> the facade
-    /// constructs — must carry <c>DomainOutcome&lt;T&gt;</c>, not the bare
-    /// <c>T</c>. When null (single-emitter tests) every function is treated as
-    /// non-emitting.
-    /// </param>
-    /// <param name="emittedNamespace">The resolved namespace that owns local
-    /// alias types. Production emission supplies it so facade methods cannot
-    /// shadow static alias members.</param>
     public static string? Emit(IReadOnlyList<FunctionDecl> functions, IReadOnlyList<TypeAliasDecl> typeAliases,
         string? functionsClassName = null, EmitContext? context = null,
         IReadOnlyDictionary<string, string>? inferredEmits = null, string? emittedNamespace = null)
@@ -40,8 +19,6 @@ public static class FacadeEmitter
 
         foreach (var func in functions)
         {
-            // Skip extern functions (host-provided implementations), and a
-            // private function, which the host does not call (#1247).
             if (func.Kind == FunctionKind.Extern || !func.Visibility.EmitsPublic()) continue;
 
             // Check if any parameter uses a type alias
@@ -89,10 +66,6 @@ public static class FacadeEmitter
         bool emits,
         string? emittedNamespace)
     {
-        // Build parameter list — replace alias types with their base types.
-        // #417: the facade is the public boundary surface hosts reflect over, so
-        // governance tags on the parameter must carry through here too — even
-        // though the facade parameter is primitive-bound (e.g. `string`/`decimal`).
         var parameters = new List<string>();
         foreach (var p in func.Params)
         {
@@ -104,30 +77,13 @@ public static class FacadeEmitter
             parameters.Add($"{tagAttrs}{paramType} {name}");
         }
 
-        // Add capability params for contextual functions as required,
-        // non-nullable host-supplied arguments (ADR-0011); the value flows
-        // through to the underlying function unchanged.
         if (func.Kind == FunctionKind.Contextual)
         {
             foreach (var cap in func.Capabilities)
                 parameters.Add(CommonEmitter.CapabilityParameter(cap));
         }
 
-        // Error channel:
-        //  * rejects U, no validatable alias param → the only error source is the
-        //    function's own rejection, so ride its typed `U` channel directly.
-        //  * rejects U *and* a validated alias param → two heterogeneous error
-        //    sources (an input-validation string and the domain rejection `U`),
-        //    so the channel stays `object`. Typing it would mean injecting a
-        //    facade-validation variant into `U`, which would pollute `U` for
-        //    every non-facade consumer's exhaustive matches — see #452 discussion.
-        //  * no rejects → validation-only errors, carried as `string`.
         var returnType = CommonEmitter.ResolveType(func.ReturnType, context);
-        // An emitting function returns DomainOutcome<T> (result + intents), so the
-        // facade's success payload is that whole outcome — the host commits the
-        // intents alongside the result (outbox). This is the type carried through
-        // every Result<…> the facade constructs, including the validation-failure
-        // early returns; the bare T never appears in a facade success position.
         var successType = emits ? $"{EmittedTypeNames.DomainOutcome}<{returnType}>" : returnType;
         var hasValidatedAliasParam = aliasParams.Any(ap => ap.Alias.Checks.Count > 0);
         string errorType;
@@ -180,8 +136,6 @@ public static class FacadeEmitter
 
         if (func.Rejects is not null)
         {
-            // A rejecting emitting function returns Result<DomainOutcome<T>, E>, so
-            // result.Value is already the DomainOutcome<T> the facade re-wraps.
             sb.AppendLine($"        {FunctionEmitter.ReturnTypeOf(func, emits, context)} result = {callExpr};");
             sb.AppendLine("        if (result.IsError)");
             sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{successType}, {errorType}>(result.Error);");

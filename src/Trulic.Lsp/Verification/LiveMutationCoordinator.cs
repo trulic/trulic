@@ -18,48 +18,20 @@ using Policy = Trulic.Lsp.MutationFeedbackPolicy;
 
 namespace Trulic.Lsp.Verification;
 
-/// <summary>
-/// Point-in-time live mutation status for one declaration, passed to
-/// <see cref="MutationStatus.Describe"/>.
-/// </summary>
 internal sealed record LiveMutationSnapshot(
     Policy.LiveEvidenceState State,
     DocMutationCounts? Counts = null);
 
-/// <summary>
-/// Freshness inputs evaluated before publishing a batch result to the
-/// declaration evidence store.
-/// </summary>
 internal sealed record LiveMutationPublishCheck(
     bool SameSnapshot,
     bool SameLogicHash,
     bool SameRowsHash,
     bool SameHostStamp);
 
-/// <summary>
-/// Workspace-scoped coordinator for idle live mutation feedback (#1463).
-/// Tracks declaration-level in-memory evidence keyed by Logic Hash, Rows Hash,
-/// effective mutation config fingerprint, and bound host C# content stamps;
-/// invalidates precisely on edits, file changes, config reloads, and host C#
-/// edits; keeps <see cref="OnWorkspaceChanged"/> O(1) on the edit lane by
-/// reconciling lazily on hover or idle; runs checks off the edit lane on a
-/// bounded worker pool separate from the SMT pool; cancels obsolete checks on
-/// edit without stranding siblings; rejects stale results on publish and on
-/// read; and drains admitted work on <see cref="Dispose"/>.
-/// </summary>
 internal sealed class LiveMutationCoordinator : IDisposable
 {
-    /// <summary>
-    /// Idle delay after workspace activity before dispatching queued mutation
-    /// batches. Derived from the root-system stage measurements in ADR-0046.
-    /// </summary>
     internal static readonly TimeSpan DefaultIdleDelay = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>
-    /// Bounded worker pool ceiling for concurrent live mutation batches,
-    /// separate from the SMT pool. Derived from ADR-0046 measurements so live
-    /// mutation leaves cores free for editor responsiveness and inline rows.
-    /// </summary>
     internal static int DefaultMaxWorkers =>
         Math.Min(2, Math.Max(1, Environment.ProcessorCount / 4));
 
@@ -110,15 +82,10 @@ internal sealed class LiveMutationCoordinator : IDisposable
     private bool _initialized;
     private int _disposed;
 
-    /// <summary>Optional test hook fired inside <see cref="ReconcileIfPending"/>
-    /// after snapshot capture and before committing under <see cref="_gate"/>.</summary>
     internal Action? BeforeReconcileCommitForTest { get; set; }
 
-    /// <summary>Optional test hook fired inside <see cref="OnIdleTimerFired"/>
-    /// after planning and before taking <see cref="_gate"/> to dispatch.</summary>
     internal Action? BeforeIdleDispatchForTest { get; set; }
 
-    /// <summary>Number of background batch runners admitted after planning.</summary>
     internal int RunnerLaunchesForTest => Volatile.Read(ref _runnerLaunchesForTest);
 
     public LiveMutationCoordinator(
@@ -146,10 +113,8 @@ internal sealed class LiveMutationCoordinator : IDisposable
         Policy.MutationFeedbackPolicyFunctions.IsFreshPublish(
             check.SameSnapshot, check.SameLogicHash, check.SameRowsHash, check.SameHostStamp);
 
-    /// <summary>Completes once all admitted mutation work has finished and resources are released.</summary>
     internal Task DisposalCompleted => _disposalCompleted.Task;
 
-    /// <summary>Completes once all currently running mutation tasks finish.</summary>
     internal Task WorkIdle
     {
         get
@@ -159,10 +124,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
         }
     }
 
-    /// <summary>
-    /// Seed initial workspace hashes and host stamps on startup without
-    /// triggering a workspace-wide mutation sweep.
-    /// </summary>
     public void Initialize(TrulicWorkspace workspace)
     {
         ArgumentNullException.ThrowIfNull(workspace);
@@ -214,13 +175,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
         }
     }
 
-    /// <summary>
-    /// Record workspace activity on the edit lane in O(1) time: cancel
-    /// affected in-flight batches synchronously, re-queue their targets so no
-    /// sibling strands, advance the snapshot version, and arm the idle timer.
-    /// Full hash/closure/host reconciliation runs lazily off the edit lane on
-    /// idle or on hover read.
-    /// </summary>
     public void OnWorkspaceChanged(
         TrulicWorkspace workspace,
         string? editedUri = null,
@@ -232,9 +186,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
         var editedModuleName = editedUri is not null
             ? workspace.GetDocumentModule(editedUri)?.Name
             : null;
-        // Capture the build-results stamp at change arrival for host/config
-        // notifications so a fresh build written before lazy reconciliation
-        // runs is never falsely superseded.
         var captureBuildStamp = checkHostStamps || editedUri is null;
         var buildStampAtEvent = captureBuildStamp
             ? MutationStatus.BuildResultsFileStamp(workspace.RootPath)
@@ -310,9 +261,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
                 }
             }
 
-            // Cancel any in-flight batch whose scope includes the edited module
-            // (or all batches on config/host/multi-file/unparsed changes), and
-            // re-queue every cancelled target so no sibling strands in Checking.
             foreach (var batch in _inFlight)
             {
                 if (editedModuleName is null
@@ -331,10 +279,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
             SafeCancel(cts);
     }
 
-    /// <summary>
-    /// Handle a watched host <c>.cs</c> file change by checking bound impl
-    /// content stamps and invalidating affected declarations.
-    /// </summary>
     public void OnHostFileChanged(TrulicWorkspace workspace, string fullPath)
     {
         ArgumentNullException.ThrowIfNull(workspace);
@@ -342,11 +286,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
         OnWorkspaceChanged(workspace, editedUri: null, checkHostStamps: true);
     }
 
-    /// <summary>
-    /// Whether a host C# or <c>trulic.json</c> change has invalidated
-    /// <paramref name="moduleName"/>.<paramref name="declarationName"/> since
-    /// the current <c>.trulic/mutation-results.json</c> on disk was written.
-    /// </summary>
     public bool IsBuildResultSuperseded(
         TrulicWorkspace workspace,
         string moduleName,
@@ -379,13 +318,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
         return false;
     }
 
-    /// <summary>
-    /// Read the current live mutation status for
-    /// <paramref name="moduleName"/>.<paramref name="declarationName"/>,
-    /// reconciling pending edits lazily, surfacing unavailable states even for
-    /// unedited declarations, and enforcing freshness on read against current
-    /// hashes, config, and host impl files on disk.
-    /// </summary>
     public LiveMutationSnapshot GetLiveEvidence(
         TrulicWorkspace workspace,
         string moduleName,
@@ -425,8 +357,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
         if (stored is null)
             return new LiveMutationSnapshot(Policy.LiveEvidenceState.Unmeasured);
 
-        // Verify freshness on read: hashes, effective mutation config, and
-        // bound host impl content on disk must still match.
         var analyzed = workspace.GetAnalyzedModules();
         var current = MutationStatus.CurrentHashes(analyzed, target);
         var currentConfig = ComputeConfigFingerprint(workspace.ProjectConfig);
@@ -497,8 +427,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
                 || snapshot.AnalyzedModules.Count != priorModuleNames.Count
                 || snapshot.AnalyzedModules.Any(m => !priorModuleNames.Contains(m.Name));
 
-            // Only hash host impl files on disk when a host/config event asked for
-            // it, on initial seed, or when bound impl paths changed.
             Dictionary<string, string>? computedHostStamps = null;
             Dictionary<string, HashSet<string>>? computedImplToTargets = null;
             if (checkHostStamps || needInitialSeed || implSetChanged)
@@ -509,8 +437,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
                     : new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
             }
 
-            // Compute host-reachable modules off _gate so comment-only edits
-            // never parse `.impl.cs` files under the edit-lane lock.
             HashSet<string>? computedHostReachable = null;
             if (checkHostStamps || needInitialSeed || implSetChanged || moduleNamesChanged)
             {
@@ -534,9 +460,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
             {
                 if (_disposed != 0) return;
 
-                // Another edit or host-file notification arrived while we were
-                // computing hashes/stamps off the lock: discard this stale pass
-                // and re-loop so no notification or stamp is ever dropped.
                 if (_changeGeneration != capturedGen)
                 {
                     retryNeeded = true;
@@ -631,8 +554,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
                         }
                     }
 
-                    // Expand invalidation for host C# changes (impl files or host module rows),
-                    // applying the build stamp captured when each changed impl file's bytes moved.
                     if (changedImplPaths.Count > 0)
                     {
                         foreach (var changedPath in changedImplPaths)
@@ -688,9 +609,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
                         }
                     }
 
-                    // Remove declarations that no longer exist, and record their prior
-                    // modules so deleting a C#-called Trulic helper invalidates
-                    // host-scoped declarations that depended on it.
                     var removedTargets = _lastHashes.Keys
                         .Where(k => !currentHashes.ContainsKey(k))
                         .ToList();
@@ -711,10 +629,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
                         _queuedTargets.Remove(removed);
                     }
 
-                    // Sibling host helper invalidation: if a pure module reachable from
-                    // a host `.impl.cs` changed or was deleted, invalidate every surviving
-                    // non-extern host-scoped declaration (whether live-tracked or build-only)
-                    // so stale build verdicts cannot survive a deleted/edited C#-called helper.
                     var currentHostReachable = computedHostReachable
                         ?? new HashSet<string>(_lastHostReachableModules, StringComparer.Ordinal);
                     if (changedModules.Count > 0
@@ -789,8 +703,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
                     }
                     UpdateUriModuleMapLocked(snapshot);
 
-                    // Cancel any in-flight batches affected by newly-discovered invalidations,
-                    // and re-queue unedited siblings so nothing strands in Checking.
                     var cancelSet = new HashSet<string>(invalidated, StringComparer.Ordinal);
                     cancelSet.UnionWith(removedTargets);
                     foreach (var batch in _inFlight)
@@ -852,9 +764,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
                         }
                     }
 
-                    // Ensure any already-queued target (e.g. re-queued sibling from a
-                    // cancelled batch) still passes admission; otherwise move it to
-                    // Unavailable rather than stranding it in Pending.
                     foreach (var queued in _queuedTargets.ToList())
                     {
                         if (!currentHashes.TryGetValue(queued, out var hashes))
@@ -954,8 +863,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
         lock (_gate)
         {
             if (_disposed != 0) return;
-            // If a newer edit re-armed the idle timer while ReconcileIfPending
-            // was running, leave that newer timer intact and let it dispatch.
             if (timerGen != _idleTimerGeneration || _reconcilePending)
                 return;
             DisposeIdleTimerLocked();
@@ -969,9 +876,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
             editedModuleName = _lastEditedModuleName;
             configFingerprint = _lastConfigFingerprint;
 
-            // Bind every dequeued target to this snapshot version so targets
-            // queued before an unrelated edit publish cleanly, while any later
-            // edit to a target advances its SnapshotVersion and rejects this batch.
             foreach (var target in targetsToRun)
             {
                 if (_evidence.TryGetValue(target, out var pending))
@@ -988,14 +892,9 @@ internal sealed class LiveMutationCoordinator : IDisposable
             editedModuleName);
         var planMs = Stopwatch.GetElapsedTime(planStart).TotalMilliseconds;
 
-        // Record HasHostCode from the plan immediately (before deferred host
-        // batches wait on pure batches) and drop any unresolvable target so
-        // nothing strands in Pending.
         var plannedByName = planned.ToDictionary(t => t.TargetFqn, StringComparer.Ordinal);
         BeforeIdleDispatchForTest?.Invoke();
 
-        // Group into priority-ordered batches using the dogfooded SchedulingLane policy:
-        // EditedPure -> AffectedPure -> EditedHost -> AffectedHost.
         var groupedBatches = planned
             .GroupBy(t => (
                 Priority: PriorityRank(Policy.MutationFeedbackPolicyFunctions.SchedulingLane(t.InEditedFile, t.HasHostCode)),
@@ -1036,8 +935,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
             if (planned.Count == 0)
                 return;
 
-            // Register runnerTask in _activeTasks under the same lock that checks
-            // _disposed so Dispose() never releases resources before seeing it.
             Interlocked.Increment(ref _runnerLaunchesForTest);
             runnerTask = Task.Run(() => RunBatchesAsync(
                 snapshot, snapshotVersion, configFingerprint,
@@ -1056,8 +953,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
         List<List<LiveMutationTarget>> hostBatches,
         double planMs)
     {
-        // Cap per-batch variant parallelism at 1 so overlapping batches across
-        // concurrent snapshots never exceed _maxWorkers total variant workers.
         var pureTasks = pureBatches
             .Select((batch, idx) => ExecuteBatchAsync(
                 snapshot, snapshotVersion, configFingerprint,
@@ -1112,8 +1007,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
             await _workerPool.WaitAsync(batchCts.Token).ConfigureAwait(false);
             slotAcquired = true;
 
-            // Transition admitted targets from Pending -> Checking once a worker
-            // slot is acquired.
             lock (_gate)
             {
                 if (_disposed != 0 || !AnyTargetStillAtSnapshotLocked(targetSet, snapshotVersion))
@@ -1147,8 +1040,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
 
             var output = await _executor.ExecuteAsync(request, batchCts.Token).ConfigureAwait(false);
 
-            // Reconcile any edit that arrived while executing so the publish
-            // guard compares against the latest workspace hashes and snapshot.
             ReconcileIfPending(workspace: null);
 
             var publishStart = Stopwatch.GetTimestamp();
@@ -1244,18 +1135,12 @@ internal sealed class LiveMutationCoordinator : IDisposable
                     }
                     else if (sameSnapshot && storedEntry is { State: Policy.LiveEvidenceState.Variants.Checking })
                     {
-                        // Executor returned neither counts nor an unavailability signal;
-                        // never fabricate "no variants".
                         _evidence[target] = storedEntry with { State = Policy.LiveEvidenceState.Pending };
                     }
                 }
 
                 if (needRetryTimer)
                 {
-                    // Do NOT overwrite _lastHostStamps here: mark a pending host
-                    // reconcile so all declarations bound to the changed impl file
-                    // (including siblings whose watcher notification arrives late)
-                    // are invalidated and receive SupersededBuildStamp.
                     _changeGeneration++;
                     _reconcilePending = true;
                     _pendingCheckHostStamps = true;
@@ -1282,8 +1167,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
         }
         catch (OperationCanceledException) when (batchCts?.IsCancellationRequested == true)
         {
-            // Cancelled by a superseding edit or Dispose; unedited siblings were
-            // already re-queued under _gate before cancellation fired.
         }
 #pragma warning disable CA1031 // Never strand targets in Checking or leak unobserved background faults.
         catch (Exception)
@@ -1313,8 +1196,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
                             }
                             else
                             {
-                                // Retries exhausted: record an explicit terminal unavailable state
-                                // so hover never shows "mutation pending" beside a stale build.
                                 _evidence[target] = current with
                                 {
                                     State = Policy.LiveEvidenceState.UnavailableCheckFailed,
@@ -1598,12 +1479,6 @@ internal sealed class LiveMutationCoordinator : IDisposable
         return null;
     }
 
-    /// <summary>
-    /// Every module whose own diagnostics or any transitively imported
-    /// module's diagnostics carry an effective error (after <c>trulic.json</c>
-    /// overrides), excluding TRULIC3005 (untaken outcome). Unparsed files that
-    /// cause unresolved imports produce TRULIC2xxx errors on their importers.
-    /// </summary>
     private static HashSet<string> ComputeModulesWithClosureErrors(
         TrulicWorkspace.WorkspaceAnalysisSnapshot snapshot)
     {

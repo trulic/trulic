@@ -2,7 +2,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>Allocates emitted generic parameter names without changing source-facing names.</summary>
 internal static class GenericParameterEmission
 {
     private static readonly string[] RecordMembers =

@@ -6,14 +6,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// An <c>example</c> of a generic shape or entity names its type arguments
-/// after its name (#700, TRULIC2145): <c>example One: Box&lt;Integer&gt;</c>.
-/// An example's annotation must name its own declaration with that
-/// declaration's arity. A construction <c>Box { … }</c> infers its type
-/// arguments in the typing pass (#1241, D2). A construction names the shape
-/// or entity it builds, never an alias over one (TRULIC2148).
-/// </summary>
 internal static class GenericTypeArgumentSpellingAnalyzer
 {
     public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
@@ -74,17 +66,12 @@ internal static class GenericTypeArgumentSpellingAnalyzer
 
     private static void CheckConstructions(AstNode node, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
-        // A construction through an alias reached the host as the alias
-        // wrapper called with its base's fields (#1205); the alias call
-        // builds the base first.
         if (node is ConstructExpr aliased
             && analysis.ConstructType(aliased.Type) is { } named
             && analysis.DeclarationOf(named)?.Declaration is TypeAliasDecl alias
             && analysis.ResolvedDeclarationOf(named)?.Declaration is ShapeDecl or EntityDecl
             && analysis.ResolveBaseType(named)?.Base is { } built)
         {
-            // The remedy builds the shape or entity at the end of the chain,
-            // since a construction through the alias's own base may be one too.
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ConstructionThroughAlias,
                 $"`{alias.Name}` is an alias of `{alias.BaseType.Format()}`, and a construction names the shape or "
@@ -97,14 +84,6 @@ internal static class GenericTypeArgumentSpellingAnalyzer
             CheckConstructions(child, analysis, diagnostics);
     }
 
-    /// <summary>
-    /// Whether a value of <paramref name="value"/> positively cannot fill a
-    /// <paramref name="slot"/> of the same generic shape, entity or union as
-    /// it is, because a type argument differs (TRULIC2146). Built-in arguments
-    /// that emit one C# type agree, an alias argument agrees only with
-    /// itself, and a type parameter declines. A stored instance that lands at
-    /// the slot's is converted there (<see cref="Binding.ConversionLattice.StoredLands"/>).
-    /// </summary>
     internal static bool InstantiationsDisagree(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
         value.TypeArguments.Count > 0
         && Equals(value.Identity, slot.Identity)
@@ -123,13 +102,8 @@ internal static class GenericTypeArgumentSpellingAnalyzer
                     return true;
             return false;
         }
-        // An argument still open is judged where it is closed. An alias is not
-        // transparent here: each `type X: Base` emits its own host type, so a
-        // `Box<Qty>` is no `Box<Integer>` in C# and the identities decide.
         if (value.Identity is BoundTypeIdentity.TypeParameter || slot.Identity is BoundTypeIdentity.TypeParameter)
             return false;
-        // Two built-ins agree only when they emit one C# type; an instance converts to another
-        // only where the slot rule lands it, so slot acceptance does not reach here.
         if (value.Identity is BoundTypeIdentity.BuiltIn { Name: var valueName }
             && slot.Identity is BoundTypeIdentity.BuiltIn { Name: var slotName })
         {

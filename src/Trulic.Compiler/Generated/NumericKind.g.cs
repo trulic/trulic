@@ -49,22 +49,7 @@ public abstract record NumericKind : global::System.IComparable<NumericKind>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
-        {
-            (Variants.Integer left, Variants.Integer right) => CompareVariant0(left, right),
-            (Variants.Decimal left, Variants.Decimal right) => CompareVariant1(left, right),
-            _ => 0
-        };
-
-        static int CompareVariant0(Variants.Integer left, Variants.Integer right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.Decimal left, Variants.Decimal right)
-        {
-            return 0;
-        }
+        return 0;
     }
 
     public static readonly NumericKind Integer = new Variants.Integer();

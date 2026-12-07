@@ -3,9 +3,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Emits trait declarations as C# interfaces.
-/// </summary>
 public static class TraitEmitter
 {
     public static string Emit(TraitDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null)

@@ -6,50 +6,11 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Refuses an arithmetic or ordering operator over two non-temporal governed
-/// scalars that §3.1 does not define (#882, <c>TRULIC2117</c>).
-///
-/// <para>The table is <see cref="ExpressionTypes.ClassifyScalarArithmetic"/>,
-/// which the binder also reads. One owner, so the type a consumer reads and
-/// the refusal an author sees cannot disagree.</para>
-///
-/// <para>Without this rule the pair reaches the host. <c>Decimal / Uuid</c>
-/// is CS0019 naming <c>Guid</c>, and <c>Boolean / Decimal</c> is CS0030 — a
-/// C# type nothing in the source spells, on a program analysis
-/// accepted. <c>Uuid &lt; Uuid</c> is sharper: the host defines an ordering
-/// over <c>Guid</c>, so it COMPILED into an operation the language never
-/// named.</para>
-///
-/// <para>An aggregate operand, a built-in container or a map's entry, is in
-/// the table too (#1103). Its operand is named by its bound type
-/// (<see cref="ExpressionTypes.ArithmeticOperands"/>), because a name-keyed
-/// scope does not name an entry.</para>
-///
-/// <para>Positive determination on BOTH operands. An operand the binder cannot
-/// type declines, because over-fire is the expensive failure for a
-/// non-overridable error. A temporal operand is
-/// <see cref="TemporalArithmeticAnalyzer"/>'s, <c>String + T</c> is
-/// <see cref="ImplicitRenderingAnalyzer"/>'s and equality is
-/// <see cref="ScalarEqualityAnalyzer"/>'s; the table declines all three, so
-/// one fault keeps one cause.</para>
-/// </summary>
 public static class ScalarArithmeticAnalyzer
 {
-    /// <summary>
-    /// The operators this rule answers for. Equality is
-    /// <see cref="ScalarEqualityAnalyzer"/>'s. <c>%</c> is the row the lexer
-    /// has no token for yet, kept so the day it lands it is refused rather
-    /// than emitted.
-    /// </summary>
     private static readonly HashSet<string> Operators =
         new(System.StringComparer.Ordinal) { "+", "-", "*", "/", "%", "<", "<=", ">", ">=" };
 
-    /// <summary>
-    /// Walks each expression <see cref="ExpressionRootEnumerator"/> enumerates.
-    /// <see cref="ComparisonOperatorAnalyzer"/> also hands each claim-row
-    /// comparison to <see cref="CheckBinary"/>.
-    /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
         => Analyze(module, ModuleAnalysis.Build(module, allModules));
@@ -95,46 +56,17 @@ public static class ScalarArithmeticAnalyzer
         || node is UnaryExpr { Operator: "-" }
         || node is RoundedExpr;
 
-    /// <summary>
-    /// One binary comparison, from this rule's table. Reachable so a row can be
-    /// LOWERED to the <see cref="BinaryExpr"/> its `where` twin is and checked
-    /// here, rather than a second copy of the question living beside a row
-    /// (#908). <see cref="ComparisonOperatorAnalyzer"/> is the caller.
-    /// </summary>
     internal static void CheckBinary(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        // Through the operand-pair owner, so a target-typed literal arrives as
-        // the scalar it denotes (#794): `s < "abc"` over a String is two
-        // Strings, not a mixup of two types the author never wrote.
         var (left, right) = ExpressionTypes.OperandBaseTypes(node, scope, analysis);
         Check(node.Operator, left, right, node.Location, diagnostics);
         CheckUnorderableSide(node.Operator, left, right, node.Location, diagnostics);
     }
 
-    /// <summary>
-    /// An ORDERING over a name that carries none is refused whatever the other
-    /// side is — including a side nothing types.
-    /// <para>
-    /// The pair rule needs both operands determined, and that is right for a
-    /// question about a PAIR: whether two names combine depends on both. This
-    /// one does not. A name the table refuses every ordering over refuses it
-    /// against every partner, so an untyped partner withholds nothing. Waiting
-    /// for it let `(Bytes.Empty) &gt;= Decode("00ff")` past a
-    /// <c>rejects</c>-bearing callee the binder declines to type, and the
-    /// emitter's own refusal — the throw its comment calls unreachable — was
-    /// the only answer left (#404, #908).
-    /// </para>
-    /// <para>
-    /// Read off the table rather than listed: a name is unorderable exactly
-    /// when the table refuses the operator over it and itself. Orderings only
-    /// ever hold between one name and itself or between two numbers, so a name
-    /// that fails against itself fails against everything.
-    /// </para>
-    /// </summary>
     private static void CheckUnorderableSide(
         string op, string? left, string? right, SourceLocation location,
         List<Diagnostic> diagnostics)
@@ -181,18 +113,10 @@ public static class ScalarArithmeticAnalyzer
             node.Location));
     }
 
-    /// <summary>
-    /// A <c>rounded</c> term over a governed non-numeric operand has no value
-    /// to round (TRULIC2117).
-    /// </summary>
     private static void CheckRounded(
         RoundedExpr node, BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         var operand = ExpressionTypes.ArithmeticOperand(node.Operand, site, analysis);
-        // A governed non-number, an aggregate, or a declared type that is no
-        // number (an enum, a union, a record) has no value to round. The host
-        // would round an enum's ordinal. A
-        // temporal operand is TemporalArithmeticAnalyzer's (TRULIC2107).
         if (ExpressionTypes.IsGovernedNonNumeric(operand)
             || operand is not null && !ConversionLattice.IsNumeric(operand) && !Rounding.IsWholeNumberBase(operand)
                && !ExpressionTypes.IsTemporalBase(operand))
@@ -215,12 +139,6 @@ public static class ScalarArithmeticAnalyzer
             DiagnosticSeverity.Error,
             location);
 
-    /// <summary>
-    /// What is true of the pair, naming the types the author wrote. Each
-    /// remedy states what the refused operand DOES carry, so the author is
-    /// pointed at the operators that exist rather than told only that this one
-    /// does not.
-    /// </summary>
     private static string Remedy(string op, string left, string right)
     {
         if (ExpressionTypes.IsAggregateName(left) || ExpressionTypes.IsAggregateName(right))
@@ -251,7 +169,6 @@ public static class ScalarArithmeticAnalyzer
               + "are not quantities, and this language defines no operator between them";
     }
 
-    /// <summary>The operators a non-numeric governed name DOES carry.</summary>
     private static string Carries(string name) => name switch
     {
         "String" => "A `String` joins with another `String` through `+`, orders against one, "

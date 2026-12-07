@@ -6,9 +6,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Owns the full analysis for each rewritten module in one semantic-analysis run.
-/// </summary>
 internal sealed class ModuleAnalysisSet
 {
     private readonly Dictionary<ModuleDecl, ModuleAnalysis> _byModule;

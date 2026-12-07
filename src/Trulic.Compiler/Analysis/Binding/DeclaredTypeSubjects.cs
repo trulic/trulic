@@ -3,28 +3,12 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
-/// <summary>
-/// What a subject DENOTES, reduced to the four facts a destructuring position
-/// needs. A consumer's own richer domain model — scalar classes, Boolean
-/// closers, effective error variants — is its business; this is the part the
-/// four conditions read.
-/// </summary>
 internal readonly record struct PatternSubjectIdentity(
     bool HasVariants,
     string? UnionName,
     string? UnionDeclaringModule,
     string? TerminalTypeName);
 
-/// <summary>
-/// What a declared type name denotes, for a consumer that needs only a
-/// subject's identity and none of a richer domain model. <see cref="Terminal"/> says what a type with no variants is,
-/// read from its declaration where the name binds, so a base that an import
-/// hides from the consumer still has a kind. <see cref="OptionPayload"/> is
-/// the subject of an <c>Option</c>'s type argument. <see cref="Domain"/> is the
-/// variant domain of a union or enum subject, and <see cref="Bound"/> the bound
-/// type a subject from <see cref="DeclaredTypeSubjects.ResolveBound"/> was read
-/// from.
-/// </summary>
 internal sealed record DeclaredTypeSubject(
     PatternSubjectIdentity Identity,
     TerminalKind Terminal = TerminalKind.Other,
@@ -32,49 +16,17 @@ internal sealed record DeclaredTypeSubject(
     VariantDomain? Domain = null,
     BoundType? Bound = null);
 
-/// <summary>What a terminal type with no variants is.</summary>
 internal enum TerminalKind
 {
-    /// <summary>A union, a generic type, a trait, or a type not followed.</summary>
     Other,
 
-    /// <summary>A built-in scalar of <c>SymbolTable.BuiltInTypeNames</c>.</summary>
     BuiltInScalar,
 
-    /// <summary>A declared shape or entity, generic or not, or a map's
-    /// entry.</summary>
     Aggregate,
 }
 
-/// <summary>
-/// The subject resolver for consumers with no domain model of their own: what
-/// a BOUND type denotes (<see cref="ResolveBound"/>), adapted from
-/// <see cref="ModuleAnalysis"/>, which owns the alias walk, the declaration
-/// lookup and the effective-variant enumeration; this derives nothing.
-/// <para>
-/// A consumer that already owns a domain model adapts THAT instead, next to it,
-/// rather than re-deriving resolution here — <c>TransitionAnalyzer</c>'s
-/// literal-pattern rule does exactly that.
-/// </para>
-/// </summary>
 internal static class DeclaredTypeSubjects
 {
-    /// <summary>
-    /// The subject a BOUND type denotes: the binder's answer for an expression,
-    /// so an intrinsic result and an alias whose base an import hides both
-    /// type. The alias walk and the declaration lookup are
-    /// <see cref="ModuleAnalysis"/>'s. A type parameter and a <c>Result</c>
-    /// decline; an <c>Option</c> carries the subject of its type argument.
-    /// <para>
-    /// The bare-name rule (TRULIC2100, <c>ForeignVariantPatternAnalyzer.SubjectTypingOf</c>)
-    /// asks a wider question over the same bound type: whether a bare name can
-    /// be a variant at all. An <c>Option</c> and a generic built-in declare no
-    /// variants there. Here a generic built-in is not judged, because
-    /// TRULIC2131 must also name the patterns the type takes, and
-    /// <see cref="TerminalKind"/> knows them only for a scalar, a shape, an
-    /// entity and a map's entry.
-    /// </para>
-    /// </summary>
     public static DeclaredTypeSubject? ResolveBound(
         BoundType bound, ModuleAnalysis analysis, VariantDomains.InjectionScope injectionScope) =>
         ResolveBound(bound, analysis, injectionScope, []);
@@ -120,8 +72,6 @@ internal static class DeclaredTypeSubjects
                         resolved.TypeArguments[0], analysis, injectionScope, visiting));
             case BoundTypeIdentity.BuiltIn { Name: "Result" }:
                 return null;
-            // A map's entry takes only `_` (#1143): it has no variants, no
-            // literal and no order.
             case BoundTypeIdentity.BuiltIn when MapEntry.Is(resolved):
                 return Terminal(MapEntry.TypeName, TerminalKind.Aggregate);
             case BoundTypeIdentity.BuiltIn builtIn:

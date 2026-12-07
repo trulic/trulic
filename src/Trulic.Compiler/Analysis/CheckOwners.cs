@@ -4,20 +4,15 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>Check-bearing declarations represented with their evaluation parameters.</summary>
 public static class CheckOwners
 {
-    /// <summary>The checked-type namespace, shared with the call graph.</summary>
     public static string CheckTarget(string module, string name) => CallGraph.CheckNodeKey(module, name);
 
-    /// <summary>The outcome owner of a function or a projected checked declaration.</summary>
     public static string Target(ModuleDecl module, FunctionDecl function) =>
         function.IsCheckOwnerProjection ? CheckTarget(module.Name, function.Name) : module.Name + "." + function.Name;
 
-    /// <summary>The declaration hash key underlying an outcome owner.</summary>
     public static string DeclarationTarget(string target) => target.StartsWith("check:", System.StringComparison.Ordinal) ? target.Substring(6) : target;
 
-    /// <summary>The local owner key used to select a function or alias for insertion.</summary>
     public static string LocalTarget(string target) =>
         (target.StartsWith("check:", System.StringComparison.Ordinal) ? "check:" : "") + target.Substring(target.LastIndexOf('.') + 1);
 

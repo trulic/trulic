@@ -46,14 +46,6 @@ internal static class DocEvidenceEntries
         return new DocEvidenceReport(owners, modules) { Rows = Rows(run) };
     }
 
-    /// <summary>
-    /// The outcomes each verify row that ran took, under its recorded host and
-    /// entry: the outcomes each call its subject made took in the called
-    /// owner, as coverage credits them (<see cref="TrulicCoverage.SubjectCalls"/>,
-    /// <see cref="RowOutcomes.CallTaken"/>). A call the row's input or
-    /// expected side made credits nothing. Two rows recorded under one key
-    /// name no outcome, as a link to such a key leads nowhere.
-    /// </summary>
     private static Dictionary<DocEvidenceReference, IReadOnlyList<DocOutcomeId>> Rows(VerifyRun run)
     {
         var rows = new Dictionary<DocEvidenceReference, IReadOnlyList<DocOutcomeId>>();

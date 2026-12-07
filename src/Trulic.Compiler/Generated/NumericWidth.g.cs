@@ -56,28 +56,7 @@ public abstract record NumericWidth : global::System.IComparable<NumericWidth>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
-        {
-            (Variants.Whole left, Variants.Whole right) => CompareVariant0(left, right),
-            (Variants.Real left, Variants.Real right) => CompareVariant1(left, right),
-            (Variants.NotNumeric left, Variants.NotNumeric right) => CompareVariant2(left, right),
-            _ => 0
-        };
-
-        static int CompareVariant0(Variants.Whole left, Variants.Whole right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.Real left, Variants.Real right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.NotNumeric left, Variants.NotNumeric right)
-        {
-            return 0;
-        }
+        return 0;
     }
 
     public static readonly NumericWidth Whole = new Variants.Whole();

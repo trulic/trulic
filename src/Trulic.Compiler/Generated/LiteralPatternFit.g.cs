@@ -54,28 +54,7 @@ public abstract record LiteralPatternFit : global::System.IComparable<LiteralPat
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
-        {
-            (Variants.Compatible left, Variants.Compatible right) => CompareVariant0(left, right),
-            (Variants.Incompatible left, Variants.Incompatible right) => CompareVariant1(left, right),
-            (Variants.Undetermined left, Variants.Undetermined right) => CompareVariant2(left, right),
-            _ => 0
-        };
-
-        static int CompareVariant0(Variants.Compatible left, Variants.Compatible right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.Incompatible left, Variants.Incompatible right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.Undetermined left, Variants.Undetermined right)
-        {
-            return 0;
-        }
+        return 0;
     }
 
     public static readonly LiteralPatternFit Compatible = new Variants.Compatible();

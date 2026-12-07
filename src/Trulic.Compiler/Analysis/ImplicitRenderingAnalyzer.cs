@@ -6,46 +6,8 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Refuses <c>String + T</c> for every <c>T</c> that is not itself a
-/// <c>String</c> — the rendering half of the ADR "Host instants must carry
-/// their own offset".
-///
-/// <para><c>s.Label + s.At</c> type-checks and emits
-/// <c>checked(s.Label + s.At)</c>, which C# resolves to an implicit
-/// <c>ToString()</c> on the right operand under the AMBIENT CULTURE. Measured
-/// over seven cultures, one instant renders seven ways, in three different
-/// calendars; a <c>Decimal</c> renders five ways and an <c>Integer</c> four.
-/// So a <c>pure</c> function returned a machine-dependent answer — the culture
-/// axis #471 closed, reached by a path that issue never covered, plus the
-/// offset axis this ADR closes.</para>
-///
-/// <para>The rule is stated over the MECHANISM, not over the culture-sensitive
-/// types. An implicit <c>ToString()</c> picks a format the domain never chose,
-/// which is the same fault as reading a zone the value never carried, and that
-/// fault does not depend on which type is on the right. A list of
-/// culture-sensitive types would also be a gate needing manual extension.
-/// <c>Duration</c> gaining an ABI row (#675) is exactly the day an enumerated list
-/// would have missed. <c>Boolean</c>, <c>Uuid</c> and <c>Bytes</c> render the same text
-/// in every culture and are refused anyway: <c>"True"</c> and
-/// <c>"System.Byte[]"</c> are still formats the domain never chose.</para>
-///
-/// <para>Positive determination on BOTH operands, in both directions. The rule
-/// fires only when one side resolves to base <c>String</c> and the other
-/// resolves to a base that is not <c>String</c>. An operand the binder cannot
-/// type declines, because over-fire is the expensive failure for a
-/// non-overridable error.</para>
-/// </summary>
 public static class ImplicitRenderingAnalyzer
 {
-    /// <summary>
-    /// Walks every expression <see cref="ExpressionRootEnumerator"/> enumerates
-    /// — the executable roots PLUS <c>verify</c> rows
-    /// (with or without <c>forall</c>), <c>example</c> values and <c>@Tag(…)</c>
-    /// arguments — because the question is "what text will be lowered", and
-    /// <c>ManifestEmitter</c> / <c>ShapeEmitter</c> / <c>CommonEmitter</c> lower
-    /// all three through the same <c>ExpressionEmitter</c> as a function body.
-    /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
         => Analyze(module, ModuleAnalysis.Build(module, allModules));
@@ -78,8 +40,6 @@ public static class ImplicitRenderingAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        // An aggregate is named by its bound type, which is what names a
-        // map's entry (#1103).
         var left = ExpressionTypes.ArithmeticOperand(node.Left, site, analysis);
         var right = ExpressionTypes.ArithmeticOperand(node.Right, site, analysis);
         if (left is null || right is null)

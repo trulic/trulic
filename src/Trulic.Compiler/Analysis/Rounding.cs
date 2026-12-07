@@ -2,32 +2,19 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>Shared typing and exact grid capture for <see cref="RoundedExpr"/>.</summary>
 public static class Rounding
 {
-    /// <summary>The base types whose values are whole numbers.</summary>
     public static bool IsWholeNumberBase(string? baseType) =>
         baseType is "Integer";
 
-    /// <summary>The <c>by</c> increment's value, or null for the <c>to</c> form.</summary>
     public static Trulic.Runtime.Rational? IncrementOf(RoundedExpr rounded) =>
         rounded.Increment is LiteralExpr literal ? Trulic.Runtime.Rational.ParseExact(literal.RawValue) : null;
 
-    /// <summary>
-    /// Whether the result is a whole number: <c>to 0</c>, or a whole increment
-    /// over a whole-number operand (<c>n rounded HalfUp by 10</c>).
-    /// </summary>
     public static bool YieldsWholeNumber(RoundedExpr rounded, bool wholeOperand) =>
         rounded.Increment is null
             ? rounded.DecimalPlaces == 0
             : wholeOperand && IncrementOf(rounded) is { } increment && increment.Denominator.IsOne;
 
-    /// <summary>
-    /// Whether a rounded term's result is a whole number, or null when that
-    /// turns on an operand nothing types. The analyzer and the emitter both
-    /// ask this, each with its own reading of a leaf's base type, so the type
-    /// the checker accepts is the C# type the emitter writes.
-    /// </summary>
     public static bool? ResultIsWhole(RoundedExpr rounded, Func<AstNode, string?> baseOf)
     {
         if (rounded.Increment is null)
@@ -37,14 +24,6 @@ public static class Rounding
         return IsWholeNumber(rounded.Operand, baseOf);
     }
 
-    /// <summary>
-    /// Whether a value is a whole number, read from its shape: <c>/</c> is a
-    /// <c>Rational</c> whatever its operands (§4.8), <c>+ - *</c> and a
-    /// negation are whole when every operand is, an <c>if</c>, <c>match</c>
-    /// or <c>table</c> when every result is, a <c>rounded</c> term by its
-    /// result, and any other value by its base type. Null when a part nothing
-    /// types decides it.
-    /// </summary>
     public static bool? IsWholeNumber(AstNode node, Func<AstNode, string?> baseOf) => node switch
     {
         ExprStatement statement => IsWholeNumber(statement.Expression, baseOf),
@@ -66,7 +45,6 @@ public static class Rounding
         : left is null || right is null ? null
         : true;
 
-    /// <summary>The source spelling of the rounding suffix, without its operand.</summary>
     public static string Suffix(RoundedExpr rounded) =>
         rounded.Increment is LiteralExpr literal
             ? $"rounded {rounded.RoundingMode} by {literal.RawValue}"

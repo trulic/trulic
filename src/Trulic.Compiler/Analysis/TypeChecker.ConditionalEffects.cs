@@ -6,25 +6,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// The refusal half of the call-site effect lowering (#694). The emitter
-/// hoists a rejecting or emitting call ahead of its statement
-/// (<c>ExpressionEmitter.EmitHoistPrelude</c>), which it can only do for a
-/// position the statement evaluates unconditionally. A call under a
-/// conditional edge of an EXPRESSION — <see cref="AstWalk.ConditionalEdges"/>
-/// names them — is refused here as
-/// <see cref="DiagnosticCodes.EffectfulCallInConditionalPosition"/>, so it
-/// neither reaches the host compiler as a spliced wrapper (#707) nor compiles
-/// with its intents dropped (#669).
-/// <para>
-/// Only a call the lowering would otherwise propagate is refused: a rejecting
-/// callee whose channel the caller carries, or an emitting callee. A rejecting
-/// call the caller cannot carry is already <see cref="DiagnosticCodes.UnhandledRejection"/>
-/// or <see cref="DiagnosticCodes.IncompatibleRejection"/>, and a
-/// call marked as the handling form is not propagated wherever it sits
-/// (<see cref="RejectionSites.WhyNoHandlingForm"/>).
-/// </para>
-/// </summary>
 public sealed partial class TypeChecker
 {
     private void CheckEffectfulCallsInConditionalPositions(ModuleDecl module)
@@ -47,8 +28,6 @@ public sealed partial class TypeChecker
             WalkStatementContext(func.Body, func, host, module, functionsByName);
         }
 
-        // A declaration's `check` carries no rejection channel: any rejecting
-        // or emitting callee is refused there.
         foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
             RefuseEffectfulCallsInChecks(alias.Checks, null, $"Alias '{alias.Name}'", module, functionsByName);
         foreach (var shape in module.Declarations.OfType<ShapeDecl>())
@@ -68,13 +47,6 @@ public sealed partial class TypeChecker
             RefuseEffectfulCallsInSpecification(decl, module, functionsByName);
     }
 
-    /// <summary>
-    /// A <c>verify</c> row and an <c>example</c> value are lowered as values,
-    /// with no channel and no intents, so a rejecting or emitting call there is
-    /// refused at the call, outside the handling form. In a function's rows the
-    /// subject keyword applied is a call to the function
-    /// (<see cref="SubjectApplicationLowerer.AppliedFunction"/>).
-    /// </summary>
     private void RefuseEffectfulCallsInSpecification(
         AstNode decl, ModuleDecl module, Dictionary<string, FunctionDecl> functionsByName)
     {
@@ -126,7 +98,6 @@ public sealed partial class TypeChecker
                 unhandledMatchSubject: node is MatchExpr { Handling: null } unhandled && ReferenceEquals(child, unhandled.Subject));
     }
 
-    /// <summary>The row calls the function it tests, spelled <c>it</c> or by that function's name.</summary>
     private bool CallsTheFunctionUnderTest(
         AstNode node, FunctionDecl? applied, FunctionDecl? underTest, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName) =>
@@ -141,29 +112,16 @@ public sealed partial class TypeChecker
         Dictionary<string, FunctionDecl> functionsByName)
     {
         if (transitions is null) return;
-        // A block's `init { … }` (#744) is the `Initial` value, which takes no
-        // fact and carries no channel whatever its groups declare, so it
-        // stays total: an effectful call there is refused as in a `with`.
         foreach (var assignment in transitions.InitRecord ?? [])
             RefuseEffectfulCallsInCheck(assignment.Value, null, anyRejection: true,
                 $"The `init` of {owner}", module, functionsByName, matchSubject: false,
                 clause: "its record", why: ValueWhy);
         foreach (var entry in transitions.Entries)
             RefuseEffectfulCallsInArrows(entry, $"Transition '{entry.Name}' of {owner}", module, functionsByName);
-        // A fact (#744) is lowered as a command's arrows are, inside the
-        // block's `Apply`, so each of its positions answers the same way.
         foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
             RefuseEffectfulCallsInArrows(fact, $"Fact '{fact.Name}' of {owner}", module, functionsByName);
     }
 
-    /// <summary>
-    /// Every position of a transition's arrows lowers as an expression with
-    /// no statement of its own: a <c>when</c> guard and a <c>check</c> as
-    /// predicates, a <c>with</c> update and a target's payload as values in
-    /// the arm that builds the next state. None can hoist a call ahead of it,
-    /// and an arrow carries no channel a callee's rejection could take, so an
-    /// effectful call anywhere in one is refused at the call.
-    /// </summary>
     private void RefuseEffectfulCallsInArrows(
         TransitionEntry entry, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName)
@@ -176,10 +134,6 @@ public sealed partial class TypeChecker
                     host, module, functionsByName, matchSubject: false,
                     clause: "a `when` guard");
             RefuseEffectfulCallsInChecks(arrow.Checks, null, host, module, functionsByName);
-            // A target that builds a state calls nothing at its head, whatever
-            // function shares the state's name: only its payload is code
-            // (#744; Codex 4408041126). A target that calls a function, as
-            // the typed table resolved its head, is code whole.
             IReadOnlyList<AstNode> code = arrow.TargetVariant switch
             {
                 null => [],
@@ -214,17 +168,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>
-    /// A <c>check</c> clause is lowered as a plain predicate (ahead of a
-    /// function's body in <c>FunctionEmitter</c>, in a declaration's validator
-    /// otherwise), with no statement of its own to hoist a call ahead of, and
-    /// the solver reads it as a predicate too. So a call the lowering would
-    /// propagate is refused in every position of the condition
-    /// (<see cref="DiagnosticCodes.EffectfulCallInCheckClause"/>). A
-    /// declaration's <c>check</c> carries no rejection channel at all, so
-    /// <paramref name="anyRejection"/> refuses a callee rejecting on any
-    /// channel there.
-    /// </summary>
     private void RefuseEffectfulCallsInCheck(
         AstNode node, FunctionDecl? caller, bool anyRejection, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject,
@@ -257,12 +200,6 @@ public sealed partial class TypeChecker
         _ => null,
     };
 
-    /// <summary>
-    /// A block is a statement context: each statement hoists its own calls, so
-    /// the walk restarts unconditional at every statement, including the
-    /// blocks of an <c>if</c> statement and the arms of a statement-shaped
-    /// <c>match</c> (its guards stay conditional: they sit in the case label).
-    /// </summary>
     private void WalkStatementContext(
         Block block, FunctionDecl? caller, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName)
@@ -314,8 +251,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <param name="position">The conditional position the walk is under, or
-    /// null while every edge so far was unconditional.</param>
     private void Walk(
         AstNode node, string? position, FunctionDecl? caller, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject = false)
@@ -356,21 +291,11 @@ public sealed partial class TypeChecker
 
     private sealed record CallEffect(string Description, string? MatchLimit = null);
 
-    /// <summary>
-    /// How the lowering would describe the call it propagates, or null when it
-    /// would not propagate this call at all. With <paramref name="anyRejection"/>
-    /// a callee rejecting on any channel counts, for a host that carries none.
-    /// <paramref name="applied"/> is the function a row's <c>it</c> applies.
-    /// </summary>
     private CallEffect? EffectOf(
         AstNode node, FunctionDecl? caller, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool anyRejection = false,
         FunctionDecl? applied = null)
     {
-        // A civil conversion the caller's channel carries (#797), or, with
-        // `anyRejection`, any rejecting conversion where the position carries
-        // no channel: a `with` value or a declaration's `check` lowers it as a
-        // plain value, which the host refused (TRULIC0001).
         if (node is CallExpr conversion && _conversions is not null && _conversions.TryGetValue(conversion, out var member))
         {
             return !matchSubject

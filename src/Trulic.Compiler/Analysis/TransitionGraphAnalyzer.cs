@@ -3,32 +3,16 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Checks the claims a <c>transitions</c> block makes about its arrow graph
-/// (<see cref="TransitionGraph"/>): the <c>never</c> and <c>never ever</c>
-/// claims, the entry, and the states no arrow reaches (#744).
-/// </summary>
 public static class TransitionGraphAnalyzer
 {
-    /// <summary>
-    /// Analyze the transition graph of a shape for structural issues.
-    /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ShapeDecl shape, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
         AnalyzeHosted(shape.Name, "shape", shape.Fields, shape.Transitions, symbols, entered);
 
-    /// <summary>
-    /// Analyze the transition graph of an entity for structural issues.
-    /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         EntityDecl entity, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
         AnalyzeHosted(entity.Name, "entity", entity.Fields, entity.Transitions, symbols, entered);
 
-    /// <summary>
-    /// Analyze the transition graph a union declares over its own value.
-    /// <paramref name="entered"/> reads the state a target enters where the
-    /// target is a value of a type case's type (<see cref="TransitionTargets"/>).
-    /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(UnionDecl union, Func<AstNode, string?>? entered = null) =>
         union.Transitions is { } block
             ? AnalyzeCore(union.Name, "union", block, union, unionHost: true, entered)
@@ -66,9 +50,6 @@ public static class TransitionGraphAnalyzer
         var diagnostics = new List<Diagnostic>();
         var graph = TransitionGraph.Of(transitions, stateUnion, entered);
 
-        // A target the graph cannot place (e.g. an arithmetic or otherwise
-        // non-variant expression) would silently drop its edge, voiding the
-        // `never` claims and reachability. Report it instead (#494).
         foreach (var arrow in graph.Unplaced)
         {
             diagnostics.Add(new Diagnostic(
@@ -83,18 +64,11 @@ public static class TransitionGraphAnalyzer
 
         CheckCreationArrows(transitions, declarationName, declarationKind, unionHost, diagnostics);
         CheckNeverClaims(transitions, graph, diagnostics);
-        // A decorating block's graph is its union's, which reports its own
-        // unreachable states (#744, Q5).
         if (!TransitionDecoration.Decorates(transitions))
             CheckUnreachableStates(transitions, graph, declarationName, declarationKind, diagnostics);
         return diagnostics;
     }
 
-    /// <summary>
-    /// The entry is declared (<c>init State</c>) or made by creation arrows
-    /// (<c>Start: init =&gt; State</c>), never both. Only a union block creates
-    /// its state, and a creation transition holds creation arrows only.
-    /// </summary>
     private static void CheckCreationArrows(
         TransitionsBlock transitions,
         string declarationName,
@@ -151,10 +125,6 @@ public static class TransitionGraphAnalyzer
             else if (creation.FindIndex(arrow => arrow.Guard is null) is var closing
                      && closing >= 0 && closing < creation.Count - 1)
             {
-                // The entry takes no state to choose between arrows by, so
-                // several creation arrows read as one chain only when guarded
-                // (#744). An unguarded arrow closes the chain, so an arrow
-                // below it is never taken, whatever guard that arrow carries.
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.CreationArrowNotAllowed,
                     !TransitionChains.IsGuarded(entry)
@@ -184,12 +154,6 @@ public static class TransitionGraphAnalyzer
         }
     }
 
-    /// <summary>
-    /// <c>never A =&gt; B</c> is false when an arrow goes from A to B
-    /// (TRULIC2020), and draws a hint when a longer route exists.
-    /// <c>never ever A =&gt; B</c> is false when any route exists (TRULIC2026),
-    /// and the message prints the route.
-    /// </summary>
     private static void CheckNeverClaims(
         TransitionsBlock transitions,
         TransitionGraph graph,
@@ -241,10 +205,6 @@ public static class TransitionGraphAnalyzer
 
     private static string FormatRoute(IReadOnlyList<string> route) => string.Join(" => ", route);
 
-    /// <summary>
-    /// With an entry, a state no route from it reaches is unreachable. Without
-    /// one, a state that is neither a source nor a target of an arrow is.
-    /// </summary>
     private static void CheckUnreachableStates(
         TransitionsBlock transitions,
         TransitionGraph graph,

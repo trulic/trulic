@@ -2,43 +2,15 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Lsp.Verification;
 
-/// <summary>
-/// Partitions a workspace's modules into the connected components of its
-/// <em>undirected</em> import graph (ADR-0004 §multi-driver). Two modules
-/// share a component when one imports the other (directly or transitively);
-/// modules in different components never reference each other, so they can be
-/// compiled and verified by independent <see cref="Trulic.Verification.IncrementalDriver"/>s — the
-/// soundness condition for the per-import-closure driver split.
-///
-/// <para>The graph is keyed by module <see cref="ModuleDecl.Name"/>, the same
-/// key the compiler resolves <see cref="ImportDecl.ModulePath"/> against
-/// (<c>SemanticAnalyzer</c>'s symbol tables and <c>CSharpEmitter</c>'s module
-/// lookup are both name-keyed). An import to an unknown module contributes no
-/// edge — that module simply isn't in the workspace.</para>
-///
-/// <para>Pure and deterministic: components are returned ordered by their
-/// minimum file path so the assignment is stable across edits that don't
-/// change topology, which lets <see cref="DriverPool"/> reuse warm drivers.</para>
-/// </summary>
 internal static class ImportGraphPartitioner
 {
-    /// <summary>One partition: the (filePath, module) members of a component.</summary>
     internal sealed record Component(IReadOnlyList<(string FilePath, ModuleDecl Module)> Members);
 
-    /// <summary>
-    /// Group <paramref name="modules"/> into import-closure components. A file
-    /// path appearing more than once keeps its last occurrence (mirrors the
-    /// driver's own last-write-wins on <see cref="Trulic.Verification.IncrementalDriver.ApplyEdit"/>).
-    /// </summary>
     internal static IReadOnlyList<Component> Partition(
         IReadOnlyList<(string FilePath, ModuleDecl Module)> modules)
     {
         ArgumentNullException.ThrowIfNull(modules);
 
-        // De-dupe by file path (last wins) and index by module name. Two files
-        // can in principle declare the same module name; the name index keeps
-        // the first so the graph stays well-defined, and both files still land
-        // in the same component because they share that name node.
         var byFile = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
         foreach (var (filePath, module) in modules)
             byFile[filePath] = module;
@@ -51,9 +23,6 @@ internal static class ImportGraphPartitioner
             files.Add(filePath);
         }
 
-        // Union-find over file paths. Union a file with every file that
-        // declares a module it imports (undirected), and with every other file
-        // sharing its own module name.
         var uf = new UnionFind(byFile.Keys);
         foreach (var (filePath, module) in byFile)
         {
@@ -68,8 +37,6 @@ internal static class ImportGraphPartitioner
             }
         }
 
-        // Gather members per root, then order members by path and components by
-        // their min path for a stable, edit-insensitive assignment.
         var byRoot = new Dictionary<string, List<(string FilePath, ModuleDecl Module)>>(StringComparer.Ordinal);
         foreach (var (filePath, module) in byFile)
         {

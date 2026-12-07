@@ -7,47 +7,26 @@ using Policy = Trulic.Verification.MutationPolicy;
 
 namespace Trulic.Verification.Mutation;
 
-/// <summary>
-/// A variant run's classification in the C# vocabulary the report renders.
-/// Every value mirrors one <c>MutationPolicy.trulic</c> outcome; the
-/// decisions live in the Trulic module, this enum only travels.
-/// </summary>
 internal enum MutationVariantOutcome
 {
-    /// <summary>A valid oracle row failed on the variant.</summary>
     DistinguishedByRowFailure,
 
-    /// <summary>The variant introduced a runtime defect an oracle row surfaced.</summary>
     DistinguishedByDefect,
 
-    /// <summary>Semantic analysis rejected the mutated module — reported
-    /// separately and excluded from the distinguishing-power denominator.</summary>
     DistinguishedByAnalysis,
 
-    /// <summary>A baseline-Verified proof on the mutated declaration flipped
-    /// under re-discharge (the opt-in proof tier).</summary>
     DistinguishedByProof,
 
-    /// <summary>No valid oracle row separated the variant from the original —
-    /// concrete under-constraint evidence.</summary>
     Indistinguishable,
 
-    /// <summary>Every entitled row was disqualified by entanglement with the
-    /// mutated declaration — the mirroring tautology made visible.</summary>
     NoIndependentOracle,
 
-    /// <summary>The run was lost to infrastructure (host-compile failure, a
-    /// row that reported nothing); evidence of nothing.</summary>
     Unassessed,
 
-    /// <summary>The SMT tier proved variant ≡ original over the declared
-    /// domain, including equal modeled fault behavior.</summary>
     EquivalentProved,
     EquivalentBySampling,
 }
 
-/// <summary>What the lazy equivalence check concluded (C# mirror of the
-/// policy's <c>EquivalenceVerdict</c>).</summary>
 internal enum EquivalenceVerdict
 {
     Proved,
@@ -56,7 +35,6 @@ internal enum EquivalenceVerdict
     Refused,
 }
 
-/// <summary>The whole-subject evidence behind an equivalence assessment.</summary>
 internal enum EquivalenceEvidenceKind
 {
     DistinguishedAtInput,
@@ -74,13 +52,6 @@ internal enum SurvivorGuidance
     ExplainOperationalLoss,
 }
 
-/// <summary>
-/// Bridges the runtime's C# vocabulary onto the classification functions
-/// compiled from <c>MutationPolicy.trulic</c> — the verified single source
-/// of truth for the variant-outcome fold (ADR-0019). These methods
-/// translate representations only; every decision lives in the Trulic
-/// module.
-/// </summary>
 internal static class MutationOutcomePolicy
 {
     public static Policy.RowState ToPolicy(VerificationState state) => state switch
@@ -92,14 +63,6 @@ internal static class MutationOutcomePolicy
         _ => throw new ArgumentOutOfRangeException(nameof(state), state, "unmapped verification state"),
     };
 
-    /// <summary>
-    /// Reason category of one executed variant-run row. Only rows the stage
-    /// executed reach this: SMT never runs per variant, so the only
-    /// <c>Unverified</c> sources are a runtime defect the variant introduced
-    /// (an exception the emitted Run delegate caught) and the harness's
-    /// no-outcome sentinel — an infrastructure loss, keyed on the same
-    /// constant <see cref="CapturingRunContext"/> writes.
-    /// </summary>
     public static Policy.RowReason CategorizeRow(VerificationResult row)
     {
         if (row.State != VerificationState.Unverified) return Policy.RowReason.NotApplicable;
@@ -108,15 +71,11 @@ internal static class MutationOutcomePolicy
             row.Reason == VerificationFailureReason.OperationalResourceFailure);
     }
 
-    /// <summary>The fold's identity: zero executed rows agree with the baseline.</summary>
     public static Policy.RowSignal AgreesSignal => Policy.RowSignal.Agrees;
 
-    /// <summary>The signal a run lost to the harness folds in (host-compile
-    /// failure, stage stopped before execution).</summary>
     public static Policy.RowSignal InfrastructureLossSignal =>
         Policy.MutationPolicyFunctions.SignalOf(Policy.RowState.Unverified, Policy.RowReason.Infrastructure);
 
-    /// <summary>Fold the executed rows' evidence, seeded with the identity.</summary>
     public static Policy.RowSignal FoldRows(IEnumerable<VerificationResult> rows)
     {
         var acc = AgreesSignal;
@@ -146,25 +105,11 @@ internal static class MutationOutcomePolicy
     public static bool CountsInDenominator(Policy.MutationOutcome outcome) =>
         Policy.MutationPolicyFunctions.CountsInDenominator(outcome);
 
-    /// <summary>
-    /// What the run lost, if anything — a property of the run, not of the
-    /// gate. See
-    /// <see cref="Policy.MutationPolicyFunctions.MutateMeasurementLoss"/> for
-    /// which shapes report a loss and why. Every output reads this one
-    /// value; none re-derives it.
-    /// </summary>
     public static Policy.MutationLoss MutateMeasurementLoss(
         int unassessed, int noIndependentOracle, int denominator, int derived) =>
         Policy.MutationPolicyFunctions.MutateMeasurementLoss(
             unassessed, noIndependentOracle, denominator, derived);
 
-    /// <summary>
-    /// The one fold over <see cref="Policy.MutationLoss"/>. Every consumer
-    /// supplies a value per shape rather than choosing its own fallthrough,
-    /// so a fifth shape breaks each call site at compile time instead of
-    /// being absorbed by a default arm.
-    /// <c>MutationLossPopulation_IsBoundedByTheUnion</c> holds the size.
-    /// </summary>
     public static T FoldLoss<T>(
         Policy.MutationLoss loss, T noLoss, T variantsLost, T nothingAssessed, T nothingDerived) => loss switch
     {
@@ -175,22 +120,14 @@ internal static class MutationOutcomePolicy
         _ => throw new ArgumentOutOfRangeException(nameof(loss), loss, "unmapped mutation loss shape"),
     };
 
-    /// <summary>Whether a variant result surfaces the per-declaration
-    /// contract diagnostic (an indistinguishable variant on any declaration
-    /// but a library-internal extern, <see cref="Visibility.Internal"/>).</summary>
     public static bool SurfacesContractDiagnostic(
         MutationVariantOutcome outcome, Visibility visibility) =>
         Policy.MutationPolicyFunctions.SurfacesContractDiagnostic(
             ToPolicy(outcome), isLibraryInternalExtern: visibility == Visibility.Internal);
 
-    /// <summary>The tally column a variant's result counts in while a build
-    /// shows its progress.</summary>
     public static Policy.ProgressTally ProgressTallyOf(MutationVariantOutcome outcome) =>
         Policy.MutationPolicyFunctions.ProgressTallyOf(ToPolicy(outcome));
 
-    /// <summary>The C#-vocabulary outcome translated back onto its policy
-    /// value — the inverse of <see cref="FromPolicy(Policy.MutationOutcome)"/>,
-    /// used where a rendered result re-enters a policy decision.</summary>
     public static Policy.MutationOutcome ToPolicy(MutationVariantOutcome outcome) => outcome switch
     {
         MutationVariantOutcome.DistinguishedByRowFailure =>

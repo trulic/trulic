@@ -6,18 +6,8 @@ using Trulic.Compiler.Formatting;
 
 namespace Trulic.Compiler.Docs;
 
-/// <summary>The rule of a function (#1384).</summary>
 public static partial class DocSystemBuilder
 {
-    /// <summary>
-    /// The rule <paramref name="function"/>'s body states, or null for a
-    /// bodyless extern. A body that returns a table or a match, by a
-    /// <c>return</c> or as its trailing expression, is that table or those
-    /// cases; one that returns another expression is a formula; any other
-    /// body is its source. Each row and case names its outcome as the branch
-    /// table does: the table's or the match's site under
-    /// <paramref name="target"/>, and its source ordinal.
-    /// </summary>
     private static DocRule? Rule(ModuleScope scope, FunctionDecl function, string target)
     {
         if (function.Body is not { } body)
@@ -74,8 +64,6 @@ public static partial class DocSystemBuilder
     private static DocOutcomeId Outcome(string target, SourceLocation site, BranchSiteKind kind, int ordinal) =>
         new(target, site.Line, site.Column, kind, ordinal);
 
-    /// <summary>Whether <paramref name="node"/> is a name or a member path,
-    /// which holds no literal a page could leak.</summary>
     private static bool IsNamePath(AstNode node) => node switch
     {
         IdentifierExpr or QualifiedIdentifierExpr => true,
@@ -83,24 +71,11 @@ public static partial class DocSystemBuilder
         _ => false,
     };
 
-    /// <summary>The functions whose return carries a redacting tag, by name.</summary>
     private static HashSet<string> RedactingReturns(IReadOnlyList<ModuleDecl> modules, HashSet<string> redactingTagNames) =>
         new(modules.SelectMany(module => module.Declarations.OfType<FunctionDecl>())
             .Where(function => DocRedaction.ShouldRedact(function.ReturnTags, redactingTagNames))
             .Select(function => function.Name), StringComparer.Ordinal);
 
-    /// <summary>
-    /// What a rule shows of a function's body (ADR-0017). A cell is
-    /// <see cref="DocValue.Redacted"/> when it reads a hidden value: a
-    /// redacting parameter, a name a pattern binds at a declared field that
-    /// carries a redacting tag (<see cref="PatternPositions"/>) or below a
-    /// hidden subject, in every <c>match</c> and <c>table</c> it holds, a tagged
-    /// member, or a function whose return carries one. A result of a function
-    /// whose return is hidden is redacted too. Any other cell reads as the
-    /// placeholder the values written at a tagged field and the arguments,
-    /// a receiver included, passed to a redacting parameter
-    /// (<see cref="DocRowDisclosure.ProtectedArguments"/>).
-    /// </summary>
     private sealed class RuleDisclosure(ModuleScope scope, FunctionDecl function)
     {
         private readonly Context _context = scope.Context;
@@ -108,9 +83,6 @@ public static partial class DocSystemBuilder
         private readonly HashSet<string> _parameters = DocRowDisclosure.RedactingParameters(function, scope.Context.RedactingTagNames);
         private readonly bool _result = DocRowDisclosure.RedactsResult(function, scope.Context.RedactingTagNames);
 
-        /// <summary>Whether <paramref name="node"/> reads a hidden value, with
-        /// the names in <paramref name="bound"/> hidden besides the redacting
-        /// parameters.</summary>
         public bool Reads(AstNode node, HashSet<string> bound) =>
             ReadsUnder(node, bound.Count == 0 ? _parameters : new HashSet<string>(_parameters.Concat(bound), StringComparer.Ordinal));
 
@@ -161,14 +133,6 @@ public static partial class DocSystemBuilder
             return joined;
         }
 
-        /// <summary>
-        /// The names <paramref name="pattern"/>, matched against a value of
-        /// <paramref name="slot"/>, binds at a hidden position: at or below a
-        /// declared field that carries a redacting tag. Where the binder
-        /// cannot name the field of a payload position, a position the docs
-        /// already hide by the field's name (<see cref="DocTaggedFields"/>)
-        /// hides what it binds.
-        /// </summary>
         public HashSet<string> Binders(AstNode pattern, BoundType? slot)
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
@@ -193,11 +157,6 @@ public static partial class DocSystemBuilder
             return names;
         }
 
-        /// <summary>A pattern matched against a value of <paramref name="slot"/>.
-        /// When the value is <paramref name="hidden"/>, any pattern but
-        /// <c>_</c> is redacted and every name it binds joins
-        /// <paramref name="bound"/>; otherwise the names it binds at a hidden
-        /// position join it.</summary>
         public DocValue Pattern(AstNode pattern, BoundType? slot, bool hidden, HashSet<string> bound)
         {
             if (pattern is IdentifierExpr { Name: "_" })
@@ -211,17 +170,12 @@ public static partial class DocSystemBuilder
             return Shown(pattern, Formatter.FormatPattern);
         }
 
-        /// <summary>A result of the function, hidden when its return is.</summary>
         public DocValue Result(AstNode node, HashSet<string> bound, Func<AstNode, string> format) =>
             _result ? new DocValue.Redacted() : Value(node, bound, format);
 
-        /// <summary>A cell, hidden when it reads a hidden value.</summary>
         public DocValue Value(AstNode node, HashSet<string> bound, Func<AstNode, string> format) =>
             Reads(node, bound) ? new DocValue.Redacted() : Shown(node, format);
 
-        /// <summary><paramref name="node"/> as the page shows it, with the
-        /// values at tagged fields and the arguments at redacting parameters
-        /// read as the placeholder.</summary>
         public DocValue Shown(AstNode node, Func<AstNode, string> format)
         {
             var disclosed = DocTaggedFields.Current?.Redact(node, scope.ProtectedArguments) ?? node;

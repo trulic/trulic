@@ -10,18 +10,8 @@ using Trulic.Verification.Smt;
 
 namespace Trulic.Verification;
 
-/// <summary>
-/// The trust entries only a build knows (#1047): the forall claims that were
-/// refused or only sampled, read from the run's results, and the mutation
-/// equivalences established by sampling. The doc emitters add the entries
-/// that follow from the source alone (<see cref="TrustReport"/>).
-/// </summary>
 public static class DocTrustEntries
 {
-    /// <summary>
-    /// One <see cref="TrustKind.Refused"/> or <see cref="TrustKind.Sampled"/>
-    /// entry per function forall claim whose row says so.
-    /// </summary>
     public static IReadOnlyList<ModuleTrustEntry> FromRun(
         IReadOnlyList<ModuleDecl> modules, IReadOnlyList<VerificationResult> results)
     {
@@ -32,8 +22,6 @@ public static class DocTrustEntries
         var entries = new List<ModuleTrustEntry>();
         foreach (var module in modules)
         {
-            // A function's claims, and a transitions block's (#744), which
-            // file under the host.
             var owners = module.Declarations.OfType<FunctionDecl>()
                 .Select(f => (Owner: f.Name, Blocks: f.ForallBlocks))
                 .Concat(TransitionClaims.Blocks(module).Select(t => (Owner: t.Host, Blocks: t.Transitions.ForallBlocks)));
@@ -57,7 +45,6 @@ public static class DocTrustEntries
         return entries;
     }
 
-    /// <summary>The sample count, and Z3's refusal when the row carries it.</summary>
     private static string SampledReason(string? message, int cases)
     {
         var held = $"held on {cases} sampled case(s)";

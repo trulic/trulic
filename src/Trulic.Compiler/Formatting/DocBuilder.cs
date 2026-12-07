@@ -6,29 +6,14 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Formatting;
 
-/// <summary>
-/// Walks a <see cref="ModuleDecl"/> and produces a <see cref="Doc"/> tree
-/// implementing Trulic's canonical style (#216). This is where "the canonical
-/// format" lives — each <c>Build*</c> method reads in isolation. Layout is
-/// fully reflowing; the only multi-line escape hatch is a source trailing comma
-/// (tracked on the AST). No alignment is ever emitted.
-/// </summary>
 internal sealed partial class DocBuilder
 {
     private readonly TriviaCursor _trivia;
 
     public DocBuilder(TriviaCursor trivia) => _trivia = trivia;
 
-    /// <summary>
-    /// Builds the <see cref="Doc"/> for a single expression in isolation, with
-    /// no surrounding trivia. Used to render a synthesized or extracted
-    /// expression (e.g. a rewritten <c>check</c> condition) back to canonical
-    /// source text; see <see cref="Formatter.FormatExpression"/>.
-    /// </summary>
     public Doc BuildExpr(AstNode expr) => Expr(expr);
 
-    /// <summary>A match arm on one line: its pattern, guard and an expression
-    /// body, or <c>{ … }</c> for a block body.</summary>
     public Doc BuildArmLine(MatchArm arm)
     {
         var guard = arm.Guard is null ? Doc.Nil : Doc.Concat(T(" when "), Expr(arm.Guard));
@@ -36,26 +21,18 @@ internal sealed partial class DocBuilder
         return Doc.Concat(BuildPattern(arm.Pattern), guard, T(" =>"), body);
     }
 
-    /// <summary>A pattern alone, as a table row or a match arm writes it.</summary>
     public Doc BuildPatternDoc(AstNode pattern) => BuildPattern(pattern);
 
-    /// <summary>A block, braces included.</summary>
     public Doc BuildBlockDoc(Block block) => BuildBlock(block);
 
-    /// <summary>A match arm's whole body: its block, or its expression or statement.</summary>
     public Doc BuildArmBodyDoc(AstNode body) => body is Block block ? BuildBlock(block) : BuildStatement(body, semicolon: false);
 
     private static Doc T(string s) => Doc.Text(s);
 
-    /// <summary>The <c>private </c> a private declaration's header starts with.</summary>
     private static string PrivatePrefix(Visibility visibility) =>
         visibility == Visibility.Private ? "private " : "";
 
     private static bool IsBlankEntry(Doc d) => ReferenceEquals(d, Doc.Nil);
-
-    // -------------------------------------------------------------------------
-    // Module
-    // -------------------------------------------------------------------------
 
     public Doc BuildModule(ModuleDecl module)
     {
@@ -70,16 +47,8 @@ internal sealed partial class DocBuilder
             foreach (var imp in sorted)
                 entries.Add(BuildImport(imp));
 
-            // Any comment that sat in the import region is *not* discarded
-            // (#216: never drop a comment). Sorting imports loses its exact
-            // original slot, so it flows to the next consumer below — the first
-            // declaration's leading trivia (or the module tail). That placement
-            // is stable under re-formatting: a comment emitted just above the
-            // first declaration re-classifies there on the next pass.
         }
 
-        // Rationale + declarations interleaved in source order so section
-        // comments land in the right gaps.
         var items = new List<(int Line, AstNode Node)>();
         if (module.Rationale is not null)
             items.Add((module.Rationale.Location.Line, module.Rationale));
@@ -146,22 +115,12 @@ internal sealed partial class DocBuilder
         _ => BuildDeclaration(node),
     };
 
-    // -------------------------------------------------------------------------
-    // Leading-trivia integration
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Appends leading trivia before a top-level item, enforcing exactly one
-    /// blank line of separation from the previous item.
-    /// </summary>
     private static void AppendTopLevelLeading(List<Doc> entries, List<LeadingLine> leading)
     {
         var trimmed = new List<LeadingLine>(leading);
 
         if (entries.Count > 0)
         {
-            // Drop a single leading blank (re-added as the mandatory one) so we
-            // always get exactly one regardless of what the author wrote.
             if (trimmed.Count > 0 && trimmed[0].IsBlank)
                 trimmed.RemoveAt(0);
             entries.Add(Doc.Nil);
@@ -189,11 +148,6 @@ internal sealed partial class DocBuilder
         }
     }
 
-    /// <summary>
-    /// Renders a brace-delimited member block, one member per line, with author
-    /// blank lines preserved (runs collapsed to one) and leading/trailing
-    /// comments re-attached. Empty blocks render as <c>{ }</c>.
-    /// </summary>
     private Doc BracedMembers(
         Doc header,
         int headerLine,
@@ -252,8 +206,6 @@ internal sealed partial class DocBuilder
             entries.Add(leading[i].IsBlank ? Doc.Nil : leading[i].Content);
     }
 
-    /// <summary>One member of a braced block: its leading-attach line, its own
-    /// line (for trailing comments), and a thunk that builds its Doc.</summary>
     private readonly struct MemberItem
     {
         public readonly int TopLine;

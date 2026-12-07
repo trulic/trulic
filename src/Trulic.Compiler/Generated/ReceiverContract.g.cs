@@ -96,44 +96,14 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.NumericReceiver left, Variants.NumericReceiver right) => CompareVariant0(left, right),
             (Variants.Exact left, Variants.Exact right) => CompareVariant1(left, right),
-            (Variants.ListReceiver left, Variants.ListReceiver right) => CompareVariant2(left, right),
-            (Variants.StringListReceiver left, Variants.StringListReceiver right) => CompareVariant3(left, right),
-            (Variants.NestedListReceiver left, Variants.NestedListReceiver right) => CompareVariant4(left, right),
-            (Variants.MapReceiver left, Variants.MapReceiver right) => CompareVariant5(left, right),
             _ => 0
         };
-
-        static int CompareVariant0(Variants.NumericReceiver left, Variants.NumericReceiver right)
-        {
-            return 0;
-        }
 
         static int CompareVariant1(Variants.Exact left, Variants.Exact right)
         {
             int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.TypeName, right.TypeName);
             if (comparison0 != 0) return comparison0;
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.ListReceiver left, Variants.ListReceiver right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant3(Variants.StringListReceiver left, Variants.StringListReceiver right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant4(Variants.NestedListReceiver left, Variants.NestedListReceiver right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant5(Variants.MapReceiver left, Variants.MapReceiver right)
-        {
             return 0;
         }
     }

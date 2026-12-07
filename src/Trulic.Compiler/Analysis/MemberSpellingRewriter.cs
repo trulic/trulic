@@ -8,48 +8,12 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// The <c>compile fix</c> rewrite for a built-in member spelled the old way
-/// or written as a call (<see cref="DiagnosticCodes.MemberSpelling"/>,
-/// #1249): <c>s.length</c> and <c>s.length()</c> become <c>s.Length</c>, and
-/// <c>xs.Head()</c> becomes <c>xs.Head</c>.
-/// <para>
-/// The sites are the analyzer's, not a token search's: an edit lands exactly
-/// where semantic analysis of the whole system reports the code, so a field
-/// a shape declares, a function a call reaches and a case of a union keep
-/// their spelling. A pass can hide a later site behind an earlier one
-/// (<c>xs.Reverse.Head</c> reports its first bad hop), so the rewrite runs
-/// again until a pass changes nothing. That ends: an edit either drops an
-/// empty argument list, which shortens the source, or renames an old
-/// spelling to its current one, which differs only in an upper-case first
-/// letter (pinned over the whole table by a test), so it keeps the length
-/// and makes the source ordinally smaller. Every pass that applies an edit
-/// thus makes each source it changes shorter, or as long and smaller, and
-/// no source can do that forever.
-/// </para>
-/// <para>
-/// The edit is surgical over the original text: the name is renamed where
-/// the text at the reported location is that name, and an empty argument
-/// list right after it is dropped. A call that passes an argument keeps it,
-/// and keeps its report, because what the author meant by it is theirs to
-/// say.
-/// </para>
-/// </summary>
 public static class MemberSpellingRewriter
 {
-    /// <summary>The outcome of one source: the rewritten text, or the input
-    /// unchanged when nothing applied.</summary>
     public sealed record RewriteResult(string Output, int Applied);
 
-    /// <summary>The rewrite over a system of one module.</summary>
     public static RewriteResult Rewrite(string source) => Rewrite([source])[0];
 
-    /// <summary>
-    /// The rewrite over a whole system, one result per source in order.
-    /// <paramref name="config"/>, <paramref name="paths"/> and
-    /// <paramref name="configDirectory"/> are the analysis inputs a system
-    /// build passes (module identity in folder mode).
-    /// </summary>
     public static IReadOnlyList<RewriteResult> Rewrite(
         IReadOnlyList<string> sources,
         Config.TrulicProjectConfig? config = null,
@@ -91,8 +55,6 @@ public static class MemberSpellingRewriter
 
         var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
 
-        // Module identity → source index. A name two sources share cannot be
-        // attributed, so neither is edited.
         var indexOf = new Dictionary<string, int>(StringComparer.Ordinal);
         var shared = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < analysis.Modules.Count; i++)
@@ -123,9 +85,6 @@ public static class MemberSpellingRewriter
             if (source[i] == '\n')
                 lineStarts.Add(i + 1);
 
-        // A site is where the report places the member's name. The edit
-        // lands on the name there, or on the first `.name` after it when the
-        // report sits on a receiver (a dotted path's segment).
         var starts = new SortedSet<int>();
         foreach (var (line, column, name) in sites)
         {
@@ -151,12 +110,6 @@ public static class MemberSpellingRewriter
         return applied == 0 ? new RewriteResult(source, 0) : new RewriteResult(builder.ToString(), applied);
     }
 
-    /// <summary>Where <paramref name="name"/> starts at or after
-    /// <paramref name="from"/>: the name itself, or the first member access
-    /// <c>.name</c> after it in the same dotted path. A path written with a
-    /// space after a dot, <c>Items. length</c>, puts the reported column
-    /// before its name. The search stops where the path ends, so it never
-    /// edits a later comment or string. Null when none does.</summary>
     private static int? NameAfter(string source, int from, string name)
     {
         if (WordAt(source, from) == name)
@@ -179,10 +132,6 @@ public static class MemberSpellingRewriter
         return null;
     }
 
-    /// <summary>Where <paramref name="name"/> starts when it ends just
-    /// before a colon that precedes <paramref name="at"/>: a nested block's
-    /// comparison entry, <c>{ length: &gt; 1 }</c>, is reported at its
-    /// operator. Null when no such name does.</summary>
     private static int? NameBeforeAColon(string source, int at, string name)
     {
         var end = at - 1;
@@ -197,8 +146,6 @@ public static class MemberSpellingRewriter
         return start >= 0 && WordAt(source, start) == name ? start : null;
     }
 
-    /// <summary>The length of the empty argument list <c>()</c> that starts
-    /// at <paramref name="at"/>, or 0 when none does.</summary>
     private static int EmptyArgumentList(string source, int at)
     {
         if (at >= source.Length || source[at] != '(')
@@ -209,8 +156,6 @@ public static class MemberSpellingRewriter
         return close < source.Length && source[close] == ')' ? close - at + 1 : 0;
     }
 
-    /// <summary>The identifier that starts at <paramref name="start"/>, or
-    /// null when none does there.</summary>
     private static string? WordAt(string source, int start)
     {
         if (start < 0 || start >= source.Length || !IsWordChar(source[start])

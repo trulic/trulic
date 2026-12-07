@@ -30,8 +30,6 @@ public sealed partial class ConjectureSampler
         }
     }
 
-    // The interpreter stores aliases without wrappers; Eval's checks enforce entry
-    // into an alias after its recorded conversion has run.
     internal static object ConvertForSlot(Conversion? conversion, object value) => ConverterFor(conversion)(value);
 
     private static Func<object, object> ConverterFor(Conversion? conversion) => conversion switch

@@ -7,13 +7,6 @@ using Trulic.Compiler.Analysis.MatchPatternPolicy;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Warns where a lowercase name that binds in a pattern spells a case of its
-/// position (#1364, <see cref="DiagnosticCodes.BinderSpellsCase"/>):
-/// <c>draft =&gt;</c> over a <c>Status</c> that declares <c>Draft</c> binds every
-/// value. It reads the slot of each binder from the typed table and types
-/// nothing; a binder whose slot the typing pass did not type is silent.
-/// </summary>
 internal static class BinderSpellsCaseAnalyzer
 {
     public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
@@ -64,12 +57,6 @@ internal static class BinderSpellsCaseAnalyzer
         }
     }
 
-    /// <summary>Each name the pattern binds with no case before it, and the
-    /// slot it binds: the top of the arm (<c>draft =&gt;</c>) and a name at
-    /// any depth (<c>Some(paid)</c>, <c>Order { State: draft }</c>). The name
-    /// after a case (<c>Draft draft</c>) is not read. The positions below the
-    /// top are <see cref="PatternPositions"/>'s, so a name below a head of
-    /// another union (TRULIC2098) has no slot and is silent.</summary>
     private static IEnumerable<(IdentifierExpr Binder, BoundType? Slot, bool IsTop)> Binders(
         AstNode pattern, BoundType? slot, ModuleAnalysis analysis, bool isTop)
     {
@@ -90,8 +77,6 @@ internal static class BinderSpellsCaseAnalyzer
                 yield return nested;
     }
 
-    /// <summary>Where two owners of the call declare the kind, a bare name
-    /// is refused (TRULIC2170), so the message names each qualified spelling.</summary>
     private static string KindMessage(string binder, string owner, string kind, RejectionHandling handling)
     {
         var sharing = RejectionSites.OwnersSharing(handling, kind);
@@ -127,8 +112,6 @@ internal static class BinderSpellsCaseAnalyzer
             return null;
         foreach (var variant in domain.EffectiveVariants)
         {
-            // A type case with type arguments (`List<Money>`) is spelled by
-            // its type's name; the message names the whole case.
             var name = variant.Name;
             var spelled = UnionCases.TypeOf(variant) is { } type ? type.Name.Split('.')[^1] : name;
             if (!MatchPatternPolicyFunctions.SpellsCase(binder, spelled))

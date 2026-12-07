@@ -15,18 +15,8 @@ using Trulic.Verification.Internal;
 
 namespace Trulic.Verification.Mutation;
 
-/// <summary>
-/// The production <see cref="IVariantBatchStage"/> (ADR-0037): emit the
-/// scope's baseline once, splice every variant that <see cref="MutationSchema.Find"/>
-/// accepts, and load one assembly for all of them. With <c>dispatch</c>
-/// false the batch never sets the switch, so every variant runs the baseline:
-/// the negative control of <c>MutationBatchTests</c>.
-/// </summary>
 internal static class MutationSchemaStage
 {
-    // Cap splices per compiled assembly so very large scopes (100+ variants in
-    // one method) avoid Roslyn's super-linear single-method emit cost and fan
-    // out across cores instead of creating a single-batch Compile straggler.
     private const int MaxSplicesPerAssembly = 32;
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
@@ -41,9 +31,6 @@ internal static class MutationSchemaStage
         bool dispatch = true,
         Func<VerifyEntry, VerifyEntry>? wrapEntry = null)
     {
-        // Host C# can keep state across rows and call any emitted method, and
-        // no syntax walk proves it does not, so a scope with host code loads per variant.
-        // The same test as MutationScope.RunIndicesOf, so a batch never sees a run set wider than its scope.
         if (scope.Modules.Any(module => module.ImplPaths.Count > 0))
             return SchemaBatch.Empty;
         var analyzed = SemanticAnalyzer.Analyze(
@@ -71,8 +58,6 @@ internal static class MutationSchemaStage
             var load = ExecutionStage.LoadEmitted(
                 sources, branchTables, analyzed, scope.ModulePaths, references, cancellationToken,
                 concurrentBuild: parallelOptions.MaxDegreeOfParallelism <= 1);
-            // A schema that does not compile costs speed only: every variant then
-            // runs the per-variant path.
             if (load.Stage is null) return SchemaBatch.Empty;
 
             return new SchemaBatch(
@@ -138,13 +123,6 @@ internal static class MutationSchemaStage
         }
     }
 
-    /// <summary>
-    /// A loaded schema. An admitted <see cref="Run"/> keeps the stage, entries
-    /// and switch it took until its <c>finally</c> ends, even after
-    /// <see cref="Dispose"/>: the runner abandons a call at its wall clock and
-    /// disposes the batch without waiting. Dispose refuses new calls, and the
-    /// last admitted call to end unloads the stage.
-    /// </summary>
     private sealed class SchemaBatch : IVariantBatch
     {
         public static readonly SchemaBatch Empty = new(null, [], new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(), new(), dispatch: true);
@@ -207,8 +185,6 @@ internal static class MutationSchemaStage
                 // The switch is thread-static, so variants run in parallel on separate threads.
                 if (_dispatch) active.SetValue(null, id);
                 return new ExecutionStage.RunFragment(
-                    // A variant's rows are scored, and their call records
-                    // have no reader: they record none (#1281).
                     _diagnostics, stage.Execute(chosen, cancellationToken, recordCalls: false), _branchTables, Executed: true);
             }
             finally

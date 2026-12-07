@@ -5,45 +5,14 @@ using Trulic.Compiler.Config;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>Controls whether emitted code carries verification manifests and runtime trace instrumentation.</summary>
 public enum EmitMode
 {
-    /// <summary>Emits verification manifests and runtime branch/call/binding instrumentation.</summary>
     Verification = 0,
-    /// <summary>Emits clean domain C# only, with no manifests and no runtime verification instrumentation.</summary>
     Production = 1,
 }
 
-/// <summary>
-/// The single canonical code-generation orchestration consumed by every
-/// path that turns parsed <c>.trulic</c> modules into C# source:
-/// <c>Trulic.SourceGenerator.TrulicGenerator</c> (build-time
-/// <see cref="Microsoft.CodeAnalysis.IIncrementalGenerator"/>) and the
-/// <c>trulic compile</c> CLI / LSP path (<c>VerificationPipeline.EmitAll</c>).
-/// </summary>
-/// <remarks>
-/// Both paths must produce <b>byte-identical</b> output for the same input
-/// and consumer configuration (issue #234). The only way to guarantee that is
-/// for them to share one orchestration: precompute the module lookup and
-/// event-union set once, then emit domain types and the verification manifest
-/// for every module in one fixed order. A second implementation of this loop
-/// is a drift hazard — route new callers through here instead.
-/// <para>
-/// <c>CodegenPathParityTests</c> pins the
-/// invariant by running the real source generator and the CLI emit path over a
-/// shared corpus and asserting identical <c>(HintName, SourceText)</c> maps.
-/// </para>
-/// </remarks>
 public static class CodeGenPipeline
 {
-    /// <summary>
-    /// <see cref="EmitProject(IReadOnlyList{ModuleDecl}, IReadOnlyList{string}, TrulicProjectConfig?)"/>,
-    /// additionally returning the branch-instrumentation table gathered during
-    /// emission (target FQN → <see cref="EmittedBranchSite"/>s) — the authoritative
-    /// branchId → source-span map source-level coverage reporting needs.
-    /// Materialises the output: the table is only complete once every file
-    /// has been emitted.
-    /// </summary>
     public static List<(string HintName, string SourceText)> EmitProject(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
@@ -73,31 +42,6 @@ public static class CodeGenPipeline
         }
     }
 
-    /// <summary>
-    /// Emit C# for a whole project — domain types (<see cref="CSharpEmitter"/>)
-    /// plus the verification manifest (<see cref="ManifestEmitter"/>) — for
-    /// every module in <paramref name="modules"/>, in a single canonical order.
-    /// </summary>
-    /// <param name="modules">
-    /// The parsed, semantically-analysed modules in the compilation. The full
-    /// set is needed so cross-module concerns (UFCS lowering, imported event
-    /// unions, namespace resolution) see every module.
-    /// </param>
-    /// <param name="modulePaths">
-    /// The originating <c>.trulic</c> file path for each module, positionally
-    /// aligned with <paramref name="modules"/>. Stamped onto every
-    /// <c>VerifyEntry.SourceFile</c> by the manifest emitter, so callers that
-    /// want identical output must supply identical path strings.
-    /// </param>
-    /// <param name="config">
-    /// Project configuration (<c>trulic.json</c>) carried into emission — today
-    /// the <c>namespace_prefix</c> (#306, ADR-0006) folded into emit namespaces.
-    /// </param>
-    /// <returns>
-    /// <c>(HintName, SourceText)</c> pairs ready to feed into
-    /// <c>context.AddSource</c> or an in-memory Roslyn compilation. Hint names
-    /// are unique across the whole project.
-    /// </returns>
     public static IEnumerable<(string HintName, string SourceText)> EmitProject(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
@@ -122,17 +66,11 @@ public static class CodeGenPipeline
         if (modulePaths is null) throw new System.ArgumentNullException(nameof(modulePaths));
         if (modules.Count != modulePaths.Count)
         {
-            // The two lists are paired by position (modules[i] originates from
-            // modulePaths[i]); a length mismatch would otherwise surface as a
-            // cryptic IndexOutOfRange deep in emission.
             throw new System.ArgumentException(
                 $"modules ({modules.Count}) and modulePaths ({modulePaths.Count}) must have the same length.",
                 nameof(modulePaths));
         }
 
-        // A decorated union's graph and its shape's clauses make the shape's
-        // field machine (#744, Q5). Analysis hands over the expanded program;
-        // a caller that emits parsed modules gets the same one (idempotent).
         return EmitProjectCore(Analysis.TransitionDecoration.Expand(modules), modulePaths, config, computeLogicHashes, mode);
     }
 
@@ -196,38 +134,11 @@ public static class CodeGenPipeline
         bool computeLogicHashes,
         EmitMode mode)
     {
-        // Emit in a canonical module order so the output is a function of the
-        // module *set*, not of how files happened to be discovered (the
-        // generator sees AdditionalTexts; the CLI sees Directory.GetFiles).
-        // Materialise the sorted module/path lists so the *same* order drives
-        // both the emission loop AND the allModules the emitters receive —
-        // order-sensitive emit decisions (e.g. cross-module type-collision
-        // reporting, chosen via a stable scan over allModules) would otherwise
-        // still depend on discovery order despite the sort (#234).
         var (orderedModules, orderedPaths) = CanonicalOrder(modules, modulePaths);
 
-        // Precompute the cross-module lookup and event-union set once (from the
-        // ordered list) so the per-module Emit calls don't rebuild them.
         var moduleLookup = CSharpEmitter.BuildModuleLookup(orderedModules);
         var eventUnionNames = CSharpEmitter.BuildEventUnionNames(orderedModules);
-        // The emitted-shape oracle, hoisted for the same reason: RewriteModule's
-        // fallback runs BuildCalleeEmits over the module set — itself an
-        // InferEmits per module — so leaving it to the per-module Emit call is
-        // whole-project work run once per module, and once per module per
-        // VARIANT on the mutation runner's emit path (which funnels through
-        // this method). One instance is correct for every module's rewrite:
-        // the map is keyed by (declaring module, function) and built from the
-        // same ordered set.
         var calleeEmits = Analysis.UfcsRewriter.BuildCalleeEmits(orderedModules);
-        // The transitive Logic Hash map (#207) is O(declarations²) over the whole
-        // module set; compute it once here rather than letting every per-module
-        // ManifestEmitter.Emit rebuild it (which made whole-project emission
-        // super-linear — the dominant cost of source-generator/CLI emit on large
-        // projects). The map is a function of the module *set*, so one instance
-        // is correct for every module's manifest.
-        //
-        // Skip it entirely when no module has a verify row or the caller does
-        // not read LogicHash (mutation schema/variant execution).
         var emitManifests = mode != EmitMode.Production;
         var targetHashes = emitManifests && computeLogicHashes && orderedModules.Any(ManifestEmitter.HasVerifyRows)
             ? Analysis.LogicHasher.ComputeTargetHashes(orderedModules)
@@ -296,16 +207,6 @@ public static class CodeGenPipeline
         List<(string ModuleName, bool IsDomain, string HintName, string SourceText)> emitted,
         Dictionary<string, int> domainHintCounts)
     {
-        // Second pass: a per-type hint name (Order.g.cs) is unique within a
-        // module but not across one — two modules may legitimately declare a
-        // same-named type in different namespaces (e.g. Examples.Core.OrderStatus
-        // and Examples.EventsAndProjections.OrderStatus). AddSource demands
-        // globally-unique hint names, so qualify *only the colliding* domain
-        // files with the full module name; unique names stay bare to keep
-        // generated file names short and stable. The qualifier is the dotted
-        // module name verbatim — module names are unique and a type segment
-        // never contains a dot, so the result is injective (a sanitised form
-        // like Replace('.','_') is not: Acme.One and Acme_One would collapse).
         var result = new List<(string HintName, string SourceText)>(emitted.Count);
         foreach (var (moduleName, isDomain, hintName, sourceText) in emitted)
         {
@@ -318,12 +219,6 @@ public static class CodeGenPipeline
         return result;
     }
 
-    /// <summary>
-    /// Precomputed baseline emission state over an immutable module list so
-    /// single- or few-module mutation variants only re-emit the changed
-    /// modules (and their transitive importers) while producing output
-    /// byte-for-byte identical to <see cref="EmitProject(IReadOnlyList{ModuleDecl}, IReadOnlyList{string}, TrulicProjectConfig?, bool, EmitMode)"/>.
-    /// </summary>
     internal sealed class BaselineEmitState
     {
         private readonly TrulicProjectConfig? _config;

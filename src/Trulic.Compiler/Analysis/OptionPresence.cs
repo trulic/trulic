@@ -7,25 +7,8 @@ using Trulic.Compiler.Formatting;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Where a guard proves that an <c>Option</c> holds a value (#1360). A guard
-/// is a fact of <see cref="GuardFlow"/> that compares the value with
-/// <c>None</c> or with a <c>Some(…)</c>: <c>o != None</c> in a <c>check</c>,
-/// an enclosing <c>if</c>, an early return, a short-circuit operand or an
-/// <c>if</c> expression, and a <c>forall … where</c> filter for the claim's
-/// rows. There the value reads as its payload: <c>o.Value</c> is total, and a
-/// bare <c>o</c> fills a slot of the payload's type (<see cref="Typer"/>).
-/// Elsewhere <c>o.Value</c> throws on <c>None</c>, a fault outside the closed
-/// defect set (ADR-0009), and is <c>TRULIC2186</c>.
-/// </summary>
 internal static class OptionPresence
 {
-    /// <summary>
-    /// The reads that a guard proves hold a value: each identifier, dotted
-    /// path and member read of the module's expression roots, by reference.
-    /// The walk is syntactic, so the typing pass can read it; a read that is
-    /// no <c>Option</c> is in the set too and narrows nothing.
-    /// </summary>
     internal static ISet<AstNode> PresentReads(ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
     {
         var present = new HashSet<AstNode>(ByIdentity.Instance);
@@ -35,9 +18,6 @@ internal static class OptionPresence
         return present;
     }
 
-    /// <summary>The <c>TRULIC2186</c> refusals: each <c>.Value</c> on an
-    /// <c>Option</c> that no guard proves holds a value, and each on a
-    /// <c>Result</c>.</summary>
     internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
@@ -48,8 +28,6 @@ internal static class OptionPresence
             if (factsAt.Count == 0) continue;
             foreach (var site in BoundSites.Collect(root, analysis, factsAt.ContainsKey))
             {
-                // A read after a value member written as a call follows the
-                // spelling rule's report, the one mistake (#1249).
                 if (MemberSpellings.ReadsAfterASpellingReport(
                         site.Node, called => IntrinsicCallAnalyzer.QualifiedCallReadsAValue(called, site, analysis)))
                     continue;
@@ -61,9 +39,6 @@ internal static class OptionPresence
         return diagnostics;
     }
 
-    /// <summary>Each <c>.Value</c> a site reads off an <c>Option</c> or a
-    /// <c>Result</c> itself: the wrapper, the receiver and the place of the
-    /// member. An alias over either reads its base with <c>.Value</c>.</summary>
     private static IEnumerable<(string Wrapper, AstNode Receiver, SourceLocation At)> ValueReads(
         BoundSite site, ModuleAnalysis analysis)
     {
@@ -96,12 +71,6 @@ internal static class OptionPresence
             ? builtIn.Name
             : null;
 
-    /// <summary>
-    /// <c>.Value</c> on an <c>Option</c> no guard covers, or on a
-    /// <c>Result</c>, which no Trulic test can guard. A guard proves only a
-    /// read (a name or a path), so over a call, an index or an <c>if</c> the
-    /// remedy names the value first.
-    /// </summary>
     internal static Diagnostic UnwrapRefused(string wrapper, AstNode receiver, SourceLocation location)
     {
         var spelled = Formatter.FormatExpression(receiver);
@@ -116,9 +85,6 @@ internal static class OptionPresence
         return new(DiagnosticCodes.UnwrapRefused, message, DiagnosticSeverity.Error, location);
     }
 
-    /// <summary>Whether a fact proves that <paramref name="read"/> holds a
-    /// value: <c>read != None</c> or <c>read == Some(…)</c>, either way round.
-    /// A <c>Some(…)</c> holds one by construction.</summary>
     internal static bool Proves(AstNode read, IReadOnlyList<AstNode> facts) =>
         read is SomeExpr || facts.Any(fact => fact is BinaryExpr comparison && Proves(read, comparison));
 
@@ -133,8 +99,6 @@ internal static class OptionPresence
 
     private static bool IsNone(AstNode node) => node is NoneExpr or LiteralExpr { Kind: LiteralKind.None };
 
-    /// <summary>Two spellings of one read: <c>b.O</c> as a dotted path and as
-    /// a member access are the same read.</summary>
     private static bool SameRead(AstNode a, AstNode b) =>
         Parts(a) is { } left && Parts(b) is { } right && left.SequenceEqual(right);
 
@@ -146,13 +110,9 @@ internal static class OptionPresence
         _ => null,
     };
 
-    /// <summary>Each expression root with the facts at its start: its entry
-    /// guards, and for a claim's row its block's <c>where</c> filter.</summary>
     internal static IEnumerable<(ExpressionRoot Root, IReadOnlyList<AstNode> Facts)> Roots(
         ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
     {
-        // The accumulating boundary parser runs every alias check, so an
-        // earlier alias check proves nothing for a later one.
         var codeRoots = CodeRootEnumerator.Enumerate(module, modules, boundaryParser: true).ToList();
         var filters = ClaimFilters(module);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, modules))
@@ -164,8 +124,6 @@ internal static class OptionPresence
         }
     }
 
-    /// <summary>The <c>where</c> filter that holds at each expression root of
-    /// a claim's rows: an input and an expected value.</summary>
     private static Dictionary<AstNode, AstNode> ClaimFilters(ModuleDecl module)
     {
         var filters = new Dictionary<AstNode, AstNode>(ByIdentity.Instance);
@@ -200,14 +158,11 @@ internal static class OptionPresence
             HoldsValue(let, facts);
     }
 
-    /// <summary>A <c>let</c> over a read that holds a value names one too:
-    /// after <c>let n = o</c> under <c>o != None</c>, <c>n != None</c>.</summary>
     internal static IEnumerable<AstNode> HoldsValue(LetStatement let, IReadOnlyList<AstNode> facts) =>
         Proves(let.Value, facts)
             ? [new BinaryExpr(new IdentifierExpr(let.Name, let.Location), "!=", new NoneExpr(let.Location), let.Location)]
             : [];
 
-    /// <summary>Records the facts at each read that spells <c>Value</c>.</summary>
     private sealed class FactsAtValueReads(Dictionary<AstNode, IReadOnlyList<AstNode>> factsAt) : GuardFlow.Visitor
     {
         public override void Node(AstNode node, IReadOnlyList<AstNode> facts)
@@ -221,8 +176,6 @@ internal static class OptionPresence
             HoldsValue(let, facts);
     }
 
-    /// <summary>Reference identity. netstandard2.0 has no
-    /// <c>ReferenceEqualityComparer</c>.</summary>
     private sealed class ByIdentity : IEqualityComparer<AstNode>
     {
         public static readonly ByIdentity Instance = new();

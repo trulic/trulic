@@ -5,11 +5,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Refuses an alias whose emitted value-type storage contains the alias again.
-/// Alias wrappers, Option, and Result store their values inline. List and Map
-/// store their elements behind reference-backed immutable collections.
-/// </summary>
 internal static class RecursiveValueLayoutAnalyzer
 {
     public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
@@ -92,21 +87,6 @@ internal static class RecursiveValueLayoutAnalyzer
         return false;
     }
 
-    /// <summary>
-    /// Whether <paramref name="alias"/> names itself inside an <c>Option</c>, a
-    /// <c>Result</c> or another alias, each of which stores its value inline,
-    /// past a <c>List</c> or a <c>Map</c> boundary:
-    /// <c>type Pile: List&lt;Result&lt;Account, Pile&gt;&gt;</c>, or
-    /// <c>type Stack: List&lt;Layer&gt;</c> over <c>type Layer: Option&lt;Stack&gt;</c>.
-    /// The layout is finite, since the boundary holds its items behind a
-    /// reference, so <see cref="Analyze"/> passes it. The CLR still refuses to
-    /// load a value type whose field is a generic value type over an
-    /// instantiation that holds the type itself inline ("invalid
-    /// self-referential generic field", #751), so the emitter stores such an
-    /// alias's value behind a reference. A self-reference through a boundary
-    /// alone (<c>type Pile: List&lt;Pile&gt;</c>) loads as it is, and a shape,
-    /// an entity or a union in the way is a reference type of its own.
-    /// </summary>
     internal static bool HoldsItselfInline(TypeAliasDecl alias, ModuleAnalysis analysis)
     {
         if (analysis.BindType(TypeRef.Simple(alias.Name, alias.Location)) is not { } head

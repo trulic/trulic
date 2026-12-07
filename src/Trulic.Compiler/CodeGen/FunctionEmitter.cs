@@ -6,9 +6,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Emits pure, contextual, and extern function declarations as static methods.
-/// </summary>
 public static class FunctionEmitter
 {
     public static string Emit(FunctionDecl decl,
@@ -24,16 +21,12 @@ public static class FunctionEmitter
         var returnType = BuildReturnType(decl, inferredEmits, context, out var emitsType);
         var paramStr = string.Join(", ", BuildParameterList(decl, context));
 
-        // Only contextual functions receive injected capability parameters
-        // (#414), so only they get the `<param>` docs for them (#418).
         var capabilityDocs = decl.Kind == FunctionKind.Contextual
             ? decl.Capabilities
             : Array.Empty<string>();
         sb.Append(CommonEmitter.EmitFunctionXmlDoc(
             decl.Doc, indent: "    ", capabilities: capabilityDocs, crefs: docCrefs));
 
-        // A host can supply a default alias or a record it copied with C# `with`.
-        // Trulic calls reach the body directly after checked construction.
         var entryChecked = ExpressionEmitter.EntryCheckedParams(decl.Params);
         var bodyName = entryChecked.Count > 0 ? ExpressionEmitter.EntryBodyName(decl.Name) : decl.Name;
         var bodyParamStr = entryChecked.Count > 0
@@ -52,8 +45,6 @@ public static class FunctionEmitter
             sb.AppendLine();
         }
 
-        // Extern functions emit a wrapper plus a renamed partial
-        // implementation so no exception can escape the boundary.
         if (decl.Kind == FunctionKind.Extern)
         {
             var access = entryChecked.Count > 0 ? "internal" : decl.Visibility.CSharpAccessibility();
@@ -84,19 +75,10 @@ public static class FunctionEmitter
             : $"    {decl.Visibility.CSharpAccessibility()} static {returnType} {decl.Name}({paramStr})");
         sb.AppendLine("    {");
 
-        // Emit body, gathering the branchId → source-span table for coverage
-        // (no-op unless a BranchTableCollector session is active). Keyed by
-        // the same Module.Function FQN VerifyEntry.TargetFunction uses.
         BranchTableCollector.BeginFunction();
-        // Capability threading is per BODY: what a call site may pass depends on
-        // the capabilities THIS function declares, and only a contextual
-        // function has any.
         ExpressionEmitter.SetCapabilityContext(
             calleeCapabilities,
             decl.Kind == FunctionKind.Contextual ? decl.Capabilities : null);
-        // The call-site lowering (#694) reads the same map this signature was
-        // shaped from, and merges a callee's intents only into a bag this body
-        // declares.
         ExpressionEmitter.SetOwnEmits(inferredEmits);
         ExpressionEmitter.SetIntentsBagInScope(emitsType is not null);
         try
@@ -116,26 +98,13 @@ public static class FunctionEmitter
         return sb.ToString();
     }
 
-    /// <summary>
-    /// Builds the C# parameter list for a function declaration, prefixing the
-    /// first parameter with <c>this</c> when it is eligible for extension-method
-    /// receiver emission, and appending required host-supplied capability
-    /// params (ADR-0011) for contextual functions.
-    /// </summary>
     private static List<string> BuildParameterList(FunctionDecl decl, EmitContext? context, bool receiver = true)
     {
         var parameters = new List<string>();
-        // The `this` modifier is not decided here: this site ASKS
-        // `EmitsAsExtensionMethod`, which owns the rule, so the signature this
-        // emits and the lowering `UfcsRewriter` chooses cannot state it
-        // differently (#658 one level up — see that method's remarks). The
-        // body method behind a re-checking entry is no receiver member.
         var emitsThis = receiver && EmitsAsExtensionMethod(decl, context);
         var isFirstParam = true;
         foreach (var argument in FunctionArguments(decl))
         {
-            // Contextual functions get capability parameters as required,
-            // non-nullable host-supplied arguments (ADR-0011); no default is injected.
             if (argument.Kind == FunctionArgumentKind.Capability)
             {
                 parameters.Add(CommonEmitter.CapabilityParameter(decl.Capabilities[argument.Index]));
@@ -144,18 +113,7 @@ public static class FunctionEmitter
             var p = decl.Params[argument.Index];
             var paramType = CommonEmitter.ResolveType(p.Type, context);
             var thisPrefix = isFirstParam && emitsThis ? "this " : "";
-            // #417: governance tags on the parameter (e.g. `@PII`) emit the
-            // same attribute(s) as the equivalent field tags, so a host can
-            // reflect over parameter-level governance exactly as it does over
-            // shape fields. The `param:` target is applied before the
-            // `this`-prefix so the attribute binds to the parameter.
             var tagAttrs = CommonEmitter.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
-            // #465: emit the parameter with its source spelling, keyword-escaped
-            // — the same mangling body references get (ExpressionEmitter
-            // .EmitIdentifier), so a PascalCase param (`Amount`) and a
-            // keyword-named param (`event`) both bind and resolve consistently.
-            // Renaming to camelCase here diverged from references and produced
-            // CS0103; leaving the site un-escaped produced uncompilable C#.
             parameters.Add($"{tagAttrs}{thisPrefix}{paramType} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
             isFirstParam = false;
         }
@@ -163,15 +121,8 @@ public static class FunctionEmitter
         return parameters;
     }
 
-    /// <summary>What one argument of the static method a function emits is.</summary>
     internal enum FunctionArgumentKind { Parameter, Capability }
 
-    /// <summary>
-    /// The arguments of the static method a function emits, in order: its
-    /// parameters, then, for a contextual function, one per capability.
-    /// <see cref="BuildParameterList"/> and the re-checking entry's call build
-    /// their lists from it, and <see cref="EmitsParameterlessMethod"/> reads it.
-    /// </summary>
     internal static IEnumerable<(FunctionArgumentKind Kind, int Index)> FunctionArguments(FunctionDecl decl)
     {
         for (var i = 0; i < decl.Params.Count; i++)
@@ -181,16 +132,8 @@ public static class FunctionEmitter
                 yield return (FunctionArgumentKind.Capability, i);
     }
 
-    /// <summary>Whether the static method a function emits takes no argument
-    /// (<see cref="FunctionArguments"/>).</summary>
     internal static bool EmitsParameterlessMethod(FunctionDecl decl) => !FunctionArguments(decl).Any();
 
-    /// <summary>
-    /// Builds the C# return type for a function. The intent-capable cases
-    /// (function has any <c>emit</c>) wrap the result in <c>DomainOutcome&lt;T&gt;</c>.
-    /// When the function also rejects, the wrap is <c>Result&lt;DomainOutcome&lt;T&gt;, E&gt;</c> —
-    /// rejections are intent-free by construction.
-    /// </summary>
     private static string BuildReturnType(
         FunctionDecl decl,
         IReadOnlyDictionary<string, string>? inferredEmits,
@@ -201,9 +144,6 @@ public static class FunctionEmitter
         return ReturnTypeOf(decl, emitsType is not null, context);
     }
 
-    /// <summary>The C# type a call to <paramref name="decl"/> returns: the
-    /// success type, in <c>DomainOutcome&lt;T&gt;</c> when it
-    /// <paramref name="emits"/>, in <c>Result&lt;…, E&gt;</c> when it rejects.</summary>
     internal static string ReturnTypeOf(
         FunctionDecl decl, bool emits, EmitContext? context,
         VariantDomainIndex? index = null, string? moduleName = null)
@@ -216,14 +156,6 @@ public static class FunctionEmitter
         return t;
     }
 
-    /// <summary>
-    /// The C# type <paramref name="decl"/> rejects with, or null when it does
-    /// not reject (#751): the owner's type when every channel is one owner's
-    /// (an alias's own rejections are <c>Alias.Rejection</c>), and the union
-    /// <see cref="RejectionUnionName"/> emitted beside the function when the
-    /// channels name more than one owner. <paramref name="index"/> is the
-    /// declaring module's scope; the module under emission answers without one.
-    /// </summary>
     internal static string? ErrorTypeOf(
         FunctionDecl decl, EmitContext? context, VariantDomainIndex? index = null, string? moduleName = null)
     {
@@ -243,19 +175,10 @@ public static class FunctionEmitter
         return CommonEmitter.ResolveType(rejectsType, context);
     }
 
-    /// <summary>The union a function whose channels name several owners
-    /// rejects with, nested in its module's functions class.</summary>
     internal static string RejectionUnionName(FunctionDecl decl) => decl.Name + "Rejection";
 
-    /// <summary>The partial method an extern's host implementation fills.</summary>
     private static string ImplName(FunctionDecl decl) => decl.Name + "__Impl";
 
-    /// <summary>
-    /// The member names <paramref name="decl"/> may emit into its module's
-    /// functions class: the function, the body its entry check calls, an
-    /// extern's implementation and the union of a clause with several owners.
-    /// Inside that class a type of the same bare name means the member.
-    /// </summary>
     internal static IEnumerable<string> EmittedMemberNames(FunctionDecl decl)
     {
         yield return decl.Name;
@@ -265,9 +188,6 @@ public static class FunctionEmitter
         yield return RejectionUnionName(decl);
     }
 
-    /// <summary>The resolved channels of <paramref name="decl"/>, or null
-    /// where they do not resolve to one or more owners (an extern's fault
-    /// channel, or a clause the analysis refuses).</summary>
     internal static ChannelSet? ChannelsOf(FunctionDecl decl, VariantDomainIndex? index = null)
     {
         if ((index ?? ExpressionEmitter.EmittingDomains) is not { } scope)
@@ -276,10 +196,6 @@ public static class FunctionEmitter
         return channels is { HasProblem: false, Groups.Count: > 0 } ? channels : null;
     }
 
-    /// <summary>
-    /// The entry re-check returns a failing check's rejection when the
-    /// function's clause carries it. It lets other validation exceptions escape.
-    /// </summary>
     private static void EmitEntryCheck(
         StringBuilder sb,
         FunctionDecl decl,
@@ -338,8 +254,6 @@ public static class FunctionEmitter
         var args = string.Join(", ", decl.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
         var externName = CommonEmitter.EscapeStringLiteral(
             string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}");
-        // A result from the host can contain an unchecked alias or record.
-        // Walk it inside the try so a failed check becomes Unexpected.
         var resultWalk = ExpressionEmitter.TypeAnalysis?.BindType(decl.ReturnType) is { } resultType
             ? ExpressionEmitter.EntryWalk(resultType, "__result", indent + "    ")
             : string.Empty;
@@ -348,9 +262,6 @@ public static class FunctionEmitter
         {
             var successType = CommonEmitter.ResolveType(ExternContracts.GetSuccessType(decl), context);
             var resolvedErrorType = CommonEmitter.ResolveType(errorType, context);
-            // Precondition guards (check ... rejects ...) run before the
-            // try/catch so a rejected input never reaches the host impl.
-            // Only the Result<T, E> form can carry checks (TRULIC2064).
             foreach (var check in decl.Checks)
             {
                 var condition = ExpressionEmitter.EmitCheckCondition(check.Condition);
@@ -401,8 +312,6 @@ public static class FunctionEmitter
         sb.AppendLine($"{indent}}}");
     }
 
-    /// <summary>The key a function's verify rows, branch table and body-entry
-    /// record name it by: <c>Module.Function</c>.</summary>
     private static string TargetFqn(FunctionDecl decl, string? moduleName) =>
         string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}";
 
@@ -411,33 +320,15 @@ public static class FunctionEmitter
         string? emitsType, EmitContext? context, string? sourceFile,
         string returnType, string targetFqn)
     {
-        // #42 branch instrumentation, and the body-entry record (#1281):
-        // enabled for every function with a body, since a verify row credits
-        // every outcome its path takes in every function it runs, whether the
-        // function declares rows of its own or not (#1278 D). Outside a
-        // verification run the frame checks `VerificationContext.IsActive` once
-        // and records nothing. Inside a project emission
-        // (CodeGenPipeline.EmitProject) the id counter runs continuously so
-        // ids are unique project-wide — required for coverage attribution when
-        // instrumented functions call each other. Outside a session (direct
-        // emission, tests) ids stay stable 0-based per function.
         var trackBranches = decl.Body is not null && !ExpressionEmitter.IsProductionEmit;
         ExpressionEmitter.SetBranchTrackingEnabled(trackBranches);
         if (trackBranches && !ExpressionEmitter.BranchIdSessionActive)
             ExpressionEmitter.ResetBranchCounter();
-        // #344: binding instrumentation stays on the functions under
-        // verification (those with verify blocks), so a failed entry of
-        // theirs can be re-run to capture values.
         var trackBindings = trackBranches && decl.VerifyBlocks.Count > 0;
         ExpressionEmitter.SetBindingTrackingEnabled(trackBindings);
         if (trackBindings) ExpressionEmitter.ResetBindingCounter();
-        // #344: source mapping for this body. Statement emission emits
-        // `#line N "path"`; synthetic scaffolding below emits `#line default`.
         ExpressionEmitter.SetSourceFile(sourceFile);
 
-        // #502: return values coerce to the declared success type (empty/typed
-        // list literals, date/uuid string literals, and the width of a whole
-        // rounded result, #359).
         var successType = ExternContracts.GetSuccessType(decl);
         ExpressionEmitter.SetSuccessReturnType(successType);
         ExpressionEmitter.SetRejectsSourceName(decl.Rejects?.Name);
@@ -478,13 +369,6 @@ public static class FunctionEmitter
         }
     }
 
-    /// <summary>
-    /// Emits binding-record calls for the function's parameters at body entry
-    /// (#344) so the failure trace shows the inputs, not just the `let`
-    /// bindings. Parameters that directly carry an <c>@PII</c> tag are flagged
-    /// for awareness; the value is still captured in clear (verify inputs are
-    /// synthetic). Capability parameters (Moment/CauseId) are not recorded.
-    /// </summary>
     private static void EmitParameterBindings(StringBuilder sb, FunctionDecl decl, string indent, EmitContext? context)
     {
         foreach (var p in decl.Params)
@@ -496,23 +380,6 @@ public static class FunctionEmitter
         }
     }
 
-    /// <summary>
-    /// Opens the frame that writes a function's body-entry record (#1281):
-    /// the call's arguments when it begins, and the value, rejection or
-    /// exception it leaves with, with how far it got. The body runs inside
-    /// the frame's <c>try</c>, in the function's own method, and each
-    /// <c>return</c> that leaves the function passes its value through
-    /// <c>VerificationContext.Exited</c>, whose operand the result is the
-    /// opening of: a function that rejects (<see cref="ErrorTypeOf"/>)
-    /// returns a <c>Result</c>, whose error is the rejection. So a stack
-    /// trace shows one frame per function, under its own name, at its
-    /// <c>.trulic</c> line. <see cref="EmitCallRecordFrameClose"/> closes the
-    /// frame with an exception filter that records a throw without catching
-    /// it. <c>__stage</c> is the <c>check</c> clause the call is at, or the
-    /// clause count once the body began, and <c>__line</c> the source line of
-    /// the last body statement it began. A contextual function's call also
-    /// passes its capabilities, by name.
-    /// </summary>
     private static string EmitCallRecordFrameOpen(
         StringBuilder sb, FunctionDecl decl, string indent, EmitContext? context,
         string returnType, string targetFqn, bool emits)
@@ -523,9 +390,6 @@ public static class FunctionEmitter
         var arguments = decl.Params.Count == 0
             ? "global::System.Array.Empty<object?>()"
             : $"new object?[] {{ {string.Join(", ", decl.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)))} }}";
-        // A contextual call's capabilities are inputs too (ADR-0011): the
-        // record names each with the value the call runs with, so the call
-        // can be replayed from it.
         var capabilities = decl.Kind == FunctionKind.Contextual && decl.Capabilities.Count > 0
             ? $", new string[] {{ {string.Join(", ", decl.Capabilities.Select(c => $"\"{CommonEmitter.EscapeStringLiteral(c)}\""))} }}"
               + $", new object?[] {{ {string.Join(", ", decl.Capabilities.Select(CommonEmitter.CapabilityReference))} }}"
@@ -546,9 +410,6 @@ public static class FunctionEmitter
         return $"{vc}.Exited<{returnType}>(__call, __stage, __line, ";
     }
 
-    /// <summary>Closes the frame <see cref="EmitCallRecordFrameOpen"/>
-    /// opened: the filter records the exception and returns false, so it
-    /// passes on unchanged.</summary>
     private static void EmitCallRecordFrameClose(StringBuilder sb, string indent)
     {
         // The body sealed its line mapping (#line default) already.
@@ -560,12 +421,6 @@ public static class FunctionEmitter
         sb.AppendLine($"{indent}}}");
     }
 
-    /// <summary>
-    /// The offset comes from the value, never from the machine (#724): a
-    /// parameter is a generated ingress, so it is normalized before the body,
-    /// before the binding records and before the body-entry record, which
-    /// then hold the value the body actually reads.
-    /// </summary>
     private static void EmitParameterNormalization(StringBuilder sb, FunctionDecl decl, string indent)
     {
         sb.Append(CommonEmitter.EmitInstantParameterNormalization(decl.Params, indent));
@@ -573,10 +428,6 @@ public static class FunctionEmitter
             sb.Append(CommonEmitter.EmitCapabilityInstantNormalization(decl.Capabilities, indent));
     }
 
-    /// <param name="exitOpen">The opening of the record call each
-    /// <c>return</c> that leaves the function passes its value through
-    /// (<see cref="EmitCallRecordFrameOpen"/>), or null when the function
-    /// records no call.</param>
     private static void EmitFunctionBodyCore(StringBuilder sb, FunctionDecl decl,
         string indent, IReadOnlyDictionary<string, string>? rejectingFunctions,
         string? emitsType, EmitContext? context, string? exitOpen)
@@ -584,27 +435,12 @@ public static class FunctionEmitter
         var recordsCall = exitOpen is not null;
         // A return that leaves the function itself, through the record call.
         string Leave(string value) => exitOpen is null ? value : $"{exitOpen}{value})";
-        // Extern functions never reach here: `Emit` emits a body-less partial
-        // declaration for them (ADR-0005) and returns before any body is built.
 
-        // If function emits, declare the intents bag (typed as the marker
-        // base, not the specific event union) so future intent kinds can
-        // share the same list without changing this declaration. Reserved
-        // identifier prefix `__` keeps it out of reach of user `let` bindings.
-        // #344: the intents bag, precondition guards, and DomainOutcome
-        // plumbing below are compiler-synthesized — reset them to #line default
-        // so they claim no .trulic location. User statements re-assert #line N.
         sb.Append(ExpressionEmitter.ResetLineMapping(indent));
         // A frame that records the call has normalized the parameters already.
         if (!recordsCall)
             EmitParameterNormalization(sb, decl, indent);
-        // #344: record the input parameters first (binding ids 0..n-1) so the
-        // failure trace shows what the function was called with.
         EmitParameterBindings(sb, decl, indent, context);
-
-        // ADR-0011: capabilities are required host-supplied parameters — the
-        // body references them directly. Codegen injects no default; the host
-        // wrapper owns "what now is" / "a fresh cause id".
 
         if (emitsType is not null)
         {
@@ -619,14 +455,8 @@ public static class FunctionEmitter
             resultReturnType = CommonEmitter.ResolveType(decl.ReturnType, context);
             resultErrorType = ErrorTypeOf(decl, context);
         }
-        // A landing whose rejection the clause carries leaves the body as that
-        // rejection (#751); the body's catch converts the kind Land raised.
         var isUnion = channels is { Groups.Count: > 1 };
         ExpressionEmitter.SetCallerChannels(channels, isUnion);
-        // `okType` is the success type the wrapped code's `return` builds: the
-        // body's, or the outer one the check guards return through.
-        // `leaves` is whether the wrapped code returns from the function
-        // itself, rather than from the emits body's `__Inner`.
         string LandingCatch(string body, string bodyIndent, string? okType, bool leaves)
         {
             if (!ExpressionEmitter.TakeLandingEmitted() || okType is null || resultErrorType is null)
@@ -652,16 +482,9 @@ public static class FunctionEmitter
             return wrapped.ToString();
         }
 
-        // Emit precondition guards (check ... rejects ...) before the body.
-        // For emit-capable rejecting functions the outer return type is
-        // Result<DomainOutcome<T>, E> — guards must produce that shape, and
-        // crucially must NOT include the intents bag (rejections are
-        // intent-free by design).
         var guardReturnType = resultReturnType is not null && emitsType is not null
             ? $"{EmittedTypeNames.DomainOutcome}<{resultReturnType}>"
             : resultReturnType;
-        // A landing in a check's condition rejects on the clause as one in
-        // the body does (#751), so the guards get the body's catch too.
         ExpressionEmitter.SetStatementLineRecording(false);
         var guards = new StringBuilder();
         var guardCounter = 0;
@@ -697,10 +520,6 @@ public static class FunctionEmitter
 
         if (emitsType is not null)
         {
-            // Wrap body in a local function whose return type matches the
-            // pre-DomainOutcome shape — that way the inner code (which uses
-            // `return` / `reject` over the unwrapped T or Result<T,E>) does
-            // not need to know about the outer DomainOutcome wrapping.
             var innerReturnType = resultReturnType ?? CommonEmitter.ResolveType(decl.ReturnType, context);
             if (decl.Rejects is not null)
                 innerReturnType = $"{EmittedTypeNames.Result}<{innerReturnType}, {resultErrorType}>";
@@ -718,9 +537,6 @@ public static class FunctionEmitter
             sb.AppendLine($"{indent}{innerReturnType} __result = __Inner();");
             if (decl.Rejects is not null)
             {
-                // Reject path drops intents entirely — atomic outbox commit
-                // depends on intents only being observable when the function
-                // succeeds.
                 var t = CommonEmitter.ResolveType(decl.ReturnType, context);
                 var e = resultErrorType;
                 sb.AppendLine($"{indent}return {Leave($"__result.IsOk\n{indent}    ? {EmittedTypeNames.Result}.Ok<{EmittedTypeNames.DomainOutcome}<{t}>, {e}>(new {EmittedTypeNames.DomainOutcome}<{t}>(__result.Value, __intents))\n{indent}    : {EmittedTypeNames.Result}.Error<{EmittedTypeNames.DomainOutcome}<{t}>, {e}>(__result.Error)")};");
@@ -733,8 +549,6 @@ public static class FunctionEmitter
         }
         else
         {
-            // The body's returns leave the function: each passes through the
-            // record call.
             ExpressionEmitter.SetReturnExit(exitOpen);
             string body;
             try
@@ -749,35 +563,14 @@ public static class FunctionEmitter
         }
         ExpressionEmitter.SetCallerChannels(null, isUnion: false);
 
-        // #344: seal the body so the method's closing brace and any following
-        // member don't inherit the last statement's .trulic mapping.
         sb.Append(ExpressionEmitter.ResetLineMapping(indent));
     }
 
-    /// <summary>
-    /// Whether the emitted signature carries <c>this</c> on its first parameter.
-    /// Supply <paramref name="context"/> when deciding receiver membership:
-    /// a rejected same-named trait remains bound as a trait for stable output.
-    /// <c>ExtensionReceiverCorrespondenceTests</c> checks agreement with emission.
-    /// <para>
-    /// Context-free under-reporting is safe only for UFCS lowering, where a
-    /// static call can still invoke an extension method. It is not safe for
-    /// rejecting receiver members; see <see cref="UfcsRewriter.MembersResolvingOn"/>
-    /// and <c>probes/1002-transition-self-shadowed-trait</c>.
-    /// </para>
-    /// </summary>
     public static bool EmitsAsExtensionMethod(FunctionDecl decl, EmitContext? context = null) =>
         decl.Kind != FunctionKind.Extern
         && decl.Params.Count > 0
         && IsEligibleForThisModifier(CommonEmitter.ResolveType(decl.Params[0].Type, context));
 
-    /// <summary>
-    /// Returns <see langword="true"/> when <paramref name="resolvedCSharpType"/> is eligible
-    /// as an extension-method receiver. That is everything the scalar ABI does
-    /// NOT lower a built-in name to. Asking the ABI's image rather than
-    /// restating it means a scalar that gains a row stops being a receiver in
-    /// the same commit. The list this replaced had to be edited by hand.
-    /// </summary>
     private static bool IsEligibleForThisModifier(string resolvedCSharpType) =>
         !CommonEmitter.IsHostScalarType(resolvedCSharpType);
 }

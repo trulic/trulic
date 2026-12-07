@@ -16,42 +16,12 @@ using Policy = Trulic.Verification.MutationPolicy;
 
 namespace Trulic.Verification.Mutation;
 
-/// <summary>
-/// The mutation orchestration layer (ADR-0019 §Layout, #82 item 4). For a
-/// green <see cref="MutationBaseline"/>: enumerate every variant of every
-/// module, filter each variant's oracle (closure entanglement, then the
-/// coverage pre-filter), execute only the covering rows through the shared
-/// <see cref="ExecutionStage"/> seam, and classify with the dogfooded
-/// <c>MutationPolicy.trulic</c> fold. Each variant is analyzed on its own,
-/// over its <see cref="MutationScope"/>; the variants of one scope that reach
-/// execution share one compiled batch where the stage offers one
-/// (<see cref="IVariantBatchStage"/>, ADR-0037), and the rest run
-/// emit → compile → load → execute one by one. The equivalence check runs
-/// for indistinguishable variants by default. The forall tier and proof cache
-/// do not — the stage seam has no cache parameter, so <c>cacheRoot: null</c>
-/// holds by construction.
-/// <para>
-/// Concurrency: variants run in parallel (bounded by
-/// <see cref="MutationRunOptions.MaxDegreeOfParallelism"/>) into
-/// pre-ordered slots, so results are deterministic — module order, then
-/// site location, then generation order — regardless of scheduling.
-/// Lifecycle: <see cref="Dispose"/> cancels in-flight runs and DRAINS them
-/// (blocks until every active <see cref="Run"/> returns); a disposed runner
-/// refuses new runs loudly. Z3-bound tiers (forall claims, equivalence) are
-/// serialised on one gate — the native solver context is not a place to
-/// discover parallelism.
-/// </para>
-/// </summary>
 internal sealed class MutationRunner : IMutationRunner
 {
     private readonly IVariantExecutionStage _stage;
     private readonly IMutationVariantSource _variantSource;
     private readonly IEquivalenceProver _equivalenceProver;
-    // Where each variant's body and its stage call run: the pool, or a test's
-    // scheduler with one free worker. The caller's one wait stays outside it.
     private readonly TaskScheduler _variantScheduler;
-    // Called when a cancelled run starts to drain a call its wait gave up on:
-    // the one point a test can order a late stage result after. Null in production.
     private readonly Action? _drainStarting;
     // The clock a variant's time is read from (Stopwatch ticks); a test's clock in tests.
     private readonly Func<long> _timestamp;
@@ -100,9 +70,6 @@ internal sealed class MutationRunner : IMutationRunner
             catch (AggregateException e) when (linked.IsCancellationRequested
                 && e.Flatten().InnerExceptions.All(inner => inner is OperationCanceledException))
             {
-                // A parallel loop wraps a cancellation its body observed on a
-                // token of its own, such as the solver's linked one. The run
-                // was still cancelled, so the caller gets a cancellation.
                 throw new OperationCanceledException(e.Message, e, linked.Token);
             }
         }
@@ -116,13 +83,6 @@ internal sealed class MutationRunner : IMutationRunner
         }
     }
 
-    /// <summary>
-    /// The equivalence verdict, asked again, on each variant
-    /// <paramref name="pick"/> chooses among the derived variants of the
-    /// declarations <paramref name="targets"/> admits. No row runs.
-    /// <paramref name="pick"/> sees each declaration's variants together, in
-    /// the order a run derives them.
-    /// </summary>
     public IReadOnlyList<(MutationVariant Variant, EquivalenceAssessment Assessment)> Reassess(
         MutationBaseline baseline,
         Func<string, bool> targets,
@@ -165,10 +125,6 @@ internal sealed class MutationRunner : IMutationRunner
         }
     }
 
-    /// <summary>Cancel in-flight runs and block until they drain. Idempotent;
-    /// a variant mid-stage cannot be aborted, so the drain waits it out —
-    /// bounded by <see cref="MutationRunOptions.VariantWallClock"/>, so a
-    /// non-returning stage call is abandoned rather than hanging Dispose.</summary>
     public void Dispose()
     {
         lock (_gate)
@@ -212,9 +168,6 @@ internal sealed class MutationRunner : IMutationRunner
         var hostNames = MutationScope.HostNamesOf(baseline.Modules, baseline.ModulePaths);
         var scopes = ordered.Select(o => o.ModuleIndex).Distinct()
             .ToDictionary(m => m, m => MutationScope.Of(baseline, m, hostNames));
-        // Prepare every variant first, so one batch per scope can serve the ones that reach execution.
-        // When parallel, dispatch scopes with checked types or larger module closures first so
-        // Z3-backed landing/equivalence checks start immediately rather than forming a tail.
         var prepared = new object[ordered.Count];
         var prepareOrder = new int[ordered.Count];
         for (var k = 0; k < ordered.Count; k++) prepareOrder[k] = k;
@@ -255,8 +208,6 @@ internal sealed class MutationRunner : IMutationRunner
 
         var fragments = new ExecutionStage.RunFragment?[ordered.Count];
         var cache = options.CacheRoot is null ? null : MutationOutcomeCache.ForRoot(options.CacheRoot);
-        // Host C# can keep state across rows, so an outcome can depend on the
-        // order they run in, which no key holds.
         var hostCode = scopes.Values.DistinctBy(scope => scope.Key)
             .ToDictionary(scope => scope.Key, scope => ExternImplSources(scope).Count > 0, StringComparer.Ordinal);
         var keys = new string?[ordered.Count];
@@ -292,8 +243,6 @@ internal sealed class MutationRunner : IMutationRunner
         using var batches = new ScopeBatches();
         if (_stage is IVariantBatchStage batchStage)
         {
-            // Schedule largest scopes first (LPT) so heavy batches start immediately
-            // rather than creating a straggler tail at the end of Compile.
             var groups = toRun.GroupBy(i => ((Pending)prepared[i]).Scope.Key, StringComparer.Ordinal)
                 .OrderByDescending(g => g.Count())
                 .ToList();
@@ -375,12 +324,6 @@ internal sealed class MutationRunner : IMutationRunner
         };
     }
 
-    /// <summary>Every variant of every module — scoped to
-    /// <see cref="MutationRunOptions.TargetFqn"/> when set — pre-ordered
-    /// deterministically: module order, then edited-site location, then
-    /// generation order. A variant inside an outcome TRULIC3005 names is left
-    /// out (<see cref="MutationBaseline.UntakenOutcomes"/>): no row reaches
-    /// it, which that diagnostic already says.</summary>
     internal List<(int ModuleIndex, MutationVariant Variant)> OrderedVariants(
         MutationBaseline baseline, MutationRunOptions options, MutationOracleIndex oracle)
     {
@@ -426,10 +369,6 @@ internal sealed class MutationRunner : IMutationRunner
         cancellationToken.ThrowIfCancellationRequested();
         var target = variant.TargetFqn;
 
-        // Oracle closure (ADR-0019): rows of the scope whose subject can reach
-        // the mutated declaration are the candidate judges; among them, a row whose
-        // input/expected expression closure contains the declaration — and
-        // whose subject is not the declaration itself — is disqualified.
         var relevant = baseline.OracleRows
             .Where(r => scope.Holds(r.TargetFunction) && oracle.SubjectReaches(r, variant))
             .ToList();
@@ -441,22 +380,11 @@ internal sealed class MutationRunner : IMutationRunner
             else qualified.Add(row);
         }
 
-        // Analysis gate: a variant the type system rejects is Distinguished
-        // (ByAnalysis) WITHOUT ever being compiled or executed — it is
-        // evidence about the type system and leaves the denominator. It is
-        // judged as the build judges it, at the severities the system
-        // configures: an error the system lowers is in every variant, and read
-        // raw it rejected them all, so no survivor was ever reported (#1276);
-        // a warning the system raises to an error rejects the variant, as it
-        // fails the build (pass 8, N17).
         var substituted = Substitute(baseline.Modules, moduleIndex, variant.Module);
         var scoped = scope.Substitute(moduleIndex, variant.Module);
         var analysis = SemanticAnalyzer.Analyze(
             scoped, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory);
         var analysisRejected = Internal.VerificationPipeline.TheBuildRejects(analysis.Diagnostics, variantConfig);
-        // The landing gate (#751) is part of the build: a variant whose target
-        // lands a value Z3 cannot prove valid (TRULIC3020) is rejected as an
-        // ill-typed one is, judged per variant.
         if (analysisRejected
             || !TargetLandingsProve(scoped, scope.ModulePaths, variant, cancellationToken))
         {
@@ -466,8 +394,6 @@ internal sealed class MutationRunner : IMutationRunner
                 equivalenceAssessment: null);
         }
 
-        // Every candidate judge entangled → the mirroring tautology made
-        // visible: "no independent oracle", a finding in its own right.
         if (qualified.Count == 0 && relevant.Count > 0)
         {
             return Finish(
@@ -476,8 +402,6 @@ internal sealed class MutationRunner : IMutationRunner
                 equivalenceAssessment: null);
         }
 
-        // A row whose baseline execution misses the edited site cannot
-        // distinguish the variant.
         var requiredSteps = oracle.RequiredSteps(variant);
         var covering = qualified
             .Where(r => oracle.RowCoversSite(r, requiredSteps, variant))
@@ -494,18 +418,8 @@ internal sealed class MutationRunner : IMutationRunner
                 uncoveredAssessment);
         }
 
-        // Execute the covering rows against the substituted module set. The
-        // resolved-identity modules re-analyze to themselves, so the manifest
-        // entry keys (target FQN + entry name) are stable across the runs.
         var selected = new HashSet<(string, string)>(
             covering.Select(r => (r.TargetFunction, r.EntryName)));
-        // The stage call is bounded by the defensive wall clock (ADR-0019):
-        // an extern host implementation is purity-gated but not
-        // termination-checked, so a variant can drive a covering row into a
-        // body that never returns. On expiry the call is abandoned (the
-        // leaked thread is the documented cost of the pathological path) and
-        // the variant classifies as infrastructure loss below — the run, and
-        // the CI gate on it, always complete.
         return new Pending(moduleIndex, variant, scope, substituted, scope.ForRun(analysis.Modules, baseline.Modules), selected,
             qualified.Count, disqualifiedCount);
     }
@@ -513,7 +427,6 @@ internal sealed class MutationRunner : IMutationRunner
     private static List<(string HintName, string SourceText)> ExternImplSources(MutationScope scope) =>
         VerificationPipeline.CollectExternImplSources(scope.Modules, scope.ModulePaths, out _, out _);
 
-    /// <summary>The loaded batches of one run, by variant id; disposing unloads them all.</summary>
     private sealed class ScopeBatches : IDisposable
     {
         private readonly List<IVariantBatch> _batches = [];
@@ -546,17 +459,6 @@ internal sealed class MutationRunner : IMutationRunner
         int QualifiedCount,
         int DisqualifiedCount);
 
-    /// <summary>
-    /// Run <paramref name="body"/> for each item on <paramref name="scheduler"/>,
-    /// at most <see cref="ParallelOptions.MaxDegreeOfParallelism"/> at once, and
-    /// block until every started body ends. This is the run's one blocking
-    /// wait: a body awaits its stage call, so no worker waits for each variant.
-    /// Each body is queued on the scheduler, not run on the thread the previous
-    /// one ended on, so every item takes a worker the scheduler grants. As in
-    /// <see cref="Parallel.ForEach{TSource}(IEnumerable{TSource}, ParallelOptions, Action{TSource})"/>,
-    /// no item starts after a failure or a cancellation, and failures surface
-    /// the same way.
-    /// </summary>
     private static void ForEachVariant(
         List<int> items, ParallelOptions options, TaskScheduler scheduler, Func<int, Task> body)
     {
@@ -603,8 +505,6 @@ internal sealed class MutationRunner : IMutationRunner
         }
     }
 
-    // A stage call's closure holds only these arguments, so an abandoned call
-    // does not keep the run's state alive.
     private static Func<ExecutionStage.RunFragment> BatchCall(
         IVariantBatch batch, int id, CancellationToken cancellationToken) =>
         () => batch.Run(id, cancellationToken);
@@ -631,12 +531,6 @@ internal sealed class MutationRunner : IMutationRunner
             cancellationToken);
     }
 
-    /// <summary>
-    /// Run one variant's execution under the defensive wall clock
-    /// (<see cref="MutationRunOptions.VariantWallClock"/>), which starts when
-    /// the call is queued. Null means the clock expired: the call is
-    /// abandoned and the variant is Unassessed.
-    /// </summary>
     private async Task<ExecutionStage.RunFragment?> Bounded(
         Func<ExecutionStage.RunFragment> execute,
         MutationRunOptions options,
@@ -647,8 +541,6 @@ internal sealed class MutationRunner : IMutationRunner
             execute, CancellationToken.None, TaskCreationOptions.DenyChildAttach, _variantScheduler);
         if (!await Settles(stageCall, options.VariantWallClock, cancellationToken).ConfigureAwait(false))
         {
-            // Cancelled: wait out the in-flight call, which observes
-            // cancellation between entries, still bounded by the clock.
             if (cancellationToken.IsCancellationRequested)
             {
                 _drainStarting?.Invoke();
@@ -667,10 +559,6 @@ internal sealed class MutationRunner : IMutationRunner
         return fragment;
     }
 
-    /// <summary>Whether <paramref name="call"/> ends within <paramref name="clock"/>
-    /// and before <paramref name="cancellationToken"/> is cancelled. Which task
-    /// ends first decides, so a call that fails with its own
-    /// <see cref="TimeoutException"/> still counts as ended.</summary>
     private static async Task<bool> Settles(Task call, TimeSpan clock, CancellationToken cancellationToken)
     {
         using var expiry = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -745,20 +633,6 @@ internal sealed class MutationRunner : IMutationRunner
         return assessment;
     }
 
-    /// <summary>
-    /// The opt-in forall tier: re-discharge the baseline-Verified
-    /// <c>verify … forall</c> claims whose target is the mutated declaration
-    /// against the variant module — proven and sampled claims both judge the
-    /// variant (#922), and claims on other declarations are stripped, so the
-    /// dispatcher discharges exactly the scoped set with
-    /// no cache (<c>cache: null</c>; every variant Logic Hash is fresh, so a
-    /// cache entry would be permanent garbage). A Verified→Failed/Refused
-    /// flip distinguishes; solver loss (Unverified) is evidence of nothing. A
-    /// sampled claim re-samples under the seed the baseline drew it with (the
-    /// baseline's target hashes are passed, ADR-0019), so the variant is
-    /// judged on the same cases, and a Failed rerun carries the
-    /// counterexample that separates it.
-    /// </summary>
     private static bool ProofTierDistinguishes(
         MutationBaseline baseline,
         List<ModuleDecl> substituted,
@@ -766,8 +640,6 @@ internal sealed class MutationRunner : IMutationRunner
         MutationVariant variant,
         CancellationToken cancellationToken)
     {
-        // A function's claims, or a transitions block's (#744): those are
-        // grouped under the block's host, which is the mutated declaration.
         if (variant.SubjectKind is not (MutationSubjectKind.Function or MutationSubjectKind.Union
             or MutationSubjectKind.Shape or MutationSubjectKind.Entity))
             return false;
@@ -793,11 +665,6 @@ internal sealed class MutationRunner : IMutationRunner
         return false;
     }
 
-    /// <summary>
-    /// Re-discharge the target function's <c>verify … forall</c> claims
-    /// against <paramref name="substituted"/>, discharging only the mutated
-    /// module. The caller holds the SMT gate.
-    /// </summary>
     internal static ProofConjectureDispatcher.Output RerunForallClaims(
         MutationBaseline baseline,
         IReadOnlyList<ModuleDecl> substituted,
@@ -813,15 +680,6 @@ internal sealed class MutationRunner : IMutationRunner
                 : substituted[i]);
         }
 
-        // The BASELINE's hashes, not the variant's: with no cache the hashes
-        // only seed the sampler, and the baseline's give each claim the seed
-        // it held under, so the variant is judged on the same case set.
-        // The run checks Z3's answers here too (#1049), and only the state
-        // reaches the verdict: a proof the run falsifies tells the variant
-        // apart, and a counterexample the run refutes is Unverified, which
-        // tells nothing apart. The rerun's TRULIC3024 is not reported: the
-        // variant is not the user's program, and the baseline run reports a
-        // disagreement on the program itself.
         return ProofConjectureDispatcher.Run(
             scoped, baseline.ModulePaths, cache: null, targetHashes: baseline.TargetHashes,
             limitToModules: new HashSet<string>(StringComparer.Ordinal)
@@ -831,22 +689,11 @@ internal sealed class MutationRunner : IMutationRunner
             cancellationToken: cancellationToken);
     }
 
-    /// <summary>
-    /// The verdict a rerun is judged by. A claim Z3 proved at baseline is
-    /// judged by Z3: if the variant ran the sampler, Z3 refused the variant,
-    /// and a refusal is a flip whatever the sampler then said (the variant no
-    /// longer even encodes, which is the judgement the proof tier made before
-    /// #922). A claim the sampler held at baseline is judged by the sampler.
-    /// </summary>
     private static VerificationState RerunVerdict(VerificationResult baseline, VerificationResult rerun) =>
         VerificationStatePolicy.IsProven(baseline) && rerun.SampledCases is not null
             ? VerificationState.Refused
             : rerun.State;
 
-    /// <summary>The module with only the target's forall claims kept, so
-    /// the dispatcher's discharge scope IS the forall tier's contract. The
-    /// target is a function, or the union, shape or entity whose transitions
-    /// block states the claims (#744).</summary>
     private static ModuleDecl ScopeForallClaimsToTarget(ModuleDecl module, string targetName)
     {
         var declarations = new List<AstNode>(module.Declarations.Count);
@@ -889,17 +736,6 @@ internal sealed class MutationRunner : IMutationRunner
             MutationOutcomePolicy.CountsInDenominator(outcome),
             equivalenceAssessment);
 
-    /// <summary>
-    /// The config variant re-analysis runs under: identical to the baseline's,
-    /// except <c>module_names</c> coerced to declared mode. The baseline's
-    /// modules already CARRY their folder-derived identities (ADR-0014 —
-    /// <c>VerifyRunner</c> analyzes the raw parse and keeps the resolved
-    /// modules), and derivation is not idempotent: re-deriving would prefix
-    /// the resolved name's segments again, silently renaming every module so
-    /// no baseline oracle row's manifest key matches — the covering filter
-    /// would select nothing and every variant would fold the identity. The
-    /// config directory stays threaded for any other analysis concern.
-    /// </summary>
     private static Trulic.Compiler.Config.TrulicProjectConfig? VariantAnalysisConfig(
         Trulic.Compiler.Config.TrulicProjectConfig? config)
     {
@@ -911,15 +747,6 @@ internal sealed class MutationRunner : IMutationRunner
         return config with { ModuleNames = null };
     }
 
-    /// <summary>
-    /// Whether every landing the variant's target makes proves (#751): the
-    /// landings in the target function, or, for a mutated alias, shape or
-    /// entity with checks, every landing in its module and in each module that
-    /// imports it, directly or through another, since each one may be read
-    /// against the type's checks. A shape's or an entity's variant also owes
-    /// its transition arrows' proofs (S6b): an arrow whose update no longer
-    /// keeps the record's checks does not build.
-    /// </summary>
     private static readonly HashSet<ModuleVcClaim> LandingClaimsOnly = [ModuleVcClaim.AliasLanding];
     private static readonly HashSet<ModuleVcClaim> LandingAndInvariantClaims =
         [ModuleVcClaim.AliasLanding, ModuleVcClaim.InvariantPreservation];
@@ -968,8 +795,6 @@ internal sealed class MutationRunner : IMutationRunner
                     && (typeTarget || string.Equals(subject.TargetFunction, target, StringComparison.Ordinal))
                 || subject.Claim == ModuleVcClaim.InvariantPreservation
                     && subject.TargetFunction.StartsWith(target + ".", StringComparison.Ordinal))
-            // Check subjects in the mutated module before transitive importers so
-            // local landing failures short-circuit without discharging importers.
             .OrderBy(subject => subject.TargetFunction.StartsWith(variant.Module.Name + ".", StringComparison.Ordinal) ? 0 : 1)
             .ToList();
         if (subjects.Count == 0)
@@ -979,9 +804,6 @@ internal sealed class MutationRunner : IMutationRunner
             var output = ModuleVcGenerator.Discharge(subjects, maxParallelSmt: 1, cancellationToken: cancellationToken);
             return output.Results[0].State == VerificationState.Verified;
         }
-        // Discharge subjects in parallel while failing fast as soon as any
-        // landing fails so passing type targets fan out across idle cores and
-        // failing ones cancel remaining importer proofs immediately.
         using var failFast = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var allVerified = 1;
         var degree = Math.Min(subjects.Count, Environment.ProcessorCount);
@@ -1005,8 +827,6 @@ internal sealed class MutationRunner : IMutationRunner
         return Volatile.Read(ref allVerified) == 1;
     }
 
-    /// <summary>Adds to <paramref name="names"/> every module that imports
-    /// one of them, until none is left to add.</summary>
     private static void ImportersOf(List<ModuleDecl> modules, HashSet<string> names)
     {
         bool added;

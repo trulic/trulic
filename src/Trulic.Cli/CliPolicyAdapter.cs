@@ -3,11 +3,6 @@ using PolicyProofArtifactStatus = Trulic.Cli.CliPolicy.ProofArtifactStatus;
 
 namespace Trulic.Cli;
 
-/// <summary>
-/// Bridges the CLI's C# vocabulary onto the policy functions compiled from
-/// <c>CliPolicy.trulic</c>. These methods translate representations only;
-/// every decision lives in the Trulic module.
-/// </summary>
 internal static class CliPolicyAdapter
 {
     public static bool ProofArtifactIsChecked(ProofLogGenerationStatus status) =>

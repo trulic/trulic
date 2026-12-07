@@ -60,30 +60,49 @@ internal sealed class BoundedSolver : IDisposable
     public Status Check(params Expr[] evaluations)
     {
         _last = null;
-        var requests = evaluations
-            .Select((expression, index) => new SmtEvaluationRequest(
-                expression.ToString(), $"__trulic_eval_{index}", expression.ToString(), expression.Sort.ToString()))
-            .DistinctBy(request => request.Key, StringComparer.Ordinal)
-            .ToArray();
-        using var declarationBuilder = _context.MkSolver();
-        declarationBuilder.Assert(_builder.Assertions);
-        foreach (var tracked in _tracked)
+        string query;
+        string[] assertions;
+        SmtTrackedAssertion[] trackedAssertions;
+        SmtEvaluationRequest[] requests;
+        bool useQueryAssertions;
+        if (_tracked.Count == 0 && evaluations.Length == 0)
         {
-            declarationBuilder.Assert(tracked.Constraint);
-            declarationBuilder.Assert(_context.MkOr(
-                tracked.Literal, _context.MkNot(tracked.Literal)));
+            query = _builder.ToString();
+            assertions = Array.Empty<string>();
+            trackedAssertions = Array.Empty<SmtTrackedAssertion>();
+            requests = Array.Empty<SmtEvaluationRequest>();
+            useQueryAssertions = true;
         }
-        foreach (var evaluation in evaluations)
-            declarationBuilder.Assert(_context.MkEq(evaluation, evaluation));
-        var assertions = _builder.Assertions.Select(assertion => assertion.ToString()).ToArray();
-        var trackedAssertions = _tracked.Select(tracked => new SmtTrackedAssertion(
-            tracked.Constraint.ToString(), tracked.Literal.ToString())).ToArray();
+        else
+        {
+            requests = evaluations
+                .Select((expression, index) => new SmtEvaluationRequest(
+                    expression.ToString(), $"__trulic_eval_{index}", expression.ToString(), expression.Sort.ToString()))
+                .DistinctBy(request => request.Key, StringComparer.Ordinal)
+                .ToArray();
+            using var declarationBuilder = _context.MkSolver();
+            declarationBuilder.Assert(_builder.Assertions);
+            foreach (var tracked in _tracked)
+            {
+                declarationBuilder.Assert(tracked.Constraint);
+                declarationBuilder.Assert(_context.MkOr(
+                    tracked.Literal, _context.MkNot(tracked.Literal)));
+            }
+            foreach (var evaluation in evaluations)
+                declarationBuilder.Assert(_context.MkEq(evaluation, evaluation));
+            query = declarationBuilder.ToString();
+            assertions = _builder.Assertions.Select(assertion => assertion.ToString()).ToArray();
+            trackedAssertions = _tracked.Select(tracked => new SmtTrackedAssertion(
+                tracked.Constraint.ToString(), tracked.Literal.ToString())).ToArray();
+            useQueryAssertions = false;
+        }
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
             SolverBounds.CancellationToken, _disposeCancellation.Token);
         _last = SmtWorkerProtocol.Run(
-            declarationBuilder.ToString(), _rlimit, assertions, trackedAssertions, requests,
+            query, _rlimit, assertions, trackedAssertions, requests,
             experiment: _experiment,
             coreFallback: _coreFallback,
+            useQueryAssertions: useQueryAssertions,
             cancellationToken: cancellation.Token);
         return _last.Status;
     }

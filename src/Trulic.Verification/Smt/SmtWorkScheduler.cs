@@ -5,14 +5,6 @@ using System.Threading.Tasks;
 
 namespace Trulic.Verification.Smt;
 
-/// <summary>
-/// Slot-ordered bounded parallel loop used by
-/// <see cref="ProofConjectureDispatcher"/> and
-/// <see cref="ModuleVcGenerator"/> to discharge independent SMT work.
-/// Degree 1 stays a sequential <c>for</c> so cancellation is observed
-/// between items exactly as the pre-parallel dispatcher did.
-/// See SmtWorkSchedulerTests.
-/// </summary>
 internal static class SmtWorkScheduler
 {
     internal static void For(

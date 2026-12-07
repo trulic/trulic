@@ -1,32 +1,15 @@
 namespace Trulic.Lsp.Refactoring;
 
-/// <summary>A single text replacement. Positions are 1-based (Trulic convention).</summary>
 public sealed record RenameEdit(string Uri, int Line, int Column, int Length, string NewText);
 
-/// <summary>
-/// A rename refusal: the edit is withheld entirely and this diagnostic explains
-/// why, pointing at the symbol occurrence the request started from.
-/// </summary>
 public sealed record RenameRefusal(string Code, string Message, string Uri, int Line, int Column);
 
-/// <summary>The renameable range and current name, for prepareRename.</summary>
 public sealed record RenameRange(int Line, int Column, int Length, string Placeholder);
 
-/// <summary>
-/// A file rename that accompanies a module rename: the .trulic file follows the
-/// module's new last segment. Applied only when the client supports
-/// workspaceEdit.resourceOperations.
-/// </summary>
 public sealed record FileRename(string OldUri, string NewUri);
 
-/// <summary>Outcome of prepareRename: a range, a refusal, or neither (not a symbol).</summary>
 public sealed record PrepareRenameOutcome(RenameRange? Range, RenameRefusal? Refusal);
 
-/// <summary>
-/// Outcome of a rename: either Edits (success — possibly empty for a no-op) or
-/// Refusal. Document versions accompany the edits so the client can refuse
-/// stale applications.
-/// </summary>
 public sealed record RenameOutcome(
     IReadOnlyList<RenameEdit>? Edits,
     RenameRefusal? Refusal,
@@ -35,7 +18,6 @@ public sealed record RenameOutcome(
     string? OldName,
     string? NewName)
 {
-    /// <summary>File renames accompanying a module rename (empty otherwise).</summary>
     public IReadOnlyList<FileRename> FileRenames { get; init; } = [];
 
     public static RenameOutcome Refused(RenameRefusal refusal) =>
@@ -45,13 +27,8 @@ public sealed record RenameOutcome(
         new(null, null, new Dictionary<string, int?>(), null, null, null);
 }
 
-/// <summary>
-/// Pure rename logic: prepareRename refusal vocabulary, workspace edit
-/// generation, conflict detection, and name validation.
-/// </summary>
 public static class RenameEngine
 {
-    /// <summary>Determines whether the symbol at the position can be renamed.</summary>
     public static PrepareRenameOutcome PrepareRename(
         TrulicWorkspace workspace, string uri, int line, int column)
     {
@@ -69,10 +46,6 @@ public static class RenameEngine
             new RenameRange(span.Line, span.Column, span.Length, occurrence.Key.Name), null);
     }
 
-    /// <summary>
-    /// Computes the workspace edits renaming the symbol at the position to
-    /// <paramref name="newName"/>, or a refusal.
-    /// </summary>
     public static RenameOutcome Rename(
         TrulicWorkspace workspace, string uri, int line, int column, string newName)
     {
@@ -81,12 +54,6 @@ public static class RenameEngine
         if (occurrence is null)
             return RenameOutcome.NotASymbol();
 
-        // Identifiers canonicalize to NFC at lex time (#579), so a new name the
-        // client sends in a decomposed form is the SAME name once written. Fold
-        // it here, before validation and conflict detection, so the checks and
-        // the emitted edits all speak the canonical spelling — otherwise a
-        // legal NFD name is refused as invalid and a "rename" to the equivalent
-        // spelling is treated as a change.
         newName = TrulicIdentifier.Canonicalize(newName);
 
         var key = occurrence.Key;
@@ -111,24 +78,16 @@ public static class RenameEngine
             spans.Add(definition.NameSpan);
         foreach (var reference in graph.GetReferences(key))
         {
-            // The verify subject keyword `it` (ADR-0012) is a reference for
-            // find-references but not a rename target — rewriting the fixed
-            // keyword to the new name leaves an unparsable verify row.
             if (reference.Usage == UsageKind.SubjectKeyword)
                 continue;
             spans.Add(reference.Span);
         }
 
-        // Dedup: a span can surface through multiple walks (e.g. qualified
-        // names); rename must touch each location exactly once
         var primaryEdits = spans
             .GroupBy(s => (s.Uri, s.Line, s.Column))
             .Select(g => g.First())
             .Select(s => new RenameEdit(s.Uri, s.Line, s.Column, s.Length, newName));
 
-        // Renaming an entity carries its conventional identity field {Name}Id
-        // along (Product -> Item also renames ProductId -> ItemId) so the
-        // convention that drives equality/hashing doesn't break invisibly (#386).
         var edits = primaryEdits
             .Concat(ComputeIdentityFieldEdits(graph, key, newName))
             .OrderBy(e => e.Uri).ThenBy(e => e.Line).ThenBy(e => e.Column)
@@ -145,11 +104,6 @@ public static class RenameEngine
         };
     }
 
-    /// <summary>
-    /// A module rename also renames the file when the file follows the
-    /// last-segment naming convention (Acme.Shared lives in Shared.trulic).
-    /// Files with unconventional names are left alone.
-    /// </summary>
     private static IReadOnlyList<FileRename> ComputeFileRenames(
         SymbolGraph graph, SymbolKey key, string newName)
     {
@@ -170,8 +124,6 @@ public static class RenameEngine
         var slashIndex = oldUri.LastIndexOf('/');
         var currentFileName = slashIndex >= 0 ? oldUri[(slashIndex + 1)..] : oldUri;
 
-        // Windows and macOS file systems are case-insensitive: a file named
-        // "shared.trulic" still follows the convention for module ...Shared
         if (!string.Equals(currentFileName, expectedFileName, PathComparison.ForPaths))
             return [];
 
@@ -179,17 +131,6 @@ public static class RenameEngine
         return [new FileRename(oldUri, newUri)];
     }
 
-    /// <summary>
-    /// When an entity is renamed, its conventional identity field <c>{Name}Id</c>
-    /// is renamed to <c>{NewName}Id</c> in the same workspace edit — the field's
-    /// definition, its ordinary references, and its bare reads inside the entity's
-    /// own <c>check</c>/transition expressions (which the graph records as
-    /// fields-as-locals, not field references). The bare <c>Id</c> field is
-    /// entity-name-independent and left alone. A target-name collision is refused
-    /// earlier by <see cref="CheckIdentityFieldCollision"/>; the target-exists guard
-    /// below therefore remains only as a defensive safety net (unreachable in the
-    /// normal flow). Ambiguous field declarations are skipped.
-    /// </summary>
     private static List<RenameEdit> ComputeIdentityFieldEdits(
         SymbolGraph graph, SymbolKey key, string newName)
     {
@@ -199,10 +140,6 @@ public static class RenameEngine
         if (graph.GetDefinition(key)?.Declaration is not EntityDecl entity)
             return [];
 
-        // An explicit identity clause opts out of the {Name}Id convention: the
-        // identity field is pinned to its explicit name, so an entity rename must
-        // not touch it (renaming the field without rewriting the clause would break
-        // identity resolution, and rewriting the author's explicit choice is wrong).
         if (entity.ExplicitIdentityFields is not null)
             return [];
 
@@ -214,8 +151,6 @@ public static class RenameEngine
         if (fieldDefinition is null || graph.HasAmbiguousDefinitions(fieldKey))
             return [];
 
-        // A field already named {NewName}Id would collide — leave the convention
-        // field untouched rather than emit a conflicting edit.
         var targetKey = new SymbolKey(SymbolKind.Field, key.Module, key.Name, newFieldName);
         if (graph.GetDefinition(targetKey) is not null)
             return [];
@@ -224,13 +159,6 @@ public static class RenameEngine
         foreach (var reference in graph.GetReferences(fieldKey))
             spans.Add(reference.Span);
 
-        // Bare reads of the identity field inside the entity's own check /
-        // transition expressions are recorded as fields-as-locals (container = the
-        // entity name), not field references, so they'd be missed above and left
-        // dangling. Carry them too. A nested binding (let / lambda / match-pattern /
-        // transition parameter) sharing the name conflates the reads under one key,
-        // and that case is refused upstream by CheckIdentityFieldShadow — so here the
-        // collected local reads are unambiguously the field's.
         var localKey = new SymbolKey(SymbolKind.Local, key.Module, key.Name, oldFieldName);
         foreach (var reference in graph.GetReferences(localKey))
             spans.Add(reference.Span);
@@ -242,15 +170,6 @@ public static class RenameEngine
             .ToList();
     }
 
-    /// <summary>
-    /// Refuses an entity rename that would silently shift its conventional identity.
-    /// When the entity's conventional identity field <c>{OldName}Id</c> exists and a
-    /// field of the target name <c>{NewName}Id</c> already exists, the sync cannot
-    /// carry the identity over: applying only the entity-name rename would orphan
-    /// <c>{OldName}Id</c> and re-resolve the <c>{Name}Id</c> convention onto the
-    /// pre-existing field — silently moving equality/hashing to a different field
-    /// (the #386 footgun). Refuse rather than apply a partial, identity-shifting edit.
-    /// </summary>
     private static RenameRefusal? CheckIdentityFieldCollision(
         SymbolGraph graph, SymbolKey key, string newName, SymbolOccurrence occurrence)
     {
@@ -282,19 +201,6 @@ public static class RenameEngine
             span.Uri, span.Line, span.Column);
     }
 
-    /// <summary>
-    /// Refuses an entity rename when its conventional identity field name is also
-    /// bound as a local — a <c>let</c>, lambda parameter, match-pattern binding, or
-    /// transition parameter — anywhere in the entity's <c>check</c>/transition
-    /// expressions. Those bindings and the field's bare reads are recorded under one
-    /// and the same local key (container = the entity name), so they cannot be told
-    /// apart per occurrence: renaming the field would either miss a genuine field
-    /// read or rewrite the shadowing binding. Detection is AST-based (via
-    /// <see cref="EntityIdentityAnalyzer.CollectCheckAndTransitionBindingNames"/>) so
-    /// it covers binding kinds the graph records without a definition (transition
-    /// parameters), not just those it does. Refuse rather than emit a corrupting
-    /// partial edit. Rare, and poor style anyway.
-    /// </summary>
     private static RenameRefusal? CheckIdentityFieldShadow(
         SymbolGraph graph, SymbolKey key, SymbolOccurrence occurrence)
     {
@@ -322,10 +228,6 @@ public static class RenameEngine
             + $"Resolve the name shadowing, or rename '{oldFieldName}' manually, first.",
             span.Uri, span.Line, span.Column);
     }
-
-    // -------------------------------------------------------------------------
-    // Refusal checks
-    // -------------------------------------------------------------------------
 
     private static RenameRefusal? CheckRenameable(
         TrulicWorkspace workspace, SymbolGraph graph, SymbolOccurrence occurrence)
@@ -360,8 +262,6 @@ public static class RenameEngine
                 span.Uri, span.Line, span.Column);
         }
 
-        // Read-only by provenance: definitions outside the workspace root
-        // (stdlib resolved from an installed path, vendored libraries)
         if (definition is not null &&
             workspace.RootPath is not null &&
             !workspace.IsInWorkspaceRoot(definition.NameSpan.Uri))
@@ -372,10 +272,6 @@ public static class RenameEngine
                 span.Uri, span.Line, span.Column);
         }
 
-        // More than one declaration collides on this key (duplicate declarations
-        // mid-edit, or same-named bindings in sibling scopes). Only one definition
-        // span survives in the graph, so renaming would silently skip the others —
-        // refuse rather than partially apply.
         if (graph.HasAmbiguousDefinitions(key))
         {
             return new RenameRefusal(
@@ -429,8 +325,6 @@ public static class RenameEngine
             case SymbolKind.Function:
             case SymbolKind.Tag:
             {
-                // Check every scope where the symbol or its references are visible:
-                // the defining module's table plus each referencing document's table
                 var affectedUris = new HashSet<string>();
                 if (graph.GetDefinition(key) is { } def)
                     affectedUris.Add(def.NameSpan.Uri);
@@ -537,27 +431,14 @@ public static class RenameEngine
         return null;
     }
 
-    // -------------------------------------------------------------------------
-    // Name validation
-    // -------------------------------------------------------------------------
-
     private static bool IsValidIdentifier(string name, bool requireUppercase)
     {
         if (string.IsNullOrEmpty(name))
             return false;
 
-        // The start rule belongs to TrulicIdentifier.IsValid below — `_name` is
-        // a legal identifier (only `__` is reserved), so re-deriving it here as
-        // `char.IsLetter` would refuse a name the lexer accepts. Casing is a
-        // separate question: it is what splits type names from value names, and
-        // an underscore is neither upper nor lower, so `_Foo` is a value name.
         if (requireUppercase != char.IsUpper(name[0]))
             return false;
 
-        // Delegate the character rule to the lexer's owner (#579) so a new name
-        // typed in a decomposed form is not refused as illegal source. The name
-        // is canonicalized before it reaches here, so `IsValid` judges it in
-        // exactly the spelling the lexer would store.
         return TrulicIdentifier.IsValid(name);
     }
 

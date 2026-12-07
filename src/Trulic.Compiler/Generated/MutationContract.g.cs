@@ -93,11 +93,6 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
         return (this, other) switch
         {
             (Variants.ReplaceMember left, Variants.ReplaceMember right) => CompareVariant0(left, right),
-            (Variants.ReplaceWithReceiver left, Variants.ReplaceWithReceiver right) => CompareVariant1(left, right),
-            (Variants.ReplaceWithHead left, Variants.ReplaceWithHead right) => CompareVariant2(left, right),
-            (Variants.ReverseResult left, Variants.ReverseResult right) => CompareVariant3(left, right),
-            (Variants.ReverseReceiver left, Variants.ReverseReceiver right) => CompareVariant4(left, right),
-            (Variants.ReplaceWithEquality left, Variants.ReplaceWithEquality right) => CompareVariant5(left, right),
             _ => 0
         };
 
@@ -105,31 +100,6 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
         {
             int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.Name, right.Name);
             if (comparison0 != 0) return comparison0;
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.ReplaceWithReceiver left, Variants.ReplaceWithReceiver right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.ReplaceWithHead left, Variants.ReplaceWithHead right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant3(Variants.ReverseResult left, Variants.ReverseResult right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant4(Variants.ReverseReceiver left, Variants.ReverseReceiver right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant5(Variants.ReplaceWithEquality left, Variants.ReplaceWithEquality right)
-        {
             return 0;
         }
     }

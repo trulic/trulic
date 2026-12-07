@@ -8,54 +8,8 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// A fact's head written in the retired spelling (#744 with #1241, D16):
-/// <c>Captured(c)</c> bound the whole value before a head was a pattern, and
-/// a pattern reads it as a positional binding of the payload. Where that
-/// reading fails or means something else, the head is
-/// <see cref="DiagnosticCodes.RetiredTransitionSpelling"/>, analysis reads it
-/// as the whole-value binding it meant (<c>Captured c</c>), so no error
-/// follows from it:
-/// <list type="bullet">
-/// <item>the case is a type case, whose value a positional pattern does not
-/// bind;</item>
-/// <item>the case has no payload field, or two or more, where one binder
-/// cannot stand by position;</item>
-/// <item>the case has one payload field, and the arrows read a payload field
-/// of the name (<c>c.Amount</c>) that the field's value does not have, so
-/// only the whole value reads it.</item>
-/// </list>
-/// A head of one payload field whose arrows read the name as a value of the
-/// field's type is the positional binding it now spells, and so is one whose
-/// field is a record that has every field the arrows read
-/// (<c>Captured(Amount: Payload)</c> reading <c>c.Amount</c> of a
-/// <c>Payload</c> with an <c>Amount</c>): the positional reading holds, and
-/// a rewrite would change what the arrows read.
-/// <para>
-/// A read counts only where the name is the head's binding: under a lambda
-/// parameter, a match arm or a <c>let</c> that rebinds it
-/// (<c>Items.map(c =&gt; c.Amount)</c>), the read is that binder's, as the
-/// shared binder (<see cref="BoundSites"/>) scopes it.
-/// </para>
-/// <para>
-/// A head of one payload field whose positional reading is ill-typed where
-/// the whole-value reading fits is retired too: a read of the name, or of a
-/// field of it, at a slot its positional type does not convert to and its
-/// whole-value type does (<c>Last: c.Amount</c> at a <c>Payload</c> field,
-/// <c>Big(c)</c> of an <c>Ev</c> parameter). It compiled before D16, so
-/// the whole value is what it meant. The typed tables of the two readings
-/// decide it, built only for a head whose arrows read its name.
-/// </para>
-/// </summary>
 public static class RetiredFactBindings
 {
-    /// <summary>The retired head of <paramref name="fact"/>, its case and
-    /// the name it binds, or null when the head is not the retired
-    /// spelling. <paramref name="analysisOf"/> gives the analysis of the
-    /// fact's module as written, which the binder scopes a read against and
-    /// which types the positional reading; <paramref name="wholeAnalysisOf"/>
-    /// the analysis of the module with this head read as the whole value.
-    /// Each is built only for a head whose arrows read its name.</summary>
     internal static (CallExpr Head, string Case, IdentifierExpr Name)? Of(
         TransitionEntry fact, HandlesGroup group, Func<string, UnionDecl?> unionNamed,
         Func<string, IReadOnlyList<FieldDecl>?> fieldsOf, Func<ModuleAnalysis> analysisOf,
@@ -73,8 +27,6 @@ public static class RetiredFactBindings
             return null;
         if (variant.Fields.Count != 1)
             return (call, caseName, binder);
-        // A payload field the arrows read of the name, which the field's own
-        // value does not have: the positional reading fails there.
         var held = fieldsOf(variant.Fields[0].Type.Name)?.Select(f => f.Name) ?? [];
         var fields = new HashSet<string>(variant.Fields.Select(f => f.Name), StringComparer.Ordinal);
         fields.ExceptWith(held);
@@ -85,13 +37,6 @@ public static class RetiredFactBindings
             : null;
     }
 
-    /// <summary>
-    /// Whether a read of the head's binding <paramref name="name"/>, or of a
-    /// field of it, fills a slot its positional type does not convert to,
-    /// while under the whole-value reading every such read fits its slot.
-    /// The reads are the name and each member access over it, outside a
-    /// binder that rebinds the name.
-    /// </summary>
     private static bool PositionalReadingIllTyped(
         TransitionEntry fact, string name, Func<ModuleAnalysis> positional, Func<ModuleAnalysis> whole)
     {
@@ -105,9 +50,6 @@ public static class RetiredFactBindings
         return reads.All(read => asWhole.Typed.MisfitSlotAt(read) is null);
     }
 
-    /// <summary>Each read of <paramref name="name"/> under
-    /// <paramref name="root"/> that is the head's binding, with every member
-    /// access over it (<c>c</c>, <c>c.Amount</c>, <c>c.Amount.Amount</c>).</summary>
     private static List<AstNode> ReadChains(AstNode root, string name, Func<ModuleAnalysis> analysisOf)
     {
         bool Names(AstNode node) => node switch
@@ -160,11 +102,6 @@ public static class RetiredFactBindings
             yield return update.Value;
     }
 
-    /// <summary>Whether <paramref name="root"/> reads one of
-    /// <paramref name="fields"/> of the head's binding
-    /// <paramref name="name"/>. A read under a binder that rebinds the name
-    /// is that binder's; a read the binder reaches no site for counts, as
-    /// the read it is written as.</summary>
     private static bool ReadsPayloadField(
         AstNode root, string name, HashSet<string> fields, Func<ModuleAnalysis> analysisOf)
     {
@@ -190,11 +127,6 @@ public static class RetiredFactBindings
         return reads.Any(read => !sites.Any(site => ReferenceEquals(site.Node, read) && site.Binders.Contains(name)));
     }
 
-    /// <summary>
-    /// Each retired head of <paramref name="module"/> reported, and read as
-    /// the whole-value binding it meant. The module is returned as it is
-    /// when none is retired.
-    /// </summary>
     internal static (ModuleDecl Module, List<Diagnostic> Diagnostics) Normalize(
         ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
     {
@@ -213,19 +145,12 @@ public static class RetiredFactBindings
         return (normalized, diagnostics);
     }
 
-    /// <summary>The analysis of <paramref name="module"/> with
-    /// <paramref name="head"/> read as the whole-value binding
-    /// <paramref name="name"/>.</summary>
     private static ModuleAnalysis WholeAnalysis(
         ModuleDecl module, IReadOnlyList<ModuleDecl> modules, CallExpr head, IdentifierExpr name) =>
         ModuleAnalysis.Build(
             WithWholeBindings(module, (fact, _) => ReferenceEquals(fact.HeadPattern, head) ? name : null),
             modules);
 
-    /// <summary><paramref name="module"/> with each fact whose head
-    /// <paramref name="retire"/> names a binding for read as that whole-value
-    /// binding; the module as it is when it names none. The arrows are kept
-    /// as they are, so a node of them is the same in both.</summary>
     private static ModuleDecl WithWholeBindings(
         ModuleDecl module, Func<TransitionEntry, HandlesGroup, IdentifierExpr?> retire)
     {

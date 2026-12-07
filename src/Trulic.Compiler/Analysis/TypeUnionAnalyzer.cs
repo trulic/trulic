@@ -6,26 +6,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// The declaration rules of a union that lists types as its cases (#1241,
-/// D8b). A value fills the case whose type is its own, else the one case it
-/// converts to, and a match reads the case by the type of the value held, so
-/// two cases a value could fill alike leave nothing to pick: a type listed
-/// twice, a type case beside an inline case of its name, two cases an
-/// instantiation of the union's parameters could make one type, and two
-/// cases one of which is a subtype of the other are refused where the second
-/// is listed (TRULIC2166). The subtypes are a shape or an entity beside a
-/// trait it declares, and two traits that one shape or entity of the
-/// compilation declares both: one in the union's module or in a module it
-/// imports is reported at the union, and one in any other module at the
-/// shape or entity, where the second trait is declared. A trait declares no
-/// other trait, and a container is invariant on the host, so neither adds a
-/// relation. An alias beside its base is no overlap: each value has its own
-/// type, and that case wins (<c>union Mail(Email, String)</c>). A bare type
-/// parameter is refused as a case (TRULIC2167): an instantiation could make
-/// it any other case. An inline case may not take the name of a member of
-/// the struct the union emits as (TRULIC2169).
-/// </summary>
 internal static class TypeUnionAnalyzer
 {
     public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
@@ -85,8 +65,6 @@ internal static class TypeUnionAnalyzer
             yield return diagnostic;
     }
 
-    /// <summary>Why the case <paramref name="name"/> overlaps an earlier
-    /// one, or null where it overlaps none.</summary>
     private static string? Overlap(
         string name, TypeRef type, BoundType? bound,
         List<(string Name, TypeRef Type, BoundType? Bound)> earlier,
@@ -124,12 +102,6 @@ internal static class TypeUnionAnalyzer
         $"`{subtype}` declares the trait `{trait}`, so a value of `{subtype}` is also a `{trait}` and would fill "
         + "both cases, and the case it is held by could not be told from the value. List one of them.";
 
-    /// <summary>
-    /// A shape or entity of this module that declares two traits a union of
-    /// a module it is not visible to lists as cases (#1241, D8b). That union
-    /// cannot see it, so it is refused here, at the second trait it declares:
-    /// a value of it would fill both cases.
-    /// </summary>
     private static IEnumerable<Diagnostic> ImplementersOfTwoCases(ModuleDecl module, ModuleAnalysis analysis)
     {
         var holders = module.Declarations
@@ -186,18 +158,12 @@ internal static class TypeUnionAnalyzer
         }
     }
 
-    /// <summary>Whether a union declared in <paramref name="owner"/> sees
-    /// the declarations of <paramref name="other"/>: its own, and those of
-    /// a module it imports.</summary>
     private static bool Sees(ModuleDecl owner, ModuleDecl other) =>
         string.Equals(owner.Name, other.Name, StringComparison.Ordinal)
         || owner.Imports.Any(import => string.Equals(import.ModulePath, other.Name, StringComparison.Ordinal));
 
     private static TraitDecl? TraitOf(BoundTypeDeclaration? declaration) => declaration?.Declaration as TraitDecl;
 
-    /// <summary>Whether the shape or entity <paramref name="holder"/>
-    /// declares <paramref name="trait"/>. An alias over a shape is a type of
-    /// its own on the host and declares nothing.</summary>
     private static bool Declares(BoundTypeDeclaration? holder, TraitDecl trait, ModuleAnalysis analysis)
     {
         var traits = holder?.Declaration switch
@@ -211,8 +177,6 @@ internal static class TypeUnionAnalyzer
             && ReferenceEquals(TraitOf(analysis.DeclarationOf(bound)), trait));
     }
 
-    /// <summary>Every shape and entity of the compilation, with its
-    /// name.</summary>
     private static IEnumerable<(BoundTypeDeclaration Holder, string Name)> Implementers(ModuleAnalysis analysis) =>
         analysis.VisibleModules.SelectMany(owner => owner.Declarations.SelectMany(declaration => declaration switch
         {
@@ -221,21 +185,9 @@ internal static class TypeUnionAnalyzer
             _ => [],
         }));
 
-    /// <summary>A holder's name as <paramref name="module"/> writes it.</summary>
     private static string Spelled(ModuleDecl owner, string name, ModuleDecl module) =>
         string.Equals(owner.Name, module.Name, StringComparison.Ordinal) ? name : $"{owner.Name}.{name}";
 
-    /// <summary>Whether two written types could be one type at some
-    /// instantiation of the union's parameters: the two unify, with one
-    /// substitution for the parameters across both (a parameter written twice
-    /// stands for one type, so <c>Map&lt;T, T&gt;</c> and
-    /// <c>Map&lt;Integer, String&gt;</c> are never one type), and a parameter
-    /// never bound to a type that contains it (no finite type makes
-    /// <c>Pair&lt;T, List&lt;T&gt;&gt;</c> and <c>Pair&lt;List&lt;U&gt;, U&gt;</c>
-    /// one). Otherwise the names and arguments agree. Two equal names with no
-    /// arguments agree (the <c>String</c> keys of <c>Map&lt;String, T&gt;</c>
-    /// and <c>Map&lt;String, Integer&gt;</c>); two cases written alike are
-    /// refused as one listed twice before this is asked.</summary>
     private static bool Unify(TypeRef left, TypeRef right, HashSet<string> parameters) =>
         Unify(left, right, parameters, new Dictionary<string, TypeRef>(StringComparer.Ordinal));
 
@@ -262,8 +214,6 @@ internal static class TypeUnionAnalyzer
     private static bool IsParameter(TypeRef type, HashSet<string> parameters) =>
         type.TypeArgs.Count == 0 && parameters.Contains(type.Name);
 
-    /// <summary>The type a parameter stands for under the substitution so
-    /// far, followed to its end; any other type as it is.</summary>
     private static TypeRef Resolve(TypeRef type, HashSet<string> parameters, Dictionary<string, TypeRef> bound)
     {
         while (IsParameter(type, parameters) && bound.TryGetValue(type.Name, out var next))
@@ -279,8 +229,6 @@ internal static class TypeUnionAnalyzer
         return true;
     }
 
-    /// <summary>Whether <paramref name="parameter"/> occurs in
-    /// <paramref name="type"/> under the substitution so far.</summary>
     private static bool Occurs(string parameter, TypeRef type, HashSet<string> parameters, Dictionary<string, TypeRef> bound)
     {
         type = Resolve(type, parameters, bound);

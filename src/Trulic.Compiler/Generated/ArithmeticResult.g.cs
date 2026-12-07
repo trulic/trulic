@@ -73,7 +73,6 @@ public abstract record ArithmeticResult : global::System.IComparable<ArithmeticR
         return (this, other) switch
         {
             (Variants.Denotes left, Variants.Denotes right) => CompareVariant0(left, right),
-            (Variants.Refused left, Variants.Refused right) => CompareVariant1(left, right),
             _ => 0
         };
 
@@ -81,11 +80,6 @@ public abstract record ArithmeticResult : global::System.IComparable<ArithmeticR
         {
             int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.TypeName, right.TypeName);
             if (comparison0 != 0) return comparison0;
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.Refused left, Variants.Refused right)
-        {
             return 0;
         }
     }

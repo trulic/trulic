@@ -73,7 +73,6 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
         return (this, other) switch
         {
             (Variants.Recognized left, Variants.Recognized right) => CompareVariant0(left, right),
-            (Variants.Unrecognized left, Variants.Unrecognized right) => CompareVariant1(left, right),
             _ => 0
         };
 
@@ -81,11 +80,6 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
         {
             int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<ConfigSeverity>(left.Value, right.Value);
             if (comparison0 != 0) return comparison0;
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.Unrecognized left, Variants.Unrecognized right)
-        {
             return 0;
         }
     }

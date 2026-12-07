@@ -4,24 +4,10 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Reserves the variant name <c>Variants</c> (#402), on a status-column
-/// union the names of its generated <c>Name</c> and <c>Parse</c> (#744), and
-/// on a union whose block generates it the nested <c>Command</c> (#744). Codegen nests each
-/// variant's backing record inside a <c>static class Variants</c> holder and
-/// emits a same-named public factory member per variant, so a variant literally
-/// named <c>Variants</c> would collide with that holder (a duplicate
-/// member/type name in the generated C#). Fail closed with a located diagnostic
-/// rather than emitting an uncompilable type.
-/// </summary>
 public static class ReservedVariantNameAnalyzer
 {
     private const string ReservedName = "Variants";
 
-    /// <param name="module">The module whose declarations are checked.</param>
-    /// <param name="governedUnions">The unions a shape's or an entity's
-    /// transitions block governs, by <see cref="TransitionOwnership.Key"/>:
-    /// such a union is a status column too.</param>
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, IReadOnlyCollection<string>? governedUnions = null)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
@@ -29,8 +15,6 @@ public static class ReservedVariantNameAnalyzer
         var diagnostics = new List<Diagnostic>();
         foreach (var decl in module.Declarations)
         {
-            // A status column (#744) generates `Name` and `Parse(string)`
-            // beside the variants' factory members.
             var statusColumn = decl is UnionDecl column
                 && TransitionOwnership.IsStatusColumn(
                     column, governedUnions?.Contains(module.Name + "." + column.Name) == true);
@@ -47,8 +31,6 @@ public static class ReservedVariantNameAnalyzer
                     (kind, owner, variants) = ("error", e.Name, e.Variants);
                     break;
                 case EnumDecl en:
-                    // An enum (#353) emits a C# `enum`, which has no `Variants`
-                    // holder, so only the self-name rule below applies to it.
                     (kind, owner, variants) = ("enum", en.Name, en.Variants);
                     break;
                 default:
@@ -93,13 +75,8 @@ public static class ReservedVariantNameAnalyzer
                         variant.Location));
                 }
 
-                // #502: a variant named after its own union/error collides with
-                // the enclosing generated type — the nested backing record and
-                // the static factory member both re-use the name (CS0509/CS0542).
                 if (string.Equals(variant.Name, owner, System.StringComparison.Ordinal))
                 {
-                    // A C# enum may carry a member of its own name, so an
-                    // enum's refusal states the rule, not a host failure.
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.SelfNamedVariant,
                         kind == "enum"

@@ -6,20 +6,8 @@ using Trulic.Compiler.Docs.ClaimScopePolicy;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Renders the <see cref="DocSystem"/> as Markdown: one page per module, the
-/// module index and the derived views. It reads the model only (#1381); the
-/// JSON artifact is the same model serialized.
-/// </summary>
 public static class DocumentationMarkdownEmitter
 {
-    /// <summary>
-    /// Render the Requirements Coverage page: one section per referenced
-    /// identifier, listing every site that claims to fulfil it, each heading
-    /// linked through the system's trackers. Returns <c>null</c> when no
-    /// <c>fulfills</c> annotation exists anywhere, so the caller can skip
-    /// writing an empty page.
-    /// </summary>
     public static string? EmitRequirements(DocSystem docs)
     {
         if (docs is null) throw new ArgumentNullException(nameof(docs));
@@ -71,12 +59,6 @@ public static class DocumentationMarkdownEmitter
         return sb.ToString();
     }
 
-    /// <summary>
-    /// Render the Tag Governance page: one section per tag, combining
-    /// declarations, application sites, and propagation targets. Returns
-    /// <c>null</c> when the system has no tags, so callers can skip writing
-    /// an empty page.
-    /// </summary>
     public static string? EmitTagGovernance(DocSystem docs)
     {
         if (docs is null) throw new ArgumentNullException(nameof(docs));
@@ -148,21 +130,6 @@ public static class DocumentationMarkdownEmitter
         return sb.ToString();
     }
 
-    /// <summary>
-    /// Render the module index as a tree of the module names: a heading for
-    /// every name prefix that two or more modules share, a chain of prefixes
-    /// with one child each collapsed into one name, and one entry per module
-    /// linking its page, summarized by the rationale's first sentence when the
-    /// module has one. The page states the system's numeric model once. Always
-    /// returns a page.
-    /// <para>
-    /// Each entry carries its module's badge (#407) when the build ran its
-    /// claims: <c>no claims</c> for a module that declares none, <c>no
-    /// result</c> for one whose claims verification never answered, and the
-    /// outcome otherwise. A build that ran no claims shows no badge. The
-    /// system's measured evidence closes the page when the build measured it.
-    /// </para>
-    /// </summary>
     public static string EmitIndex(DocSystem docs, bool hasRequirements, bool hasGovernance)
     {
         if (docs is null) throw new ArgumentNullException(nameof(docs));
@@ -188,11 +155,6 @@ public static class DocumentationMarkdownEmitter
         return sb.ToString();
     }
 
-    /// <summary>
-    /// Writes one group of the index: its own module and its leaf modules as
-    /// one list, then each subgroup under a heading one level deeper.
-    /// Subgroups come last because a heading ends the list above it.
-    /// </summary>
     private static void WriteIndexGroup(StringBuilder sb, IndexNode group, int level, IReadOnlyDictionary<string, string> trackers)
     {
         var shown = group.Children.Values.Select(IndexNode.Collapse).ToList();
@@ -223,8 +185,6 @@ public static class DocumentationMarkdownEmitter
 
     private static void WriteIndexEntry(StringBuilder sb, DocModule module, string label, IReadOnlyDictionary<string, string> trackers)
     {
-        // A module name is a dotted identifier, so it needs no URL escaping
-        // and the link target is exactly the file name its page is written to.
         sb.Append("- [`").Append(label).Append("`](").Append(module.Name).Append(".md)");
         if (module.Badge is { } badge)
             sb.Append(" _[").Append(BadgeText(badge)).Append("]_");
@@ -242,7 +202,6 @@ public static class DocumentationMarkdownEmitter
         _ => DocJson.NameOf(badge),
     };
 
-    /// <summary>One name segment of the index tree.</summary>
     private sealed class IndexNode(string fullName)
     {
         public string FullName { get; } = fullName;
@@ -274,11 +233,6 @@ public static class DocumentationMarkdownEmitter
             return root;
         }
 
-        /// <summary>
-        /// Follows a chain of prefixes that are not modules and have one child
-        /// each, so <c>Trulic.Lsp.LspPolicy</c> alone under <c>Trulic</c> shows
-        /// as one entry rather than two headings over it.
-        /// </summary>
         public static IndexNode Collapse(IndexNode node)
         {
             while (node.Module is null && node.Children.Count == 1)
@@ -287,13 +241,6 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    /// <summary>
-    /// Render <paramref name="module"/>'s page: its name, rationale, tags,
-    /// types, traits, unions, enums, errors, shapes, entities and functions,
-    /// each with its doc comment and, after its rows and claims, its evidence;
-    /// then the module's evidence and its trust report.
-    /// <paramref name="docs"/> gives the trackers its references link through.
-    /// </summary>
     public static string Emit(DocSystem docs, DocModule module)
     {
         if (docs is null) throw new ArgumentNullException(nameof(docs));
@@ -302,8 +249,6 @@ public static class DocumentationMarkdownEmitter
         var sb = page.Builder;
         sb.Append(module.IsExtern ? "# Extern module: " : "# Module: ").Append(module.Name).Append("\n\n");
 
-        // #306: the emit namespace, when a prefix moves the generated C# away
-        // from the module name. The header keeps the Trulic module name.
         if (module.EmitNamespace is { } emitNamespace)
             sb.Append("_Emit namespace: `").Append(emitNamespace).Append("`_\n\n");
 
@@ -328,9 +273,6 @@ public static class DocumentationMarkdownEmitter
             sb.Append("> ").Append(page.Link(rationale).Replace("\n", "\n> ")).Append("\n\n");
         }
 
-        // The first screen (#1380, #1384): whether the module's claims hold,
-        // then its public functions, each with its rule, before the
-        // declarations that support them.
         if (module.Badge is { } badge)
             sb.Append("**Claims:** ").Append(BadgeText(badge)).Append("\n\n");
 
@@ -395,9 +337,6 @@ public static class DocumentationMarkdownEmitter
         return sb.ToString();
     }
 
-    /// <summary>A module page being written: the trackers its references
-    /// link through, its evidence by declaration, and where a coverage
-    /// reference leads.</summary>
     private sealed class Page(DocSystem docs, DocModule module)
     {
         public StringBuilder Builder { get; } = new();
@@ -406,27 +345,19 @@ public static class DocumentationMarkdownEmitter
 
         private IReadOnlyDictionary<string, string> Trackers { get; } = docs.Trackers;
 
-        /// <summary>The measured owners of each declaration: a function's own,
-        /// apart from the checks, transitions and fact groups of a type of the
-        /// same name.</summary>
         public ILookup<(bool Function, string Declaration), DocOutcomeOwner> Owners { get; } = module.OutcomeOwners
             .Where(owner => owner.Evidence is not null)
             .ToLookup(owner => (owner.Kind == DocOutcomeOwnerKind.Function, owner.Declaration));
 
         public DocEvidenceLinks Links { get; } = DocEvidenceLinks.Of(docs);
 
-        /// <summary><paramref name="text"/> with each tracker reference linked.</summary>
         public string Link(string text) => TrackerLinkSubstitution.Apply(text, Trackers);
 
-        /// <summary>The anchor of a row or claim that a coverage reference leads to; empty otherwise.</summary>
         public string AnchorAt(string anchor) =>
             Links.AnchorAt(Module, anchor) is { } linked ? $"<a id=\"{linked}\"></a>" : "";
 
-        /// <summary>A <c>fulfills</c> reference: linked through its tracker, or as code.</summary>
         public string Reference(string id)
         {
-            // Compare by content: Regex.Replace returns a fresh string
-            // whenever its evaluator runs, matched or not.
             var linked = Link(id);
             return string.Equals(linked, id, StringComparison.Ordinal) ? $"`{id}`" : linked;
         }
@@ -477,14 +408,6 @@ public static class DocumentationMarkdownEmitter
         || module.Entities.Any(d => d.Visibility == DocVisibility.Private)
         || module.Functions.Any(d => d.Visibility == DocVisibility.Private);
 
-    /// <summary>
-    /// How one group of a module page's declarations is headed (#1247). The
-    /// public ones get one <c>##</c> heading per kind. The private ones follow
-    /// under the page's <c>## Private</c>, and each one's <c>###</c> heading
-    /// names <c>private</c> and its kind. Every declaration keeps a
-    /// <c>###</c> heading, which the HTML page reads as its block
-    /// (<see cref="DocumentationHtmlEmitter.DeclarationName"/>).
-    /// </summary>
     private sealed record DeclarationHeadings(bool Private)
     {
         public static readonly DeclarationHeadings Public = new(false);
@@ -497,7 +420,6 @@ public static class DocumentationMarkdownEmitter
             if (!Private) sb.Append("## ").Append(title).Append("\n\n");
         }
 
-        /// <summary>What a type's heading puts before its name.</summary>
         public string TypeLead(string keyword) => Private ? "private " + keyword + " " : "";
     }
 
@@ -515,12 +437,6 @@ public static class DocumentationMarkdownEmitter
             })]);
     }
 
-    /// <summary>
-    /// A table whose optional columns hold <c>null</c> where a row has
-    /// nothing to show (#1383). A column that is optional and empty in every
-    /// row is left out; a column that is kept reads "—" in such a row. A cell
-    /// that states "no", "not allowed" or a zero is not empty.
-    /// </summary>
     private static void WriteTable(StringBuilder sb, IReadOnlyList<(string Header, string Rule, bool Optional)> columns,
         IReadOnlyList<IReadOnlyList<string?>> rows)
     {
@@ -562,21 +478,12 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    /// <summary>
-    /// Renders a check clause as a Markdown bullet. Format:
-    /// <c>- `condition` rejects `rejects-expr`</c> optionally followed by
-    /// <c>— &lt;because&gt;</c> when the check carries a rationale.
-    /// </summary>
     private static void WriteCheckClauseBullet(Page page, DocCheck check)
     {
         var sb = page.Builder;
         sb.Append("- ");
         if (check.Label is not null)
         {
-            // #210: a labelled check surfaces its label and carries a stable
-            // anchor (the fragment minus its leading `#`, since an HTML id has
-            // no `#`) so it can be linked and referenced by name across
-            // refactors. Unlabelled checks keep the plain bullet.
             sb.Append("<a id=\"").Append(check.Anchor.Substring(1)).Append("\"></a>")
               .Append('`').Append(check.Label).Append("` ");
         }
@@ -601,13 +508,6 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    /// <summary>
-    /// The measured figures of a declaration's owners, after its rows and
-    /// claims (#1382). A function's owner is the function, so its figures
-    /// read as two lines. A type lists its checks and each transition and
-    /// fact group it holds by name, with the mutation figures after a
-    /// semicolon.
-    /// </summary>
     private static void WriteEvidence(Page page, string declaration, bool function)
     {
         var owners = page.Owners[(function, page.Module + "." + declaration)].ToList();
@@ -631,7 +531,6 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    /// <summary>The coverage line and the mutation line of one figure.</summary>
     private static void WriteFigure(StringBuilder sb, DocOwnerEvidence evidence) =>
         sb.Append("**Evidence:** ").Append(evidence.CoverageSummary)
           .Append("\n\n**Mutation:** ").Append(evidence.Mutation?.Summary ?? "not measured").Append("\n\n");
@@ -646,8 +545,6 @@ public static class DocumentationMarkdownEmitter
             sb.Append("### `").Append(headings.TypeLead("union")).Append(WithTypeParams(u.Name, u.TypeParams)).Append("`\n\n");
             page.Relationships();
             WriteDoc(sb, u.Docs);
-            // A case named by a type (#1241, D8) is listed first, by the name
-            // a pattern and the wire tag use, before the inline cases.
             foreach (var typeCase in u.Cases.Where(c => c.Kind == DocUnionCaseKind.Type))
                 sb.Append("- **`").Append(typeCase.Name).Append("`** _(type case: ")
                   .Append(page.Type(typeCase.Type!)).Append(")_\n");
@@ -658,11 +555,6 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    /// <summary>
-    /// One table per enum (#353): member, discriminant, wire string, doc. The
-    /// discriminant column shows the host numbering an unwritten member takes,
-    /// so the stored value a reader sees is the one the emitted enum has.
-    /// </summary>
     private static void WriteEnumsSection(Page page, DeclarationHeadings headings, List<DocEnumeration> enums)
     {
         var sb = page.Builder;
@@ -685,18 +577,9 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    /// <summary>
-    /// A declaration name with its generic type parameters appended
-    /// (<c>Page&lt;T&gt;</c>), or the bare name when it has none.
-    /// </summary>
     private static string WithTypeParams(string name, IReadOnlyList<string> typeParams) =>
         typeParams.Count == 0 ? name : $"{name}<{string.Join(", ", typeParams)}>";
 
-    /// <summary>
-    /// The errors, each with its effective variants (#380): the declared ones
-    /// and those code generation adds, marked, so the page matches the
-    /// emitted error type.
-    /// </summary>
     private static void WriteErrorsSection(Page page, DeclarationHeadings headings, List<DocError> errors)
     {
         var sb = page.Builder;
@@ -773,11 +656,6 @@ public static class DocumentationMarkdownEmitter
           .Append("\n\n");
     }
 
-    /// <summary>
-    /// Renders <c>implement</c> blocks (#408) as a <c>**Trait mappings:**</c>
-    /// bullet list, one bullet per aliased field: <c>`Trait.Field` ← `Source.Path`</c>.
-    /// Nothing is written when there are no implement blocks.
-    /// </summary>
     private static void WriteImplementBlocks(StringBuilder sb, IReadOnlyList<DocImplementBlock> blocks)
     {
         if (blocks.Count == 0) return;
@@ -789,11 +667,6 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    /// <summary>
-    /// Renders a shape or entity's <c>check</c> clauses as a
-    /// <c>**Invariants:**</c> bullet list, as a type alias's are its
-    /// <c>**Constraints:**</c>.
-    /// </summary>
     private static void WriteInvariantsSection(Page page, IReadOnlyList<DocCheck> checks)
     {
         page.Builder.Append("**Invariants:**\n\n");
@@ -802,18 +675,9 @@ public static class DocumentationMarkdownEmitter
         page.Builder.Append('\n');
     }
 
-    /// <summary>
-    /// Renders a tag list as a signature prefix: <c>@PII @Secret </c>
-    /// (trailing space included), or the empty string when there are no tags.
-    /// </summary>
     private static string FormatTagPrefix(IReadOnlyList<DocTagUse> tags) =>
         string.Concat(tags.Select(t => t.Text + " "));
 
-    /// <summary>
-    /// The page's last section (#1047): what the module's claims rest on, one
-    /// row per entry, or "No trust entries." when nothing does. It is never
-    /// left out, so an empty report reads as a statement.
-    /// </summary>
     private static void WriteTrustSection(StringBuilder sb, IReadOnlyList<TrustEntry> entries)
     {
         sb.Append("## Trust\n\n");
@@ -845,12 +709,8 @@ public static class DocumentationMarkdownEmitter
         foreach (var f in functions)
         {
             page.Declaration("function", f.Name);
-            // Signatures render tag annotations exactly as written in source:
-            // `name: @Tag Type` for parameters, `): @Tag Type` for the return.
             var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {FormatTagPrefix(p.Tags)}{page.Type(p.Type)}"));
             var returnPart = $"{FormatTagPrefix(f.ReturnTags)}{page.Type(f.Returns)}";
-            // The modifier as the source writes it: `public` on a host-callable
-            // extern (ADR-0005), `private` on a private function (#1247).
             var visibilityPrefix = f.Visibility switch
             {
                 DocVisibility.Public when f.Kind == DocFunctionKind.Extern => "public ",
@@ -865,9 +725,6 @@ public static class DocumentationMarkdownEmitter
 
             WriteDoc(sb, f.Docs);
 
-            // #280: a function whose call graph reaches an extern: a forall
-            // claim here is undischargeable (TRULIC3013); verify rows are the
-            // executable obligations.
             if (f.ReachesExtern)
                 sb.Append("_Reaches an `extern`: a `verify … forall` claim on this function cannot be proven (TRULIC3013); use `verify` rows._\n\n");
 
@@ -907,8 +764,6 @@ public static class DocumentationMarkdownEmitter
                 sb.Append('\n');
             }
 
-            // #1278 D: the rows of other functions that took this function's
-            // outcomes, quoted call by call, redacted (ADR-0017).
             if (f.Callers is { Quotes.Count: > 0 } callers)
             {
                 sb.Append("**Verified through callers:** ").Append(EscapePipe(callers.Summary)).Append("\n\n");
@@ -924,12 +779,6 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    /// <summary>
-    /// The rule of a function (#1384), above its examples. A formula is
-    /// code; a table and the cases of a match are tables whose last column
-    /// names the rows that took each outcome, when the build ran them; any
-    /// other body is its source, collapsed.
-    /// </summary>
     private static void WriteRule(Page page, DocRule rule, string owner)
     {
         var sb = page.Builder;
@@ -976,7 +825,6 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    /// <summary>A rule's value as code in a table cell: its lines joined by spaces.</summary>
     private static string CodeCell(DocValue value) => CodeSpan(value, tableCell: true);
 
     private static string CodeSpan(DocValue value, bool tableCell = false)
@@ -985,7 +833,6 @@ public static class DocumentationMarkdownEmitter
         return "`" + (tableCell ? EscapePipe(text) : text) + "`";
     }
 
-    /// <summary>Source as a fenced block whose fence no line of the source can close.</summary>
     private static void WriteCode(StringBuilder sb, string code)
     {
         var longest = Regex.Matches(code, "`+").Cast<Match>().Select(run => run.Length).DefaultIfEmpty(0).Max();
@@ -993,12 +840,6 @@ public static class DocumentationMarkdownEmitter
         sb.Append(fence).Append("trulic\n").Append(code).Append('\n').Append(fence).Append("\n\n");
     }
 
-    /// <summary>
-    /// The rows that took a rule's outcome, linked to each row; then each
-    /// claim that proved or sampled it, which runs no row. An outcome no row
-    /// took says so, and one the build recorded no outcome for (a case the
-    /// emitted code drops) says that instead.
-    /// </summary>
     private static string ShownBy(Page page, DocOutcomeId outcome)
     {
         if (page.Links.Outcome(outcome) is not { } measured)
@@ -1013,10 +854,6 @@ public static class DocumentationMarkdownEmitter
         return claims.Count == 0 ? shown : shown + "; " + string.Join(", ", claims);
     }
 
-    /// <summary>Each verify block with its outcome and references, then its
-    /// rows. A transitions block's row that expects the block's own refusal
-    /// reads as a sentence (#744). A row that a coverage reference names
-    /// carries its anchor (#1383).</summary>
     private static void WriteVerifications(Page page, IReadOnlyList<DocVerification> verifications, string anchorBase)
     {
         var sb = page.Builder;
@@ -1035,12 +872,6 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    /// <summary>
-    /// Renders the "Forall claims:" section. Each claim lists its name, its
-    /// bindings (with the type the source wrote), its <c>where</c> clause,
-    /// its references, and each row, whose comparison operator the
-    /// expectation keeps, so <c>&lt;= item</c> / <c>&gt;= 0</c> round-trip.
-    /// </summary>
     private static void WriteForallSection(Page page, IReadOnlyList<DocForallClaim> claims, string anchorBase)
     {
         var sb = page.Builder;
@@ -1066,8 +897,6 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    /// <summary>A claim's badge (<c> _[verified]_</c>, <c> _[sampled(40)]_</c>,
-    /// <c> _[not run]_</c>): every claim has one (#407, #1392).</summary>
     private static void AppendResult(StringBuilder sb, ClaimResult result)
     {
         sb.Append(" _[").Append(result.Label()).Append("]_");
@@ -1076,7 +905,6 @@ public static class DocumentationMarkdownEmitter
             sb.Append(" — ").Append(scope);
     }
 
-    /// <summary>What a page shows for a value: its text, or the redaction marker (ADR-0017).</summary>
     private static string ValueText(DocValue value) => value switch
     {
         DocValue.Shown shown => shown.Text,
@@ -1113,8 +941,6 @@ public static class DocumentationMarkdownEmitter
         foreach (var v in variants)
         {
             sb.Append("- **`").Append(v.Name).Append('`');
-            // Variant fields render their tag annotations (`@PII Email: String`),
-            // matching the source form.
             if (v.Fields.Count > 0)
                 sb.Append('(').Append(string.Join(", ", v.Fields.Select(f => $"{FormatTagPrefix(f.Tags)}{f.Name}: {page.Type(f.Type)}"))).Append(')');
             sb.Append("**");
@@ -1127,13 +953,6 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    /// <summary>
-    /// Renders every <c>example</c> block. A header line labels the example
-    /// (with its doc). An example with assignments renders them as a fenced
-    /// <c>trulic</c> block; one without emits only the header line. A value
-    /// at a field that carries a redacting tag renders as the placeholder
-    /// (#406, ADR-0017).
-    /// </summary>
     private static void WriteExamplesSection(StringBuilder sb, IReadOnlyList<DocExample> examples)
     {
         foreach (var ex in examples)
@@ -1159,14 +978,6 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    /// <summary>
-    /// A <c>transitions</c> block (#744): the union a decorating block takes
-    /// over, the unions it is built from, its seed, a whole record's
-    /// commands, the facts' arrows, the coverage matrix and the diagram, the
-    /// requirements and rationale of its arrows, then its claims. Only the
-    /// diagram depends on there being edges to draw: a block that declares
-    /// nothing but a <c>verify</c> still owns a claim the module badge folds.
-    /// </summary>
     private static void WriteTransitions(Page page, DocTransitionGraph graph, DocTransitionCoverage? coverage, string anchorBase)
     {
         var sb = page.Builder;
@@ -1181,8 +992,6 @@ public static class DocumentationMarkdownEmitter
         if (graph.WholeRecord)
             WriteRecordCommands(sb, graph.Commands);
         WriteFacts(sb, graph);
-        // A whole record is one state, so it has neither the table nor the
-        // diagram (#744, D6).
         if (!graph.WholeRecord)
         {
             if (coverage is not null)
@@ -1219,8 +1028,6 @@ public static class DocumentationMarkdownEmitter
             WriteForallSection(page, graph.ForallClaims, anchorBase);
     }
 
-    /// <summary>The unions a block's facts come from (#744): a read model
-    /// is "Built from" the events it folds.</summary>
     private static void WriteBuiltFrom(StringBuilder sb, DocTransitionGraph graph)
     {
         if (graph.Handles.Count == 0)
@@ -1232,11 +1039,6 @@ public static class DocumentationMarkdownEmitter
           .Append("\n\n");
     }
 
-    /// <summary>
-    /// Each fact's arrows (#744), one row each, as written, then each
-    /// <c>check</c>. "(uncertified)" marks an arrow whose chain the solver
-    /// could not state, as the coverage matrix marks a command's cell.
-    /// </summary>
     private static void WriteFacts(StringBuilder sb, DocTransitionGraph graph)
     {
         var facts = graph.Handles.SelectMany(group => group.Members).ToList();
@@ -1264,12 +1066,6 @@ public static class DocumentationMarkdownEmitter
         return delimiter + text + delimiter;
     }
 
-    /// <summary>
-    /// A whole record's commands (#744), one row per arrow as written: the
-    /// command with its parameters, the arrow, then each <c>check</c>; a
-    /// command's <c>otherwise</c> is a row of its own. The record is one
-    /// state, so this is where its commands are listed.
-    /// </summary>
     private static void WriteRecordCommands(StringBuilder sb, IReadOnlyList<DocCommand> commands)
     {
         if (commands.Count == 0)
@@ -1290,14 +1086,6 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    /// <summary>
-    /// "Commands by state" (#744): one row per state and one column per
-    /// command. A cell reads "→ `Paid` when `amount &gt;= 10`", "keeps
-    /// `Open`", "otherwise rejects `E.M`", "not allowed", or "—" where the
-    /// command takes no part in the row; "(uncertified)" marks a chain the
-    /// solver could not state. The rows and claims that took an arrow follow
-    /// it in brackets (#1383).
-    /// </summary>
     private static void WriteCoverageMatrix(Page page, DocTransitionCoverage coverage)
     {
         var sb = page.Builder;
@@ -1318,8 +1106,6 @@ public static class DocumentationMarkdownEmitter
                     sb.Append("not allowed");
                 else
                 {
-                    // A source pattern (#744 with #1241, D16) is written
-                    // before its arrow: the guard reads the names it binds.
                     var parts = cell.Arrows.Select(step =>
                         (step.Pattern is { } pattern ? $"`{EscapePipe(pattern)}` " : "")
                         + (step.Unchanged ? $"keeps `{step.To}`" : $"→ `{step.To}`")
@@ -1340,20 +1126,11 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    /// <summary>
-    /// A row or claim that took an arrow (#1383): its source block's label
-    /// and one-based row, or the claim and how it held, linked to that row
-    /// or claim. A reference no block names keeps its recorded identity and
-    /// gets no link. The brackets around the list are escaped, so no reader
-    /// takes one for the start of a link.
-    /// </summary>
     private static string EvidenceReference(Page page, DocEvidenceReference reference) =>
         page.Links.Find(reference) is { } destination
             ? $"[{EscapeInline(destination.Text)}]({destination.Module}.md#{destination.Anchor})"
             : $"{DocJson.NameOf(reference.Kind)} `{reference.Target}.{reference.Entry}`";
 
-    /// <summary>Authored text as literal link text inside a table cell:
-    /// each character that could open or end inline markup is escaped.</summary>
     private static string EscapeInline(string text)
     {
         var sb = new StringBuilder(text.Length);
@@ -1396,15 +1173,11 @@ public static class DocumentationMarkdownEmitter
 
         sb.Append("```mermaid\n").Append(mermaid).Append("```\n\n");
 
-        // "Starts as" and "Final states" (#744, #936): the states the entry
-        // enters, and the states no arrow leaves, as `IsTerminal` answers.
         if (graph.StartStates.Count > 0)
             sb.Append("**Starts as:** ").Append(string.Join(", ", graph.StartStates.Select(s => $"`{s}`"))).Append("\n\n");
         if (graph.FinalStates is { Count: > 0 } finals)
             sb.Append("**Final states:** ").Append(string.Join(", ", finals.Select(s => $"`{s}`"))).Append("\n\n");
 
-        // The `never` claims, one line each with its `because`; `never ever`
-        // reads "by any route" (#744).
         if (graph.Never.Count > 0)
         {
             sb.Append("**Never:**\n\n");
@@ -1421,12 +1194,6 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    /// <summary>
-    /// A row that expects the block's own refusal (#744):
-    /// <c>Ship(Draft) rejects NotAllowed</c> reads "`Ship` is not allowed
-    /// while `Draft`", and on a field machine "`Ship` is not allowed on
-    /// `Order.Draft`". Null for any other row.
-    /// </summary>
     private static string? NotAllowedSentence(DocNotAllowed? notAllowed) => notAllowed switch
     {
         null => null,
@@ -1434,11 +1201,6 @@ public static class DocumentationMarkdownEmitter
         _ => $"`{notAllowed.Command}` is not allowed on `{notAllowed.Record ?? ""}`",
     };
 
-    /// <summary>
-    /// A row as a single-line Markdown bullet body: its inputs as code, its
-    /// expectation as written, and the type of each value whose text does
-    /// not name it (#1241, D5). Code spans retain their literal text.
-    /// </summary>
     private static string FormatVerifyAssertion(DocAssertion assertion)
     {
         // A row of facts that names its starting state (#744) reads as written.
@@ -1452,12 +1214,6 @@ public static class DocumentationMarkdownEmitter
         return $"`{inputBlock}` {EscapePipe(FormatExpected(assertion.Expected))}{suffix}";
     }
 
-    /// <summary>
-    /// An expectation as written, compound forms such as <c>== value emits
-    /// [...]</c> and <c>is value tagged [@Tag]</c> included. A comparison
-    /// row prints in the spelling it was written with (#744; local review N6):
-    /// <c>is</c> or <c>is not</c>, or its operator.
-    /// </summary>
     private static string FormatExpected(DocExpected expected) => expected switch
     {
         DocExpected.Compares compares => FormatCompares(compares),
@@ -1487,35 +1243,14 @@ public static class DocumentationMarkdownEmitter
         return string.Join(" ", parts);
     }
 
-    /// <summary>
-    /// The index cell for a module's rationale: its first sentence, with the
-    /// same tracker substitution the page applies to the body, so an issue
-    /// reference is a link in both artifacts or in neither.
-    /// <para>
-    /// A block that is empty still exists, and the page renders a Rationale
-    /// section for it, so the summary says it is empty. A module with no
-    /// block gets no summary.
-    /// </para>
-    /// </summary>
     private static string SummarizeRationale(string rationale, IReadOnlyDictionary<string, string> trackers)
     {
         var flattened = FlattenWhitespace(rationale);
         if (flattened.Length == 0) return "_empty rationale_";
 
-        // Cut first, substitute second: the sentence boundary is a fact about
-        // the authored text, not about a link the emitter injected. No fixture
-        // separates the two orders today, because an injected
-        // `[PREFIX-id](url)` cannot span a boundary — neither half holds a
-        // terminator followed by a space — and for the same reason cutting
-        // first can never split a token the substitution would replace.
         return TrackerLinkSubstitution.Apply(FirstSentence(flattened), trackers);
     }
 
-    /// <summary>
-    /// Collapses every run of whitespace — newlines included — into a single
-    /// space, in one linear pass. A Markdown table cell cannot hold a newline,
-    /// so every cell built from authored prose goes through this first.
-    /// </summary>
     private static string FlattenWhitespace(string text)
     {
         if (text.Length == 0) return text;
@@ -1542,24 +1277,6 @@ public static class DocumentationMarkdownEmitter
         return sb.ToString();
     }
 
-
-    /// <summary>
-    /// The first sentence of already-flattened prose: text up to an unescaped
-    /// <c>.</c> / <c>?</c> / <c>!</c> followed by a space and then by a
-    /// non-lowercase character. Text with no such boundary is returned whole.
-    /// <para>
-    /// The lookahead is lowercase-follower only and guesses at no English:
-    /// it keeps "e.g. the parser" intact, and it cuts "U.S. GAAP" at "U.S.".
-    /// A terminator inside a closing <c>"</c> or <c>)</c> has no space after
-    /// it, so it never cuts. Both limits are pinned by
-    /// <c>EmitIndex_TheSentenceRuleCutsUnlessTheFollowerIsLowercase</c>.
-    /// </para>
-    /// <para>
-    /// A backslash-escaped terminator never cuts: GFM renders <c>U.S\. GAAP</c>
-    /// as "U.S. GAAP", so the escape is the author's control for an
-    /// abbreviation, pinned by <c>EmitIndex_AnEscapedTerminator_IsNotASentenceBoundary</c>.
-    /// </para>
-    /// </summary>
     private static string FirstSentence(string flattened)
     {
         for (var i = 0; i < flattened.Length - 1; i++)
@@ -1576,18 +1293,6 @@ public static class DocumentationMarkdownEmitter
         return flattened;
     }
 
-    /// <summary>
-    /// Whether <paramref name="index"/> falls inside a <c>[text](target)</c>
-    /// link, the one inline construct a cut damages rather than blemishes:
-    /// the target is lost outright, while every other construct survives as a
-    /// stray literal delimiter that costs a character and no information.
-    /// <para>
-    /// A <c>[</c> opens a link only when its <c>]</c> is followed immediately
-    /// by <c>(</c>, so <c>[0, n)</c> beside a later <c>[the docs]</c> opens
-    /// nothing — which is what GFM does with it. A backslash-escaped bracket
-    /// is not a delimiter; see <see cref="MatchingBracket"/>.
-    /// </para>
-    /// </summary>
     private static bool InsideLink(string s, int index)
     {
         for (var open = s.IndexOf('['); open >= 0 && open < index; open = s.IndexOf('[', open + 1))
@@ -1603,19 +1308,6 @@ public static class DocumentationMarkdownEmitter
         return false;
     }
 
-    /// <summary>
-    /// The <c>]</c> that closes the <c>[</c> at <paramref name="open"/>,
-    /// counting nesting and skipping escaped brackets, or <c>-1</c> when none
-    /// does. Taking the FIRST <c>]</c> instead reads <c>[a [b] c](url)</c> as
-    /// ending at the inner bracket, finds no <c>(</c> after it, and concludes
-    /// there is no link — so the cut it was meant to refuse is allowed and the
-    /// target is lost. Counting an escaped bracket loses the same target:
-    /// <c>[a [b] c](url)</c>, <c>[a \] b](url)</c> and <c>[a \[ b](url)</c>
-    /// are all real links in GFM. An escaped <c>\[</c> opens nothing, so it
-    /// has no close: without that, the scan runs on and returns a LATER
-    /// bracket's <c>]</c>, and a boundary outside every link reads as inside
-    /// one.
-    /// </summary>
     private static int MatchingBracket(string s, int open)
     {
         if (IsEscaped(s, open)) return -1;
@@ -1631,11 +1323,6 @@ public static class DocumentationMarkdownEmitter
         return -1;
     }
 
-    /// <summary>
-    /// Whether the character at <paramref name="index"/> carries a backslash
-    /// escape, by the parity of the backslash run before it: <c>\]</c> is a
-    /// literal bracket, <c>\\]</c> a live one after an escaped backslash.
-    /// </summary>
     private static bool IsEscaped(string s, int index)
     {
         var backslashes = 0;
@@ -1644,33 +1331,6 @@ public static class DocumentationMarkdownEmitter
         return backslashes % 2 == 1;
     }
 
-    /// <summary>
-    /// Escape every <c>|</c> so it cannot split a table row.
-    /// <para>
-    /// Unconditionally, so the rule can be stated. A backslash the author
-    /// wrote immediately before a pipe joins the added escape as
-    /// <c>\\|</c>; GFM unescapes twice, so the row survives and the authored
-    /// backslash is silently dropped from the cell — a known limit, and the
-    /// behaviour at the base of this change.
-    /// <b>Normalizing an already-escaped pipe first does not remove that
-    /// limit, it moves it</b>: a backslash RUN before a pipe is decidable only
-    /// by parity, which a replace cannot do, so the same rendering then
-    /// appears for <c>\\|</c> instead. Whichever input hits it, the row
-    /// survives and one authored backslash is dropped. A rule that escapes
-    /// the run as well as the pipe would close it, and is the owner's call
-    /// rather than this method's.
-    /// </para>
-    /// <para>
-    /// The pipe is the only character touched. Authored prose IS Markdown here
-    /// — <see cref="DocCommentNormalizer"/> preserves relative indentation for
-    /// exactly that reason (#196), and a rationale body reaches the page raw —
-    /// so escaping any other metacharacter renders a backslash the author never
-    /// wrote, and inside a code span, where a backslash is literal, it changes
-    /// the expression on display. Where authored text can break its CONTAINER
-    /// rather than its own rendering, this repo sanitizes instead of escaping;
-    /// <c>MermaidEmitter.SanitizeLabel</c> is that decision (#519).
-    /// </para>
-    /// </summary>
     private static string EscapePipe(string s) =>
         s.Replace("|", "\\|");
 

@@ -2,30 +2,12 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Builds repo-wide governance views from the module ASTs: a Requirements
-/// Coverage index (who fulfils each referenced external identifier) and a
-/// Tag Governance index (where each tag is declared and applied). Both
-/// views are emitted as top-level arrays on the doc artifact so renderers
-/// can surface them as dedicated pages without re-parsing source or
-/// re-running semantic analysis.
-/// </summary>
 internal static class GovernanceViews
 {
-    /// <summary>One requirement (or other external identifier) and the
-    /// complete list of places that claim to fulfil it.
-    /// <see cref="Anchor"/> values are sorted and deduplicated so the
-    /// emitted JSON is byte-stable across runs.</summary>
     internal sealed record RequirementEntry(
         string Id,
         IReadOnlyList<Anchor> FulfilledBy);
 
-    /// <summary>A single pointer to where a <c>fulfils</c> annotation
-    /// appears. <see cref="Kind"/> is one of <c>function</c>,
-    /// <c>verification</c> (a verify block, with or without <c>forall</c>),
-    /// or <c>transition</c>; the remaining fields disambiguate within a
-    /// module. A verification names its owner in exactly one of
-    /// <see cref="Function"/>, <see cref="Shape"/> or <see cref="TypeAlias"/>.</summary>
     internal sealed record Anchor(
         string Module,
         string Kind,
@@ -35,9 +17,6 @@ internal static class GovernanceViews
         string? Transition,     // "Source -> Target" when Kind == "transition"
         string? TypeAlias = null); // owning type alias for a type alias's verification
 
-    /// <summary>One tag and every site where it's declared, applied, or
-    /// propagated. Always reflects the current module graph; nothing
-    /// here is derived from semantic analysis.</summary>
     internal sealed record TagEntry(
         string Name,
         IReadOnlyList<TagDeclaration> DeclaredIn,
@@ -49,25 +28,12 @@ internal static class GovernanceViews
         bool Propagates,
         IReadOnlyList<string> Blocks);
 
-    /// <summary>A single tag application. <see cref="Target"/> is
-    /// <c>field</c>, <c>variantField</c>, <c>param</c>, <c>return</c>,
-    /// <c>shape</c>, <c>entity</c>, or <c>assertion</c> — matching the AST
-    /// node that carried the <see cref="Ast.TagApplication"/>.</summary>
     internal sealed record TagApplicationSite(
         string Module,
         string Target,
         string Owner,           // shape/entity/union/error/function name the target belongs to
         string? Field);         // field name for field, Variant.Field for variantField, param name for param, verify-block name for assertion; null for shape/entity/return
 
-    /// <summary>
-    /// Build the requirements coverage view. Every <c>fulfills</c>
-    /// annotation on a function, verify block (of a function, a type alias
-    /// or a transitions block), or transition arrow
-    /// becomes an <see cref="Anchor"/> under the requirement id it
-    /// references. Requirement ids are sorted ordinally, anchors within
-    /// a requirement are sorted by <c>(module, kind, function,
-    /// verification/transition)</c>.
-    /// </summary>
     internal static IReadOnlyList<RequirementEntry> BuildRequirements(
         IReadOnlyList<ModuleDecl> modules)
     {
@@ -110,25 +76,9 @@ internal static class GovernanceViews
             .ToList();
     }
 
-    /// <summary>
-    /// Build the tag governance view. Iterates every tag declaration
-    /// and every tag application in the module graph. Tags applied but
-    /// never declared still appear (with an empty <see
-    /// cref="TagEntry.DeclaredIn"/>) so drift is visible; tags declared
-    /// but never applied also appear (with an empty <see
-    /// cref="TagEntry.AppliedTo"/>).
-    /// </summary>
     internal static IReadOnlyList<TagEntry> BuildTagGovernance(
         IReadOnlyList<ModuleDecl> modules)
     {
-        // Pre-pass: build the set of propagating tag names. We need
-        // this set complete before walking parameter tags, because a
-        // tag declared in a later module can still propagate through a
-        // function in an earlier module — the order of `modules` is
-        // not significant. The pre-pass is cheap (one pass over
-        // top-level TagDecl nodes) and lets the main pass collect
-        // declarations, applications, and propagation sites in a
-        // single sweep without a second walk over the module graph.
         var propagates = new HashSet<string>(StringComparer.Ordinal);
         foreach (var module in modules)
             foreach (var tag in module.Declarations.OfType<TagDecl>())
@@ -151,8 +101,6 @@ internal static class GovernanceViews
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
                 CollectShapeOrEntityTagApplications(applications, module.Name, entity.Name, "entity", entity.Tags, entity.Fields);
 
-            // Union/error variant fields carry tags (#117): events and errors
-            // declare which fields legitimately hold tagged data.
             foreach (var union in module.Declarations.OfType<UnionDecl>())
                 CollectVariantTagApplications(applications, module.Name, union.Name, union.Variants);
             foreach (var error in module.Declarations.OfType<ErrorDecl>())
@@ -160,9 +108,6 @@ internal static class GovernanceViews
 
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
             {
-                // `Module.Function` is loop-invariant w.r.t. the
-                // param/tag loops below, so build it once per function
-                // rather than once per (param, tag) pair.
                 var qualifiedName = $"{module.Name}.{func.Name}";
 
                 foreach (var param in func.Params)
@@ -183,8 +128,6 @@ internal static class GovernanceViews
                     }
                 }
 
-                // Return-type tag annotations (#117): the function's declared
-                // output contract is an application site of its own kind.
                 foreach (var ta in func.ReturnTags)
                 {
                     applications.GetOrAdd(ta.Name).Add(
@@ -258,8 +201,6 @@ internal static class GovernanceViews
 
     internal static string FormatArrow(TransitionArrow arrow)
     {
-        // A whole record's arrow (#744) starts from `_` and enters no state;
-        // an arrow that names no state keeps its own.
         var sources = arrow.FromAny ? "_"
             : string.Join("|", arrow.FromInit ? arrow.SourceVariants.Prepend("init") : arrow.SourceVariants);
         // A value that enters a type case (#744 with #1241, D8) names the case.
@@ -289,11 +230,6 @@ internal static class GovernanceViews
                 applications.GetOrAdd(ta.Name).Add(new TagApplicationSite(module, "field", owner, field.Name));
     }
 
-    /// <summary>
-    /// Collects tag applications on union/error variant fields (#117). The
-    /// owner is the union/error name; the field entry is <c>Variant.Field</c>
-    /// so a reader can locate the exact variant.
-    /// </summary>
     private static void CollectVariantTagApplications(
         Dictionary<string, List<TagApplicationSite>> applications,
         string module,

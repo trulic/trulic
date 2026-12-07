@@ -15,18 +15,6 @@ using Trulic.Verification.Internal;
 
 namespace Trulic.Verification.Mutation;
 
-/// <summary>
-/// The executed rows of a variant, stored under what decides them (ADR-0037).
-/// The cache lives under <c>&lt;root&gt;/.trulic/mutation-cache/</c>
-/// (gitignored). The key folds the toolchain build, the Roslyn and .NET
-/// builds, the process's globalization (<see cref="GlobalizationIdentity"/>),
-/// the transitive Logic Hash of the mutated declaration, the selected
-/// rows, and <see cref="LogicHasher.ComputeSpecifiedHashes"/> of each row's
-/// subject. The runner keys no variant whose <see cref="MutationScope"/> holds
-/// extern host C#: host code can keep state across rows, so an outcome can
-/// depend on what no key holds, such as the order the rows run in. It inherits every limit of the Logic Hash name
-/// closure the proof cache (ADR-0002) also relies on.
-/// </summary>
 internal sealed class MutationOutcomeCache
 {
     private const char Version = '1';
@@ -46,15 +34,11 @@ internal sealed class MutationOutcomeCache
         _environment = environment;
     }
 
-    /// <summary>The directory entries live in.</summary>
     public string CacheDirectory => _directory;
 
-    /// <summary>Open the cache under <paramref name="rootDir"/> for one run.</summary>
     public static MutationOutcomeCache ForRoot(string rootDir) =>
         ForRoot(rootDir, GlobalizationIdentity());
 
-    /// <summary>As <see cref="ForRoot(string)"/>, with the globalization
-    /// identity given, so a test can stand for another process.</summary>
     internal static MutationOutcomeCache ForRoot(string rootDir, string globalization)
     {
         ArgumentNullException.ThrowIfNull(rootDir);
@@ -68,13 +52,6 @@ internal sealed class MutationOutcomeCache
         return new MutationOutcomeCache(Path.Combine(rootDir, ".trulic", "mutation-cache"), environment.ToString());
     }
 
-    /// <summary>
-    /// What the rows see of this process's globalization: the named-culture
-    /// tailorings the runtime's case mapping uses, and the ICU collation
-    /// version. Invariant mode, predefined-cultures-only mode and another ICU
-    /// build each give another value, because a row can pass in one and throw
-    /// or compare differently in another.
-    /// </summary>
     internal static string GlobalizationIdentity()
     {
         static string Probe(Func<string> read)
@@ -97,8 +74,6 @@ internal sealed class MutationOutcomeCache
             Probe(() => CultureInfo.InvariantCulture.CompareInfo.Version is { } v ? $"{v.FullVersion}/{v.SortId}" : ""));
     }
 
-    /// <summary>The key of one variant over its substituted module set, or null
-    /// when the target or a row subject has no hash, so the variant is not cached.</summary>
     public string? Key(
         IReadOnlyList<ModuleDecl> substituted,
         string targetFqn,
@@ -108,8 +83,6 @@ internal sealed class MutationOutcomeCache
         return FormatKey(hashes, specified, targetFqn, selected);
     }
 
-    /// <summary>As <see cref="Key(IReadOnlyList{ModuleDecl}, string, IEnumerable{ValueTuple{string, string}})"/>,
-    /// reusing precomputed baseline hashes for unchanged modules.</summary>
     public string? Key(
         LogicHasher.BaselineHashState baseline,
         int moduleIndex,
@@ -144,9 +117,6 @@ internal sealed class MutationOutcomeCache
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key.ToString())));
     }
 
-    /// <summary>The stored fragment for <paramref name="key"/>, or null on a miss.
-    /// An entry that does not read, or whose rows are not exactly
-    /// <paramref name="selected"/>, is a miss.</summary>
     public ExecutionStage.RunFragment? TryGet(string key, IReadOnlySet<(string TargetFunction, string EntryName)> selected)
     {
         var path = Path.Combine(_directory, key + ".json");
@@ -173,10 +143,6 @@ internal sealed class MutationOutcomeCache
             stored.Executed);
     }
 
-    /// <summary>Store <paramref name="fragment"/> under <paramref name="key"/>.
-    /// A run with an error diagnostic lost its execution, possibly for a
-    /// transient reason, and is not stored; nor is a run whose rows are not
-    /// exactly <paramref name="selected"/>.</summary>
     public void Put(
         string key,
         IReadOnlySet<(string TargetFunction, string EntryName)> selected,
@@ -206,7 +172,6 @@ internal sealed class MutationOutcomeCache
         }
     }
 
-    /// <summary>Each selected row once, and no other row.</summary>
     private static bool CoversExactly(
         IReadOnlyCollection<(string TargetFunction, string EntryName)> rows,
         IReadOnlySet<(string TargetFunction, string EntryName)> selected) =>

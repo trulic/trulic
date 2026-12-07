@@ -4,20 +4,8 @@ using System.Linq;
 
 namespace Trulic.Verification;
 
-/// <summary>
-/// Renders an <see cref="ExecutionTrace"/> (#344) to plain text lines shared by
-/// every surface — the CLI styles them with colour, the LSP joins them into a
-/// hover/decoration. Output is markup-free so each consumer escapes/decorates
-/// as it needs.
-/// </summary>
 public static class ExecutionTraceRenderer
 {
-    /// <summary>
-    /// Plain-text lines explaining a failure: each captured binding as
-    /// <c>name = value</c> (with a <c>@PII</c> marker when the binding is
-    /// governed), followed by a compact branch path. Empty when there is
-    /// nothing to show (including a null or empty trace).
-    /// </summary>
     public static IReadOnlyList<string> Render(ExecutionTrace? trace)
     {
         var lines = new List<string>();
@@ -29,10 +17,6 @@ public static class ExecutionTraceRenderer
             lines.Add("values:");
             foreach (var b in trace.Bindings)
             {
-                // A rendered value can itself be multi-line (a multi-line string
-                // or a record's ToString); keep every output line newline-free so
-                // each surface can indent/style it uniformly. Continuation lines
-                // align under the value.
                 var valueLines = b.RenderedValue.ReplaceLineEndings("\n").Split('\n');
                 var suffix = b.Pii ? "  @PII" : string.Empty;
                 var head = $"  {b.Name} = ";

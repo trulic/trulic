@@ -5,11 +5,6 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Server.WorkDone;
 
 namespace Trulic.Lsp.Verification;
 
-/// <summary>
-/// The client's work-done progress (<c>window/workDoneProgress</c>) as an
-/// <see cref="IMutationProgressSink"/>. The steps run in order on one queue,
-/// because creating the progress is a request the client answers.
-/// </summary>
 [ExcludeFromCodeCoverage(Justification = "LSP framework glue; MutationProgressMonitorTests pin what the monitor sends.")]
 internal sealed class WorkDoneProgressSink(ILanguageServer server) : IMutationProgressSink
 {

@@ -10,7 +10,6 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>Applies the mechanical fixes for verify-row label diagnostics.</summary>
 public static class VerifyRowLabelRewriter
 {
     public sealed record RewriteResult(string Output, int Applied);

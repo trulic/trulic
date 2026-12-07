@@ -23,8 +23,6 @@ internal sealed partial class DocBuilder
         _ => T($"/* unsupported declaration: {node.GetType().Name} */"),
     };
 
-    /// <summary>The first source line a declaration's leading comments attach
-    /// above: the minimum of its doc comment, its tags, and its keyword.</summary>
     private static int EffectiveTopLine(AstNode node)
     {
         var line = node.Location.Line;
@@ -60,10 +58,6 @@ internal sealed partial class DocBuilder
         _ => Array.Empty<TagApplication>(),
     };
 
-    // -------------------------------------------------------------------------
-    // Doc comments and tags
-    // -------------------------------------------------------------------------
-
     private static Doc DocCommentDoc(DocComment doc)
     {
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
@@ -81,8 +75,6 @@ internal sealed partial class DocBuilder
         return Doc.Concat(T("@" + tag.Name + "("), Doc.Join(T(", "), args), T(")"));
     }
 
-    /// <summary>Wraps a declaration body with its doc comment and tags, each on
-    /// their own preceding line.</summary>
     private Doc WithDocAndTags(DocComment? doc, IReadOnlyList<TagApplication> tags, Doc body)
     {
         var parts = new List<Doc>();
@@ -93,10 +85,6 @@ internal sealed partial class DocBuilder
         parts.Add(body);
         return Doc.Join(Doc.Hardline, parts);
     }
-
-    // -------------------------------------------------------------------------
-    // Type alias
-    // -------------------------------------------------------------------------
 
     private Doc BuildTypeAlias(TypeAliasDecl t)
     {
@@ -111,10 +99,6 @@ internal sealed partial class DocBuilder
                 Doc.Join(Doc.Hardline, specs))));
         return WithDocAndTags(t.Doc, Array.Empty<TagApplication>(), body);
     }
-
-    // -------------------------------------------------------------------------
-    // Shape / Entity
-    // -------------------------------------------------------------------------
 
     private Doc BuildShape(ShapeDecl s)
     {
@@ -160,8 +144,6 @@ internal sealed partial class DocBuilder
 
     private Doc BuildField(FieldDecl f)
     {
-        // Field tags sit on their own preceding lines (via WithDocAndTags), so
-        // the inline part is just `Name: Type`.
         Doc body = T(f.Name + ": " + TypeRefText(f.Type));
         if (f.Default is not null)
             body = Doc.Concat(body, T(" = "), Expr(f.Default));
@@ -189,10 +171,6 @@ internal sealed partial class DocBuilder
         var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, rows)));
         return Doc.Concat(header, T(" {"), body, Doc.Hardline, T("}"));
     }
-
-    // -------------------------------------------------------------------------
-    // Union / Error / Trait
-    // -------------------------------------------------------------------------
 
     private Doc BuildUnion(UnionDecl u)
     {
@@ -277,10 +255,6 @@ internal sealed partial class DocBuilder
         return WithDocAndTags(tr.Doc, Array.Empty<TagApplication>(), body);
     }
 
-    // -------------------------------------------------------------------------
-    // Tag declaration
-    // -------------------------------------------------------------------------
-
     private static Doc BuildTagDecl(TagDecl tag)
     {
         var sb = new StringBuilder("tag ").Append(tag.Name);
@@ -297,10 +271,6 @@ internal sealed partial class DocBuilder
         var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, fields)));
         return Doc.Concat(header, T(" {"), body, Doc.Hardline, T("}"));
     }
-
-    // -------------------------------------------------------------------------
-    // Projection
-    // -------------------------------------------------------------------------
 
     private Doc BuildProjection(ProjectionDecl p)
     {
@@ -321,8 +291,6 @@ internal sealed partial class DocBuilder
 
     private Doc BuildInitBlock(Block init)
     {
-        // The parser stores init fields as a `_Init` ConstructExpr in the
-        // trailing position. Render them one-per-line.
         var fields = init.TrailingExpr is ConstructExpr c
             ? c.Assignments
             : Array.Empty<FieldAssignment>();
@@ -339,21 +307,12 @@ internal sealed partial class DocBuilder
         return Doc.Concat(header, T(" "), BuildBlock(h.Body));
     }
 
-    // -------------------------------------------------------------------------
-    // Shared header bits
-    // -------------------------------------------------------------------------
-
     private static string FormatTypeParams(IReadOnlyList<string> typeParams) =>
         typeParams.Count == 0 ? string.Empty : "<" + string.Join(", ", typeParams) + ">";
 
     private static string FormatTraitImpls(IReadOnlyList<TypeRef> traits) =>
         traits.Count == 0 ? string.Empty : " : " + string.Join(", ", traits.Select(TypeRefText));
 
-    // -------------------------------------------------------------------------
-    // Strings
-    // -------------------------------------------------------------------------
-
-    /// <summary>Re-quotes a string whose stored value is already unescaped.</summary>
     internal static string Quote(string value)
     {
         var sb = new StringBuilder(value.Length + 2);

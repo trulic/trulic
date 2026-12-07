@@ -5,19 +5,8 @@ using Trulic.Verification.Mutation;
 
 namespace Trulic.Verification.Smt;
 
-/// <summary>
-/// Checks Z3's answer to a forall claim against the sampler's interpreter
-/// (#1049): a counterexample Z3 found is run, and a claim Z3 proved is
-/// sampled. Z3 answers from the encoding and the interpreter from the
-/// program, so a disagreement is a toolchain defect (<c>TRULIC3024</c>).
-/// </summary>
 internal static class ClaimCrossCheck
 {
-    /// <summary>
-    /// Replays Z3's counterexample. It is confirmed when the run fails the
-    /// claim too, and disputed when the run holds, or when the run puts a
-    /// value Z3 chose wholly outside the domain or past every row.
-    /// </summary>
     internal static (CrossCheck Check, VerificationFailureReason? Reason) ReplayCounterexample(
         ForallBlock block, FunctionDecl fn, ModuleAnalysis analysis, WitnessModel? witness)
     {
@@ -26,9 +15,6 @@ internal static class ClaimCrossCheck
         return (OfCounterexample(run.Replay, run.Complete), run.Replay.Reason);
     }
 
-    /// <summary>What a run of Z3's counterexample says about it. A value Z3
-    /// chose that the run puts outside the domain or past every row disputes
-    /// Z3 only when the model gave every value (<paramref name="complete"/>).</summary>
     internal static CrossCheck OfCounterexample(ConjectureSampler.ReplayResult replay, bool complete) => replay.Reason == VerificationFailureReason.OperationalResourceFailure
         ? new(CrossCheckKind.NotRun, replay.Detail)
         : replay.Kind switch
@@ -49,13 +35,6 @@ internal static class ClaimCrossCheck
         _ => new(CrossCheckKind.NotRun, $"the interpreter cannot run Z3's counterexample: {replay.Detail}"),
     };
 
-    /// <summary>
-    /// Checks a proven claim no sample ran on (#1049, D5) against Z3's answer
-    /// about its domain. When Z3 finds an input, the input is run: it is
-    /// confirmed when the claim holds there, and disputed when the claim fails
-    /// there or the run puts the input outside the domain. When Z3 finds none,
-    /// the claim holds vacuously (<c>TRULIC3025</c>).
-    /// </summary>
     internal static (CrossCheck Check, VerificationFailureReason? Reason) CheckDomain(
         ForallBlock block, FunctionDecl fn, ModuleAnalysis analysis,
         ProofDischargeEngine.DomainInput domain, string sampleDetail)
@@ -71,8 +50,6 @@ internal static class ClaimCrossCheck
         return (OfDomainInput(run.Replay, run.Complete), run.Replay.Reason);
     }
 
-    /// <summary>What a run of Z3's domain input says about a proof no sample
-    /// reached.</summary>
     internal static CrossCheck OfDomainInput(ConjectureSampler.ReplayResult replay, bool complete) => replay.Reason == VerificationFailureReason.OperationalResourceFailure
         ? new(CrossCheckKind.NotRun, replay.Detail)
         : replay.Kind switch
@@ -90,9 +67,6 @@ internal static class ClaimCrossCheck
             $"no sample ran in the claim's domain, and the interpreter cannot judge Z3's input: {replay.Detail}"),
     };
 
-    /// <summary>Runs the claim on Z3's assignment; null when the interpreter
-    /// cannot build a value. Z3 answered, so every binding's type resolved:
-    /// the encoder refuses a claim whose binding has none.</summary>
     private static (ConjectureSampler.ReplayResult Replay, bool Complete)? Run(
         ForallBlock block, FunctionDecl fn, ModuleAnalysis analysis, WitnessModel? witness)
     {
@@ -105,13 +79,6 @@ internal static class ClaimCrossCheck
     private static CrossCheck LandingNotRun(string detail) => new(
         CrossCheckKind.NotRun, $"a landing threw when run, and the landing gate, not the claim, answers for it: {detail}");
 
-    /// <summary>
-    /// Samples a claim Z3 proved, as the sampler samples a claim Z3 refused.
-    /// A held sample run confirms the proof, a counterexample disputes it,
-    /// and a run that cannot answer is reported as not run. A landing that
-    /// throws is not run either: Z3 does not read a landing's checks in a
-    /// claim, because the landing gate proves them (<c>TRULIC3020</c>).
-    /// </summary>
     internal static (CrossCheck Check, ConjectureSampler.Result Sample) SampleProof(
         ForallBlock block, FunctionDecl fn, ModuleDecl module, ModuleAnalysis analysis, ulong seed)
     {

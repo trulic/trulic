@@ -4,7 +4,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
-/// <summary>The effective type of a <c>forall</c> binding.</summary>
 internal static class ForallBindingTypes
 {
     internal static TypeRef? BeforeTyping(ForallBinding binding, FunctionDecl function) =>

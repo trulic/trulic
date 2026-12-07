@@ -5,10 +5,6 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace Trulic.Analyzers;
 
-/// <summary>
-/// Refuses an implicit <c>System.DateTime</c> → <c>System.DateTimeOffset</c>
-/// conversion at a generated call site (ADR-0022, #724).
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class HostInstantConversionAnalyzer : DiagnosticAnalyzer
 {
@@ -30,10 +26,6 @@ public sealed class HostInstantConversionAnalyzer : DiagnosticAnalyzer
             + "never from the machine.",
         helpLinkUri: "https://github.com/trulic/trulic/issues/724");
 
-    /// <summary>
-    /// Names the owning member without its parameter list, so the message stays
-    /// readable when a generated function carries capability parameters.
-    /// </summary>
     private static readonly SymbolDisplayFormat OwnerFormat = new(
         globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
@@ -67,8 +59,6 @@ public sealed class HostInstantConversionAnalyzer : DiagnosticAnalyzer
     {
         var conversion = (IConversionOperation)context.Operation;
 
-        // A cast the host wrote has syntax of its own, so this flag separates
-        // the conversion the compiler inserted from the one a reader can see.
         if (!conversion.IsImplicit)
             return;
 

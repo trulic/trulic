@@ -3,10 +3,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
-/// <summary>The comparison a verify-shaped row states, and the scope in which
-/// its claim tier reads that comparison. The subject takes the declaration's
-/// success type. <see cref="ExpressionRootEnumerator.ClaimScope"/> supplies
-/// the <c>forall</c> bindings.</summary>
 internal static class ClaimRowComparison
 {
     internal const string SubjectBinding = "it!";
@@ -21,9 +17,6 @@ internal static class ClaimRowComparison
     public static bool HasTargetTypedLiteralComparand(
         VerifyAssertion assertion, ModuleAnalysis analysis) =>
         IsTargetTypedLiteral(assertion.Expected.EqualityValue)
-        // A `Some(<literal>)` expectation is the same literal one envelope in
-        // (#970): the slot target-types the payload exactly as it does the
-        // bare literal.
         || assertion.Expected.EqualityValue is SomeExpr some && IsTargetTypedLiteral(some.Value)
         || assertion.Expected.EqualityValue is CallExpr call
         && ScalarLiteralConstructors.Classify(call, analysis) is not null;
@@ -44,11 +37,6 @@ internal static class ClaimRowComparison
         return true;
     }
 
-    /// <summary>
-    /// The declared types of the names <see cref="Scope"/> binds, the row
-    /// subject's whole success type included, so a rule that needs a type's
-    /// arguments (an <c>Option</c> payload) reads them.
-    /// </summary>
     public static Dictionary<string, TypeRef> Types(
         TypeRef success,
         IReadOnlyList<ForallBinding> bindings,

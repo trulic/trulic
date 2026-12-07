@@ -11,13 +11,6 @@ using Trulic.Verification.Smt;
 
 namespace Trulic.Verification.Mutation;
 
-/// <summary>
-/// The equivalence slot's prover seam: decide whether an indistinguishable
-/// candidate computes the same function as the original over the declared
-/// input domain — or refuse. A refusal is a first-class verdict: the
-/// variant stays Indistinguishable and carries the refusal code and cause,
-/// never silently Equivalent (ADR-0019).
-/// </summary>
 internal interface IEquivalenceProver
 {
     EquivalenceAssessment Check(
@@ -37,20 +30,6 @@ internal sealed record EquivalenceObservation(
     IReadOnlyList<EquivalenceNamedValue> ComparedInput,
     string? VariantRejectionDisplay);
 
-/// <param name="Witness">On a disproof, the distinguishing input, as the message
-/// names it (<c>n = 10</c>); null when it could not be read.</param>
-/// <param name="Row">On a confirmed whole-subject disproof, the validated
-/// verify row that kills the variant. Null when no legal row can be written.</param>
-/// <param name="Sampling">Measured inputs and prover provenance when the
-/// comparison used sampling, or when sampling cross-checked Z3's proof
-/// (#1049); null for an SMT-only assessment.</param>
-/// <param name="Arguments">On a Z3 disproof, Z3's input as interpreter
-/// values, so the cross-check can run both functions there (#1049).
-/// <see cref="EquivalenceChecker"/> clears it after the cross-check, and it
-/// is never persisted.</param>
-/// <param name="ArgumentsComplete">Whether Z3 chose every value in
-/// <paramref name="Arguments"/>; false when one was left free and took its
-/// zero.</param>
 internal sealed record EquivalenceAssessment(
     EquivalenceVerdict Verdict,
     string? DiagnosticCode = null,
@@ -72,58 +51,10 @@ internal sealed record EquivalenceAssessment(
         new(EquivalenceVerdict.Refused, diagnosticCode, cause);
 }
 
-/// <summary>
-/// Equivalence check over the existing SMT fragment: express
-/// <c>∀ params. Original(params) == Candidate(params)</c> as a synthetic
-/// <c>verify … forall</c> block on the original function, with the variant's mutated
-/// declaration added to the module under a reserved candidate name, and
-/// discharge it through <see cref="ProofDischargeEngine"/> — the same
-/// refusal predicate and encoder every real proof runs through. The
-/// comparison mode requires equal fault domains and equal observations
-/// wherever neither side faults; ordinary claims still require defect-freedom.
-/// See <see cref="SmtEncoder.CompareCalleeRejections"/>.
-/// <para>
-/// The checks of the functions either side calls are not assumed, as a proof
-/// row assumes them, because whether a call rejects is part of what the two
-/// sides compute. Under the function's own checks, the original's callees
-/// must reject exactly where the candidate's do, and the two must return the
-/// same value where neither does. Assuming them would compare the bodies only
-/// where both callees pass, so a variant that makes a callee reject more would
-/// read as equivalent.
-/// </para>
-/// <para>
-/// The function's <c>check</c> preconditions are antecedents, as they are for
-/// any proof row (#499): the bodies are compared only where the checks admit
-/// the input, which is where either body runs. That holds only while both
-/// sides have the same checks, so a variant that edits a check is decided
-/// apart: the two are equivalent exactly when the edited check passes on the
-/// same inputs as the original wherever the checks before it pass (the bodies
-/// are the same, and a later check sees the same inputs).
-/// </para>
-/// <para>
-/// The fragment is deliberately narrow, and everything outside it refuses
-/// positively: only a <c>pure</c>, bodied function with at least one
-/// parameter whose body rejects nothing itself is attempted for body edits (a zero-parameter
-/// function quantifies over nothing, and a rejecting body is a partiality the
-/// encoder does not model); everything else — unencodable parameter types,
-/// out-of-module calls, non-exact operators, unmodelled defects — is
-/// refused by the engine itself. Check edits compare predicates independently
-/// of the unchanged body; checked aliases use <see cref="CheckOwners"/> parameters.
-/// </para>
-/// <para>
-/// A disproof carries Z3's input as interpreter arguments and display text.
-/// The whole-subject replay owns any executable row.
-/// </para>
-/// </summary>
 internal sealed class SmtEquivalenceProver : IEquivalenceProver
 {
-    /// <summary>Reserved name the variant declaration is renamed to inside
-    /// the synthetic module. Not spellable in Trulic source, so it can only
-    /// collide with another tool-injected name.</summary>
     internal const string CandidateName = "__TrulicEquivalenceCandidate";
 
-    /// <summary>Reserved names of the two predicates a check-edit variant is
-    /// decided by: the original's edited check and the variant's.</summary>
     internal const string OriginalCheckName = "__TrulicEquivalenceCheck";
     internal const string CandidateCheckName = "__TrulicEquivalenceCandidateCheck";
 
@@ -175,8 +106,6 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         var mutated = FunctionNamed(variant.Module, targetName);
         if (mutated is null) return Refused($"no function `{targetName}` is declared in the variant module");
 
-        // The attempted fragment: pure, bodied, at least one parameter, and a
-        // body that rejects nothing itself. Everything else refuses positively.
         if (original.Kind != FunctionKind.Pure) return Refused("the target function is not pure");
         if (original.Body is null || mutated.Body is null) return Refused("the target function has no body");
         if (original.Params.Count == 0) return Refused("the target function has no parameter to quantify");
@@ -192,8 +121,6 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         string candidateName;
         if (edited is { Index: var index })
         {
-            // A check edit: the bodies are the same, so compare the edited
-            // check with the original's wherever the checks before it pass.
             subjectName = OriginalCheckName;
             candidateName = CandidateCheckName;
             extra.Add(Predicate(original, OriginalCheckName, original.Checks[index].Condition));
@@ -216,17 +143,6 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         declarations.AddRange(extra);
         var synthetic = originalModule with { Declarations = declarations };
 
-        // The engine's encoder and interpreter handle direct call targets
-        // only, so lower UFCS the same way the dispatcher does before
-        // discharging; the subject function is re-fetched from the rewritten
-        // tree so the proof's enclosing function IS the encoded one.
-        //
-        // Rewritten against the CLOSURE, with the synthetic module standing in
-        // for the original: a module-local rewrite starves the alias index and
-        // the variant domains, so an imported alias or union in the candidate
-        // resolves differently here than it does in the executed program — and
-        // an equivalence verdict drawn from a differently-lowered tree is the
-        // one answer this prover must never give.
         var rewriteScope = allModules
             .Select(m => ReferenceEquals(m, originalModule) ? synthetic : m)
             .ToList();
@@ -234,10 +150,6 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             synthetic,
             allModules: rewriteScope,
             moduleLookup: UfcsRewriter.BuildModuleLookup(rewriteScope),
-            // Built here from the SAME scope the rewrite uses: the artifact and
-            // the scope it describes must be paired by construction, and the
-            // callee's fallback would build it from a set this method already
-            // narrowed (ProjectWideWorkPlacementTests).
             calleeEmits: UfcsRewriter.BuildCalleeEmits(rewriteScope));
         var enclosing = FunctionNamed(rewritten, subjectName);
         if (enclosing is null) return Refused("the rewritten target function cannot be resolved");
@@ -277,9 +189,6 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             proof, enclosing, rewritten, analysis, externTaint,
             resolveRecordWitnesses: true, compareCalleeRejections: true);
 
-        // A Real model Z3 cannot give as exact Rational values tells nothing
-        // apart, so the variant is sampled. EquivalenceChecker runs every
-        // readable witness.
         if (result.Outcome == ProofDischargeEngine.Outcome.Failed
             && original.Params.Any(parameter => ConjectureSampler.UsesFractional(parameter.Type, analysis))
             && EquivalenceWitness.Values(original.Params.Select(p => (p.Name, p.Type)), analysis, result.Witness).Values is null)
@@ -360,8 +269,6 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             with { Arguments = arguments, ArgumentsComplete = complete };
     }
 
-    /// <summary>The check a variant edits, and whether the edit is in its
-    /// condition; null when the checks read the same.</summary>
     internal static (int Index, bool ConditionChanged)? EditedCheck(FunctionDecl original, FunctionDecl mutated)
     {
         for (var i = 0; i < original.Checks.Count && i < mutated.Checks.Count; i++)
@@ -376,8 +283,6 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     private static bool SameText(AstNode a, AstNode b) =>
         string.Equals(TrulicExpressionFormatter.Format(a), TrulicExpressionFormatter.Format(b), StringComparison.Ordinal);
 
-    /// <summary>A check-free predicate over the function's parameters that
-    /// returns <paramref name="condition"/>.</summary>
     private static FunctionDecl Predicate(FunctionDecl owner, string name, AstNode condition) =>
         new(
             FunctionKind.Pure,
@@ -417,9 +322,6 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         return list;
     }
 
-    /// <summary>The declaration kind a non-function subject names in a
-    /// refusal; null for a function, or for a variant that records no kind,
-    /// which is then looked up as a function.</summary>
     private static string? KindName(MutationSubjectKind kind) => kind switch
     {
         MutationSubjectKind.TypeAlias => "a type alias",

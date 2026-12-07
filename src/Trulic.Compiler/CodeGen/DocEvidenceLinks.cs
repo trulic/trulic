@@ -4,18 +4,8 @@ using Trulic.Runtime.Verification;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Where a coverage reference leads (#1383): the source <c>verify</c> block
-/// and the one-based row that a <see cref="DocEvidenceReference"/> names, or
-/// its claim block. Each block of the model is named as the build names its
-/// entries (<see cref="VerifyEntryNaming"/>), so a reference is found by its
-/// whole identity and never parsed. A reference that no block names, or that
-/// two name, gets no link.
-/// </summary>
 internal sealed class DocEvidenceLinks
 {
-    /// <summary>The row or claim a reference leads to: the module page, the
-    /// anchor on it, and the text of the link.</summary>
     internal sealed record Destination(string Module, string Anchor, string Text);
 
     private readonly Dictionary<DocEvidenceReference, Destination?> _destinations = new();
@@ -71,22 +61,15 @@ internal sealed class DocEvidenceLinks
         return links;
     }
 
-    /// <summary>Whether the build measured the outcomes of <paramref name="owner"/>.</summary>
     internal bool Measured(string owner) => _measured.Contains(owner);
 
-    /// <summary>The evidence the build measured for <paramref name="outcome"/>,
-    /// or null when it recorded no such outcome.</summary>
     internal DocOutcomeEvidence? Outcome(DocOutcomeId outcome) => _outcomes.TryGetValue(outcome, out var evidence) ? evidence : null;
 
-    /// <summary>Where <paramref name="reference"/> leads, or null when no
-    /// block, or more than one, names it.</summary>
     internal Destination? Find(DocEvidenceReference reference) =>
         _destinations.TryGetValue(reference, out var destination) ? destination : null;
 
-    /// <summary>The anchor a row or claim carries when a reference leads to it, or null.</summary>
     internal string? AnchorAt(string module, string anchor) => _linked.Contains((module, anchor)) ? anchor : null;
 
-    /// <summary>The anchor of a declaration, as its labelled checks use it (<see cref="CheckAnchor"/>).</summary>
     internal static string Base(string kind, string declaration) => $"/{kind}/{declaration}";
 
     internal static string RowAnchor(string declaration, int block, int row) => $"{declaration}/verify/{block + 1}/row/{row + 1}";
@@ -118,8 +101,6 @@ internal sealed class DocEvidenceLinks
         }
     }
 
-    /// <summary>Records a destination; a second block that names the same
-    /// reference leaves it with none, as the analysis refuses such labels.</summary>
     private void Put(DocEvidenceReference reference, Destination destination) =>
         _destinations[reference] = _destinations.ContainsKey(reference) ? null : destination;
 }

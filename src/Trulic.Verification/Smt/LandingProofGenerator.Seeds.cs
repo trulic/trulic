@@ -9,20 +9,8 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Verification.Smt;
 
-/// <summary>
-/// A generic owner's <c>init { … }</c> seed is a landing of its record
-/// (#751, plan H). The build reads every other seed the constant judge cannot
-/// decide in its row run, through the owner's <c>Initial</c>; a generic owner
-/// has none, since its type arguments are the host's to name. Its seed's
-/// fields cannot involve those parameters, so the gate models the seed as it
-/// does any landing: each field is the value the seed sets it to, and Z3
-/// proves each of the record's checks over them. A seed Z3 cannot prove is
-/// <see cref="DiagnosticCodes.UnprovenLanding"/> at the seed.
-/// </summary>
 internal static partial class LandingProofGenerator
 {
-    /// <summary>The seed proof's subjects for <paramref name="module"/>: one
-    /// per generic owner whose seed the constant judge cannot decide.</summary>
     private static IEnumerable<ModuleVcSubject> SeedSubjects(
         ModuleDecl module, string sourceFile, ModuleAnalysis analysis)
     {
@@ -90,15 +78,9 @@ internal static partial class LandingProofGenerator
         }
     }
 
-    /// <summary>Why a generic owner's seed is not read when the build runs.</summary>
     internal static string UnreadSeed(string owner) =>
         $"`{owner}` is generic, so no `Initial` builds its seed, and the build cannot read it";
 
-    /// <summary>
-    /// Proves each check of <paramref name="record"/> over the fields the
-    /// seed sets. Returns null when Z3 proves them all, else why it did not,
-    /// as "Z3 …".
-    /// </summary>
     private static string? ProveSeed(
         ModuleDecl module, AstNode owner, CheckedType record, IReadOnlyList<FieldAssignment> seed,
         ModuleAnalysis analysis)
@@ -124,11 +106,6 @@ internal static partial class LandingProofGenerator
 
     private sealed partial class RootProof
     {
-        /// <summary>
-        /// The seed's proof: each field is the term of the value the seed
-        /// sets it to, read with no names in scope, and each check must hold
-        /// over them. A seed starts from no state, so no check is assumed.
-        /// </summary>
         public string? ProveSeed(CheckedType record, IReadOnlyList<FieldAssignment> seed)
         {
             var definitionMark = _encoder.OverflowObligations.Count;

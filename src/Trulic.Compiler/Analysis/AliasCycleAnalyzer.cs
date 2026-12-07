@@ -5,11 +5,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Refuses an alias chain that never ends, at each alias on the cycle, because
-/// the emitters assume every chain ends (#968, TRULIC2127). An alias named after
-/// a built-in type binds its base to itself and is left to TRULIC2003.
-/// </summary>
 internal static class AliasCycleAnalyzer
 {
     public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)

@@ -4,35 +4,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Suggests the Trulic spelling of two collection shapes a LINQ author writes
-/// (#745): the first match taken by index (<see cref="DiagnosticCodes.FirstMatchByIndex"/>)
-/// and a count taken as the length of a filtered list
-/// (<see cref="DiagnosticCodes.CountByFilteredLength"/>). Both are valid code,
-/// so both are band-6 suggestions at <c>Info</c>.
-/// <para>
-/// The analyzer determines positively or declines. It walks the code roots
-/// only (<see cref="CodeRootEnumerator"/>), never a <c>verify</c> or
-/// <c>forall</c> row, where the suggestion would put an <c>Option</c> where
-/// the row compares an element. It reads the inner call through the shared
-/// binder and <see cref="IntrinsicOperations.Resolve"/>, over the tree the
-/// binder bound (<see cref="BoundSite.Root"/>), and fires only when
-/// that call is the <c>filter</c> intrinsic on a receiver the policy accepts
-/// for it (<c>ListOrMapReceiver</c>: a <c>List</c> or a <c>Map</c>, through
-/// any alias). On both, <c>filter</c> gives a <c>List</c>, so <c>.Head</c>
-/// takes the element <c>[0]</c> does, and <c>count</c> (a
-/// <c>SequenceReceiver</c> operation) counts the elements <c>filter</c>
-/// keeps. A <c>String</c>, a <c>Bytes</c> or an unresolved receiver is
-/// another rule's mistake, and gets no suggestion. The match is over one
-/// expression's shape: a filtered list named by a <c>let</c>, or passed
-/// through another member first, is not followed.
-/// </para>
-/// <para>
-/// The message names no part of the author's expression, so it is exact for
-/// every receiver and predicate, including ones the expression printer
-/// cannot spell.
-/// </para>
-/// </summary>
 internal static class CollectionSpellingAnalyzer
 {
     internal const string FirstMatchByIndexMessage =
@@ -54,10 +25,6 @@ internal static class CollectionSpellingAnalyzer
                 sites.Where(site => IsListOrMapFilter(site, analysis)).Select(site => site.Node),
                 ByReference.Instance);
             if (filters.Count == 0) continue;
-            // The sites are nodes of the tree the binder bound, which is not
-            // root.Node when the root reads the host as `self`: the binder
-            // normalizes such a root into a new tree first. Every site of one
-            // collection carries that tree as its Root.
             Visit(sites[0].Root, filters, diagnostics);
         }
         return diagnostics;

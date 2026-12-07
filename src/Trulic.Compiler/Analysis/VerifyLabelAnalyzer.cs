@@ -7,27 +7,6 @@ using Trulic.Runtime.Verification;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Every <c>verify</c> label must name its own verification entry
-/// (<see cref="DiagnosticCodes.DuplicateVerifyLabel"/>, #922). A label names
-/// the block's entry, so two blocks that name one entry would reach every
-/// consumer of entry names — reports, the proof cache, the editor's state
-/// store, the mutation step — as one claim. Two rules, both
-/// reported on each colliding block, as <see cref="CheckLabelAnalyzer"/> does
-/// for check labels:
-/// <list type="bullet">
-/// <item>The labels of one declaration are one namespace: a function's blocks
-/// with or without <c>forall</c>, a type alias's, a shape's or entity's
-/// transitions. An identical label is refused even across the
-/// two block kinds, whose entries are prefixed apart.</item>
-/// <item>Different labels that name the same entry are refused too. The entry
-/// is the name the emitters write, from <see cref="VerifyEntryNaming"/>: a
-/// forall claim maps punctuation to <c>_</c>, a verify row drops it, and a
-/// block of more than one row suffixes <c>_Case{n}</c>. The entry joins owner
-/// and label with <c>_</c>, so two declarations can name one entry, and this
-/// rule spans the module.</item>
-/// </list>
-/// </summary>
 public static class VerifyLabelAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
@@ -43,8 +22,6 @@ public static class VerifyLabelAnalyzer
         var labelCounts = blocks
             .GroupBy(b => (b.OwnerIndex, b.Label))
             .ToDictionary(g => g.Key, g => g.Count());
-        // Rule 2: different labels, or one label on two declarations, that
-        // name one entry.
         var byEntry = new Dictionary<string, List<Block>>(System.StringComparer.Ordinal);
         foreach (var block in blocks)
             foreach (var entry in block.Entries.Distinct(System.StringComparer.Ordinal))
@@ -82,8 +59,6 @@ public static class VerifyLabelAnalyzer
                     + "same entry would merge two claims into one — rename one",
                     DiagnosticSeverity.Error,
                     block.Location));
-                // One report per block: its first shared entry is enough to
-                // name the labels to rename.
                 break;
             }
         }
@@ -94,11 +69,6 @@ public static class VerifyLabelAnalyzer
     private sealed record Block(
         int OwnerIndex, string Owner, string Label, SourceLocation Location, IReadOnlyList<string> Entries);
 
-    /// <summary>Every verify block in the module with the entry names the
-    /// emitters give it. The carriers are the AST's, the same set
-    /// <c>EveryAstNodeCarryingVerifyBlocks_IsAnOwnerThisWalkReads</c> pins: a
-    /// function, a type alias and a transitions block (reached through its
-    /// shape, entity or union).</summary>
     private static IEnumerable<Block> Blocks(ModuleDecl module)
     {
         for (var index = 0; index < module.Declarations.Count; index++)
@@ -150,7 +120,6 @@ public static class VerifyLabelAnalyzer
         }
     }
 
-    /// <summary>One entry per row, as the manifest emits a verify block.</summary>
     private static List<string> RowEntries(VerifyBlock block, System.Func<int, int, string> name) =>
         Enumerable.Range(0, block.Assertions.Count).Select(i => name(i, block.Assertions.Count)).ToList();
 }

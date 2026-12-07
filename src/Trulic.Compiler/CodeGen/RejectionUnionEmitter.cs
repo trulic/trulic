@@ -2,34 +2,13 @@ using System.Text;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Emits the union a host meets where one call can reject on several channels
-/// (#751): a function whose <c>rejects</c> clause names more than one owner
-/// (<c>rejects MathError | WireId.OutOfRange</c>), or an alias whose checks
-/// name rejections of more than one owner. Each variant wraps one owner's
-/// value, and <c>Kind</c> is that value, so a host matches the kind it wants
-/// through one property: <c>error.Kind is MathError.Variants.DivideByZero</c>.
-/// </summary>
 internal static class RejectionUnionEmitter
 {
-    /// <summary>One owner the union carries: the variant's name and the C#
-    /// type of the owner's values.</summary>
     internal readonly record struct Group(string Variant, string Type);
 
-    /// <summary>The names a variant record may not take: the members it
-    /// declares (its value, the <c>Kind</c> it wraps and the members of a
-    /// positional record), and the members <c>object</c> gives the
-    /// <c>Variants</c> class it sits in, which it would hide (CS0108).</summary>
     private static readonly string[] RecordMemberNames =
         ["Value", "Kind", .. CommonEmitter.PositionalRecordMembers, .. CommonEmitter.HiddenObjectMembers];
 
-    /// <summary>
-    /// The groups with each variant record named apart from the members it
-    /// declares (CS0542) or would hide (CS0108): an owner named <c>Value</c>
-    /// or <c>GetType</c> gets the record <c>Value_</c> or <c>GetType_</c>,
-    /// with an underscore more while another variant holds the name. Nothing the compiler generates outside this union names its
-    /// records (language reference §4.2).
-    /// </summary>
     private static List<Group> WithRecordNames(IReadOnlyList<Group> groups)
     {
         var taken = new HashSet<string>(groups.Select(group => group.Variant), StringComparer.Ordinal);
@@ -44,13 +23,6 @@ internal static class RejectionUnionEmitter
         }).ToList();
     }
 
-    /// <summary>
-    /// The union <paramref name="name"/>, nested at <paramref name="indent"/>.
-    /// It converts implicitly from each owner's type, and <c>From</c> takes any
-    /// rejection a callee hands on, a union of another call included. A
-    /// variant named like the union hides it inside <c>Variants</c>, so there
-    /// each variant derives from <paramref name="qualifiedName"/>.
-    /// </summary>
     public static string Emit(
         string name, IReadOnlyList<Group> groups, string summary, string indent, string accessibility = "public",
         string? qualifiedName = null)

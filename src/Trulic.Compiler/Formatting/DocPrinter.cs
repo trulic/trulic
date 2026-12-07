@@ -3,17 +3,6 @@ using System.Text;
 
 namespace Trulic.Compiler.Formatting;
 
-/// <summary>
-/// Renders a <see cref="Doc"/> to text against a <see cref="FormattingOptions"/>
-/// using the standard Prettier print algorithm: a work stack of
-/// (indent, mode, doc) commands, where each <see cref="GroupDoc"/> first probes
-/// whether its flattened form fits the remaining line width and prints in
-/// <see cref="PrintMode.Flat"/> or <see cref="PrintMode.Break"/> accordingly.
-///
-/// The printer is the one piece that never changes once it passes the
-/// round-trip tests — it is deterministic: the same input <see cref="Doc"/> and
-/// options always produce the same string, byte-for-byte.
-/// </summary>
 public static class DocPrinter
 {
     private enum PrintMode { Flat, Break }
@@ -32,7 +21,6 @@ public static class DocPrinter
         }
     }
 
-    /// <summary>Prints <paramref name="doc"/> to a string under <paramref name="options"/>.</summary>
     public static string Print(Doc doc, FormattingOptions options)
     {
         if (doc == null) throw new System.ArgumentNullException(nameof(doc));
@@ -170,13 +158,6 @@ public static class DocPrinter
 
     private static readonly Stack<Cmd> EmptyStack = new();
 
-    /// <summary>
-    /// Whether the content starting with <paramref name="next"/> (and continuing
-    /// into the already-queued <paramref name="rest"/> commands) fits in
-    /// <paramref name="remaining"/> columns without a forced break. A hardline
-    /// reached in flat mode never fits; a newline reached in break mode ends the
-    /// line and therefore fits.
-    /// </summary>
     private static bool Fits(int remaining, Cmd next, Stack<Cmd> rest, string indentUnit)
     {
         if (remaining < 0)
@@ -185,9 +166,6 @@ public static class DocPrinter
         var local = new Stack<Cmd>();
         local.Push(next);
 
-        // Walk the already-queued commands without copying: Stack<T>'s enumerator
-        // yields top-first (LIFO), the same order a ToArray() snapshot would,
-        // but allocates nothing on this hot path.
         using var restEnum = rest.GetEnumerator();
 
         while (true)

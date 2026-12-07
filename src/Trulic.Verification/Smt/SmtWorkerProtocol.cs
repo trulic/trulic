@@ -18,7 +18,8 @@ internal sealed record SmtWorkerRequest(
     IReadOnlyList<SmtObjectiveRequest> Objectives,
     SolverExperiment? Experiment,
     int TestDelayMs,
-    bool CoreFallback = false);
+    bool CoreFallback = false,
+    bool UseQueryAssertions = false);
 
 internal sealed record SmtEvaluationRequest(string Key, string Symbol, string Expression, string Sort);
 
@@ -90,13 +91,14 @@ internal static class SmtWorkerProtocol
         IReadOnlyList<SmtObjectiveRequest>? objectives = null,
         SolverExperiment? experiment = null,
         bool coreFallback = false,
+        bool useQueryAssertions = false,
         CancellationToken cancellationToken = default)
     {
         var request = new SmtWorkerRequest(
             query, rlimit, SolverBounds.BackstopTimeoutMs,
             assertions, trackedAssertions,
             evaluations, objectives ?? Array.Empty<SmtObjectiveRequest>(), experiment,
-            SolverBounds.WorkerDelayForTests, coreFallback);
+            SolverBounds.WorkerDelayForTests, coreFallback, useQueryAssertions);
         var requestJson = JsonSerializer.Serialize(request, JsonOptions);
 
         string? tempDirectory = null;
@@ -252,19 +254,28 @@ internal static class SmtWorkerProtocol
 
     private static SmtWorkerResponse ExecuteSolver(Context context, SmtWorkerRequest request)
     {
-        using var declarationSolver = context.MkSolver();
-        declarationSolver.FromString(request.Query);
-        if (!NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(false, HasRealQuantifier(declarationSolver.Assertions), true)) return NumericEvidenceUnknown("real quantifiers require a Rational-domain rule");
-        var (names, values) = DeclarationTable(context, Declarations(declarationSolver.Assertions));
-        var parsedAssertions = ParseBoolBatch(context, request.Assertions, names, values);
-        var parsedTracked = ParseTrackedBatch(context, request.TrackedAssertions, names, values);
+        var queryAssertions = context.ParseSMTLIB2String(request.Query);
+        if (!NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(false, HasRealQuantifier(queryAssertions), true)) return NumericEvidenceUnknown("real quantifiers require a Rational-domain rule");
+        BoolExpr[] parsedAssertions;
+        BoolExpr[] parsedTracked;
+        Symbol[] names;
+        FuncDecl[] values;
+        if (request.UseQueryAssertions)
+        {
+            parsedAssertions = queryAssertions;
+            parsedTracked = Array.Empty<BoolExpr>();
+            if (request.Experiment is { InitialValues.Count: > 0 })
+                (names, values) = DeclarationTable(context, Declarations(queryAssertions));
+            else
+                (names, values) = (Array.Empty<Symbol>(), Array.Empty<FuncDecl>());
+        }
+        else
+        {
+            (names, values) = DeclarationTable(context, Declarations(queryAssertions));
+            parsedAssertions = ParseBoolBatch(context, request.Assertions, names, values);
+            parsedTracked = ParseTrackedBatch(context, request.TrackedAssertions, names, values);
+        }
         using var solver = NewSolver(context, request, names, values);
-        // A check the default strategy spent the whole limit on is asked
-        // once more of the SMT core, where the caller asked for it: the
-        // solver starts over, and a scope opened before its assertions puts
-        // Z3's combined solver on its incremental core, with a limit of its
-        // own for the check. An answer it gives is Z3's, and an unknown stays
-        // unknown. One check site, so the worker's checks stay countable.
         Status status;
         string? primaryUnknown = null;
         for (var core = false; ; core = true)
@@ -283,7 +294,7 @@ internal static class SmtWorkerProtocol
         if (status == Status.SATISFIABLE && !NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(HasAlgebraic(solver.Model), false, true))
             return NumericEvidenceUnknown("algebraic Real assignments are not Rational witnesses");
         if (status == Status.SATISFIABLE
-            && declarationSolver.Assertions.Any(assertion => !solver.Model.Evaluate(assertion, true).IsTrue))
+            && queryAssertions.Any(assertion => !solver.Model.Evaluate(assertion, true).IsTrue))
             return NumericEvidenceUnknown("the full input, refinement, path and outcome query did not validate in the model");
         var evalValues = new Dictionary<string, string>(StringComparer.Ordinal);
         var bindings = new List<SmtModelBinding>();
@@ -322,14 +333,6 @@ internal static class SmtWorkerProtocol
             Array.Empty<string>());
     }
 
-    /// <summary>
-    /// Whether <paramref name="solver"/>'s unknown is the resource limit
-    /// spent, not a question it cannot decide. Z3's default strategy for a
-    /// linear integer query whose every variable is bounded (a 64-bit
-    /// <c>Integer</c> is) takes a bounded path that can spend the whole
-    /// limit on a query the SMT core answers in a few hundred steps, and
-    /// reports it canceled (#751; Fable recheck of 3c07532b, probe l6e).
-    /// </summary>
     private static bool SpentItsLimit(Solver solver, uint rlimit)
     {
         using var statistics = solver.Statistics;

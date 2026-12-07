@@ -6,43 +6,12 @@ using Trulic.Compiler.Config;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Emits accumulating boundary parsers (<c>Parse</c> / <c>ParseDraft</c>) for
-/// each constrained alias, shape, entity, and union, conforming to the contract
-/// locked in <c>docs/spec/parse-result.schema.json</c> (#269): structural
-/// dot-and-indexer paths, the standard error-code vocabulary, deterministic
-/// accumulation order, referenced-field-gated cross-field checks, draft-mode
-/// semantics, and <c>@PII</c> subtree redaction.
-/// <para>
-/// The parsers are emitted as <c>static</c> members <em>on the type itself</em>
-/// (<c>Customer.Parse(raw)</c>), spliced into the record/struct body by each
-/// type emitter via <see cref="EmitMembers"/>, so they sit alongside
-/// <c>Validate</c> and surface under the type in IDE completion. Input is
-/// framework-agnostic untyped data: <c>IReadOnlyDictionary&lt;string,
-/// object?&gt;</c> for a shape/entity/union, <c>object?</c> for a scalar alias,
-/// <c>IReadOnlyList&lt;object?&gt;</c> for a list field. A union is encoded
-/// internally-tagged (<c>{ "$type": "Variant", …fields }</c>). The coercion
-/// routines live in a once-per-module <c>__TrulicParseSupport</c> class.
-/// </para>
-/// </summary>
 public static class ParserEmitter
 {
-    /// <summary>The discriminator key for internally-tagged unions (collision-proof: not a legal Trulic identifier).</summary>
     private const string UnionTag = "$type";
 
-    /// <summary>
-    /// The one coercion that reports two structural codes: a value carrying no
-    /// zone is <c>MissingTimeZone</c>, not <c>InvalidFormat</c> (#724). Its
-    /// emitted signature therefore carries the code out, and every call site
-    /// reads the code from the helper instead of hard-coding it.
-    /// </summary>
     private const string InstantTryMethod = "TryDateTimeOffset";
 
-    /// <summary>
-    /// Resolves each declared type occurrence through the module analysis that
-    /// owns its binding. Parser selection therefore keeps built-ins, type
-    /// parameters, and same-named declarations distinct across modules.
-    /// </summary>
     public sealed class Registry
     {
         private readonly ModuleAnalysis _analysis;
@@ -70,20 +39,14 @@ public static class ParserEmitter
 
         internal BoundType? Bind(TypeRef type) => _analysis.BindType(type);
 
-        /// <summary>The analysis of the module the parsers are emitted for.</summary>
         internal ModuleAnalysis Analysis => _analysis;
 
-        /// <summary>A bound type as C#.</summary>
         internal string Render(BoundType type) => Render(type, substituteTypeParameter: null);
 
         internal bool IsBuiltIn(TypeRef type, string name) =>
             Bind(type)?.Identity is BoundTypeIdentity.BuiltIn builtIn
             && string.Equals(builtIn.Name, name, StringComparison.Ordinal);
 
-        /// <summary>The parser of <paramref name="type"/>, its host spelled by
-        /// <paramref name="render"/>: inside a generic declaration's parser or
-        /// a field's converter, a type parameter is spelled as that code
-        /// declares it (<c>Rose&lt;__T0&gt;.ParseAt</c>).</summary>
         internal bool TryParser(TypeRef type, out ParserType parser, Func<TypeRef, string>? render = null)
         {
             var bound = Bind(type);
@@ -94,8 +57,6 @@ public static class ParserEmitter
                 return false;
             }
 
-            // A C# enum holds no members, so its parsers live in the companion
-            // class beside it (#353); every other declaration hosts its own.
             var host = render?.Invoke(type) ?? Render(bound, substituteTypeParameter: null);
             if (declaration.Declaration is EnumDecl)
                 host = EmittedTypeNames.ForEnumBoundary(host);
@@ -136,10 +97,6 @@ public static class ParserEmitter
         sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{EmittedTypeNames.Draft}<{resultType}>> ParseDraft({inputType} input{delegateParams}) => {EmittedTypeNames.Draft}.Parse<{resultType}>(input, {parse});");
     }
 
-    /// <summary>
-    /// Emits the <c>Parse</c> / <c>ParseDraft</c> / <c>ParseAt</c> members to
-    /// splice into a type's body, or null when the declaration is not parseable.
-    /// </summary>
     public static string? EmitMembers(
         AstNode decl,
         Registry registry,
@@ -152,10 +109,6 @@ public static class ParserEmitter
         EnumDecl en => EmitEnum(en),
         _ => null,
     };
-
-    // -------------------------------------------------------------------------
-    // Constrained aliases
-    // -------------------------------------------------------------------------
 
     private static string EmitAlias(TypeAliasDecl decl, Registry registry)
     {
@@ -186,10 +139,6 @@ public static class ParserEmitter
         return sb.ToString();
     }
 
-    // -------------------------------------------------------------------------
-    // Shapes and entities
-    // -------------------------------------------------------------------------
-
     private static string EmitShapeLike(
         string name,
         IReadOnlyList<string> typeParams,
@@ -212,8 +161,6 @@ public static class ParserEmitter
         var resultType = $"{name}{tpDecl}";
         var tpSet = new HashSet<string>(typeParams, StringComparer.Ordinal);
 
-        // A generic type threads an element parser per type parameter, taken
-        // from the enclosing type's own type parameters (no method generics).
         var delegateParams = string.Concat(typeParams
             .Select(tp => $", {EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{GenericParameterEmission.Emitted(genericParameterNames, tp)}>> {DelegateName(tp)}"));
         var delegateArgs = string.Concat(typeParams.Select(tp => $", {DelegateName(tp)}"));
@@ -228,10 +175,6 @@ public static class ParserEmitter
         sb.AppendLine($"        if ({NullExpr("input")}) map = {EmittedFrameworkTypeNames.ImmutableDictionary}<string, object?>.Empty;");
         sb.AppendLine($"        else if (!{EmittedTypeNames.ParseSupportClass}.AsMap(input, out map)) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"InvalidFormat\")); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
 
-        // A field's ok-flag is read only by check gating and Option wrapping;
-        // declaring it for other fields leaves an assigned-never-read local
-        // (CS0219), which breaks adopters building with TreatWarningsAsErrors.
-        // Unconsumed flags are emitted as `_` discard assignments instead.
         var consumedFlags = new HashSet<string>(singleFieldChecks.Keys, StringComparer.Ordinal);
         foreach (var field in fields)
             if (field.Type.TypeArgs.Count == 1 && registry.IsBuiltIn(field.Type, "Option"))
@@ -252,9 +195,6 @@ public static class ParserEmitter
                 }
         }
 
-        // Cross-field checks: each is deferred only behind the ok-flags of the
-        // fields it actually references (not the whole shape), anchored to the
-        // shape root, and skipped in draft mode.
         foreach (var check in crossFieldChecks)
         {
             var refs = ReferencedFields(check.Condition, fieldNames);
@@ -266,11 +206,6 @@ public static class ParserEmitter
         }
 
         var ctorArgs = string.Join(", ", fields.Select(f => CommonEmitter.EscapeCSharpIdentifier(f.Name)));
-        // The constructor runs the record's guard (§3.6). A draft may hold a
-        // value the checks refuse, so it is built without it. ParseAt is a
-        // member of the record, so `__Unguarded` is named bare: the type's own
-        // name in an expression would find an inherited method first where
-        // the record is named after one (`GetType`).
         var built = checks.Count == 0
             ? $"new {resultType}({ctorArgs})"
             : $"(draft ? __Unguarded(() => new {resultType}({ctorArgs})) : new {resultType}({ctorArgs}))";
@@ -296,8 +231,6 @@ public static class ParserEmitter
         var redact = field.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
         var isOptional = field.Type.TypeArgs.Count == 1
             && registry.IsBuiltIn(field.Type, "Option");
-        // The Option re-wrap below reads the flag itself, so an optional field
-        // always needs the named flag even if no check consumes it.
         flagConsumed |= isOptional;
         var ok = flagConsumed ? OkVar(field.Name) : "_";
 
@@ -308,9 +241,6 @@ public static class ParserEmitter
 
         if (isOptional)
         {
-            // null ≡ absent ≡ None for an Option field (#379): a present-but-null
-            // key binds to None exactly as an omitted key does, so the presence
-            // bool is not needed here.
             sb.AppendLine($"{ind}bool __has_{field.Name} = map.TryGetValue({Quote(field.Name)}, out object? {rawVar}) && !{NullExpr(rawVar)};");
             var innerType = field.Type.TypeArgs[0];
             var innerCs = render(innerType);
@@ -325,10 +255,6 @@ public static class ParserEmitter
             return;
         }
 
-        // A required field distinguishes present-but-null from absent (#379):
-        // both are non-values (null ≡ absent ≡ MissingRequired), but only a
-        // genuinely absent field is deferred in draft mode. An explicit null is
-        // an affirmatively-sent invalid value, reported even in draft.
         var presentVar = "__present_" + field.Name;
         sb.AppendLine($"{ind}bool {presentVar} = map.TryGetValue({Quote(field.Name)}, out object? {rawVar});");
         sb.AppendLine($"{ind}bool __has_{field.Name} = {presentVar} && !{NullExpr(rawVar)};");
@@ -340,12 +266,6 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}}}");
     }
 
-    /// <summary>
-    /// A static <c>ParseValue(object? input, string path, bool draft)</c> that
-    /// reads a value of the field type <paramref name="type"/> as the
-    /// declaration's own parser reads that field (#1241): the read side of a
-    /// field's JSON converter (<see cref="WireFormWriter.FieldConverters"/>).
-    /// </summary>
     internal static string EmitValueParser(
         TypeRef type, Registry registry, bool redact,
         IReadOnlyList<string>? typeParams = null, Func<string, string?>? substituteTypeParameter = null)
@@ -353,8 +273,6 @@ public static class ParserEmitter
         typeParams ??= [];
         string Render(TypeRef t) => registry.Render(t, substituteTypeParameter);
         var resultType = Render(type);
-        // A value of a type parameter is read by the parser the caller passes
-        // for its argument, as a generic declaration's own Parse takes one.
         var delegateParams = string.Concat(typeParams.Select(tp =>
             $", {EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{substituteTypeParameter?.Invoke(tp) ?? tp}>> {DelegateName(tp)}"));
         var sb = new StringBuilder();
@@ -363,8 +281,6 @@ public static class ParserEmitter
         sb.AppendLine($"        {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> errors = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}>();");
         sb.AppendLine($"        {resultType} value = default!;");
         sb.AppendLine("        bool ok = false;");
-        // A null is none for an option, as a map's null value is, and
-        // missing for anything else.
         sb.AppendLine($"        if ({NullExpr("input")}){NullElementBranch(type, registry, Render, "value", "ok", "path")}");
         sb.AppendLine("        else");
         sb.AppendLine("        {");
@@ -376,21 +292,12 @@ public static class ParserEmitter
         return sb.ToString();
     }
 
-    /// <summary>Generates fresh, collision-free local-variable suffixes.</summary>
     private sealed class Ctr
     {
         private int _n;
         public string Next() => "_" + _n++;
     }
 
-    /// <summary>
-    /// Emits code that parses the (known non-null) <paramref name="rawExpr"/>
-    /// into <paramref name="assignTo"/>, accumulating into <c>errors</c> and
-    /// setting <paramref name="okFlag"/> true on success. When
-    /// <paramref name="redact"/> is set (a value under a <c>@PII</c> field), the
-    /// offending value never reaches a <see cref="Trulic.Runtime.ParseError"/>'s Message/Meta —
-    /// for the whole subtree.
-    /// </summary>
     private static void EmitParseValue(
         StringBuilder sb, string ind, string rawExpr, string pathExpr, TypeRef type,
         string assignTo, Registry registry, HashSet<string> typeParams,
@@ -427,8 +334,6 @@ public static class ParserEmitter
             return;
         }
 
-        // Named parseable type (alias / shape / entity / union), possibly a
-        // generic instantiation that threads element parsers for its type args.
         if (registry.TryParser(type, out var parser, render))
         {
             if (parser.Arity > 0 && type.TypeArgs.Count > 0)
@@ -472,7 +377,6 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}else errors.Add(new {EmittedTypeNames.ParseError}({pathExpr}, \"InvalidFormat\"));");
     }
 
-    /// <summary>Merges a nested ParseResult into the accumulator, redacting under PII.</summary>
     private static void EmitMerge(StringBuilder sb, string ind, string resultVar, string assignTo, string okFlag, bool redact, string t)
     {
         sb.AppendLine($"{ind}if ({resultVar}.IsSuccess) {{ {assignTo} = {resultVar}.Value; {okFlag} = true; }}");
@@ -499,8 +403,6 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}        string __elemPath{t} = {EmittedTypeNames.ParseSupportClass}.Index({pathExpr}, __i{t});");
         sb.AppendLine($"{ind}        {elemCs} __elem{t} = default!;");
         sb.AppendLine($"{ind}        bool __elemOk{t} = false;");
-        // A null element of List<Option<T>> is None — consistent with how an
-        // Option<T> field treats null/absent — not a missing element.
         sb.AppendLine($"{ind}        if ({NullExpr($"__list{t}[__i{t}]")}){NullElementBranch(elem, registry, render, $"__elem{t}", $"__elemOk{t}", "__elemPath" + t)}");
         sb.AppendLine($"{ind}        else");
         sb.AppendLine($"{ind}        {{");
@@ -512,10 +414,6 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}}}");
     }
 
-    /// <summary>Whether a map key of <paramref name="keyType"/> is a shape
-    /// or a union, through any alias: a value the key's text holds as
-    /// JSON. An error key orders too, but its parser reads only a host
-    /// value, so its text stays text.</summary>
     private static bool StructuredKey(TypeRef keyType, Registry registry) =>
         registry.Bind(keyType) is { } bound
         && registry.Analysis.ResolveBaseType(bound)?.Base is { Identity: BoundTypeIdentity.Declared } resolved
@@ -539,9 +437,6 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}        string __entryPath{t} = {EmittedTypeNames.ParseSupportClass}.Key({pathExpr}, __k{t});");
         sb.AppendLine($"{ind}        {keyCs} __key{t} = default!;");
         sb.AppendLine($"{ind}        bool __keyOk{t} = false;");
-        // A shape or union key travels as the JSON text of its own form, the
-        // text the wire form writes (WireFormWriter); any other key that
-        // orders is a scalar, or an alias over one, read from the text itself.
         var keyRaw = StructuredKey(keyType, registry)
             ? $"{EmittedTypeNames.ParseSupportClass}.KeyValue(__k{t})"
             : $"(object?)__k{t}";
@@ -549,8 +444,6 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}        {valCs} __val{t} = default!;");
         sb.AppendLine($"{ind}        bool __valOk{t} = false;");
         sb.AppendLine($"{ind}        object? __rawVal{t} = __srcMap{t}[__k{t}];");
-        // A null value of Map<K, Option<V>> is None for that key — consistent
-        // with how an Option<T> field treats null/absent — not a missing entry.
         sb.AppendLine($"{ind}        if ({NullExpr($"__rawVal{t}")}){NullElementBranch(valType, registry, render, $"__val{t}", $"__valOk{t}", "__entryPath" + t)}");
         sb.AppendLine($"{ind}        else");
         sb.AppendLine($"{ind}        {{");
@@ -562,15 +455,6 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}}}");
     }
 
-    /// <summary>
-    /// Builds the comma-prefixed element-parser delegate arguments for a generic
-    /// instantiation field (e.g. <c>Page&lt;Order&gt;</c> → <c>, Order.ParseAt</c>).
-    /// Returns false when a type argument is not composable (deep/opaque), so the
-    /// caller can emit a build-time diagnostic instead of broken C#. A type
-    /// parameter in <paramref name="typeParams"/> passes on its own element
-    /// parser, the delegate the enclosing parser takes
-    /// (<c>Kids: List&lt;Tree&lt;T&gt;&gt;</c> → <c>, __parse_T</c>).
-    /// </summary>
     private static bool TryBuildElementParsers(
         TypeRef type, Registry registry, Func<TypeRef, string> render, out string args,
         HashSet<string>? typeParams = null)
@@ -628,24 +512,10 @@ public static class ParserEmitter
         return false;
     }
 
-    // -------------------------------------------------------------------------
-    // Unions (internally-tagged)
-    // -------------------------------------------------------------------------
-
-    /// <summary>The tag key of a union with type cases (#1241, D7): the
-    /// case as its declaration writes it.</summary>
     private const string CaseTag = "case";
 
-    /// <summary>The key of the case's value in a union with type cases.</summary>
     private const string CaseValue = "value";
 
-    /// <summary>
-    /// The parser of a union with type cases (#1241, D7, D8): the wire form
-    /// is tagged, <c>{ "case": "Card", "value": { … } }</c>, because the
-    /// value alone cannot tell the cases of <c>union Mail(Email, String)</c>
-    /// apart. A type case's value parses as its type does; an inline case's
-    /// value is the map of its payload fields.
-    /// </summary>
     private static string EmitTypeUnion(UnionDecl decl, Registry registry)
     {
         var name = decl.Name;
@@ -736,21 +606,12 @@ public static class ParserEmitter
         return sb.ToString();
     }
 
-    /// <summary>Whether a value of this type reads absent or null as
-    /// <c>None</c> (null ≡ absent ≡ None, #379): an <c>Option</c>.</summary>
     private static bool IsOption(TypeRef type, Registry registry) =>
         type.TypeArgs.Count == 1 && registry.IsBuiltIn(type, "Option");
 
-    /// <summary>The <c>None</c> of an <c>Option</c> type, as C#.</summary>
     private static string NoneOf(TypeRef option, Registry registry) =>
         $"{EmittedTypeNames.Option}.None<{registry.Render(option.TypeArgs[0])}>()";
 
-    /// <summary>
-    /// The union as a case's factory is reached from, in an expression: from
-    /// <c>global::</c>, since each payload field is read into a local of its
-    /// own name, and a field named like its union (<c>union K { Other(K: Integer) }</c>)
-    /// would hide the union in <c>K.Other(K)</c>.
-    /// </summary>
     private static string FactoryOwner(string name, string typeParameters) =>
         ExpressionEmitter.QualifiedInEmittingModule(name) + typeParameters;
 
@@ -790,8 +651,6 @@ public static class ParserEmitter
             }
             else
             {
-                // Internally-tagged: payload fields are siblings of `$type` in
-                // `map`; the variant name is synthesized into the error path.
                 sb.AppendLine($"                string __vp = {EmittedTypeNames.ParseSupportClass}.Combine(path, {Quote(variant.Name)});");
                 var ctr = new Ctr();
                 foreach (var f in variant.Fields)
@@ -800,23 +659,14 @@ public static class ParserEmitter
                     var fCs = registry.Render(f.Type);
                     var fPath = $"{EmittedTypeNames.ParseSupportClass}.Combine(__vp, {Quote(f.Name)})";
                     var redact = f.Tags.Any(tg => string.Equals(tg.Name, "PII", StringComparison.Ordinal));
-                    // Variant fields carry no checks and no Option re-wrap, so
-                    // their ok-flag is never read — success is `errors.Count == 0`
-                    // (draft mode returns defaults). A named flag here would be an
-                    // assigned-never-read local (CS0219) in TreatWarningsAsErrors
-                    // adopters; discard the assignments instead.
                     sb.AppendLine($"                {fCs} {fLocal} = default!;");
                     if (IsOption(f.Type, registry))
                     {
-                        // An absent-or-null optional variant field is None (null ≡
-                        // absent ≡ None, #379), not MissingRequired.
                         sb.AppendLine($"                map.TryGetValue({Quote(f.Name)}, out object? __raw_{f.Name});");
                         sb.AppendLine($"                if ({NullExpr($"__raw_{f.Name}")}) {{ {fLocal} = {NoneOf(f.Type, registry)}; }}");
                     }
                     else
                     {
-                        // Required variant field: an explicit null is reported even
-                        // in draft; a genuinely absent field is deferred (#379).
                         sb.AppendLine($"                bool __present_{f.Name} = map.TryGetValue({Quote(f.Name)}, out object? __raw_{f.Name});");
                         sb.AppendLine($"                if ({NullExpr($"__raw_{f.Name}")}) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
                     }
@@ -838,11 +688,6 @@ public static class ParserEmitter
         sb.AppendLine("    }");
         return sb.ToString();
     }
-
-    // -------------------------------------------------------------------------
-    // Enums (#353): one scalar token — a member name, a declared alias, or a
-    // declared discriminant — spliced into the {Name}Boundary companion.
-    // -------------------------------------------------------------------------
 
     private static string EmitEnum(EnumDecl decl)
     {
@@ -893,28 +738,11 @@ public static class ParserEmitter
         return sb.ToString();
     }
 
-    // -------------------------------------------------------------------------
-    // Support class (once per module)
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// The once-per-module coercion helper class. <paramref name="includeDateAndTime"/>
-    /// splices the DateOnly/TimeOnly helpers only for modules that use
-    /// `Date`/`Time` fields — those BCL types do not exist on netstandard2.0,
-    /// and every other module's output must stay consumable there (the
-    /// bootstrapped compiler is such a host, ADR-0018).
-    /// </summary>
     public static string EmitSupportClass(bool includeDateAndTime) =>
         SupportClassBody + JsonOptionsMembers(includeDateAndTime)
         + (includeDateAndTime ? DateTimeOnlySupport : $"#if {DateAndTimeSymbol}{Environment.NewLine}{DateTimeOnlySupport}#endif{Environment.NewLine}")
         + SupportClassTail;
 
-    /// <summary>
-    /// The symbol a target that has <c>DateOnly</c> and <c>TimeOnly</c>
-    /// defines. A module that names no <c>Date</c> or <c>Time</c> still emits
-    /// their readers under it, since a host can give either as the type
-    /// argument of a generic declaration (<c>Pair&lt;DateOnly&gt;</c>).
-    /// </summary>
     internal const string DateAndTimeSymbol = "NET6_0_OR_GREATER";
 
     private static string JsonOptionsMembers(bool includeDateAndTime)
@@ -939,10 +767,6 @@ public static class ParserEmitter
         """;
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
-
     private static (Dictionary<string, List<CheckClause>> Single, List<CheckClause> Cross) ClassifyChecks(
         IReadOnlyList<CheckClause> checks, HashSet<string> fieldNames)
     {
@@ -965,71 +789,17 @@ public static class ParserEmitter
         return (single, cross);
     }
 
-    /// <summary>
-    /// The shape/entity fields a check condition reads — the binder's
-    /// referenced-names walk restricted to EVALUATED positions
-    /// (<see cref="FreeIdentifiers.CollectEvaluatedHeads"/>), narrowed to
-    /// declared field names.
-    /// <para>
-    /// This placement decision must never UNDER-report. A field a check reads
-    /// but this set omits lets <see cref="ClassifyChecks"/> call the check
-    /// single-field and emit it inline after some EARLIER field, ahead of the
-    /// omitted field's local — <c>CS0841: cannot use local variable before it
-    /// is declared</c> on a program analysis accepted. That is
-    /// exactly what the hand-rolled walk this replaced did: it enumerated
-    /// expression node kinds by hand and had no case for <c>ExprStatement</c>,
-    /// which is what a <c>match</c> arm body parses to, so
-    /// <c>check (match S { Draft =&gt; true, _ =&gt; N &gt; 0 })</c> reported
-    /// only the subject <c>S</c> and lost <c>N</c> (#621).
-    /// </para>
-    /// <para>
-    /// Riding the shared traversal makes completeness structural rather than
-    /// enumerated: a node kind added to it is covered here with no edit, so
-    /// the next statement-shaped construct in a check clause (a <c>table</c>,
-    /// a nested block) cannot reintroduce the defect.
-    /// </para>
-    /// <para>
-    /// EVALUATED, not merely mentioned. Replacing a hand-rolled walk with the
-    /// shared one widens in both directions, and the pattern edges are the
-    /// other one: the walk this replaced visited a match's subject, guards and
-    /// arm bodies but never <c>arm.Pattern</c>, so riding
-    /// <see cref="Analysis.AstWalk.Children"/> would newly count a payload binder
-    /// (<c>Active(Level) =&gt; true</c>) as a read of a field named
-    /// <c>Level</c>. That is over-approximation on the SAFE side for
-    /// placement — a surplus name can only defer a check past every field it
-    /// names, never move it ahead of a local it reads — but it is wrong about
-    /// the emitted error's path and draft gating, and today it is invisible
-    /// only because <c>MatchBindingShadowRenamer</c> happens to have renamed
-    /// exactly the colliding binders before this runs. Depending on another
-    /// pass's incidental output is not an invariant anyone stated or gated,
-    /// so this asks the evaluated walk and owns the answer outright.
-    /// </para>
-    /// <para>
-    /// The remaining over-approximation is deliberate and safe: the walk still
-    /// ignores binder SHADOWING, so a lambda parameter re-using a field's name
-    /// counts as a read. That can only defer a check further, never advance it.
-    /// </para>
-    /// </summary>
     private static HashSet<string> ReferencedFields(AstNode node, HashSet<string> fieldNames)
     {
         return CheckOwnerEmitter.References(node, fieldNames);
     }
 
-    /// <summary>
-    /// Coerces an alias's boundary input to its base type. <paramref name="onFail"/>
-    /// takes the C# expression for the failure code, because a coercion chooses
-    /// its own code (#724) rather than always reporting <c>InvalidFormat</c>.
-    /// </summary>
     private static void EmitScalarCoercion(
         StringBuilder sb, string ind, string rawExpr, string assignTo, TypeRef baseType,
         Registry registry, string resultTypeName, Func<string, string> onFail)
     {
         if (registry.TryParser(baseType, out var parser))
         {
-            // A generic alias base (e.g. `type X: Page<Order>`) threads an element
-            // parser per type argument, exactly like a generic field; a
-            // non-composable instantiation is rejected up front by
-            // BoundaryParserTypeAnalyzer (TRULIC2052), with this #error as a backstop.
             var callTarget = parser.CSharpType;
             var baseCs = registry.Render(baseType);
             var elemArgs = "";
@@ -1058,10 +828,6 @@ public static class ParserEmitter
             sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.{tryMethod}({rawExpr}, out {scalarCs} {assignTo})) {{ {onFail(Quote("InvalidFormat"))} }}");
             return;
         }
-        // Container base type (e.g. `type NonEmptyItems: List<Item>`): coerce the
-        // untyped boundary input (IReadOnlyList / IReadOnlyDictionary) structurally
-        // — parsing each element — so the alias accepts the same shape as a field
-        // of that type and its own checks (e.g. value.Length > 0) can run.
         if ((registry.IsBuiltIn(baseType, "List") || registry.IsBuiltIn(baseType, "Map"))
             && baseType.TypeArgs.Count > 0)
         {
@@ -1079,8 +845,6 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}if ({rawExpr} is not {ct} {assignTo}) {{ {onFail(Quote("InvalidFormat"))} }}");
     }
 
-    /// <summary>Whether the built-in <paramref name="trulicType"/> has a scalar
-    /// parser, so it composes as a generic type argument's element parser.</summary>
     internal static bool HasScalarParser(string trulicType) => TryScalarSupport(trulicType, out _, out _);
 
     private static bool TryScalarSupport(string trulicType, out string tryMethod, out string csType)
@@ -1104,12 +868,6 @@ public static class ParserEmitter
         return tryMethod.Length > 0;
     }
 
-    /// <summary>
-    /// The body for a null collection element/value. An <c>Option&lt;T&gt;</c>
-    /// element binds to <c>None</c> (null is the untyped encoding of absence,
-    /// matching how an <c>Option&lt;T&gt;</c> field treats null); anything else
-    /// is a <c>MissingRequired</c> at the element/entry path.
-    /// </summary>
     private static string NullElementBranch(
         TypeRef elem,
         Registry registry,
@@ -1141,205 +899,29 @@ public static class ParserEmitter
         [{{EmittedFrameworkTypeNames.ExcludeFromCodeCoverageAttribute}}]
         internal static class __TrulicParseSupport
         {
-            internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;
-            internal static string Index(string path, int i) => path + "[" + i.ToString({{EmittedFrameworkTypeNames.InvariantCulture}}) + "]";
-            internal static string Key(string path, string key) => path + "[\"" + key.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"]";
-
-            internal static {{EmittedTypeNames.ParseError}} Redact({{EmittedTypeNames.ParseError}} e) => new {{EmittedTypeNames.ParseError}}(e.Path, e.Code);
-
-            internal static {{EmittedFrameworkTypeNames.IReadOnlyDictionary}}<string, string> MetaActual(object? raw) =>
-                new {{EmittedFrameworkTypeNames.Dictionary}}<string, string>
-                {
-                    // Convert.ToString returns "" (not null) for a null input, so guard it explicitly.
-                    ["actual"] = raw is null ? "null" : ({{EmittedFrameworkTypeNames.Convert}}.ToString(raw, {{EmittedFrameworkTypeNames.InvariantCulture}}) ?? "null"),
-                };
-
-            // A map key that is a shape or a union is the JSON text of its
-            // value; a text that is no JSON stays a string, which its parser
-            // refuses as InvalidFormat.
-            internal static object? KeyValue(string key) =>
-                Unwrap({{EmittedTypeNames.Draft}}.ReadKey(key, static (string text) =>
-                {
-                    try
-                    {
-                        using ({{EmittedFrameworkTypeNames.JsonDocument}} document = {{EmittedFrameworkTypeNames.JsonDocument}}.Parse(text))
-                            return document.RootElement.Clone();
-                    }
-                    catch ({{EmittedFrameworkTypeNames.JsonException}})
-                    {
-                        return text;
-                    }
-                }));
-
-            private static {{EmittedFrameworkTypeNames.JsonElement}} ReadJson(object raw) =>
-                {{EmittedTypeNames.Draft}}.Retain<{{EmittedFrameworkTypeNames.JsonElement}}>(({{EmittedFrameworkTypeNames.JsonElement}})raw,
-                    static ({{EmittedFrameworkTypeNames.JsonElement}} value) => value.ValueKind == {{EmittedFrameworkTypeNames.JsonValueKind}}.Undefined ? value : value.Clone());
-
-            internal static bool IsNull(object? raw) => raw is null || (raw is {{EmittedFrameworkTypeNames.JsonElement}}
-                && ReadJson(raw).ValueKind is {{EmittedFrameworkTypeNames.JsonValueKind}}.Null or {{EmittedFrameworkTypeNames.JsonValueKind}}.Undefined);
-
-            internal static bool AsMap(object? raw, out {{EmittedFrameworkTypeNames.IReadOnlyDictionary}}<string, object?> map)
-            {
-                if (raw is {{EmittedFrameworkTypeNames.IReadOnlyDictionary}}<string, object?> ro) { map = ro; return true; }
-                if (raw is {{EmittedFrameworkTypeNames.IDictionary}}<string, object?> d)
-                {
-                    {{EmittedFrameworkTypeNames.Dictionary}}<string, object?> copy = new {{EmittedFrameworkTypeNames.Dictionary}}<string, object?>();
-                    foreach ({{EmittedFrameworkTypeNames.KeyValuePair}}<string, object?> kv in d) copy[kv.Key] = kv.Value;
-                    map = copy; return true;
-                }
-                // Value-type dictionaries (e.g. Dictionary<string, int>, Hashtable,
-                // form collections) satisfy neither generic interface above because
-                // IReadOnlyDictionary<,> is covariant only over reference types.
-                if (raw is {{EmittedFrameworkTypeNames.NonGenericIDictionary}} ng)
-                {
-                    {{EmittedFrameworkTypeNames.Dictionary}}<string, object?> copy = new {{EmittedFrameworkTypeNames.Dictionary}}<string, object?>();
-                    foreach ({{EmittedFrameworkTypeNames.DictionaryEntry}} kv in ng)
-                        if (kv.Key is string sk) copy[sk] = kv.Value;
-                    map = copy; return true;
-                }
-                // global::System.Text.Json object: project its properties into a boxed map.
-                if (raw is {{EmittedFrameworkTypeNames.JsonElement}} && ReadJson(raw) is { ValueKind: {{EmittedFrameworkTypeNames.JsonValueKind}}.Object } jo)
-                {
-                    {{EmittedFrameworkTypeNames.Dictionary}}<string, object?> copy = new {{EmittedFrameworkTypeNames.Dictionary}}<string, object?>();
-                    foreach ({{EmittedFrameworkTypeNames.JsonProperty}} prop in jo.EnumerateObject()) copy[prop.Name] = Unwrap(prop.Value);
-                    map = copy; return true;
-                }
-                map = {{EmittedFrameworkTypeNames.ImmutableDictionary}}<string, object?>.Empty; return false;
-            }
-
-            // Normalizes a global::System.Text.Json scalar to a boxed CLR primitive (or
-            // null), so the Try* coercions and null checks see the same shapes a
-            // Newtonsoft/form/CSV host produces. Objects and arrays pass through
-            // as JsonElement for AsMap/AsList to recurse into.
-            internal static object? Unwrap(object? raw)
-            {
-                if (raw is not {{EmittedFrameworkTypeNames.JsonElement}}) return raw;
-                {{EmittedFrameworkTypeNames.JsonElement}} je = ReadJson(raw);
-                switch (je.ValueKind)
-                {
-                    case {{EmittedFrameworkTypeNames.JsonValueKind}}.String: return je.GetString();
-                    case {{EmittedFrameworkTypeNames.JsonValueKind}}.True: return true;
-                    case {{EmittedFrameworkTypeNames.JsonValueKind}}.False: return false;
-                    case {{EmittedFrameworkTypeNames.JsonValueKind}}.Null:
-                    case {{EmittedFrameworkTypeNames.JsonValueKind}}.Undefined: return null;
-                    case {{EmittedFrameworkTypeNames.JsonValueKind}}.Number:
-                        return je;
-                    default: return je;
-                }
-            }
-
-            internal static bool AsList(object? raw, out {{EmittedFrameworkTypeNames.IReadOnlyList}}<object?> list)
-            {
-                if (raw is {{EmittedFrameworkTypeNames.IReadOnlyList}}<object?> rl) { list = rl; return true; }
-                // global::System.Text.Json array: project its elements (scalars boxed).
-                if (raw is {{EmittedFrameworkTypeNames.JsonElement}})
-                {
-                    {{EmittedFrameworkTypeNames.JsonElement}} je = ReadJson(raw);
-                    if (je.ValueKind != {{EmittedFrameworkTypeNames.JsonValueKind}}.Array) { list = {{EmittedFrameworkTypeNames.Array}}.Empty<object?>(); return false; }
-                    {{EmittedFrameworkTypeNames.List}}<object?> jl = new {{EmittedFrameworkTypeNames.List}}<object?>();
-                    foreach ({{EmittedFrameworkTypeNames.JsonElement}} __el in je.EnumerateArray()) jl.Add(Unwrap(__el));
-                    list = jl; return true;
-                }
-                // A string is IEnumerable<char>, a dictionary is IEnumerable of
-                // entries, and byte[] is IEnumerable<byte>; none of these is a list.
-                if (raw is string || raw is {{EmittedFrameworkTypeNames.NonGenericIDictionary}} || raw is byte[]) { list = {{EmittedFrameworkTypeNames.Array}}.Empty<object?>(); return false; }
-                if (raw is {{EmittedFrameworkTypeNames.NonGenericIEnumerable}} e)
-                {
-                    list = {{EmittedTypeNames.Draft}}.Read<{{EmittedFrameworkTypeNames.List}}<object?>>(e, static (object input) =>
-                    {
-                        {{EmittedFrameworkTypeNames.List}}<object?> items = new {{EmittedFrameworkTypeNames.List}}<object?>();
-                        foreach (object? item in ({{EmittedFrameworkTypeNames.NonGenericIEnumerable}})input) items.Add(item);
-                        return items;
-                    });
-                    return true;
-                }
-                list = {{EmittedFrameworkTypeNames.Array}}.Empty<object?>(); return false;
-            }
-
-            // NFC-normalize at the ingest boundary (#375): one visual string,
-            // one value, so checks and equality are independent of the caller's
-            // encoding form. Ill-formed UTF-16 (a lone surrogate) cannot be
-            // normalized and is InvalidFormat, never an unnormalized admit.
-            internal static bool TryString(object? raw, out string value)
-            {
-                if (Unwrap(raw) is string s && {{EmittedTypeNames.TrulicString}}.TryNfc(s, out string normalized)) { value = normalized; return true; }
-                value = ""; return false;
-            }
-
-            internal static bool TryLong(object? raw, out long value)
-            {
-                raw = Unwrap(raw);
-                switch (raw)
-                {
-                    case long l: value = l; return true;
-                    case int i: value = i; return true;
-                    case short sh: value = sh; return true;
-                    case byte b: value = b; return true;
-                    case sbyte sb: value = sb; return true;
-                    case ushort us: value = us; return true;
-                    case uint ui: value = ui; return true;
-                    case ulong ul when ul <= long.MaxValue: value = (long)ul; return true;
-                    case decimal d when d >= long.MinValue && d <= long.MaxValue && decimal.Truncate(d) == d: value = (long)d; return true;
-                    case {{EmittedFrameworkTypeNames.JsonElement}} number when number.ValueKind == {{EmittedFrameworkTypeNames.JsonValueKind}}.Number:
-                        if (TryRational(number, out global::Trulic.Runtime.Rational rational))
-                        {
-                            try { value = rational.ToIntegerExact(); return true; }
-                            catch (global::System.InvalidOperationException) { }
-                            catch (global::System.OverflowException) { }
-                        }
-                        break;
-                }
-                if (raw is string s && long.TryParse(s, {{EmittedFrameworkTypeNames.NumberStyles}}.Integer, {{EmittedFrameworkTypeNames.InvariantCulture}}, out long p)) { value = p; return true; }
-                value = 0; return false;
-            }
-
-            internal static bool TryRational(object? raw, out global::Trulic.Runtime.Rational value) =>
-                {{EmittedTypeNames.TrulicJson}}.TryRational(Unwrap(raw), out value);
-
-            internal static bool TryDecimal(object? raw, out decimal value) =>
-                {{EmittedTypeNames.TrulicJson}}.TryDecimal(Unwrap(raw), out value);
-
-            internal static bool TryBool(object? raw, out bool value)
-            {
-                raw = Unwrap(raw);
-                if (raw is bool b) { value = b; return true; }
-                if (raw is string s && bool.TryParse(s, out bool p)) { value = p; return true; }
-                value = false; return false;
-            }
-
-            // {{EmittedFrameworkTypeNames.TimeSpan}} exists on netstandard2.0, unlike DateOnly and
-            // TimeOnly, so this helper needs no conditional splice. The accepted
-            // texts come from Trulic.Runtime, not from a set rendered here. The
-            // compiler's literal rule calls the same method, so a text this
-            // refuses cannot compile as a literal.
-            internal static bool TryDuration(object? raw, out {{EmittedFrameworkTypeNames.TimeSpan}} value)
-            {
-                raw = Unwrap(raw);
-                if (raw is {{EmittedFrameworkTypeNames.TimeSpan}} t) { value = t; return true; }
-                if (raw is string s) return {{EmittedTypeNames.TrulicDuration}}.TryParse(s, out value);
-                value = default; return false;
-            }
-
-            internal static bool TryGuid(object? raw, out {{EmittedFrameworkTypeNames.Guid}} value)
-            {
-                raw = Unwrap(raw);
-                if (raw is {{EmittedFrameworkTypeNames.Guid}} g) { value = g; return true; }
-                if (raw is string s && {{EmittedFrameworkTypeNames.Guid}}.TryParse(s, out {{EmittedFrameworkTypeNames.Guid}} p)) { value = p; return true; }
-                value = default; return false;
-            }
-
-            internal static bool TryDateTimeOffset(object? raw, out {{EmittedFrameworkTypeNames.DateTimeOffset}} value, out string code) =>
-                {{EmittedTypeNames.TrulicJson}}.TryInstant(Unwrap(raw), out value, out code);
-
-            internal static bool TryDateTime(object? raw, out {{EmittedFrameworkTypeNames.DateTime}} value) =>
-                {{EmittedTypeNames.TrulicJson}}.TryLocalDateTime(Unwrap(raw), out value);
+            internal static string Combine(string path, string seg) => global::Trulic.Runtime.TrulicParseSupport.Combine(path, seg);
+            internal static string Index(string path, int i) => global::Trulic.Runtime.TrulicParseSupport.Index(path, i);
+            internal static string Key(string path, string key) => global::Trulic.Runtime.TrulicParseSupport.Key(path, key);
+            internal static {{EmittedTypeNames.ParseError}} Redact({{EmittedTypeNames.ParseError}} e) => global::Trulic.Runtime.TrulicParseSupport.Redact(e);
+            internal static {{EmittedFrameworkTypeNames.IReadOnlyDictionary}}<string, string> MetaActual(object? raw) => global::Trulic.Runtime.TrulicParseSupport.MetaActual(raw);
+            internal static object? KeyValue(string key) => global::Trulic.Runtime.TrulicParseSupport.KeyValue(key);
+            internal static bool IsNull(object? raw) => global::Trulic.Runtime.TrulicParseSupport.IsNull(raw);
+            internal static bool AsMap(object? raw, out {{EmittedFrameworkTypeNames.IReadOnlyDictionary}}<string, object?> map) => global::Trulic.Runtime.TrulicParseSupport.AsMap(raw, out map);
+            internal static object? Unwrap(object? raw) => global::Trulic.Runtime.TrulicParseSupport.Unwrap(raw);
+            internal static bool AsList(object? raw, out {{EmittedFrameworkTypeNames.IReadOnlyList}}<object?> list) => global::Trulic.Runtime.TrulicParseSupport.AsList(raw, out list);
+            internal static bool TryString(object? raw, out string value) => global::Trulic.Runtime.TrulicParseSupport.TryString(raw, out value);
+            internal static bool TryLong(object? raw, out long value) => global::Trulic.Runtime.TrulicParseSupport.TryLong(raw, out value);
+            internal static bool TryRational(object? raw, out global::Trulic.Runtime.Rational value) => global::Trulic.Runtime.TrulicParseSupport.TryRational(raw, out value);
+            internal static bool TryDecimal(object? raw, out decimal value) => global::Trulic.Runtime.TrulicParseSupport.TryDecimal(raw, out value);
+            internal static bool TryBool(object? raw, out bool value) => global::Trulic.Runtime.TrulicParseSupport.TryBool(raw, out value);
+            internal static bool TryDuration(object? raw, out {{EmittedFrameworkTypeNames.TimeSpan}} value) => global::Trulic.Runtime.TrulicParseSupport.TryDuration(raw, out value);
+            internal static bool TryGuid(object? raw, out {{EmittedFrameworkTypeNames.Guid}} value) => global::Trulic.Runtime.TrulicParseSupport.TryGuid(raw, out value);
+            internal static bool TryDateTimeOffset(object? raw, out {{EmittedFrameworkTypeNames.DateTimeOffset}} value, out string code) => global::Trulic.Runtime.TrulicParseSupport.TryDateTimeOffset(raw, out value, out code);
+            internal static bool TryDateTime(object? raw, out {{EmittedFrameworkTypeNames.DateTime}} value) => global::Trulic.Runtime.TrulicParseSupport.TryDateTime(raw, out value);
+            internal static bool TryBytes(object? raw, out {{EmittedTypeNames.TrulicBytes}} value) => global::Trulic.Runtime.TrulicParseSupport.TryBytes(raw, out value);
 
         """;
 
-    // DateOnly/TimeOnly do not exist on netstandard2.0. The helpers are
-    // spliced in only when the module actually uses `Date`/`Time` fields, so
-    // every other module's generated code stays consumable by netstandard2.0
-    // hosts — including the bootstrapped compiler itself (ADR-0018).
     private static readonly string DateTimeOnlySupport = $$"""
             internal static bool TryDateOnly(object? raw, out {{EmittedFrameworkTypeNames.DateOnly}} value)
             {
@@ -1363,19 +945,5 @@ public static class ParserEmitter
 
         """;
 
-    private static readonly string SupportClassTail = $$"""
-            internal static bool TryBytes(object? raw, out {{EmittedTypeNames.TrulicBytes}} value)
-            {
-                raw = Unwrap(raw);
-                if (raw is {{EmittedTypeNames.TrulicBytes}} tb) { value = tb; return true; }
-                if (raw is byte[] b) { value = {{EmittedTypeNames.TrulicBytes}}.From(b); return true; }
-                if (raw is string s)
-                {
-                    try { value = {{EmittedTypeNames.TrulicBytes}}.From({{EmittedFrameworkTypeNames.Convert}}.FromBase64String(s)); return true; }
-                    catch ({{EmittedFrameworkTypeNames.FormatException}}) { }
-                }
-                value = {{EmittedTypeNames.TrulicBytes}}.Empty; return false;
-            }
-        }
-        """;
+    private static readonly string SupportClassTail = "}";
 }

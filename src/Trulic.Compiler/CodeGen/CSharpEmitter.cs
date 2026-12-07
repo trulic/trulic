@@ -5,35 +5,14 @@ using Trulic.Compiler.Config;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Main orchestrator for C# code generation from a Trulic module AST.
-/// Dispatches to sub-emitters for each declaration type and produces
-/// named source files wrapped in the module namespace.
-/// </summary>
 public static class CSharpEmitter
 {
-    /// <summary>
-    /// Build a reusable module-name lookup that orchestrators can pass to
-    /// <see cref="Emit"/> via <c>moduleLookup</c>. Computing this once and
-    /// reusing it across per-module Emit calls avoids the O(N²) cost of
-    /// rebuilding the lookup on every invocation.
-    /// </summary>
     public static IReadOnlyDictionary<string, ModuleDecl> BuildModuleLookup(IReadOnlyList<ModuleDecl> modules)
         => UfcsRewriter.BuildModuleLookup(modules);
 
-    /// <summary>
-    /// Build a reusable set of union names that are referenced from any
-    /// <c>emit</c> statement across <paramref name="modules"/>. Computing
-    /// this once and reusing it across per-module <see cref="Emit"/> calls
-    /// avoids the O(N²) cost of rebuilding it per module.
-    /// </summary>
     public static HashSet<string> BuildEventUnionNames(IReadOnlyList<ModuleDecl> modules)
         => IntentInferrer.InferEventUnionNames(modules);
 
-    /// <summary>
-    /// Generates C# source files from a parsed Trulic module.
-    /// Returns (HintName, SourceText) pairs suitable for source generation or file output.
-    /// </summary>
     public static IEnumerable<(string HintName, string SourceText)> Emit(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules = null,
@@ -43,9 +22,6 @@ public static class CSharpEmitter
         string? sourceFile = null,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null) =>
         CommonEmitter.EnumerateWithOwnedContext(EmitCore(
-            // Alone, the module is the whole program: a shape that decorates
-            // its union's graph (#744, Q5) emits the field machine it makes,
-            // as EmitProject emits it.
             allModules is null ? Analysis.TransitionDecoration.Expand([module])[0] : module,
             allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits));
 
@@ -245,8 +221,6 @@ public static class CSharpEmitter
 
     private static IEnumerable<(string HintName, string SourceText)> EmitPreparedCore(PreparedModule prepared)
     {
-        // Deterministic per-emit temp naming (`__seqN`) — reset so golden output
-        // does not depend on how many emits ran earlier on this thread.
         ExpressionEmitter.ResetSeqCounter();
         var module = prepared.Module;
         var allModules = prepared.AllModules;
@@ -301,12 +275,6 @@ public static class CSharpEmitter
                 visibleDeclaredTypes, TypeRef.Simple(aliasName));
         }
         ExpressionEmitter.SetDeclaredTypeNames(visibleDeclaredTypes);
-        // ADR-0013: register every union/error variant VISIBLE to this module —
-        // itself plus its imports, not the whole project. Two modules can
-        // legitimately declare a same-named union with a different payload order;
-        // a project-wide registry keyed by the bare `U.Variant` would let one
-        // module's factory reorder the other's fields, reintroducing the very
-        // argument-order corruption ADR-0013 prevents.
         var variantScopeModules = new List<ModuleDecl> { module };
         if (lookupForNamespaces is not null)
             foreach (var import in module.Imports)
@@ -320,31 +288,13 @@ public static class CSharpEmitter
             variantScopeModules);
         ExpressionEmitter.SetVariantOwnerCSharpNames(
             ExpressionEmitter.BuildVariantOwnerCSharpNames(variantIndex));
-        // #593: an import qualifier (alias / module short name / full module
-        // path) names a Trulic module, which has no C# counterpart — register
-        // what each spelling brings into scope so a qualified reference lowers
-        // to exactly what the unqualified spelling lowers to.
         ExpressionEmitter.SetImportedTypesByQualifier(
             ExpressionEmitter.BuildImportedTypesByQualifier(module, lookupForNamespaces),
             ExpressionEmitter.BuildHiddenTypesByQualifier(module, lookupForNamespaces));
-        // Declared parameter types of every callable in view, so a body call's
-        // arguments are coerced to the callee's declared types through the
-        // same EmitCoerced path verify inputs use — an all-integer-literal
-        // list against a List<Decimal> parameter must pin the declared element
-        // width, not EmitList's untargeted long (CS1503). Registered before
-        // the entity/transition emission below: transition arrows make the
-        // same calls function bodies do. The
-        // visibility walk is the one the capability registry uses, handed the
-        // lookup this method already computed.
-        // The declaring module rides along: a callee's `rejects` clause names a
-        // type in ITS module's scope, and only that scope can say which
-        // declaration a shared spelling means (#634).
         ExpressionEmitter.SetCalleeParams(ExpressionEmitter.BuildCalleeParams(
             UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces),
             module, allModules, lookupForNamespaces));
 
-        // The emit namespace (#306, ADR-0006): file-level `namespace` clause,
-        // else trulic.json namespace_prefix, else the module name unchanged.
         var ns = EmitNamespaceResolver.Resolve(module, config);
 
         string Wrap(string body) =>
@@ -352,10 +302,6 @@ public static class CSharpEmitter
 
         // Collect all declarations by type
         var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
-        // Collect traits from all visible modules so imported traits resolve for
-        // conformance and alias emission (the lookups ShapeEmitter / EntityEmitter
-        // and EmitContext need). Emission is a separate concern: each trait
-        // interface is emitted exactly once, by its declaring module (below).
         var traitSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         var traits = traitSource.SelectMany(m => m.Declarations.OfType<TraitDecl>()).ToList();
         var emitContext = EmitContext.Build(traitSource);
@@ -375,8 +321,6 @@ public static class CSharpEmitter
         CommonEmitter.SetTagTypeNames(tagTypeNames);
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         var enums = module.Declarations.OfType<EnumDecl>().ToList();
-        // Registry of all visible parseable types so a field whose type is
-        // imported still resolves to the right parser (#269/#270).
         var parserModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         var parserRegistry = ParserEmitter.Registry.Build(module, parserModules, config);
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
@@ -385,21 +329,6 @@ public static class CSharpEmitter
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         var tags = module.Declarations.OfType<TagDecl>().ToList();
 
-        // Emit type aliases. Each struct also gets one implicit conversion per
-        // DEEPER type on its base chain (#641): C# never chains two
-        // user-defined conversions, so without these an alias-of-alias is not
-        // constructible from its chain's end at any call seam (verify-row
-        // inputs, function arguments, field initializers). The chain comes
-        // from the alias owner's walk — termination and scope continuation are
-        // its rules, not re-derived here — and EVERY user-typed component of a
-        // hop's TypeRef (head and nested type arguments alike) is resolved in
-        // the hop's OWNER scope and spelled `global::`-qualified unless it
-        // lands in this module's own namespace. Never bare-through-a-using: a
-        // using is not a binding — a same-named local declaration outranks it
-        // and silently changes which type the conversion converts (measured
-        // CS0030); and a built-in generic head reports no declaring
-        // module while its foreign ARGUMENT still needs the owner's answer
-        // (measured CS0246).
         var aliasChainLookup = lookupForNamespaces
             ?? BuildModuleLookup([module]);
         var rejectionScope = RejectionScope.For(module, traitSource);
@@ -430,34 +359,18 @@ public static class CSharpEmitter
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
-        // Emit this module's own traits as interfaces — exactly once, in the
-        // declaring module's namespace. Modules that implement or reference an
-        // imported trait resolve the single interface through its bound
-        // declaration identity. (Emitting every visible trait
-        // into every module's namespace — the previous behavior — both broke
-        // compilation when a module didn't import the trait's type
-        // dependencies, and split one trait into N incompatible CLR types,
-        // making cross-module trait polymorphism inexpressible. #255.)
         foreach (var decl in module.Declarations.OfType<TraitDecl>())
         {
             var body = TraitEmitter.Emit(decl, docCrefs);
             yield return ($"{EmittedTypeNames.ForTrait(decl.Name)}.g.cs", Wrap(body));
         }
 
-        // Determine which unions are referenced from any `emit` statement
-        // (across all visible modules) so they can be marked IDomainEvent.
-        // Keys are fully-qualified (Module.Union) so a same-named union in
-        // an unrelated module doesn't pick up a false positive marker.
-        // Orchestrators emitting many modules should pre-compute this via
-        // BuildEventUnionNames and pass it in to avoid O(N²) rescans.
         var eventNames = eventUnionNames
             ?? IntentInferrer.InferEventUnionNames(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
 
         var calleeCapabilities =
             UfcsRewriter.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
 
-        // Emit unions, each with its own transitions class when it declares
-        // a graph (#744).
         var governors = TransitionOwnership.Governors(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
         foreach (var decl in unions)
         {
@@ -489,13 +402,7 @@ public static class CSharpEmitter
         foreach (var decl in enums)
             yield return ($"{decl.Name}.g.cs", Wrap(EnumEmitter.Emit(decl, parserRegistry, docCrefs)));
 
-        // Emit errors (same structure as unions). The effective declaration
-        // scans externs across all visible modules — an extern in another
-        // module whose Result<_, ThisError> resolves to this declaration
-        // injects `Unexpected` here, as the analyzers judge it.
         var injected = ExternContracts.InjectedErrors(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
-        // The fields of the errors' cases, whose JSON converters call the
-        // shared helpers (#1374).
         var errorFields = new List<FieldDecl>();
         foreach (var decl in errors)
         {
@@ -505,8 +412,6 @@ public static class CSharpEmitter
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
-        // Emit shapes
-        // Build a tag lookup from all visible modules (first declaration wins for duplicate names)
         var tagLookup = (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
             .SelectMany(m => m.Declarations.OfType<TagDecl>())
             .GroupBy(t => t.Name)
@@ -570,9 +475,6 @@ public static class CSharpEmitter
             yield return ($"{decl.Name}.g.cs", Wrap(sb.ToString()));
         }
 
-        // Map of function name → rejection type, passed to function bodies
-        // (#370). A non-null map enables the
-        // propagation; the callee registry set above decides each call (#704).
         var allFunctions = allModules is not null
             ? allModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>())
             : functions;
@@ -592,8 +494,6 @@ public static class CSharpEmitter
 
             var sb = new StringBuilder();
             var className = EmittedTypeNames.FunctionsClass(module.Name);
-            // Extern modules emit a `partial` wrapper so the library author can
-            // supply the extern bodies in a same-class partial (ADR-0005).
             var classModifiers = module.IsExtern ? "static partial" : "static";
             sb.Append(CommonEmitter.EmitRationaleXmlDoc(module.Rationale, docCrefs));
             sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
@@ -601,8 +501,6 @@ public static class CSharpEmitter
             sb.AppendLine("{");
             foreach (var decl in functions)
             {
-                // A clause naming more than one owner rejects with a union of
-                // its own, nested beside the function (#751).
                 if (FunctionEmitter.ChannelsOf(decl) is { Groups.Count: > 1 } channels)
                 {
                     sb.Append(RejectionUnionEmitter.Emit(
@@ -624,9 +522,6 @@ public static class CSharpEmitter
             sb.AppendLine("}");
             yield return ($"{className}.g.cs", Wrap(sb.ToString()));
 
-            // Emit input binding facade if any functions have typed-alias parameters.
-            // Pass the inferred-emits map so facades over emitting functions carry the
-            // DomainOutcome<T> success shape those functions actually return (#501).
             var facadeBody = FacadeEmitter.Emit(
                 functions, types, className, emitContext, inferredEmits, emittedNamespace: ns);
             if (facadeBody is not null)
@@ -640,11 +535,6 @@ public static class CSharpEmitter
             yield return ($"{EmittedTypeNames.ForTag(decl.Name)}.g.cs", Wrap(body));
         }
 
-        // Accumulating boundary parsers (#269/#270) are emitted as members on
-        // each type (spliced by the type emitters above). The shared untyped-
-        // input coercion helpers are emitted once per module that has any
-        // parseable type; the DateOnly/TimeOnly helpers ride along only when a
-        // parseable type actually uses `Date`/`Time` (netstandard2.0 hosts).
         var hasParseable = types.Count > 0 || unions.Count > 0 || enums.Count > 0 || shapes.Count > 0 || entities.Count > 0
             || WireFormWriter.HasFieldConverters(errorFields, parserRegistry, timeOnly: true);
         if (hasParseable)
@@ -668,12 +558,6 @@ public static class CSharpEmitter
         type.Name is "Date" or "Time"
         || type.TypeArgs.Any(TypeRefUsesDateOrTime);
 
-    /// <summary>
-    /// The member names the classes emitted for <paramref name="module"/>
-    /// declare or inherit. Inside such a class a type of the same bare name
-    /// means the member, so a type of the module with one of these names is
-    /// spelled from <c>global::</c> wherever it is named.
-    /// </summary>
     private static HashSet<string> EmittedMemberNames(ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules)
     {
         var governors = TransitionOwnership.Governors(allModules ?? [module]);
@@ -710,21 +594,6 @@ public static class CSharpEmitter
         };
     }
 
-    /// <summary>
-    /// Builds the cross-module call-qualification context for <paramref name="module"/>.
-    /// The class is the namespace-qualified
-    /// <c><![CDATA[<EmitNamespace>.<ShortName>Functions]]></c> so the reference
-    /// stays unambiguous even when two imported modules share a last path
-    /// segment. The first map keys imported function names to that class, for
-    /// bare calls; functions declared locally are excluded because a local
-    /// declaration shadows an import. The second map keys
-    /// <c>(import-alias, function-name)</c> to the same class so an
-    /// alias-qualified call resolves to the module that alias actually names —
-    /// distinct modules exporting a same-named function do not collide. The
-    /// alias is the explicit <c>as</c> name or, when none is given, the module
-    /// path's last segment (matching the analyzer). Returns <c>(null, null)</c>
-    /// when there is nothing to qualify.
-    /// </summary>
     internal static (
         IReadOnlyDictionary<string, string>? FunctionToClass,
         IReadOnlyDictionary<(string Alias, string Function), string>? AliasQualifiedToClass)
@@ -741,9 +610,6 @@ public static class CSharpEmitter
         var importedFunctionClasses = new Dictionary<string, string>(StringComparer.Ordinal);
         var aliasQualifiedFunctionClasses = new Dictionary<(string, string), string>();
 
-        // The module's own full path qualifies its own functions, as it does
-        // in `ModuleAnalysis.CallParameterSlots`. Written as is, the path names
-        // a namespace and the call is CS0234.
         var ownClass = $"global::{EmitNamespaceResolver.Resolve(module, config)}.{EmittedTypeNames.FunctionsClass(module.Name)}";
         foreach (var name in localFunctions)
             aliasQualifiedFunctionClasses[(module.Name, name)] = ownClass;
@@ -758,28 +624,14 @@ public static class CSharpEmitter
             if (!moduleByName.TryGetValue(import.ModulePath, out var source))
                 continue;
 
-            // Qualified with the imported module's resolved emit namespace so
-            // the reference is unambiguous even when two imported modules
-            // share a last path segment (and therefore emit a
-            // `<ShortName>Functions` class of the same simple name) — and
-            // still correct when a namespace prefix moves the module (#306).
             var functionsClass = $"global::{EmitNamespaceResolver.Resolve(source, config)}.{EmittedTypeNames.FunctionsClass(import.ModulePath)}";
-            // The same spellings the symbol table binds, from the same owner.
-            // A qualifier the analyzer resolves and the emitter does not is a
-            // program analysis accepts and no C# compiler does:
-            // `Lib.Risky(n)` under `import Rq.Lib as Vendor` would reach
-            // emit as written and name a namespace, not the functions class.
             var qualifiers = Analysis.ImportBindings.QualifiersOf(import);
 
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                // An import brings in the functions its list names, less
-                // another module's private ones (#1247).
                 if (!Analysis.ImportBindings.Brings(import, fn))
                     continue;
 
-                // A qualified form names the module explicitly, so it is
-                // registered even when a local function shadows the name.
                 foreach (var qualifier in qualifiers)
                     aliasQualifiedFunctionClasses[(qualifier, fn.Name)] = functionsClass;
 

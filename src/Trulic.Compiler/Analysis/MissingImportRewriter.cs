@@ -8,36 +8,12 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// The <c>compile fix</c> rewrite, and the editor's quick fix, for a name that
-/// one other module declares and this module does not import (#1365): the
-/// import that brings it in. A name the module's selective import of that
-/// module leaves out joins that import's list; otherwise a new
-/// <c>import M { Name }</c> line follows the module's imports.
-/// <para>
-/// The names are the analyzer's (<see cref="Diagnostic.MissingImport"/>), so
-/// a name several modules declare, which carries none, is left for the author
-/// to choose. A name an import already lists is never added again, so a name
-/// that stays undefined for another reason ends the rewrite.
-/// </para>
-/// </summary>
 public static class MissingImportRewriter
 {
-    /// <summary>The outcome of one source: the rewritten text, or the input
-    /// unchanged when nothing applied.</summary>
     public sealed record RewriteResult(string Output, int Applied);
 
-    /// <summary>One insertion into a source, at a 1-based line and column.</summary>
     public sealed record Insertion(int Line, int Column, string Text);
 
-    /// <summary>
-    /// The rewrite over a whole system, one result per source in order.
-    /// <paramref name="config"/>, <paramref name="paths"/> and
-    /// <paramref name="configDirectory"/> are the analysis inputs a system
-    /// build passes (module identity in folder mode). It runs until a pass adds
-    /// nothing, since an import can bring in a type whose own use then names
-    /// another; each pass adds a listed name the imports lacked, so it ends.
-    /// </summary>
     public static IReadOnlyList<RewriteResult> Rewrite(
         IReadOnlyList<string> sources,
         Config.TrulicProjectConfig? config = null,
@@ -61,11 +37,6 @@ public static class MissingImportRewriter
         return [.. current.Select((output, i) => new RewriteResult(output, applied[i]))];
     }
 
-    /// <summary>
-    /// The insertions that bring <paramref name="missing"/> into the module
-    /// <paramref name="source"/> holds, or none when it does not parse. A name
-    /// an import of its module already lists is skipped.
-    /// </summary>
     public static IReadOnlyList<Insertion> Plan(string source, IEnumerable<MissingImport> missing)
     {
         if (source is null) throw new ArgumentNullException(nameof(source));
@@ -123,8 +94,6 @@ public static class MissingImportRewriter
         }
 
         var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
-        // Module identity → source index. A name two sources share cannot be
-        // attributed, so neither is edited.
         var indexOf = new Dictionary<string, int>(StringComparer.Ordinal);
         var shared = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < analysis.Modules.Count; i++)
@@ -146,11 +115,6 @@ public static class MissingImportRewriter
             missing[index].Add(import);
         }
 
-        // The analysis leaves out a supplier that already imports the module,
-        // but two modules that each lack a name of the other are both offered.
-        // Each addition joins the import graph before the next is judged, so
-        // a pass never closes a cycle (TRULIC2081): the module whose addition
-        // would close one keeps its diagnostic.
         var edges = analysis.Modules
             .GroupBy(module => module.Name, StringComparer.Ordinal)
             .ToDictionary(
@@ -174,8 +138,6 @@ public static class MissingImportRewriter
         return [.. sources.Select((source, i) => Apply(source, Plan(source, missing[i])))];
     }
 
-    /// <summary>Whether <paramref name="from"/> reaches <paramref name="target"/>
-    /// along <paramref name="edges"/>.</summary>
     private static bool Reaches(Dictionary<string, HashSet<string>> edges, string from, string target)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal) { from };
@@ -209,7 +171,6 @@ public static class MissingImportRewriter
         return new RewriteResult(builder.ToString(), insertions.Count);
     }
 
-    /// <summary>The last name in <paramref name="import"/>'s list.</summary>
     private static Token? LastListed(IReadOnlyList<Token> tokens, ImportDecl import)
     {
         var at = IndexAt(tokens, import.Location);
@@ -225,7 +186,6 @@ public static class MissingImportRewriter
         return null;
     }
 
-    /// <summary>Where <paramref name="import"/> ends: one past its last token.</summary>
     private static (int Line, int Column)? ImportEnd(IReadOnlyList<Token> tokens, ImportDecl import)
     {
         var at = IndexAt(tokens, import.Location);
@@ -241,7 +201,6 @@ public static class MissingImportRewriter
         return (last.EndLine, last.EndColumn);
     }
 
-    /// <summary>Where the line that opens the module ends.</summary>
     private static (int Line, int Column)? HeaderEnd(IReadOnlyList<Token> tokens)
     {
         var at = -1;

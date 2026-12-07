@@ -4,23 +4,12 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Enforces ADR-0001: <c>extern</c> declarations are only legal inside modules
-/// introduced as <c>extern module Foo</c>, and an extern module may contain only
-/// extern declarations plus the error and union types referenced in their
-/// signatures. Also enforces the converse boundary rule: a declared
-/// <c>Result&lt;T,E&gt;</c> return type is the extern form (the host impl
-/// constructs the Result), so a non-extern function declaring one is rejected
-/// with <c>TRULIC2044</c> — Trulic bodies express failure with <c>rejects</c>.
-/// </summary>
 public static class ExternModuleAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
     {
         var diagnostics = new List<Diagnostic>();
 
-        // ADR-0005: the `impl "…"` clause binds an extern module to its host C#
-        // implementation. It is only meaningful on an extern module.
         if (!module.IsExtern && module.ImplPaths.Count > 0)
         {
             diagnostics.Add(new Diagnostic(
@@ -39,9 +28,6 @@ public static class ExternModuleAnalyzer
                 switch (decl)
                 {
                     case FunctionDecl fn when fn.Kind == FunctionKind.Extern:
-                        // verify rows are legal (they execute against the
-                        // bundled impl); a forall claim is not — neither Z3 nor
-                        // the sampler can see through the host body.
                         foreach (var claim in fn.ForallBlocks)
                         {
                             diagnostics.Add(new Diagnostic(
@@ -52,11 +38,6 @@ public static class ExternModuleAnalyzer
                                 DiagnosticSeverity.Error,
                                 claim.Location));
                         }
-                        // Check clauses guard the wrapper by constructing a
-                        // variant of the extern's declared error type; without
-                        // a Result<T, E> return the effective error is the
-                        // synthetic ExternFault and the rejection could never
-                        // be constructed (TRULIC2064).
                         if (fn.Checks.Count > 0
                             && fn.ReturnType is not { Name: "Result", TypeArgs.Count: 2 })
                         {
@@ -68,9 +49,6 @@ public static class ExternModuleAnalyzer
                                 DiagnosticSeverity.Error,
                                 fn.Checks[0].Location));
                         }
-                        // The exported surface should publish test vectors that
-                        // pin the bundled impl. A vector-less `public extern`
-                        // warns (TRULIC3014); bare internal externs are exempt.
                         if (fn.Visibility == Visibility.Public && fn.VerifyBlocks.Count == 0)
                         {
                             diagnostics.Add(new Diagnostic(
@@ -140,12 +118,6 @@ public static class ExternModuleAnalyzer
                         DiagnosticSeverity.Error,
                         fn.Location));
                 }
-                // A declared Result<T,E> return is the extern form: the host
-                // impl constructs the Result. A Trulic body has no Ok/Error
-                // constructor syntax, so a non-extern function with this
-                // return type can never produce a value of it — the emitted
-                // C# would not even compile. Failure paths use `rejects`,
-                // which wraps the return in Result automatically.
                 else if (fn.ReturnType is { Name: "Result" })
                 {
                     diagnostics.Add(new Diagnostic(

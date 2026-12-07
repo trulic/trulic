@@ -7,8 +7,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>Validates function-row labels and advises labels where positional
-/// inputs hide which same-typed parameter each value fills.</summary>
 internal static class VerifyRowLabelAnalyzer
 {
     public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, TypedModule typed)
@@ -205,8 +203,6 @@ internal static class VerifyRowLabelAnalyzer
         return -1;
     }
 
-    /// <param name="length">The width of the input as written: a named
-    /// input's label, or a positional input itself.</param>
     private static Diagnostic Duplicate(string name, SourceLocation location, int length) => new(
         DiagnosticCodes.DuplicateRowInput,
         $"Verify row supplies '{name}' more than once",
@@ -217,17 +213,12 @@ internal static class VerifyRowLabelAnalyzer
         Label = "duplicate row input",
     };
 
-    /// <summary>A named input's width is its label's as written.</summary>
     private static int LabelWidth(FieldAssignment named, string label) =>
         named.PartSpans is [{ } span] ? Width(span, label) : label.Length;
 
-    /// <summary>A positional input's width is its own as written; one where
-    /// it spans lines or no parser wrote it.</summary>
     private static int InputWidth(AstNode input) =>
         input.End is { } end && end.Line == input.Location.Line ? end.Column - input.Location.Column : 1;
 
-    /// <summary>A label's width as written, which is wider than its NFC
-    /// value when it is spelled decomposed.</summary>
     private static int Width(NameSpan span, string name) =>
         span.End.Line == span.Start.Line ? span.End.Column - span.Start.Column : name.Length;
 

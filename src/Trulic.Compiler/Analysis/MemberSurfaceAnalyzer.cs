@@ -5,7 +5,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>Closes value-member access to members declared by Trulic.</summary>
 internal static class MemberSurfaceAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(
@@ -30,54 +29,33 @@ internal static class MemberSurfaceAnalyzer
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
                 if (refusedHeads?.Contains(site.Node.Location) == true) continue;
-                // A name a refused pattern leaves unread has no type to read a
-                // member of; the refusal is the one mistake (§3.5.3).
                 if (followsARefusedPattern is not null && followsARefusedPattern(ReceiverRoot(site.Node))) continue;
                 var refusal = RefusalOf(
                     site, module, symbols, analysis, emitContext, temporalMembers,
                     builtInNamesOwnedInCSharp, importedTypesByQualifier);
                 if (refusal is null) continue;
                 var receiver = ReceiverRoot(site.Node);
-                // A `let` its open type argument leaves without a type (§3.15.3)
-                // keeps a partial one: a member that type declares follows from
-                // the hole, and so does a read past it; a member it does not
-                // declare (`q.Zz`) is a mistake of its own. So is one that the
-                // holder of a list, option or branch of lists over a sibling
-                // refusal does not declare (`m.Nope`), as on a map.
                 var typelessLet = analysis.Typed.SymbolOf(receiver) is Symbol.Let { Statement: var let }
                     && analysis.Typed.TypeOf(receiver) is null && analysis.Typed.FollowsARefusedPattern(let)
                     ? let : null;
                 var undeclared = typelessLet is not null && UndeclaredOffTheName(
                     site, receiver, typelessLet, refusal.Value.Member, refusal.Value.Location, analysis);
                 if (typelessLet is not null && !undeclared) continue;
-                // A value whose type names a declaration of a module this one
-                // does not import has no members here; the undefined type is
-                // the one mistake (#1365).
                 if (ReadsAnUnimportedType(receiver, refusal.Value, site, module, symbols, allModules, analysis)) continue;
                 var binding = analysis.Typed.LetReadBy(receiver);
                 if (analysis.Typed.TypeOf(binding ?? receiver) is null
                     && !(undeclared && NamesItsHolder(typelessLet!.Value))
                     && analysis.Typed.HasSiblingRefusalBelow(receiver, analysis))
                     continue;
-                // A member read off a value member written as a call, or off
-                // an old spelling (`xs.head().Value`), follows the spelling
-                // rule's report, which is the one mistake (#1249).
                 if (MemberSpellings.ReadsAfterASpellingReport(
                         site.Node, called => IntrinsicCallAnalyzer.QualifiedCallReadsAValue(called, site, analysis)))
                     continue;
-                // A member renamed by #1249 names its new spelling, and the fix.
-                // A path the parser built for an expectation (`Items.length: > 2`
-                // reads `Items.length > 2`) stands where its comparison does,
-                // not where its names are written: the expectation rule reports
-                // those, at the name.
                 if (MemberSpellings.CurrentOf(refusal.Value.Member) is not null)
                 {
                     if (site.Node.End is not null)
                         diagnostics.Add(MemberSpellings.OldSpelling(refusal.Value.Member, refusal.Value.Location));
                     continue;
                 }
-                // A whole map entry carries only its two fields; the message
-                // describes it as the receiver rule does (#1143).
                 if (EntryReceiver(site, refusal.Value.Member, refusal.Value.Location, analysis) is { } entry)
                 {
                     diagnostics.Add(new Diagnostic(
@@ -88,14 +66,10 @@ internal static class MemberSurfaceAnalyzer
                         refusal.Value.Location));
                     continue;
                 }
-                // `.Value` on an `Option` or a `Result` is OptionPresence's
-                // refusal (#1360).
                 if (refusal.Value.Member == "Value"
                     && ReceiverOf(site, "Value", refusal.Value.Location, analysis)?.Base.Identity is
                         BoundTypeIdentity.BuiltIn { Name: "Option" or "Result" })
                     continue;
-                // A member another rule already refused on this path is the
-                // one mistake (UndefinedReferenceAnalyzer, a case's member).
                 if (reportedMembers is not null && StandsOn(reportedMembers, site.Node, refusal.Value.Location))
                     continue;
                 diagnostics.Add(new Diagnostic(
@@ -108,11 +82,6 @@ internal static class MemberSurfaceAnalyzer
         return diagnostics;
     }
 
-    /// <summary>Whether the refused <paramref name="member"/> is read directly off
-    /// <paramref name="name"/>, the read of <paramref name="let"/>, and the partial
-    /// type the name keeps declares no such field: the shape or entity its value
-    /// builds (<c>W</c> for <c>W { X: [Opt2.Nil] }</c>), or the type its scope
-    /// holds.</summary>
     private static bool UndeclaredOffTheName(
         BoundSite site, AstNode name, LetStatement let, string member, SourceLocation location, ModuleAnalysis analysis)
     {
@@ -129,15 +98,9 @@ internal static class MemberSurfaceAnalyzer
         return direct && !(partial is not null && analysis.ConstructFields(partial)?.Any(field => field.Name == member) == true);
     }
 
-    // A list, a `Some`, a construction, or a branch of them, names its holder;
-    // an item read off another name (`q[0]`) does not.
     private static bool NamesItsHolder(AstNode value) => value is ListExpr or SomeExpr or ConstructExpr
         || ResultFlow.Branches(value) && Typer.BranchResults(value).All(NamesItsHolder);
 
-    /// <summary>Whether a refusal in <paramref name="reported"/> stands at
-    /// <paramref name="at"/> or on another segment of the dotted path the
-    /// site refuses (the site itself, or a call's target): never in a receiver
-    /// or an argument, whose refusal is another mistake.</summary>
     private static bool StandsOn(ISet<SourceLocation> reported, AstNode node, SourceLocation at) =>
         reported.Contains(at)
         || node switch
@@ -150,16 +113,12 @@ internal static class MemberSurfaceAnalyzer
             (place.Line, place.Column).CompareTo((refused.Location.Line, refused.Location.Column)) >= 0
             && (place.Line, place.Column).CompareTo((end.Line, end.Column)) < 0);
 
-    /// <summary>The words for the receiver of the refused
-    /// <paramref name="member"/> when it is a whole map entry, or null.</summary>
     private static string? EntryReceiver(
         BoundSite site, string member, SourceLocation location, ModuleAnalysis analysis) =>
         ReceiverOf(site, member, location, analysis)?.Base is { } resolved && MapEntry.Is(resolved)
             ? MapEntry.Describe(resolved, '\'')
             : null;
 
-    /// <summary>The resolved type of the receiver of the refused
-    /// <paramref name="member"/>, or null where the binder types none.</summary>
     private static ResolvedBoundType? ReceiverOf(
         BoundSite site, string member, SourceLocation location, ModuleAnalysis analysis)
     {
@@ -180,9 +139,6 @@ internal static class MemberSurfaceAnalyzer
                 : null;
     }
 
-    /// <summary>The index of the refused segment of a path: the one written
-    /// at <paramref name="location"/>, or else the first that spells
-    /// <paramref name="member"/>; -1 where none does.</summary>
     private static int SegmentOf(QualifiedIdentifierExpr path, string member, SourceLocation location)
     {
         var first = -1;
@@ -195,18 +151,6 @@ internal static class MemberSurfaceAnalyzer
         return first;
     }
 
-    /// <summary>Whether the member read <paramref name="refusal"/> at
-    /// <paramref name="receiver"/> follows only from a name another module
-    /// declares and this one does not import
-    /// (<see cref="ImportSuggestions.IsUnimported(string, ModuleDecl, SymbolTable, IEnumerable{ModuleDecl}, ImportSuggestions.NameKind)"/>):
-    /// the receiver is a construction or a call of such a name, a parameter
-    /// or <c>let</c> whose written type or value is one, or a record of this
-    /// module whose refused field is written with such a type. A member read
-    /// directly off the value (<c>xs.Lenght</c>) follows only from its type's
-    /// own name: the members of <c>List&lt;Line&gt;</c> do not depend on
-    /// <c>Line</c>, so a misspelt one is still reported. A read further down
-    /// (<c>b.V.Price</c> over <c>Box&lt;Line&gt;</c>) follows from a type
-    /// argument too.</summary>
     private static bool ReadsAnUnimportedType(
         AstNode receiver, (string Member, SourceLocation Location) refusal, BoundSite site, ModuleDecl module, SymbolTable symbols,
         IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis analysis)
@@ -249,9 +193,6 @@ internal static class MemberSurfaceAnalyzer
         return head is not null && site.Types.TryGetValue(head, out var declared) && Written(declared);
     }
 
-    /// <summary>Where a site reads its first member off its root value: the
-    /// first <c>V</c> in <c>b.V.V</c>, whether written as one dotted name or as
-    /// a chain of member reads. The refusal is direct only at that place.</summary>
     private static SourceLocation? FirstMemberLocation(AstNode node)
     {
         var receiver = node is CallExpr call ? call.Target : node;
@@ -266,10 +207,6 @@ internal static class MemberSurfaceAnalyzer
         return first is null ? null : MemberLocation(first);
     }
 
-    /// <summary>The value at the root of a member site's receiver chain:
-    /// <c>i</c> in <c>i.In.A</c>. Whether it follows from a refused pattern
-    /// is the typed table's answer, which the caller supplies
-    /// (<see cref="TypedModule.FollowsARefusedPattern"/>).</summary>
     private static AstNode ReceiverRoot(AstNode node)
     {
         var receiver = node is CallExpr call ? call.Target : node;
@@ -356,8 +293,6 @@ internal static class MemberSurfaceAnalyzer
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> importedTypesByQualifier)
     {
         var valueHead = site.Scope.ContainsKey(path.Parts[0]) || site.Binders.Contains(path.Parts[0]);
-        // A Color Color variant, and the two readings of a wrapper's member,
-        // which TRULIC2130 refuses.
         if (valueHead
             && (ColorColorCalls.VariantAndWrapperMember(
                     path.Parts, ValueHeadedQualifiedNames.HeadType(site, path.Parts[0]), analysis)
@@ -373,8 +308,6 @@ internal static class MemberSurfaceAnalyzer
             var emittedHead = emittedParts[0];
             var declaredStaticValue =
                 DeclaredStaticValue(symbols, emittedHead, emittedParts.ElementAtOrDefault(1));
-            // A declaration owns this path only when the emitter leaves its head on that
-            // declaration. A mapped head with the same host member still targets the host.
             var emitterOwnsHead = declaredStaticValue
                 && (CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(emittedHead) == emittedHead
                     || (builtInNamesOwnedInCSharp.Contains(emittedHead)
@@ -393,8 +326,6 @@ internal static class MemberSurfaceAnalyzer
             if (firstValueCount == 0) return null;
         }
 
-        // An unanswered call's final segment is the call rule's; the mapped
-        // receiver still judges the value prefixes that call reads.
         var mappedMemberCount = path.Parts.Count
             - (called && symbols.ResolveFunction(path.Parts[^1])?.Declaration is not FunctionDecl ? 1 : 0);
         if (MappedReceiverRefusal(
@@ -414,8 +345,6 @@ internal static class MemberSurfaceAnalyzer
             {
                 var member = path.Parts[^1];
                 if (IntrinsicMemberCalls.IsReserved(member)) return null;
-                // A Color Color value keeps the static reading; a function that
-                // answers the call too is TRULIC2130's.
                 if (count == 2
                     && ColorColorCalls.StaticReading(
                         path.Parts[0], member, ValueHeadedQualifiedNames.HeadType(site, path.Parts[0]),
@@ -433,11 +362,6 @@ internal static class MemberSurfaceAnalyzer
                     ? null
                     : (member, SegmentLocation(path, count - 1));
             }
-            // An intrinsic segment is the intrinsic rules' (TRULIC2122, 2118,
-            // 2120). A member after one is judged over the type the binder
-            // gives the path before it, as on a value (#1085). A segment whose
-            // prefix has no such type is not judged; a later prefix the binder
-            // types again (`.Text`) is.
             if (IntrinsicMemberCalls.IsReserved(path.Parts[count - 1]))
                 continue;
             if (path.Parts.Take(count - 1).Skip(firstValueCount).Any(IntrinsicMemberCalls.IsReserved))
@@ -536,8 +460,6 @@ internal static class MemberSurfaceAnalyzer
         IReadOnlyCollection<string> builtInNamesOwnedInCSharp)
     {
         var resolved = receiver is null ? null : analysis.ResolveBaseType(receiver);
-        // The emitter reads a field through an alias over a shape or an
-        // entity on the base it wraps (#1209), so the base is judged.
         if (resolved is { AliasHops: > 0 })
         {
             if (analysis.DeclarationOf(resolved.Base)?.Declaration is not (ShapeDecl or EntityDecl))
@@ -570,8 +492,6 @@ internal static class MemberSurfaceAnalyzer
     {
         var head = parts[0];
 
-        // These owners validate their complete static surface and provide the
-        // more specific constructor diagnostics.
         if (!declaredStaticValue
             && (BuiltInConstructors.Of(head) is not null || head == "Bytes"))
             return null;
@@ -598,17 +518,6 @@ internal static class MemberSurfaceAnalyzer
         return null;
     }
 
-    /// <summary>
-    /// A name after the RENDERING of a built-in constructor value —
-    /// <c>Zone.Utc.Text.Unknown</c> — that the <c>String</c> path does not
-    /// declare. Every segment after <c>.Text</c> is a member of that string
-    /// (#809), so it is judged as on a value (#1036). An intrinsic segment is
-    /// the intrinsic rules'. Any other segment must type over the path before
-    /// it, which is what <c>s.Text.Unknown</c> asks of a value. A receiver the
-    /// binder does not type is not judged.
-    /// <see cref="BuiltInConstructorAnalyzer"/> no longer refuses this suffix,
-    /// so without this reading it reached the host.
-    /// </summary>
     private static (string Member, SourceLocation Location)? RenderedSuffixRefusal(
         QualifiedIdentifierExpr path,
         IReadOnlyList<string> parts,
@@ -624,8 +533,6 @@ internal static class MemberSurfaceAnalyzer
         }
         for (var index = 3; index < parts.Count; index++)
         {
-            // Determined, or absent: a receiver the binder cannot type is not
-            // judged, so a false refusal cannot come from a gap in the binder.
             if (Typed(index) is null) return null;
             if (IntrinsicMemberCalls.IsReserved(parts[index])) continue;
             if (Typed(index + 1) is null)

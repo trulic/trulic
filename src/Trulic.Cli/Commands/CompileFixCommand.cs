@@ -9,10 +9,6 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Cli.Commands;
 
-/// <summary>
-/// Applies automatic fixes to the system and formats its sources.
-/// Check mode lists changes without writing files or executing verify rows.
-/// </summary>
 public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
 {
     public sealed class Settings : CommandSettings
@@ -28,8 +24,6 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             return noRoot;
         using var sourceRoot = DiagnosticOutput.WithSourceRoot(system.Directory);
 
-        // An invalid formatting value would otherwise rewrite files with the
-        // wrong line width or indent style without a word.
         foreach (var diag in system.Diagnostics)
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
         if (system.HasErrors)
@@ -41,9 +35,6 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         var options = system.Config.Formatting ?? FormattingOptions.Default;
         var files = system.Sources;
         var filesChanged = 0;
-        // A skipped file is one the fix or the formatter refuses (it would
-        // drop a comment), so it stays unfixed and unformatted: `--check`
-        // fails on it, or CI would pass over a file it never checked.
         var filesSkipped = 0;
 
         var pending = new List<(string Path, string FileName, string Original)>();
@@ -73,20 +64,10 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         var imports = MissingImportRewriter.Rewrite(
             forallBindings.Select(result => result.Output!).ToList(), system.Config, systemPaths, system.Directory);
 
-        // Phase 2b, over the system: a PascalCase value name takes its value
-        // spelling (#1241, D16, TRULIC2165). Its reads are the ones the typing
-        // pass resolves to it, so a same-spelled type or case is left alone.
         var valueNames = ValueNameCaseRewriter.Rewrite(
             imports.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
-        // Phase 2c, over the system: a built-in member takes its value
-        // spelling (#1249, TRULIC2175): `s.length` becomes `s.Length`, and
-        // `xs.Head()` becomes `xs.Head`. Its sites
-        // are the ones analysis reports, so a declared field, a case and a
-        // function keep their spelling.
         var members = MemberSpellingRewriter.Rewrite(
             valueNames.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
-        // Analyze the repaired guards together so a spelling repair and its
-        // precondition conversion can land in the same run.
         var guardModules = members.Select(r => TrulicParser.Parse(r.Output)).ToArray();
         var guards = SemanticAnalyzer.Analyze(guardModules, system.Config, systemPaths, system.Directory);
         var preconditions = new IfRejectRewriter.RewriteResult[guardModules.Length];
@@ -103,26 +84,11 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             }
             preconditions[i] = result;
         }
-        // Phase 2d: exact-case capability labels and the same-type positional
-        // row lint both have mechanical label rewrites (#1305, #748).
         var rowLabels = VerifyRowLabelRewriter.Rewrite(
             preconditions.Select((result, i) => result.Output ?? members[i].Output).ToList(),
             system.Config, systemPaths, system.Directory);
-        // Phase 2e, over the system: a decision outcome Z3 proves no legal
-        // input reaches (#1276, TRULIC3022) is removed where the system still
-        // analyzes without a new error: a dead `else` (the last `else if`
-        // becomes `else`), a dead `then` without an `else`, a dead match arm.
         var deadOutcomes = Trulic.Verification.DeadOutcomeRemoval.Rewrite(
             rowLabels.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, cancellationToken);
-        // Phase 2f, over the system: a verify row for each outcome no row
-        // takes (#1276 Q2, TRULIC3005), with the inputs Z3 finds and `___`
-        // as its expected value, which the author states: the build stays
-        // red until they do. The rows run, so this phase asks what
-        // `trulic compile` asks, with the same proof cache.
-        // `--check` skips it (review B3): a row this phase would add is an
-        // untaken outcome, which `trulic compile` fails on and names the row
-        // for, so `--check` gates the rewrites of a build that can pass and
-        // CI's cold `compile` is the one run of the rows.
         var rows = settings.Check
             ? deadOutcomes.Select(r => new Trulic.Verification.RowSuggestion.RewriteResult(r.Output, 0)).ToList()
             : Trulic.Verification.RowSuggestion.Rewrite(

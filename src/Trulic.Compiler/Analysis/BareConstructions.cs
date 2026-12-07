@@ -3,14 +3,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// The type each <c>{ Field: … }</c> takes from its slot (#1241, D14), as
-/// this module spells it, keyed by the location of the brace. The typing pass
-/// types it over a first rewrite, and <see cref="UfcsRewriter"/> writes the
-/// name in, so every later reader reads <c>Money { … }</c>. A bare
-/// construction no slot types keeps its empty name, and the typing pass
-/// reports it.
-/// </summary>
 internal static class BareConstructions
 {
     internal static readonly IReadOnlyDictionary<SourceLocation, string> None =
@@ -76,8 +68,6 @@ internal static class BareConstructions
         return Read(rewritten, module, analysis);
     }
 
-    /// <summary>The shape or entity a bare construction builds, as
-    /// <paramref name="module"/> spells it; null when no slot types it.</summary>
     internal static string? TypeOf(ConstructExpr construct, ModuleDecl module, ModuleAnalysis analysis) =>
         analysis.Typed.TypeOf(construct) is { } type
         && analysis.DeclarationOf(type) is { } declaration
@@ -99,9 +89,6 @@ internal static class BareConstructions
                 yield return found;
     }
 
-    /// <summary>How <paramref name="module"/> names <paramref name="name"/>
-    /// of <paramref name="owner"/>: bare when it is its own or imported by
-    /// name, else through the import's alias or the module's path.</summary>
     private static string Spelling(ModuleDecl module, string owner, string name)
     {
         if (string.Equals(owner, module.Name, StringComparison.Ordinal))

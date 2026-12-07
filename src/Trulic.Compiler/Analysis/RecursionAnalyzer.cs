@@ -3,58 +3,14 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Detects recursive call graphs across user functions. Trulic guarantees
-/// termination by construction: no <c>pure</c> or <c>contextual</c> function
-/// may call itself directly or transitively. Iteration is reserved for
-/// built-in bounded operations (collection ops, projections, transitions).
-/// <para>
-/// <c>extern</c> declarations have no body and are inherently non-recursive
-/// from the analyzer's perspective — the host is free to recurse internally,
-/// but the spec does not see through the boundary.
-/// </para>
-/// <para>
-/// Termination is a property of what EXECUTES, so the rule reads the edges a
-/// call can follow at run time: bodies, check clauses, and the construction
-/// edges a constrained type's checks close. A <c>verify</c> row is a fixture —
-/// it evaluates its call once against the bodies, so any non-termination it
-/// could reach is already a cycle among those edges, and a row naming its own
-/// function closes nothing (#979). <see cref="CallGraph"/> therefore does not
-/// carry verify-row edges.
-/// </para>
-/// Recursive *type* definitions remain allowed; the ban applies only to
-/// call graphs.
-/// </summary>
 public static class RecursionAnalyzer
 {
-    /// <summary>
-    /// Analyze the call graph across <paramref name="modules"/> and yield a
-    /// <c>TRULIC2038</c> diagnostic for every function that participates in a
-    /// cycle. All functions in each cycle are reported; the diagnostic
-    /// message enumerates the actual cycle path so the user can break it at
-    /// any point.
-    /// </summary>
     public static IEnumerable<ModuleDiagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)
     {
-        // The shared call graph keeps externs as sink nodes; a sink can never
-        // be in a cycle, so cycle detection is unchanged by their presence.
         var cg = CallGraph.Build(modules);
         return FindCycles(cg.Edges, cg.Locations, cg.DisplayNames, cg.Modules);
     }
 
-    // -------------------------------------------------------------------------
-    // Cycle detection (Tarjan's SCC algorithm, iterative)
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Find every cycle in the call graph and emit one diagnostic per
-    /// function in each cycle. Uses Tarjan's strongly-connected-component
-    /// algorithm. A non-trivial SCC (more than one node) is a cycle; a
-    /// single-node SCC is a cycle only if the node has a self-loop edge.
-    /// The diagnostic message reconstructs an actual cycle path (via DFS
-    /// inside the SCC) so the user sees the true call chain, not an
-    /// alphabetised name list.
-    /// </summary>
     private static IEnumerable<ModuleDiagnostic> FindCycles(
         IReadOnlyDictionary<string, HashSet<string>> graph,
         IReadOnlyDictionary<string, SourceLocation> locations,
@@ -137,8 +93,6 @@ public static class RecursionAnalyzer
 
         foreach (var component in sccs)
         {
-            // A cycle is either a non-trivial SCC, or a single-node SCC
-            // that has a self-loop edge in the graph.
             bool isCycle;
             if (component.Count > 1)
                 isCycle = true;
@@ -151,9 +105,6 @@ public static class RecursionAnalyzer
             var cyclePath = ReconstructCyclePath(component, graph);
             var pathDisplay = string.Join(" → ", cyclePath.Select(n => displayNames[n])) + " → " + displayNames[cyclePath[0]];
 
-            // Report each function in the SCC, ordered by source location
-            // so the diagnostic stream is deterministic regardless of how
-            // Tarjan happened to pop the stack.
             foreach (var name in component.OrderBy(n => (locations[n].Line, locations[n].Column, n), Comparer<(int, int, string)>.Default))
             {
                 yield return new ModuleDiagnostic(
@@ -170,20 +121,10 @@ public static class RecursionAnalyzer
         }
     }
 
-    /// <summary>
-    /// Reconstruct an actual call path through the SCC, returning a list
-    /// whose first element calls the second, the second the third, and so
-    /// on, with the last element calling the first to close the cycle.
-    /// Falls back to the SCC's existing order if no path is found (which
-    /// would be a bug, since the SCC by definition has one).
-    /// </summary>
     private static List<string> ReconstructCyclePath(
         List<string> sccNodes,
         IReadOnlyDictionary<string, HashSet<string>> graph)
     {
-        // Start from the lexicographically smallest node so the rendered
-        // path is stable across runs even when the SCC has multiple equally
-        // valid cycle starts.
         var start = sccNodes.OrderBy(n => n, StringComparer.Ordinal).First();
         var sccSet = new HashSet<string>(sccNodes, StringComparer.Ordinal);
         var path = new List<string> { start };
@@ -192,8 +133,6 @@ public static class RecursionAnalyzer
         if (TryFindCycle(start, start, graph, sccSet, path, visited))
             return path;
 
-        // Defensive: if reconstruction fails (shouldn't happen for a real
-        // SCC), fall back to the SCC's natural order.
         return sccNodes;
     }
 

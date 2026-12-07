@@ -1,15 +1,5 @@
 namespace Trulic.Compiler.Config;
 
-/// <summary>
-/// One glob of the <c>exclude</c> list in <c>trulic.json</c> (#922). It is
-/// matched against a file path relative to the root, with <c>/</c> between
-/// segments. <c>**</c> is zero or more whole segments, <c>*</c> is any run of
-/// characters inside one segment, and <c>?</c> is one character inside one
-/// segment. Every other character matches itself, case-sensitively on every
-/// operating system, so one config selects the same files on every machine.
-/// There is no negation. The CLI, the language server and the source generator
-/// all match through this type, by way of <see cref="TrulicSources"/>.
-/// </summary>
 public sealed class SourceGlob
 {
     private readonly string[] _segments;
@@ -20,13 +10,8 @@ public sealed class SourceGlob
         _segments = pattern.Split('/');
     }
 
-    /// <summary>The glob as written in <c>trulic.json</c>.</summary>
     public string Pattern { get; }
 
-    /// <summary>
-    /// The glob for <paramref name="pattern"/>, or null with
-    /// <paramref name="error"/> naming what is wrong with it.
-    /// </summary>
     public static SourceGlob? TryParse(string pattern, out string? error)
     {
         error = Validate(pattern);
@@ -57,10 +42,6 @@ public sealed class SourceGlob
         return null;
     }
 
-    /// <summary>
-    /// Whether the glob matches <paramref name="relativePath"/>, a path relative
-    /// to the root with <c>/</c> separators.
-    /// </summary>
     public bool IsMatch(string relativePath) =>
         Match(0, relativePath.Split('/'), 0);
 

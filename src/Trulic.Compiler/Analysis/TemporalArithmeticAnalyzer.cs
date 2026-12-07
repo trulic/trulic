@@ -6,61 +6,11 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Refuses arithmetic and ordering over a temporal operand that §3.1 does not
-/// define (#675, #793).
-///
-/// <para>The table is <see cref="ExpressionTypes.ClassifyTemporalArithmetic"/>,
-/// which the binder also types from. One owner, so the type a consumer reads
-/// and the refusal an author sees cannot disagree. A rule of its own here would
-/// be a second reading of the same question.</para>
-///
-/// <para>Refusing is what this rule buys, and each refused shape fails
-/// differently without it. <c>Duration * Decimal</c> COMPILES. C# converts the
-/// <c>decimal</c> to a <c>double</c> implicitly, and <c>TimeSpan</c> defines
-/// <c>operator *(TimeSpan, double)</c>. The value survives an unstated
-/// conversion. <c>Duration + Instant</c>, <c>Duration - Instant</c> and
-/// <c>Duration + Integer</c> reach the author as CS0019 from generated code.
-/// That names a C# type nothing in the source spells. Both are answers the
-/// language never gave.</para>
-/// <para>A whole count is the one scaling the language defines.
-/// <c>Duration * Integer</c> lowers through <c>TimeSpan.FromTicks</c> over a
-/// checked tick multiply, so no <c>double</c> is on the path (#796).</para>
-///
-/// <para>A CIVIL operand fails a third way, and it is the worst of the three.
-/// <c>Time - Time</c> and <c>LocalDateTime - LocalDateTime</c> COMPILED: the host's
-/// <c>TimeOnly</c> and <c>System.DateTime</c> each subtract to a
-/// <c>TimeSpan</c>, so those two reached no diagnostic at all and handed back a
-/// value of a type the language never named. The other civil cells reached the
-/// author as CS0019 or CS0023. Ordering over two values of one civil name stays
-/// defined, and <c>CivilTemporalArithmeticTests.TheSilenceCorpus</c> holds
-/// every adjacent legal program green.</para>
-///
-/// <para>Positive determination on BOTH operands. An operand the binder cannot
-/// type declines, because over-fire is the expensive failure for a
-/// non-overridable error.</para>
-/// </summary>
 public static class TemporalArithmeticAnalyzer
 {
-    /// <summary>
-    /// The operators this rule answers for. Equality is deliberately absent —
-    /// <see cref="ScalarEqualityAnalyzer"/> owns <c>==</c> / <c>!=</c> (#789).
-    /// <para>
-    /// <c>%</c> is deliberate and unreachable today. No <c>%</c> lexes, which
-    /// <c>LexerTests.PercentSign_DoesNotLex</c> re-measures. <c>TimeSpan</c>
-    /// defines no <c>%</c> either. This row therefore refuses a temporal one
-    /// the day the token lands, instead of letting it emit CS0019 first.
-    /// </para>
-    /// </summary>
     private static readonly HashSet<string> Operators =
         new(System.StringComparer.Ordinal) { "+", "-", "*", "/", "%", "<", "<=", ">", ">=" };
 
-    /// <summary>
-    /// Walks every expression <see cref="ExpressionRootEnumerator"/> enumerates.
-    /// That is the executable roots PLUS the <c>verify</c> rows
-    /// (with or without <c>forall</c>), <c>example</c> values and <c>@Tag(…)</c>
-    /// arguments. The question is "what text will be lowered".
-    /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
         => Analyze(module, ModuleAnalysis.Build(module, allModules));
@@ -105,21 +55,12 @@ public static class TemporalArithmeticAnalyzer
         || node is UnaryExpr { Operator: "-" }
         || node is RoundedExpr;
 
-    /// <summary>
-    /// One binary comparison, from this rule's table. Reachable so a row can be
-    /// LOWERED to the <see cref="BinaryExpr"/> its `where` twin is and checked
-    /// here, rather than a second copy of the question living beside a row
-    /// (#908). <c>ComparisonOperatorAnalyzer</c> is the caller.
-    /// </summary>
     internal static void CheckBinary(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        // Through the operand-pair owner, so a target-typed string literal
-        // arrives as the scalar it denotes (#794). Its own String type would
-        // name a mixup of two types the author never wrote.
         var (left, right) = ExpressionTypes.OperandBaseTypes(node, scope, analysis);
         CheckPair(node, left, right, diagnostics);
     }
@@ -138,12 +79,6 @@ public static class TemporalArithmeticAnalyzer
             TypeProse.Operation(node.Operator, left!, right!), Remedy(node.Operator, left!, right!), node.Location));
     }
 
-    /// <summary>
-    /// The temporal half of <c>ScalarArithmeticAnalyzer.CheckUnorderableSide</c>:
-    /// an ORDERING over a temporal name that carries none — a
-    /// <c>CalendarDuration</c>, whose months are no count of ticks — is refused
-    /// whatever the other side is, including a side nothing types (#908).
-    /// </summary>
     private static void CheckUnorderableSide(
         string op, string? left, string? right, SourceLocation location,
         List<Diagnostic> diagnostics)
@@ -176,12 +111,6 @@ public static class TemporalArithmeticAnalyzer
         diagnostics.Add(Refuse($"`-{operand}`", NegationRemedy(operand!), node.Location));
     }
 
-    /// <summary>
-    /// What a negated temporal value should have been. A civil name is a label
-    /// rather than a quantity, so the window advice a <c>Duration</c> gets
-    /// would send its author to a type the source never mentions — and so
-    /// would <c>daysUntil</c>, which only a <c>Date</c> carries.
-    /// </summary>
     private static string NegationRemedy(string operand) => operand switch
     {
         "Instant" =>
@@ -197,9 +126,6 @@ public static class TemporalArithmeticAnalyzer
             + "timeline",
     };
 
-    // A rounded division is a `rounded` over a `/` operand, and division is
-    // refused for every temporal pair by `CheckPair`. What is left is a
-    // temporal value rounded directly, which has no decimal places.
     private static void CheckRounded(
         RoundedExpr node,
         IReadOnlyDictionary<string, string> scope,
@@ -223,23 +149,6 @@ public static class TemporalArithmeticAnalyzer
             DiagnosticSeverity.Error,
             location);
 
-    /// <summary>
-    /// What the author can write instead, naming the types the author WROTE.
-    /// Where a defined row does the job the remedy names it, and following it
-    /// lands on a program that compiles.
-    /// <para>
-    /// Every remedy names a spelling that COMPILES: shifting a calendar label
-    /// by months or days is <c>a.plus(span)</c> or <c>a.plusClamping(span)</c>
-    /// over a <c>CalendarDuration</c>, and the remedies name those members.
-    /// <c>CivilTemporalArithmeticTests.EveryRemedyNamesASpellingThatCompiles</c>
-    /// runs each named form rather than reading the sentence.
-    /// </para>
-    /// <para>
-    /// Reaching the timeline FROM a zoneless <c>LocalDateTime</c> is a defined row,
-    /// so the remedy for shifting one names it. A <c>Date</c> and a
-    /// <c>Time</c> have no way up, and their remedy says so.
-    /// </para>
-    /// </summary>
     private static string Remedy(string op, string left, string right) => (op, left, right) switch
     {
         ("+", "Duration", "Instant") =>
@@ -249,8 +158,6 @@ public static class TemporalArithmeticAnalyzer
             + "for the earlier instant, or `Instant - Instant` for the window between two",
         ("+" or "-", "Instant", "Instant") =>
             "Two instants subtract to the `Duration` between them; they do not add",
-        // The civil rows come before the general ones, so each names the
-        // spelling for ITS domain rather than the list of every defined row.
         ("-", "Date", "Date") =>
             "Two calendar days count the days between them — write `a.daysUntil(b)` for the "
             + "count, which is total and exact",
@@ -261,11 +168,6 @@ public static class TemporalArithmeticAnalyzer
         ("-", "LocalDateTime", "LocalDateTime") =>
             "A `LocalDateTime` carries no zone, so the window between two of them depends on a "
             + "zone nobody wrote. Subtract two `Instant` values for the window between them",
-        // A calendar span is nobody's operand. It shifts a label through a
-        // MEMBER, because "31 January plus one month" is a policy and an
-        // operator has room for one answer (#798). These rows come before the
-        // civil ones below, so a pair carrying a span gets the span's advice
-        // rather than the label's.
         ("+" or "-", "Date" or "LocalDateTime", "CalendarDuration") =>
             TypeProse.DescribeCapitalised(left) + " shifts by " + CalendarShiftAdvice,
         ("+" or "-", "CalendarDuration", "Date" or "LocalDateTime") =>
@@ -299,22 +201,12 @@ public static class TemporalArithmeticAnalyzer
             + "`Duration * Integer`",
     };
 
-    /// <summary>
-    /// What a calendar span DOES, in the half-sentence every row that names one
-    /// ends with. Both members are named, because the split between them is the
-    /// decision the author has to make.
-    /// </summary>
     private const string CalendarShiftAdvice =
         "a `CalendarDuration`, and it shifts through a member rather than an operator because "
         + "\"31 January plus one month\" is a policy: write `a.plus(span)` to refuse the day the "
         + "shifted month does not have, or `a.plusClamping(span)` to take it back to the last "
         + "day it does";
 
-    /// <summary>
-    /// What to write instead when one operand is a calendar span and no member
-    /// takes the pair. Each arm names only what the program in front of the
-    /// author actually has.
-    /// </summary>
     private static string CalendarSpanRemedy(string op, string left, string right)
     {
         var other = string.Equals(left, "CalendarDuration", System.StringComparison.Ordinal)
@@ -344,27 +236,14 @@ public static class TemporalArithmeticAnalyzer
     private static bool IsCivil(string baseType) =>
         baseType is "Date" or "Time" or "LocalDateTime";
 
-    /// <summary>The civil operand of a pair that has one, preferring the left
-    /// so a civil pair names the type the author wrote first.</summary>
     private static string CivilOf(string left, string right) => IsCivil(left) ? left : right;
 
     private static string OtherOf(string left, string right) => IsCivil(left) ? right : left;
 
-    /// <summary>
-    /// What to write instead of shifting a calendar label, by what the OTHER
-    /// operand is. One catch-all here named <c>Date</c>, <c>daysUntil</c> and
-    /// <c>CalendarDuration</c> to every author, including the one who wrote
-    /// <c>Time + Integer</c> — a program with no `Date` in it, over a receiver
-    /// that carries no `daysUntil`, pointed at a type nothing can spell. A
-    /// remedy that is false of the program it refuses is worse than none, and
-    /// this code is not overridable.
-    /// </summary>
     private static string CivilShiftRemedy(string civil, string other)
     {
         if (string.Equals(other, "Duration", System.StringComparison.Ordinal))
         {
-            // A `LocalDateTime` has a way up (#797) and the other two labels do not,
-            // so each remedy names what its own receiver can actually write.
             return string.Equals(civil, "LocalDateTime", System.StringComparison.Ordinal)
                 ? "A `LocalDateTime` is not on the timeline, so an exact window does not shift it. "
                     + "Convert the label with `.at(zone)` — or `.atEarlier(zone)` / "
@@ -402,17 +281,6 @@ public static class TemporalArithmeticAnalyzer
             + "no operation over the two";
     }
 
-    /// <summary>
-    /// What to compare instead, naming the types the author WROTE. A zoneless
-    /// <c>LocalDateTime</c> reaches this table against a <c>Duration</c>, and no
-    /// instant is written there. So the remedy must not name one.
-    /// <para>
-    /// The named type is always a temporal operand, which is why the advice
-    /// LANDS. Every name <see cref="ExpressionTypes.IsTemporalBase"/> holds
-    /// orders against itself as a defined row. Naming the other operand could
-    /// advise a comparison the host refuses, such as two <c>Uuid</c> values.
-    /// </para>
-    /// </summary>
     private static string ComparisonRemedy(string left, string right)
     {
         var leftTemporal = ExpressionTypes.IsTemporalBase(left);

@@ -4,11 +4,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// The inferred type of each verify-row value and example value, for the
-/// generated docs (#1241, D5). It reads the typed table, so a page shows the
-/// type every other reader sees.
-/// </summary>
 public sealed class DocInferredTypes
 {
     private readonly Dictionary<string, (TypedModule Typed, IReadOnlyDictionary<SourceLocation, (AstNode Node, BoundType Type)> Values)> _byModule;
@@ -22,16 +17,8 @@ public sealed class DocInferredTypes
         _analyses = analyses ?? new Dictionary<string, ModuleAnalysis>(StringComparer.Ordinal);
     }
 
-    /// <summary>No types: a page rendered without an analysis shows none.</summary>
     public static DocInferredTypes None { get; } = new([]);
 
-    /// <summary>
-    /// The declared error each transition rejection of <paramref name="modules"/>,
-    /// a fact's among them, rejects with where the binder reads it as a value, read in the module
-    /// that writes it (<see cref="DocRejections"/>). A decorating block's
-    /// displayed graph holds its union's checks, so each payload is looked up
-    /// by the module whose block holds it.
-    /// </summary>
     internal Func<AstNode, string?> RejectionErrors(IReadOnlyList<ModuleDecl> modules)
     {
         var owners = new Dictionary<AstNode, string>(ByReference.Instance);
@@ -46,16 +33,11 @@ public sealed class DocInferredTypes
             : null;
     }
 
-    /// <summary>The error a group of facts in <paramref name="module"/>
-    /// rejects into (<see cref="TransitionRejections.FactError"/>), as that
-    /// module spells it, or null where the group names none or no analysis
-    /// ran.</summary>
     internal string? FactErrorOf(string module, HandlesGroup group) =>
         _analyses.TryGetValue(module, out var analysis) && TransitionRejections.FactError(group, analysis) is { } error
             ? TransitionRejections.Spelling(error, analysis)
             : null;
 
-    /// <summary>The types the analysis gave each module's values.</summary>
     public static DocInferredTypes From(AnalysisResult result)
     {
         var byModule = new Dictionary<string, (TypedModule, IReadOnlyDictionary<SourceLocation, (AstNode, BoundType)>)>(StringComparer.Ordinal);
@@ -71,13 +53,9 @@ public sealed class DocInferredTypes
         return new(byModule, byName);
     }
 
-    /// <summary>The type of the value at <paramref name="value"/>'s place, or
-    /// null where the table holds none.</summary>
     internal string? TypeOf(string module, AstNode value) =>
         Find(module, value) is { } found ? InferredTypes.Spell(found.Type) : null;
 
-    /// <summary>The type of a value whose text does not name it, or null:
-    /// the Markdown page shows only what it would otherwise hide.</summary>
     internal string? InferredOf(string module, AstNode value) =>
         Find(module, value) is { } found && !InferredTypes.SpellsItsType(Written(value), found.Node, found.Typed)
             ? InferredTypes.Spell(found.Type)
@@ -89,8 +67,6 @@ public sealed class DocInferredTypes
             ? (entry.Typed, found.Node, found.Type)
             : null;
 
-    /// <summary>A row binds a capability by name (`Moment: "…"`): the value
-    /// is what it binds.</summary>
     private static AstNode Written(AstNode value) => value is FieldAssignment named ? named.Value : value;
 
     private sealed class ByReference : IEqualityComparer<AstNode>

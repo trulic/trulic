@@ -14,44 +14,10 @@ using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification;
 
-/// <summary>
-/// The row suggestion for an untaken outcome (#1276 Q2 = A,
-/// <see cref="DiagnosticCodes.UntakenOutcome"/>): Z3 finds inputs that reach
-/// the outcome, over the path conditions the dead-outcome rule asks
-/// (<see cref="OutcomeReachability"/>), and <c>trulic compile fix</c> adds a
-/// verify row with those inputs and <see cref="TrulicIdentifier.RowBlank"/>
-/// as its expected value, on the function or alias that owns the outcome. The
-/// expected value is never read from the code: a row that states what the
-/// code does is a snapshot of it, not a claim about what it should do, and
-/// mutation could not tell the two apart. The blank keeps the build red
-/// (TRULIC2002) until the author states the value.
-/// <para>A row is suggested only when every input has a literal form a row
-/// can write and the function takes no capability: a whole number, a
-/// <c>Decimal</c> or a <c>Boolean</c> as Z3 gives it; a union input as the
-/// payload-free variant whose recogniser holds (<c>Light.Green</c>); and a
-/// <c>String</c> the question reads only by equality with other String
-/// inputs, or not at all, as letters that keep the model's equalities
-/// (<see cref="OutcomeReachability.ModelInput"/>). When no such input is
-/// found, no row is suggested and TRULIC3005 says so. Unsupported expressions
-/// can prevent an outcome from encoding: a
-/// <c>String</c> literal, which it refuses (ADR-0028), or a
-/// <c>table</c>.</para>
-/// <para><see cref="Plan"/> is the one insertion both surfaces apply:
-/// <c>trulic compile fix</c> (<see cref="Rewrite"/>) and the editor's quick
-/// fix.</para>
-/// </summary>
 public static class RowSuggestion
 {
-    /// <summary>The row Z3's inputs make for one untaken outcome.</summary>
-    /// <param name="Target"><c>Module.Owner</c>.</param>
-    /// <param name="Key">The untaken outcome.</param>
-    /// <param name="Inputs">The inputs as the message names them: <c>n = -1</c>.</param>
-    /// <param name="Row">The row: <c>(-1) == ___</c>.</param>
-    /// <param name="ModuleIndex">Index of the owner's module in the list
-    /// <see cref="Rows"/> was given.</param>
     public sealed record Suggested(string Target, OutcomeKey Key, string Inputs, string Row, int ModuleIndex);
 
-    /// <summary>Measured suggestions and operational losses, which supply no negative reachability evidence.</summary>
     public sealed class RowBatch : System.Collections.ObjectModel.ReadOnlyDictionary<(string Target, OutcomeKey Key), Suggested>
     {
         public RowBatch(Dictionary<(string Target, OutcomeKey Key), Suggested> rows, IReadOnlyDictionary<string, string>? operationalLosses = null) : base(rows)
@@ -59,11 +25,6 @@ public static class RowSuggestion
         public IReadOnlyDictionary<string, string> OperationalLosses { get; }
     }
 
-    /// <summary>
-    /// The rows for the outcomes <paramref name="untaken"/> names, by target
-    /// (<c>Module.Function</c>) over <paramref name="modules"/>. An outcome
-    /// with no row is left out.
-    /// </summary>
     public static RowBatch Rows(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>> untaken,
@@ -113,7 +74,6 @@ public static class RowSuggestion
         return new RowBatch(rows, losses);
     }
 
-    /// <summary>The inputs and the row, or null when an input has no literal.</summary>
     private static (string Inputs, string Row)? Spell(
         FunctionDecl fn, ModuleAnalysis analysis, OutcomeKey key,
         IReadOnlyDictionary<string, OutcomeReachability.ModelInput> values)
@@ -125,15 +85,10 @@ public static class RowSuggestion
             var baseType = analysis.BaseTypeName(parameter.Type);
             if (input.Variant is { } variant)
             {
-                // The union as this module names it, and the variant the
-                // model's recogniser picks.
                 literals.Add($"{baseType}.{variant}");
                 continue;
             }
             var text = input.Text;
-            // An element of an opaque sort names no value a row could write,
-            // except a String the question reads only by equality with other
-            // String inputs: a letter per element keeps every equality.
             if (text.StartsWith(SmtTypeMapping.OpaqueSortPrefix, StringComparison.Ordinal)
                 && !(input.ByEqualityOnly && baseType == "String"))
                 return null;
@@ -152,18 +107,11 @@ public static class RowSuggestion
         return (inputs, $"({string.Join(", ", literals)}) {assertion} {TrulicIdentifier.RowBlank}");
     }
 
-    /// <summary>The message's second sentence for an untaken outcome:
-    /// the suggested row, or that there is none.</summary>
     internal static string Sentence(Suggested? suggested) => suggested is null
         ? "The verifier could not name inputs a row can write that reach it, so no row is suggested"
         : $"The inputs ({suggested.Inputs}) reach it: `trulic compile fix` adds the row `{suggested.Row}`, "
             + "and the expected value is yours to state";
 
-    /// <summary>
-    /// Whether a row is inserted under <paramref name="config"/>: only while
-    /// <see cref="DiagnosticCodes.UntakenOutcome"/> stays an error, so
-    /// <c>compile fix --check</c> passes on what <c>compile</c> passes.
-    /// </summary>
     public static bool Inserts(Compiler.Config.TrulicProjectConfig? config)
     {
         if (config is null) return true;
@@ -172,19 +120,8 @@ public static class RowSuggestion
             && configured.Severity == DiagnosticSeverity.Error;
     }
 
-    /// <summary>An insertion of <c>Text</c> at <c>At</c>.</summary>
     public sealed record Insertion(SourceLocation At, string Text);
 
-    /// <summary>
-    /// The insertion of <paramref name="rows"/> into <paramref name="function"/>,
-    /// as parsed from <paramref name="source"/>: after the last row of its
-    /// first verify block, or, for an owner with none, in a new block
-    /// named for the owner, before a function body or after an alias. Null when there is no row,
-    /// or the block's closing brace (the body's opening brace) does not
-    /// start its own line. A new block, or a row of an empty one, steps in by
-    /// <paramref name="options"/>' indent (trulic.json <c>formatting</c>,
-    /// review N10), as the formatter writes it.
-    /// </summary>
     public static Insertion? Plan(
         string source, AstNode function, IReadOnlyList<string> rows,
         Compiler.Formatting.FormattingOptions? options = null)
@@ -225,14 +162,6 @@ public static class RowSuggestion
                 + $"{outer}{unit}}}\n");
     }
 
-    /// <summary>
-    /// The editor's insertion plan: <see cref="Plan"/> on the source, or
-    /// on canonical text whose trivia is limited to the target verify block.
-    /// Null when neither plans or the function name is ambiguous.
-    /// <c>Formatted</c> means the insertion applies to the returned planning
-    /// document. The caller replaces only the original verify span, or inserts
-    /// the new block at its declaration when no block exists.
-    /// </summary>
     public static (string Source, Insertion Insertion, bool Formatted)? PlanOne(
         string source, ModuleDecl module, string function, IReadOnlyList<string> rows,
         Compiler.Formatting.FormattingOptions? options = null)
@@ -283,13 +212,11 @@ public static class RowSuggestion
         && lines[line - 1].Length >= column
         && lines[line - 1][..(column - 1)].Trim().Length == 0;
 
-    /// <summary>The spaces and tabs a line starts with.</summary>
     private static string LeadingWhitespace(string[] lines, int line) =>
         line >= 1 && line <= lines.Length
             ? lines[line - 1][..(lines[line - 1].Length - lines[line - 1].TrimStart(' ', '\t').Length)]
             : "";
 
-    /// <summary><paramref name="source"/> with <paramref name="insertion"/> applied.</summary>
     public static string Apply(string source, Insertion insertion)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -305,20 +232,8 @@ public static class RowSuggestion
         return source[..offset] + insertion.Text + source[offset..];
     }
 
-    /// <summary>The outcome of one source: the rewritten text, or the input
-    /// unchanged when nothing applied.</summary>
     public sealed record RewriteResult(string Output, int Applied);
 
-    /// <summary>
-    /// The <c>compile fix</c> rewrite over a whole system: the rows run, and
-    /// each TRULIC3005 with a suggested row gets it, one row per outcome on
-    /// the owner. A system with an error other than
-    /// TRULIC3005, or an incomplete verification result, is left as written:
-    /// its untaken outcomes are not yet the ones a passing set of rows
-    /// leaves, so a row for them could be one the author never needs.
-    /// <paramref name="cacheRoot"/> is the proof cache's root, as
-    /// <c>trulic compile</c> passes it.
-    /// </summary>
     public static IReadOnlyList<RewriteResult> Rewrite(
         IReadOnlyList<string> sources,
         Compiler.Config.TrulicProjectConfig? config = null,
@@ -339,10 +254,6 @@ public static class RowSuggestion
             parsed.Add(new ParsedSource(paths?[i] ?? $"source{i}.trulic", module, diagnostics));
         }
         var run = VerifyRunner.RunParsed(parsed, cacheRoot, config, configDirectory, null, cancellationToken);
-        // Whether the build accepts the program, at the severities trulic.json
-        // gives (review B1, #1276): an error the project lowered, such as a
-        // dead outcome it keeps, does not stop the row, and a warning it
-        // raises to an error does.
         if (run.Diagnostics.Any(d => d.Code != DiagnosticCodes.UntakenOutcome
                 && Internal.VerificationPipeline.TheBuildRejects(d, config))
             || run.Results.Any(r => r.State is VerificationState.Failed or VerificationState.Unverified)
@@ -353,9 +264,6 @@ public static class RowSuggestion
         var results = new List<RewriteResult>(unchanged);
         for (var i = 0; i < parsed.Count; i++)
         {
-            // By the module's index in the run, not its name (review N14).
-            // One insertion per function: its rows in outcome order, each
-            // written once.
             var byFunction = run.SuggestedRows
                 .Where(s => s.ModuleIndex == i)
                 .GroupBy(s => CheckOwners.LocalTarget(s.Target), StringComparer.Ordinal)
@@ -367,10 +275,6 @@ public static class RowSuggestion
             if (byFunction.Count == 0) continue;
             var output = sources[i];
             var insertions = Plans(output, parsed[i].Module!, byFunction, options);
-            // A block the plan cannot insert into (its closing brace shares
-            // a line, `verify "x" { (3) == 1 }`) is planned on the formatted
-            // text, which `compile fix` writes anyway (review N1), so one run
-            // adds every row.
             if (insertions.Count < byFunction.Count
                 && Compiler.Formatting.Formatter.Format(output, options).Output is { } formatted
                 && TrulicParser.TryParse(formatted).Module is { } reformatted)
@@ -388,8 +292,6 @@ public static class RowSuggestion
         return results;
     }
 
-    /// <summary>The insertion for each row owner of <paramref name="module"/>
-    /// the plan can insert into.</summary>
     private static List<Insertion> Plans(
         string source, ModuleDecl module,
         IReadOnlyList<(string Function, IReadOnlyList<string> Rows)> byFunction,

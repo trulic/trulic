@@ -1,9 +1,5 @@
 namespace Trulic.Compiler.Ast;
 
-// ---------------------------------------------------------------------------
-// Statements
-// ---------------------------------------------------------------------------
-
 public record LetStatement(
     string Name,
     TypeRef? TypeAnnotation,
@@ -38,15 +34,11 @@ public record ExprStatement(
     SourceLocation Location
 ) : AstNode(Location);
 
-/// <summary>
-/// A block of statements with an optional trailing return expression.
-/// </summary>
 public record Block(
     IReadOnlyList<AstNode> Statements,
     AstNode? TrailingExpr,
     SourceLocation Location
 ) : AstNode(Location)
 {
-    /// <summary>True for the brace-free block synthesized by an <c>else if</c>.</summary>
     public bool IsElseIf { get; init; }
 }

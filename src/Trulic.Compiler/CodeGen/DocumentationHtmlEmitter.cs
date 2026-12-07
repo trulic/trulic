@@ -3,25 +3,10 @@ using Trulic.Compiler.Docs;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>One Markdown page the HTML page embeds, in sidebar order.</summary>
-/// <param name="Id">The section's anchor: <c>index</c>, <c>requirements</c>, <c>governance</c>, or <c>m-</c> plus the module name.</param>
-/// <param name="Title">The sidebar label.</param>
-/// <param name="Markdown">The page as the Markdown emitter wrote it.</param>
-/// <param name="Module">The module the page renders, or null for the index and the derived views.</param>
 public sealed record HtmlDocPage(string Id, string Title, string Markdown, string? Module);
 
-/// <summary>
-/// Writes <c>docs/generated/index.html</c> (#922, #165): every Markdown page on
-/// one self-contained page, with a sidebar, a filter box, and the
-/// whole-system trust report, sampled mutation equivalences, extern justifications
-/// and obligation map. The page works offline: its styles and its one script
-/// block are inline, and the script block — the filter and the pinned Mermaid
-/// that draws the state diagrams — is the same bytes for every system, so a
-/// docs diff shows only the content lines that changed.
-/// </summary>
 public static class DocumentationHtmlEmitter
 {
-    /// <summary>The words the filter's <c>?</c> explains.</summary>
     internal const string FilterHelp =
         "Plain text matches declaration names and requirement ids. "
         + "@Tag matches declarations that carry the tag. "
@@ -29,9 +14,6 @@ public static class DocumentationHtmlEmitter
         + "missing: matches functions with an unmet obligation; missing:Variant names one. "
         + "Several terms must all match.";
 
-    /// <summary>Renders the page of <paramref name="docs"/> from its
-    /// Markdown <paramref name="pages"/>. <paramref name="mermaidScript"/> is
-    /// the pinned <c>mermaid.min.js</c>, inlined as it is.</summary>
     public static string Emit(DocSystem docs, IReadOnlyList<HtmlDocPage> pages, string mermaidScript)
     {
         if (docs is null) throw new ArgumentNullException(nameof(docs));
@@ -127,11 +109,6 @@ public static class DocumentationHtmlEmitter
         ("obligation-map", "Obligation map"),
     ];
 
-    /// <summary>
-    /// The attributes of the block a level-3 heading opens: the declaration's
-    /// name, its tags, the requirements it fulfils, its trust kinds and its
-    /// missing obligations, all lower-cased for the filter.
-    /// </summary>
     private static string? DeclarationAttributes(
         DocModule module,
         string identity,
@@ -145,8 +122,6 @@ public static class DocumentationHtmlEmitter
         var side = target is null ? SideOf(identity)
             : target.Kind == "function" ? DeclarationSide.Function : DeclarationSide.Type;
         var key = (Module: module.Name, Side: side, Declaration: name);
-        // The whole-system tables link to this id; should two headings still
-        // share one, the first keeps it.
         var heading = HeadingId(module, key.Side, name);
         var id = heading;
         for (var n = 2; !usedIds.Add(id); n++)
@@ -174,19 +149,11 @@ public static class DocumentationHtmlEmitter
         }
     }
 
-    /// <summary>The word <c>data-missing</c> holds for any unmet obligation, so <c>missing:</c> alone matches.</summary>
     private const string UnmetObligation = "obligations";
 
     private static readonly string[] DeclarationKeywords =
         ["private ", "public ", "extern ", "pure ", "contextual ", "type ", "trait ", "union ", "enum ", "error ", "shape ", "entity "];
 
-    /// <summary>
-    /// The declared name a level-3 heading of a module page names: the code
-    /// span's identifier after its modifier and keyword (<c>private</c>,
-    /// <c>public</c>, <c>extern</c>, <c>pure</c>, <c>contextual</c>, or the
-    /// kind a private type's heading names), or null for a heading that names
-    /// none.
-    /// </summary>
     internal static string? DeclarationName(string rawHeading)
     {
         var text = rawHeading.Trim();
@@ -216,15 +183,11 @@ public static class DocumentationHtmlEmitter
         return map;
     }
 
-    /// <summary>Which declarations a heading's name is unique among: a
-    /// function and a type can share a name in one module.</summary>
     private enum DeclarationSide { Function, Type }
 
     private static readonly string[] FunctionKeywords =
         [.. ((DocFunctionKind[])Enum.GetValues(typeof(DocFunctionKind))).Select(kind => DocJson.NameOf(kind) + " ")];
 
-    /// <summary>The side a module-page heading is on: a function's heading
-    /// starts with its keyword after any visibility, a type's does not.</summary>
     private static DeclarationSide SideOf(string rawHeading)
     {
         var text = rawHeading.Trim().Trim('`');
@@ -236,10 +199,6 @@ public static class DocumentationHtmlEmitter
             : DeclarationSide.Type;
     }
 
-    /// <summary>The side a trust entry's declaration is on. A refused or
-    /// sampled claim belongs to a function when that function declares the
-    /// claim, and otherwise to the transitions block of a type; every other
-    /// kind is about a function.</summary>
     private static DeclarationSide SideOf(DocModule module, TrustEntry entry) =>
         entry.Kind is TrustKind.Refused or TrustKind.Sampled
         && !module.Functions.Any(f => f.Name == entry.Declaration && f.ForallClaims.Any(c => c.Name == entry.Subject))
@@ -270,9 +229,6 @@ public static class DocumentationHtmlEmitter
         return set;
     }
 
-    /// <summary>The id of a declaration's heading: <c>d-Module.Name</c>, and
-    /// <c>d-Module.Name-function</c> for a function that shares its name
-    /// with a type of the module.</summary>
     private static string HeadingId(DocModule module, DeclarationSide side, string name) =>
         "d-" + module.Name + "." + name + (side == DeclarationSide.Function && HasType(module, name) ? "-function" : "");
 
@@ -293,8 +249,6 @@ public static class DocumentationHtmlEmitter
         line("<section id=\"trust-report\" class=\"page\">");
         line("<h1>Trust report</h1>");
         line("<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the sampled mutation equivalences.</p>");
-        // Each module's figure is on its page and the system's on the index,
-        // so the report lists only what the claims rest on (#1382).
         var rows = docs.Modules.SelectMany(m => m.Trust.Select(e => (Module: m, Entry: e))).ToList();
         if (rows.Count == 0)
         {

@@ -10,62 +10,27 @@ using Trulic.Verification.Mutation;
 
 namespace Trulic.Cli.Build;
 
-/// <summary>What one docs render wrote. <paramref name="Replaced"/> is false
-/// when the folder could not be put in place; nothing was written then.</summary>
 internal sealed record DocsWritten(string OutputDirectory, int Artifacts, int Errors, bool Replaced);
 
-/// <summary>
-/// Renders the system's docs into <c>docs/generated</c> under the root, in the
-/// formats <c>docs.formats</c> names: <c>docs.json</c> for <c>json</c>; for
-/// <c>markdown</c> one page per module, the requirements and governance pages
-/// when they have entries, and the <c>README.md</c> index; and for <c>html</c>
-/// the one self-contained <c>index.html</c> that holds all of them. A claim's badge
-/// comes from the build's own run, so a failed claim renders as failed (#939).
-/// </summary>
-/// <remarks>
-/// Trulic owns the folder: each render goes into a temporary folder that then
-/// replaces <c>docs/generated</c> whole, so neither a stale page nor a
-/// hand-made file survives a build. A staging or retired folder that a
-/// crashed build left beside it is removed first. A build holds the system's
-/// docs lock, <c>.trulic/docs.lock</c> under the root, from that sweep to the
-/// swap, so two builds of one system render one after the other: a second
-/// build waits for the lock, and never sweeps or swaps while the first one
-/// is between its rename steps.
-/// </remarks>
 internal static class DocsOutput
 {
-    /// <summary>The output directory under the root.</summary>
     internal const string DefaultOutput = "docs/generated";
 
-    /// <summary>The single page <c>html</c> writes.</summary>
     internal const string HtmlFileName = "index.html";
 
     private const string StagingPrefix = ".generated-staging-";
     private const string RetiredPrefix = ".generated-retired-";
 
-    /// <summary>The docs lock under the root. The file stays: a build that
-    /// deleted it on release would let a waiting build lock the deleted file
-    /// while a third one locks a new file at the same path.</summary>
     internal const string LockPath = ".trulic/docs.lock";
 
-    /// <summary>How long a build waits between two tries of the docs lock.</summary>
     private static readonly TimeSpan LockRetry = TimeSpan.FromMilliseconds(100);
 
-    /// <summary>Called once when a build finds the docs lock held and starts
-    /// to wait. A test seam.</summary>
     internal static Action LockWaiting = () => { };
 
-    /// <summary>Deletes the replaced folder. A test seam: a held file makes
-    /// this fail on some systems only.</summary>
     internal static Action<string> DeleteRetired = directory => Directory.Delete(directory, recursive: true);
 
-    /// <summary>Moves the staged folder into place. A test seam, as
-    /// <see cref="DeleteRetired"/>.</summary>
     internal static Action<string, string> MoveStaging = Directory.Move;
 
-    /// <summary>
-    /// Render the build's claims and measured evidence under the root docs lock.
-    /// </summary>
     public static DocsWritten Write(
         TrulicRoot system,
         VerifyRun run,
@@ -89,9 +54,6 @@ internal static class DocsOutput
         string? FileOf(string moduleName) =>
             run.ModuleFiles.TryGetValue(moduleName, out var path) ? ResultOutput.Relative(system.Directory, path) : null;
 
-        // At the severity trulic.json gives it, as every other diagnostic of
-        // the build is printed and counted: a raised one fails the build, a
-        // silenced one is not printed (#1276 pass 8, N15).
         void Report(Diagnostic diagnostic, string? file)
         {
             if (!TrulicProjectConfigLoader.TryApplyOverride(diagnostic, config, out var configured))
@@ -130,9 +92,6 @@ internal static class DocsOutput
 
             var evidenceReport = verified ? DocEvidenceEntries.From(run, evidence) : null;
             var callerCredit = verified ? Trulic.Verification.Coverage.CallerRows.DocCredit(run) : null;
-            // The doc model, built once; every format renders it (#1381). Its
-            // diagnostics (an unknown tracker, a transition state the union
-            // does not declare) belong to the source, whatever the formats.
             var build = DocSystemBuilder.Build(
                 modules,
                 run.Analysis ?? throw new InvalidOperationException("a build that renders docs has an analysis"),
@@ -214,8 +173,6 @@ internal static class DocsOutput
         return new DocsWritten(outputDir, replaced ? staged : 0, errors, replaced);
     }
 
-    /// <summary>Takes the docs lock at <paramref name="path"/>, and waits
-    /// while another build of the system holds it.</summary>
     private static FileStream TakeLock(string path, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -243,10 +200,6 @@ internal static class DocsOutput
         }
     }
 
-    /// <summary>Removes the staging and retired folders that a build which
-    /// crashed left beside the output. The caller holds the docs lock, so no
-    /// other build is using them. One that cannot be removed now is left for
-    /// the next build.</summary>
     private static void SweepLeftovers(string parentDir)
     {
         foreach (var path in Directory.EnumerateDirectories(parentDir).ToList())
@@ -258,12 +211,6 @@ internal static class DocsOutput
         }
     }
 
-    /// <summary>
-    /// Puts <paramref name="staging"/> in place of <paramref name="output"/>.
-    /// The old folder is renamed aside first, so a failed move leaves it
-    /// where it was. Once the new folder is in place, an old one that cannot
-    /// be deleted is a warning: the docs were written.
-    /// </summary>
     private static void Swap(string staging, string output, string id)
     {
         if (!Directory.Exists(output))

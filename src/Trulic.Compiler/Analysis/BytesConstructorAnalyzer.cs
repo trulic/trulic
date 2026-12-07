@@ -5,26 +5,8 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Validates the <c>Bytes</c> compile-time constructors — <c>Bytes.Empty</c>,
-/// <c>Bytes.FromHex("…")</c>, <c>Bytes.FromString("…")</c> — in every
-/// expression root <see cref="Binding.ExpressionRootEnumerator"/> gives,
-/// the <c>verify … forall</c> rows included. They
-/// are total and <em>literal-argument-only</em>: runtime or partial decoding
-/// stays <c>Standard.Encoding.FromHex</c> (which returns a <c>Result</c>). A
-/// non-literal argument, the wrong argument count, an invalid hex literal, or
-/// a string literal UTF-8 cannot encode is reported as <c>TRULIC2042</c> at
-/// compile time, so a bad crypto test vector fails the build with a precise
-/// location rather than surfacing as a runtime decode error.
-/// </summary>
 public static class BytesConstructorAnalyzer
 {
-    /// <summary>
-    /// Validates every <c>Bytes.&lt;constructor&gt;(…)</c> call whose head is
-    /// the built-in. <see cref="Binding.BuiltInHeadedQualifiedNames"/> owns
-    /// that answer, so a value or an import function spelled the same way is
-    /// not judged here.
-    /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null) =>
         Analyze(module, allModules, ModuleAnalysis.BuildWithoutCallReturnTypes);
@@ -84,8 +66,6 @@ public static class BytesConstructorAnalyzer
                         DiagnosticSeverity.Error,
                         call.Location));
                 break;
-            // `Bytes.Empty` parses as a bare QualifiedIdentifierExpr, not a
-            // call; an `Empty(...)` call form is the only thing to flag here.
             case "Empty":
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.InvalidBytesLiteral,
@@ -113,13 +93,6 @@ public static class BytesConstructorAnalyzer
         return false;
     }
 
-    /// <summary>
-    /// The index of the first UTF-16 code unit the literal cannot encode, or
-    /// -1. A surrogate carries half a character, so it encodes only next to its
-    /// pair; alone it has no UTF-8 form, and the runtime constructor throws on
-    /// it. The argument is a literal, so the answer is known here — the same
-    /// reason a bad hexadecimal literal is refused rather than run.
-    /// </summary>
     private static int UnpairedSurrogateAt(string text)
     {
         for (var i = 0; i < text.Length; i++)

@@ -4,13 +4,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Reports <see cref="DiagnosticCodes.BodyEndsWithoutValue"/>: a function body
-/// with a path that ends with no <c>return</c> and no <c>reject</c> (#1355).
-/// <see cref="ExpressionEmitter.FallOff"/> owns the rule, and the statement
-/// lowering reads it too, so the host never sees a body that this analyzer passed and
-/// CS0161 refuses.
-/// </summary>
 internal static class FallOffAnalyzer
 {
     public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
