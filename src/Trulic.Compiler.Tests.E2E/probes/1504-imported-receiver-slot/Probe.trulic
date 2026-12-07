@@ -1,0 +1,6 @@
+module Probe
+import Lib as L { Pass, MakeUser, MakePair }
+shape Pair<T> { Other: T }
+pure F(): Integer
+  verify "row" { () == 1 }
+{ return L.Pair { P: MakeUser() }.Pass(); }

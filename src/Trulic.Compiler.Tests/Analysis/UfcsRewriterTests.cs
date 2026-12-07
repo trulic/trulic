@@ -796,36 +796,38 @@ public class UfcsRewriterTests
         }
     }
 
-    [Fact]
-    public void ConditionalResult_DeclinesSameSpelledForeignAndUnknownBranches()
+    [Theory]
+    [InlineData("Token", "", "")]
+    [InlineData("Option<Token>", "Some(", ")")]
+    public void ConditionalResult_DeclinesSameSpelledForeignAndUnknownBranches(string slot, string before, string after)
     {
         var shared = TrulicParser.Parse("""
             module Shared
             shape Token { RemoteOnly: String }
             shape Box { Value: Token }
             """);
-        var consumer = TrulicParser.Parse("""
+        var consumer = TrulicParser.Parse($$"""
             module Consumer
             import Shared { Box }
 
             shape Token { LocalOnly: String }
 
-            pure Inspect(value: Token): Integer { return 1; }
+            pure Inspect(value: {{slot}}): Integer { return 1; }
             pure Foreign(box: Box, local: Token, flag: Boolean): Integer {
-              return (if (flag) { box.Value } else { local }).Inspect();
+              return ({{before}}if (flag) { box.Value } else { local }{{after}}).Inspect();
             }
             pure Unknown(local: Token, flag: Boolean): Integer {
-              return (if (flag) { missing } else { local }).Inspect();
+              return ({{before}}if (flag) { missing } else { local }{{after}}).Inspect();
             }
             """);
 
         var rewritten = UfcsRewriter.RewriteModule(consumer, allModules: [shared, consumer]);
 
         Assert.Equal(
-            "<IfExpr>.Inspect()",
+            $"{before}<IfExpr>{after}.Inspect()",
             ReturnValue("Foreign"));
         Assert.Equal(
-            "<IfExpr>.Inspect()",
+            $"{before}<IfExpr>{after}.Inspect()",
             ReturnValue("Unknown"));
 
         string ReturnValue(string name)

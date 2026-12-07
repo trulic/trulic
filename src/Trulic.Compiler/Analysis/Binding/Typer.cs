@@ -3350,6 +3350,10 @@ internal sealed partial class Typer
                     expected = null;
                     _expectedAt.Remove(node);
                 }
+                else if (receiver && !branching && type is not null && expected is not null
+                         && _typed.ResultsAt(node, expected, _analysis).Any(result =>
+                             !ReferenceEquals(result.Node, node) && !FitsSlot(result.Type, result.Slot)))
+                    type = null;
                 _typed.RecordType(node, type);
                 if (_typed.SymbolOf(node) is Symbol.Variant variant && !_callTargets.Contains(node)
                     && !typer._expectedRejections.Contains(node) && !typer._variantTests.Contains(node)
@@ -3473,10 +3477,13 @@ internal sealed partial class Typer
         private bool ResultsFitSlot(AstNode branch, BoundType slot)
         {
             foreach (var leaf in ResultFlow.Leaves(branch))
-                if (_typed.TypeOf(leaf) is not { } type || ConversionLattice.Between(type, slot, _analysis) is null)
+                if (!FitsSlot(_typed.TypeOf(leaf), slot))
                     return false;
             return true;
         }
+
+        private bool FitsSlot(BoundType? type, BoundType slot) =>
+            type is not null && ConversionLattice.Between(type, slot, _analysis) is not null;
 
         /// <summary>Marks <paramref name="left"/> or <paramref name="right"/>
         /// to stay an <c>Option</c> when it is a guarded read and the other
@@ -5650,8 +5657,19 @@ internal sealed partial class Typer
                             { ResultKind: CollectionResultKind.Receiver }
                             ? _analysis.ResolveBaseType(expected)?.Base
                             : EmptyListAtItsContract(member);
+                    if (receiverExpected is null && !IntrinsicMemberCalls.IsReserved(member.MemberName)
+                        && typer.FunctionSymbol(member.MemberName) is { } declared
+                        && typer.FunctionNamed(declared.Module, declared.Name) is { Kind: not FunctionKind.Extern } function
+                        && function.Params.Count == call.Arguments.Count + 1
+                        && _analysis.BindTypeIn(function.Params[0].Type, declared.Module) is { } declaredReceiver)
+                    {
+                        typer.Source(member.Object, $"parameter '{function.Params[0].Name}' of "
+                            + CalleeSpelled(new IdentifierExpr(member.MemberName, member.Location), "function"));
+                        Value(member.Object, env, declaredReceiver, receiver: true);
+                        return;
+                    }
                     if (receiverExpected is not null
-                        || _analysis.ReceiverCallParameterSlots(member) is not [{ } receiverParameter, ..] parameters
+                        || _analysis.ReceiverCallParameterSlots(member) is not [{ } receiverParameter, ..]
                         || _analysis.BindType(receiverParameter.Type) is not { } receiverSlot)
                     {
                         ReceiverValue(member, env, receiverExpected);
@@ -5659,12 +5677,6 @@ internal sealed partial class Typer
                     }
                     var source = $"parameter '{receiverParameter.Name}' of "
                         + CalleeSpelled(new IdentifierExpr(member.MemberName, member.Location), "function");
-                    if (parameters.Count == call.Arguments.Count + 1 && _analysis.TakesAReceiver(member.MemberName))
-                    {
-                        typer.Source(member.Object, source);
-                        Value(member.Object, env, receiverSlot, receiver: true);
-                        return;
-                    }
                     var start = _holes.Count;
                     var merges = new HashSet<AstNode>(typer._contextFreeMerges, ByReference.Instance);
                     var inherited = new HashSet<AstNode>(_inherited, ByReference.Instance);
