@@ -111,9 +111,7 @@ public class RejectsClauseQualifiedOwnerE2ETests
     /// <summary>
     /// Each refusal names the owner as written. A qualifier reaches only the
     /// rejection owners its import brings in, so beside a local <c>E</c>
-    /// <c>L.E.Low</c> is refused and never read as the local one. A name that
-    /// starts with no module qualifier and no known type, <c>Z.E</c>, is TRULIC2001,
-    /// as at a check's head (#1518).
+    /// <c>L.E.Low</c> is refused and never read as the local one.
     /// </summary>
     [Theory]
     [InlineData("import P.Lib as L { Other }", "", "L.E.Low", "TRULIC2001",
@@ -178,9 +176,6 @@ public class RejectsClauseQualifiedOwnerE2ETests
         Assert.Equal((8, 11), (error.Location.Line, error.Location.Column));
     }
 
-    /// <summary>A qualifier two imports write is still a qualifier, so an
-    /// owner both import lists leave out keeps TRULIC2171 and is not an
-    /// unknown owner (#1518).</summary>
     [Fact]
     public void AnOwnerBehindAQualifierTwoImportsWrite_KeepsTRULIC2171()
     {
@@ -217,9 +212,6 @@ public class RejectsClauseQualifiedOwnerE2ETests
             errors);
     }
 
-    /// <summary>A check's head with an unknown qualifier is the same
-    /// TRULIC2001, beside a clause and a row that name the visible owner
-    /// (#1518).</summary>
     [Fact]
     public void ACheckWithAnUnknownQualifier_IsTRULIC2001_AtTheHead()
     {
