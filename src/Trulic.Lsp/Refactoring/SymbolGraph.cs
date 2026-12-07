@@ -185,6 +185,10 @@ internal sealed class DocumentSymbolWalker
     private readonly Dictionary<string, BoundType?> _locals = new();
     private string _containerFunction = "";
 
+    /// <summary>The channels of the function whose checks and verify rows
+    /// are being walked; null outside them.</summary>
+    private ChannelSet? _functionChannels;
+
     // While walking an `is { … }` predicate item, bare member references resolve
     // against the verify subject's type (e.g. `Total` is a field of the result
     // type). Null outside predicate items. Mirrors the codegen's RootSubjectMembers.
@@ -484,10 +488,12 @@ internal sealed class DocumentSymbolWalker
 
         WithLocals(function.Name, locals, () =>
         {
+            var previousChannels = _functionChannels;
+            _functionChannels = RejectionChannels.Of(function, _analysis.RejectionDomains);
             foreach (var check in function.Checks)
             {
                 WalkExpr(check.Condition);
-                WalkRejectionHead(check.RejectsExpr);
+                WalkRejectionHead(check.RejectsExpr, _functionChannels);
             }
 
             // The predicate subject's whole type, with its arguments, so a
@@ -516,6 +522,7 @@ internal sealed class DocumentSymbolWalker
                     binding => ForallBindingTypes.Resolved(binding, _analysis.Typed));
             }
             _predicateSubjectTypeRef = previousSubjectType;
+            _functionChannels = previousChannels;
 
             if (function.Body is not null)
                 WalkBlock(function.Body);
@@ -918,8 +925,10 @@ internal sealed class DocumentSymbolWalker
         var expected = assertion.Expected;
         if (expected.EqualityValue is not null)
             WalkExpr(expected.EqualityValue);
-        if (expected.RejectsValue is not null)
-            WalkRejectionHead(expected.RejectsValue);
+        if (expected.RejectsValue is not null && _functionChannels is { } channels)
+            WalkRejectionHead(expected.RejectsValue, channels);
+        else if (expected.RejectsValue is not null)
+            WalkExpr(expected.RejectsValue);
         if (expected.EmitsValues is not null)
         {
             foreach (var emit in expected.EmitsValues)
@@ -960,64 +969,60 @@ internal sealed class DocumentSymbolWalker
     }
 
     /// <summary>
-    /// The rejection a function's check or a verify row names (#1518): walked
-    /// as any expression, then, where that walk left the member's token
-    /// unattached, referenced at that token as the member the compiler
-    /// resolves the head to (<see cref="RejectionMemberKey"/>).
+    /// The rejection a function's check or one of its verify rows names
+    /// (#1518): walked as any expression, then, where that walk left the
+    /// member's token unattached, referenced at that token as the member the
+    /// compiler resolves the head to against the function's channels
+    /// (<see cref="RejectionForms.ResolveTarget(AstNode, ChannelSet, RejectionScope)"/>).
+    /// A head it leaves unresolved or ambiguous, or that names an error
+    /// private to another module, stays unattached.
     /// </summary>
-    private void WalkRejectionHead(AstNode head)
+    private void WalkRejectionHead(AstNode head, ChannelSet channels)
     {
         var walked = _references.Count;
         WalkExpr(head);
-        var name = head is CallExpr call ? call.Target : head;
-        if (RejectionMemberKey(name) is not { } key || MemberSpan(name) is not { } span)
+        var scope = _analysis.RejectionScope;
+        if (RejectionForms.ResolveTarget(head, channels, scope) is not
+            { Kind: RejectionTargetKind.Resolved, Domain: { DeclaringModule: { } module } owner, Member: { } member }
+            || scope.Domains.IsForeignPrivate(owner)
+            || MemberSpan(head) is not { } span)
             return;
         for (var i = walked; i < _references.Count; i++)
             if (_references[i].Span.Line == span.Line && _references[i].Span.Column == span.Column)
                 return;
-        _references.Add(new SymbolReference(key, span, Effective(UsageKind.ValuePosition)));
+        _references.Add(new SymbolReference(
+            new SymbolKey(SymbolKind.Variant, module, owner.Name, member.Name),
+            span, Effective(UsageKind.ValuePosition)));
     }
 
-    /// <summary>
-    /// The declared member a rejection head names: the case the typing pass
-    /// resolved it to, which for a bare head is the one channel of the clause
-    /// that carries it, or, for a head written behind an import qualifier
-    /// (<c>L.E.Low</c>), the member of the owner it writes
-    /// (<see cref="RejectionForms.WrittenOwner"/>). Null for an unresolved or
-    /// ambiguous head and for a path headed by a local.
-    /// </summary>
-    private SymbolKey? RejectionMemberKey(AstNode name)
+    /// <summary>The span of the member a rejection form writes: the last
+    /// name of its head, before any payload.</summary>
+    private SymbolSpan? MemberSpan(AstNode head)
     {
-        if (_analysis.Typed.SymbolOf(name) is Symbol.Variant { Owner: var typed, Name: var member }
-            && VariantKeyOf(typed, member) is { } key)
-            return key;
-        return name is QualifiedIdentifierExpr { Parts.Count: > 2 } path
-            && !_locals.ContainsKey(path.Parts[0])
-            && RejectionForms.Resolve(path) is { } form
-            && RejectionForms.WrittenOwner(form, _analysis.RejectionScope)
-                is { IsAliasRejection: false, DeclaringModule: { } module } owner
-            && _analysis.BindTypeIn(TypeRef.Simple(owner.Name, path.Location), module) is { } bound
-                ? VariantKeyOf(bound, form.Variant)
-                : null;
-    }
-
-    /// <summary>The span of the last name a bare or dotted head writes.</summary>
-    private SymbolSpan? MemberSpan(AstNode name)
-    {
-        if (name is IdentifierExpr id)
-            return FindNameSpan(id.Location, id.Name);
-        if (name is not QualifiedIdentifierExpr { Parts.Count: > 0 } path)
-            return null;
-        var from = path.PartSpan(0)?.Start ?? path.Location;
-        SymbolSpan? span = null;
-        foreach (var part in path.Parts)
+        var (from, names) = head switch
         {
-            span = FindNameSpan(from, part);
+            CallExpr call when call.Target is IdentifierExpr or QualifiedIdentifierExpr => (call.Target.Location, NamesOf(call.Target)),
+            ConstructExpr construct => (construct.Type.Location, construct.Type.Name.Split('.')),
+            _ => (head.Location, NamesOf(head)),
+        };
+        if (head is QualifiedIdentifierExpr path)
+            from = path.PartSpan(0)?.Start ?? from;
+        SymbolSpan? span = null;
+        foreach (var name in names)
+        {
+            span = FindNameSpan(from, name);
             if (span is null)
                 return null;
             from = new SourceLocation(span.Line, span.Column + span.Length);
         }
         return span;
+
+        static IReadOnlyList<string> NamesOf(AstNode node) => node switch
+        {
+            IdentifierExpr id => [id.Name],
+            QualifiedIdentifierExpr path => path.Parts,
+            _ => [],
+        };
     }
 
     private void WalkFulfills(IReadOnlyList<string> ids, SourceLocation from)

@@ -81,15 +81,39 @@ public class RejectionHeadReferenceLspTests
         Assert.All(outcome.Edits!, e => Assert.Equal(("Under", 3), (e.NewText, e.Length)));
     }
 
-    [Fact]
-    public void ABareRow_TheChannelSelects_IsAReferenceBesideTheTwoSegmentCheck()
+    public static TheoryData<string, string, (string, int, int)[]> ChannelSelectedRows() => new()
     {
-        var workspace = Open(App("E", "E.Low", "Low"));
+        { "E", "E.Low", [(AppUri, 6, 25), (AppUri, 8, 17)] },
+        { "L.E", "Low", [(AppUri, 6, 23), (AppUri, 8, 17)] },
+        { "E.Low", "Low", [(AppUri, 5, 13), (AppUri, 6, 23), (AppUri, 8, 17)] },
+    };
 
-        Assert.Equal(new[] { (AppUri, 6, 25), (AppUri, 8, 17) }, References(workspace, LibUri, 3, 11));
+    [Theory]
+    [MemberData(nameof(ChannelSelectedRows))]
+    public void ABareRow_TheChannelSelects_IsAReferenceBesideTheCheck(
+        string channel, string check, (string, int, int)[] uses)
+    {
+        var workspace = Open(App(channel, check, "Low"));
+
+        Assert.Equal(uses, References(workspace, LibUri, 3, 11));
         var definition = DefinitionResolver.Resolve(workspace, AppUri, 8, 17);
         Assert.NotNull(definition);
         Assert.Equal((LibUri, 3, 11), (definition.Uri, definition.Line, definition.Column));
+    }
+
+    [Theory]
+    [InlineData("E", "Low { Code: n }", "Low { Code: 0 }", 23, 17)]
+    [InlineData("L.E", "L.E.Low(n)", "L.E.Low(0)", 27, 21)]
+    public void AHeadWithAPayload_IsAReferenceOfItsMember(
+        string channel, string check, string row, int checkColumn, int rowColumn)
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(LibUri, Lib.Replace("Low", "Low(Code: Integer)", StringComparison.Ordinal));
+        workspace.OpenDocument(AppUri, App(channel, check, row));
+
+        Assert.Equal(
+            new[] { (AppUri, 6, checkColumn), (AppUri, 8, rowColumn) },
+            References(workspace, LibUri, 3, 11));
     }
 
     /// <summary>G's clause selects the local namesake for its bare heads, on
@@ -112,20 +136,51 @@ public class RejectionHeadReferenceLspTests
         Assert.Equal(new[] { (AppUri, 14, 23), (AppUri, 16, 23) }, References(workspace, AppUri, 11, 15));
     }
 
-    /// <summary>A bare head two channels carry (TRULIC2170) and a qualifier
-    /// that binds no module name nothing the compiler resolves.</summary>
+    /// <summary>A bare head two channels carry (TRULIC2170), a bare head
+    /// the clause's channel lacks while another visible error has it
+    /// (TRULIC3004), and a qualifier that binds no module name nothing the
+    /// compiler resolves, in the check and in the row alike.</summary>
     [Theory]
-    [InlineData("E | Other", "Low", 23)]
-    [InlineData("L.E", "X.E.Low", 27)]
-    public void AnAmbiguousOrUnresolvedHead_StaysUnattached(string channel, string check, int column)
+    [InlineData("E | Other", "Low", "Low", "error Other { Low }", 23, 17)]
+    [InlineData("Other", "Low", "Low", "error Other { High }", 23, 17)]
+    [InlineData("L.E", "X.E.Low", "X.E.Low", "", 27, 21)]
+    public void AnAmbiguousOrUnresolvedHead_StaysUnattached(
+        string channel, string check, string row, string rest, int checkColumn, int rowColumn)
     {
-        var workspace = Open(App(channel, check, "L.E.Low", """
+        var workspace = Open(App(channel, check, row, rest));
 
-            error Other { Low }
-            """));
+        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 6, checkColumn));
+        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 8, rowColumn));
+        Assert.Empty(References(workspace, LibUri, 3, 11));
+    }
 
-        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 6, column));
-        Assert.Equal(new[] { (AppUri, 8, 21) }, References(workspace, LibUri, 3, 11));
+    /// <summary>A selective import that leaves the error out (TRULIC2001)
+    /// hides it behind the qualifier too.</summary>
+    [Fact]
+    public void AHeadBehindAHiddenOwner_StaysUnattached()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(LibUri, Lib + "\n\nerror Extra { Bad }");
+        workspace.OpenDocument(AppUri, App("Extra", "L.E.Low", "L.E.Low")
+            .Replace("import P.Lib as L", "import P.Lib as L { Extra }", StringComparison.Ordinal));
+
+        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 6, 27));
+        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 8, 21));
+        Assert.Empty(References(workspace, LibUri, 3, 11));
+    }
+
+    /// <summary>An owner private to its module (TRULIC2176) names nothing
+    /// another module can reach.</summary>
+    [Fact]
+    public void AHeadBehindAPrivateOwner_StaysUnattached()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(LibUri, Lib.Replace("error E", "private error E", StringComparison.Ordinal));
+        workspace.OpenDocument(AppUri, App("L.E", "L.E.Low", "L.E.Low"));
+
+        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 6, 27));
+        Assert.Null(DefinitionResolver.Resolve(workspace, AppUri, 8, 21));
+        Assert.Empty(References(workspace, LibUri, 3, 19));
     }
 
     [Fact]
