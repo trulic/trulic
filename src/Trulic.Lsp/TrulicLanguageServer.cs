@@ -1303,31 +1303,7 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
             }));
         }
 
-        foreach (var uriGroup in outcome.Edits.GroupBy(e => e.Uri))
-        {
-            var edits = uriGroup.Select(e =>
-            {
-                var (startLine, startChar) = LspPositionConverter.ToLsp(e.StartLine, e.StartColumn);
-                var (endLine, endChar) = LspPositionConverter.ToLsp(e.EndLine, e.EndColumn);
-                return new TextEdit
-                {
-                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                        new Position(startLine, startChar),
-                        new Position(endLine, endChar)),
-                    NewText = e.NewText,
-                };
-            }).ToList();
-
-            documentChanges.Add(new WorkspaceEditDocumentChange(new TextDocumentEdit
-            {
-                TextDocument = new OptionalVersionedTextDocumentIdentifier
-                {
-                    Uri = DocumentUri.From(uriGroup.Key),
-                    Version = _workspace.GetDocumentVersion(uriGroup.Key),
-                },
-                Edits = new TextEditContainer(edits),
-            }));
-        }
+        documentChanges.AddRange(BuildDocumentChanges(outcome.Edits));
 
         await _server.Workspace.ApplyWorkspaceEdit(new ApplyWorkspaceEditParams
         {
@@ -1586,32 +1562,47 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         }
     }
 
+    private static CommandOrCodeAction QuickFix(
+        string uri, string title, IEnumerable<LspDiagnostic> diagnostics, IEnumerable<TextEdit> edits, bool isPreferred = false) =>
+        new(new CodeAction
+        {
+            Title = title,
+            Kind = CodeActionKind.QuickFix,
+            IsPreferred = isPreferred,
+            Diagnostics = new Container<LspDiagnostic>(diagnostics),
+            Edit = new WorkspaceEdit
+            {
+                Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>> { [DocumentUri.From(uri)] = edits },
+            },
+        });
+
+    private static CommandOrCodeAction VersionedQuickFix(
+        string uri, int? version, string title, LspDiagnostic diagnostic, IEnumerable<TextEdit> edits, bool isPreferred = false) =>
+        new(new CodeAction
+        {
+            Title = title,
+            Kind = CodeActionKind.QuickFix,
+            IsPreferred = isPreferred,
+            Diagnostics = new Container<LspDiagnostic>(diagnostic),
+            Edit = new WorkspaceEdit
+            {
+                DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
+                {
+                    TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(uri), Version = version },
+                    Edits = new TextEditContainer(edits),
+                })),
+            },
+        });
+
     private static CommandOrCodeAction ReplaceLabel(
         string uri, LspDiagnostic diagnostic, SourceLocation location, int length, string text, string title)
     {
         var start = new Position(location.Line - 1, location.Column - 1);
-        return new CommandOrCodeAction(new CodeAction
+        return QuickFix(uri, title, [diagnostic], [new TextEdit
         {
-            Title = title,
-            Kind = CodeActionKind.QuickFix,
-            IsPreferred = true,
-            Diagnostics = new Container<LspDiagnostic>(diagnostic),
-            Edit = new WorkspaceEdit
-            {
-                Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
-                {
-                    [DocumentUri.From(uri)] =
-                    [
-                        new TextEdit
-                        {
-                            Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                                start, new Position(start.Line, start.Character + length)),
-                            NewText = text,
-                        },
-                    ],
-                },
-            },
-        });
+            Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(start, new Position(start.Line, start.Character + length)),
+            NewText = text,
+        }], isPreferred: true);
     }
 
     private static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range At(SourceLocation location) =>
@@ -1635,31 +1626,19 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             var insertions = MissingImportRewriter.Plan(source, [import]);
             if (insertions.Count == 0) continue;
             var joinsAList = !insertions[0].Text.Contains("import ", StringComparison.Ordinal);
-            yield return new CommandOrCodeAction(new CodeAction
-            {
-                Title = joinsAList
-                    ? $"Add `{import.Name}` to the import of `{import.Module}`"
-                    : $"Add `import {import.Module} {{ {import.Name} }}`",
-                Kind = CodeActionKind.QuickFix,
-                IsPreferred = true,
-                Diagnostics = new Container<LspDiagnostic>(group.Select(d => d.Diagnostic)),
-                Edit = new WorkspaceEdit
+            yield return QuickFix(uri,
+                joinsAList ? $"Add `{import.Name}` to the import of `{import.Module}`" : $"Add `import {import.Module} {{ {import.Name} }}`",
+                group.Select(d => d.Diagnostic),
+                insertions.Select(insertion =>
                 {
-                    Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+                    var (line, character) = LspPositionConverter.ToLsp(insertion.Line, insertion.Column);
+                    return new TextEdit
                     {
-                        [DocumentUri.From(uri)] = [.. insertions.Select(insertion =>
-                        {
-                            var (line, character) = LspPositionConverter.ToLsp(insertion.Line, insertion.Column);
-                            return new TextEdit
-                            {
-                                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                                    line, character, line, character),
-                                NewText = insertion.Text,
-                            };
-                        })],
-                    },
-                },
-            });
+                        Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(line, character, line, character),
+                        NewText = insertion.Text,
+                    };
+                }).ToList(),
+                isPreferred: true);
         }
     }
 
@@ -1682,30 +1661,11 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             }).ToList();
             if (matching.Count == 0) continue;
             var (line, character) = LspPositionConverter.ToLsp(plan.InsertAt.Line, plan.InsertAt.Column);
-            yield return new CommandOrCodeAction(new CodeAction
-            {
-                Title = plan.Names.Count == 1
-                    ? $"Add '{plan.Names[0]}' to the forall bindings"
-                    : "Add missing parameters to the forall bindings",
-                Kind = CodeActionKind.QuickFix,
-                IsPreferred = true,
-                Diagnostics = new Container<LspDiagnostic>(matching),
-                Edit = new WorkspaceEdit
-                {
-                    Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
-                    {
-                        [DocumentUri.From(uri)] =
-                        [
-                            new TextEdit
-                            {
-                                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                                    line, character, line, character),
-                                NewText = plan.Text,
-                            },
-                        ],
-                    },
-                },
-            });
+            yield return QuickFix(uri,
+                plan.Names.Count == 1 ? $"Add '{plan.Names[0]}' to the forall bindings" : "Add missing parameters to the forall bindings",
+                matching,
+                [new TextEdit { Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(line, character, line, character), NewText = plan.Text }],
+                isPreferred: true);
         }
     }
     private IEnumerable<CommandOrCodeAction> TakeFactActions(
@@ -1742,26 +1702,12 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 && !union.Variants.Any(v => v.Name == variant)
                 && TransitionFacts.MembersOf(union).Contains(variant);
             var member = typeCase ? $"`{variant}` of `{group.Union.Name}`" : $"`{group.Union.Name}.{variant}`";
-            yield return new CommandOrCodeAction(new CodeAction
-            {
-                Title = $"Take {member} in every state it is not taken: `{text}`",
-                Kind = CodeActionKind.QuickFix,
-                Diagnostics = new Container<LspDiagnostic>(diagnostic),
-                Edit = new WorkspaceEdit
+            yield return QuickFix(uri, $"Take {member} in every state it is not taken: `{text}`", [diagnostic],
+                [new TextEdit
                 {
-                    Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
-                    {
-                        [DocumentUri.From(uri)] =
-                        [
-                            new TextEdit
-                            {
-                                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(closingLine, 0, closingLine, 0),
-                                NewText = indent + text + Formatter.DetectNewline(source),
-                            },
-                        ],
-                    },
-                },
-            });
+                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(closingLine, 0, closingLine, 0),
+                    NewText = indent + text + Formatter.DetectNewline(source),
+                }]);
         }
     }
 
@@ -1787,26 +1733,12 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (LandingQuickFixes.WrapInMatch(source, module, line, column, reading) is { } wrapped)
                 fixes.Add(wrapped);
             foreach (var fix in fixes)
-            {
-                yield return new CommandOrCodeAction(new CodeAction
+                yield return QuickFix(uri, fix.Title, [diagnostic], fix.Edits.Select(edit => new TextEdit
                 {
-                    Title = fix.Title,
-                    Kind = CodeActionKind.QuickFix,
-                    Diagnostics = new Container<LspDiagnostic>(diagnostic),
-                    Edit = new WorkspaceEdit
-                    {
-                        Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
-                        {
-                            [DocumentUri.From(uri)] = fix.Edits.Select(edit => new TextEdit
-                            {
-                                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                                    edit.StartLine, edit.StartCharacter, edit.EndLine, edit.EndCharacter),
-                                NewText = edit.Text,
-                            }).ToList(),
-                        },
-                    },
-                });
-            }
+                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                        edit.StartLine, edit.StartCharacter, edit.EndLine, edit.EndCharacter),
+                    NewText = edit.Text,
+                }).ToList());
         }
     }
 
@@ -1828,20 +1760,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
             if (_workspace.GetDocumentVersion(uri) != version) yield break;
             offered.Add(fix);
-            yield return new CommandOrCodeAction(new CodeAction
-            {
-                Title = fix.Title,
-                Kind = CodeActionKind.QuickFix,
-                Diagnostics = new Container<LspDiagnostic>(current),
-                Edit = new WorkspaceEdit
-                {
-                    DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
-                    {
-                        TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(uri), Version = version },
-                        Edits = new TextEditContainer(RejectionEdits(fix, lexed, Formatter.DetectNewline(source))),
-                    })),
-                },
-            });
+            yield return VersionedQuickFix(uri, version, fix.Title, current, RejectionEdits(fix, lexed, Formatter.DetectNewline(source)));
         }
     }
 
@@ -1996,28 +1915,11 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             var (endLine, endCharacter) = LspPositionConverter.ToLsp(removal.End.Line, removal.End.Column);
             var what = System.Text.RegularExpressions.Regex.Match(diagnostic.Message, @"^[^:]+: (.+?) is unreachable");
             var title = what.Success ? $"Remove {what.Groups[1].Value}" : "Remove the dead outcome";
-            yield return new CommandOrCodeAction(new CodeAction
+            yield return QuickFix(uri, title, [diagnostic], [new TextEdit
             {
-                Title = title,
-                Kind = CodeActionKind.QuickFix,
-                IsPreferred = true,
-                Diagnostics = new Container<LspDiagnostic>(diagnostic),
-                Edit = new WorkspaceEdit
-                {
-                    Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
-                    {
-                        [DocumentUri.From(uri)] =
-                        [
-                            new TextEdit
-                            {
-                                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                                    startLine, startCharacter, endLine, endCharacter),
-                                NewText = removal.Text,
-                            },
-                        ],
-                    },
-                },
-            });
+                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(startLine, startCharacter, endLine, endCharacter),
+                NewText = removal.Text,
+            }], isPreferred: true);
         }
     }
 
@@ -2077,25 +1979,9 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 continue;
             if (PlanSuggestedRowEdit(source, module, name, row, _workspace.ProjectConfig?.Formatting) is not { } textEdit)
                 continue;
-            yield return new CommandOrCodeAction(new CodeAction
-            {
-                Title = $"Add verify row `{row}` to {Trulic.Compiler.Analysis.CheckOwners.DeclarationTarget(name)}",
-                Kind = CodeActionKind.QuickFix,
-                IsPreferred = true,
-                Diagnostics = new Container<LspDiagnostic>(diagnostic),
-                Edit = new WorkspaceEdit
-                {
-                    DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
-                    {
-                        TextDocument = new OptionalVersionedTextDocumentIdentifier
-                        {
-                            Uri = DocumentUri.From(uri),
-                            Version = version,
-                        },
-                        Edits = new TextEditContainer(textEdit),
-                    })),
-                },
-            });
+            yield return VersionedQuickFix(uri, version,
+                $"Add verify row `{row}` to {Trulic.Compiler.Analysis.CheckOwners.DeclarationTarget(name)}",
+                diagnostic, [textEdit], isPreferred: true);
             // One per response (review N23): each is planned on this text.
             yield break;
         }

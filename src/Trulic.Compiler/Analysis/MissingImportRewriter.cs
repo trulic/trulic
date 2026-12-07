@@ -21,19 +21,7 @@ public static class MissingImportRewriter
         string? configDirectory = null)
     {
         if (sources is null) throw new ArgumentNullException(nameof(sources));
-        var current = sources.ToList();
-        var applied = new int[sources.Count];
-        while (true)
-        {
-            var results = Pass(current, config, paths, configDirectory);
-            if (results.All(result => result.Applied == 0))
-                break;
-            for (var i = 0; i < results.Count; i++)
-            {
-                current[i] = results[i].Output;
-                applied[i] += results[i].Applied;
-            }
-        }
+        var (current, applied) = SourceRewriteSupport.IterateToFixpoint(sources, s => Pass(s, config, paths, configDirectory));
         return [.. current.Select((output, i) => new RewriteResult(output, applied[i]))];
     }
 
@@ -77,33 +65,17 @@ public static class MissingImportRewriter
         return insertions;
     }
 
-    private static List<RewriteResult> Pass(
+    private static List<(string Output, int Applied)> Pass(
         IReadOnlyList<string> sources,
         Config.TrulicProjectConfig? config,
         IReadOnlyList<string>? paths,
         string? configDirectory)
     {
-        var unchanged = sources.Select(s => new RewriteResult(s, 0)).ToList();
-        var modules = new List<ModuleDecl>();
-        foreach (var source in sources)
-        {
-            var (module, _) = TrulicParser.TryParse(source);
-            if (module is null)
-                return unchanged;
-            modules.Add(module);
-        }
+        if (SourceRewriteSupport.TryParseAll(sources) is not { } modules)
+            return sources.Select(s => (s, 0)).ToList();
 
         var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
-        var indexOf = new Dictionary<string, int>(StringComparer.Ordinal);
-        var shared = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i < analysis.Modules.Count; i++)
-        {
-            var name = analysis.Modules[i].Name;
-            if (indexOf.ContainsKey(name))
-                shared.Add(name);
-            else
-                indexOf[name] = i;
-        }
+        var (indexOf, shared) = SourceRewriteSupport.BuildUniqueModuleIndex(analysis.Modules);
 
         var missing = sources.Select(_ => new List<MissingImport>()).ToList();
         foreach (var (moduleName, diagnostic) in analysis.ModuleDiagnostics)
@@ -155,20 +127,17 @@ public static class MissingImportRewriter
         return false;
     }
 
-    private static RewriteResult Apply(string source, IReadOnlyList<Insertion> insertions)
+    private static (string Output, int Applied) Apply(string source, IReadOnlyList<Insertion> insertions)
     {
         if (insertions.Count == 0)
-            return new RewriteResult(source, 0);
-        var lineStarts = new List<int> { 0 };
-        for (var i = 0; i < source.Length; i++)
-            if (source[i] == '\n')
-                lineStarts.Add(i + 1);
+            return (source, 0);
+        var lineStarts = SourceRewriteSupport.LineStarts(source);
         var builder = new StringBuilder(source);
         foreach (var insertion in insertions
             .Select(insertion => (At: Math.Min(source.Length, lineStarts[insertion.Line - 1] + insertion.Column - 1), insertion.Text))
             .OrderByDescending(insertion => insertion.At))
             builder.Insert(insertion.At, insertion.Text);
-        return new RewriteResult(builder.ToString(), insertions.Count);
+        return (builder.ToString(), insertions.Count);
     }
 
     private static Token? LastListed(IReadOnlyList<Token> tokens, ImportDecl import)

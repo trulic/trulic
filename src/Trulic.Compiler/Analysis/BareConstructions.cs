@@ -24,50 +24,6 @@ internal static class BareConstructions
         return resolved;
     }
 
-    internal static IReadOnlyDictionary<SourceLocation, string> Resolve(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
-        IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariantValues)
-    {
-        if (!HasCandidates(module))
-            return None;
-
-        var lookup = moduleLookup
-            ?? (allModules is not null ? UfcsRewriter.BuildModuleLookup(allModules) : null);
-        IReadOnlyList<ModuleDecl> scope = allModules
-            ?? lookup?.Values.ToList()
-            ?? (IReadOnlyList<ModuleDecl>)[module];
-        if (!scope.Any(m => ReferenceEquals(m, module)))
-            scope = [module, .. scope.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal))];
-
-        var table = new SymbolTable(module.Name);
-        table.Register(module);
-        if (lookup is not null)
-        {
-            foreach (var import in module.Imports)
-            {
-                if (string.Equals(import.ModulePath, module.Name, StringComparison.Ordinal)
-                    || !lookup.TryGetValue(import.ModulePath, out var imported))
-                {
-                    continue;
-                }
-                var source = new SymbolTable(imported.Name);
-                source.Register(imported);
-                table.ImportFrom(source, import);
-            }
-        }
-
-        var rewritten = UfcsRewriter.RewriteModule(
-            module, table, allModules: scope, moduleLookup: lookup, calleeEmits: calleeEmits,
-            bareVariantValues: bareVariantValues);
-        var analysis = ModuleAnalysis.Build(
-            rewritten, scope.Select(m => ReferenceEquals(m, module) ? rewritten : m).ToList());
-
-        return Read(rewritten, module, analysis);
-    }
-
     internal static string? TypeOf(ConstructExpr construct, ModuleDecl module, ModuleAnalysis analysis) =>
         analysis.Typed.TypeOf(construct) is { } type
         && analysis.DeclarationOf(type) is { } declaration

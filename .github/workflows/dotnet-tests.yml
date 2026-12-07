@@ -25,55 +25,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Select affected checks
-        id: changes
-        working-directory: ${{ github.workspace }}
-        env:
-          CI_LANE: net
-        run: python .github/ci/select-changes.py
-
-      - name: Setup .NET 10
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Cache Z3 package feed
-        if: steps.changes.outputs.run == 'true'
-        uses: ./.github/actions/cache-z3-feed
-
-      - name: Build test suites
-        if: steps.changes.outputs.run == 'true'
+      - name: Reject tracked artifacts
         run: |
-          dotnet build src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release
-          dotnet build src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release
-          dotnet build src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release
-          dotnet build src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj -c Release
-
-      - name: Unit Tests
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release
-
-      - name: LSP Tests
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release
-
-      - name: CLI Tests
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release
-
-      - name: Testing framework Tests (dogfood gate)
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release
-
-  e2e:
-    if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+          paths=$(git ls-files -- ':(icase,glob)**/artifacts/**')
+          if [[ -n "$paths" ]]; then
+            printf 'Remove these tracked files under artifacts/:\n%s\n' "$paths"
+            exit 1
+          fi
 
       - name: Select affected checks
         id: changes
@@ -109,13 +67,75 @@ jobs:
             --filter 'FullyQualifiedName~Trulic.Cli.Tests.ProofArtifactCommandTests.ProofCheckResultSchema_MatchesTheCompleteSerializedShape' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
+      - name: Unit Tests
+        if: steps.changes.outputs.run == 'true'
+        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release
+
       - name: E2E Tests
         if: steps.changes.outputs.run == 'true'
         env:
           TZ: UTC
         run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release
 
-  trulic:
+      - name: LSP Tests
+        if: steps.changes.outputs.run == 'true'
+        run: dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release
+
+      - name: CLI Tests
+        if: steps.changes.outputs.run == 'true'
+        run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release
+
+      - name: Testing framework Tests (dogfood gate)
+        if: steps.changes.outputs.run == 'true'
+        run: dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release
+
+      - name: Host Analyzer Tests and package check
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          dotnet test src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj --no-build -c Release
+          dotnet pack src/Trulic.SourceGenerator/Trulic.SourceGenerator.csproj --no-build -c Release -o artifacts/pack
+          package=$(ls artifacts/pack/Trulic.SourceGenerator.*.nupkg | head -1)
+          echo "inspecting $package"
+          contents=$(unzip -l "$package" | tee /dev/stderr)
+          grep -q 'analyzers/dotnet/cs/Trulic.Analyzers.dll' <<< "$contents"
+          grep -qE '[[:space:]]build/Trulic.SourceGenerator.props$' <<< "$contents"
+
+      - name: Benchmark smoke
+        if: steps.changes.outputs.run == 'true'
+        run: dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj --no-build -c Release -- --smoke
+
+      - name: No-solver probe (pack and size budget)
+        if: steps.changes.outputs.run == 'true'
+        env:
+          BUDGET_BYTES: 8388608
+        run: |
+          set -euo pipefail
+          for proj in Trulic.Runtime Trulic.Verification.Execution Trulic.Testing; do
+            dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts/probe-feed
+          done
+          dotnet build src/Trulic.Testing.Probe/Trulic.Testing.Probe.csproj -c Release
+          output="src/Trulic.Testing.Probe/bin/Release/net10.0"
+          for required in Trulic.Testing.dll Trulic.Verification.Execution.dll Trulic.Runtime.dll Trulic.Testing.Probe.dll; do
+            if [ ! -f "$output/$required" ]; then
+              echo "::error::the probe did not produce '$required'"
+              exit 1
+            fi
+          done
+          offenders=$(find "$output" -type f \( -iname '*Microsoft.Z3*' -o -iname '*libz3*' -o -iname '*Microsoft.CodeAnalysis*' \))
+          if [ -n "$offenders" ]; then
+            echo "::error::the probe's output directory carries the solver or Roslyn:"
+            echo "$offenders"
+            exit 1
+          fi
+          size=$(du -sb "$output" | cut -f1)
+          echo "probe output: ${size} bytes (budget ${BUDGET_BYTES})"
+          if [ "$size" -gt "$BUDGET_BYTES" ]; then
+            echo "::error::the probe's output is ${size} bytes, over the ${BUDGET_BYTES}-byte budget"
+            exit 1
+          fi
+
+  verification:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
@@ -141,15 +161,17 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
 
-      - name: Build the CLI
+      - name: Build CLI and Verification Tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet build src/Trulic.Cli/Trulic.Cli.csproj -c Release
+        run: |
+          dotnet build src/Trulic.Cli/Trulic.Cli.csproj -c Release
+          dotnet build src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release
 
       - name: Fix and formatting gate
         if: steps.changes.outputs.run == 'true'
         run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile fix --check
 
-      - name: Cold build
+      - name: Cold build (Trulic dogfood gate)
         if: steps.changes.outputs.run == 'true'
         run: |
           mkdir -p coverage
@@ -180,6 +202,11 @@ jobs:
           name: trulic-docs
           path: docs/generated/index.html
           retention-days: 7
+
+      - name: Verification Tests
+        if: steps.changes.outputs.run == 'true'
+        timeout-minutes: 15
+        run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release
 
   windows-collation:
     if: github.event.pull_request.draft == false
@@ -266,41 +293,10 @@ jobs:
           TZ: ${{ matrix.tz }}
         run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release
 
-  verification:
-    if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Select affected checks
-        id: changes
-        working-directory: ${{ github.workspace }}
-        env:
-          CI_LANE: net
-        run: python .github/ci/select-changes.py
-
-      - name: Setup .NET 10
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Cache Z3 package feed
-        if: steps.changes.outputs.run == 'true'
-        uses: ./.github/actions/cache-z3-feed
-
-      - name: Verification Tests
-        if: steps.changes.outputs.run == 'true'
-        timeout-minutes: 15
-        run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release
-
   test:
     if: ${{ !cancelled() && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
-    needs: [suites, e2e, trulic, verification, windows-collation, no-solver-probe, tracked-artifacts]
+    needs: [suites, verification, windows-collation]
 
     steps:
       - name: Every job this one waits on must have succeeded
@@ -311,106 +307,3 @@ jobs:
           echo "::error::a job this gate waits on did not succeed"
           printf '%s\n' "$NEEDS"
           exit 1
-
-  benchmark-smoke:
-    if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Select affected checks
-        id: changes
-        working-directory: ${{ github.workspace }}
-        env:
-          CI_LANE: net
-        run: python .github/ci/select-changes.py
-
-      - name: Setup .NET 10
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Cache Z3 package feed
-        if: steps.changes.outputs.run == 'true'
-        uses: ./.github/actions/cache-z3-feed
-
-      - name: Build and run benchmark smoke
-        if: steps.changes.outputs.run == 'true'
-        run: |
-          dotnet build src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release
-          dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj --no-build -c Release -- --smoke
-
-  no-solver-probe:
-    if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Select affected checks
-        id: changes
-        working-directory: ${{ github.workspace }}
-        env:
-          CI_LANE: net
-        run: python .github/ci/select-changes.py
-
-      - name: Setup .NET 10
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Pack framework and build probe
-        if: steps.changes.outputs.run == 'true'
-        run: |
-          dotnet build src/Trulic.Testing/Trulic.Testing.csproj -c Release
-          for proj in Trulic.Runtime Trulic.Verification.Execution Trulic.Testing; do
-            dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts/probe-feed
-          done
-          dotnet build src/Trulic.Testing.Probe/Trulic.Testing.Probe.csproj -c Release
-
-      - name: No solver, no Roslyn, and a stated size budget
-        if: steps.changes.outputs.run == 'true'
-        env:
-          BUDGET_BYTES: 8388608
-        run: |
-          set -euo pipefail
-          output="src/Trulic.Testing.Probe/bin/Release/net10.0"
-          for required in Trulic.Testing.dll Trulic.Verification.Execution.dll Trulic.Runtime.dll Trulic.Testing.Probe.dll; do
-            if [ ! -f "$output/$required" ]; then
-              echo "::error::the probe did not produce '$required'"
-              exit 1
-            fi
-          done
-          offenders=$(find "$output" -type f \( -iname '*Microsoft.Z3*' -o -iname '*libz3*' -o -iname '*Microsoft.CodeAnalysis*' \))
-          if [ -n "$offenders" ]; then
-            echo "::error::the probe's output directory carries the solver or Roslyn:"
-            echo "$offenders"
-            exit 1
-          fi
-          size=$(du -sb "$output" | cut -f1)
-          echo "probe output: ${size} bytes (budget ${BUDGET_BYTES})"
-          if [ "$size" -gt "$BUDGET_BYTES" ]; then
-            echo "::error::the probe's output is ${size} bytes, over the ${BUDGET_BYTES}-byte budget"
-            exit 1
-          fi
-
-  tracked-artifacts:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Reject tracked artifacts
-        run: |
-          paths=$(git ls-files -- ':(icase,glob)**/artifacts/**')
-          if [[ -n "$paths" ]]; then
-            printf 'Remove these tracked files under artifacts/:\n%s\n' "$paths"
-            exit 1
-          fi

@@ -81,7 +81,7 @@ internal static partial class ConversionLattice
             return ElementCase(value, slot, analysis) is null
                 ? new Mismatch(Misfit.Declaration, valueDeclaration, slotDeclaration)
                 : null;
-        return GenericTypeArgumentSpellingAnalyzer.InstantiationsDisagree(valueBase, slotBase, analysis)
+        return SurfaceRulesAnalyzer.InstantiationsDisagree(valueBase, slotBase, analysis)
             ? new Mismatch(Misfit.TypeArguments, valueDeclaration, slotDeclaration)
             : null;
     }

@@ -27,44 +27,6 @@ internal static class GuardedPaths
     internal static readonly IReadOnlyDictionary<SourceLocation, Expansion> None =
         new Dictionary<SourceLocation, Expansion>();
 
-    internal static IReadOnlyDictionary<SourceLocation, Expansion> Resolve(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
-    {
-        var lookup = moduleLookup
-            ?? (allModules is not null ? UfcsRewriter.BuildModuleLookup(allModules) : null);
-        IReadOnlyList<ModuleDecl> scope = allModules
-            ?? lookup?.Values.ToList()
-            ?? (IReadOnlyList<ModuleDecl>)[module];
-        if (!scope.Any(m => ReferenceEquals(m, module)))
-            scope = [module, .. scope.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal))];
-
-        var candidates = FindCandidates(module, scope);
-        if (candidates.Count == 0) return None;
-
-        var table = new SymbolTable(module.Name);
-        table.Register(module);
-        if (lookup is not null)
-        {
-            foreach (var import in module.Imports)
-            {
-                if (string.Equals(import.ModulePath, module.Name, StringComparison.Ordinal)
-                    || !lookup.TryGetValue(import.ModulePath, out var imported))
-                    continue;
-                var source = new SymbolTable(imported.Name);
-                source.Register(imported);
-                table.ImportFrom(source, import);
-            }
-        }
-        var rewritten = UfcsRewriter.RewriteModule(
-            module, table, allModules: scope, moduleLookup: lookup, calleeEmits: calleeEmits);
-        var analysis = ModuleAnalysis.Build(
-            rewritten, scope.Select(m => ReferenceEquals(m, module) ? rewritten : m).ToList());
-        return Typed(rewritten, analysis, candidates);
-    }
-
     internal static Dictionary<SourceLocation, (int PartCount, List<int> Segments)> FindCandidates(
         ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
     {

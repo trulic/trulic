@@ -1049,12 +1049,7 @@ public static class ManifestEmitter
         }
         else if (expected.PatternItems is not null)
         {
-            sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
-            sb.AppendLine("                    if (__result.IsError)");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        ctx.Fail(\"rejects \" + ({CommonEmitter.RuntimeRender}.Describe(__result.Error) ?? \"<error>\"), \"<value>\");");
-            sb.AppendLine("                        return;");
-            sb.AppendLine("                    }");
+            EmitResultOkGuard(sb, callExpr);
             sb.AppendLine($"                    {ownerCs} __value = __result.Value;");
             EmitPatternItems(
                 sb, expected.PatternItems, "__value",
@@ -1062,12 +1057,7 @@ public static class ManifestEmitter
         }
         else if (expected.EqualityValue is not null)
         {
-            sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
-            sb.AppendLine("                    if (__result.IsError)");
-            sb.AppendLine("                    {");
-            sb.AppendLine($"                        ctx.Fail(\"rejects \" + ({CommonEmitter.RuntimeRender}.Describe(__result.Error) ?? \"<error>\"), \"<value>\");");
-            sb.AppendLine("                        return;");
-            sb.AppendLine("                    }");
+            EmitResultOkGuard(sb, callExpr);
             sb.AppendLine($"                    {ownerCs} __actual = __result.Value;");
             var owns = OwnsTypeCases(module, declName, transitions);
             var expectedCode = owns
@@ -1271,10 +1261,17 @@ public static class ManifestEmitter
             ? resolved.Type.Name
             : null;
 
-    private static void EmitRejectsCheck(
-        StringBuilder sb, RowCall callExpr, AstNode rejectsValue,
-        string? declaredErrorType, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
-        string errorAccess = "__result.Error", ChannelSet? channels = null)
+    private static void EmitResultOkGuard(StringBuilder sb, RowCall callExpr)
+    {
+        sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
+        sb.AppendLine("                    if (__result.IsError)");
+        sb.AppendLine("                    {");
+        sb.AppendLine($"                        ctx.Fail(\"rejects \" + ({CommonEmitter.RuntimeRender}.Describe(__result.Error) ?? \"<error>\"), \"<value>\");");
+        sb.AppendLine("                        return;");
+        sb.AppendLine("                    }");
+    }
+
+    private static void EmitResultErrorGuard(StringBuilder sb, RowCall callExpr)
     {
         sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
         sb.AppendLine("                    if (!__result.IsError)");
@@ -1282,6 +1279,26 @@ public static class ManifestEmitter
         sb.AppendLine("                        ctx.Fail(\"<ok>\", \"<rejection>\");");
         sb.AppendLine("                        return;");
         sb.AppendLine("                    }");
+    }
+
+    private static void EmitPayloadChecks(
+        StringBuilder sb, List<(FieldDecl Field, AstNode Value)>? payload, string variantName, ModuleDecl module)
+    {
+        if (payload is null) return;
+        for (var i = 0; i < payload.Count; i++)
+        {
+            var (field, value) = payload[i];
+            EmitPayloadFieldCheck(sb, $"__rejected.{field.Name}", BindPayloadValue(value, field.Type, module),
+                field.Type, $"__rejExp{i}", $"{variantName}.{field.Name}");
+        }
+    }
+
+    private static void EmitRejectsCheck(
+        StringBuilder sb, RowCall callExpr, AstNode rejectsValue,
+        string? declaredErrorType, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
+        string errorAccess = "__result.Error", ChannelSet? channels = null)
+    {
+        EmitResultErrorGuard(sb, callExpr);
 
         var target = channels is not null
             ? RejectionForms.ResolveTarget(rejectsValue, channels, Names())
@@ -1308,22 +1325,7 @@ public static class ManifestEmitter
         var payload = PayloadItems(form, target.Domain);
         var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
         EmitRejectsMemberTest(sb, qualifiedVariant, form.Variant, binding, errorAccess);
-
-        if (payload is not null)
-        {
-            for (var i = 0; i < payload.Count; i++)
-            {
-                var (field, value) = payload[i];
-                EmitPayloadFieldCheck(
-                    sb,
-                    $"__rejected.{field.Name}",
-                    BindPayloadValue(value, field.Type, module),
-                    field.Type,
-                    $"__rejExp{i}",
-                    $"{form.Variant}.{field.Name}");
-            }
-        }
-
+        EmitPayloadChecks(sb, payload, form.Variant, module);
         sb.AppendLine("                    ctx.Pass();");
     }
 
@@ -1334,12 +1336,7 @@ public static class ManifestEmitter
         StringBuilder sb, RowCall callExpr, AstNode rejectsValue, ChannelSet channels,
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
-        sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
-        sb.AppendLine("                    if (!__result.IsError)");
-        sb.AppendLine("                    {");
-        sb.AppendLine("                        ctx.Fail(\"<ok>\", \"<rejection>\");");
-        sb.AppendLine("                        return;");
-        sb.AppendLine("                    }");
+        EmitResultErrorGuard(sb, callExpr);
 
         if (RejectionForms.Resolve(rejectsValue) is not { } form)
         {
@@ -1390,20 +1387,7 @@ public static class ManifestEmitter
         sb.AppendLine($"                        ctx.Fail(({errorAccess})?.GetType().Name ?? \"<null>\", \"{Escape(form.Variant)}\");");
         sb.AppendLine("                        return;");
         sb.AppendLine("                    }");
-        if (payload is not null)
-        {
-            for (var i = 0; i < payload.Count; i++)
-            {
-                var (field, value) = payload[i];
-                EmitPayloadFieldCheck(
-                    sb,
-                    $"__rejected.{field.Name}",
-                    BindPayloadValue(value, field.Type, module),
-                    field.Type,
-                    $"__rejExp{i}",
-                    $"{form.Variant}.{field.Name}");
-            }
-        }
+        EmitPayloadChecks(sb, payload, form.Variant, module);
         sb.AppendLine("                    ctx.Pass();");
     }
 
@@ -1777,7 +1761,7 @@ public static class ManifestEmitter
                     $"calls the function '{function.Name}', whose value the run does not compare with an event");
                 continue;
             }
-            var caseName = EventValueAnalyzer.CaseNameOf(emitted, analysis.Typed);
+            var caseName = SurfaceRulesAnalyzer.EventCaseNameOf(emitted, analysis.Typed);
             var type = analysis.Typed.TypeOf(emitted);
             if (caseName is null
                 || type is null

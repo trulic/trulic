@@ -355,7 +355,7 @@ public static class CSharpEmitter
                 chainTypes,
                 rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope),
                 boxValue: ExpressionEmitter.TypeAnalysis is { } layout
-                    && RecursiveValueLayoutAnalyzer.HoldsItselfInline(decl, layout));
+                    && SurfaceRulesAnalyzer.HoldsItselfInline(decl, layout));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -371,31 +371,33 @@ public static class CSharpEmitter
         var calleeCapabilities =
             UfcsRewriter.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
 
+        void AppendTransitionsClass(StringBuilder target, Visibility visibility, string typeName, string transitionsBody)
+        {
+            target.AppendLine();
+            target.AppendLine(CommonEmitter.CoverageExclusionAttribute);
+            target.AppendLine($"{visibility.CSharpAccessibility()} static class {EmittedTypeNames.ForTransitions(typeName)}");
+            target.AppendLine("{");
+            target.Append(transitionsBody);
+            target.AppendLine("}");
+        }
+
         var governors = TransitionOwnership.Governors(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
         foreach (var decl in unions)
         {
             var qualified = module.Name + "." + decl.Name;
             var statusColumn = TransitionOwnership.IsStatusColumn(decl, governors.ContainsKey(qualified));
             var commands = TransitionEmitter.EmitCommands(decl.TypeParams, decl.Transitions, emitContext, decl.Name, parserRegistry);
-            var body = UnionEmitter.EmitUnion(
+            var sb = new StringBuilder(UnionEmitter.EmitUnion(
                 decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs,
                 isTrait: type => (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
                     .Any(visible => visible.Declarations.OfType<TraitDecl>()
                         .Any(trait => string.Equals(trait.Name, type.Name.Split('.')[^1], StringComparison.Ordinal))),
                 statusColumn: statusColumn,
-                nestedMembers: commands.Members) + commands.Classes;
+                nestedMembers: commands.Members));
+            sb.Append(commands.Classes);
             if (decl.Transitions is not null)
-            {
-                var sb = new StringBuilder(body);
-                sb.AppendLine();
-                sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-                sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} static class {EmittedTypeNames.ForTransitions(decl.Name)}");
-                sb.AppendLine("{");
-                sb.Append(TransitionEmitter.Emit(decl, emitContext, calleeCapabilities));
-                sb.AppendLine("}");
-                body = sb.ToString();
-            }
-            yield return ($"{decl.Name}.g.cs", Wrap(body));
+                AppendTransitionsClass(sb, decl.Visibility, decl.Name, TransitionEmitter.Emit(decl, emitContext, calleeCapabilities));
+            yield return ($"{decl.Name}.g.cs", Wrap(sb.ToString()));
         }
 
         // Emit enums (#353): a C# enum plus its Boundary companion.
@@ -416,63 +418,40 @@ public static class CSharpEmitter
             .SelectMany(m => m.Declarations.OfType<TagDecl>())
             .GroupBy(t => t.Name)
             .ToDictionary(g => g.Key, g => g.First());
-        foreach (var decl in shapes)
+        string EmitRecordWithTransitions(
+            string name, Visibility visibility, IReadOnlyList<string> typeParams, IReadOnlyList<FieldDecl> fields,
+            TransitionsBlock? transitions, IReadOnlyDictionary<string, string> genericParameterNames,
+            Func<string, string> emitBody, Func<UnionDecl?, string> emitTransitions)
         {
-            var genericParameterNames = GenericParameterEmission.For(decl, parserRegistry is not null);
-            var commands = TransitionEmitter.EmitCommands(decl.TypeParams, decl.Transitions, emitContext, decl.Name, parserRegistry);
+            var commands = TransitionEmitter.EmitCommands(typeParams, transitions, emitContext, name, parserRegistry);
             var sb = new StringBuilder();
-            sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry,
-                docCrefs, emitContext, genericParameterNames,
-                commands.Members,
-                rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope)));
+            sb.Append(emitBody(commands.Members));
             sb.Append(commands.Classes);
-
-            // Append transition methods if present
-            if (decl.Transitions is not null)
-            {
-                sb.AppendLine();
-                sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-                sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} static class {EmittedTypeNames.ForTransitions(decl.Name)}");
-                sb.AppendLine("{");
-                sb.Append(TransitionEmitter.Emit(
-                    decl, emitContext, calleeCapabilities, genericParameterNames,
-                    TransitionEmitter.GovernedUnion(decl.Fields, decl.Transitions, module, moduleLookupForTags)));
-                sb.AppendLine("}");
-            }
-
-            yield return ($"{decl.Name}.g.cs", Wrap(sb.ToString()));
+            if (transitions is not null)
+                AppendTransitionsClass(sb, visibility, name,
+                    emitTransitions(TransitionEmitter.GovernedUnion(fields, transitions, module, moduleLookupForTags)));
+            return sb.ToString();
         }
 
-        // Emit entities with identity-based equality
+        foreach (var decl in shapes)
+        {
+            var gp = GenericParameterEmission.For(decl, parserRegistry is not null);
+            var body = EmitRecordWithTransitions(decl.Name, decl.Visibility, decl.TypeParams, decl.Fields, decl.Transitions, gp,
+                nested => ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry, docCrefs, emitContext, gp, nested,
+                    rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope)),
+                governed => TransitionEmitter.Emit(decl, emitContext, calleeCapabilities, gp, governed));
+            yield return ($"{decl.Name}.g.cs", Wrap(body));
+        }
+
         foreach (var decl in entities)
         {
-            var genericParameterNames = GenericParameterEmission.For(decl, parserRegistry is not null);
-            // Resolve identity fields via the shared analyzer helper (single source of truth)
+            var gp = GenericParameterEmission.For(decl, parserRegistry is not null);
             var identityFields = EntityIdentityAnalyzer.ResolveForCodeGen(decl);
-
-            var commands = TransitionEmitter.EmitCommands(decl.TypeParams, decl.Transitions, emitContext, decl.Name, parserRegistry);
-            var sb = new StringBuilder();
-            sb.Append(EntityEmitter.Emit(
-                decl, identityFields, traits, tagLookup, parserRegistry,
-                docCrefs, emitContext, genericParameterNames,
-                commands.Members,
-                rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope)));
-            sb.Append(commands.Classes);
-
-            // Append transition methods if present
-            if (decl.Transitions is not null)
-            {
-                sb.AppendLine();
-                sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-                sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} static class {EmittedTypeNames.ForTransitions(decl.Name)}");
-                sb.AppendLine("{");
-                sb.Append(TransitionEmitter.Emit(
-                    decl, emitContext, calleeCapabilities, genericParameterNames,
-                    TransitionEmitter.GovernedUnion(decl.Fields, decl.Transitions, module, moduleLookupForTags)));
-                sb.AppendLine("}");
-            }
-
-            yield return ($"{decl.Name}.g.cs", Wrap(sb.ToString()));
+            var body = EmitRecordWithTransitions(decl.Name, decl.Visibility, decl.TypeParams, decl.Fields, decl.Transitions, gp,
+                nested => EntityEmitter.Emit(decl, identityFields, traits, tagLookup, parserRegistry, docCrefs, emitContext, gp, nested,
+                    rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope)),
+                governed => TransitionEmitter.Emit(decl, emitContext, calleeCapabilities, gp, governed));
+            yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
         var allFunctions = allModules is not null

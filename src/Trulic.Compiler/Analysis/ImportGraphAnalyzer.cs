@@ -84,18 +84,20 @@ public static class ImportGraphAnalyzer
         return (string.Join(" → ", rotated) + " → " + rotated[0], successor);
     }
 
-    private static bool TryFindCycle(
+    internal static bool TryFindCycle<TCollection>(
         string current,
         string target,
-        Dictionary<string, List<string>> edges,
+        IReadOnlyDictionary<string, TCollection> edges,
         HashSet<string> sccSet,
         List<string> path,
-        HashSet<string> visited)
+        HashSet<string> visited,
+        bool sortOutgoing = true) where TCollection : IEnumerable<string>
     {
         if (!edges.TryGetValue(current, out var outgoing))
             return false;
 
-        foreach (var next in outgoing.OrderBy(n => n, StringComparer.Ordinal))
+        IEnumerable<string> nextNodes = sortOutgoing ? outgoing.OrderBy(n => n, StringComparer.Ordinal) : outgoing;
+        foreach (var next in nextNodes)
         {
             if (!sccSet.Contains(next))
                 continue;
@@ -106,7 +108,7 @@ public static class ImportGraphAnalyzer
 
             visited.Add(next);
             path.Add(next);
-            if (TryFindCycle(next, target, edges, sccSet, path, visited))
+            if (TryFindCycle(next, target, edges, sccSet, path, visited, sortOutgoing))
                 return true;
             path.RemoveAt(path.Count - 1);
             visited.Remove(next);
@@ -115,14 +117,22 @@ public static class ImportGraphAnalyzer
         return false;
     }
 
-    // Iterative Tarjan SCC (avoids stack overflow on deep import chains).
-    private static List<List<string>> TarjanSccs(Dictionary<string, List<string>> graph)
+    // Iterative Tarjan SCC (avoids stack overflow on deep graphs).
+    internal static List<List<string>> TarjanSccs<TCollection>(IReadOnlyDictionary<string, TCollection> graph)
+        where TCollection : IEnumerable<string> =>
+        TarjanSccs(graph, StringComparer.Ordinal);
+
+    internal static List<List<TNode>> TarjanSccs<TNode, TCollection>(
+        IReadOnlyDictionary<TNode, TCollection> graph, IEqualityComparer<TNode>? comparer = null)
+        where TNode : notnull
+        where TCollection : IEnumerable<TNode>
     {
-        var index = new Dictionary<string, int>(StringComparer.Ordinal);
-        var lowLink = new Dictionary<string, int>(StringComparer.Ordinal);
-        var onStack = new HashSet<string>(StringComparer.Ordinal);
-        var stack = new Stack<string>();
-        var sccs = new List<List<string>>();
+        var cmp = comparer ?? EqualityComparer<TNode>.Default;
+        var index = new Dictionary<TNode, int>(cmp);
+        var lowLink = new Dictionary<TNode, int>(cmp);
+        var onStack = new HashSet<TNode>(cmp);
+        var stack = new Stack<TNode>();
+        var sccs = new List<List<TNode>>();
         var counter = 0;
 
         foreach (var root in graph.Keys)
@@ -130,7 +140,7 @@ public static class ImportGraphAnalyzer
             if (index.ContainsKey(root))
                 continue;
 
-            var work = new Stack<(string Node, IEnumerator<string> Iter, bool Started)>();
+            var work = new Stack<(TNode Node, IEnumerator<TNode> Iter, bool Started)>();
             work.Push((root, graph[root].GetEnumerator(), false));
 
             while (work.Count > 0)
@@ -150,13 +160,13 @@ public static class ImportGraphAnalyzer
                 while (iter.MoveNext())
                 {
                     var w = iter.Current;
-                    if (!graph.ContainsKey(w))
+                    if (!graph.TryGetValue(w, out var wEdges))
                         continue;
 
                     if (!index.TryGetValue(w, out var wIndex))
                     {
                         work.Push((v, iter, true));
-                        work.Push((w, graph[w].GetEnumerator(), false));
+                        work.Push((w, wEdges.GetEnumerator(), false));
                         advanced = true;
                         break;
                     }
@@ -170,14 +180,14 @@ public static class ImportGraphAnalyzer
 
                 if (lowLink[v] == index[v])
                 {
-                    var component = new List<string>();
-                    string w;
+                    var component = new List<TNode>();
+                    TNode w;
                     do
                     {
                         w = stack.Pop();
                         onStack.Remove(w);
                         component.Add(w);
-                    } while (!string.Equals(w, v, StringComparison.Ordinal));
+                    } while (!cmp.Equals(w, v));
                     sccs.Add(component);
                 }
 

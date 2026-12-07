@@ -30,73 +30,115 @@ public static class ShapeEmitter
 
     public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyDictionary<string, string>? docCrefs = null, EmitContext? context = null, IReadOnlyDictionary<string, string>? genericParameterNames = null, string? nestedMembers = null, Func<AstNode, string?>? rejectionIdentity = null)
     {
+        return EmitRecord(
+            decl, decl.Name, decl.Visibility, decl.Doc, decl.TypeParams, decl.Fields, decl.TraitImpls,
+            decl.ImplementBlocks, decl.Checks, decl.Examples,
+            identityFields: null, traits, tagDecls, parserRegistry, docCrefs, context, genericParameterNames,
+            nestedMembers, rejectionIdentity);
+    }
+
+    internal static string EmitRecord(
+        AstNode decl,
+        string name,
+        Visibility visibility,
+        DocComment? doc,
+        IReadOnlyList<string> typeParams,
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<TypeRef> traitImpls,
+        IReadOnlyList<ImplementBlock> implementBlocks,
+        IReadOnlyList<CheckClause> checks,
+        IReadOnlyList<ExampleBlock> examples,
+        IReadOnlyList<string>? identityFields,
+        IReadOnlyList<TraitDecl>? traits,
+        IReadOnlyDictionary<string, TagDecl>? tagDecls,
+        ParserEmitter.Registry? parserRegistry,
+        IReadOnlyDictionary<string, string>? docCrefs,
+        EmitContext? context,
+        IReadOnlyDictionary<string, string>? genericParameterNames,
+        string? nestedMembers,
+        Func<AstNode, string?>? rejectionIdentity)
+    {
+        var isEntity = identityFields is not null;
         context ??= new EmitContext(
             traits is null
                 ? new HashSet<string>(StringComparer.Ordinal)
                 : new HashSet<string>(traits.Select(t => t.Name), StringComparer.Ordinal),
             tagDecls ?? new Dictionary<string, TagDecl>());
         var sb = new StringBuilder();
-        var name = decl.Name;
-        genericParameterNames ??= GenericParameterEmission.For(decl, parserRegistry is not null);
-        using var typeParameters = CommonEmitter.EmittingTypeParameters(decl.Name, genericParameterNames);
-        var typeParamStr = GenericParameterEmission.TypeParameterList(decl.TypeParams, genericParameterNames);
+        genericParameterNames ??= decl is ShapeDecl sDecl
+            ? GenericParameterEmission.For(sDecl, parserRegistry is not null)
+            : GenericParameterEmission.For((EntityDecl)decl, parserRegistry is not null);
+        using var typeParameters = CommonEmitter.EmittingTypeParameters(name, genericParameterNames);
+        var typeParamStr = GenericParameterEmission.TypeParameterList(typeParams, genericParameterNames);
         string? SubstituteTypeParameter(string source) =>
             GenericParameterEmission.Substitute(genericParameterNames, source);
 
-        var converters = WireFormWriter.FieldConverters([name], decl.TypeParams, decl.Fields, parserRegistry);
+        var converters = WireFormWriter.FieldConverters([name], typeParams, fields, parserRegistry);
         string PropertyAttributes(FieldDecl f) => CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls)
             + (converters.Attributes.TryGetValue(f.Name, out var converter) ? converter : "");
+        var positionalAttrs = !isEntity || identityFields!.Count > 0;
         var paramList = string.Join(",\n    ",
-            decl.Fields.Select(f =>
-                $"{CommonEmitter.PositionalPropertyAttributes(f, PropertyAttributes)}{CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter)} {f.Name}"));
+            fields.Select(f =>
+                $"{(positionalAttrs ? CommonEmitter.PositionalPropertyAttributes(f, PropertyAttributes) : PropertyAttributes(f))}{CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter)} {f.Name}"));
 
-        // Base types (traits)
-        var baseTypes = decl.TraitImpls.Select(t => CommonEmitter.ResolveType(t, context)).ToList();
-        baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{name}{typeParamStr}>");
+        var baseTypes = traitImpls.Select(t => CommonEmitter.ResolveType(t, context)).ToList();
+        if (!isEntity)
+            baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{name}{typeParamStr}>");
         if (ExpressionEmitter.DeclarationVerifies(decl))
             baseTypes.Add(ExpressionEmitter.RecheckedInterface);
-        var baseClause = baseTypes.Count > 0
-            ? $" : {string.Join(", ", baseTypes)}"
-            : "";
+        var baseClause = baseTypes.Count > 0 ? $" : {string.Join(", ", baseTypes)}" : "";
 
-        sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
+        sb.Append(CommonEmitter.EmitDocComment(doc, crefs: docCrefs));
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} sealed record {name}{typeParamStr}(");
+        sb.AppendLine($"{visibility.CSharpAccessibility()} sealed record {name}{typeParamStr}(");
         sb.AppendLine($"    {paramList}){baseClause}");
         sb.AppendLine("{");
 
-        CommonEmitter.EmitInstantNormalization(sb, decl.Fields, attributes: PropertyAttributes);
-
-        var fieldNames = decl.Fields.Select(f => f.Name).ToList();
-        var members = decl.Fields
+        var fieldNames = fields.Select(f => f.Name).ToList();
+        var members = fields
             .Select(f => (Name: f.Name, Type: CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter)))
             .ToList();
-        CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", members, derived: false);
-        CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false);
-        EmitComparison(sb, name + typeParamStr, members);
 
-        // Explicit interface implementations for aliased trait fields
-        EmitAliasedTraitFields(sb, decl, traits, context, SubstituteTypeParameter);
-
-        EmitGuard(sb, name, name + typeParamStr, decl.TypeParams, members, decl.Checks, rejectionIdentity);
-        // The walk an entry point re-checks a host's value with (Q1 = B).
-        if (ExpressionEmitter.EmittingModuleName is { } module)
-            ExpressionEmitter.EmitDeclarationVerify(sb, module, decl, name + typeParamStr, decl.Checks.Count > 0);
-
-        // Example static properties
-        if (decl.TypeParams.Count == 0)
+        if (!isEntity)
         {
-            foreach (var example in decl.Examples)
+            CommonEmitter.EmitInstantNormalization(sb, fields, attributes: PropertyAttributes);
+            CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", members, derived: false);
+            CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false);
+            EmitComparison(sb, name + typeParamStr, members);
+            EmitAliasedTraitFields(sb, implementBlocks, traitImpls, traits, context, SubstituteTypeParameter);
+        }
+        else
+        {
+            EmitAliasedTraitFields(sb, implementBlocks, traitImpls, traits, context, SubstituteTypeParameter);
+            if (identityFields!.Count > 0)
             {
-                EmitExample(sb, name, example, decl.Fields, docCrefs);
+                CommonEmitter.EmitInstantNormalization(sb, fields, attributes: PropertyAttributes);
+                var idMembers = identityFields
+                    .Select(id => (id, CommonEmitter.ResolveType(fields.First(f => f.Name == id).Type, context, SubstituteTypeParameter)))
+                    .ToList();
+                CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", idMembers, derived: false);
+                CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false);
             }
         }
 
-        // Accumulating boundary parsers (#269/#270)
-        if (parserRegistry is not null && ParserEmitter.EmitMembers(decl, parserRegistry, genericParameterNames) is { } parsers)
+        EmitGuard(sb, name, name + typeParamStr, typeParams, members, checks, rejectionIdentity);
+        if (ExpressionEmitter.EmittingModuleName is { } module)
+            ExpressionEmitter.EmitDeclarationVerify(sb, module, decl, name + typeParamStr, checks.Count > 0);
+
+        if (typeParams.Count == 0)
+            foreach (var example in examples)
+                EmitExample(sb, name, example, fields, docCrefs);
+
+        if (parserRegistry is not null)
         {
-            sb.AppendLine();
-            sb.Append(parsers);
+            var parsers = decl is ShapeDecl sd
+                ? ParserEmitter.EmitMembers(sd, parserRegistry, genericParameterNames)
+                : ParserEmitter.EmitMembers((EntityDecl)decl, parserRegistry, genericParameterNames);
+            if (parsers is not null)
+            {
+                sb.AppendLine();
+                sb.Append(parsers);
+            }
         }
 
         if (!string.IsNullOrEmpty(nestedMembers))
@@ -106,8 +148,8 @@ public static class ShapeEmitter
         }
 
         sb.AppendLine("}");
-        EmitExampleCompanion(sb, name, decl.Visibility, decl.TypeParams, decl.Examples, decl.Fields, context, docCrefs);
-        EmitRejectionCompanion(sb, name, decl.Visibility, decl.TypeParams, decl.Checks, decl.Examples.Count > 0);
+        EmitExampleCompanion(sb, name, visibility, typeParams, examples, fields, context, docCrefs);
+        EmitRejectionCompanion(sb, name, visibility, typeParams, checks, examples.Count > 0);
         sb.Append(converters.Classes);
         return sb.ToString();
     }
@@ -211,15 +253,15 @@ public static class ShapeEmitter
     }
 
     private static void EmitAliasedTraitFields(
-        StringBuilder sb, ShapeDecl decl, IReadOnlyList<TraitDecl>? traits, EmitContext context,
-        Func<string, string?> substituteTypeParameter)
+        StringBuilder sb, IReadOnlyList<ImplementBlock> implementBlocks, IReadOnlyList<TypeRef> traitImpls,
+        IReadOnlyList<TraitDecl>? traits, EmitContext context, Func<string, string?> substituteTypeParameter)
     {
-        if (traits is null || decl.ImplementBlocks.Count == 0)
+        if (traits is null || implementBlocks.Count == 0)
             return;
 
         var traitLookup = traits.ToDictionary(t => t.Name);
 
-        foreach (var impl in decl.ImplementBlocks)
+        foreach (var impl in implementBlocks)
         {
             if (!traitLookup.TryGetValue(impl.TraitName, out var trait))
                 continue;
@@ -233,7 +275,7 @@ public static class ShapeEmitter
 
                 var csharpType = CommonEmitter.ResolveType(fieldType, context, substituteTypeParameter);
                 var sourcePath = string.Join(".", mapping.SourcePath);
-                var traitType = decl.TraitImpls.FirstOrDefault(t =>
+                var traitType = traitImpls.FirstOrDefault(t =>
                     string.Equals(t.Name, impl.TraitName, StringComparison.Ordinal));
                 var traitName = traitType is null
                     ? EmittedTypeNames.ForTrait(impl.TraitName)

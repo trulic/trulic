@@ -23,15 +23,8 @@ public static class ValueNameCaseRewriter
     {
         if (sources is null) throw new ArgumentNullException(nameof(sources));
         var unchanged = sources.Select(s => new RewriteResult(s, 0)).ToList();
-
-        var modules = new List<ModuleDecl>();
-        foreach (var source in sources)
-        {
-            var (module, _) = TrulicParser.TryParse(source);
-            if (module is null)
-                return unchanged;
-            modules.Add(module);
-        }
+        if (SourceRewriteSupport.TryParseAll(sources) is not { } modules)
+            return unchanged;
 
         // Nothing to rename: skip the analysis, which is the expensive part.
         var flagged = modules
@@ -132,18 +125,14 @@ public static class ValueNameCaseRewriter
 
     private static RewriteResult Apply(string source, IEnumerable<(SourceLocation At, string From, string To)> edits)
     {
-        var lineStarts = new List<int> { 0 };
-        for (var i = 0; i < source.Length; i++)
-            if (source[i] == '\n')
-                lineStarts.Add(i + 1);
-
+        var lineStarts = SourceRewriteSupport.LineStarts(source);
         var starts = new SortedDictionary<int, (string From, string To)>();
         foreach (var (at, from, to) in edits)
         {
             if (at.Line < 1 || at.Line > lineStarts.Count || at.Column < 1)
                 continue;
             var start = lineStarts[at.Line - 1] + at.Column - 1;
-            if (WordAt(source, start) is { } word && Syntax.TrulicIdentifier.Canonicalize(word) == from)
+            if (SourceRewriteSupport.WordAt(source, start) is { } word && Syntax.TrulicIdentifier.Canonicalize(word) == from)
                 starts[start] = (word, to);
         }
         if (starts.Count == 0)
@@ -154,17 +143,4 @@ public static class ValueNameCaseRewriter
             builder.Remove(edit.Key, edit.Value.From.Length).Insert(edit.Key, edit.Value.To);
         return new RewriteResult(builder.ToString(), starts.Count);
     }
-
-    private static string? WordAt(string source, int start)
-    {
-        if (start >= source.Length || !IsWordChar(source[start])
-            || (start > 0 && IsWordChar(source[start - 1])))
-            return null;
-        var end = start;
-        while (end < source.Length && IsWordChar(source[end]))
-            end++;
-        return source.Substring(start, end - start);
-    }
-
-    private static bool IsWordChar(char c) => Syntax.TrulicIdentifier.IsContinue(c);
 }

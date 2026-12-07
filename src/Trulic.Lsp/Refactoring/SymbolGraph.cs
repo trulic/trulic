@@ -70,7 +70,7 @@ public sealed class SymbolGraph
                 continue;
 
             var analysis = ModuleAnalysis.Build(module, modules);
-            var bareVariantValues = BareVariants.Resolve(module, modules, moduleLookup, calleeEmits);
+            var bareVariantValues = PreRewriteCache.Resolve(module, modules, moduleLookup, calleeEmits, table).BareVariants;
             var handlingForms = RejectionSites.HandlingFormsByLocation(UfcsRewriter.RewriteModule(
                 module, table, allModules: modules, moduleLookup: moduleLookup,
                 calleeEmits: calleeEmits, bareVariantValues: bareVariantValues));

@@ -20,27 +20,11 @@ public static class VerifyRowLabelRewriter
         IReadOnlyList<string>? paths = null,
         string? configDirectory = null)
     {
-        var unchanged = sources.Select(source => new RewriteResult(source, 0)).ToList();
-        var modules = new List<ModuleDecl>();
-        foreach (var source in sources)
-        {
-            var (module, _) = TrulicParser.TryParse(source);
-            if (module is null)
-                return unchanged;
-            modules.Add(module);
-        }
+        if (SourceRewriteSupport.TryParseAll(sources) is not { } modules)
+            return sources.Select(source => new RewriteResult(source, 0)).ToList();
 
         var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
-        var indexOf = new Dictionary<string, int>(StringComparer.Ordinal);
-        var shared = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i < analysis.Modules.Count; i++)
-        {
-            var name = analysis.Modules[i].Name;
-            if (indexOf.ContainsKey(name))
-                shared.Add(name);
-            else
-                indexOf[name] = i;
-        }
+        var (indexOf, shared) = SourceRewriteSupport.BuildUniqueModuleIndex(analysis.Modules);
 
         var diagnostics = sources.Select(_ => new List<Diagnostic>()).ToList();
         foreach (var (moduleName, diagnostic) in analysis.ModuleDiagnostics)
@@ -73,7 +57,7 @@ public static class VerifyRowLabelRewriter
         {
             if (diagnostic.Code == DiagnosticCodes.CapabilityLabelCaseMismatch
                 && diagnostic.Expected is [var spelling]
-                && OffsetOf(source, diagnostic.Location) is var capabilityOffset
+                && SourceRewriteSupport.OffsetOf(source, diagnostic.Location) is var capabilityOffset
                 && capabilityOffset >= 0)
             {
                 edits[capabilityOffset] = (diagnostic.Length, spelling);
@@ -94,7 +78,7 @@ public static class VerifyRowLabelRewriter
                         continue;
                     foreach (var edit in VerifyRowLabelFixPlan.Suffix(row, first, typed))
                     {
-                        if (OffsetOf(source, edit.Location) is var offset && offset >= 0)
+                        if (SourceRewriteSupport.OffsetOf(source, edit.Location) is var offset && offset >= 0)
                         {
                             if (!edits.ContainsKey(offset))
                                 edits[offset] = (0, edit.Label + ": ");
@@ -110,20 +94,5 @@ public static class VerifyRowLabelRewriter
         foreach (var edit in edits.Reverse())
             builder.Remove(edit.Key, edit.Value.Length).Insert(edit.Key, edit.Value.Text);
         return new RewriteResult(builder.ToString(), edits.Count);
-    }
-
-    private static int OffsetOf(string source, SourceLocation location)
-    {
-        if (location.Line < 1 || location.Column < 1)
-            return -1;
-        var line = 1;
-        var offset = 0;
-        while (line < location.Line && offset < source.Length)
-        {
-            if (source[offset++] == '\n')
-                line++;
-        }
-        var result = offset + location.Column - 1;
-        return line == location.Line && result <= source.Length ? result : -1;
     }
 }

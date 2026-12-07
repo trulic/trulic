@@ -11,21 +11,11 @@ namespace Trulic.Verification.Smt;
 internal static class RejectionCompletenessGenerator
 {
     public static void Run(
-        ModuleDecl module,
-        string sourceFile,
-        ModuleAnalysis analysis,
+        ModuleDecl module, string sourceFile, ModuleAnalysis analysis,
         IReadOnlyDictionary<string, VerificationResult> verifiedProofs,
-        List<VerificationResult> results,
-        List<Diagnostic> diagnostics,
-        IReadOnlySet<string>? witnessedVariants = null)
-    {
-        var ctx = new ModuleVcDischargeContext(
-            verifiedProofs, witnessedVariants ?? EmptyWitnesses, diagnostics);
-        foreach (var subject in CollectSubjects(module, sourceFile, analysis))
-            results.Add(subject.Discharge(subject, ctx));
-    }
-
-    private static readonly IReadOnlySet<string> EmptyWitnesses = new HashSet<string>(0);
+        List<VerificationResult> results, List<Diagnostic> diagnostics,
+        IReadOnlySet<string>? witnessedVariants = null) =>
+        ModuleVcSubject.RunAll(CollectSubjects(module, sourceFile, analysis), verifiedProofs, results, diagnostics, witnessedVariants);
 
     public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
         ModuleDecl module,

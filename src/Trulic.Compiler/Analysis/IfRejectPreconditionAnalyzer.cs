@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
@@ -394,42 +393,9 @@ public static class IfRejectPreconditionAnalyzer
         if (node is IdentifierExpr id)
             yield return id.Name;
 
-        foreach (var child in ChildNodes(node))
+        foreach (var child in AstWalk.Children(node))
             foreach (var name in CollectIdentifiers(child))
                 yield return name;
-    }
-
-    private static readonly Dictionary<System.Type, PropertyInfo[]> ChildProps = new();
-
-    private static IEnumerable<AstNode> ChildNodes(AstNode node)
-    {
-        PropertyInfo[] props;
-        lock (ChildProps)
-        {
-            if (!ChildProps.TryGetValue(node.GetType(), out props!))
-            {
-                props = node.GetType()
-                    .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                    .Where(p => typeof(AstNode).IsAssignableFrom(p.PropertyType) ||
-                                typeof(IEnumerable<AstNode>).IsAssignableFrom(p.PropertyType))
-                    .ToArray();
-                ChildProps[node.GetType()] = props;
-            }
-        }
-
-        foreach (var p in props)
-        {
-            var value = p.GetValue(node);
-            if (value is AstNode child)
-            {
-                yield return child;
-            }
-            else if (value is IEnumerable<AstNode> children)
-            {
-                foreach (var c in children)
-                    yield return c;
-            }
-        }
     }
 }
 

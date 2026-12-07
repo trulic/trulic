@@ -39,6 +39,11 @@ public static class TaintAnalyzer
         IReadOnlyList<ModuleDecl> allModules, ModuleAnalysisSet? owner = null)
     {
         var diagnostics = new List<Diagnostic>();
+        if (!HasAnyTagDeclaration(allModules, symbols))
+        {
+            CheckUnknownTagReferencesNoTags(module, diagnostics);
+            return diagnostics;
+        }
         var ctx = new TaintContext(module, symbols, allModuleTables, allModules, analysis, owner);
         foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver)
                      .Where(root => root.Kind == CodeRootKind.FunctionBody))
@@ -61,62 +66,66 @@ public static class TaintAnalyzer
         return diagnostics;
     }
 
-    private static void CheckUnknownTagReferences(
-        ModuleDecl module,
-        TaintContext ctx,
-        List<Diagnostic> diagnostics)
+    private static bool HasAnyTagDeclaration(IReadOnlyList<ModuleDecl> allModules, SymbolTable symbols)
+    {
+        foreach (var m in allModules)
+            foreach (var d in m.Declarations)
+                if (d is TagDecl) return true;
+        foreach (var entry in symbols.AllTypes)
+            if (entry.Declaration is TagDecl) return true;
+        return false;
+    }
+
+    private static void CheckUnknownTagReferencesNoTags(ModuleDecl module, List<Diagnostic> diagnostics)
+    {
+        foreach (var tag in AllTagApplications(module))
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnknownTagReference,
+                $"Unknown tag '@{tag.Name}': no tag named '{tag.Name}' is declared in this module or imported",
+                DiagnosticSeverity.Warning,
+                tag.Location));
+    }
+
+    private static IEnumerable<TagApplication> AllTagApplications(ModuleDecl module)
     {
         foreach (var decl in module.Declarations)
         {
             switch (decl)
             {
                 case ShapeDecl shape:
-                    CheckTagList(shape.Tags, ctx, diagnostics);
-                    foreach (var field in shape.Fields)
-                        CheckTagList(field.Tags, ctx, diagnostics);
+                    foreach (var t in shape.Tags) yield return t;
+                    foreach (var f in shape.Fields) foreach (var t in f.Tags) yield return t;
                     break;
-
                 case EntityDecl entity:
-                    CheckTagList(entity.Tags, ctx, diagnostics);
-                    foreach (var field in entity.Fields)
-                        CheckTagList(field.Tags, ctx, diagnostics);
+                    foreach (var t in entity.Tags) yield return t;
+                    foreach (var f in entity.Fields) foreach (var t in f.Tags) yield return t;
                     break;
-
                 case UnionDecl union:
-                    foreach (var variant in union.Variants)
-                        foreach (var field in variant.Fields)
-                            CheckTagList(field.Tags, ctx, diagnostics);
+                    foreach (var v in union.Variants) foreach (var f in v.Fields) foreach (var t in f.Tags) yield return t;
                     break;
-
                 case ErrorDecl error:
-                    foreach (var variant in error.Variants)
-                        foreach (var field in variant.Fields)
-                            CheckTagList(field.Tags, ctx, diagnostics);
+                    foreach (var v in error.Variants) foreach (var f in v.Fields) foreach (var t in f.Tags) yield return t;
                     break;
-
                 case FunctionDecl func:
-                    foreach (var param in func.Params)
-                        CheckTagList(param.Tags, ctx, diagnostics);
-                    CheckTagList(func.ReturnTags, ctx, diagnostics);
-                    foreach (var verify in func.VerifyBlocks)
-                        foreach (var assertion in verify.Assertions)
-                            if (assertion.Expected.TaggedWith is { } taggedWith)
-                                CheckTagList(taggedWith, ctx, diagnostics);
+                    foreach (var p in func.Params) foreach (var t in p.Tags) yield return t;
+                    foreach (var t in func.ReturnTags) yield return t;
+                    foreach (var v in func.VerifyBlocks)
+                        foreach (var a in v.Assertions)
+                            if (a.Expected.TaggedWith is { } tw) foreach (var t in tw) yield return t;
                     break;
             }
         }
     }
 
-    private static void CheckTagList(
-        IReadOnlyList<TagApplication> tags,
+    private static void CheckUnknownTagReferences(
+        ModuleDecl module,
         TaintContext ctx,
         List<Diagnostic> diagnostics)
     {
-        foreach (var tag in tags)
+        foreach (var tag in AllTagApplications(module))
         {
             if (ctx.TryGetTag(tag.Name, out _))
                 continue;
-
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UnknownTagReference,
                 $"Unknown tag '@{tag.Name}': no tag named '{tag.Name}' is declared in this module or imported",
@@ -560,18 +569,6 @@ public static class TaintAnalyzer
     {
         switch (expr)
         {
-            case ExprStatement exprStmt:
-                WalkExpression(exprStmt.Expression, func, ctx, locals, declaredReturnTags, diagnostics);
-                break;
-
-            case RejectStatement rejectStmt:
-                WalkExpression(rejectStmt.Error, func, ctx, locals, declaredReturnTags, diagnostics);
-                break;
-
-            case EmitStatement emitStmt:
-                WalkExpression(emitStmt.Event, func, ctx, locals, declaredReturnTags, diagnostics);
-                break;
-
             // `_ => return expr` — the arm exits the function: a real return path.
             case ReturnStatement returnStmt:
                 WalkExpression(returnStmt.Value, func, ctx, locals, declaredReturnTags, diagnostics);
@@ -585,15 +582,6 @@ public static class TaintAnalyzer
                 foreach (var assignment in construct.Assignments)
                     foreach (var child in AstWalk.EvaluatedChildren(assignment))
                         WalkExpression(child, func, ctx, locals, declaredReturnTags, diagnostics);
-                break;
-
-            case BinaryExpr bin:
-                WalkExpression(bin.Left, func, ctx, locals, declaredReturnTags, diagnostics);
-                WalkExpression(bin.Right, func, ctx, locals, declaredReturnTags, diagnostics);
-                break;
-
-            case UnaryExpr un:
-                WalkExpression(un.Operand, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
             case CallExpr call:
@@ -620,15 +608,6 @@ public static class TaintAnalyzer
                     func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
-            case MemberAccessExpr member:
-                WalkExpression(member.Object, func, ctx, locals, declaredReturnTags, diagnostics);
-                break;
-
-            case IndexExpr index:
-                WalkExpression(index.Collection, func, ctx, locals, declaredReturnTags, diagnostics);
-                WalkExpression(index.Index, func, ctx, locals, declaredReturnTags, diagnostics);
-                break;
-
             case WithExpr with:
                 WalkExpression(with.Base, func, ctx, locals, declaredReturnTags, diagnostics);
                 if (ctx.UpdateTargets.TryGetValue((with.Location, with.End), out var target))
@@ -639,16 +618,6 @@ public static class TaintAnalyzer
                     foreach (var child in AstWalk.EvaluatedChildren(assignment))
                         WalkExpression(child, func, ctx, locals, declaredReturnTags, diagnostics);
                 }
-                break;
-
-            case SomeExpr some:
-                WalkExpression(some.Value, func, ctx, locals, declaredReturnTags, diagnostics);
-                break;
-
-            case IfExpr ife:
-                WalkExpression(ife.Condition, func, ctx, locals, declaredReturnTags, diagnostics);
-                WalkExpression(ife.ThenBranch, func, ctx, locals, declaredReturnTags, diagnostics);
-                WalkExpression(ife.ElseBranch, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
             case MatchExpr match:
@@ -667,11 +636,6 @@ public static class TaintAnalyzer
                 }
                 break;
 
-            case ListExpr list:
-                foreach (var element in list.Elements)
-                    WalkExpression(element, func, ctx, locals, declaredReturnTags, diagnostics);
-                break;
-
             case TableExpr table:
             {
                 var columns = InferTableColumns(table, func, ctx, locals);
@@ -681,11 +645,9 @@ public static class TaintAnalyzer
                 break;
             }
 
-            case RoundedExpr rounded:
-                WalkExpression(rounded.Operand, func, ctx, locals, declaredReturnTags, diagnostics);
-                break;
-
             default:
+                foreach (var child in AstWalk.EvaluatedChildren(expr))
+                    WalkExpression(child, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
         }
     }

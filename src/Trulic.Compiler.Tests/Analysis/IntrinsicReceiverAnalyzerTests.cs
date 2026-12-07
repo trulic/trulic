@@ -5,7 +5,7 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// Tests for <see cref="IntrinsicReceiverAnalyzer"/> (#810, #979): an intrinsic
+/// Tests for intrinsic receiver checks (#810, #979): an intrinsic
 /// member written on a receiver whose type does not carry it is
 /// <c>TRULIC2122</c>, not a C# error on a program analysis
 /// accepted.

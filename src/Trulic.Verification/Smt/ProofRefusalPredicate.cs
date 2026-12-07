@@ -153,15 +153,6 @@ public static class ProofRefusalPredicate
 
             switch (node)
             {
-                case RoundedExpr rounded:
-                {
-                    return WalkExpression(rounded.Operand)
-                        ?? (rounded.Increment is null ? null : WalkExpression(rounded.Increment));
-                }
-
-                case BinaryExpr b when b.Operator == "/":
-                    return WalkExpression(b.Left) ?? WalkExpression(b.Right);
-
                 case BinaryExpr { Operator: "<" or "<=" or ">" or ">=" } ordering
                     when !_taintOnly
                          && (ordering.Left is SomeExpr or NoneExpr || ordering.Right is SomeExpr or NoneExpr):
@@ -170,49 +161,13 @@ public static class ProofRefusalPredicate
                         + "carries no ordering",
                         ordering.Location);
 
-                case BinaryExpr b:
-                    return WalkExpression(b.Left) ?? WalkExpression(b.Right);
-
-                case UnaryExpr u:
-                    return WalkExpression(u.Operand);
-
                 case CallExpr call:
                     foreach (var arg in call.Arguments)
-                    {
-                        var r = WalkExpression(arg);
-                        if (r is not null) return r;
-                    }
+                        if (WalkExpression(arg) is { } argRefusal) return argRefusal;
                     return WalkCallTarget(call);
-
-                case MemberAccessExpr m:
-                    return WalkExpression(m.Object);
-
-                case IndexExpr i:
-                    return WalkExpression(i.Collection) ?? WalkExpression(i.Index);
-
-                case WithExpr w:
-                    var wr = WalkExpression(w.Base);
-                    if (wr is not null) return wr;
-                    foreach (var a in w.Assignments)
-                    {
-                        var r = WalkExpression(a);
-                        if (r is not null) return r;
-                    }
-                    return null;
 
                 case FieldAssignment fa:
                     return WalkExpression(fa.Value);
-
-                case IndexedFieldAssignment ifa:
-                    foreach (var s in ifa.Segments)
-                    {
-                        if (s.Index is { } idx)
-                        {
-                            var r = WalkExpression(idx);
-                            if (r is not null) return r;
-                        }
-                    }
-                    return WalkExpression(ifa.Value);
 
                 case MatchExpr or TableExpr:
                     AstNode kept = _taintOnly ? node : node switch
@@ -222,98 +177,24 @@ public static class ProofRefusalPredicate
                         _ => node,
                     };
                     foreach (var child in AstWalk.EvaluatedChildren(kept))
-                    {
-                        var r = WalkExpression(child);
-                        if (r is not null) return r;
-                    }
+                        if (WalkExpression(child) is { } r) return r;
                     _patternDepth++;
                     try
                     {
                         foreach (var pattern in AstWalk.PatternChildren(kept))
-                        {
-                            var r = WalkExpression(pattern);
-                            if (r is not null) return r;
-                        }
+                            if (WalkExpression(pattern) is { } r) return r;
                     }
-                    finally
-                    {
-                        _patternDepth--;
-                    }
+                    finally { _patternDepth--; }
                     return null;
 
-                case ConstructExpr c:
-                    foreach (var a in c.Assignments)
-                    {
-                        var r = WalkExpression(a);
-                        if (r is not null) return r;
-                    }
-                    return null;
-
-                case SomeExpr s:
-                    return WalkExpression(s.Value);
-
-                case IfExpr ife:
-                    return WalkExpression(ife.Condition)
-                        ?? WalkExpression(ife.ThenBranch)
-                        ?? WalkExpression(ife.ElseBranch);
-
-                case ReturnStatement or ExprStatement or LetStatement or RejectStatement or EmitStatement or IfStatement:
-                    return WalkStatement(node);
-
-                case ListExpr l:
-                    foreach (var e in l.Elements)
-                    {
-                        var r = WalkExpression(e);
-                        if (r is not null) return r;
-                    }
-                    return null;
-
-                case LambdaExpr la:
-                    return WalkExpression(la.Body);
-
-                case Block bl:
-                    return WalkBlock(bl);
-
-                // Leaf cases: literals, identifiers, none — never refused.
                 default:
+                    foreach (var child in AstWalk.EvaluatedChildren(node))
+                        if (WalkExpression(child) is { } r) return r;
                     return null;
             }
         }
 
-        public Refusal? WalkBlock(Block block)
-        {
-            foreach (var stmt in block.Statements)
-            {
-                var r = WalkStatement(stmt);
-                if (r is not null) return r;
-            }
-            return WalkExpression(block.TrailingExpr);
-        }
-
-        private Refusal? WalkStatement(AstNode stmt)
-        {
-            switch (stmt)
-            {
-                case LetStatement let:
-                    return WalkExpression(let.Value);
-                case ReturnStatement ret:
-                    return WalkExpression(ret.Value);
-                case RejectStatement rej:
-                    return WalkExpression(rej.Error);
-                case EmitStatement em:
-                    return WalkExpression(em.Event);
-                case IfStatement ifs:
-                    var rc = WalkExpression(ifs.Condition);
-                    if (rc is not null) return rc;
-                    var rt = WalkBlock(ifs.ThenBlock);
-                    if (rt is not null) return rt;
-                    return ifs.ElseBlock is null ? null : WalkBlock(ifs.ElseBlock);
-                case ExprStatement es:
-                    return WalkExpression(es.Expression);
-                default:
-                    return WalkExpression(stmt);
-            }
-        }
+        public Refusal? WalkBlock(Block block) => WalkExpression(block);
 
         private Refusal? WalkCallTarget(CallExpr call)
         {

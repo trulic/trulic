@@ -186,28 +186,13 @@ internal static class UfcsRewriter
             });
         }
 
-        IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariants;
-        IReadOnlyDictionary<SourceLocation, string>? bareConstructs;
-        IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guarded;
-        if (symbols is null && bareVariantValues is null && bareConstructions is null && guardedPaths is null)
-        {
-            var pre = PreRewriteCache.Resolve(module, allModules, moduleLookup, calleeEmits);
-            bareVariants = pre.BareVariants;
-            bareConstructs = pre.BareConstructions;
-            guarded = pre.GuardedPaths;
-        }
-        else
-        {
-            bareVariants = bareVariantValues ?? (symbols is null
-                ? BareVariants.Resolve(module, allModules, moduleLookup, calleeEmits)
-                : null);
-            bareConstructs = bareConstructions ?? (symbols is null
-                ? BareConstructions.Resolve(module, allModules, moduleLookup, calleeEmits, bareVariants)
-                : null);
-            guarded = guardedPaths ?? (symbols is null
-                ? GuardedPaths.Resolve(module, allModules, moduleLookup, calleeEmits)
-                : null);
-        }
+        PreRewriteResolutions? pre = symbols is null
+            && (bareVariantValues is null || bareConstructions is null || guardedPaths is null)
+            ? PreRewriteCache.Resolve(module, allModules, moduleLookup, calleeEmits)
+            : null;
+        var bareVariants = bareVariantValues ?? pre?.BareVariants;
+        var bareConstructs = bareConstructions ?? pre?.BareConstructions;
+        var guarded = guardedPaths ?? pre?.GuardedPaths;
         return ExecuteRewrite(
             module, symbols, allModules, moduleLookup,
             importedFunctionClasses, aliasQualifiedFunctionClasses,

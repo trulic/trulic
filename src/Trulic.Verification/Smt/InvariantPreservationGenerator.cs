@@ -9,19 +9,10 @@ namespace Trulic.Verification.Smt;
 internal static class InvariantPreservationGenerator
 {
     public static void Run(
-        ModuleDecl module,
-        string sourceFile,
-        ModuleAnalysis analysis,
+        ModuleDecl module, string sourceFile, ModuleAnalysis analysis,
         IReadOnlyDictionary<string, VerificationResult> verifiedProofs,
-        List<VerificationResult> results,
-        List<Diagnostic> diagnostics)
-    {
-        var ctx = new ModuleVcDischargeContext(verifiedProofs, EmptyWitnesses, diagnostics);
-        foreach (var subject in CollectSubjects(module, sourceFile, analysis))
-            results.Add(subject.Discharge(subject, ctx));
-    }
-
-    private static readonly IReadOnlySet<string> EmptyWitnesses = new HashSet<string>(0);
+        List<VerificationResult> results, List<Diagnostic> diagnostics) =>
+        ModuleVcSubject.RunAll(CollectSubjects(module, sourceFile, analysis), verifiedProofs, results, diagnostics);
 
     public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
         ModuleDecl module,
@@ -242,68 +233,12 @@ internal static class InvariantPreservationGenerator
             if (node is null) return;
             switch (node)
             {
-                case IdentifierExpr id:
-                    sink.Add(id.Name);
-                    break;
-                case MemberAccessExpr m:
-                    Walk(m.Object, sink, ref hasCall);
-                    break;
-                case BinaryExpr b:
-                    Walk(b.Left, sink, ref hasCall); Walk(b.Right, sink, ref hasCall); break;
-                case UnaryExpr u:
-                    Walk(u.Operand, sink, ref hasCall); break;
-                case IfExpr ie:
-                    Walk(ie.Condition, sink, ref hasCall); Walk(ie.ThenBranch, sink, ref hasCall); Walk(ie.ElseBranch, sink, ref hasCall); break;
-                case CallExpr c:
-                    hasCall = true;
-                    Walk(c.Target, sink, ref hasCall);
-                    foreach (var a in c.Arguments) Walk(a, sink, ref hasCall);
-                    break;
-                case MatchExpr me:
-                    Walk(me.Subject, sink, ref hasCall);
-                    foreach (var arm in me.Arms)
-                    {
-                        Walk(arm.Guard, sink, ref hasCall);
-                        Walk(arm.Body, sink, ref hasCall);
-                    }
-                    break;
-                case ListExpr le:
-                    foreach (var e in le.Elements) Walk(e, sink, ref hasCall);
-                    break;
-                case IndexExpr ix:
-                    Walk(ix.Collection, sink, ref hasCall);
-                    Walk(ix.Index, sink, ref hasCall);
-                    break;
-                case WithExpr we:
-                    Walk(we.Base, sink, ref hasCall);
-                    foreach (var asn in we.Assignments) Walk(asn, sink, ref hasCall);
-                    break;
-                case FieldAssignment fa:
-                    Walk(fa.Value, sink, ref hasCall);
-                    break;
-                case ConstructExpr ce:
-                    foreach (var asn in ce.Assignments) Walk(asn, sink, ref hasCall);
-                    break;
-                case SomeExpr se:
-                    Walk(se.Value, sink, ref hasCall);
-                    break;
-                case LambdaExpr la:
-                    Walk(la.Body, sink, ref hasCall);
-                    break;
-                case RoundedExpr rounded:
-                    Walk(rounded.Operand, sink, ref hasCall);
-                    break;
-                case TableExpr te:
-                    foreach (var iv in te.InputVars) Walk(iv, sink, ref hasCall);
-                    foreach (var row in te.Rows)
-                    {
-                        foreach (var p in row.Patterns) Walk(p, sink, ref hasCall);
-                        Walk(row.Result, sink, ref hasCall);
-                    }
-                    break;
-                case QualifiedIdentifierExpr q when q.Parts.Count > 0:
-                    sink.Add(q.Parts[0]); break;
+                case IdentifierExpr id: sink.Add(id.Name); break;
+                case QualifiedIdentifierExpr { Parts.Count: > 0 } q: sink.Add(q.Parts[0]); break;
+                case CallExpr: hasCall = true; break;
             }
+            foreach (var child in AstWalk.Children(node))
+                Walk(child, sink, ref hasCall);
         }
     }
 }

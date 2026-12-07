@@ -1366,78 +1366,27 @@ public static partial class ExpressionEmitter
 
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
-        if (targetType is not null && _typeAnalysis?.BindType(targetType) is { } numericSlot
-            && EmitNumericAliasLiteral(value, _typeAnalysis.ResolveBaseType(numericSlot)) is { } numericLiteral)
-            return numericLiteral;
-        if (targetType is not null
-            && _typeAnalysis?.BindType(targetType) is { } unionSlot
-            && EmitAtTypeUnion(value, unionSlot, typeUntypedNone) is { } atUnion)
-        {
-            return atUnion;
-        }
-        if (targetType is not null
-            && IsListBuilder(value)
-            && _typeAnalysis?.BindType(targetType) is { } listSlot
-            && EmitListAtSlot(value, listSlot) is { } list)
-        {
-            return list;
-        }
-        if (targetType is not null
-            && _typeAnalysis?.BindType(targetType) is { } payloadSlot
-            && (value is SomeExpr some && _typeAnalysis is { } someAnalysis
-                    ? EmitSomeAt(some, payloadSlot, someAnalysis)
-                    : EmitOptionPayloadConversion(value, payloadSlot) ?? EmitBranchesAtSlot(value, payloadSlot))
-                is { } payloadConverted)
-        {
-            return payloadConverted;
-        }
-        if (targetType is not null
-            && _typeAnalysis?.BindType(targetType) is { } containerSlot
-            && EmitAliasedContainer(value, containerSlot) is { } container)
-        {
-            return container;
-        }
-        if (targetType is not null
-            && value is not ListExpr
-            && !IsUntypedNone(value)
-            && _typeAnalysis is { } analysis
-            && analysis.BindType(targetType) is { } target
-            && SourceTypeOf(value) is { } source
-            && LandingAt(value, source, target, analysis) is { } conversion
-            && (conversion.SourceResolution.AliasHops > 0
-                || conversion.TargetResolution.AliasHops > 0))
-        {
-            if (Analysis.ModuleAnalysis.SameType(source, target))
-                return Emit(value);
+        var analysis = _typeAnalysis;
+        var bound = targetType is not null && analysis is not null ? analysis.BindType(targetType) : null;
+        var resolved = bound is not null ? analysis!.ResolveBaseType(bound) : null;
 
-            var converted = ReadForLanding(value, conversion).Value;
-            foreach (var landing in conversion.TargetLandings)
-                converted = LandAt(landing, converted);
-            return converted;
-        }
+        if (bound is not null
+            && TryEmitBoundCoercion(value, bound, resolved, analysis!, typeUntypedNone, checkTraitEarly: false) is { } common)
+            return common;
 
-        if (targetType is not null
-            && _typeAnalysis is { } targetAnalysis
-            && targetAnalysis.BindType(targetType) is { } boundTarget
-            && targetAnalysis.ResolveBaseType(boundTarget) is { AliasHops: > 0 } targetResolution
+        if (resolved is { AliasHops: > 0 }
             && (SourceTypeOf(value) is null
                 || value is ListExpr or SomeExpr
                 || IsUntypedNone(value)
                 || value is LiteralExpr { Kind: LiteralKind.String } literal
-                && CommonEmitter.EmitStringLiteralScalar(
-                    targetResolution.Base.Type.Name, EmitLiteral(literal)) is not null))
+                && CommonEmitter.EmitStringLiteralScalar(resolved.Base.Type.Name, EmitLiteral(literal)) is not null))
         {
-            return LandUpThePath(EmitCoercedCore(value, targetResolution.Base.Type, typeUntypedNone: true), targetResolution);
+            return LandUpThePath(EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true), resolved);
         }
 
-        if (targetType is not null
-            && _typeAnalysis is { } listAliasAnalysis
-            && listAliasAnalysis.BindType(targetType) is { } listAliasTarget
-            && listAliasAnalysis.ResolveBaseType(listAliasTarget) is { AliasHops: > 0 } listAlias
-            && EmitIntrinsicCallAtListSlot(value, listAlias.Base.Type) is { } atBaseList)
-        {
+        if (resolved is { AliasHops: > 0 }
+            && EmitIntrinsicCallAtListSlot(value, resolved.Base.Type) is { } atBaseList)
             return atBaseList;
-        }
 
         if (targetType is not null && AliasChain(targetType) is { Count: > 2 } chain)
         {
@@ -1447,62 +1396,61 @@ public static partial class ExpressionEmitter
             return coerced;
         }
 
-        if (targetType is not null
-            && _typeAnalysis is { } traitAnalysis
-            && traitAnalysis.BindType(targetType) is { } traitTarget
-            && Analysis.TraitConformance.TraitOf(traitTarget, traitAnalysis) is not null)
+        if (bound is not null && Analysis.TraitConformance.TraitOf(bound, analysis!) is not null)
         {
             if (Analysis.Binding.ResultFlow.Branches(value))
-                return EmitResultsAtSlot(value, traitTarget);
-            if (AliasValueAtTrait(value, traitTarget) is { } unwrapped)
+                return EmitResultsAtSlot(value, bound);
+            if (AliasValueAtTrait(value, bound) is { } unwrapped)
                 return unwrapped;
         }
 
-        if (targetType is not null
-            && Analysis.Binding.WholeNumberConstants.Fold(value) is not null
-            && _typeAnalysis is { } constantAnalysis
-            && constantAnalysis.BindType(targetType) is { } constantTarget
-            && constantAnalysis.ResolveBaseType(constantTarget) is { AliasHops: > 0 })
-        {
-            return EmitCoerced(value, constantTarget, typeUntypedNone);
-        }
+        if (resolved is { AliasHops: > 0 } && Analysis.Binding.WholeNumberConstants.Fold(value) is not null)
+            return EmitCoerced(value, bound!, typeUntypedNone);
 
         return EmitCoercedCore(value, targetType, typeUntypedNone);
     }
 
-    private static string EmitCoerced(
-        AstNode value, Analysis.BoundType target, bool typeUntypedNone = false)
+    private static string EmitCoerced(AstNode value, Analysis.BoundType target, bool typeUntypedNone = false)
     {
-        if (EmitNumericAliasLiteral(value, _typeAnalysis?.ResolveBaseType(target)) is { } numericLiteral)
+        var analysis = _typeAnalysis;
+        var resolved = analysis?.ResolveBaseType(target);
+        if (analysis is not null
+            && TryEmitBoundCoercion(value, target, resolved, analysis, typeUntypedNone, checkTraitEarly: true) is { } common)
+            return common;
+        if (resolved is { AliasHops: > 0 })
+            return LandUpThePath(EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true), resolved);
+        return EmitCoercedCore(value, target.Type, typeUntypedNone);
+    }
+
+    private static string? TryEmitBoundCoercion(
+        AstNode value, Analysis.BoundType target, Analysis.ResolvedBoundType? resolved,
+        Analysis.ModuleAnalysis analysis, bool typeUntypedNone, bool checkTraitEarly)
+    {
+        if (EmitNumericAliasLiteral(value, resolved) is { } numericLiteral)
             return numericLiteral;
         if (EmitAtTypeUnion(value, target, typeUntypedNone) is { } atUnion)
             return atUnion;
-        if (_typeAnalysis is { } traitAnalysis
-            && Analysis.TraitConformance.TraitOf(target, traitAnalysis) is not null
-            && Analysis.Binding.ResultFlow.Branches(value))
+        if (checkTraitEarly)
         {
-            return EmitResultsAtSlot(value, target);
+            if (Analysis.TraitConformance.TraitOf(target, analysis) is not null && Analysis.Binding.ResultFlow.Branches(value))
+                return EmitResultsAtSlot(value, target);
+            if (AliasValueAtTrait(value, target) is { } unwrapped)
+                return unwrapped;
         }
-        if (AliasValueAtTrait(value, target) is { } unwrapped)
-            return unwrapped;
         if (IsListBuilder(value) && EmitListAtSlot(value, target) is { } list)
             return list;
-        if ((value is SomeExpr some && _typeAnalysis is { } someAnalysis
-                ? EmitSomeAt(some, target, someAnalysis)
+        if ((value is SomeExpr some
+                ? EmitSomeAt(some, target, analysis)
                 : EmitOptionPayloadConversion(value, target) ?? EmitBranchesAtSlot(value, target))
             is { } payloadConverted)
-        {
             return payloadConverted;
-        }
         if (EmitAliasedContainer(value, target) is { } container)
             return container;
         if (value is not ListExpr
             && !IsUntypedNone(value)
-            && _typeAnalysis is { } analysis
             && SourceTypeOf(value) is { } source
             && LandingAt(value, source, target, analysis) is { } conversion
-            && (conversion.SourceResolution.AliasHops > 0
-                || conversion.TargetResolution.AliasHops > 0))
+            && (conversion.SourceResolution.AliasHops > 0 || conversion.TargetResolution.AliasHops > 0))
         {
             if (Analysis.ModuleAnalysis.SameType(source, target))
                 return Emit(value);
@@ -1511,14 +1459,7 @@ public static partial class ExpressionEmitter
                 converted = LandAt(landing, converted);
             return converted;
         }
-
-        if (_typeAnalysis is { } targetAnalysis
-            && targetAnalysis.ResolveBaseType(target) is { AliasHops: > 0 } resolved)
-        {
-            // A `None` is typed at the base, as at the written-type overload.
-            return LandUpThePath(EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true), resolved);
-        }
-        return EmitCoercedCore(value, target.Type, typeUntypedNone);
+        return null;
     }
 
     private static string? EmitOptionPayloadConversion(AstNode value, Analysis.BoundType target) =>
