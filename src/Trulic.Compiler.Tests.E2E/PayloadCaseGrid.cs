@@ -356,7 +356,8 @@ internal static class PayloadCaseGrid
     /// <list type="bullet">
     ///   <item>A value names a case through its slot or its written owner. An
     ///   owner name no import brings in, or a bare name with no slot and no
-    ///   visible owner, types nothing (TRULIC2157). A module or import
+    ///   visible owner, types nothing (TRULIC2157), and a brace names each
+    ///   owner an import list leaves out. A module or import
     ///   qualifier reaches the owner its module declares.</item>
     ///   <item>A check no clause closes names the owner it writes, which its
     ///   qualifier must bring in (§4.2, TRULIC2001), and the emitter builds a
@@ -397,7 +398,15 @@ internal static class PayloadCaseGrid
         if (cell.Hidden && cell.Spelling == "owner")
             return null;
         if (cell.Hidden && bare && unslotted)
-            return ("TRULIC2157", 0, $"the type of `{Quoted(cell)}` cannot be inferred here");
+        {
+            // Each owner of the case is public, and its import list leaves it out (#1518).
+            var (o, c) = (cell.Owner, cell.Case);
+            return ("TRULIC2157", 0, $"the type of `{Quoted(cell)}` cannot be inferred here: `{c}` is a case of "
+                + (cell.Spelling == "bare unique"
+                    ? $"`Probe.Right.{o}`, which the import list of `Probe.Right` leaves out; write `Right.{o}.{c} {{ … }}`"
+                    : $"`Probe.Left.{o}` and `Probe.Right.{o}`, which the import lists of `Probe.Left` and `Probe.Right` "
+                        + $"leave out; write `Left.{o}.{c} {{ … }}` or `Right.{o}.{c} {{ … }}`"));
+        }
         if (bare && cell.Different && cell.Spelling == "bare shared" && (unslotted || cell.Slot == "check unclosed"))
         {
             var (l, r) = (cell.LeftOwner, cell.Owner);

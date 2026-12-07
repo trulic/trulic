@@ -3404,7 +3404,9 @@ internal sealed partial class Typer
                     else if (node is TableExpr)
                         Hole(node, "the rows of this `table` share no type", branchJoin: true);
                     else
-                        Hole(node, $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here");
+                        Hole(node, $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here"
+                            + (expected is null && node is ConstructExpr { Type.TypeArgs.Count: 0 } brace
+                                && !brace.Type.Name.Contains('.') ? HiddenCaseOwnerHint(brace) : null));
                 }
                 if (expected is not null && type is not null
                     && ConversionLattice.Between(type, expected, _analysis) is { } conversion)
@@ -4411,6 +4413,49 @@ internal sealed partial class Typer
                 return ExpressionTypes.VariantReferenceOf(
                     construct, _current?.Scope ?? new Dictionary<string, string>(), _analysis);
             return typer.VariantOf(construct.Type.Name, expected) is Symbol.Variant variant ? variant.Owner : null;
+        }
+
+        /// <summary>Names the owners of a payload case that import lists leave
+        /// out. Suggests spellings only if each owner has one that binds.</summary>
+        private string? HiddenCaseOwnerHint(ConstructExpr construct)
+        {
+            var name = construct.Type.Name;
+            if (typer.VisibleVariantOwners(name).Count > 0)
+                return null;
+            // The binder's injection scope decides the cases, so an extern's `Unexpected` counts.
+            var owners = (
+                    from module in _analysis.VisibleModules
+                    from declaration in module.Declarations
+                    where declaration is UnionDecl or ErrorDecl && VisibilityRules.IsImportable(declaration)
+                    let owner = VariantDomains.DeclaredTypeName(declaration)!
+                    where typer._module.Imports.Any(import =>
+                            import.ModulePath == module.Name && import.TypeList.Count > 0 && !import.TypeList.Contains(owner))
+                        && _analysis.BindTypeIn(TypeRef.Simple(owner, construct.Location), module.Name) is { } type
+                        && _analysis.VariantDomainOf(type, typer.InjectionScope) is { } domain
+                        && domain.TypeCaseOf(name) is null && domain.PayloadOf(name) is { Count: > 0 }
+                    select new BoundTypeIdentity.Declared(module.Name, owner))
+                .Distinct()
+                .OrderBy(owner => $"{owner.ModuleName}.{owner.Name}", StringComparer.Ordinal)
+                .ToList();
+            if (owners.Count == 0)
+                return null;
+
+            List<string?> spellings = [.. owners.Select(owner => typer._module.Imports
+                .Where(import => import.ModulePath == owner.ModuleName).SelectMany(ImportBindings.QualifiersOf)
+                .Select(qualifier => $"{qualifier}.{owner.Name}.{name}")
+                .FirstOrDefault(path => TypeRef.Simple(path, construct.Type.Location) is var spelled
+                    && (_analysis.ConstructType(spelled) ?? ConstructedVariant(construct with { Type = spelled }, expected: null))?.Identity
+                        == owner))];
+            var modules = owners.Select(owner => owner.ModuleName).Distinct().ToList();
+            return $": `{name}` is a case of {Join(owners.Select(owner => $"{owner.ModuleName}.{owner.Name}"))}, which the import "
+                + $"{(modules.Count == 1 ? "list" : "lists")} of {Join(modules)} {(modules.Count == 1 ? "leaves" : "leave")} out"
+                + (spellings.Contains(null) ? "" : "; write " + string.Join(" or ", spellings.Select(spelling => $"`{spelling} {{ … }}`")));
+
+            static string Join(IEnumerable<string> labels)
+            {
+                var list = labels.Select(label => $"`{label}`").ToList();
+                return list.Count == 1 ? list[0] : string.Join(", ", list.Take(list.Count - 1)) + " and " + list[^1];
+            }
         }
 
         /// <summary>A verify expectation names an error member; only its payload is evaluated.</summary>

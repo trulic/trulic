@@ -5749,6 +5749,7 @@ error TRULIC2157: `Integer` names a type, not a value
 error TRULIC2157: the branches of this `if` share no type
 error TRULIC2157: the state of `Counter` has no type: declare `shape Counter` with its fields
 error TRULIC2157: `E.Neg` carries a payload, so it is no value on its own: write `E.Neg(…)`
+error TRULIC2157: the type of `Held { N: 1 }` cannot be inferred here: `Held` is a case of `P.Lib.Status`, which the import list of `P.Lib` leaves out; write `Right.Status.Held { … }`
 ```
 
 A variant with fields, written without them, is no value. That holds in a
