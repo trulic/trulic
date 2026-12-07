@@ -485,7 +485,10 @@ internal sealed class DocumentSymbolWalker
         WithLocals(function.Name, locals, () =>
         {
             foreach (var check in function.Checks)
-                WalkCheck(check);
+            {
+                WalkExpr(check.Condition);
+                WalkRejectionHead(check.RejectsExpr);
+            }
 
             // The predicate subject's whole type, with its arguments, so a
             // built-in member is typed as the compiler types it.
@@ -916,7 +919,7 @@ internal sealed class DocumentSymbolWalker
         if (expected.EqualityValue is not null)
             WalkExpr(expected.EqualityValue);
         if (expected.RejectsValue is not null)
-            WalkExpr(expected.RejectsValue);
+            WalkRejectionHead(expected.RejectsValue);
         if (expected.EmitsValues is not null)
         {
             foreach (var emit in expected.EmitsValues)
@@ -954,6 +957,67 @@ internal sealed class DocumentSymbolWalker
     {
         WalkExpr(check.Condition);
         WalkExpr(check.RejectsExpr);
+    }
+
+    /// <summary>
+    /// The rejection a function's check or a verify row names (#1518): walked
+    /// as any expression, then, where that walk left the member's token
+    /// unattached, referenced at that token as the member the compiler
+    /// resolves the head to (<see cref="RejectionMemberKey"/>).
+    /// </summary>
+    private void WalkRejectionHead(AstNode head)
+    {
+        var walked = _references.Count;
+        WalkExpr(head);
+        var name = head is CallExpr call ? call.Target : head;
+        if (RejectionMemberKey(name) is not { } key || MemberSpan(name) is not { } span)
+            return;
+        for (var i = walked; i < _references.Count; i++)
+            if (_references[i].Span.Line == span.Line && _references[i].Span.Column == span.Column)
+                return;
+        _references.Add(new SymbolReference(key, span, Effective(UsageKind.ValuePosition)));
+    }
+
+    /// <summary>
+    /// The declared member a rejection head names: the case the typing pass
+    /// resolved it to, which for a bare head is the one channel of the clause
+    /// that carries it, or, for a head written behind an import qualifier
+    /// (<c>L.E.Low</c>), the member of the owner it writes
+    /// (<see cref="RejectionForms.WrittenOwner"/>). Null for an unresolved or
+    /// ambiguous head and for a path headed by a local.
+    /// </summary>
+    private SymbolKey? RejectionMemberKey(AstNode name)
+    {
+        if (_analysis.Typed.SymbolOf(name) is Symbol.Variant { Owner: var typed, Name: var member }
+            && VariantKeyOf(typed, member) is { } key)
+            return key;
+        return name is QualifiedIdentifierExpr { Parts.Count: > 2 } path
+            && !_locals.ContainsKey(path.Parts[0])
+            && RejectionForms.Resolve(path) is { } form
+            && RejectionForms.WrittenOwner(form, _analysis.RejectionScope)
+                is { IsAliasRejection: false, DeclaringModule: { } module } owner
+            && _analysis.BindTypeIn(TypeRef.Simple(owner.Name, path.Location), module) is { } bound
+                ? VariantKeyOf(bound, form.Variant)
+                : null;
+    }
+
+    /// <summary>The span of the last name a bare or dotted head writes.</summary>
+    private SymbolSpan? MemberSpan(AstNode name)
+    {
+        if (name is IdentifierExpr id)
+            return FindNameSpan(id.Location, id.Name);
+        if (name is not QualifiedIdentifierExpr { Parts.Count: > 0 } path)
+            return null;
+        var from = path.PartSpan(0)?.Start ?? path.Location;
+        SymbolSpan? span = null;
+        foreach (var part in path.Parts)
+        {
+            span = FindNameSpan(from, part);
+            if (span is null)
+                return null;
+            from = new SourceLocation(span.Line, span.Column + span.Length);
+        }
+        return span;
     }
 
     private void WalkFulfills(IReadOnlyList<string> ids, SourceLocation from)
