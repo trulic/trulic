@@ -184,6 +184,7 @@
 1480-a-recursive-tree-at-a-wider-instance
 1480-a-stored-variant-at-a-wider-instance
 1480-a-variant-whose-argument-narrows
+1490-imported-fixed-payload-slot
 1491-an-untargeted-list-repeat
 1491-branch-list-at-a-case-container
 1496-body-scalar-value-type
