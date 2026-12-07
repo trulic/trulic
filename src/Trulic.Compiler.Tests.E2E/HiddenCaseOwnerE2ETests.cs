@@ -65,10 +65,63 @@ public class HiddenCaseOwnerE2ETests
     public void AValueTheOwnerTypes_Compiles(string import, string body) =>
         Assert.Empty(Errors(Library, App(import, body)));
 
-    /// <summary>An owner no import list leaves out keeps the ordinary
-    /// refusal: a private one no import can bring in, and one only a module
-    /// the consumer does not import declares.</summary>
+    /// <summary>A name the module binds itself takes the import's alias: its
+    /// own module name, or a type of that name. The message cites the
+    /// qualifier that still reaches the owner, and that spelling builds.</summary>
     [Theory]
+    [InlineData("module Right", "union Status {\n  Other(N: Integer)\n}", "Held { N: 1 }", true)]
+    [InlineData("module Right", "union Status {\n  Other(N: Integer)\n}", "Lib.Status.Held { N: 1 }", false)]
+    [InlineData("module P.App", "union Right {\n  Status(N: Integer)\n}", "Held { N: 1 }", true)]
+    [InlineData("module P.App", "union Right {\n  Status(N: Integer)\n}", "Lib.Status.Held { N: 1 }", false)]
+    public void AQualifierTheModuleBindsItself_IsNotCited(string module, string declaration, string value, bool refused)
+    {
+        var app = $$"""
+            {{module}}
+
+            import P.Lib as Right { Make }
+
+            {{declaration}}
+
+            pure F(): Boolean
+              verify "f" {
+                () == true
+              }
+            {
+              let h = {{value}};
+              return true;
+            }
+            """;
+        Assert.Equal(
+            refused
+                ? ["TRULIC2157 (14,11) the type of `Held { N: 1 }` cannot be inferred here: `Held` is a case of `P.Lib.Status`, "
+                    + "which the import list of `P.Lib` leaves out; write `Lib.Status.Held { … }`"]
+                : [],
+            Errors(Library, app));
+    }
+
+    /// <summary>`Lib` qualifies both imports, so it reaches neither owner:
+    /// the message names both and cites no spelling.</summary>
+    [Fact]
+    public void AnOwnerNoQualifierReaches_IsNamedWithoutASpelling()
+    {
+        var other = Library.Replace("module P.Lib", "module Q.Lib", StringComparison.Ordinal)
+            .Replace("Make()", "MakeQ()", StringComparison.Ordinal);
+        Assert.Equal(
+            ["TRULIC2157 (11,11) the type of `Held { N: 1 }` cannot be inferred here: `Held` is a case of `Lib.Status` "
+                + "and `Q.Lib.Status`, which the import lists of `Lib` and `Q.Lib` leave out"],
+            Errors(
+                Library.Replace("module P.Lib", "module Lib", StringComparison.Ordinal),
+                other,
+                App("import Lib { Make }\nimport Q.Lib { MakeQ }", "let h = Held { N: 1 };\n  return true;")));
+    }
+
+    /// <summary>An owner no import list leaves out keeps the ordinary
+    /// refusal: a private one no import can bring in, one only a module the
+    /// consumer does not import declares, and a member with no payload, which
+    /// a brace does not build.</summary>
+    [Theory]
+    [InlineData("module P.Lib\n\nunion Status {\n  Held\n}\n\npure Make(): Status\n  verify \"m\" {\n    () == Held\n  }\n{\n  return Held;\n}\n", "")]
+    [InlineData("module P.Lib\n\nenum Status {\n  Held\n}\n\npure Make(): Status\n  verify \"m\" {\n    () == Held\n  }\n{\n  return Held;\n}\n", "")]
     [InlineData("module P.Lib\n\nprivate union Status {\n  Held(N: Integer)\n}\n\npure Make(): Integer\n  verify \"m\" {\n    () == 1\n  }\n{\n  return 1;\n}\n", "")]
     [InlineData("module P.Deep\n\nunion Status {\n  Held(N: Integer)\n}\n",
         "module P.Lib\n\nimport P.Deep\n\npure Make(): Status\n  verify \"m\" {\n    () == Held(1)\n  }\n{\n  return Held(1);\n}\n")]

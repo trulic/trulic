@@ -400,15 +400,12 @@ internal static class PayloadCaseGrid
         if (cell.Hidden && bare && unslotted)
         {
             // Each owner of the case is public, and its import list leaves it out (#1518).
-            var modules = cell.Spelling == "bare unique" ? new[] { "Right" } : ["Left", "Right"];
-            var many = modules.Length > 1;
-            return ("TRULIC2157", 0,
-                $"the type of `{Quoted(cell)}` cannot be inferred here: `{cell.Case}` is a case of "
-                + string.Join(" and ", modules.Select(m => $"`Probe.{m}.{cell.Owner}`"))
-                + $", which the import list{(many ? "s" : "")} of "
-                + string.Join(" and ", modules.Select(m => $"`Probe.{m}`"))
-                + $" leave{(many ? "" : "s")} out; write "
-                + string.Join(" or ", modules.Select(m => $"`{m}.{cell.Owner}.{cell.Case} {{ … }}`")));
+            var (o, c) = (cell.Owner, cell.Case);
+            return ("TRULIC2157", 0, $"the type of `{Quoted(cell)}` cannot be inferred here: `{c}` is a case of "
+                + (cell.Spelling == "bare unique"
+                    ? $"`Probe.Right.{o}`, which the import list of `Probe.Right` leaves out; write `Right.{o}.{c} {{ … }}`"
+                    : $"`Probe.Left.{o}` and `Probe.Right.{o}`, which the import lists of `Probe.Left` and `Probe.Right` "
+                        + $"leave out; write `Left.{o}.{c} {{ … }}` or `Right.{o}.{c} {{ … }}`"));
         }
         if (bare && cell.Different && cell.Spelling == "bare shared" && (unslotted || cell.Slot == "check unclosed"))
         {

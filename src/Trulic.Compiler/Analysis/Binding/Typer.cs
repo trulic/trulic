@@ -3403,8 +3403,8 @@ internal sealed partial class Typer
                         Hole(node, "the arms of this `match` share no type", branchJoin: true);
                     else if (node is TableExpr)
                         Hole(node, "the rows of this `table` share no type", branchJoin: true);
-                    else if (node is ConstructExpr { Type: { TypeArgs.Count: 0 } head } && expected is null
-                             && !head.Name.Contains('.') && typer.HiddenCaseOwners(head.Name) is { } hidden)
+                    else if (node is ConstructExpr { Type: { TypeArgs.Count: 0 } head } brace && expected is null
+                             && !head.Name.Contains('.') && typer.HiddenCaseOwners(brace, _current?.Scope ?? new Dictionary<string, string>()) is { } hidden)
                         Hole(node, $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here: {hidden}");
                     else
                         Hole(node, $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here");
@@ -7768,38 +7768,44 @@ internal sealed partial class Typer
         _subjectMembers?.ContainsKey(name) == true
         && env.TryGetValue(name, out var bound) && bound is Symbol.Field;
 
-    /// <summary>Why no visible union or error types the bare case
-    /// <paramref name="name"/>: each public owner that declares it, the import
-    /// list that leaves it out, and a qualified spelling of each. Null where a
+    /// <summary>Why no visible union or error types the bare case in
+    /// <paramref name="construct"/>: each public owner that declares it with
+    /// a payload, which a brace builds, and
+    /// the import list that leaves it out, and the spelling of each through a
+    /// qualifier that reaches it, where every owner has one. Null where a
     /// visible owner declares it, or where no import list of the module hides
     /// one (#1518).</summary>
-    private string? HiddenCaseOwners(string name)
+    private string? HiddenCaseOwners(ConstructExpr construct, IReadOnlyDictionary<string, string> scope)
     {
+        var name = construct.Type.Name;
         if (VisibleVariantOwners(name).Count > 0)
             return null;
         var owners = TypeChecker.HiddenOwners(_module, _analysis, name)
-            .Where(owner => !owner.IsAliasRejection && _module.Imports.Any(import =>
+            .Where(owner => !owner.IsAliasRejection && owner.PayloadOf(name) is { Count: > 0 } && _module.Imports.Any(import =>
                 import.ModulePath == owner.DeclaringModule && import.TypeList.Count > 0 && !import.TypeList.Contains(owner.Name)))
             .Select(owner => (Module: owner.DeclaringModule!, owner.Name))
             .OrderBy(owner => $"{owner.Module}.{owner.Name}", StringComparer.Ordinal)
             .ToList();
         if (owners.Count == 0)
             return null;
-        // A qualifier another import also writes may bind that module instead.
-        string Qualifier(string module) =>
-            _module.Imports.Where(import => import.ModulePath == module).SelectMany(ImportBindings.QualifiersOf)
-                .FirstOrDefault(qualifier => _module.Imports.All(import => import.ModulePath == module
-                    || !ImportBindings.QualifiersOf(import).Contains(qualifier, StringComparer.Ordinal)))
-            ?? module;
+        // The binder reads the spelling as it reads a written one: a qualifier
+        // another import or the module's own name takes reaches another owner.
+        string? Spelling((string Module, string Name) owner) =>
+            _module.Imports.Where(import => import.ModulePath == owner.Module).SelectMany(ImportBindings.QualifiersOf)
+                .Select(qualifier => $"{qualifier}.{owner.Name}.{name}")
+                .FirstOrDefault(path => ExpressionTypes.VariantReferenceOf(
+                        construct with { Type = TypeRef.Simple(path, construct.Type.Location) }, scope, _analysis)?.Identity
+                    == new BoundTypeIdentity.Declared(owner.Module, owner.Name));
         static string Join(IEnumerable<string> labels)
         {
             var list = labels.Select(label => $"`{label}`").ToList();
             return list.Count == 1 ? list[0] : string.Join(", ", list.Take(list.Count - 1)) + " and " + list[^1];
         }
         var modules = owners.Select(owner => owner.Module).Distinct().ToList();
+        var spellings = owners.Select(Spelling).ToList();
         return $"`{name}` is a case of {Join(owners.Select(owner => $"{owner.Module}.{owner.Name}"))}, which the import "
-            + $"{(modules.Count == 1 ? "list" : "lists")} of {Join(modules)} {(modules.Count == 1 ? "leaves" : "leave")} out; write "
-            + string.Join(" or ", owners.Select(owner => $"`{Qualifier(owner.Module)}.{owner.Name}.{name} {{ … }}`"));
+            + $"{(modules.Count == 1 ? "list" : "lists")} of {Join(modules)} {(modules.Count == 1 ? "leaves" : "leave")} out"
+            + (spellings.Contains(null) ? "" : "; write " + string.Join(" or ", spellings.Select(spelling => $"`{spelling} {{ … }}`")));
     }
 
     /// <summary>The variant a bare name denotes: the one the slot's union
