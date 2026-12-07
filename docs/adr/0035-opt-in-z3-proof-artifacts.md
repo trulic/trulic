@@ -42,12 +42,12 @@ checker call returns.
 Before the self-check, an inspection pass accepts only declarations,
 definitions, `assume`, `infer`, and `del` commands. It requires an empty inferred
 clause and matches every assumption to a typed Boolean part of the original
-query. It folds exact numeric constants of the same SMT sort for this match.
-The eligible forms are unary minus, addition, multiplication, binary
-subtraction, Real division by a nonzero constant, and conversions between Int
-and Real. It fails closed on unsupported transformations. The inspection
-callback never runs in the self-check process because
-Z3 disables its checker when that callback is present.
+query. For this match, it folds numeric constants exactly and keeps the SMT sort
+of each folded subterm. The eligible forms are unary minus, addition,
+multiplication, binary subtraction, Real division by a nonzero constant, and
+conversions between Int and Real. It fails closed on unsupported transformations.
+The inspection callback never runs in the self-check process because Z3
+disables its checker when that callback is present.
 
 The requested artifact operation fails explicitly if no verified proof query
 exists, generation fails, inspection rejects the log, the checker does not

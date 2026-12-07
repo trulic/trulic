@@ -39,6 +39,7 @@ public sealed class ProofLogInspectorTests : IDisposable
     [InlineData("Int", "(+ x 0)", "x")]
     [InlineData("Real", "(/ 1.0 0.0)", "0.0")]
     [InlineData("Int", "(div 10 3)", "3")]
+    [InlineData("Int", "(ite true 7 8)", "7")]
     public void Inspect_RejectsAnUnmatchedBoundOnTheSameSymbol(string sort, string queryBound, string proofBound)
     {
         Assert.Equal(new ProofLogInspectionResult(ProofLogInspectionFailure.ForeignAssumption, 2, true),
