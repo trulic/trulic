@@ -5999,8 +5999,8 @@ to an `extern` in a dropped arm makes the function reach that extern, so a
 `TRULIC2096` for a positional pattern on a type case (§3.5.3), and its body is
 checked as any other code is. A dropped arm is
 reported as `TRULIC2049`, or as `TRULIC2086` for a duplicate case. A dropped
-row of a table in a function body is `TRULIC2013`; a table in a `verify` row
-drops the row with no warning.
+row of a table in a function body or in a `verify` row of a function is
+`TRULIC2013`.
 
 The help of these refusals names no case and writes no pattern for one:
 which case holds the value, and whether an arm written for it matches, is the

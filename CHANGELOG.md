@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A row of a `table` in a `verify` row of a function that an earlier row shadows is now `TRULIC2013`, as it is in the function body. The row never ran and had no warning (#1518). See [§3.15.12](docs/language-reference.md#31512-patterns-are-checked-against-their-position).
 - **A rejection a function only hands on from a call asks for that function's own row (#1518).** With `F` declaring `rejects E` and returning `C(n)`, where only `C` checks for `E.Low`, `vc.reject.F.Low` said `Low` is never produced by `F` (no construction site). It still fails until a passing verify row of `F` rejects `E.Low`, and now says so: ``declared rejection variant `Low` has no construction site in `F`, and no passing verify row of `F` rejects `E.Low`; a function `F` calls declares it``. A row of `C` does not count for `F`. A call that no execution reaches by the literal rules (a branch a literal condition never takes, a `check true`, code after a `return` or `reject`) keeps the old result. See [§6.6.3](docs/language-reference.md#663-verification-rules-and-diagnostics).
 - A recursive generic type such as `Node<T>` with `Left: Option<Node<Wrap<T>>>` now reports `TRULIC2193` at each growing field or case (#1576). See [§3.9.5](docs/language-reference.md#395-user-defined-generic-envelopes).
 - Calls reach a public type or function beside a private namesake in the same imported module. Public signatures can use a public type beside a private function of the same name (#1516).
