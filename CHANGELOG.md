@@ -3663,8 +3663,9 @@ verification conditions, and live verification in the editor.
 - **Whole-module verification conditions** (#201, ADR-0003). `compile verify`
   discharges module-level contracts via Z3: rejection completeness, invariant
   preservation, check satisfiability, and match exhaustiveness under guards.
-  Verified proofs are admitted as axioms; encoder failures report under the
-  tool-internal `TRULIC8xxx` range.
+  Verified proofs are admitted as axioms (correction 2026-12-06, #1565: the
+  runner indexes verified proofs, but no module VC asserts them); encoder
+  failures report under the tool-internal `TRULIC8xxx` range.
 - **Property-based verification: `proof` and `conjecture` blocks** (#200).
   Quantified claims over a function's input domain — `proof` discharged
   symbolically via Z3, `conjecture` sampled by the in-process interpreter.

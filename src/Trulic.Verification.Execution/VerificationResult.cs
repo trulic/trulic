@@ -136,12 +136,13 @@ public sealed record CrossCheck(CrossCheckKind Kind, string Detail, int? Cases =
 /// </param>
 /// <param name="ConsumedSymbols">
 /// Symbols whose definition the discharge consumed; null on rows that
-/// did not enter the Z3 path (verify-block rows). Populated on every
-/// discharged module VC regardless of outcome (input to #207's cache key).
+/// did not enter the Z3 path (verify-block rows). A proposed input to #207's
+/// cache key; no discharge sets it yet (ADR-0003).
 /// </param>
 /// <param name="ConsumedProofs">
 /// Verified proofs whose conclusions were asserted as axioms during this
-/// discharge (ADR-0003 §Proofs as axioms — verified only).
+/// discharge (ADR-0003 §Proofs as axioms — verified only). No discharge
+/// asserts one, so no discharge sets it.
 /// </param>
 /// <param name="ProofEvidence">
 /// Per-assertion unsat-core evidence for a verified proof. Null when evidence
@@ -221,16 +222,14 @@ public sealed record VerificationResult(
     /// Value equality on every property, with element-wise comparison of
     /// the collection-typed fields. The compiler-generated record equality
     /// falls back to reference equality on <c>IReadOnlyList&lt;T&gt;</c>,
-    /// which would make two rows that recorded identical trace sequences in
-    /// fresh lists unequal, and would break #207's cache deduplication of identical
-    /// <see cref="ConsumedSymbols"/> / <see cref="ConsumedProofs"/> sets.
+    /// which would make two rows with identical trace sequences in
+    /// separate lists unequal.
     ///
     /// <para><see cref="TraceHashes"/> is compared as an ordered sequence
     /// (execution order is part of the trace's identity for #42), while
     /// <see cref="ConsumedSymbols"/> and <see cref="ConsumedProofs"/> are
-    /// compared as multi-sets — the documented set semantics, so two
-    /// discharges that consumed the same dependencies in different
-    /// encoder-internal orders hash and compare equal for #207's cache.</para>
+    /// compared as multi-sets. The order of the dependency references
+    /// does not affect equality or hashing.</para>
     /// </summary>
     public bool Equals(VerificationResult? other)
     {
@@ -376,9 +375,8 @@ public sealed record VerificationResult(
         // invariant under enumeration order while still distinguishing
         // distinct multi-sets. Cardinality is seeded into the accumulator
         // so {x} and {x, x} differ (an entry that appears twice XORs to
-        // zero on its own). The producers (ProofConjectureDispatcher,
-        // ModuleVcGenerator) never emit null entries, so this and
-        // ConsumedRefsBagEqual symmetrically trust the contract.
+        // zero on its own). The element type is non-nullable, so this and
+        // ConsumedRefsBagEqual do not check for a null entry.
         int acc = refs.Count;
         foreach (var r in refs)
         {
