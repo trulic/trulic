@@ -9,6 +9,7 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// Severity vocabulary a rendered diagnostic can carry.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic16RenderedSeverityWireForm))]
 public abstract record RenderedSeverity : global::System.IComparable<RenderedSeverity>
 {
     private RenderedSeverity() { }
@@ -108,5 +109,40 @@ public abstract record RenderedSeverity : global::System.IComparable<RenderedSev
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Error, Warning, Info" }));
                 return global::Trulic.Runtime.ParseResult.Failure<RenderedSeverity>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic16RenderedSeverityWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity>
+{
+    public override global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity> parsed = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a RenderedSeverity");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Variants.Error __w0:
+                writer.WriteString("$type", "Error");
+                break;
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Variants.Warning __w1:
+                writer.WriteString("$type", "Warning");
+                break;
+            case global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Variants.Info __w2:
+                writer.WriteString("$type", "Info");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }

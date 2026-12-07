@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
@@ -41,25 +42,24 @@ public class ReadmeExampleTests
     }
 
     [Fact]
-    public void PayBlock_IsTheEmittedMethodVerbatim()
+    public void PayBlock_IsTheEmittedEntryAndBodyVerbatim()
     {
         var readme = Readme;
-        var anchor = readme.IndexOf("as emitted:", StringComparison.Ordinal);
-        Assert.True(anchor >= 0, "README.md no longer introduces the emitted Pay body.");
+        var anchor = readme.IndexOf("Both methods appear below as emitted.", StringComparison.Ordinal);
+        Assert.True(anchor >= 0, "README.md no longer introduces the emitted Pay entry and body.");
         var quoted = FencedBlock(readme, "csharp", anchor);
 
         var order = Emitted().Single(e => e.HintName == "Order.g.cs").SourceText.Replace("\r\n", "\n");
-        var start = order.IndexOf(
-            "    public static global::Trulic.Runtime.Result<Order, "
-            + "global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>> Pay(",
-            StringComparison.Ordinal);
-        Assert.True(start >= 0, "Order.g.cs no longer declares OrderTransitions.Pay.");
-        var close = order.IndexOf("\n    }\n", start, StringComparison.Ordinal);
-        Assert.True(close >= 0, "Order.g.cs no longer closes OrderTransitions.Pay at four-space indentation.");
-        var end = close + "\n    }\n".Length;
-        var method = string.Join("\n", order[start..end].Split('\n').Select(line => line.StartsWith("    ", StringComparison.Ordinal) ? line[4..] : line));
+        var methods = CSharpSyntaxTree.ParseText(order).GetRoot()
+            .DescendantNodes().OfType<MethodDeclarationSyntax>()
+            .Where(method => method.Identifier.ValueText is "Pay" or "Pay__Body")
+            .ToList();
+        Assert.Equal(["Pay", "Pay__Body"], methods.Select(method => method.Identifier.ValueText));
+        var emitted = string.Join("\n\n", methods.Select(method => string.Join("\n",
+            method.ToFullString().Trim('\n').Split('\n')
+                .Select(line => line.StartsWith("    ", StringComparison.Ordinal) ? line[4..] : line))));
 
-        Assert.Equal(method.TrimEnd('\n'), quoted.TrimEnd('\n'));
+        Assert.Equal(emitted, quoted.TrimEnd('\n'));
     }
 
     [Fact]

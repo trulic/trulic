@@ -50,9 +50,6 @@ internal static class MatchCoverageGrid
     /// discriminates in a pattern position, one spelling each; the values carry
     /// the program text the owner cannot supply.
     /// </remarks>
-    [AxisClosedAgainst(
-        "Trulic.Compiler.Analysis.MatchArmSubsumption.CoveredVariants",
-        nameof(MatchCoverageAgreementGridTests.EveryPatternKindTheCoverageOwnerReads_IsSpelledByACell))]
     internal enum HeadForm
     {
         /// <summary>The variant name alone: <c>Rect</c>.</summary>
@@ -89,15 +86,6 @@ internal static class MatchCoverageGrid
     /// fields are <c>Integer</c>.
     /// </para>
     /// </remarks>
-    [AxisWithNoOwner(
-        "no owner enumerates sub-pattern kinds. A sub-pattern parses through the whole "
-        + "expression grammar, so an owner asked for the population would hand back every "
-        + "expression kind the language has. Three values are a reading of what the totality "
-        + "predicate separates — a name that binds, the discard, and a literal that constrains "
-        + "— and NotApplicable states the heads that carry no field at all. The reading is "
-        + "incomplete on purpose: IsBindingSubPattern is `node is IdentifierExpr`, so it calls "
-        + "a nullary variant name a binding, and that shape is spelled in the closure family "
-        + "instead because it needs a union-typed field")]
     internal enum FieldPattern
     {
         /// <summary>A plain name, which binds every value: <c>w</c>.</summary>
@@ -114,11 +102,6 @@ internal static class MatchCoverageGrid
     }
 
     /// <summary>Whether the arm carries a <c>when</c> guard, and what stands beside it.</summary>
-    [AxisWithNoOwner(
-        "the guard is one nullable AST field, so an owner answers a Boolean and no more. "
-        + "The third value is a COMPOSITION this grid writes — a guarded arm with an "
-        + "unguarded total arm behind it — which is the shape that separates `a guard "
-        + "covers nothing` from `a guarded arm makes the match unclosed`")]
     internal enum GuardForm
     {
         /// <summary>No guard.</summary>
@@ -137,9 +120,8 @@ internal static class MatchCoverageGrid
     /// two (ADR-0013 requires the named record).
     /// </summary>
     /// <remarks>
-    /// A hand-written list, and the only axis of this grid that is not an enum —
-    /// so <c>EnumAxisOwnershipTests</c> structurally cannot reach it, and the
-    /// gate-provenance row records that. What bounds it is the language: arity
+    /// A hand-written list, and the only axis of this grid that is not an enum.
+    /// What bounds it is the language: arity
     /// is what decides which head forms and field patterns exist, and the three
     /// values are 0, 1 and "more than 1". A fourth arity adds no crossing the
     /// third does not already carry.
@@ -325,9 +307,6 @@ internal static class MatchCoverageGrid
     /// <c>MatchArmSubsumption.PayloadFieldDomain</c>, so a domain added to the
     /// owner with no cell here fails.
     /// </remarks>
-    [AxisClosedAgainst(
-        "Trulic.Compiler.Analysis.MatchArmSubsumption.PayloadFieldDomain",
-        nameof(MatchCoverageAgreementGridTests.EveryClosureFormThisTypeNames_HasAPredicateAndCells))]
     internal enum ClosureForm
     {
         /// <summary>An unguarded <c>true</c> beside an unguarded <c>false</c>.</summary>
@@ -387,11 +366,6 @@ internal static class MatchCoverageGrid
     /// lower. A fix that turns the route on must cross it against every closure
     /// form, which is what this axis buys.
     /// </remarks>
-    [AxisWithNoOwner(
-        "no owner enumerates the routes a declared type takes to its domain. The two values "
-        + "are the distinction MatchArmSubsumption's credit rule is keyed on — the declared "
-        + "name, with no alias hop — so a third route would be a change to that rule rather "
-        + "than a value discovered here")]
     internal enum FieldRoute
     {
         /// <summary>The field's declared type IS the closable type.</summary>
@@ -402,10 +376,6 @@ internal static class MatchCoverageGrid
     }
 
     /// <summary>Whether the arm set closes the field or misses one value.</summary>
-    [AxisWithNoOwner(
-        "the two directions every closure form must be measured in. A form measured only "
-        + "closed cannot report that the rule stopped firing, and one measured only on the "
-        + "near miss cannot report that it started over-firing")]
     internal enum Completeness
     {
         /// <summary>Every value of the field is written by some arm.</summary>

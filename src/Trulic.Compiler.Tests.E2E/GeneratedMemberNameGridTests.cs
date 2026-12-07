@@ -176,10 +176,10 @@ public sealed class GeneratedMemberNameGridTests
     /// member an emitter adds or drops changes a count here.</summary>
     private static readonly Dictionary<(string Host, string Use), (int Names, int Legal)> CellCounts = new()
     {
-        [("alias", "rejection")] = (25, 18),
-        [("alias", "member")] = (25, 19),
-        [("alias", "pattern")] = (25, 19),
-        [("alias", "construction")] = (25, 15),
+        [("alias", "rejection")] = (26, 19),
+        [("alias", "member")] = (26, 20),
+        [("alias", "pattern")] = (26, 20),
+        [("alias", "construction")] = (26, 16),
         [("shape", "rejection")] = (27, 18),
         [("shape", "member")] = (27, 20),
         [("shape", "pattern")] = (27, 21),
@@ -208,10 +208,10 @@ public sealed class GeneratedMemberNameGridTests
         [("union with a block", "own")] = (25, 10),
         [("status column", "own")] = (23, 9),
         [("shape with a block", "rejection")] = (19, 13),
-        [("alias", "own")] = (25, 8),
+        [("alias", "own")] = (26, 9),
         [("shape", "own")] = (27, 10),
         [("entity", "own")] = (28, 10),
-        [("alias", "variant")] = (24, 4),
+        [("alias", "variant")] = (25, 5),
         [("shape", "variant")] = (26, 7),
         [("entity", "variant")] = (27, 7),
         [("shape", "field")] = (25, 8),

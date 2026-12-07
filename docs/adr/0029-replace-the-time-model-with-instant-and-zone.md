@@ -200,11 +200,10 @@ total for an author who states a policy.
 Prior art returns an option value, or it takes a disambiguation flag. A caller
 can ignore that value. A test suite need never exercise it.
 
-Trulic makes the demonstration mandatory. Contract Rejection Obligations force a
-`verify` row for each declared rejection kind
-([design-philosophy §5](../design-philosophy.md), *Logic Completeness via
-Contract-Based Verification Obligations*). A function that declares
-`rejects AmbiguousByDaylightSaving` cannot ship without a row that produces it.
+Trulic makes the demonstration mandatory under the
+[contract evidence rule](../language-reference.md#661-contract-verification-obligations).
+A function that can reject with `AmbiguousByDaylightSaving` inside Trulic
+cannot ship without a row that produces it.
 The author must write down a real overlap instant. The author must also write
 down the expected answer. That is the decision, and the build enforces it
 ([language-reference §6.6.1](../language-reference.md) — `TRULIC3002`, which no

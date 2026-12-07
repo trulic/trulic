@@ -142,12 +142,12 @@ public static class TypeEmitter
         var converter = parsers is not null ? WireFormWriter.AliasConverter(decl, parserRegistry) : null;
         if (converter is { } wireForm)
             sb.AppendLine(wireForm.Attribute);
-        var rechecked = ExpressionEmitter.AliasRechecks(decl);
+        var recheck = ExpressionEmitter.EmitAliasRecheck(decl);
         // An alias whose chain ends at String hands the runtime its string, so
         // a variant's field renders it as a literal at any instantiation (#825).
         var stringHops = ExpressionEmitter.StringAliasHops(decl.BaseType);
         sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>"
-            + (rechecked ? $", {ExpressionEmitter.RecheckedInterface}" : "")
+            + (recheck.Length > 0 ? $", {ExpressionEmitter.RecheckedInterface}" : "")
             + (stringHops is not null ? $", {EmittedTypeNames.IStringAlias}" : ""));
         sb.AppendLine("{");
         CheckOwnerEmitter.Emit(sb, name, [("value", baseType)], decl.Checks);
@@ -157,8 +157,7 @@ public static class TypeEmitter
             sb.AppendLine($"    string {EmittedTypeNames.IStringAlias}.Text => this.Value{string.Concat(Enumerable.Repeat(".Value", hops))};");
             sb.AppendLine();
         }
-        if (rechecked)
-            ExpressionEmitter.EmitAliasRecheck(sb, decl);
+        sb.Append(recheck);
 
         // The alias's own rejections (#751), the type its Create rejects
         // with, and the two factories: Create returns the failure, and the
@@ -456,7 +455,9 @@ public static class TypeEmitter
     {
         if (decl.Checks.Count == 0)
             return;
-        sb.AppendLine($"    private static {name} Checked({baseType} value)");
+        sb.AppendLine($"    private static {name} Checked({baseType} value) => new(__Check(value), __checked: true);");
+        sb.AppendLine();
+        sb.AppendLine($"    private static {baseType} __Check({baseType} value)");
         sb.AppendLine("    {");
         sb.Append(CommonEmitter.EmitInstantParameterNormalization(
             [new ParamDecl("value", decl.BaseType, [], decl.Location)], "        "));
@@ -482,7 +483,7 @@ public static class TypeEmitter
             sb.AppendLine($"                $\"Value '{{value}}' is not a valid {name}{said}\",");
             sb.AppendLine($"                rejection: {(RejectionForms.Resolve(check.RejectsExpr) is null ? "null" : RejectionValueOf(check, name))});");
         }
-        sb.AppendLine($"        return new {name}(value, __checked: true);");
+        sb.AppendLine("        return value;");
         sb.AppendLine("    }");
         sb.AppendLine();
     }

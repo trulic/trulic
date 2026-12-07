@@ -47,9 +47,6 @@ public class LiteralPatternRemedyGateTests
 
     private enum RemedyForm { Literal, Comparison }
 
-    [AxisWithNoOwner(
-        "the three review-required pattern positions in this bounded audit; no owner enumerates "
-        + "subject, shape-field and Option-payload spellings as one vocabulary")]
     private enum ComparisonPosition { Subject, ShapeField, OptionPayload }
 
     private abstract record CompileResult(IReadOnlyList<TrulicDiagnostic> AnalysisDiagnostics)

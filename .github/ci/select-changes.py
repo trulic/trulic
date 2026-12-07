@@ -50,7 +50,8 @@ def main():
         if event == "pull_request":
             pr = payload["pull_request"]
             revision = f'{pr["base"]["sha"]}...{pr["head"]["sha"]}'
-        elif payload["before"] == "0" * 40:
+        elif payload.get("forced") or payload["before"] == "0" * 40:
+            # The previous tip can be absent from a checkout after a force push.
             revision = None
             event = "workflow_dispatch"
         else:

@@ -195,7 +195,9 @@
 1496-option-equality-payload-type
 1496-option-inequality-payload-type
 1496-whole-list-option-payload-type
-1508-a-nested-case-in-a-generic-payload
+1511-a-nested-case-in-a-generic-payload
+1511-qualified-shape-rational-field
+1512-container-builder-diagnostics
 1517-checked-map-generic-payload
 1517-error-producing-head
 1517-existing-rejection-message
@@ -295,6 +297,8 @@
 1535-w2-branching-predicate
 1535-w2-empty-list-head
 1535-w2-reraise-narrowed-case
+1566-aggregate-alias-match-in-verify-row
+1567-table-row-width-in-transition-clause
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

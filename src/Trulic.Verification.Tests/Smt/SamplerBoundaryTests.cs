@@ -69,9 +69,7 @@ public class SamplerBoundaryTests
     /// <summary>Every fixture in this suite passes semantic analysis first.
     /// Production aborts before either tier when analysis reports an error, so
     /// an assertion over a fixture no gate admits pins a verdict no user can
-    /// reach — the wrong-altitude axis of
-    /// <c>docs/testing/unfalsifiable-surface-taxonomy.md</c>, which this
-    /// suite's `high` row in the harness-altitude audit names.</summary>
+    /// reach.</summary>
     private static ModuleDecl Analysed(string source)
     {
         var module = TrulicParser.Parse(source);

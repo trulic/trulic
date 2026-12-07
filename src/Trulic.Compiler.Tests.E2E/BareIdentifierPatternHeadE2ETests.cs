@@ -29,11 +29,6 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class BareIdentifierPatternHeadE2ETests
 {
-    [AxisWithNoOwner(
-        "the legal top-level arm forms over a subject, from §4.7.6's pattern grammar: variant "
-        + "heads of a union reached directly, through an alias, by import and through an "
-        + "imported alias; Some/None over Option, including a nested variant head and a payload "
-        + "binding; literals, comparisons and true/false over a primitive or an alias over one")]
     public enum LegalHead
     {
         UnionPositional,
@@ -51,11 +46,6 @@ public class BareIdentifierPatternHeadE2ETests
         AliasOverPrimitive,
     }
 
-    [AxisWithNoOwner(
-        "the subject types that declare no variants and that a parameter can carry: each "
-        + "built-in scalar, a declared shape and entity, an alias and an alias chain over a "
-        + "primitive, Option and List over a scalar, a shape or a union, and the shape and the "
-        + "alias reached by import")]
     public enum NoVariantType
     {
         Integer,
@@ -75,28 +65,12 @@ public class BareIdentifierPatternHeadE2ETests
         ImportedAliasOverPrimitive,
     }
 
-    [AxisWithNoOwner(
-        "what a PascalCase name at the top of a pattern can denote in the consuming scope: "
-        + "nothing, or a variant of a union the subject is not")]
     public enum CaseName { Fresh, OtherUnionVariant }
 
-    [AxisWithNoOwner(
-        "what a lowercase name at the top of a pattern can spell in the consuming scope: a "
-        + "name nothing else uses, or another parameter of the function, which it shadows")]
     public enum BindingName { Fresh, Parameter }
 
-    [AxisWithNoOwner(
-        "the two constructs whose top-level patterns TRULIC2100 judges: a match arm and a "
-        + "table row cell")]
     public enum PatternSite { Match, Table }
 
-    [AxisWithNoOwner(
-        "the binder routes a subject types through other than a parameter: a let, a member "
-        + "path, a call that cannot reject (a function, a UFCS call, an intrinsic member and a "
-        + "temporal member), a temporal member that rejects, the call form of a zero-argument "
-        + "intrinsic, a lambda parameter and an arm "
-        + "payload binding. A table column is a name, so only the let and the payload binding "
-        + "reach a column")]
     public enum SubjectRoute
     {
         Let,

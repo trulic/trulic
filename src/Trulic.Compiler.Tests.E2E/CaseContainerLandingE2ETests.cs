@@ -18,6 +18,51 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public sealed class CaseContainerLandingE2ETests
 {
+    [Theory]
+    [InlineData("Pick", "@c")]
+    [InlineData("Option<Pick>", "Some(@c)")]
+    [InlineData("MaybePick", "Some(@c)")]
+    [InlineData("Nested", "Some(@c)")]
+    public void ANewOptionPayloadFollowsTheBareUnionSlot(string slot, string value)
+    {
+        var (at, _, module) = StoredContainerScalarGridTests.Unmark($$"""
+            module Test.ReadWidenPlain
+            type Count: Integer
+            union Pick(Decimal, String)
+            error E { Bad }
+            type MaybePick: Option<Pick>
+              check value != None rejects E.Bad
+              verify "none" { (None) rejects E.Bad }
+            type Nested: MaybePick
+              check value.Value != None rejects E.Bad
+              verify "some" { (MaybePick(Some(3))) == MaybePick(Some(3)) }
+            pure InSome(c: Count): Integer
+              verify "ok" { (3) == 1 }
+            { let h: {{slot}} = {{value}}; return 1; }
+            """);
+        var error = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, error.Code);
+        Assert.Equal(at, (error.Location.Line, error.Location.Column));
+        Assert.Equal("A value of type `Count` cannot fill the `Pick` slot required here: one is a declared type "
+            + "and the other is built in, and neither converts to the other. Pass a value of type `Pick`, "
+            + "or declare the slot as `Count`.", error.Message);
+    }
+
+    [Fact]
+    public void AStoredOptionCanWidenItsAliasPayloadIntoTheUnionCase()
+    {
+        const string module = """
+            module Test.ReadWidenPlain
+            type Count: Integer
+            union Pick(Decimal, String)
+            pure F(o: Option<Count>): Option<Pick>
+              verify "stored" { (Some(3)) == Some(3) }
+            { return o; }
+            """;
+        Assert.Equal(["stored: Pass"], ListSlotElementGridTests.RunRows([module], withActual: true));
+    }
+
     /// <summary>The containers of #1477 over a <c>UserId</c> or an
     /// <c>Integer</c>: the value's type, the slot's, a value of the value's
     /// type, and the slot's spelling of the same value, whose case the

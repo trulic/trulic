@@ -17,8 +17,6 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class MatchEmissionLoweringGridTests
 {
-    [AxisWithNoOwner(
-        "These are the rebinding scopes that can follow a staged let; no production enum names source scopes.")]
     public enum LetShadowRebinding
     {
         MapLambda,
@@ -228,7 +226,6 @@ public class MatchEmissionLoweringGridTests
         }
     }
 
-    [AxisWithNoOwner("representative finite, recursive, interval, and product domains selected by the emission contract")]
     public enum ClosureFamily
     {
         Boolean,
@@ -239,10 +236,8 @@ public class MatchEmissionLoweringGridTests
         Product,
     }
 
-    [AxisWithNoOwner("the three authored fallback spellings: absent, wildcard, and top binder")]
     public enum FallbackSpelling { None, Wildcard, Binder }
 
-    [AxisWithNoOwner("the executable positions named by the attempt-2 emission contract")]
     public enum EmissionPosition
     {
         Return,
@@ -255,7 +250,6 @@ public class MatchEmissionLoweringGridTests
         VerifyRow,
     }
 
-    [AxisWithNoOwner("the two decision constructs that lower through the ordered-test path")]
     public enum DecisionConstruct { Match, Table }
 
     /// <summary>The positions a table cell takes. A table is never a
@@ -290,8 +284,7 @@ public class MatchEmissionLoweringGridTests
         using var pe = new MemoryStream();
         var result = compilation.Emit(pe);
         var diagnostics = result.Diagnostics
-            .Where(d => d.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
-                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .Where(RoslynReferences.IsUnexpectedDiagnostic)
             .ToList();
         Assert.True(diagnostics.Count == 0,
             "Generated C# diagnostics:\n" + string.Join(

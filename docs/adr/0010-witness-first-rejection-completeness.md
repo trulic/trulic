@@ -7,8 +7,8 @@ amended: 2026-10-27
 > **Amendment 2026-10-27 (#751).** A `rejects` clause can name several channels
 > (`rejects MathError | WireId.OutOfRange`). Rejection completeness runs for
 > each channel that names a whole declared error, and a passing row that names
-> a member of any channel is a witness for it. A member one channel names alone,
-> such as an alias rejection, owes its row through TRULIC3002 and TRULIC3003.
+> a member of any channel is a witness for it. A member one channel names alone
+> follows the [contract evidence rule](../language-reference.md#661-contract-verification-obligations).
 > See [ADR-0041](0041-a-landing-is-a-call-that-can-reject.md).
 
 # Rejection-completeness discharges witness-first, then symbolically, never syntactically
@@ -19,6 +19,11 @@ guard (#459). The verdict claimed existential producibility while checking only
 syntactic presence.
 
 ## Decision
+
+An alias check at the host entry can be the sole producer of a declared kind.
+The alias owes the verification row for that check. Function claims take valid
+Trulic inputs, so they omit that kind unless the function also produces it in
+Trulic. See [§6.6.1](../language-reference.md#661-contract-verification-obligations).
 
 Rejection-completeness is discharged in tiers, and a syntactic match is never a
 `Verified`:

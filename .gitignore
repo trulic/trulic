@@ -23,12 +23,7 @@ bld/
 [Ll]og/
 [Ll]ogs/
 
-# Test results. `workflow-gates` writes its evidence to gate-results/ and a
-# later step fails unless the run it just performed put a file there, so a
-# COMMITTED result file would witness a run that never happened. The job clears
-# the directory before every run, which is what actually closes that; this keeps
-# a local run from leaving one to be committed by accident.
-gate-results/
+# Test results.
 *.trx
 
 # .NET Core

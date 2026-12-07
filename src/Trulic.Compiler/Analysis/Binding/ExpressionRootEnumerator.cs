@@ -117,6 +117,33 @@ internal static class ExpressionRootEnumerator
     public static IEnumerable<ExpressionRoot> Enumerate(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null) =>
         Roots(module, RootFilter.None, modules);
 
+    /// <summary>Expression roots of the source tree, before transition decoration
+    /// copies a clause onto arrows or discards a refused clause.</summary>
+    internal static IEnumerable<AstNode> WrittenNodes(ModuleDecl module)
+    {
+        foreach (var root in Enumerate(module))
+            yield return root.Node;
+        foreach (var declaration in module.Declarations)
+            if (TransitionOwnership.BlockOf(declaration) is { } block)
+                foreach (var entry in block.Entries)
+                    if (entry.Clauses is { } clauses)
+                        foreach (var node in ArrowNodes(clauses))
+                            yield return node;
+    }
+
+    internal static IEnumerable<AstNode> ArrowNodes(TransitionArrow arrow)
+    {
+        if (arrow.Guard is { } guard) yield return guard;
+        if (arrow.TargetVariant is { } target) yield return target;
+        foreach (var check in arrow.Checks)
+        {
+            yield return check.Condition;
+            yield return check.RejectsExpr;
+        }
+        foreach (var update in arrow.WithUpdates)
+            yield return update.Value;
+    }
+
     /// <summary>
     /// Every root an EMITTER lowers: the executable code roots, plus the
     /// <c>verify</c> rows, <c>example</c> values and <c>@Tag(…)</c> arguments

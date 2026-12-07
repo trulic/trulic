@@ -61,12 +61,6 @@ public class TableCellTypingGridTests
     /// cannot arrive unnoticed, only uncrossed. Two members is what the rule
     /// has today.
     /// </remarks>
-    [AxisWithNoOwner(
-        "no owner enumerates the constructs that lower a pattern. The two members are the "
-        + "two AST node kinds TransitionAnalyzer.ReportLiteralPatternTyping is called for, and "
-        + "a third one would arrive as a new call site rather than as a new member of some "
-        + "owner's list. BindingWalkConvergenceTests is what refuses a new AST node kind with "
-        + "no case in the binder walks, so such a construct cannot arrive unnoticed")]
     public enum Construct
     {
         Match,

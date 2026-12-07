@@ -26,7 +26,7 @@ Used for checksums, binary data display, and debugging.
 
 **Verified behaviors:**
 
-- **RFC 4648 hex encoding** _[verified]_
+- **RFC 4648 hex encoding** _[verified]_ — listed examples checked
   - `Bytes.Empty` == ""
   - `Bytes.FromString("abc")` == "616263"
 
@@ -44,7 +44,7 @@ Returns error for invalid hex characters or odd-length strings.
 
 **Verified behaviors:**
 
-- **decodes valid hex, rejects invalid** _[verified]_
+- **decodes valid hex, rejects invalid** _[verified]_ — listed examples checked
   - `"616263"` == Bytes.FromString("abc")
   - `"0g"` rejects EncodingError.InvalidHexCharacter
 
@@ -61,7 +61,7 @@ Uses standard Base64 alphabet with padding.
 
 **Verified behaviors:**
 
-- **RFC 4648 base64 encoding** _[verified]_
+- **RFC 4648 base64 encoding** _[verified]_ — listed examples checked
   - `Bytes.Empty` == ""
   - `Bytes.FromString("abc")` == "YWJj"
 
@@ -80,7 +80,7 @@ or wrong padding counts — each with its own variant.
 
 **Verified behaviors:**
 
-- **decodes valid base64, rejects invalid** _[verified]_
+- **decodes valid base64, rejects invalid** _[verified]_ — listed examples checked
   - `"YWJj"` == Bytes.FromString("abc")
   - `"YWJjZA"` == Bytes.FromString("abcd")
   - `"@@"` rejects EncodingError.InvalidBase64Character
@@ -100,7 +100,7 @@ All valid Unicode strings can be encoded.
 
 **Verified behaviors:**
 
-- **UTF-8 encoding** _[verified]_
+- **UTF-8 encoding** _[verified]_ — listed examples checked
   - `""` == Bytes.Empty
   - `"abc"` == Bytes.FromHex("616263")
   - `"é"` == Bytes.FromHex("c3a9")
@@ -118,7 +118,7 @@ Returns error for invalid UTF-8 byte sequences.
 
 **Verified behaviors:**
 
-- **decodes valid UTF-8, rejects invalid bytes** _[verified]_
+- **decodes valid UTF-8, rejects invalid bytes** _[verified]_ — listed examples checked
   - `Bytes.FromString("abc")` == "abc"
   - `Bytes.FromHex("ff")` rejects EncodingError.InvalidUtf8Sequence
 

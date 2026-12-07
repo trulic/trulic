@@ -1,10 +1,22 @@
 ---
 status: accepted
 date: 2026-05-28
-amended: 2026-10-22
+amended: 2026-12-06
 ---
 
 # Whole-module verification conditions
+
+> **Correction (2026-12-06, #1565).** No module VC asserts a proven claim.
+> `VerifyRunner` and `IncrementalDriver` each build an index of the run's
+> proven forall claims. `ModuleVcGenerator` passes the supplied index as
+> `ModuleVcDischargeContext.VerifiedProofs`. No discharge reads it. No
+> discharge sets `ConsumedSymbols` or `ConsumedProofs`, so no cache key reads
+> a consumed set. Read §Proofs as axioms, its admission rule under §Considered
+> options, and the consumed sets with the cache invalidation they feed as
+> proposed design. The 2026-10-21 amendment's **Axioms** sentence names the
+> rule the index applies; no solver receives the axiom.
+> [#1260](https://github.com/trulic/trulic/issues/1260) decides whether a
+> callee's proven claims become axioms.
 
 > **Amendment 2026-10-22 (#744).** The transition-graph claims this ADR leaves
 > to `TransitionGraphAnalyzer` are now the `never` and `never ever` claims of
@@ -138,12 +150,16 @@ is out of scope here and deferred.
 A module is the unit at which results are *rendered*. The AST substrate
 the encoder walks spans the import graph: cross-module `pure` /
 `contextual` calls inline as if local, subject to the same depth budget.
-Each VC publishes a **consumed-symbol set** (symbol reference + content
-hash) and a **consumed-proof set** alongside its outcome; #207 uses these
-as inputs to the cache key. These sets are populated on *every* discharged
-VC regardless of outcome.
+Proposed: each VC publishes a **consumed-symbol set** (symbol reference +
+content hash) and a **consumed-proof set** alongside its outcome, populated
+on *every* discharged VC regardless of outcome, and #207 uses these as inputs
+to the cache key. No discharge populates either set yet (see the 2026-12-06
+correction).
 
 ### Proofs as axioms — verified only
+
+Proposed design: no module VC asserts these axioms today (see the
+2026-12-06 correction and [#1260](https://github.com/trulic/trulic/issues/1260)).
 
 Only `Verified` `proof` blocks (from #200) are asserted as Z3 axioms in
 module-VC solver contexts. `Unverified`, `Refused`, and `Failed` proofs
@@ -157,9 +173,10 @@ its consumers — is structurally prevented by the "verified only" rule.
 
 `Moment`, `Seed`, `CauseId`, and `Collation` arguments on `contextual` functions are bound
 as fresh Z3 constants of the appropriate sort per VC. No monotonicity
-axioms on `Moment.Now()`, no determinism axioms on `Seed.Next()`. Adopters
-who need such axioms write them as `proof` blocks (#200) and they enter
-module-VC contexts through the proofs-as-axioms channel above.
+axioms on `Moment.Now()`, no determinism axioms on `Seed.Next()`. No claim
+can supply such an axiom: neither tier can quantify a capability (see
+[When to use which](../usage-guide.md#when-to-use-which)), and no module VC
+asserts a proven claim.
 
 ### Structural short-circuit on invariant preservation
 
@@ -174,16 +191,15 @@ optimization.
 
 ### Counter-example payload — schema extensions
 
-`VerificationResult` gains three structured fields. They are populated
-identically by every claim family (and by `verify` / `proof` /
-`conjecture` where applicable), so consumers — CLI, LSP, exporters,
-`docs/spec/doc-artifact.schema.json` — read one shape, not four.
+All module VC claim families use `VerificationResult`. The table gives
+the population rules for the witness and reason fields and the proposed
+rules for the dependency sets.
 
 | Field | Type | Population rule |
 |---|---|---|
 | `Witness` | `WitnessModel?` (discriminated-union value tree over primitives, shapes, variants, bounded lists) | Set on SAT-failure (invariant violated, match input uncovered). Null on UNSAT-failure (dead variant, uninhabited type). |
 | `Reason` | `VerificationFailureReason?` enum | Set on every non-`Verified` outcome, except an executed `verify` row, which reports through `Actual` / `Expected`. Values: `RejectionVariantDead`, `RejectionProducibilityUnknown`, `InvariantViolated`, `TypeUninhabited`, `MatchInputUncovered`, `ProofDisproven`, `TimeoutInDischarge`, `SolverIncomplete`, `RefusedOperator`, `CallDepthExceeded`, `EncoderError`, `OperationalResourceFailure`, `DefectFreedomUnproven`, `DischargeDeferred`, `ExternTaint`, `OutOfModuleCall`, `RecursiveEnvelope`, `EqualityInexpressible`, `TableCoverageGap`, `TableRowUnreachable`, `TableDomainOpen`, `TransitionArrowUnreachable` (#744: a guarded arrow no input takes, or an otherwise clause no input reaches), `ToolchainDisagreement` (#1049: the run contradicts Z3's answer to a forall claim). |
-| `ConsumedSymbols`, `ConsumedProofs` | `IReadOnlyList<ConsumedRef>` | Populated on every discharged VC, regardless of outcome. Inputs to #207's cache key. |
+| `ConsumedSymbols`, `ConsumedProofs` | `IReadOnlyList<ConsumedRef>` | Proposed: populated on every discharged VC, regardless of outcome, as inputs to #207's cache key. No discharge sets them yet. |
 
 `RefusedOperator` includes an ordering the proof tier cannot state. The
 [member documentation](../../src/Trulic.Verification.Execution/ModuleVerification.cs)
@@ -317,8 +333,9 @@ the structured `WitnessModel` doesn't already provide.
 
 ### Proofs-as-axioms admission rule
 
-Admitting `Unverified` proofs as conditional axioms ("if this discharges,
-your module VC holds") was rejected for compounding two unverifieds into
+Proposed design, like §Proofs as axioms above. Admitting `Unverified`
+proofs as conditional axioms ("if this discharges, your module VC holds")
+was rejected for compounding two unverifieds into
 a falsely-`Verified` module verdict. Admitting `Refused` proofs was
 rejected for the same reason. The "verified only" rule is the simplest
 admission rule that preserves the four-state model's honesty.
@@ -342,9 +359,10 @@ admission rule that preserves the four-state model's honesty.
 - Structural short-circuit on invariant preservation is load-bearing for
   #276's P50. Skipping it in the first slice would invalidate the
   latency budget before #276 lands.
-- The `proof` → module-VC dependency edge (consumed-proof set) ties
-  `#200` and `#201` into a cache-invalidation graph that #207 walks. The
-  graph is acyclic by construction (proofs cannot consume module VCs).
+- Proposed: the `proof` → module-VC dependency edge (consumed-proof set)
+  ties `#200` and `#201` into a cache-invalidation graph that #207 walks. The
+  graph is acyclic by construction (proofs cannot consume module VCs). No
+  discharge records the edge yet.
 
 ## Open questions deferred to implementation
 
@@ -375,8 +393,10 @@ admission rule that preserves the four-state model's honesty.
 
 - **#200** — `proof` / `conjecture`; originates the encoder substrate and
   the four-state model. This ADR reuses both without modification.
-- **#207** — proof runner; consumes this ADR's `ConsumedSymbols` /
-  `ConsumedProofs` for cache-key invalidation.
+- **#207** — proof runner; proposed consumer of this ADR's
+  `ConsumedSymbols` / `ConsumedProofs` for cache-key invalidation.
+- **[#1260](https://github.com/trulic/trulic/issues/1260)** — decides
+  whether a callee's proven claims become axioms.
 - **#264** — unified verification runtime (ADR-0002); the execution
   substrate for every family in this catalog.
 - **#268** — typed Decimal/Rational SMT encoding and evidence admission (ADR-0044); reused

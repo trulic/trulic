@@ -46,7 +46,7 @@ built-in. Empty for a name that is no known foreign spelling.
 
 **Verified behaviors:**
 
-- **whole-number spellings** _[verified]_
+- **whole-number spellings** _[verified]_ — listed examples checked
   - <a id="/functions/ForeignSpellingAdvice/verify/1/row/1"></a>`"Int64"` == "write `Integer`; bound it with a `check` clause"
   - <a id="/functions/ForeignSpellingAdvice/verify/1/row/2"></a>`"Int32"` == "write `Integer`; bound it with a `check` clause"
   - <a id="/functions/ForeignSpellingAdvice/verify/1/row/3"></a>`"Byte"` == "write `Integer`; bound it with a `check` clause"
@@ -55,7 +55,7 @@ built-in. Empty for a name that is no known foreign spelling.
   - <a id="/functions/ForeignSpellingAdvice/verify/1/row/6"></a>`"short"` == "write `Integer`; bound it with a `check` clause"
   - <a id="/functions/ForeignSpellingAdvice/verify/1/row/7"></a>`"uint"` == "write `Integer`; bound it with a `check` clause"
   - <a id="/functions/ForeignSpellingAdvice/verify/1/row/8"></a>`"ulong"` == "write `Integer`; bound it with a `check` clause"
-- **the other spellings** _[verified]_
+- **the other spellings** _[verified]_ — listed examples checked
   - <a id="/functions/ForeignSpellingAdvice/verify/2/row/1"></a>`"DateTime"` == "it names no zone; write `LocalDateTime`, or `Instant` for a point in time"
   - <a id="/functions/ForeignSpellingAdvice/verify/2/row/2"></a>`"Guid"` == "write `Uuid`"
   - <a id="/functions/ForeignSpellingAdvice/verify/2/row/3"></a>`"string"` == "write `String`"
@@ -63,7 +63,7 @@ built-in. Empty for a name that is no known foreign spelling.
   - <a id="/functions/ForeignSpellingAdvice/verify/2/row/5"></a>`"decimal"` == "write `Decimal`"
   - <a id="/functions/ForeignSpellingAdvice/verify/2/row/6"></a>`"double"` == "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"
   - <a id="/functions/ForeignSpellingAdvice/verify/2/row/7"></a>`"float"` == "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"
-- **names that are no foreign spelling** _[verified]_
+- **names that are no foreign spelling** _[verified]_ — listed examples checked
   - <a id="/functions/ForeignSpellingAdvice/verify/3/row/1"></a>`"Integer"` == ""
   - <a id="/functions/ForeignSpellingAdvice/verify/3/row/2"></a>`"LocalDateTime"` == ""
   - <a id="/functions/ForeignSpellingAdvice/verify/3/row/3"></a>`"Uuid"` == ""
@@ -93,7 +93,7 @@ compiled, so no source needs them migrated.
 
 **Verified behaviors:**
 
-- **the one rename** _[verified]_
+- **the one rename** _[verified]_ — listed examples checked
   - <a id="/functions/FixedSpelling/verify/1/row/1"></a>`"DateTime"` == "LocalDateTime"
   - <a id="/functions/FixedSpelling/verify/1/row/2"></a>`"Int32"` == ""
   - <a id="/functions/FixedSpelling/verify/1/row/3"></a>`"Guid"` == ""
@@ -130,7 +130,7 @@ compiled, so no source needs them migrated.
 
 **Verified behaviors:**
 
-- **closed vocabulary** _[verified]_
+- **closed vocabulary** _[verified]_ — listed examples checked
   - <a id="/functions/ArticleOf/verify/1/row/1"></a>`"Boolean"` == "a"
   - <a id="/functions/ArticleOf/verify/1/row/2"></a>`"Bytes"` == "a"
   - <a id="/functions/ArticleOf/verify/1/row/3"></a>`"CalendarDuration"` == "a"
@@ -166,7 +166,7 @@ compiled, so no source needs them migrated.
 
 **Verified behaviors:**
 
-- **closed vocabulary** _[verified]_
+- **closed vocabulary** _[verified]_ — listed examples checked
   - <a id="/functions/ExactRepresentationMember/verify/1/row/1"></a>`"Integer"` == "toIntegerExact()"
   - <a id="/functions/ExactRepresentationMember/verify/1/row/2"></a>`"Decimal"` == "toDecimalExact()"
   - <a id="/functions/ExactRepresentationMember/verify/1/row/3"></a>`"Invoice"` == ""
@@ -195,7 +195,7 @@ The type of an uncaptured literal. Empty means the literal needs a slot.
 
 **Verified behaviors:**
 
-- **literal kinds** _[verified]_
+- **literal kinds** _[verified]_ — listed examples checked
   - <a id="/functions/DefaultLiteralType/verify/1/row/1"></a>`"String"` == "String"
   - <a id="/functions/DefaultLiteralType/verify/1/row/2"></a>`"Integer"` == "Integer"
   - <a id="/functions/DefaultLiteralType/verify/1/row/3"></a>`"Decimal"` == "Rational"

@@ -32,9 +32,8 @@ public static class FunctionEmitter
         sb.Append(CommonEmitter.EmitFunctionXmlDoc(
             decl.Doc, indent: "    ", capabilities: capabilityDocs, crefs: docCrefs));
 
-        // A host may hand in a record its own C# `with` broke (§3.6, Q1 = B):
-        // the public entry re-checks every record its arguments hold, then
-        // runs the body, which a call from Trulic reaches directly.
+        // A host can supply a default alias or a record it copied with C# `with`.
+        // Trulic calls reach the body directly after checked construction.
         var entryChecked = ExpressionEmitter.EntryCheckedParams(decl.Params);
         var bodyName = entryChecked.Count > 0 ? ExpressionEmitter.EntryBodyName(decl.Name) : decl.Name;
         var bodyParamStr = entryChecked.Count > 0
@@ -68,7 +67,7 @@ public static class FunctionEmitter
             ExpressionEmitter.SetCallerChannels(ChannelsOf(decl), isUnion: false);
             ExpressionEmitter.SetOwnEmits(inferredEmits);
             ExpressionEmitter.SetIntentsBagInScope(true);
-            try { EmitExternWrapperBody(sb, decl, implName, "        ", context, moduleName, rejectingFunctions); }
+            try { EmitExternWrapperBody(sb, decl, implName, implReturnType, "        ", context, moduleName, rejectingFunctions); }
             finally
             {
                 ExpressionEmitter.SetRejectsSourceName(null);
@@ -278,10 +277,8 @@ public static class FunctionEmitter
     }
 
     /// <summary>
-    /// The entry re-check (§3.6, Q1 = B): every record the arguments hold runs
-    /// its checks again, fail-fast. Where the function's clause carries the
-    /// rejection the failing check names, the entry returns it, as a landing
-    /// does; any other failure throws <c>RecordValidationException</c>.
+    /// The entry re-check returns a failing check's rejection when the
+    /// function's clause carries it. It lets other validation exceptions escape.
     /// </summary>
     private static void EmitEntryCheck(
         StringBuilder sb,
@@ -315,16 +312,24 @@ public static class FunctionEmitter
         sb.AppendLine($"{indent}{{");
         sb.Append(Walks(indent + "    "));
         sb.AppendLine($"{indent}}}");
-        sb.AppendLine($"{indent}catch ({EmittedTypeNames.RecordValidationException} __entry) when (__entry.Rejection is {{ }} __kind && (__kind is {string.Join(" or ", accepted)}))");
-        sb.AppendLine($"{indent}{{");
-        sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Error<{okType}, {errorType}>({kind});");
-        sb.AppendLine($"{indent}}}");
+        EmitCatch(EmittedTypeNames.RecordValidationException);
+        if (entryChecked.Any(entry => ExpressionEmitter.CarriesAliasChecks(entry.Type)))
+            EmitCatch(EmittedTypeNames.AliasValidationException);
+
+        void EmitCatch(string exception)
+        {
+            sb.AppendLine($"{indent}catch ({exception} __entry) when (__entry.Rejection is {{ }} __kind && (__kind is {string.Join(" or ", accepted)}))");
+            sb.AppendLine($"{indent}{{");
+            sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Error<{okType}, {errorType}>({kind});");
+            sb.AppendLine($"{indent}}}");
+        }
     }
 
     private static void EmitExternWrapperBody(
         StringBuilder sb,
         FunctionDecl decl,
         string implName,
+        string implReturnType,
         string indent,
         EmitContext? context,
         string? moduleName,
@@ -333,11 +338,8 @@ public static class FunctionEmitter
         var args = string.Join(", ", decl.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
         var externName = CommonEmitter.EscapeStringLiteral(
             string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}");
-        // The host builds the result, and its C# `with` copies a record
-        // without running a check, so the result is a host entry (#751,
-        // review B1): every record it holds is re-checked before Trulic reads
-        // it, and a failed check throws inside the `try`, which answers it
-        // as the extern's `Unexpected`.
+        // A result from the host can contain an unchecked alias or record.
+        // Walk it inside the try so a failed check becomes Unexpected.
         var resultWalk = ExpressionEmitter.TypeAnalysis?.BindType(decl.ReturnType) is { } resultType
             ? ExpressionEmitter.EntryWalk(resultType, "__result", indent + "    ")
             : string.Empty;
@@ -368,7 +370,7 @@ public static class FunctionEmitter
             }
             else
             {
-                sb.AppendLine($"{indent}    var __result = {implName}({args});");
+                sb.AppendLine($"{indent}    {implReturnType} __result = {implName}({args});");
                 sb.Append(resultWalk);
                 sb.AppendLine($"{indent}    return __result;");
             }
@@ -380,23 +382,22 @@ public static class FunctionEmitter
             return;
         }
 
-        var bareSuccessType = CommonEmitter.ResolveType(decl.ReturnType, context);
         sb.AppendLine($"{indent}try");
         sb.AppendLine($"{indent}{{");
         if (resultWalk.Length == 0)
         {
-            sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{bareSuccessType}, {EmittedTypeNames.ExternFault}>({implName}({args}));");
+            sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{implReturnType}, {EmittedTypeNames.ExternFault}>({implName}({args}));");
         }
         else
         {
-            sb.AppendLine($"{indent}    var __result = {implName}({args});");
+            sb.AppendLine($"{indent}    {implReturnType} __result = {implName}({args});");
             sb.Append(resultWalk);
-            sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{bareSuccessType}, {EmittedTypeNames.ExternFault}>(__result);");
+            sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{implReturnType}, {EmittedTypeNames.ExternFault}>(__result);");
         }
         sb.AppendLine($"{indent}}}");
         sb.AppendLine($"{indent}catch ({EmittedFrameworkTypeNames.Exception} __ex)");
         sb.AppendLine($"{indent}{{");
-        sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Error<{bareSuccessType}, {EmittedTypeNames.ExternFault}>({EmittedTypeNames.ExternFault}.Unexpected(\"{externName}\", __ex.GetType().FullName ?? __ex.GetType().Name, __ex.Message));");
+        sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Error<{implReturnType}, {EmittedTypeNames.ExternFault}>({EmittedTypeNames.ExternFault}.Unexpected(\"{externName}\", __ex.GetType().FullName ?? __ex.GetType().Name, __ex.Message));");
         sb.AppendLine($"{indent}}}");
     }
 

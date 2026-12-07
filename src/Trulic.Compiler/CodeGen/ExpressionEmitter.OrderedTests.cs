@@ -168,11 +168,9 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>A table's live rows, each the conjunction of its cells' tests
-    /// and the member tests its scalar patterns add. A row with another cell
-    /// count than the table has columns is tested as one tuple, so the host
-    /// refuses it (CS8502, probes/1023-table-row-wider-than-its-columns)
-    /// rather than the lowering dropping a cell or reading a missing one as a
-    /// wildcard.</summary>
+    /// and the member tests its scalar patterns add. Direct emission that
+    /// bypasses analysis retains every cell in a tuple pattern if the row
+    /// width differs from the column count.</summary>
     private static IReadOnlyList<OrderedArm> TableRows(
         TableExpr table, IReadOnlyList<(TableRow Row, int Index)> liveRows, IReadOnlyList<OrderedSubject> subjects) =>
         [.. liveRows.Select(live => new OrderedArm(live.Index, () =>

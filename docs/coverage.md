@@ -580,18 +580,10 @@ Codecov, Coveralls, GitLab, and Azure DevOps ingest the file as-is; the
 repository's own CI does not merge it: the build gates the `.trulic`
 sources through `TRULIC3005`, so the `trulic` job uploads the report as the
 `trulic-source-coverage` artifact and the C# gate's totals count only the C#
-suites (`.github/workflows/dotnet-tests.yml`,
-`WorkflowCoverageMergeTests.TheTrulicSourceReport_IsUploaded_AndLeftOutOfTheMerge`).
-The `suites` lane runs its complete test projects. The `e2e` shards together
-run the complete E2E project, and
-`WorkflowCoverageMergeTests.E2EShards_AreDisjointAndComplete` checks that each
-E2E test runs in exactly one shard. Each E2E shard restores and builds the full
-solution so `DocCommentOwnershipTests.EveryDocumentedMember_HasExactlyOneSummary`
-reads every project's generated documentation. The `suites` lane builds its
-project closures.
-`WorkflowCoverageMergeTests.CoverageInputs_RequireEveryProducerReportAndRejectExtras`
-checks that the merge requires every C# report from these lanes, each E2E shard
-and each verification shard.
+suites (`.github/workflows/dotnet-tests.yml`).
+The `suites` lane runs its complete test projects, and the `e2e` shards together
+run the complete E2E project, each test in exactly one shard. The merge requires
+every C# report from these lanes, each E2E shard and each verification shard.
 
 ### Do not merge with `dotnet-coverage merge`
 
@@ -616,9 +608,7 @@ conflicting sets away, so both populations are larger and both rates are lower
 for the same code. **No coverage figure from one tool compares with a figure
 from the other, for branches or for lines.** The `test` job of
 `.github/workflows/dotnet-tests.yml` carries the measurement each threshold
-comes from, beside the threshold, and
-`WorkflowCoverageMergeTests.EveryThreshold_RecordsTheDerivationItComesFrom`
-holds the two together. The job pins the ReportGenerator version, merges
+comes from, beside the threshold. The job pins the ReportGenerator version, merges
 twice, and fails when the two answers differ or when either is incomplete.
 
 ## Generated C# is excluded from IL coverage

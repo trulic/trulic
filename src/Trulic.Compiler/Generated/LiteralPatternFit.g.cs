@@ -9,6 +9,7 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 /// Whether a literal pattern of one class can match a subject of another.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic17LiteralPatternFitWireForm))]
 public abstract record LiteralPatternFit : global::System.IComparable<LiteralPatternFit>
 {
     private LiteralPatternFit() { }
@@ -108,5 +109,40 @@ public abstract record LiteralPatternFit : global::System.IComparable<LiteralPat
                 errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Compatible, Incompatible, Undetermined" }));
                 return global::Trulic.Runtime.ParseResult.Failure<LiteralPatternFit>(errors);
         }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic17LiteralPatternFitWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit>
+{
+    public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit> parsed = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.ParseAt(document.RootElement, "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a LiteralPatternFit");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Compatible __w0:
+                writer.WriteString("$type", "Compatible");
+                break;
+            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible __w1:
+                writer.WriteString("$type", "Incompatible");
+                break;
+            case global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Variants.Undetermined __w2:
+                writer.WriteString("$type", "Undetermined");
+                break;
+        }
+        writer.WriteEndObject();
     }
 }
