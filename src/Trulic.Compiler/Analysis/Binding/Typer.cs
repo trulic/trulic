@@ -3861,7 +3861,7 @@ internal sealed partial class Typer
                 // A payload field at a type parameter has no written slot while
                 // the fields infer the instance, nor after (§3.3.1).
                 foreach (var value in ParameterisedFields(construct.Assignments, payload)) { Inherit(value); _givenByPeers.Add(value); }
-                BraceVariantFields(construct, env, payload, null);
+                BraceVariantFields(construct, variant, env, payload, null);
                 var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
                 var refused = false;
                 var asControl = JoinsAsItsControl(construct, start);
@@ -3884,7 +3884,7 @@ internal sealed partial class Typer
                         && !MentionsTypeParameter(_analysis.Instantiated(declared, partial));
                     RefusedConstructions[construct] = [.. ParameterisedFields(construct.Assignments.Where(assignment => !Agrees(assignment)), payload)];
                     RetractHolesWithin(start, construct.Assignments.Where(Agrees).Select(assignment => assignment.Value).ToList());
-                    BraceVariantFields(construct, env, payload, partial, Agrees);
+                    BraceVariantFields(construct, variant, env, payload, partial, Agrees);
                     return null;
                 }
                 foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value[0])).Select(binding => binding.Key).ToList())
@@ -3916,28 +3916,30 @@ internal sealed partial class Typer
                 instance = owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter][0])] };
             }
             instance = _analysis.Relocate(instance, construct.Location);
-            BraceVariantFields(construct, env, payload, instance);
+            BraceVariantFields(construct, variant, env, payload, instance);
             return instance;
         }
 
         /// <summary>The field values of a brace construction of a generic
         /// union's variant, each at its payload field of
-        /// <paramref name="instance"/>, or at no slot while none is known.</summary>
+        /// <paramref name="instance"/>. A fixed field uses its declared slot
+        /// while the instance is still open (§3.3.1).</summary>
         private void BraceVariantFields(
-            ConstructExpr construct, ImmutableDictionary<string, Symbol> env, IReadOnlyList<FieldDecl>? payload, BoundType? instance,
+            ConstructExpr construct, Symbol.Variant variant, ImmutableDictionary<string, Symbol> env,
+            IReadOnlyList<FieldDecl>? payload, BoundType? instance,
             Func<FieldAssignment, bool>? only = null)
         {
             if (only is null) _typed.RecordType(construct.Type, instance);
+            var variantName = $"{(instance ?? variant.Owner).Type.Name}.{variant.Name}";
             foreach (var assignment in construct.Assignments.Where(only ?? (_ => true)))
             {
                 var field = assignment.Path.Count == 1
                     ? payload?.FirstOrDefault(declared => declared.Name == assignment.Path[0])
                     : null;
-                var slot = instance is null || field is null || _analysis.BindType(field.Type) is not { } declared
-                    ? null
-                    : _analysis.Instantiated(declared, instance);
+                var declared = field is null ? null : _analysis.BindType(field.Type);
+                var slot = instance is null || declared is null ? declared : _analysis.Instantiated(declared, instance);
                 if (slot is not null && MentionsTypeParameter(slot)) slot = null;
-                if (slot is not null) _payloadSlots[assignment.Value] = $"payload field '{field!.Name}' of variant '{instance!.Type.Name}.{construct.Type.Name.Split('.')[^1]}'";
+                if (slot is not null) _payloadSlots[assignment.Value] = $"payload field '{field!.Name}' of variant '{variantName}'";
                 Value(assignment.Value, env, slot);
             }
         }

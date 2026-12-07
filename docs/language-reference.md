@@ -2815,8 +2815,8 @@ A merge whose results are generic constructions around refused ones, as
 `Map { "a": W { X: R }, "b": W { X: RF } }`, reports the TRULIC2093s alone,
 where the control reports TRULIC2146, TRULIC2121 or TRULIC2157. A refused
 merge that is both in a construction's field and in another merge's result
-joins as it did before: the TRULIC2093s stand alone, or beside the empty
-result's own TRULIC2157, where the control reports TRULIC2157 at the
+joins as it did before: the TRULIC2093s stand alone, or beside TRULIC2157 at
+an empty result with no slot, where the control reports TRULIC2157 at the
 construction. So `W { X: if (b) { [if (b) { R } else { RF }] } else { [] } }`
 reports TRULIC2157 at `[]`, and
 `match n { 1 => [W { X: if (b) { R } else { RF } }], _ => [] }`,
@@ -5683,8 +5683,11 @@ pure Pick(c: Boolean, n: Integer): Option<Integer>
   nothing pins is `TRULIC2157` at the variant, naming the parameter and the
   spelling to write. The brace form pins them the same way, reading its
   fields by name: with `union Pair<A, B> { Neither  Both(X: A, Y: B) }`,
-  `let p = Pair.Both { X: n, Y: "x" }` is a `Pair<Integer, String>`. A
-  payload is checked against the instance's fields, as a variant of a union
+  `let p = Pair.Both { X: n, Y: "x" }` is a `Pair<Integer, String>`.
+  In a brace variant, a fixed field gives its value the declared slot while
+  the compiler infers the type arguments. For example, `Tag: Choice` gives
+  each branch of an `if` at `Tag` the `Choice` slot (§3.3.1). A payload is
+  checked against the instance's fields, as a variant of a union
   that is not generic is checked against its declared ones: `Full("x")` or
   `Full { V: "x" }` at a `Box<Integer>` is `TRULIC2115`, and a declared
   value there is `TRULIC2147`. A payload that pins the instance itself is

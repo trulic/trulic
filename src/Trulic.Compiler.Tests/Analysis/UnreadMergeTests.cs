@@ -449,7 +449,7 @@ public class UnreadMergeTests
         var cells = NestedMergeCells().Select(cell => (Family: (string)cell[0]!, Name: (string)cell[1]!, Mode: (string)cell[3]!)).ToList();
         Assert.Equal(cells.Count, cells.Select(cell => cell.Name).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(
-            ["beside 1 1", "beside c 5", "beside e 14", "beside l 3", "beside p 6", "beside u 1",
+            ["beside 1 1", "beside c 5", "beside e 12", "beside l 3", "beside p 8", "beside u 1",
              "field c 1", "field p 8",
              "grid c 31", "grid e 14", "grid f 1", "grid p 26"],
             cells.GroupBy(cell => $"{cell.Family} {cell.Mode}").Select(group => $"{group.Key} {group.Count()}")
@@ -536,8 +536,8 @@ public class UnreadMergeTests
             ("two-listi", $"let q = W2 {{ X: {two}, Y: [{one}] }}; return 1;", "e", 1473),
             ("listlist-il", "let q = W2 { X: if (b) { [[R], [RF]] } else { [] }, Y: if (b) { [[R]] } else { [[RF]] } }; return 1;", "e", 1473),
             ("matchtwo-il", $"let q = W2 {{ X: match n {{ 1 => [R, RF], _ => [] }}, Y: {il} }}; return 1;", "e", 1473),
-            ("u7-nope", $"let q = U7.Seven {{ X: {one}, N: if (b) {{ [R.Nope] }} else {{ [] }} }}; return 1;", "e", 1473),
-            ("u9-nope", $"let q = U9.Nine {{ X: {one}, N: [], M: Map {{ \"a\": R.Nope }} }}; return 1;", "e", 1473),
+            ("u7-nope", $"let q = U7.Seven {{ X: {one}, N: if (b) {{ [R.Nope] }} else {{ [] }} }}; return 1;", "p", 1473),
+            ("u9-nope", $"let q = U9.Nine {{ X: {one}, N: [], M: Map {{ \"a\": R.Nope }} }}; return 1;", "p", 1473),
             ("wu", $"let q = WU {{ U: U5.Five {{ L: {il} }}, X: OK }}; return 1;", "u", 1473),
             ("map-filter", $"let z = Map {{ \"a\": {one} }}.filter(kv => true); return 1;", "l", 1473),
             ("list-nl-map", $"let z = [{nl}].map(x => 1); return 1;", "l", 1473),
