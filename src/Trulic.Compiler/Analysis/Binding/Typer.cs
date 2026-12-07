@@ -3255,7 +3255,7 @@ internal sealed partial class Typer
                     Children(node, env, type, expected);
                     if (branching
                         && (conditionSlot ?? (receiver ? expected : null)) is { } resultSlot
-                        && !ResultsFitSlot(node, resultSlot))
+                        && !ResultsFitSlot(node, resultSlot, receiver && conditionSlot is null))
                     {
                         expected = null;
                         _expectedAt.Remove(node);
@@ -3343,17 +3343,22 @@ internal sealed partial class Typer
                     _untyped.Add(node);
                     type = null;
                 }
-                // A receiver that cannot fill the parameter leaves the call unresolved.
-                if (receiver && type is not null && expected is not null
-                    && ConversionLattice.Between(type, expected, _analysis) is null)
+                if (receiver && type is not null && expected is not null)
                 {
-                    expected = null;
-                    _expectedAt.Remove(node);
+                    if (ConversionLattice.Between(type, expected, _analysis) is null)
+                    {
+                        if (ReceiverListFitsSlot(node, expected))
+                            type = _analysis.Relocate(expected, node.Location);
+                        else
+                        {
+                            expected = null;
+                            _expectedAt.Remove(node);
+                        }
+                    }
+                    else if (_typed.ResultsAt(node, expected, _analysis, expandListBuilders: true).Any(result =>
+                                 !ReferenceEquals(result.Node, node) && !FitsSlot(result.Type, result.Slot)))
+                        type = null;
                 }
-                else if (receiver && type is not null && expected is not null
-                         && _typed.ResultsAt(node, expected, _analysis).Any(result =>
-                             !ReferenceEquals(result.Node, node) && !FitsSlot(result.Type, result.Slot)))
-                    type = null;
                 _typed.RecordType(node, type);
                 if (_typed.SymbolOf(node) is Symbol.Variant variant && !_callTargets.Contains(node)
                     && !typer._expectedRejections.Contains(node) && !typer._variantTests.Contains(node)
@@ -3474,13 +3479,19 @@ internal sealed partial class Typer
                 MarkConditionResults(result);
         }
 
-        private bool ResultsFitSlot(AstNode branch, BoundType slot)
+        private bool ResultsFitSlot(AstNode branch, BoundType slot, bool receiver)
         {
             foreach (var leaf in ResultFlow.Leaves(branch))
-                if (!FitsSlot(_typed.TypeOf(leaf), slot))
+                if (!FitsSlot(_typed.TypeOf(leaf), slot) && !(receiver && ReceiverListFitsSlot(leaf, slot)))
                     return false;
             return true;
         }
+
+        private bool ReceiverListFitsSlot(AstNode node, BoundType slot) =>
+            slot.Identity is BoundTypeIdentity.BuiltIn { Name: "List" }
+            && ListBuilders.Leaves(node).Any()
+            && _typed.ResultsAt(node, slot, _analysis, expandListBuilders: true)
+                .All(result => FitsSlot(result.Type, result.Slot));
 
         private bool FitsSlot(BoundType? type, BoundType slot) =>
             type is not null && ConversionLattice.Between(type, slot, _analysis) is not null;

@@ -7,3 +7,21 @@ private pure Pass(xs: List<Pair<Choice>>): Integer { return 1; }
 pure F(u: UserId): Integer
 verify "row" { (1) == 1 }
 { return [Pair { P: u }].Pass(); }
+
+private pure CountChoices(xs: List<Choice>): Integer { return xs.Length; }
+pure ChoiceDirect(u: UserId): Integer
+verify "one" { (1) == 1 }
+{ return CountChoices([u]); }
+pure ChoiceReceiver(u: UserId): Integer
+verify "one" { (1) == 1 }
+{ return [u].CountChoices(); }
+
+private pure FirstInt(xs: List<Integer>): Integer { return xs[0]; }
+pure SiblingsDirect(flag: Boolean, u: UserId, o: OrderId): Integer
+verify "user" { (true, 1, 2) == 1 }
+verify "order" { (false, 1, 2) == 2 }
+{ return FirstInt(if (flag) { [u] } else { [o] }); }
+pure SiblingsReceiver(flag: Boolean, u: UserId, o: OrderId): Integer
+verify "user" { (true, 1, 2) == 1 }
+verify "order" { (false, 1, 2) == 2 }
+{ return (if (flag) { [u] } else { [o] }).FirstInt(); }

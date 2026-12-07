@@ -800,6 +800,8 @@ public class UfcsRewriterTests
     [InlineData("Token", "", "", "<IfExpr>")]
     [InlineData("Option<Token>", "Some(", ")", "Some(<IfExpr>)")]
     [InlineData("Option<Token>", "if (flag) { Some(", ") } else { Some(local) }", "<IfExpr>")]
+    [InlineData("List<Token>", "[", "]", "[<IfExpr>]")]
+    [InlineData("List<Token>", "if (flag) { [", "] } else { [local] }", "<IfExpr>")]
     public void ConditionalResult_DeclinesSameSpelledForeignAndUnknownBranches(
         string slot, string before, string after, string receiver)
     {
