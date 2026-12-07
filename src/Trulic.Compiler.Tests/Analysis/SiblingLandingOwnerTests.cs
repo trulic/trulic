@@ -82,7 +82,6 @@ public class SiblingLandingOwnerTests
     [InlineData("shape Pair<T> { A: T, B: T }", "private pure Same(o: OrderId, u: UserId): Integer { let p = Pair { A: o, B: @@u }; return 1; }")]
     [InlineData("union Pair<T> { Both(A: T, B: T) }", "private pure Same(o: OrderId, u: UserId): Integer { let p = Pair.Both { A: o, B: @@u }; return 1; }")]
     [InlineData("", "private pure Same(o: OrderId, u: UserId): Integer { let p = [1].fold(o, acc => i => @@u); return 1; }")]
-    [InlineData("private pure O(x: List<OrderId>): Integer { return 1; }\nprivate pure U(x: List<UserId>): Integer { return 1; }", "private pure Same(): Integer { let p = []; let a = O(p); let b = U(@@p); return 1; }")]
     [InlineData("private pure O(x: OrderId): Integer { return 1; }\nprivate pure U(x: UserId): Integer { return 1; }", "pure Same(): Integer\nverify \"one\" { () == 1 }\nverify \"both\" forall(p) { () == O(p) + U(@@p) }\n{ return 1; }")]
     public void EveryInferenceMerge_RefusesSiblingEvidence(string declarations, string body)
     {
@@ -93,6 +92,20 @@ public class SiblingLandingOwnerTests
         Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
             "sibling aliases `OrderId` and `UserId` have no common type; widen each source with a base-annotated `let` before joining them",
             DiagnosticSeverity.Error, new SourceLocation(line, column))],
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(marked.Replace("@@", "", StringComparison.Ordinal))]).Diagnostics);
+    }
+
+    /// <summary>A <c>let</c> that two reads give sibling types takes the first read's type, so the
+    /// later read is refused as a slot refuses a value of the other alias (§3.15.3).</summary>
+    [Fact]
+    public void ALetThatTwoReadsGiveSiblingTypes_IsRefusedAtTheLaterRead()
+    {
+        var marked = "module Probe\ntype UserId: Integer\ntype OrderId: Integer\nprivate pure O(x: List<OrderId>): Integer { return 1; }\n"
+            + "private pure U(x: List<UserId>): Integer { return 1; }\nprivate pure Same(): Integer { let p = []; let a = O(p); let b = U(@@p); return 1; }";
+        var index = marked.IndexOf("@@", StringComparison.Ordinal);
+        Assert.Equal([new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
+            "`p` cannot land at `List<UserId>`: sibling aliases `OrderId` and `UserId` never coerce to each other",
+            DiagnosticSeverity.Error, new SourceLocation(marked[..index].Count(c => c == '\n') + 1, index - marked.LastIndexOf('\n', index)))],
             SemanticAnalyzer.Analyze([TrulicParser.Parse(marked.Replace("@@", "", StringComparison.Ordinal))]).Diagnostics);
     }
 

@@ -6,10 +6,10 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// A generic construction that holds an unannotated <c>let</c> whose type a read gives first is
-/// judged as if that type were written on the <c>let</c> (§3.3.1, #1473): where that type makes the
-/// construction a sibling refusal, the program gives the diagnostics of its annotated program, at
-/// the same places, with the same codes and messages, whatever the number of binding rounds.
+/// An unannotated <c>let</c> whose uses give it sibling types, or that a generic construction
+/// holds, is judged as if the type its uses give it were written on it (§3.15.3, §3.3.1, #1473):
+/// the program gives the diagnostics of its annotated program, at the same places, with the same
+/// codes and messages, whatever the number of binding rounds.
 /// </summary>
 public class ReadTypedLetEvidenceTests
 {
@@ -26,11 +26,15 @@ public class ReadTypedLetEvidenceTests
         + "shape Quad<K, V> { A: K, B: K, C: V, D: V }\nprivate pure H(q: P2<Quad<OrderId, RoomId>, Integer>): Integer { return 1; }\n"
         + "private pure Gl(q: List<Quad<OrderId, RoomId>>): Integer { return 1; }\nshape Pair<T> { A: T, B: T }\n"
         + "shape Tri<T> { A: T, B: T, C: List<T> }\nshape TO<T> { A: T, B: T, C: Option<T> }\n"
-        + "private pure Guo2(e: Option<OrderId>): Integer { return 1; }\nunion UO<K> { Two(A: Option<K>, B: Option<K>, C: List<K>) }\n";
+        + "private pure Guo2(e: Option<OrderId>): Integer { return 1; }\nunion UO<K> { Two(A: Option<K>, B: Option<K>, C: List<K>) }\n"
+        + "private pure Go2(e: List<OrderId>): Integer { return 1; }\nprivate pure Gr(e: List<RoomId>): Integer { return 1; }\n"
+        + "shape W<T> { X: T }\n";
 
     private const string Users = ": List<UserId>";
 
     private const string Orders = ": List<OrderId>";
+
+    private const string Rooms = ": List<RoomId>";
 
     private const string P2Body = "let x = Gu(e); let q = P2 { A: LQ { A: [o], B: [o], C: 1, D: 2 }, "
         + "B: LQ { A: [o], B: e, C: 1, D: \"s\" }, C: [] };";
@@ -212,18 +216,134 @@ public class ReadTypedLetEvidenceTests
         Assert.Equal(Unplaced(once), Unplaced(late));
     }
 
-    /// <summary>A read after the construction is the <c>let</c> rule's: the construction types the
-    /// <c>let</c> and the read is refused, at the codes and places of the program annotated with
-    /// the construction's type.</summary>
-    [Fact]
-    public void AReadAfterTheConstruction_KeepsTheLetRule()
+    /// <summary>Each row is a function body whose <c>@T</c> and <c>@O</c> mark the annotations, the
+    /// type that each one writes, and the codes of the annotated program. A written slot types a
+    /// shared <c>let</c> before a peer does, wherever each stands; among uses of one kind, the first
+    /// in source order does; the uses of every <c>let</c> of a chain count as uses of its first
+    /// value (§3.15.3).</summary>
+    public static TheoryData<string, string, string, string> Shared => new()
     {
-        const string body = "let e@T = []; let q = LQ { A: [o], B: e, C: 1, D: \"s\" }; return Gu(e);";
-        var late = Analyze(Program(Plain(body)));
-        Assert.Equal(
-            AsAnnotated(body, ("@T", Orders)).Select(diagnostic => (diagnostic.Code, diagnostic.Location)),
-            OrderedByPlace(late).Select(diagnostic => (diagnostic.Code, diagnostic.Location)));
+        // A read types the `let` wherever it stands.
+        { "let e@T = []; let q = LQ { A: [o], B: e, C: 1, D: \"s\" }; return Gu(e);", Users, "", "2093 2115" },
+        { "let e@T = []; let q = LQ { A: [o], B: e, C: 1, D: \"s\" }; return Glq1(q) + Gu(e);", Users, "", "2093 2115" },
+        { "let e@T = []; let q = P2 { A: LQ { A: [o], B: [o], C: r, D: r }, B: LQ { A: [o], B: e, C: 1, D: \"s\" }, C: [] }; return Glq(q) + Gu(e);", Users, "", "2093 2115" },
+        { "let e@T = []; let q = [LQ { A: [o], B: [o], C: 1, D: 2 }, LQ { A: [o], B: e, C: f, D: f }]; return Gu(e);", Users, "", "2093 2121" },
+        { "let e@T = []; let q = [LQ { A: [o], B: [o], C: 1, D: 2 }, LQ { A: [o], B: e, C: f, D: f }]; return Glql(q) + Gu(e);", Users, "", "2093" },
+        { "let e@T = None; let q = OQ { A: Some(o), B: e, C: 1, D: \"s\" }; return Guo(e);", ": Option<UserId>", "", "2093 2115" },
+        // The order of the fields of one construction does not matter.
+        { "let e@T = []; let q = LQ { A: [o], B: e, C: Gu(e), D: 2 }; return 1;", Users, "", "2093" },
+        { "let e@T = []; let q = LQ { C: Gu(e), D: 2, A: [o], B: e }; return 1;", Users, "", "2093" },
+        // An `add` item and an `==` operand are peers.
+        { "let e@T = []; let x = Gu(e); let q = LQ { A: [o], B: e.add(o), C: 1, D: 2 }; return x;", Users, "", "2147" },
+        { "let e@T = []; let q = LQ { A: [o], B: e.add(o), C: 1, D: 2 }; return Gu(e);", Users, "", "2147" },
+        { "let e@T = []; let x = Gu(e); let l = e.add(o); return x;", Users, "", "2147" },
+        { "let e@T = []; let l = e.add(o); let x = Gu(e); return x;", Users, "", "2147" },
+        { "let e@T = []; let x = Gu(e); return if (e == [o]) { x } else { 2 };", Users, "", "2093" },
+        // A `let` that only peers type: the first peer in source order types it.
+        { "let g@T = []; let q0 = LQ { A: [u], B: g, C: 1, D: 2 }; let h@O = []; let q1 = LQ { A: [o], B: h, C: 1, D: 2 }; "
+            + "let q = LQ { A: h, B: g, C: 1, D: \"s\" }; return Glq1(q);", Users, Orders, "2093 2115" },
+        { "let g@T = []; let q0 = LQ { A: [u], B: g, C: 1, D: 2 }; let q = LQ { A: [o], B: g, C: 1, D: \"s\" }; return 1;", Users, "", "2093 2115" },
+        { "let g@T = []; let q0 = LQ { A: [u], B: g, C: 1, D: 2 }; let q = LQ { A: [o], B: g, C: 1, D: \"s\" }; return Glq1(q);", Users, "", "2093 2115" },
+        { "let g@T = []; let q0 = LQ { A: [u], B: g, C: 1, D: 2 }; let w = [LQ { A: [o], B: g, C: 1, D: 2 }, LQ { A: [o], B: [o], C: r, D: r }]; return 1;", Users, "", "2093 2121" },
+        { "let g@T = []; let q0 = LQ { A: [u], B: g, C: 1, D: 2 }; let w = LQ { A: [o], B: g, C: 1, D: 2 }; return 1;", Users, "", "2093" },
+        { "let g@T = []; let q0 = LQ { A: [u], B: g, C: 1, D: 2 }; let w = [LQ { A: [o], B: g, C: r, D: r }, LQ { A: [o], B: [o], C: r, D: r }]; return 1;", Users, "", "2093" },
+        { "let e@O = []; let q = LQ { A: [o], B: e, C: 1, D: 2 }; let p = LQ { A: [u], B: e, C: 1, D: 2 }; return 1;", "", Orders, "2093" },
+        { "let g@T = []; let q0 = LQ { A: [u], B: g, C: 1, D: 2 }; let a1@O = []; let z = Go2(a1); let q = LQ { A: a1, B: g, C: 1, D: 2 }; return z;", Users, Orders, "2093" },
+        // Every later use that disagrees is reported.
+        { "let e@T = []; let x = Gu(e); let q = LQ { A: [o], B: e, C: 1, D: 2 }; let y = Gr(e); return x + y;", Users, "", "2093 2093" },
+        { "let e@T = []; let x = Gu(e); let y = Go2(e); return x + y;", Users, "", "2093" },
+        { "let e@O = []; let y = Go2(e); let x = Gu(e); return x + y;", "", Orders, "2093" },
+        // A chain is one `let`.
+        { "let a@T = []; let e = a; let x = Gu(e); let q = LQ { A: [o], B: a, C: 1, D: \"s\" }; return x;", Users, "", "2093 2115" },
+        { "let e@T = []; let x = Gu(e); let a = e; let q = LQ { A: [o], B: a, C: 1, D: 2 }; return x;", Users, "", "2093" },
+        { "let a1@O = []; let z = Go2(a1); let e@T = []; let x = Gu(e); let c = e; let q = LQ { A: a1, B: c, C: 1, D: \"s\" }; return Glq1(q) + x + z;", Users, Orders, "2093 2115" },
+        { "let e@T = []; let x = Gu(e); let c = e; let q = LQ { A: [o], B: c, C: 1, D: \"s\" }; return Glq1(q) + x;", Users, "", "2093 2115" },
+        { "let a@T = []; let e = a; let q = LQ { A: [o], B: a, C: 1, D: \"s\" }; return Gu(e);", Users, "", "2093 2115" },
+        { "let a@T = []; let e = a; let x = Gu(e); let y = Go2(a); return x + y;", Users, "", "2093" },
+        // The first peer in source order types the `let`, also where only a later round gives it a type.
+        { "let g0 = []; let a0 = LQ { A: [u], B: g0, C: 1, D: 2 }; let g1@T = []; let a1 = LQ { A: g0, B: g1, C: 1, D: 2 }; "
+            + "let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return 1;", Users, "", "2093" },
+        { "let g0 = []; let x0 = Gu(g0); let g1@T = []; let a1 = LQ { A: g0, B: g1, C: 1, D: 2 }; let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return x0;", Users, "", "2093" },
+        { "let a1 = []; let z = Go2(a1); let e@O = []; let q = LQ { A: a1, B: e, C: 1, D: \"s\" }; let p = LQ { A: [u], B: e, C: 1, D: 2 }; return z;", "", Orders, "2093 2115" },
+        { "let g0 = []; let y0 = g0.add(u); let g1@T = []; let c = if (g1 == g0) { 1 } else { 2 }; let y1 = g1.add(o); return c + y0.Length + y1.Length;", Users, "", "2147" },
+        { "let g0@T = []; let q0 = LQ { A: [u], B: g0, C: 1, D: 2 }; let g1@T = []; let q1 = LQ { A: g0, B: g1, C: 1, D: 2 }; let g2@T = []; "
+            + "let q2 = LQ { A: g1, B: g2, C: 1, D: 2 }; let z = LQ { A: [o], B: g2, C: 1, D: 2 }; return 1;", Users, "", "2093" },
+        { "let g0@T = []; let a0 = LQ { A: [u], B: g0, C: 1, D: 2 }; let c0 = LQ { A: [o], B: g0, C: 1, D: 2 }; let g1@T = []; let a1 = LQ { A: g0, B: g1, C: 1, D: 2 }; "
+            + "let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; let g2@T = []; let a2 = LQ { A: g1, B: g2, C: 1, D: 2 }; let c2 = LQ { A: [o], B: g2, C: 1, D: 2 }; return 1;", Users, "", "2093 2093 2093" },
+        // A use waits inside a construction that a generic field holds, also for a sibling field of an
+        // outer construction, and for a peer of any `let` of its chain.
+        { "let g0 = []; let x0 = Gu(g0); let g1@T = []; let w = W { X: LQ { A: g0, B: g1, C: 1, D: 2 } }; let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return x0;", Users, "", "2093" },
+        { "let g0 = []; let a0 = LQ { A: [u], B: g0, C: 1, D: 2 }; let g1@T = []; let w = W { X: LQ { A: g0, B: g1, C: 1, D: 2 } }; "
+            + "let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return 1;", Users, "", "2093" },
+        { "let g0 = []; let y0 = g0.add(u); let g1@T = []; let h = g1; let c = if (h == g0) { 1 } else { 2 }; let y1 = g1.add(o); return c + y0.Length + y1.Length;", Users, "", "2147" },
+        { "let g0 = []; let a0 = LQ { A: [u], B: g0, C: 1, D: 2 }; let g1@T = []; let h = g1; let a1 = LQ { A: g0, B: g1, C: 1, D: 2 }; "
+            + "let c1 = LQ { A: [o], B: h, C: 1, D: 2 }; return 1;", Users, "", "2093" },
+        { "let g0 = []; let x0 = Gu(g0); let g1@T = []; let w = P2 { A: LQ { A: g0, B: [], C: 1, D: 2 }, B: LQ { A: [], B: g1, C: 1, D: 2 }, C: [1] }; "
+            + "let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return x0;", Users, "", "2093" },
+        { "let g0 = []; let x0 = Gu(g0); let g1@T = []; let w = Tri { A: LQ { A: g0, B: [], C: 1, D: 2 }, B: LQ { A: [], B: g1, C: 1, D: 2 }, C: [] }; "
+            + "let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return x0;", Users, "", "2093" },
+        { "let g0 = []; let x0 = Gu(g0); let g1@T = []; let w = P2 { A: LQ { A: g0, B: [], C: 1, D: 2 }, B: LQ { A: [], B: g1, C: 1, D: 2 }, C: [1] }; "
+            + "let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return x0 + Glq(w);", Users, "", "2093 2146" },
+        { "let g0 = []; let x0 = Gu(g0); let g1@T = []; let w = P2 { A: W { X: LQ { A: g0, B: [], C: 1, D: 2 } }, B: W { X: LQ { A: [], B: g1, C: 1, D: 2 } }, C: [1] }; "
+            + "let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return x0;", Users, "", "2093" },
+        { "let g0 = []; let x0 = Gu(g0); let g1@T = []; let w = P2 { A: P2 { A: LQ { A: g0, B: [], C: 1, D: 2 }, B: LQ { A: [], B: [], C: 1, D: 2 }, C: [1] }, "
+            + "B: P2 { A: LQ { A: [], B: [], C: 1, D: 2 }, B: LQ { A: [], B: g1, C: 1, D: 2 }, C: [1] }, C: [1] }; let c1 = LQ { A: [o], B: g1, C: 1, D: 2 }; return x0;", Users, "", "2093" },
+        // A field at another type parameter gives no wait, and `let`s that wait for each other are
+        // pinned one per round, the first peer in source order first.
+        { "let x@R = []; let y@T = []; let z@T = []; let c0 = P2 { A: y, B: y, C: x }; let py = LQ { A: [u], B: y, C: 1, D: 2 }; "
+            + "let c1 = LQ { A: y, B: z, C: 1, D: 2 }; let pz = LQ { A: [o], B: z, C: 1, D: 2 }; let px = LQ { A: [r], B: x, C: 1, D: 2 }; return 1;", Users, "", "2093" },
+        { "let g@T = []; let h@T = []; let k@T = []; let q0 = LQ { A: g, B: h, C: 1, D: 2 }; let pg = LQ { A: [u], B: g, C: 1, D: 2 }; "
+            + "let q1 = LQ { A: g, B: k, C: 1, D: 2 }; let ph = LQ { A: [r], B: h, C: 1, D: 2 }; let pk = LQ { A: [o], B: k, C: 1, D: 2 }; return 1;", Users, "", "2093 2093" },
+        { "let g@T = []; let h@T = []; let q = LQ { A: g, B: h, C: 1, D: 2 }; let pg = LQ { A: [u], B: g, C: 1, D: 2 }; let ph = LQ { A: [r], B: h, C: 1, D: 2 }; "
+            + "let k@O = []; let m@O = []; let q2 = LQ { A: m, B: k, C: 1, D: 2 }; let pk = LQ { A: [o], B: k, C: 1, D: 2 }; let pm = LQ { A: [f], B: m, C: 1, D: 2 }; return 1;",
+            Users, Orders, "2093 2093" },
+        { "let g@T = []; let h@T = []; let q = LQ { A: g, B: h, C: 1, D: 2 }; let k@T = []; let m@T = []; let y = P2 { A: q, B: LQ { A: [], B: k, C: 1, D: 2 }, C: [1] }; "
+            + "let q2 = LQ { A: k, B: m, C: 1, D: 2 }; let pg = LQ { A: [u], B: g, C: 1, D: 2 }; let pk = LQ { A: [o], B: k, C: 1, D: 2 }; "
+            + "let ph = LQ { A: [r], B: h, C: 1, D: 2 }; let pm = LQ { A: [f], B: m, C: 1, D: 2 }; return 1;", Users, "", "2093 2093 2093" },
+        // A `let` whose value holds a waiting use is typed after it, at a slot or a peer.
+        { "let g@T = []; let h@T = []; let q = LQ { A: g, B: h, C: 1, D: 2 }; let pg = LQ { A: [u], B: g, C: 1, D: 2 }; return Glq1(q);", Users, "", "2146" },
+        { "let g@T = []; let h@T = []; let q = LQ { A: g, B: h, C: 1, D: 2 }; let x = Glq1(q); let pg = LQ { A: [u], B: g, C: 1, D: 2 }; return x;", Users, "", "2146" },
+        { "let g@T = []; let h@T = []; let q = LQ { A: g, B: h, C: 1, D: 2 }; let pg = LQ { A: [u], B: g, C: 1, D: 2 }; "
+            + "let p = P2 { A: q, B: LQ { A: [o], B: [o], C: 1, D: 2 }, C: [1] }; return 1;", Users, "", "2147 2147" },
+        // A `let` whose other use a later round types (a branch over it) is not typed by its peer first.
+        { "let a1@O = []; let a2 = if (b) { a1 } else { a1 }; let a3 = if (b) { a2 } else { a2 }; let z = Go2(a3); "
+            + "let e1 = []; let x1 = Gu(e1); let q1 = LQ { A: a1, B: e1, C: 1, D: 2 }; let e2 = []; let x2 = Gu(e2); let q2 = LQ { A: a2, B: e2, C: 1, D: 2 }; "
+            + "let e3 = []; let x3 = Gu(e3); let q3 = LQ { A: a3, B: e3, C: 1, D: 2 }; return z;", "", Orders, "2093 2093 2093" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Shared))]
+    public void ASharedLet_GivesTheProgramWithTheTypeOfItsFirstSlotWritten(string body, string written, string other, string codes)
+    {
+        var annotated = AsAnnotated(body, ("@T", written), ("@O", other), ("@R", Rooms));
+        Assert.Equal(codes, string.Join(" ", annotated.Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
+        Assert.Equal(annotated, OrderedByPlace(Analyze(Program(Plain(body)))));
     }
+
+    /// <summary>A chain whose uses give two types that are not siblings is one TRULIC2157 at the
+    /// chain's first value, as a single <c>let</c> with those uses is (§3.15.3).</summary>
+    [Theory]
+    [InlineData("let a = @@[]; let e = a; let x = Gu(e); let y = Gb(a); return x + y;")]
+    [InlineData("let e = @@[]; let x = Gu(e); let y = Gb(e); return x + y;")]
+    public void AChainUsedAtTwoTypesThatAreNotSiblings_IsOneRefusalAtItsFirstValue(string body)
+    {
+        var marked = Program(body);
+        var at = marked.IndexOf("@@", StringComparison.Ordinal);
+        var diagnostic = Assert.Single(Analyze(marked.Replace("@@", "", StringComparison.Ordinal)));
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, diagnostic.Code);
+        Assert.Equal(new SourceLocation(marked[..at].Count(c => c == '\n') + 1, at - marked.LastIndexOf('\n', at)), diagnostic.Location);
+        Assert.StartsWith("`[]` is used as `List<UserId>` at ", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A <c>let</c> whose uses agree, or whose two uses are not siblings, keeps the rule
+    /// of §3.15.3: one type, or one TRULIC2157 at the value.</summary>
+    [Theory]
+    [InlineData("let e = []; let q = LQ { A: [o], B: e, C: 1, D: 2 }; return 1;", "")]
+    [InlineData("let e = []; let s = W { X: e }; let x = Gu(e); return x;", "")]
+    [InlineData("let e = []; let q = LQ { A: [o], B: e, C: 1, D: 2 }; return Gb(e);", "2157")]
+    [InlineData("let e = []; let x = Gb(e); let q = LQ { A: [o], B: e, C: 1, D: 2 }; return x;", "2157")]
+    public void ALetWithNoSiblingUses_KeepsTheLetRule(string body, string codes) =>
+        Assert.Equal(codes, string.Join(" ", Analyze(Program(body)).Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
 
     /// <summary>The diagnostics of the program with each annotation written at its marker, each
     /// at its place in the program without them.</summary>
@@ -234,10 +354,10 @@ public class ReadTypedLetEvidenceTests
         // Each insertion as the column it starts at in the annotated line, and its length.
         var insertions = new List<(int Column, int Length)>();
         var annotated = body;
-        foreach (var (marker, annotation) in annotations.Where(each => body.Contains(each.Marker, StringComparison.Ordinal))
-                     .OrderBy(each => body.IndexOf(each.Marker, StringComparison.Ordinal)))
+        // Each marker may stand at several lets; they are written in source order.
+        while (annotations.Select(each => (each.Marker, each.Annotation, At: annotated.IndexOf(each.Marker, StringComparison.Ordinal)))
+                   .Where(each => each.At >= 0).OrderBy(each => each.At).ToList() is [var (marker, annotation, at), ..])
         {
-            var at = annotated.IndexOf(marker, StringComparison.Ordinal);
             annotated = annotated.Remove(at, marker.Length).Insert(at, annotation);
             insertions.Add((bodyColumn + at, annotation.Length));
         }
@@ -254,7 +374,7 @@ public class ReadTypedLetEvidenceTests
     }
 
     private static string Plain(string body) =>
-        body.Replace("@T", "", StringComparison.Ordinal).Replace("@O", "", StringComparison.Ordinal);
+        body.Replace("@T", "", StringComparison.Ordinal).Replace("@O", "", StringComparison.Ordinal).Replace("@R", "", StringComparison.Ordinal);
 
     private static IEnumerable<(string Code, string Message)> Unplaced(IEnumerable<Diagnostic> diagnostics) =>
         diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message)).Order();

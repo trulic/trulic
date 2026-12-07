@@ -421,8 +421,23 @@ public class GenericLetTypeTests
     [InlineData("let q = Tri { A: Quad { A: o, B: o, C: 1, D: 2 }, B: Quad { A: o, B: o, C: r, D: r }, C: Quad { A: o, B: u, C: \"x\", D: f } }; let c = q; let d = c; return Gt(d);", "2093 2115 2146")]
     [InlineData("let q = [Quad { A: o, B: o, C: 1, D: 1 }].add(Quad { A: o, B: u, C: \"a\", D: \"b\" }); let c = q; let d = c; return Gl(d);", "2093 2115 2115 2146")]
     [InlineData("let q = if (b) { [Quad { A: o, B: u, C: r, D: r }] } else { [Quad { A: o, B: u, C: f, D: f }] }; let z = q; return Gl(z);", "2093 2093 2146")]
-    [InlineData("let a1 = []; let z = Go2(a1); let e = []; let x = Gu(e); let c = e; let q = LQ { A: a1, B: c, C: 1, D: \"s\" }; return Glq1(q) + x + z;", "2093 2115 2147")]
+    [InlineData("let a1 = []; let z = Go2(a1); let e = []; let x = Gu(e); let c = e; let q = LQ { A: a1, B: c, C: 1, D: \"s\" }; return Glq1(q) + x + z;", "2093 2115")]
     public void ALetOverARefusedConstructionThatASlotReads_KeepsAType(string body, string codes) =>
+        Assert.Equal(codes, string.Join(" ", Analyze(Program(body)).Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
+
+    /// <summary>A value of one instance of a generic union converts to no other instance of it, as
+    /// one of a generic shape does not: a typed <c>let</c> at a slot or beside <c>==</c> of another
+    /// instance is <c>TRULIC2146</c>, where the host would refuse the program, and so are two
+    /// branches that give two instances (§3.3.1).</summary>
+    [Theory]
+    [InlineData("let e: Opt2<Boolean> = Opt2.Has(true); let k: Opt2<UserId> = e; return 1;", "2146")]
+    [InlineData("let e: Opt2<OrderId> = Opt2.Has(o); let k: Opt2<UserId> = e; return 1;", "2146")]
+    [InlineData("let e: Opt2<OrderId> = Opt2.Has(o); return if (e == Opt2<UserId>.Has(u)) { 1 } else { 2 };", "2146")]
+    [InlineData("let e: Opt2<OrderId> = Opt2.Has(o); let k: Opt2<UserId> = Opt2.Nil; let w = if (b) { e } else { k }; return 1;", "2146")]
+    [InlineData("let e: Duo<OrderId, RoomId> = Duo.Both { A: o, B: o, C: r, D: r }; let k: Duo<UserId, RoomId> = e; return 1;", "2146")]
+    [InlineData("let e: Opt2<UserId> = Opt2.Has(u); let k: Opt2<UserId> = e; return 1;", "")]
+    [InlineData("let e: Opt2<Integer> = Opt2.Has(n); let k: Opt2<Integer> = e; return 1;", "")]
+    public void AValueOfAGenericUnion_FillsNoOtherInstance(string body, string codes) =>
         Assert.Equal(codes, string.Join(" ", Analyze(Program(body)).Select(diagnostic => diagnostic.Code["TRULIC".Length..]).Order(StringComparer.Ordinal)));
 
     /// <summary>A <c>let</c> with no type keeps what does not depend on its open type argument:
