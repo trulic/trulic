@@ -412,7 +412,10 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.NotNull(untaken.Analysis);
         var gap = Assert.Single(untaken.Diagnostics, d => d.Code == DiagnosticCodes.UntakenOutcome);
         Assert.Equal((12, 3), (gap.Location.Line, gap.Location.Column));
-        Assert.StartsWith("Run: the false side of `if (n >= 1)` (line 12) is reached by no verify row", gap.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "Run: the false side of `if (n >= 1)` (line 12) is reached by no verify row. "
+            + "The inputs (n = 0) reach it: `trulic compile fix` adds the row `(0) == ___`, and the expected value is yours to state",
+            gap.Message);
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, ProofTier(untaken.Analysis.Modules, "Run").Outcome);
 
         WriteSource("predicate.trulic", predicate.Replace("{0}", "\n    (0) == Output { First: 2 }", StringComparison.Ordinal));
