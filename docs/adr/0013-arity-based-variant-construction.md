@@ -30,8 +30,7 @@ The permitted construction form is derived from the variant's payload arity:
   `InvalidZipCode("…")`). Nothing can be misordered; naming would be ceremony.
 - **Two or more payload fields → named-record required**
   (`TooManyItems { Count: order.Items.length + 1, Max: 10 }`). Positional
-  construction is a diagnostic with a quick-fix (declaration order is known,
-  so the rewrite is mechanical via `compile fix`).
+  construction is a diagnostic.
 - The same arity rule applies to **patterns**: destructuring a multi-field
   variant in `match` binds by field name, closing the mirror-image swap bug.
 - Named form remains legal at any arity.
@@ -46,14 +45,6 @@ fields-bind-by-colon surface.
 
 ## Consequences
 
-- Breaking for multi-field positional sites; the examples corpus is swept in
-  the same change. `compile fix` migrates only the sites where the bare record
-  literal provably builds the same case (#1374, D45): a bare call or bare
-  positional pattern of a case its own module declares, whose owner has no
-  type parameters, with no type of that name in scope and no other visible
-  declarer. It leaves every other site
-  to its author, whom `TRULIC2067` tells which fields to write
-  ([language reference §3.5.1](../language-reference.md#351-variant-construction-and-patterns-adr-0013)).
 - Variant construction does not accept C#-style named arguments
   (`TooManyItems(count: x, max: 10)`). Function verify rows use labelled call
   inputs, while variants use the record form.

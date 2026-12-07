@@ -924,7 +924,7 @@ public record VerifyPatternItem(
     /// a comparison chain rooted at the field). A colon-less field comparison
     /// (<c>Total &gt; 30.00</c>) is a bare <see cref="Predicate"/> with this
     /// flag <see langword="false"/>; the analyzer flags it (TRULIC2068) and
-    /// <c>compile fix</c> rewrites it to the colon form. A genuine whole-subject
+    /// A genuine whole-subject
     /// predicate (<c>Items.contains(x)</c>) is also colon-less but is not a
     /// field comparison, so it is left alone.
     /// </summary>
@@ -1034,9 +1034,7 @@ public record FieldAliasMapping(
 
 /// <summary>
 /// A retired <c>projection</c> declaration (#744, D4 A). The parser keeps it
-/// only so <c>TRULIC2160</c> can name it and <c>trulic compile fix</c> can
-/// merge it into the shape of its name (<see cref="Analysis.ProjectionMergeRewriter"/>);
-/// <c>SemanticAnalyzer</c> drops it before any other pass. A read model is a
+/// so <c>SemanticAnalyzer</c> can report <c>TRULIC2160</c> before it drops the declaration. A read model is a
 /// shape's <c>transitions</c> block that <c>handles</c> its union.
 /// </summary>
 public record ProjectionDecl(

@@ -457,7 +457,6 @@ public sealed partial class PatternPositionGridTests : IDisposable
 
         File.WriteAllText(Path.Combine(root, "Lib.trulic"), Lib.ReplaceLineEndings("\n"));
         File.WriteAllText(Path.Combine(root, "App.trulic"), source.ReplaceLineEndings("\n"));
-        using var telemetry = CompilationTelemetry.Begin("PatternPosition.verify");
         var run = VerifyRunner.Run(root);
 
         Assert.True(run.Diagnostics.Count == 0,
@@ -509,7 +508,6 @@ public sealed partial class PatternPositionGridTests : IDisposable
 
         File.WriteAllText(Path.Combine(root, "Lib.trulic"), Lib.ReplaceLineEndings("\n"));
         File.WriteAllText(Path.Combine(root, "App.trulic"), source.ReplaceLineEndings("\n"));
-        using var telemetry = CompilationTelemetry.Begin("PatternPosition.verify");
         var run = VerifyRunner.Run(root);
 
         Assert.True(run.Diagnostics.Count == 0,
@@ -615,7 +613,6 @@ public sealed partial class PatternPositionGridTests : IDisposable
     /// <summary>The host's error codes for the emitted program.</summary>
     private static List<string> HostRefusals(List<Ast.ModuleDecl> modules)
     {
-        using var telemetry = CompilationTelemetry.Begin("PatternPosition.HostRefusals");
         var emitted = modules.SelectMany(m => CSharpEmitter.Emit(m, modules)).ToList();
         var compilation = RoslynReferences.CreateCompilation(
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)));

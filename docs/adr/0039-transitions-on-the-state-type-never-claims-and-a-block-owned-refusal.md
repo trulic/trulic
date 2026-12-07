@@ -57,11 +57,6 @@ could leave in place.
    nothing. A verify row asserts the refusal as `rejects NotAllowed`.
 6. **Terminal states are inferred.** A final state is one the graph enters
    and no arrow leaves. The dead-end heuristic (TRULIC2022) is retired.
-7. **`trulic compile fix` migrates.** It rewrites the retired keyword to one
-   `never` line per claim, a row that named the injected member to
-   `rejects NotAllowed`, `Name()` to `Name`, an empty `with { }` to nothing,
-   and a block of one arrow to the one-line form. Until the fix runs, analysis
-   reports each retired spelling (TRULIC2160).
 
 ## Consequences
 

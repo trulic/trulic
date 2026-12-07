@@ -7,33 +7,10 @@ using Microsoft.Build.Logging;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
-if (args[0] == "--compare")
-{
-    try
-    {
-        if (args.Length != 5 || args[3] != "0" || args[4] != "0")
-            throw new InvalidDataException("Pair requires two successful command exits");
-        var left = Trx.Read(args[1]);
-        var right = Trx.Read(args[2]);
-        const string cls = "Trulic.Compiler.Tests.E2E.CodeGenCompilationTests";
-        var intended = new[] { "ShapeFieldNamedCompareTo_Compiles", "TypeAlias_Simple_Compiles" }
-            .Select(method => $"{cls}|{method}|{cls}.{method}").ToArray();
-        if (!left.Valid || !right.Valid || !left.AllPassed || !right.AllPassed || !left.Identities.SequenceEqual(intended) || !right.Identities.SequenceEqual(intended) || left.Outcomes != right.Outcomes)
-            throw new InvalidDataException("Pair has inconsistent counters, identities or outcomes");
-        Console.WriteLine($"Validated diagnostic pair: {left.Count} identical identities/outcomes; no full-suite inference");
-        return;
-    }
-    catch (Exception error)
-    {
-        Console.Error.WriteLine($"Invalid diagnostic pair: {error.Message}");
-        Environment.ExitCode = 1;
-    }
-    return;
-}
 if (args[0] == "--finalize") { Retention.Write(args[1]); return; }
 var root = args[0];
 Directory.CreateDirectory(root);
-var lines = new List<string> { "### CI telemetry", "Times overlap across tests, helpers, analyzers and parallel jobs. CPU below is GNU time's reaped-command scope; detached servers are visible only in resource snapshots.", "| Phase | wall s | user s | system s | exit |", "|---|---:|---:|---:|---:|" };
+var lines = new List<string> { "### CI telemetry", "Times overlap across tests, analyzers and parallel jobs. CPU below is GNU time's reaped-command scope; detached servers are visible only in resource snapshots.", "| Phase | wall s | user s | system s | exit |", "|---|---:|---:|---:|---:|" };
 var phases = new List<object>();
 foreach (var file in Directory.GetFiles(root, "step.*").Where(f => Path.GetFileName(f).Length == 13).Order(StringComparer.Ordinal))
 {
@@ -77,26 +54,17 @@ foreach (var file in Directory.GetFiles(root, "*.binlog"))
 }
 File.WriteAllLines(Path.Combine(root, "analyzers.txt"), analyzers);
 lines.AddRange(analyzers.OrderByDescending(AnalyzerTiming.Seconds).Take(15).Select(s => $"- {s}"));
-foreach (var file in Directory.GetFiles(root, "operations.*.tsv", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
-{
-    var operations = System.IO.File.ReadLines(file).Select(l => l.Split('\t')).Where(p => p.Length == 7).ToArray();
-    foreach (var group in operations.GroupBy(p => p[0] + "/" + p[1]).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Take(10))
-    {
-        var allocations = group.Select(p => long.TryParse(p[6], out var value) && value >= 0 ? (long?)value : null).ToArray();
-        lines.Add($"Helper {group.Key}: {group.Count()} observed invocations (32,768-record host cap), {group.Sum(p => double.Parse(p[5], CultureInfo.InvariantCulture)):F1} inclusive ms; known current-thread allocated bytes sum={allocations.Sum()}; unknown allocation rows={allocations.Count(v => v is null)}. Nested/parallel scopes overlap; sums are not exclusive totals.");
-    }
-}
 foreach (var file in Directory.GetFiles(root, "*.resources"))
     lines.Add($"Resource `{Path.GetFileName(file)}`: {Resources.Describe(System.IO.File.ReadAllText(file))}");
 var inventory = Directory.GetFiles(root, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Select(f => new { file = Path.GetRelativePath(root, f).Replace('\\', '/'), bytes = new FileInfo(f).Length }).ToArray();
 lines.Add($"Artifact inputs: {inventory.Length} files, {inventory.Sum(f => f.bytes)} bytes before pruning/upload. Upload/download action durations: unknown in this step; obtain completed job step timestamps from GitHub Jobs API.");
-lines.Add("Environment: see environment.txt for actual revision, PR head, main/full versus PR/sampled, SDK/image/model/affinity. Raw .resources counters retain VM/shared-cgroup/process scopes; unknown is not zero. See trace-status for observed phase and profiler version.");
+lines.Add("Environment: see environment.txt for actual revision, PR head, main/full versus PR/sampled, SDK/image/model/affinity. Raw .resources counters retain VM/shared-cgroup/process scopes; unknown is not zero.");
 File.WriteAllText(Path.Combine(root, "summary.json"), JsonSerializer.Serialize(new { phases, reports, inventory }, new JsonSerializerOptions { WriteIndented = true }));
 File.WriteAllLines(Path.Combine(root, "summary.md"), lines);
 var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
 if (!string.IsNullOrEmpty(summary)) File.AppendAllLines(summary, lines);
 
-record Trx(string File, int Count, bool Valid, string Population, string Outcomes, int PeakConcurrency, string LastClass, bool AllPassed, double? LastClassSpanSeconds, [property: System.Text.Json.Serialization.JsonIgnore] string[] Identities)
+record Trx(string File, int Count, bool Valid, string Population, string Outcomes, int PeakConcurrency, string LastClass, bool AllPassed, double? LastClassSpanSeconds)
 {
     public static Trx Read(string file)
     {
@@ -131,7 +99,7 @@ record Trx(string File, int Count, bool Valid, string Population, string Outcome
         var lastClass = last is null ? "unknown" : definitions[(string)last.Attribute("testId")!].Attribute("className")!.Value;
         var tail = rows.Where(r => definitions[(string)r.Attribute("testId")!].Attribute("className")!.Value == lastClass).ToArray();
         double? span = tail.Length == 0 ? null : (tail.Max(r => DateTimeOffset.Parse(r.Attribute("endTime")!.Value, CultureInfo.InvariantCulture)) - tail.Min(r => DateTimeOffset.Parse(r.Attribute("startTime")!.Value, CultureInfo.InvariantCulture))).TotalSeconds;
-        return new(Path.GetFullPath(file), rows.Length, valid, Hash(population), Hash(outcomes), peak, lastClass, rows.All(r => (string?)r.Attribute("outcome") == "Passed"), span, rows.Select(Identity).Order(StringComparer.Ordinal).ToArray());
+        return new(Path.GetFullPath(file), rows.Length, valid, Hash(population), Hash(outcomes), peak, lastClass, rows.All(r => (string?)r.Attribute("outcome") == "Passed"), span);
     }
     static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 }

@@ -2116,9 +2116,6 @@ public static class DiagnosticCodes
     /// <c>double</c> and the rest of the table in
     /// <c>TypeSpellingPolicy.trulic</c>. Each built-in has exactly one
     /// spelling, and the message names the Trulic type to write.
-    /// <c>trulic compile fix</c> renames <c>DateTime</c> to
-    /// <c>LocalDateTime</c>; a width spelling gets no fix, because the bound a
-    /// <c>check</c> clause states is the author's.
     /// </summary>
     public const string ForeignTypeSpelling = "TRULIC2159";
 
@@ -2128,7 +2125,7 @@ public static class DiagnosticCodes
     /// (<c>Ship()</c>), an empty <c>with { }</c>, or a fact's head
     /// <c>Captured(c)</c> that bound the whole value before a head was a
     /// pattern (#1241, D16) and that the pattern reading fails or reads
-    /// otherwise. <c>compile fix</c> rewrites each one.
+    /// otherwise.
     /// </summary>
     public const string RetiredTransitionSpelling = "TRULIC2160";
 

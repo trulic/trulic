@@ -4,4 +4,4 @@ error[TRULIC1010]: the `namespace` clause has been removed from the language; th
 2 | namespace
   | ^^^^^^^^^ removed `namespace` clause
   |
-help: delete the clause, or move its value to `namespace_prefix` in trulic.json; `compile fix` strips it automatically
+help: delete the clause, or move its value to `namespace_prefix` in trulic.json

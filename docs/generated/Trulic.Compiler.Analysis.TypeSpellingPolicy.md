@@ -74,35 +74,6 @@ built-in. Empty for a name that is no known foreign spelling.
 
 **Mutation:** no variants
 
-<a id="/declarations/function/46697865645370656c6c696e67"></a>
-
-### `pure FixedSpelling`(name: `String`): `String`
-
-The spelling `trulic compile fix` writes in place of a foreign one.
-Only DateTime has one: it was a Trulic name, and LocalDateTime means
-what it meant. Int64, Int32 and Byte were Trulic names too, but the
-bound a check clause states is the author's. The other spellings never
-compiled, so no source needs them migrated.
-
-**Rule:** cases of `name`
-
-| case | result | shown by |
-|---|---|---|
-| `"DateTime"` | `"LocalDateTime"` | ["the one rename", row 1](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/FixedSpelling/verify/1/row/1) |
-| `_` | `""` | ["the one rename", row 2](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/FixedSpelling/verify/1/row/2), ["the one rename", row 3](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/FixedSpelling/verify/1/row/3), ["the one rename", row 4](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/functions/FixedSpelling/verify/1/row/4) |
-
-**Verified behaviors:**
-
-- **the one rename** _[verified]_ — listed examples checked
-  - <a id="/functions/FixedSpelling/verify/1/row/1"></a>`"DateTime"` == "LocalDateTime"
-  - <a id="/functions/FixedSpelling/verify/1/row/2"></a>`"Int32"` == ""
-  - <a id="/functions/FixedSpelling/verify/1/row/3"></a>`"Guid"` == ""
-  - <a id="/functions/FixedSpelling/verify/1/row/4"></a>`"LocalDateTime"` == ""
-
-**Evidence:** 2 outcomes · 2 by rows · CC 2
-
-**Mutation:** no variants
-
 <a id="/declarations/function/41727469636c654f66"></a>
 
 ### `pure ArticleOf`(name: `String`): `String`
@@ -210,7 +181,7 @@ The type of an uncaptured literal. Empty means the literal needs a slot.
 
 ## Module evidence
 
-**Evidence:** 44 outcomes · 44 by rows · CC 44
+**Evidence:** 42 outcomes · 42 by rows · CC 42
 
 **Mutation:** no variants
 

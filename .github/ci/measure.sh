@@ -10,11 +10,8 @@ if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
 fi
 set +e
 set -u
-export CI_PERF_TEST_ARGS='' CI_PERF_BUILD_ARGS='' CI_PERF_HELPER_ROOT=''
-start=1793692800 # Initial collection start; cheap telemetry has no expiry.
-end=4102444800   # Cheap collection continues; deep-active.sh owns the short window.
-now=$(date +%s 2>/dev/null)
-if [[ ! $now =~ ^[0-9]+$ ]] || [[ ${CI_PERF_DISABLED:-0} == 1 || $now -lt $start || $now -ge $end ]]; then
+export CI_PERF_TEST_ARGS='' CI_PERF_BUILD_ARGS=''
+if [[ ${CI_PERF_DISABLED:-0} == 1 ]]; then
     exec bash -e "$@"
 fi
 root=${CI_PERF_ROOT:-artifacts/ci-performance-telemetry}
@@ -25,11 +22,6 @@ fi
 export CI_PERF_TEST_ARGS="--logger trx --results-directory $root/trx/$(basename "$probe")"
 export CI_PERF_BUILD_ARGS="-bl:$root/$(basename "$probe").binlog;ProjectImports=None -p:ReportAnalyzer=true"
 export MSBUILDLOGALLENVIRONMENTVARIABLES=0
-export CI_PERF_HELPER_ROOT=''
-if bash "$(dirname "${BASH_SOURCE[0]}")/deep-active.sh"; then
-    export CI_PERF_HELPER_ROOT="$root/helpers"
-    mkdir -p "$CI_PERF_HELPER_ROOT" || export CI_PERF_HELPER_ROOT=''
-fi
 if [[ ! -f $root/environment.txt ]]; then
     {
         printf 'collector=GNU time\nmode=%s\nrevision=%s\nrun=%s\nattempt=%s\njob=%s\nrunner_os=%s\nimage=%s\nimage_version=%s\n' \
@@ -69,10 +61,8 @@ fi
 printf 'started_utc=%s\naction=%s\nscript_sha256=%s\n' "$(date -u +%FT%TZ)" "${GITHUB_ACTION:-local}" "$(sha256sum "$1" | cut -d' ' -f1)" > "$probe"
 workload=''
 collector=''
-trace_watcher=''
 cleanup() {
     [[ -z $collector ]] || { kill "$collector" 2>/dev/null; wait "$collector" 2>/dev/null; }
-    [[ -z $trace_watcher ]] || { kill -TERM "$trace_watcher" 2>/dev/null; wait "$trace_watcher" 2>/dev/null; }
     return 0
 }
 trap cleanup EXIT
@@ -80,11 +70,7 @@ trap '[[ -z $workload ]] || { kill -INT -- -"$workload" 2>/dev/null; sleep 0.2; 
 trap '[[ -z $workload ]] || { kill -TERM -- -"$workload" 2>/dev/null; sleep 0.2; kill -KILL -- -"$workload" 2>/dev/null; }; exit 143' TERM
 bash "$(dirname "${BASH_SOURCE[0]}")/sample-resources.sh" "$probe.resources" >/dev/null 2>&1 &
 collector=$!
-if [[ -n $CI_PERF_HELPER_ROOT ]]; then
-    bash "$(dirname "${BASH_SOURCE[0]}")/trace-host.sh" "$CI_PERF_HELPER_ROOT" "$probe" >/dev/null 2>&1 &
-    trace_watcher=$!
-fi
-printf '%s\n' "$collector" "$trace_watcher" > "$probe.collectors"
+printf '%s\n' "$collector" > "$probe.collectors"
 setsid /usr/bin/time -a -o "$probe" -f 'wall_seconds=%e\nuser_seconds=%U\nsystem_seconds=%S\nmax_process_rss_kib=%M\nmajor_faults=%F\nminor_faults=%R\nfilesystem_inputs=%I\nfilesystem_outputs=%O' bash -e "$@" &
 workload=$!
 wait "$workload"

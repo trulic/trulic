@@ -2,9 +2,9 @@
   "version": "0.43",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 888,
+    "cc": 886,
     "coverage": {
-      "byExample": 888,
+      "byExample": 886,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -11842,54 +11842,8 @@
       },
       {
         "id": {
-          "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-          "line": 78,
-          "column": 10,
-          "kind": "Match",
-          "ordinal": 0
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-            "entry": "FixedSpelling_the_one_rename_Case1",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
-          "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-          "line": 78,
-          "column": 10,
-          "kind": "Match",
-          "ordinal": 1
-        },
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-            "entry": "FixedSpelling_the_one_rename_Case2",
-            "kind": "row"
-          },
-          {
-            "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-            "entry": "FixedSpelling_the_one_rename_Case3",
-            "kind": "row"
-          },
-          {
-            "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-            "entry": "FixedSpelling_the_one_rename_Case4",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -11907,7 +11861,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -11925,7 +11879,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -11943,7 +11897,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 3
@@ -11961,7 +11915,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 4
@@ -11979,7 +11933,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 5
@@ -11997,7 +11951,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 6
@@ -12015,7 +11969,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 7
@@ -12033,7 +11987,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 8
@@ -12051,7 +12005,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 9
@@ -12069,7 +12023,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 10
@@ -12087,7 +12041,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 11
@@ -12105,7 +12059,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 12
@@ -12123,7 +12077,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 13
@@ -12141,7 +12095,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 14
@@ -12159,7 +12113,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-          "line": 104,
+          "line": 85,
           "column": 10,
           "kind": "Match",
           "ordinal": 15
@@ -12177,7 +12131,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
-          "line": 131,
+          "line": 112,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -12195,7 +12149,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
-          "line": 131,
+          "line": 112,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -12213,7 +12167,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
-          "line": 131,
+          "line": 112,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -12231,7 +12185,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-          "line": 150,
+          "line": 131,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -12249,7 +12203,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-          "line": 150,
+          "line": 131,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -12267,7 +12221,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-          "line": 150,
+          "line": 131,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -12285,7 +12239,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-          "line": 150,
+          "line": 131,
           "column": 10,
           "kind": "Match",
           "ordinal": 3
@@ -12303,7 +12257,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-          "line": 150,
+          "line": 131,
           "column": 10,
           "kind": "Match",
           "ordinal": 4
@@ -12321,7 +12275,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-          "line": 150,
+          "line": 131,
           "column": 10,
           "kind": "Match",
           "ordinal": 5
@@ -12339,7 +12293,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-          "line": 150,
+          "line": 131,
           "column": 10,
           "kind": "Match",
           "ordinal": 6
@@ -162661,9 +162615,9 @@
       "name": "Trulic.Compiler.Analysis.TypeSpellingPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 44,
+        "cc": 42,
         "coverage": {
-          "byExample": 44,
+          "byExample": 42,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -162993,54 +162947,8 @@
           },
           {
             "id": {
-              "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-              "line": 78,
-              "column": 10,
-              "kind": "Match",
-              "ordinal": 0
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                "entry": "FixedSpelling_the_one_rename_Case1",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
-              "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-              "line": 78,
-              "column": 10,
-              "kind": "Match",
-              "ordinal": 1
-            },
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                "entry": "FixedSpelling_the_one_rename_Case2",
-                "kind": "row"
-              },
-              {
-                "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                "entry": "FixedSpelling_the_one_rename_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                "entry": "FixedSpelling_the_one_rename_Case4",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -163058,7 +162966,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -163076,7 +162984,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -163094,7 +163002,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 3
@@ -163112,7 +163020,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 4
@@ -163130,7 +163038,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 5
@@ -163148,7 +163056,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 6
@@ -163166,7 +163074,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 7
@@ -163184,7 +163092,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 8
@@ -163202,7 +163110,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 9
@@ -163220,7 +163128,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 10
@@ -163238,7 +163146,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 11
@@ -163256,7 +163164,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 12
@@ -163274,7 +163182,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 13
@@ -163292,7 +163200,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 14
@@ -163310,7 +163218,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-              "line": 104,
+              "line": 85,
               "column": 10,
               "kind": "Match",
               "ordinal": 15
@@ -163328,7 +163236,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
-              "line": 131,
+              "line": 112,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -163346,7 +163254,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
-              "line": 131,
+              "line": 112,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -163364,7 +163272,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
-              "line": 131,
+              "line": 112,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -163382,7 +163290,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-              "line": 150,
+              "line": 131,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -163400,7 +163308,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-              "line": 150,
+              "line": 131,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -163418,7 +163326,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-              "line": 150,
+              "line": 131,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -163436,7 +163344,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-              "line": 150,
+              "line": 131,
               "column": 10,
               "kind": "Match",
               "ordinal": 3
@@ -163454,7 +163362,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-              "line": 150,
+              "line": 131,
               "column": 10,
               "kind": "Match",
               "ordinal": 4
@@ -163472,7 +163380,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-              "line": 150,
+              "line": 131,
               "column": 10,
               "kind": "Match",
               "ordinal": 5
@@ -163490,7 +163398,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-              "line": 150,
+              "line": 131,
               "column": 10,
               "kind": "Match",
               "ordinal": 6
@@ -163852,86 +163760,6 @@
           "outcomes": 16
         },
         {
-          "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-          "kind": "function",
-          "declaration": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-          "cc": 2,
-          "evidence": {
-            "cc": 2,
-            "coverage": {
-              "byExample": 2,
-              "byProofOnly": 0,
-              "sampledOnly": 0,
-              "unverifiedOnly": 0,
-              "dead": 0,
-              "none": 0
-            },
-            "mutation": {
-              "variants": 0,
-              "byRow": 0,
-              "byDefect": 0,
-              "byAnalysis": 0,
-              "byProof": 0,
-              "equivalentZ3": 0,
-              "equivalentSampled": 0,
-              "survivors": 0,
-              "noIndependentOracle": 0,
-              "unassessed": 0
-            },
-            "outcomes": [
-              {
-                "id": {
-                  "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                  "line": 78,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 0
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                    "entry": "FixedSpelling_the_one_rename_Case1",
-                    "kind": "row"
-                  }
-                ]
-              },
-              {
-                "id": {
-                  "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                  "line": 78,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 1
-                },
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                    "entry": "FixedSpelling_the_one_rename_Case2",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                    "entry": "FixedSpelling_the_one_rename_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                    "entry": "FixedSpelling_the_one_rename_Case4",
-                    "kind": "row"
-                  }
-                ]
-              }
-            ],
-            "variants": []
-          },
-          "lines": 3,
-          "outcomes": 2
-        },
-        {
           "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
           "kind": "function",
           "declaration": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
@@ -163962,7 +163790,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -163980,7 +163808,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -163998,7 +163826,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -164016,7 +163844,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -164034,7 +163862,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -164052,7 +163880,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -164070,7 +163898,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 6
@@ -164088,7 +163916,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 7
@@ -164106,7 +163934,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 8
@@ -164124,7 +163952,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 9
@@ -164142,7 +163970,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 10
@@ -164160,7 +163988,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 11
@@ -164178,7 +164006,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 12
@@ -164196,7 +164024,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 13
@@ -164214,7 +164042,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 14
@@ -164232,7 +164060,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 15
@@ -164284,7 +164112,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
-                  "line": 131,
+                  "line": 112,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -164302,7 +164130,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
-                  "line": 131,
+                  "line": 112,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -164320,7 +164148,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
-                  "line": 131,
+                  "line": 112,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -164372,7 +164200,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                  "line": 150,
+                  "line": 131,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -164390,7 +164218,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                  "line": 150,
+                  "line": 131,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -164408,7 +164236,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                  "line": 150,
+                  "line": 131,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -164426,7 +164254,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                  "line": 150,
+                  "line": 131,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -164444,7 +164272,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                  "line": 150,
+                  "line": 131,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -164462,7 +164290,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                  "line": 150,
+                  "line": 131,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -164480,7 +164308,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                  "line": 150,
+                  "line": 131,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 6
@@ -165481,207 +165309,6 @@
           ]
         },
         {
-          "name": "FixedSpelling",
-          "docs": "The spelling `trulic compile fix` writes in place of a foreign one.\nOnly DateTime has one: it was a Trulic name, and LocalDateTime means\nwhat it meant. Int64, Int32 and Byte were Trulic names too, but the\nbound a check clause states is the author's. The other spellings never\ncompiled, so no source needs them migrated.",
-          "kind": "pure",
-          "visibility": "public",
-          "returns": "String",
-          "obligations": {
-            "summary": "",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
-            "rejections": [],
-            "missing": []
-          },
-          "params": [
-            {
-              "name": "name",
-              "type": "String"
-            }
-          ],
-          "rule": {
-            "kind": "cases",
-            "subject": {
-              "kind": "shown",
-              "text": "name"
-            },
-            "arms": [
-              {
-                "pattern": {
-                  "kind": "shown",
-                  "text": "\"DateTime\""
-                },
-                "result": {
-                  "kind": "shown",
-                  "text": "\"LocalDateTime\""
-                },
-                "outcome": {
-                  "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                  "line": 78,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 0
-                }
-              },
-              {
-                "pattern": {
-                  "kind": "shown",
-                  "text": "_"
-                },
-                "result": {
-                  "kind": "shown",
-                  "text": "\"\""
-                },
-                "outcome": {
-                  "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                  "line": 78,
-                  "column": 10,
-                  "kind": "Match",
-                  "ordinal": 1
-                }
-              }
-            ]
-          },
-          "verifications": [
-            {
-              "name": "the one rename",
-              "result": {
-                "kind": "verified"
-              },
-              "assertions": [
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "\"DateTime\"",
-                        "type": "String"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "String"
-                  ],
-                  "expected": {
-                    "kind": "compares",
-                    "op": "==",
-                    "value": {
-                      "kind": "shown",
-                      "text": "\"LocalDateTime\"",
-                      "type": "String"
-                    }
-                  },
-                  "taken": [
-                    {
-                      "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                      "line": 78,
-                      "column": 10,
-                      "kind": "Match",
-                      "ordinal": 0
-                    }
-                  ]
-                },
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "\"Int32\"",
-                        "type": "String"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "String"
-                  ],
-                  "expected": {
-                    "kind": "compares",
-                    "op": "==",
-                    "value": {
-                      "kind": "shown",
-                      "text": "\"\"",
-                      "type": "String"
-                    }
-                  },
-                  "taken": [
-                    {
-                      "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                      "line": 78,
-                      "column": 10,
-                      "kind": "Match",
-                      "ordinal": 1
-                    }
-                  ]
-                },
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "\"Guid\"",
-                        "type": "String"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "String"
-                  ],
-                  "expected": {
-                    "kind": "compares",
-                    "op": "==",
-                    "value": {
-                      "kind": "shown",
-                      "text": "\"\"",
-                      "type": "String"
-                    }
-                  },
-                  "taken": [
-                    {
-                      "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                      "line": 78,
-                      "column": 10,
-                      "kind": "Match",
-                      "ordinal": 1
-                    }
-                  ]
-                },
-                {
-                  "inputs": [
-                    {
-                      "value": {
-                        "kind": "shown",
-                        "text": "\"LocalDateTime\"",
-                        "type": "String"
-                      }
-                    }
-                  ],
-                  "inputTypes": [
-                    "String"
-                  ],
-                  "expected": {
-                    "kind": "compares",
-                    "op": "==",
-                    "value": {
-                      "kind": "shown",
-                      "text": "\"\"",
-                      "type": "String"
-                    }
-                  },
-                  "taken": [
-                    {
-                      "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
-                      "line": 78,
-                      "column": 10,
-                      "kind": "Match",
-                      "ordinal": 1
-                    }
-                  ]
-                }
-              ]
-            }
-          ]
-        },
-        {
           "name": "ArticleOf",
           "kind": "pure",
           "visibility": "public",
@@ -165717,7 +165344,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -165734,7 +165361,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -165751,7 +165378,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -165768,7 +165395,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -165785,7 +165412,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -165802,7 +165429,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -165819,7 +165446,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 6
@@ -165836,7 +165463,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 7
@@ -165853,7 +165480,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 8
@@ -165870,7 +165497,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 9
@@ -165887,7 +165514,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 10
@@ -165904,7 +165531,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 11
@@ -165921,7 +165548,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 12
@@ -165938,7 +165565,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 13
@@ -165955,7 +165582,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 14
@@ -165972,7 +165599,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                  "line": 104,
+                  "line": 85,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 15
@@ -166012,7 +165639,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -166044,7 +165671,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -166076,7 +165703,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -166108,7 +165735,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 3
@@ -166140,7 +165767,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 4
@@ -166172,7 +165799,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 5
@@ -166204,7 +165831,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 6
@@ -166236,7 +165863,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 7
@@ -166268,7 +165895,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 8
@@ -166300,7 +165927,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 9
@@ -166332,7 +165959,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 10
@@ -166364,7 +165991,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 11
@@ -166396,7 +166023,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 12
@@ -166428,7 +166055,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 13
@@ -166460,7 +166087,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 14
@@ -166492,7 +166119,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf",
-                      "line": 104,
+                      "line": 85,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 15
@@ -166539,7 +166166,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
-                  "line": 131,
+                  "line": 112,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -166556,7 +166183,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
-                  "line": 131,
+                  "line": 112,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -166573,7 +166200,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
-                  "line": 131,
+                  "line": 112,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -166613,7 +166240,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
-                      "line": 131,
+                      "line": 112,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -166645,7 +166272,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
-                      "line": 131,
+                      "line": 112,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -166677,7 +166304,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember",
-                      "line": 131,
+                      "line": 112,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -166725,7 +166352,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                  "line": 150,
+                  "line": 131,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -166742,7 +166369,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                  "line": 150,
+                  "line": 131,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -166759,7 +166386,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                  "line": 150,
+                  "line": 131,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -166776,7 +166403,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                  "line": 150,
+                  "line": 131,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -166793,7 +166420,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                  "line": 150,
+                  "line": 131,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -166810,7 +166437,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                  "line": 150,
+                  "line": 131,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -166827,7 +166454,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                  "line": 150,
+                  "line": 131,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 6
@@ -166867,7 +166494,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                      "line": 150,
+                      "line": 131,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -166899,7 +166526,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                      "line": 150,
+                      "line": 131,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -166931,7 +166558,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                      "line": 150,
+                      "line": 131,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -166963,7 +166590,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                      "line": 150,
+                      "line": 131,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 3
@@ -166995,7 +166622,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                      "line": 150,
+                      "line": 131,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 4
@@ -167027,7 +166654,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                      "line": 150,
+                      "line": 131,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 5
@@ -167059,7 +166686,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType",
-                      "line": 150,
+                      "line": 131,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 6
@@ -167123,27 +166750,6 @@
             "kind": "function",
             "name": "ExactRepresentationMember",
             "anchor": "/declarations/function/4578616374526570726573656e746174696f6e4d656d626572"
-          },
-          "usedBy": [],
-          "calls": [],
-          "calledBy": [],
-          "types": [
-            {
-              "text": "String",
-              "parts": [
-                {
-                  "text": "String"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "target": {
-            "module": "Trulic.Compiler.Analysis.TypeSpellingPolicy",
-            "kind": "function",
-            "name": "FixedSpelling",
-            "anchor": "/declarations/function/46697865645370656c6c696e67"
           },
           "usedBy": [],
           "calls": [],

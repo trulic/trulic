@@ -616,129 +616,9 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "FixedSpelling_the_one_rename_Case1",
-            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 72,
-            Column: 5,
-            Block: "the one rename",
-            LogicHash: 5908205487950805113UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.FixedSpelling("DateTime"));
-                    string __actual = __result;
-                    string __expected = "LocalDateTime";
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "FixedSpelling_the_one_rename_Case2",
-            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 73,
-            Column: 5,
-            Block: "the one rename",
-            LogicHash: 5908205487950805113UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.FixedSpelling("Int32"));
-                    string __actual = __result;
-                    string __expected = "";
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "FixedSpelling_the_one_rename_Case3",
-            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 74,
-            Column: 5,
-            Block: "the one rename",
-            LogicHash: 5908205487950805113UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.FixedSpelling("Guid"));
-                    string __actual = __result;
-                    string __expected = "";
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "FixedSpelling_the_one_rename_Case4",
-            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 75,
-            Column: 5,
-            Block: "the one rename",
-            LogicHash: 5908205487950805113UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.FixedSpelling("LocalDateTime"));
-                    string __actual = __result;
-                    string __expected = "";
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 86,
+            Line: 67,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -768,7 +648,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 87,
+            Line: 68,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -798,7 +678,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 88,
+            Line: 69,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -828,7 +708,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 89,
+            Line: 70,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -858,7 +738,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 90,
+            Line: 71,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -888,7 +768,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 91,
+            Line: 72,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -918,7 +798,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 92,
+            Line: 73,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -948,7 +828,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 93,
+            Line: 74,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -978,7 +858,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 94,
+            Line: 75,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -1008,7 +888,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 95,
+            Line: 76,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -1038,7 +918,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case11",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 96,
+            Line: 77,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -1068,7 +948,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case12",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 97,
+            Line: 78,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -1098,7 +978,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case13",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 98,
+            Line: 79,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -1128,7 +1008,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case14",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 99,
+            Line: 80,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -1158,7 +1038,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case15",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 100,
+            Line: 81,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -1188,7 +1068,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArticleOf_closed_vocabulary_Case16",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 101,
+            Line: 82,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 4000029744203305687UL,
@@ -1218,7 +1098,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ExactRepresentationMember_closed_vocabulary_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 126,
+            Line: 107,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 754004014128846337UL,
@@ -1248,7 +1128,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ExactRepresentationMember_closed_vocabulary_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 127,
+            Line: 108,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 754004014128846337UL,
@@ -1278,7 +1158,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ExactRepresentationMember_closed_vocabulary_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 128,
+            Line: 109,
             Column: 5,
             Block: "closed vocabulary",
             LogicHash: 754004014128846337UL,
@@ -1308,7 +1188,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DefaultLiteralType_literal_kinds_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 141,
+            Line: 122,
             Column: 5,
             Block: "literal kinds",
             LogicHash: 4667128093725128947UL,
@@ -1338,7 +1218,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DefaultLiteralType_literal_kinds_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 142,
+            Line: 123,
             Column: 5,
             Block: "literal kinds",
             LogicHash: 4667128093725128947UL,
@@ -1368,7 +1248,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DefaultLiteralType_literal_kinds_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 143,
+            Line: 124,
             Column: 5,
             Block: "literal kinds",
             LogicHash: 4667128093725128947UL,
@@ -1398,7 +1278,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DefaultLiteralType_literal_kinds_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 144,
+            Line: 125,
             Column: 5,
             Block: "literal kinds",
             LogicHash: 4667128093725128947UL,
@@ -1428,7 +1308,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DefaultLiteralType_literal_kinds_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 145,
+            Line: 126,
             Column: 5,
             Block: "literal kinds",
             LogicHash: 4667128093725128947UL,
@@ -1458,7 +1338,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DefaultLiteralType_literal_kinds_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 146,
+            Line: 127,
             Column: 5,
             Block: "literal kinds",
             LogicHash: 4667128093725128947UL,
@@ -1488,7 +1368,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "DefaultLiteralType_literal_kinds_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
-            Line: 147,
+            Line: 128,
             Column: 5,
             Block: "literal kinds",
             LogicHash: 4667128093725128947UL,

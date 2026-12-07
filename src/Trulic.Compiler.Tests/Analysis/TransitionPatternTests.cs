@@ -327,7 +327,7 @@ public class TransitionPatternTests
     [InlineData("Chargeback(cb): _ => with { Total: Total - cb.Amount }", "Chargeback cb")]
     [InlineData("Voided(v): _ => with { Total: 0 }", "Voided v")]
     [InlineData("Adjusted(x): _ => with { Total: Total + x.Amount }", "Adjusted x")]
-    public void ARetiredHead_IsTRULIC2160_ReadAsTheWholeValue_AndFixed(string retired, string fixedHead)
+    public void ARetiredHead_IsTRULIC2160_ReadAsTheWholeValue(string retired, string fixedHead)
     {
         var name = retired[..retired.IndexOf('(')];
         var source = Facts(string.Join("\n", AllHeads.Split('\n')
@@ -337,11 +337,6 @@ public class TransitionPatternTests
         var error = Assert.Single(errors);
         Assert.StartsWith(DiagnosticCodes.RetiredTransitionSpelling, error, StringComparison.Ordinal);
         Assert.Contains($"Write `{fixedHead}`", error, StringComparison.Ordinal);
-
-        var rewritten = RetiredFactBindings.Rewrite([source]).Single();
-        Assert.Equal(1, rewritten.Applied);
-        Assert.Contains($"      {fixedHead}: _ =>", rewritten.Output, StringComparison.Ordinal);
-        Assert.Empty(Errors(rewritten.Output));
     }
 
     /// <summary>A head of one payload field whose arrows read the name as
@@ -352,18 +347,17 @@ public class TransitionPatternTests
         var source = Facts(AllHeads);
 
         Assert.Empty(Errors(source));
-        Assert.Equal(0, RetiredFactBindings.Rewrite([source]).Single().Applied);
     }
 
     /// <summary>
     /// A one-field head whose field is a record with a field of the read's
     /// name is the positional binding it spells (Codex on ef640db8): with
     /// <c>Captured(Amount: Payload)</c>, <c>c.Amount</c> reads the payload's
-    /// <c>Amount</c>, an <c>Integer</c>, so the head is no retired spelling,
-    /// and <c>compile fix</c> leaves it, since <c>Captured c</c> would read
+    /// <c>Amount</c>, an <c>Integer</c>, so the head is no retired spelling.
+    /// <c>Captured c</c> would read
     /// <c>c.Amount</c> as the <c>Payload</c>. The twin, whose record has no
     /// field of that name and whose arrow reads <c>c.Amount</c> as the
-    /// <c>Payload</c>, is retired, and the fix compiles.
+    /// <c>Payload</c>, is retired.
     /// </summary>
     [Theory]
     [InlineData("Amount", "Total: Total + c.Amount", false)]
@@ -400,14 +394,10 @@ public class TransitionPatternTests
         if (retired)
         {
             Assert.StartsWith(DiagnosticCodes.RetiredTransitionSpelling, Assert.Single(errors), StringComparison.Ordinal);
-            var rewritten = RetiredFactBindings.Rewrite([source]).Single();
-            Assert.Equal(1, rewritten.Applied);
-            Assert.Empty(Errors(rewritten.Output));
         }
         else
         {
             Assert.Empty(errors);
-            Assert.Equal(0, RetiredFactBindings.Rewrite([source]).Single().Applied);
         }
     }
 
@@ -418,8 +408,7 @@ public class TransitionPatternTests
     /// <c>Some(c) =&gt; c.Amount</c>, <c>c</c> is the lambda's or the arm's,
     /// an <c>Item</c> with an <c>Amount</c>. So <c>Captured(c)</c>, whose own
     /// reads take <c>c</c> as the <c>Integer</c> it holds, is the positional
-    /// binding it spells, and <c>compile fix</c> leaves it, where rewriting
-    /// it to <c>Captured c</c> would change what the outer reads mean. The
+    /// binding it spells. The
     /// twin reads <c>c.Amount</c> outside the shadow and stays retired.
     /// </summary>
     [Theory]
@@ -455,16 +444,13 @@ public class TransitionPatternTests
             }
             """;
 
-        var rewritten = RetiredFactBindings.Rewrite([source]).Single();
         if (retired)
         {
             Assert.Contains(Errors(source), e => e.StartsWith(DiagnosticCodes.RetiredTransitionSpelling, StringComparison.Ordinal));
-            Assert.Equal(1, rewritten.Applied);
         }
         else
         {
             Assert.Empty(Errors(source));
-            Assert.Equal(0, rewritten.Applied);
         }
     }
 
@@ -475,8 +461,7 @@ public class TransitionPatternTests
     /// event, and the program compiled. <c>c.Amount</c> at a <c>Payload</c>
     /// field reads the payload's <c>Amount</c>, an <c>Integer</c>, by
     /// position; <c>Big(c)</c> and <c>Last: c</c> read an <c>Integer</c>
-    /// where an <c>Ev</c> is required. Each is TRULIC2160 alone, and
-    /// <c>compile fix</c> writes the whole-value head, which compiles.
+    /// where an <c>Ev</c> is required. Each is TRULIC2160 alone.
     /// </summary>
     [Theory]
     [InlineData("Payload", "Captured(Amount: Payload)", "", "with { Last: c.Amount }", "Payload { Amount: 0 }", "Ev.Captured(Payload { Amount: 5 })")]
@@ -531,10 +516,6 @@ public class TransitionPatternTests
             """;
 
         Assert.StartsWith(DiagnosticCodes.RetiredTransitionSpelling, Assert.Single(Errors(source)), StringComparison.Ordinal);
-        var rewritten = RetiredFactBindings.Rewrite([source]).Single();
-        Assert.Equal(1, rewritten.Applied);
-        Assert.Contains("Captured c {", rewritten.Output, StringComparison.Ordinal);
-        Assert.Empty(Errors(rewritten.Output));
     }
 
     private const string ParameterAndSourceBindOneName = """

@@ -21,33 +21,18 @@ travel together.
 
 ## Generated evidence blocks
 
-The generated Markdown, HTML and JSON pages also show coverage, mutation and CC
-per owner and module. Coverage uses each outcome's strongest evidence kind;
-mutation uses the stored per-variant verdicts. [Rendered evidence](language-reference.md#612-mutation-analysis)
-places the figures and links the row and claim references of matrix cells.
+Generated Markdown, HTML and JSON show each outcome's strongest evidence kind.
 Checked declarations retain canonical `check:` identities apart from same-named
-functions. A reference names the recorded row or claim host, entry and kind;
-the owner that receives coverage credit remains separate.
-`DocEvidenceIdentityTests` and
-`EvidencePersistenceTests.PersistedCheckedAliasAndSameNamedFunction_RetainDistinctWholeEvidence`
-protect these joins and unchanged-build persistence.
-Externs with declared Trulic checks also have function evidence owners at the
-existing extern CC of one. Their modeled outcome lists stay empty; opaque
-externs without checks have no owner. `DocOutcomeOwnerPopulationTests` and
-`EvidencePersistenceTests.CheckedExternOwners_RetainWholeEvidenceWithoutHostCoverage`
-protect this population and persisted evidence without host-body credit.
-Cobertura carries empty classes for checked externs, with source CC and no
-modeled lines or outcomes. Their optional measured JSON figures stay absent.
-`ExternMetadataCoverageTests` protects this metadata boundary across row states.
-See [the canonical mutation and evidence rule](language-reference.md#612-mutation-analysis),
-`EvidencePersistenceTests`, `MutationEvidenceTests` and `DocEvidenceTests`.
-Mutation compares shared fault domains, reads the concrete literal behavior
-through the supported comparison fragment, then samples refused or unknown
-comparisons deterministically. `SampledEquivalenceTests` protects that sequence
-and the historical migration identities. An extern-tainted variant remains
-row-only, and a refusal stays a real survivor; there is no human acceptance.
-Plain arrows remain counted and owe no row; totals identify that subset even
-when no row or claim reached it. Cobertura also carries source CC; see [the CC rule](language-reference.md#662-cyclomatic-complexity-cc).
+functions. A reference identifies the host, entry and kind of a recorded row
+or claim. Coverage credit belongs to the owner of the outcome it reaches.
+
+An extern with declared checks has an evidence owner and cyclomatic complexity
+of one. Cobertura lists it as an empty class, and JSON omits its measured
+figures. Opaque externs without checks have no evidence owner. Totals identify
+plain arrows even when no row or claim reaches them.
+
+See [Rendered evidence](language-reference.md#612-mutation-analysis) for
+the figures and links the generated pages display.
 
 ## What is measured
 

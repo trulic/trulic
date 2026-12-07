@@ -177,7 +177,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 891 outcomes · 888 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 888; mutation: 1064 variants · 972 by rows · 7 by defect · 50 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 889 outcomes · 886 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 886; mutation: 1064 variants · 972 by rows · 7 by defect · 50 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -6597,38 +6597,6 @@ built-in. Empty for a name that is no known foreign spelling.</p>
 <p><strong>Evidence:</strong> 16 outcomes · 16 by rows · CC 16</p>
 <p><strong>Mutation:</strong> no variants</p>
 </div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling" data-name="fixedspelling">
-<p><a id="m-Trulic.Compiler.Analysis.TypeSpellingPolicy/declarations/function/46697865645370656c6c696e67"></a></p>
-<h3><code>pure FixedSpelling</code>(name: <code>String</code>): <code>String</code></h3>
-<p>The spelling <code>trulic compile fix</code> writes in place of a foreign one.
-Only DateTime has one: it was a Trulic name, and LocalDateTime means
-what it meant. Int64, Int32 and Byte were Trulic names too, but the
-bound a check clause states is the author's. The other spellings never
-compiled, so no source needs them migrated.</p>
-<p><strong>Rule:</strong> cases of <code>name</code></p>
-<table>
-<thead>
-<tr><th>case</th><th>result</th><th>shown by</th></tr>
-</thead>
-<tbody>
-<tr><td><code>"DateTime"</code></td><td><code>"LocalDateTime"</code></td><td><a href="#m-Trulic.Compiler.Analysis.TypeSpellingPolicy/functions/FixedSpelling/verify/1/row/1">"the one rename", row 1</a></td></tr>
-<tr><td><code>_</code></td><td><code>""</code></td><td><a href="#m-Trulic.Compiler.Analysis.TypeSpellingPolicy/functions/FixedSpelling/verify/1/row/2">"the one rename", row 2</a>, <a href="#m-Trulic.Compiler.Analysis.TypeSpellingPolicy/functions/FixedSpelling/verify/1/row/3">"the one rename", row 3</a>, <a href="#m-Trulic.Compiler.Analysis.TypeSpellingPolicy/functions/FixedSpelling/verify/1/row/4">"the one rename", row 4</a></td></tr>
-</tbody>
-</table>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>the one rename</strong> <em>[verified]</em> — listed examples checked
-<ul>
-<li><a id="m-Trulic.Compiler.Analysis.TypeSpellingPolicy/functions/FixedSpelling/verify/1/row/1"></a><code>"DateTime"</code> == "LocalDateTime"</li>
-<li><a id="m-Trulic.Compiler.Analysis.TypeSpellingPolicy/functions/FixedSpelling/verify/1/row/2"></a><code>"Int32"</code> == ""</li>
-<li><a id="m-Trulic.Compiler.Analysis.TypeSpellingPolicy/functions/FixedSpelling/verify/1/row/3"></a><code>"Guid"</code> == ""</li>
-<li><a id="m-Trulic.Compiler.Analysis.TypeSpellingPolicy/functions/FixedSpelling/verify/1/row/4"></a><code>"LocalDateTime"</code> == ""</li>
-</ul>
-</li>
-</ul>
-<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · CC 2</p>
-<p><strong>Mutation:</strong> no variants</p>
-</div>
 <div class="decl" id="d-Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf" data-name="articleof">
 <p><a id="m-Trulic.Compiler.Analysis.TypeSpellingPolicy/declarations/function/41727469636c654f66"></a></p>
 <h3><code>pure ArticleOf</code>(name: <code>String</code>): <code>String</code></h3>
@@ -6746,7 +6714,7 @@ compiled, so no source needs them migrated.</p>
 <p><strong>Mutation:</strong> no variants</p>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 44 outcomes · 44 by rows · CC 44</p>
+<p><strong>Evidence:</strong> 42 outcomes · 42 by rows · CC 42</p>
 <p><strong>Mutation:</strong> no variants</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>

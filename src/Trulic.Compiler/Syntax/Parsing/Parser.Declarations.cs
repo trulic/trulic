@@ -29,7 +29,7 @@ public sealed partial class Parser
         // trulic.json (namespace_prefix). A file still carrying one — after the
         // header, between imports, or duplicated — is reported with a migration
         // hint and the clause is skipped in place, so the rest of the file
-        // still parses (and `compile fix` can strip it).
+        // can still be parsed for diagnostics.
         var imports = new List<ImportDecl>();
         while (true)
         {
@@ -86,7 +86,7 @@ public sealed partial class Parser
         // Track the clause's end column (everything consumed stays on the
         // clause's line — the operand is never picked up across a newline) so
         // the diagnostic's Length spans the whole clause: renderers underline
-        // it, and `compile fix` strips exactly that span rather than the line.
+        // the clause.
         // Each end is the token's own: a name's value is NFC, so its length is
         // not its width in the source.
         var clauseLoc = Loc;
@@ -119,8 +119,7 @@ public sealed partial class Parser
             clauseLoc)
         {
             Label = "removed `namespace` clause",
-            Help = "delete the clause, or move its value to `namespace_prefix` in trulic.json; " +
-                "`compile fix` strips it automatically",
+            Help = "delete the clause, or move its value to `namespace_prefix` in trulic.json",
             Length = endColumn - clauseLoc.Column,
         });
         return true;
@@ -2097,7 +2096,7 @@ public sealed partial class Parser
 
         // A bare whole-subject predicate (`Items.contains(x)`), or a colon-less
         // field comparison (`Total > 30.00`) that the analyzer flags (TRULIC2068)
-        // and `compile fix` migrates to the colon form.
+        // and analysis can report the unsupported field syntax.
         var bare = ParseExpr();
         return Spanned(new VerifyPatternItem(null, bare, loc));
     }

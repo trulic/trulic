@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Text.RegularExpressions;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
@@ -17,7 +15,7 @@ namespace Trulic.Compiler.Analysis;
 /// reading fails or means something else, the head is
 /// <see cref="DiagnosticCodes.RetiredTransitionSpelling"/>, analysis reads it
 /// as the whole-value binding it meant (<c>Captured c</c>), so no error
-/// follows from it, and <c>compile fix</c> rewrites it to that spelling:
+/// follows from it:
 /// <list type="bullet">
 /// <item>the case is a type case, whose value a positional pattern does not
 /// bind;</item>
@@ -284,74 +282,6 @@ public static class RetiredFactBindings
             $"A fact's head is a pattern now, so `{written}` no longer binds the whole value: {why}. "
                 + $"Write `{caseName} {name.Name}` to bind it",
             DiagnosticSeverity.Error,
-            head.Location)
-        {
-            Help = "run `trulic compile fix` to rewrite it",
-        };
-    }
-
-    /// <summary>The outcome of one source: the rewritten text, or the input
-    /// unchanged when nothing applied.</summary>
-    public sealed record RewriteResult(string Output, int Applied);
-
-    /// <summary>
-    /// The <c>compile fix</c> rewrite over a system: each retired head
-    /// becomes <c>Case name</c>. The heads are found by the rule analysis
-    /// reports by, over the system's declarations, so a union of another
-    /// module is read where it is declared. A source that does not parse
-    /// leaves the system as it is.
-    /// </summary>
-    public static IReadOnlyList<RewriteResult> Rewrite(IReadOnlyList<string> sources)
-    {
-        if (sources is null) throw new ArgumentNullException(nameof(sources));
-        var unchanged = sources.Select(s => new RewriteResult(s, 0)).ToList();
-        var modules = new List<ModuleDecl>();
-        foreach (var source in sources)
-        {
-            var (module, _) = TrulicParser.TryParse(source);
-            if (module is null)
-                return unchanged;
-            modules.Add(module);
-        }
-        var results = new List<RewriteResult>();
-        for (var i = 0; i < modules.Count; i++)
-        {
-            var unionNamed = TransitionFacts.UnionsIn(modules[i], modules);
-            var fieldsOf = TransitionFacts.RecordFieldsIn(modules[i], modules);
-            var module = modules[i];
-            var analysis = new Lazy<ModuleAnalysis>(() => ModuleAnalysis.Build(module, modules));
-            var heads = TransitionPatterns.Facts(modules[i])
-                .Select(pair => Of(pair.Fact, pair.Group, unionNamed, fieldsOf, () => analysis.Value,
-                    (head, name) => WholeAnalysis(module, modules, head, name)))
-                .OfType<(CallExpr Head, string Case, IdentifierExpr Name)>()
-                .ToList();
-            results.Add(heads.Count == 0 ? unchanged[i] : Apply(sources[i], heads));
-        }
-        return results;
-    }
-
-    private static RewriteResult Apply(string source, IReadOnlyList<(CallExpr Head, string Case, IdentifierExpr Name)> heads)
-    {
-        var lineStarts = new List<int> { 0 };
-        for (var i = 0; i < source.Length; i++)
-            if (source[i] == '\n')
-                lineStarts.Add(i + 1);
-        var edits = new SortedDictionary<int, (int Length, string Text)>();
-        foreach (var (head, _, name) in heads)
-        {
-            if (head.Location.Line < 1 || head.Location.Line > lineStarts.Count)
-                continue;
-            var start = lineStarts[head.Location.Line - 1] + head.Location.Column - 1;
-            var match = Regex.Match(source.Substring(start),
-                $@"^([A-Za-z_][A-Za-z0-9_.]*(?:<[^()\n]*>)?)\s*\(\s*{Regex.Escape(name.Name)}\s*\)");
-            if (match.Success)
-                edits[start] = (match.Length, $"{match.Groups[1].Value} {name.Name}");
-        }
-        if (edits.Count == 0)
-            return new RewriteResult(source, 0);
-        var builder = new StringBuilder(source);
-        foreach (var edit in edits.Reverse())
-            builder.Remove(edit.Key, edit.Value.Length).Insert(edit.Key, edit.Value.Text);
-        return new RewriteResult(builder.ToString(), edits.Count);
+            head.Location);
     }
 }

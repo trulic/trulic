@@ -131,60 +131,6 @@ public sealed class PayloadCaseGridTests
         Assert.Equal(expected, errors);
     }
 
-    /// <summary>The positional cells refused for a two-field case written by
-    /// position (TRULIC2067).</summary>
-    public static IEnumerable<object[]> PositionalRefusals() =>
-        Cells().Where(row => Cell(row) is { Dim: "positional", Payload: "two fields" } cell
-            && PayloadCaseGrid.Expected(cell) is [{ Code: "TRULIC2067" }]);
-
-    /// <summary><c>compile fix</c> leaves each refused cell as written: every
-    /// case of these grids is Right's, another module's, so none is in the
-    /// D45 subset (<see cref="PayloadCaseGrid.FixerCell.Rewrites"/>).</summary>
-    [Theory]
-    [MemberData(nameof(PositionalRefusals))]
-    public void TheFixer_LeavesEveryRefusedGridCell_AsWritten(
-        string dim, string spelling, string owners, string order, string slot, string payload, string kind)
-    {
-        var cell = new PayloadCaseGrid.Cell(spelling, owners, order, slot, payload, kind, dim);
-        var (source, _) = PayloadCaseGrid.Consumer(cell);
-        var system = new[] { PayloadCaseGrid.Left(cell), PayloadCaseGrid.Right(cell), source }.Select(TrulicParser.Parse).ToList();
-        Assert.Equal(source, VerifyGrammarRewriter.Rewrite(source, system).Output);
-    }
-
-    public static IEnumerable<object[]> FixerCells() =>
-        PayloadCaseGrid.FixerCells().Select(cell =>
-            new object[] { cell.Spelling, cell.Declared, cell.Generic, cell.TypeArguments, cell.Shape, cell.Other, cell.Slot });
-
-    /// <summary>
-    /// <c>compile fix</c> rewrites a positional two-field case exactly where the
-    /// D45 subset holds (<see cref="PayloadCaseGrid.FixerCell.Rewrites"/>): the
-    /// bare brace with the case's fields, in place of the call. The rewrite
-    /// passes analysis, compiles in the host and its rows run, and a second
-    /// pass makes no edit. Everywhere else it leaves the source as written.
-    /// </summary>
-    [Theory]
-    [MemberData(nameof(FixerCells))]
-    public void TheFixer_RewritesExactlyTheSafeSubset(
-        string spelling, string declared, string generic, string typeArguments, string shape, bool other, string slot)
-    {
-        var cell = new PayloadCaseGrid.FixerCell(spelling, declared, generic, typeArguments, shape, other, slot);
-        var system = cell.Files(cell.Consumer).Select(f => TrulicParser.Parse(f.Source)).ToList();
-        var result = VerifyGrammarRewriter.Rewrite(cell.Consumer, system);
-
-        if (!cell.Rewrites)
-        {
-            Assert.Equal(cell.Consumer, result.Output);
-            return;
-        }
-        var fixedSource = result.Output!;
-        Assert.Equal(cell.Consumer.Replace(cell.Value, PayloadCaseGrid.FixerCell.Brace, StringComparison.Ordinal), fixedSource);
-        Assert.Contains(cell.RewrittenLine, fixedSource, StringComparison.Ordinal);
-        var files = cell.Files(fixedSource).ToArray();
-        Assert.Empty(AnalysisErrors([.. files.Select(f => f.Source)]));
-        CompilesAndRuns([], files);
-        Assert.Equal(0, VerifyGrammarRewriter.Rewrite(fixedSource, [.. files.Select(f => TrulicParser.Parse(f.Source))]).Applied);
-    }
-
     /// <summary>A well-formed payload takes the slot's own contract rule.
     /// A clause-free check accepts an error case as a throwing precondition.</summary>
     internal static void AValidCell_CompilesAndItsRowsRun(
@@ -291,18 +237,6 @@ public sealed class PayloadCaseGridTests
             .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}) {d.Message}")
             .Order(StringComparer.Ordinal);
         Assert.Equal(expected.Order(StringComparer.Ordinal), errors);
-    }
-
-    /// <summary><c>compile fix</c> rewrites only a bare call, so it leaves a
-    /// module-qualified positional case to its author, with or without a
-    /// system to read, and never writes the local union's field names into
-    /// it.</summary>
-    [Fact]
-    public void CompileFix_LeavesAModuleQualifiedPositionalCase_ToItsAuthor()
-    {
-        var source = NamesakeConsumer("Right.Status.Pair(1, 2)");
-        Assert.Equal(source, VerifyGrammarRewriter.Rewrite(source).Output);
-        Assert.Equal(source, VerifyGrammarRewriter.Rewrite(source, [TrulicParser.Parse(NamesakeRight), TrulicParser.Parse(source)]).Output);
     }
 
     /// <summary>The errors of a system, as the analysis tests read them.</summary>
@@ -475,11 +409,6 @@ public sealed class PayloadCaseGridTests
         $"TRULIC2067 {HeadAt(source, marker)} Variant '{variant}' has 2 payload fields; write it by name, "
         + $"with its fields {fields}, not positionally. A positional payload can silently swap two same-typed fields (ADR-0013).";
 
-    /// <summary><c>compile fix</c> leaves <paramref name="source"/> as written,
-    /// reading the system of <paramref name="others"/> and the source.</summary>
-    private static void TheFixerDeclines(string source, params string[] others) =>
-        Assert.Equal(source, VerifyGrammarRewriter.Rewrite(source, [.. others.Append(source).Select(TrulicParser.Parse)]).Output);
-
     /// <summary>
     /// A positional case beside a shape of its name: a bare brace would build
     /// the shape, so the case is outside the fixer's subset whether the call is
@@ -489,11 +418,10 @@ public sealed class PayloadCaseGridTests
     [Theory]
     [InlineData("Rect(n, n)")]
     [InlineData("Shape.Rect(n, n)")]
-    public void APositionalCaseBesideASameNamedShape_IsNamedInProse_AndTheFixerDeclines(string value)
+    public void APositionalCaseBesideASameNamedShape_IsNamedInProse(string value)
     {
         var source = ShapeRect.Replace("{{V}}", value);
         Assert.Equal([Prose(source, "return ", "Shape.Rect", "W, H")], AnalysisErrors(source));
-        TheFixerDeclines(source);
     }
 
     private const string SharedRight = """
@@ -545,7 +473,7 @@ public sealed class PayloadCaseGridTests
     [InlineData("import Probe.Left\nimport Probe.Right", "RS.Pair(1, 2)", false)]
     [InlineData("import Probe.Left\nimport Probe.Right { SB }", "Pair(1, 2)", false)]
     [InlineData("import Probe.Left\nimport Probe.Right as Right { SB }", "RS.Pair(1, 2)", true)]
-    public void ASharedPositionalCase_IsNamedInProse_AndTheFixerDeclines(string imports, string value, bool hiddenOwner)
+    public void ASharedPositionalCase_IsNamedInProse(string imports, string value, bool hiddenOwner)
     {
         var consumer = SharedConsumer(imports, value);
         List<string> expected = [Prose(consumer, "return ", "RS.Pair", "X, Y")];
@@ -553,7 +481,6 @@ public sealed class PayloadCaseGridTests
             expected.Insert(0, $"TRULIC2002 {HeadAt(consumer, "return ")} Qualified name 'RS.Pair' is not defined: 'RS' is "
                 + "not visible here; it is the union the imported alias 'SB' renames. Write 'SB.Pair', or import 'RS' from 'Probe.Right'");
         Assert.Equal(expected, AnalysisErrors(SharedLeft, SharedRight, consumer));
-        TheFixerDeclines(consumer, SharedLeft, SharedRight);
     }
 
     private const string HiddenShapeRight = """
@@ -592,10 +519,9 @@ public sealed class PayloadCaseGridTests
     /// the message names the case in prose and <c>compile fix</c> leaves the
     /// call.</summary>
     [Fact]
-    public void AHiddenOwnerBesideASameNamedShape_IsNamedInProse_AndTheFixerDeclines()
+    public void AHiddenOwnerBesideASameNamedShape_IsNamedInProse()
     {
         Assert.Equal([Prose(HiddenShapeConsumer, "return ", "Shape.Rect", "W, H")], AnalysisErrors(HiddenShapeRight, HiddenShapeConsumer));
-        TheFixerDeclines(HiddenShapeConsumer, HiddenShapeRight);
     }
 
     private const string TransitiveRight = """
@@ -640,11 +566,10 @@ public sealed class PayloadCaseGridTests
     /// builds the slot's case, and its row passes.
     /// </summary>
     [Fact]
-    public void AnOwnerReachedThroughAnotherModulesAlias_IsNamedInProse_AndTheFixerDeclines()
+    public void AnOwnerReachedThroughAnotherModulesAlias_IsNamedInProse()
     {
         var consumer = TransitiveConsumer("Pair(n, n)");
         Assert.Equal([Prose(consumer, "return ", "Status.Pair", "X, Y")], AnalysisErrors(TransitiveRight, TransitiveMid, consumer));
-        TheFixerDeclines(consumer, TransitiveRight, TransitiveMid);
 
         CompilesAndRuns([],
             ("Right.trulic", TransitiveRight), ("Mid.trulic", TransitiveMid), ("Consumer.trulic", TransitiveConsumer("Pair { X: n, Y: n }")));
@@ -676,11 +601,10 @@ public sealed class PayloadCaseGridTests
     /// </summary>
     [Theory]
     [InlineData("Box<Integer>.Pair(1, 2)")]
-    public void AGenericCaseWithTypeArguments_IsNamedInProse_AndTheFixerDeclines(string value)
+    public void AGenericCaseWithTypeArguments_IsNamedInProse(string value)
     {
         var source = GenericBox(value);
         Assert.Equal([Prose(source, "let p = ", "Box.Pair", "X, Y")], AnalysisErrors(source));
-        TheFixerDeclines(source);
     }
 
     private static string BareGeneric(string cases, string value) => $$"""
@@ -712,11 +636,10 @@ public sealed class PayloadCaseGridTests
     [Theory]
     [InlineData("Pair(X: Integer, Y: Integer)\n  Full(V: T)", "Pair(1, 2)", "Pair { X: 1, Y: 2 }", "TRULIC2157")]
     [InlineData("Pair(X: T, Y: T)\n  Empty", "Pair(1, 2.5)", "Pair { X: 1, Y: 2.5 }", "TRULIC2115")]
-    public void ABareCallOfAGenericCase_IsNamedInProse_AndTheFixerDeclines(string cases, string value, string brace, string braceCode)
+    public void ABareCallOfAGenericCase_IsNamedInProse(string cases, string value, string brace, string braceCode)
     {
         var source = BareGeneric(cases, value);
         Assert.Equal([Prose(source, "let p = ", "Box.Pair", "X, Y")], AnalysisErrors(source));
-        TheFixerDeclines(source);
 
         Assert.Contains(AnalysisErrors(BareGeneric(cases, brace)), error => error.StartsWith(braceCode, StringComparison.Ordinal));
     }
@@ -756,13 +679,12 @@ public sealed class PayloadCaseGridTests
     [Theory]
     [InlineData("Boom(1, 2)")]
     [InlineData("MyErr.Boom(1, 2)")]
-    public void ARowsPositionalHeadBesideASameNamedShape_IsNamedInProse_AndTheFixerDeclines(string head)
+    public void ARowsPositionalHeadBesideASameNamedShape_IsNamedInProse(string head)
     {
         var source = RowHead(head);
         Assert.Contains(Prose(source, "(0) rejects ", "MyErr.Boom", "X, Y"), AnalysisErrors(source));
         Assert.DoesNotContain(AnalysisErrors(source),
             error => error.StartsWith("TRULIC2067", StringComparison.Ordinal) && !error.Contains("with its fields X, Y", StringComparison.Ordinal));
-        TheFixerDeclines(source);
     }
 
     private const string FixRight = """
@@ -805,11 +727,9 @@ public sealed class PayloadCaseGridTests
     /// system to read.
     /// </summary>
     [Fact]
-    public void CompileFix_NeverWritesALocalNamesakesFields_IntoTheBindersCase()
+    public void APositionalRefusalNamesTheFieldsOfTheResolvedCase()
     {
         Assert.Equal([Prose(FixConsumer, "return ", "Status.Pair", "X, Y")], AnalysisErrors(FixRight, FixConsumer));
-        TheFixerDeclines(FixConsumer, FixRight);
-        Assert.Equal(FixConsumer, VerifyGrammarRewriter.Rewrite(FixConsumer).Output);
     }
 
     private const string TransitionRight = """
@@ -934,8 +854,6 @@ public sealed class PayloadCaseGridTests
         Assert.Single(errors, e => e.StartsWith($"TRULIC2096 {LocationOf(source, box)} ", StringComparison.Ordinal));
 
         var rewritten = source.Replace("Pair(x, y)", "Pair { X: x, Y: y }", StringComparison.Ordinal);
-        Assert.Equal(rewritten, VerifyGrammarRewriter.Rewrite(source).Output);
-        Assert.Equal(rewritten, VerifyGrammarRewriter.Rewrite(source, [TrulicParser.Parse(source)]).Output);
         var after = AnalysisErrors(rewritten);
         Assert.True(after.Count == 1 && after[0].StartsWith($"TRULIC2096 {LocationOf(rewritten, rewritten.IndexOf("Box(b", StringComparison.Ordinal))} ", StringComparison.Ordinal),
             $"{id}: {string.Join("\n", after)}");

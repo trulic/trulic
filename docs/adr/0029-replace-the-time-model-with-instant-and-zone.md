@@ -10,9 +10,7 @@ amended: 2026-12-01
 > is spelled `LocalDateTime` ([ADR-0038](0038-one-spelling-per-built-in.md)).
 > Its meaning, host mapping (`System.DateTime`, `Kind.Unspecified`), literal
 > forms and rules are unchanged. `DateTime` is now a foreign spelling,
-> `TRULIC2159`, whose message names `LocalDateTime` and `Instant`, and
-> `trulic compile fix` renames it. The text below keeps the name it was written
-> with.
+> `TRULIC2159`, whose message names `LocalDateTime` and `Instant`. This record uses the spelling from the original decision.
 
 > **Amendment 2026-11-04 (#1309).** A written `forall` binding type shadows a
 > same-named parameter. Only an untyped binding inherits the parameter's type.
@@ -391,8 +389,6 @@ only. A zone-data difference changes which day a payment falls on.
 - The change breaks the language surface, the host ABI, and every committed
   sample. Trulic is before 1.0, and the model is wrong at the root. So the break
   is accepted, and no tier ships a compatibility shim.
-- Each tier adds a BREAKING entry under `[Unreleased]` in `CHANGELOG.md`. Each
-  tier also adds a migration note to the usage guide.
 - §3.1, §10.5, `docs/parse-codes.md`, `docs/architecture.md`, `CONTEXT.md` and
   ADR-0022 carry a marker to this ADR. The pull requests that change the
   behaviour rewrite them.

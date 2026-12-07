@@ -62,25 +62,6 @@ pure ForeignSpellingAdvice(name: String): String
   };
 }
 
-/// The spelling `trulic compile fix` writes in place of a foreign one.
-/// Only DateTime has one: it was a Trulic name, and LocalDateTime means
-/// what it meant. Int64, Int32 and Byte were Trulic names too, but the
-/// bound a check clause states is the author's. The other spellings never
-/// compiled, so no source needs them migrated.
-pure FixedSpelling(name: String): String
-  verify "the one rename" {
-    ("DateTime") == "LocalDateTime"
-    ("Int32") == ""
-    ("Guid") == ""
-    ("LocalDateTime") == ""
-  }
-{
-  return match name {
-    "DateTime" => "LocalDateTime"
-    _ => ""
-  };
-}
-
 pure ArticleOf(name: String): String
   verify "closed vocabulary" {
     ("Boolean") == "a"

@@ -44,10 +44,8 @@ The facade exists to spare host code from constructing validated Trulic types wh
 
 ## 5. Serialization & Persistence
 
-Trulic treats serialization as a high-risk boundary. Tooling could generate artifacts to ensure data integrity at rest.
-
-- **JSON converters**: Generated converters apply the boundary rules in [§3.9.6](language-reference.md#396-working-with-generic-types). `Trulic.Runtime` owns the shared number and time converters.
-- **Persistence Hooks**: For document stores (e.g., RavenDB), tooling could generate validation extensions for `OnLoad` lifecycle events. Loaded objects are validated immediately to prevent invalid data from persisting unchecked within application memory.
+Generated JSON converters apply the boundary rules in [§3.9.6](language-reference.md#396-working-with-generic-types).
+`Trulic.Runtime` owns the shared number and time converters.
 
 ## 6. Runtime ABI
 
@@ -110,21 +108,5 @@ Any change to a module's surface fails the build with a diff against its snapsho
 
 Pre-1.0, Trulic offers **no cross-version compatibility guarantees** for `.trulic` source. A package authored against one version cannot be assumed to parse, semantically resolve, or hash identically under another. Producers and consumers of shared `.trulic` source must pin the same Trulic toolchain version.
 
-Each package may declare the Trulic language version it targets in its manifest:
-
-```json
-{
-  "trulic_lang": "0.1"
-}
-```
-
-Semantics pre-1.0:
-
-- Informational only — the compiler reads the field but does not gate compilation on it.
-- Recommended for in-repo modules; required for any package published for cross-team consumption (post-package-manager).
-- Cross-team source sharing **requires global toolchain alignment**; the field is a record of what the source was tested against, not a forward-compatibility guarantee.
-
-Post-1.0 the field becomes the anchor for compatibility ranges (`trulic_lang_min` / `trulic_lang_max`) and the version-aware Logic Hash. That mechanism is out of scope here.
-
-The intent for post-1.0 is that most language changes will be backwards-compatible. Pre-1.0, that intent does not bind. The honest position is: pin the toolchain across producers and consumers; expect breakage on language updates.
+The optional `trulic_lang` string in `trulic.json` records the toolchain version used to author the source. It is informational.
 

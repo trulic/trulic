@@ -45,7 +45,7 @@ public class RetiredTransitionSpellingTests
             $"`{RetiredTransitionSpellings.Forbidden}` is now `never`: write `never Shipped => Draft`, "
             + "or `never ever` to rule out every route",
             hit.Message);
-        Assert.Equal("run `trulic compile fix` to rewrite it", hit.Help);
+        Assert.Null(hit.Help);
         Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
         Assert.Equal(new SourceLocation(12, 5), hit.Location);
     }
@@ -168,7 +168,7 @@ public class RetiredTransitionSpellingTests
             $"A transition row rejects `{qualifier}{RetiredTransitionSpellings.InjectedMember}`, which is no longer added "
             + "to the error union; a transition refuses a state it lists no arrow from with the block's own `NotAllowed`",
             hit.Message);
-        Assert.Equal("write `rejects NotAllowed`, or run `trulic compile fix` to rewrite it", hit.Help);
+        Assert.Equal("write `rejects NotAllowed`", hit.Help);
     }
 
     [Fact]
@@ -326,7 +326,7 @@ public class RetiredTransitionSpellingTests
         Assert.Equal(
             $"`{RetiredTransitionSpellings.Projection}` is retired: a read model is a shape's `transitions` block that takes the facts of `Ev`",
             hit.Message);
-        Assert.Equal("run `trulic compile fix` to merge it into `shape Dashboard`", hit.Help);
+        Assert.Equal("add a `transitions` block to `shape Dashboard` that handles the union", hit.Help);
         Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
         Assert.Equal(new SourceLocation(10, 1), hit.Location);
     }
@@ -346,7 +346,7 @@ public class RetiredTransitionSpellingTests
             }
             """));
         Assert.Equal(
-            "declare `shape Dashboard` with its fields in this module, then run `trulic compile fix` to merge it",
+            "declare `shape Dashboard` with a `transitions` block that handles the union",
             hit.Help);
     }
 

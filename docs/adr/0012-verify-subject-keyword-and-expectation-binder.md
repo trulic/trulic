@@ -47,8 +47,7 @@ wide.**
 - An assertion about the subject as a whole stays a bare boolean expression
   (`Items.contains(x)`).
 - The rule in one sentence: *about one field → colon; about the whole subject
-  → bare expression.* Colon-less field comparisons (`Total > 30.00`) are
-  rewritten by `compile fix`.
+  → bare expression.*
 
 ## Consequences
 

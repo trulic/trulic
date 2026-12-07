@@ -64,9 +64,7 @@ type to write. The table is `TypeSpellingPolicy.trulic`:
 | `double`, `float` | Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044) |
 
 A declaration of one of those names is the author's own and wins, as a
-declaration of a built-in scalar's name does. `trulic compile fix` renames
-`DateTime` to `LocalDateTime`, because the new name means what the old one
-meant. A width gets no fix, because the bound is the author's to state.
+declaration of a built-in scalar's name does.
 
 **Rejected: keeping `Int32` as an alias of `Integer` for interop.** Two
 spellings for one type is what this decision removes, and a `check` clause

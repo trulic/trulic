@@ -616,8 +616,6 @@ public class VerifyRowEffectfulCallGridTests
         var remedy = reference[start..reference.IndexOf('`', start)];
 
         VerifyPredicateEmitGridTests.AssertCleanAndEveryRowPasses(Program(FunctionHost("Integer", "(2) == 2", remedy)));
-        Assert.Contains($"`{remedy}`",
-            File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "CHANGELOG.md")), StringComparison.Ordinal);
     }
 
     /// <summary>

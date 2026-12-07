@@ -154,7 +154,6 @@ public static class TransitionAnalyzer
     /// <summary>
     /// The retired spellings (#744) a block still carries: the keyword
     /// <c>never</c> replaces, <c>Ship()</c> and an empty <c>with { }</c>.
-    /// <c>compile fix</c> rewrites each one.
     /// </summary>
     private static IEnumerable<Diagnostic> RetiredSpellings(TransitionsBlock transitions)
     {
@@ -166,10 +165,7 @@ public static class TransitionAnalyzer
                     $"write `never {(claim.SourceVariants.Count == 1 ? claim.SourceVariants[0] : "[" + string.Join(", ", claim.SourceVariants) + "]")} => {claim.TargetVariant}`, " +
                     "or `never ever` to rule out every route",
                 DiagnosticSeverity.Error,
-                claim.HeaderLocation ?? claim.Location)
-            {
-                Help = "run `trulic compile fix` to rewrite it",
-            };
+                claim.HeaderLocation ?? claim.Location);
         }
 
         foreach (var entry in transitions.Entries)
@@ -180,10 +176,7 @@ public static class TransitionAnalyzer
                     DiagnosticCodes.RetiredTransitionSpelling,
                     $"Transition '{entry.Name}' takes no parameters, so it is written `{entry.Name}`, not `{entry.Name}()`",
                     DiagnosticSeverity.Error,
-                    entry.Location)
-                {
-                    Help = "run `trulic compile fix` to rewrite it",
-                };
+                    entry.Location);
             }
 
             foreach (var arrow in entry.Arrows.Where(a => a.EmptyWith))
@@ -192,10 +185,7 @@ public static class TransitionAnalyzer
                     DiagnosticCodes.RetiredTransitionSpelling,
                     $"An arrow of transition '{entry.Name}' writes an empty `with {{ }}`; an arrow that updates nothing writes no `with`",
                     DiagnosticSeverity.Error,
-                    arrow.Location)
-                {
-                    Help = "run `trulic compile fix` to rewrite it",
-                };
+                    arrow.Location);
             }
         }
 
@@ -213,7 +203,7 @@ public static class TransitionAnalyzer
                 DiagnosticSeverity.Error,
                 value.Location)
             {
-                Help = "write `rejects NotAllowed`, or run `trulic compile fix` to rewrite it",
+                Help = "write `rejects NotAllowed`",
             };
         }
     }
@@ -1119,9 +1109,6 @@ public static class TransitionAnalyzer
     /// <summary>
     /// <c>projection</c> is retired (#744, D4 A): a read model is a shape's
     /// whole-record <c>transitions</c> block that <c>handles</c> its union.
-    /// <c>compile fix</c> merges a projection into the shape of its name in
-    /// the same module; with no such shape the fix leaves it as written, so
-    /// the help says what to declare first.
     /// </summary>
     public static Diagnostic RetiredProjection(ProjectionDecl projection, ModuleDecl module)
     {
@@ -1135,9 +1122,9 @@ public static class TransitionAnalyzer
             projection.Location)
         {
             Help = shape is null
-                ? $"declare `shape {projection.Name}` with its fields in this module, then run `trulic compile fix` to merge it"
+                ? $"declare `shape {projection.Name}` with a `transitions` block that handles the union"
                 : shape.Transitions is null
-                    ? $"run `trulic compile fix` to merge it into `shape {projection.Name}`"
+                    ? $"add a `transitions` block to `shape {projection.Name}` that handles the union"
                     : $"`shape {projection.Name}` already has a `transitions` block: move its facts into that block's `{projection.EventUnion.Format()}` group by hand",
         };
     }

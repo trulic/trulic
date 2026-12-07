@@ -358,11 +358,9 @@ illustrative examples only.
 
 To publish a release (substituting the version being released for `X.Y.Z`):
 
-1. Update [`CHANGELOG.md`](CHANGELOG.md) — move `Unreleased` entries into a new
-   versioned section.
-2. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
-3. Review the draft GitHub Release the workflow creates, then publish it —
-   that triggers the external publishing.
+1. Tag and push with `git tag vX.Y.Z && git push origin vX.Y.Z`.
+2. Review the generated notes in the draft GitHub Release.
+3. Publish the release to trigger external publishing.
 
 Untagged builds (CI on `main`, local dev) version as the next patch with an
 `-alpha.0.<height>` pre-release suffix, e.g. `0.2.1-alpha.0.5`.

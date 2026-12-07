@@ -97,8 +97,7 @@ public sealed class SemanticAnalyzer
         // Phase -0.6: `projection` is retired (#744, D4 A): a read model is a
         // shape's `transitions` block that `handles` its union. Each
         // declaration is TRULIC2160, and no later pass reads it: the parser
-        // keeps the declaration only so this error and `compile fix`'s merge
-        // can name it.
+        // keeps the declaration for this diagnostic.
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, module.Declarations.OfType<ProjectionDecl>()
                 .Select(projection => TransitionAnalyzer.RetiredProjection(projection, module)));
@@ -621,7 +620,7 @@ public sealed class SemanticAnalyzer
         // construction required for variants at arity ≥ 2 (TRULIC2067), and the
         // colon binder required for single-field `is { … }` expectations
         // (TRULIC2068). Runs on the original AST so positions match the source
-        // the `compile fix` migrations rewrite.
+        // analysis reports as errors.
         // The rewritten tree of an original module, whose analysis holds the
         // typed table this phase reads by place.
         ModuleDecl RewrittenOf(ModuleDecl original)

@@ -94,14 +94,4 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 - **Claim**: `gh issue edit <n> --add-assignee @me` — the session's first write.
 - **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
 
-**Labels not yet created.** None of the `wayfinder:*` labels exist on this repo, so the commands above fail until they do. Create them before the first `/wayfinder` session:
-
-```
-gh label create wayfinder:map       --color 5319e7 --description "Wayfinder map — the map issue holding notes, decisions, and fog"
-gh label create wayfinder:research  --color 5319e7 --description "Wayfinder ticket — a question to investigate"
-gh label create wayfinder:prototype --color 5319e7 --description "Wayfinder ticket — a throwaway prototype to build"
-gh label create wayfinder:grilling  --color 5319e7 --description "Wayfinder ticket — a design decision to grill out"
-gh label create wayfinder:task      --color 5319e7 --description "Wayfinder ticket — a concrete piece of work"
-```
-
 This repo's `Umbrella` issue type is a different thing: a parent that closes when its "Done means" holds, with no fog body and no wayfinder frontier semantics (see "Umbrella issues" above).
