@@ -329,6 +329,30 @@ public class AliasHelpApplicabilityTests
         Assert.Equal(advice == AliasAdvice.NoEquality, Errors(unwrapped).Count > 0);
     }
 
+    /// <summary>A list alias of alias elements beside an alias of a union
+    /// with a list case: the elements enter the case only with the inner
+    /// aliases unwrapped too, so the help names them, and the comparison
+    /// with every layer unwrapped analyzes, in either order.</summary>
+    [Theory]
+    [InlineData("a == b", "a.map(x => x.Value.map(n => n.Value)) == b.map(y => y.Value)")]
+    [InlineData("b == a", "b.map(y => y.Value) == a.map(x => x.Value.map(n => n.Value))")]
+    public void AListCaseReachedThroughInnerAliases_GetsAdviceThatUnwrapsThemToo(string expression, string unwrapped)
+    {
+        static List<Diagnostic> Errors(string body) => [.. SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module App
+            type Number: Integer
+            type C: List<Number>
+            union Choice(List<Integer>, String)
+            type P: Choice
+            pure F(a: List<C>, b: List<P>): Boolean {
+              return {{body}};
+            }
+            """)]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))];
+        Assert.Equal(AliasHelpPolicyFunctions.Text(AliasAdvice.UnwrapContainedAndElements, ""),
+            Assert.Single(Errors(expression), d => d.Code == DiagnosticCodes.DistinctAliasMixing).Help);
+        Assert.Empty(Errors(unwrapped));
+    }
+
     /// <summary>Two aliases that each name themselves inside a container have
     /// no unwrap that compares them: the help says so, and the analysis
     /// ends.</summary>

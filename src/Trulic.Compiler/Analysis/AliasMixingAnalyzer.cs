@@ -426,11 +426,15 @@ public static class AliasMixingAnalyzer
     /// <summary>The help of two sibling aliases at an equality. Unwrapping
     /// is offered where the raw values have an equality
     /// (<see cref="RawCompares"/>), and reaches the elements where the
-    /// unwrapped values still meet an alias refusal.</summary>
+    /// unwrapped values still meet an alias refusal or compare only with
+    /// their elements unwrapped too.</summary>
     private static string SiblingHelp(BoundType left, BoundType right, bool inside, ModuleAnalysis analysis)
     {
         var comparable = RawCompares(left, right, inside, analysis);
-        var elements = comparable && AliasesBelow(Base(left, analysis), Base(right, analysis), analysis, []);
+        var (leftBase, rightBase) = (Base(left, analysis), Base(right, analysis));
+        var elements = comparable
+            && (AliasesBelow(leftBase, rightBase, analysis, [])
+                || ConversionLattice.ComparisonJoin(left, right, analysis) is null && !Compares(leftBase, rightBase, inside, analysis));
         return HelpPolicy.Text(HelpPolicy.SiblingAdvice(inside, elements, comparable),
             comparable ? "" : RawPair(left, right, analysis, []));
     }
@@ -442,15 +446,17 @@ public static class AliasMixingAnalyzer
     /// where a case's value compares with its union written after it. Two
     /// elements compare in either order where one enters a case of the
     /// other's union as a stored element does (<see cref="ConversionLattice.ElementCase"/>).</summary>
-    private static bool RawCompares(BoundType left, BoundType right, bool inside, ModuleAnalysis analysis)
-    {
-        if (ConversionLattice.ComparisonJoin(left, right, analysis) is not null)
-            return true;
-        var (l, r) = (Raw(left, analysis, []), Raw(right, analysis, []));
-        return inside
-            ? ConversionLattice.ElementCase(l, r, analysis) is not null || ConversionLattice.ElementCase(r, l, analysis) is not null
-            : ScalarEqualityAnalyzer.DeclaredPairCompares(l, r, analysis);
-    }
+    private static bool RawCompares(BoundType left, BoundType right, bool inside, ModuleAnalysis analysis) =>
+        ConversionLattice.ComparisonJoin(left, right, analysis) is not null
+        || Compares(Raw(left, analysis, []), Raw(right, analysis, []), inside, analysis);
+
+    /// <summary>Whether <paramref name="left"/> and <paramref name="right"/>,
+    /// as they are, compare by the rules <see cref="RawCompares"/> reads.</summary>
+    private static bool Compares(BoundType left, BoundType right, bool inside, ModuleAnalysis analysis) =>
+        ConversionLattice.ComparisonJoin(left, right, analysis) is not null
+        || (inside
+            ? ConversionLattice.ElementCase(left, right, analysis) is not null || ConversionLattice.ElementCase(right, left, analysis) is not null
+            : ScalarEqualityAnalyzer.DeclaredPairCompares(left, right, analysis));
 
     private static BoundType Base(BoundType type, ModuleAnalysis analysis) => analysis.ResolveBaseType(type)?.Base ?? type;
 
