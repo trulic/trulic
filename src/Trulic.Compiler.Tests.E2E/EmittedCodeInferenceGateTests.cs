@@ -5,6 +5,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using TrulicConversion = Trulic.Compiler.Analysis.Binding.Conversion;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -559,7 +560,7 @@ internal static class TableConversions
             if (entry.FromTable)
             {
                 var lattice = Analysis.Binding.ConversionLattice.Between(entry.Source, entry.Target, entry.Analysis);
-                if (!Equals(entry.Conversion, lattice))
+                if (!SameConversion(entry.Conversion, lattice))
                     wrong.Add($"{at}: the table records {Name(entry.Conversion)} from `{entry.Source.Type.Format()}` "
                         + $"to `{entry.Target.Type.Format()}`, the lattice {Name(lattice)}");
                 continue;
@@ -572,7 +573,18 @@ internal static class TableConversions
         return wrong;
     }
 
-    private static string Name(Analysis.Binding.Conversion? conversion) =>
+    private static bool SameConversion(TrulicConversion? left, TrulicConversion? right) => (left, right) switch
+    {
+        (TrulicConversion.ToCase leftCase, TrulicConversion.ToCase rightCase) =>
+            leftCase.Case == rightCase.Case && Analysis.ModuleAnalysis.SameType(leftCase.Union, rightCase.Union),
+        (TrulicConversion.ToTrait leftTrait, TrulicConversion.ToTrait rightTrait) =>
+            Analysis.ModuleAnalysis.SameType(leftTrait.Trait, rightTrait.Trait),
+        (TrulicConversion.Path leftPath, TrulicConversion.Path rightPath) =>
+            SameConversion(leftPath.First, rightPath.First) && SameConversion(leftPath.Then, rightPath.Then),
+        _ => Equals(left, right),
+    };
+
+    private static string Name(TrulicConversion? conversion) =>
         conversion?.ToString() ?? "no conversion";
 }
 

@@ -89,6 +89,23 @@ public class InferredReceiverEvidenceTests
     [Fact]
     public void Population() => Assert.Equal(26 * 3, Cells().Count());
 
+    [Fact]
+    public void AnIncompatibleStoredReceiver_ReportsOnlyTheMemberRefusal()
+    {
+        const string source = """
+            module Probe
+            union Choice(Integer, String)
+            shape Pair<T> { P: T }
+            private pure Pass(xs: List<Pair<Choice>>): Integer { return 1; }
+            private pure F(xs: List<Pair<Boolean>>): Integer { return xs.Pass(); }
+            """;
+
+        Assert.Equal(
+            [new Diagnostic(DiagnosticCodes.UndeclaredMember,
+                "Member 'Pass' is not declared for this value", DiagnosticSeverity.Error, new(5, 62))],
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+    }
+
     private static string Source(Receiver receiver, string reader)
     {
         var (returns, read) = reader switch

@@ -1,0 +1,12 @@
+module Probe
+type UserId: Integer
+type OrderId: Integer
+union Choice(UserId, OrderId)
+shape Pair<T> { P: T }
+private contextual Pass(xs: List<Pair<Choice>>): Integer
+  using [Moment]
+{ return xs.Length; }
+contextual F(u: UserId): Integer
+  using [Moment]
+  verify "row" { (1, Moment: "2026-01-01T00:00:00Z") == 1 }
+{ return [Pair { P: u }].Pass(); }
