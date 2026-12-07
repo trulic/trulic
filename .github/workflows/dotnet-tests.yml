@@ -74,6 +74,10 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Cache Z3 package feed
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-z3-feed
+
       - name: Install dotnet-coverage
         if: steps.changes.outputs.run == 'true'
         run: dotnet tool install --global dotnet-coverage
@@ -229,6 +233,10 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Cache Z3 package feed
+        if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
+        uses: ./.github/actions/cache-z3-feed
+
       - name: Install dotnet-coverage
         if: steps.changes.outputs.run == 'true'
         run: dotnet tool install --global dotnet-coverage
@@ -379,6 +387,10 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Cache Z3 package feed
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-z3-feed
+
       - name: Create coverage directory
         if: steps.changes.outputs.run == 'true'
         run: mkdir -p coverage
@@ -451,6 +463,10 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - name: Cache Z3 package feed
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-z3-feed
 
       - name: Windows host ICU loader tests
         if: steps.changes.outputs.run == 'true'
@@ -526,6 +542,10 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Cache Z3 package feed
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-z3-feed
+
       - name: Restore dependencies
         if: steps.changes.outputs.run == 'true'
         run: dotnet restore src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
@@ -581,6 +601,10 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - name: Cache Z3 package feed
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-z3-feed
 
       - name: Install dotnet-coverage
         if: steps.changes.outputs.run == 'true'
@@ -827,6 +851,10 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - name: Cache Z3 package feed
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-z3-feed
 
       - name: Restore dependencies
         if: steps.changes.outputs.run == 'true'
