@@ -1118,6 +1118,11 @@ internal sealed partial class Typer
     /// pinned value is typed, whatever the route.</summary>
     private readonly HashSet<AstNode> _contextFreeMerges = new(ByReference.Instance);
 
+    /// <summary>The type each part a reader's pin reaches had in the round
+    /// with no pins, kept across the rounds of one root pass
+    /// (<c>Walker.KeepUnpinnedTypes</c>).</summary>
+    private readonly Dictionary<AstNode, BoundType?> _unpinnedTypes = new(ByReference.Instance);
+
     private LetStatement? _unannotated;
 
     private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
@@ -1193,6 +1198,7 @@ internal sealed partial class Typer
         // length is reached; each round that goes on pins one more, so there
         // are at most as many rounds as the root has lets.
         var pins = new Dictionary<LetStatement, BoundType>(ByReference.Instance);
+        _unpinnedTypes.Clear();
         var lets = LetsWithin(root.Node);
         Walker walker;
         for (var round = 0; ; round++)
@@ -1201,6 +1207,7 @@ internal sealed partial class Typer
                 _eventBindings.TryGetValue(root.Node, out var eventBinding) ? eventBinding : null, pins);
             using (ExpressionTypes.KnownTypes(_typed.RecordedTypeOf))
                 walker.Root(root.Node, env);
+            if (round == 0) walker.KeepUnpinnedTypes();
             if (!walker.PinUnfinishedLets(root.Node, pins) || round > lets) break;
         }
         var parents = ParentsWithin(root.Node);
@@ -1392,6 +1399,16 @@ internal sealed partial class Typer
 
         /// <summary>The depth of the values being typed at a reader's pin.</summary>
         private int _pinnedValues;
+
+        /// <summary>
+        /// Under a reader's pin, the slot a peer gives each value: the slot
+        /// that the own type of a field of the same generic construction, or
+        /// of another result of a list, a branch or an open map literal, gives
+        /// it, or the slot derived from its holder's. Null where only the
+        /// reader gives a slot, or where the other results' own types differ
+        /// (§3.3.1, #1473).
+        /// </summary>
+        private readonly Dictionary<AstNode, BoundType?> _peerSlot = new(ByReference.Instance);
 
         private void Inherit(AstNode node)
         {
@@ -2071,6 +2088,7 @@ internal sealed partial class Typer
                     var pin = annotation is null && pins.TryGetValue(let, out var pinned) ? pinned : null;
                     if (pin is not null) _typed.RecordPin(let, pin);
                     if (pin is not null) { Inherit(let.Value); _pinnedValues++; }
+                    if (pin is not null && HoldsARefusedConstruction(let.Value)) _peerSlot[let.Value] = null;
                     BoundType? value;
                     try { value = Value(let.Value, env, annotation ?? pin); }
                     finally { if (pin is not null) _pinnedValues--; }
@@ -2150,6 +2168,15 @@ internal sealed partial class Typer
 
             if (expected is null && typer._rootSlots.TryGetValue(node, out var rootSlot))
                 expected = rootSlot;
+            // Under a reader's pin, a generic construction refused for a sibling
+            // pair is walked at the slot a peer gives it, else as when unread:
+            // the reader's slot is not its slot (§3.3.1).
+            if (_pinnedValues > 0 && _peerSlot.TryGetValue(node, out var peerSlot))
+            {
+                GivePeerSlots(node, peerSlot);
+                if (expected is not null && typer._contextFreeMerges.Contains(node) && GenericFields(node) is not null)
+                    expected = peerSlot;
+            }
             var branching = ResultFlow.Branches(node);
             var conditionSlot = ConditionResultSlot(node, branching, expected);
             if (_writtenMapReceivers?.Contains(node) == true)
@@ -3748,37 +3775,15 @@ internal sealed partial class Typer
         /// </summary>
         private bool RefuseInheritedEvidence(AstNode node)
         {
-            string module, declaration;
-            var fields = new List<(BoundType Pattern, AstNode Value)>();
-            if (node is ConstructExpr open && OpenGeneric(open) is { } generic)
-            {
-                (module, declaration) = (generic.Module, generic.Name);
-                var declared = _analysis.ConstructFields(open.Type);
-                foreach (var assignment in open.Assignments)
-                    if (assignment.Path.Count == 1 && declared?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
-                        && _analysis.BindType(field.Type) is { } pattern)
-                        fields.Add((pattern, assignment.Value));
-            }
-            else if (node is ConstructExpr brace && GenericBraceVariant(brace, null) is { } variant)
-            {
-                var (unionModule, union, _) = _analysis.GenericUnionOf(variant.Owner)!.Value;
-                (module, declaration) = (unionModule, union);
-                var owner = _analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner;
-                var payload = _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant.Name);
-                foreach (var assignment in brace.Assignments)
-                    if (assignment.Path.Count == 1 && payload?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
-                        && _analysis.BindType(field.Type) is { } pattern)
-                        fields.Add((pattern, assignment.Value));
-            }
-            else
+            if (GenericFields(node) is not (var module, var declaration, _, _, _, var fields))
                 return false;
             var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
             // A field's slot refusal stands aside while the evidence is judged:
             // a node holds one hole, so the pair's TRULIC2093 would otherwise be
             // dropped beside it. It comes back when the evidence agrees, or when
-            // the field's parameters hold no sibling pair (#1473). Under a
-            // reader's pin the field's slot is the reader's, which a refused
-            // construction does not take, so a refusal there keeps it aside.
+            // the field's parameters hold no sibling pair (#1473). A slot the
+            // reader alone gives refuses no field of a refused construction,
+            // so a refusal there keeps it aside.
             var withdrawn = new List<(ReportedHole Hole, bool Declaration)>();
             for (var index = _holes.Count - 1; index >= 0; index--)
             {
@@ -3791,16 +3796,17 @@ internal sealed partial class Typer
                 }
             }
             var refused = false;
-            foreach (var (pattern, value) in fields)
+            foreach (var (pattern, value, _) in fields)
                 if (_typed.TypeOf(value) is { } actual && !BindEvidence(pattern, actual, module, declaration, bindings, value))
                     refused = true;
             bool Agrees(BoundType pattern) => pattern.Identity is BoundTypeIdentity.TypeParameter parameter
                 ? !bindings.TryGetValue(parameter.Name, out var evidence) || ConversionLattice.SiblingsAmong(evidence, _analysis) is null
                 : pattern.TypeArguments.All(Agrees);
+            var readersSlot = _pinnedValues > 0 && (!_peerSlot.TryGetValue(node, out var given) || given is null);
             for (var i = withdrawn.Count - 1; i >= 0; i--)
             {
                 var (hole, declarationHole) = withdrawn[i];
-                if (refused && (_pinnedValues > 0 || !fields.Any(part => Agrees(part.Pattern)
+                if (refused && (readersSlot || !fields.Any(part => Agrees(part.Pattern)
                         && (ReferenceEquals(part.Value, hole.Node) || Holds(part.Value, hole.Node, 0, int.MaxValue)))))
                     continue;
                 Hole(hole.Node, hole.Message, hole.Code);
@@ -3810,6 +3816,134 @@ internal sealed partial class Typer
             Hole(node, null);
             return true;
         }
+
+        /// <summary>The fields of a generic shape construction or brace variant
+        /// that spells no type arguments, each with its declared type, and the
+        /// declaration they belong to.</summary>
+        private (string Module, string Declaration, BoundType Owner, IReadOnlyList<string> Parameters, bool Shape,
+            List<(BoundType Pattern, AstNode Value, string Name)> Fields)? GenericFields(AstNode node)
+        {
+            IEnumerable<FieldAssignment> assignments;
+            IReadOnlyList<FieldDecl>? declared;
+            string module, declaration;
+            IReadOnlyList<string> parameters;
+            BoundType owner;
+            if (node is ConstructExpr open && OpenGeneric(open) is { } generic)
+                (assignments, declared, module, declaration, parameters, owner) =
+                    (open.Assignments, _analysis.ConstructFields(open.Type), generic.Module, generic.Name, generic.Parameters, generic.Owner);
+            else if (node is ConstructExpr brace && GenericBraceVariant(brace, null) is { } variant)
+            {
+                (module, declaration, parameters) = _analysis.GenericUnionOf(variant.Owner)!.Value;
+                owner = _analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner;
+                (assignments, declared) = (brace.Assignments, _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant.Name));
+            }
+            else
+                return null;
+            var fields = new List<(BoundType Pattern, AstNode Value, string Name)>();
+            foreach (var assignment in assignments)
+                if (assignment.Path.Count == 1 && declared?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
+                    && _analysis.BindType(field.Type) is { } pattern)
+                    fields.Add((pattern, assignment.Value, field.Name));
+            return (module, declaration, owner, parameters, node is ConstructExpr shape && OpenGeneric(shape) is not null, fields);
+        }
+
+        /// <summary>Records the slot a peer gives each part of
+        /// <paramref name="node"/> (<see cref="_peerSlot"/>): derived from
+        /// <paramref name="given"/>, the slot a peer gives the node itself, or
+        /// else from the own types of the node's other parts.</summary>
+        private void GivePeerSlots(AstNode node, BoundType? given)
+        {
+            if (GenericFields(node) is (var module, var declaration, var owner, var parameters, var shape, var fields))
+            {
+                var instance = given is not null && _analysis.ResolveBaseType(given)?.Base is { } slot && slot.Identity == owner.Identity
+                    ? slot : null;
+                var bound = given is null ? fields.Select(field => OwnType(field.Value) is { } own ? Bound(field.Pattern, own) : null).ToList() : null;
+                for (var i = 0; i < fields.Count; i++)
+                {
+                    var (pattern, value, name) = fields[i];
+                    if (!MentionsTypeParameter(pattern)) continue;
+                    var self = i;
+                    // A parameter that no peer field gives keeps the field's slot open.
+                    var at = given is not null ? instance : owner with
+                    {
+                        TypeArguments = [.. parameters.Select(parameter => bound!.Where((_, peer) => peer != self)
+                            .Select(peer => peer?.TryGetValue(parameter, out var types) == true && types.Count == 1 && !MentionsAParameter(types[0]) ? types[0] : null)
+                            .FirstOrDefault(type => type is not null)
+                            ?? new BoundType(TypeRef.Simple(parameter), new BoundTypeIdentity.TypeParameter(module, declaration, parameter), []))],
+                    };
+                    var fieldSlot = at is null ? null : shape ? _analysis.MemberTypeOf(at, name) : _analysis.Instantiated(pattern, at);
+                    _peerSlot[value] = fieldSlot is null || MentionsTypeParameter(fieldSlot) ? null : fieldSlot;
+                }
+                Dictionary<string, List<BoundType>> Bound(BoundType declared, BoundType type)
+                {
+                    var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
+                    ModuleAnalysis.BindTypeParameters(declared, type, module, declaration, bindings);
+                    return bindings;
+                }
+                return;
+            }
+            IReadOnlyList<AstNode> parts = node switch
+            {
+                ListExpr list => list.Elements,
+                ConstructExpr map when OpenMap(map) => map.Assignments.Select(entry => entry.Value).ToList(),
+                IfExpr or MatchExpr or TableExpr => ResultFlow.Leaves(node).ToList(),
+                _ => [],
+            };
+            if (given is not null)
+            {
+                var part = node switch
+                {
+                    ListExpr => _analysis.ResolveBaseType(given)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var element] } ? element : null,
+                    ConstructExpr => _analysis.ResolveBaseType(given)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [_, var entry] } ? entry : null,
+                    _ => given,
+                };
+                foreach (var each in parts) _peerSlot[each] = part;
+                return;
+            }
+            // The other parts give a slot only when every one with an own type has the same type.
+            var types = new List<(BoundType Type, int Count)>();
+            var groupOf = parts.Select(part =>
+            {
+                if (OwnType(part) is not { } type || MentionsAParameter(type)) return -1;
+                var group = types.FindIndex(each => ModuleAnalysis.SameType(each.Type, type));
+                if (group < 0) { types.Add((type, 0)); group = types.Count - 1; }
+                types[group] = (types[group].Type, types[group].Count + 1);
+                return group;
+            }).ToList();
+            for (var i = 0; i < parts.Count; i++)
+            {
+                var others = Enumerable.Range(0, types.Count).Where(group => types[group].Count > (group == groupOf[i] ? 1 : 0)).ToList();
+                _peerSlot[parts[i]] = others is [var only] ? types[only].Type : null;
+            }
+        }
+
+        /// <summary>The type <paramref name="part"/> had in the round that typed
+        /// its <c>let</c> with no slot (<see cref="KeepUnpinnedTypes"/>), so no
+        /// pin order or round count changes it.</summary>
+        private BoundType? OwnType(AstNode part) =>
+            typer._unpinnedTypes.TryGetValue(part, out var type) ? type : null;
+
+        /// <summary>After the round with no pins, keeps the type of every part
+        /// of each <c>let</c> value that a later read may pin, where a
+        /// construction was refused for a sibling pair.</summary>
+        public void KeepUnpinnedTypes()
+        {
+            if (typer._contextFreeMerges.Count == 0) return;
+            void Keep(AstNode node)
+            {
+                typer._unpinnedTypes[node] = _typed.TypeOf(node);
+                foreach (var child in AstWalk.Children(node)) Keep(child);
+            }
+            foreach (var let in _unfinishedLets) Keep(let.Value);
+        }
+
+        /// <summary>Whether a pinned value holds a generic construction that an
+        /// earlier round refused for a sibling pair: only then does a peer's
+        /// slot need choosing (<see cref="_peerSlot"/>).</summary>
+        private bool HoldsARefusedConstruction(AstNode value) =>
+            typer._contextFreeMerges.Count > 0
+            && (typer._contextFreeMerges.Contains(value) && GenericFields(value) is not null
+                || AstWalk.Children(value).Any(HoldsARefusedConstruction));
 
         private bool RefuseSiblingMerge(AstNode node)
         {
