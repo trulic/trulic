@@ -124,23 +124,18 @@ internal static class ProofLogInspector
 
             var declaration = term.FuncDecl;
             var rebuilt = changed ? declaration.Apply(arguments) : term;
-            folded.Add(term, CanFoldNumeral(declaration.DeclKind, arguments) ? rebuilt.Simplify() : rebuilt);
+            var canFold = declaration.DeclKind switch
+            {
+                Z3_decl_kind.Z3_OP_UMINUS or Z3_decl_kind.Z3_OP_TO_REAL or Z3_decl_kind.Z3_OP_TO_INT
+                    or Z3_decl_kind.Z3_OP_ADD or Z3_decl_kind.Z3_OP_MUL or Z3_decl_kind.Z3_OP_SUB
+                    => arguments.All(argument => argument is IntNum or RatNum),
+                Z3_decl_kind.Z3_OP_DIV => arguments is [RatNum, RatNum { BigIntNumerator.IsZero: false }],
+                _ => false
+            };
+            folded.Add(term, canFold ? rebuilt.Simplify() : rebuilt);
         }
 
         return folded[root];
-    }
-
-    private static bool CanFoldNumeral(Z3_decl_kind kind, Expr[] arguments)
-    {
-        var allowed = kind switch
-        {
-            Z3_decl_kind.Z3_OP_UMINUS or Z3_decl_kind.Z3_OP_TO_REAL or Z3_decl_kind.Z3_OP_TO_INT
-                or Z3_decl_kind.Z3_OP_ADD or Z3_decl_kind.Z3_OP_MUL => true,
-            Z3_decl_kind.Z3_OP_SUB => arguments.Length == 2,
-            Z3_decl_kind.Z3_OP_DIV => arguments is [RatNum, RatNum { BigIntNumerator.IsZero: false }],
-            _ => false
-        };
-        return allowed && arguments.All(argument => argument is IntNum or RatNum);
     }
 
     private static void AddSafeOrigins(Context context, Expr expression, HashSet<Expr> origins)
