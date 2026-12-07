@@ -1146,14 +1146,17 @@ public static class TransitionAnalyzer
     // Decision table exhaustiveness and reachability analysis
     // -----------------------------------------------------------------------
 
-    /// <summary>The table rules over <paramref name="func"/>, with the
-    /// analysis that types each column's domain and its scalar patterns.</summary>
+    /// <summary>The table rules over <paramref name="func"/>. A <c>verify</c>
+    /// row takes only TRULIC2013, for the rows the emitter drops.</summary>
     internal static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(
         FunctionDecl func, ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
         foreach (var root in FunctionCodeRoots(func))
             CheckTablesIn(root, diagnostics, analysis);
+        foreach (var row in ExpressionRootEnumerator.EmittedSpecificationRoots(func))
+            foreach (var table in FindTables(row.Node))
+                CheckUnreachableRows(table, diagnostics, analysis);
         return diagnostics;
     }
 
@@ -1206,21 +1209,7 @@ public static class TransitionAnalyzer
     private static void CheckTable(TableExpr table, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
     {
         var inputCount = table.InputVars.Count;
-        var closingRow = MatchArmSubsumption.ClosingRowIndex(table, analysis);
-        if (closingRow >= 0 && closingRow < table.Rows.Count - 1)
-        {
-            var reason = MatchArmSubsumption.RowMatchesEveryValue(table, closingRow, analysis)
-                ? $"row {closingRow + 1} matches all cases"
-                : $"rows 1-{closingRow + 1} cover every case";
-            for (var i = closingRow + 1; i < table.Rows.Count; i++)
-            {
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.UnreachableTableRow,
-                    $"Table row {i + 1} is unreachable because {reason}",
-                    DiagnosticSeverity.Warning,
-                    table.Rows[i].Location));
-            }
-        }
+        var closingRow = CheckUnreachableRows(table, diagnostics, analysis);
 
         // Boolean exhaustiveness check: if all inputs are boolean-typed
         // (we detect boolean domain by checking if patterns use true/false literals)
@@ -1243,6 +1232,28 @@ public static class TransitionAnalyzer
                     table.Location));
             }
         }
+    }
+
+    /// <summary>TRULIC2013 for every row after the closing row; returns the
+    /// closing row's index, or <c>-1</c>.</summary>
+    private static int CheckUnreachableRows(TableExpr table, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
+    {
+        var closingRow = MatchArmSubsumption.ClosingRowIndex(table, analysis);
+        if (closingRow < 0 || closingRow >= table.Rows.Count - 1)
+            return closingRow;
+
+        var reason = MatchArmSubsumption.RowMatchesEveryValue(table, closingRow, analysis)
+            ? $"row {closingRow + 1} matches all cases"
+            : $"rows 1-{closingRow + 1} cover every case";
+        for (var i = closingRow + 1; i < table.Rows.Count; i++)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnreachableTableRow,
+                $"Table row {i + 1} is unreachable because {reason}",
+                DiagnosticSeverity.Warning,
+                table.Rows[i].Location));
+        }
+        return closingRow;
     }
 
     private static bool DetectBooleanDomain(TableExpr table, int inputCount)
