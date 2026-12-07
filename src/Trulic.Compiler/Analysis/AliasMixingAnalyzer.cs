@@ -437,17 +437,19 @@ public static class AliasMixingAnalyzer
 
     /// <summary>Whether the raw values of <paramref name="left"/> and
     /// <paramref name="right"/> have an equality: a join of the two
-    /// (<see cref="ConversionLattice.ComparisonJoin"/>), or the declared-pair
-    /// rule's (<see cref="ScalarEqualityAnalyzer.DeclaredPairCompares"/>),
-    /// where a case's value compares with its union written after it. Elements
-    /// of two containers compare in either order.</summary>
+    /// (<see cref="ConversionLattice.ComparisonJoin"/>), or, for two operands,
+    /// the declared-pair rule's (<see cref="ScalarEqualityAnalyzer.DeclaredPairCompares"/>),
+    /// where a case's value compares with its union written after it. Two
+    /// elements compare in either order where one enters a case of the
+    /// other's union as a stored element does (<see cref="ConversionLattice.ElementCase"/>).</summary>
     private static bool RawCompares(BoundType left, BoundType right, bool inside, ModuleAnalysis analysis)
     {
         if (ConversionLattice.ComparisonJoin(left, right, analysis) is not null)
             return true;
         var (l, r) = (Raw(left, analysis, []), Raw(right, analysis, []));
-        return ScalarEqualityAnalyzer.DeclaredPairCompares(l, r, analysis)
-            || inside && ScalarEqualityAnalyzer.DeclaredPairCompares(r, l, analysis);
+        return inside
+            ? ConversionLattice.ElementCase(l, r, analysis) is not null || ConversionLattice.ElementCase(r, l, analysis) is not null
+            : ScalarEqualityAnalyzer.DeclaredPairCompares(l, r, analysis);
     }
 
     private static BoundType Base(BoundType type, ModuleAnalysis analysis) => analysis.ResolveBaseType(type)?.Base ?? type;
