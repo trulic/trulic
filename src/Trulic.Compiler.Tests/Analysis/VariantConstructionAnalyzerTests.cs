@@ -202,24 +202,55 @@ public class VariantConstructionAnalyzerTests
         Assert.Contains("TwoField", d.Message);
     }
 
+    /// <summary>A decorating block borrows its union's parameter tags, at the
+    /// union module's places. A call borrowed so, at the line and column of
+    /// a local call, takes no help from the local call's repair: the help is
+    /// the repair of the call it is reported at.</summary>
     [Fact]
-    public void ImportedVariant_WithoutImportContext_IsNotResolved()
+    public void ABorrowedCall_AtALocalCallsPlace_TakesNoHelpFromIt()
     {
-        // A single-file compile fix has no imported modules; the local index
-        // cannot resolve the imported variant, so nothing is collected (the
-        // full-context analyzer still flags it — see the test above).
-        var consumer = TrulicParser.Parse("""
-            module App
-            import Lib.Errors { LibError }
-            pure Use(n: Integer): Integer
-              rejects LibError
-              check n > 0 rejects LibError.TwoField(1, 2)
-            {
-              return n;
+        var domain = TrulicParser.Parse("""
+            module Domain
+            union Fig {
+              Rect(W: Integer, H: Integer)
+              Dot
+            }
+            tag Marked {
+              Ok: Boolean
+            }
+            union OrderStatus {
+              Draft
+              Paid
+              transitions {
+                Pay(x: @Marked(Ok: Rect(1, 2) == Fig.Dot) Integer): Draft => Paid
+              }
             }
             """);
-        Assert.Empty(VariantConstructionAnalyzer.CollectSites(consumer));
+        // `KeepOwn(1, 2)` stands at line 13, column 24: the place of `Rect(1, 2)` in Domain.
+        var app = TrulicParser.Parse("""
+            module App
+            import Domain
+            union Own {
+              KeepOwn(A: Integer, B: Integer)
+              Empty }
+            error OrderError {
+              Wrong
+            }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Pay(amount: Integer)
+                  check            KeepOwn(1, 2) != Own.Empty rejects OrderError.Wrong
+              }
+            }
+            """);
+        var positional = VariantConstructionAnalyzer.Analyze(app, [domain])
+            .Where(d => d.Code == DiagnosticCodes.PositionalVariantConstruction).ToList();
+        Assert.Equal("write `KeepOwn { A: 1, B: 2 }`", Assert.Single(positional, d => d.Message.Contains("KeepOwn", StringComparison.Ordinal)).Help);
+        Assert.All(positional.Where(d => d.Message.Contains("Fig.Rect", StringComparison.Ordinal)), d => Assert.Null(d.Help));
+        Assert.Contains(positional, d => d.Message.Contains("Fig.Rect", StringComparison.Ordinal) && d.Location == new Trulic.Compiler.Ast.SourceLocation(13, 24));
     }
+
 
     [Fact]
     public void BareNameSharedWithFunction_IsNotFlaggedAsPositionalVariant()

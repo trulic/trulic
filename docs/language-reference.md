@@ -2983,7 +2983,14 @@ How a variant is constructed follows from its payload **arity**:
   Nothing can be misordered, so naming would be ceremony.
 - **Two or more payload fields → named-record required**
   (`TooManyItems { Count: n, Max: 10 }`). Positional construction is the error
-  `TRULIC2067` — two same-typed fields could otherwise be silently swapped. Its message names the case and its fields.
+  `TRULIC2067` — two same-typed fields could otherwise be silently swapped. Its
+  message names the case and its fields in prose. Where a record literal in the
+  place of the call or positional pattern builds the same case of the same
+  instance, the diagnostic's help writes that literal, keeping the call's
+  qualifier: for `Pair(1, 2)` it writes `Pair { X: 1, Y: 2 }`, and for
+  `L.Fig.Rect(n, n)` it writes `L.Fig.Rect { W: n, H: n }`. Beside `shape Rect`
+  a bare literal is the shape, so for a bare `Rect(n, n)` at a `Fig` slot it
+  writes `Fig.Rect { W: n, H: n }`. Elsewhere the message's field names are the guide.
 - The same arity rule governs **patterns**: destructuring a multi-field variant in
   `match` names each field, closing the mirror-image swap bug. Each field's
   pattern is read by case, as every pattern is (§4.7.6,

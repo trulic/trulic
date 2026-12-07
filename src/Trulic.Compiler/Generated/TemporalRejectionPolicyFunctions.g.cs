@@ -34,23 +34,23 @@ public static class TemporalRejectionPolicyFunctions
             bool @__trulic_match_column2 = zeroMonthCounts;
             {
                 if (@__trulic_match_column0 is "CalendarShiftFault" && @__trulic_match_column1 is "CalendarDuration.Days")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(68, 0) ? true : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(78, 0) ? true : default!));
             }
             {
                 if (@__trulic_match_column0 is "CalendarShiftFault" && @__trulic_match_column1 is "CalendarDuration.Of" && @__trulic_match_column2 is true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(68, 1) ? true : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(78, 1) ? true : default!));
             }
             {
                 if (@__trulic_match_column0 is "DaylightSavingFault" && @__trulic_match_column1 is "Zone.Utc")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(68, 2) ? true : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(78, 2) ? true : default!));
             }
             {
                 if (@__trulic_match_column0 is "DaylightSavingFault" && @__trulic_match_column1 is "Zone.FixedOffset")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(68, 3) ? true : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(78, 3) ? true : default!));
             }
             {
                 if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(68, 4) ? false : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(78, 4) ? false : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default

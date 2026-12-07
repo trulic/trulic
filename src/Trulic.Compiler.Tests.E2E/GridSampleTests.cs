@@ -18,6 +18,8 @@ public class GridSampleTests
                 (ListSlotElementGridTests.Cells, ListSlotElementGridTests.Axes, 420),
             ["PayloadCaseGridTests.AValidCell_CompilesAndItsRowsRun"] =
                 (PayloadCaseGridTests.RunCells, PayloadCaseGridTests.RunAxes, 197),
+            ["PayloadCaseGridTests.ARepairedCell_CompilesAndItsRowsRun"] =
+                (PayloadCaseGridTests.RepairedCells, PayloadCaseGridTests.RepairAxes, 35),
             ["OperandTypeGridTests.Cell_MatchesItsExpectedClassification"] =
                 (OperandTypeGridTests.Cells, OperandTypeGridTests.Axes, 2025),
             ["QualifiedCaseNamesakeGridTests.EveryCell_HasItsOutcome"] =

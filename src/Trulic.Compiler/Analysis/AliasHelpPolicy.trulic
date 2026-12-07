@@ -1,0 +1,134 @@
+module Trulic.Compiler.Analysis.AliasHelpPolicy
+
+rationale {
+  The help of a constrained-alias refusal (TRULIC2093, TRULIC2094). Help is
+  offered only where following it analyzes, so the advice depends on what the
+  binder knows about the refused pair: where it stands, whether the values
+  under the aliases still hold aliases, whether the raw values have an
+  equality, and whether the source's raw value converts to the target alias.
+  The analyzer reads those facts from the binder and this table picks the
+  advice. Compiled into Trulic.Compiler through the checked-in bootstrap
+  snapshot (ADR-0018).
+}
+
+/// The advice a refusal gives.
+enum AliasAdvice {
+  UnwrapOperands
+  UnwrapOperandsAndElements
+  UnwrapContained
+  UnwrapContainedAndElements
+  NoEquality
+  UnwrapBase
+  UnwrapContainedBase
+  UnwrapContainerAlias
+  UnwrapBuilderSource
+  UseOrValidate
+  UseOrRevalidate
+  UseExpected
+  PassOrRevalidate
+  PassExpected
+}
+
+/// The advice for two sibling aliases that meet at an equality, as operands
+/// or inside them. Unwrapping helps only where the raw values have an
+/// equality, and it must reach the aliases the unwrapped values still hold.
+pure SiblingAdvice(inside: Boolean, elements: Boolean, comparable: Boolean): AliasAdvice
+  verify "sibling advice" {
+    (inside: false, elements: false, comparable: true) == AliasAdvice.UnwrapOperands
+    (inside: false, elements: true, comparable: true) == AliasAdvice.UnwrapOperandsAndElements
+    (inside: true, elements: false, comparable: true) == AliasAdvice.UnwrapContained
+    (inside: true, elements: true, comparable: true) == AliasAdvice.UnwrapContainedAndElements
+    (inside: false, elements: false, comparable: false) == AliasAdvice.NoEquality
+    (inside: true, elements: true, comparable: false) == AliasAdvice.NoEquality
+  }
+{
+  if (!comparable) {
+    return AliasAdvice.NoEquality;
+  }
+  if (inside) {
+    return if (elements) { AliasAdvice.UnwrapContainedAndElements } else { AliasAdvice.UnwrapContained };
+  }
+  return if (elements) { AliasAdvice.UnwrapOperandsAndElements } else { AliasAdvice.UnwrapOperands };
+}
+
+/// The advice for an alias beside its own base: inside the operands, at a
+/// container the alias renames, or at the operands.
+pure BaseAdvice(inside: Boolean, container: Boolean): AliasAdvice
+  verify "base advice" {
+    (inside: true, container: false) == AliasAdvice.UnwrapContainedBase
+    (inside: true, container: true) == AliasAdvice.UnwrapContainedBase
+    (inside: false, container: true) == AliasAdvice.UnwrapContainerAlias
+    (inside: false, container: false) == AliasAdvice.UnwrapBase
+  }
+{
+  if (inside) {
+    return AliasAdvice.UnwrapContainedBase;
+  }
+  return if (container) { AliasAdvice.UnwrapContainerAlias } else { AliasAdvice.UnwrapBase };
+}
+
+/// The advice for a value a builder converts to an alias it does not
+/// widen to. Validating the source helps only where its raw value converts
+/// to the target alias.
+pure BuilderAdvice(sourceAlias: Boolean, converts: Boolean): AliasAdvice
+  verify "builder advice" {
+    (sourceAlias: true, converts: true) == AliasAdvice.UseOrRevalidate
+    (sourceAlias: false, converts: true) == AliasAdvice.UseOrValidate
+    (sourceAlias: true, converts: false) == AliasAdvice.UseExpected
+    (sourceAlias: false, converts: false) == AliasAdvice.UseExpected
+  }
+{
+  if (!converts) {
+    return AliasAdvice.UseExpected;
+  }
+  return if (sourceAlias) { AliasAdvice.UseOrRevalidate } else { AliasAdvice.UseOrValidate };
+}
+
+/// The advice for an argument of a sibling alias of its parameter.
+pure ArgumentAdvice(converts: Boolean): AliasAdvice
+  verify "argument advice" {
+    (true) == AliasAdvice.PassOrRevalidate
+    (false) == AliasAdvice.PassExpected
+  }
+{
+  return if (converts) { AliasAdvice.PassOrRevalidate } else { AliasAdvice.PassExpected };
+}
+
+/// The help text of an advice. The reason says why no conversion helps: the
+/// two raw values for NoEquality, the refused conversion for UseExpected and
+/// PassExpected. Every other advice reads no reason.
+pure Text(advice: AliasAdvice, reason: String): String
+  verify "advice texts" {
+    (AliasAdvice.UnwrapOperands, "") == "unwrap every alias layer on both operands before comparing the underlying values"
+    (AliasAdvice.UnwrapOperandsAndElements, "") == "unwrap every alias layer on both operands and on each element they hold before comparing the underlying values"
+    (AliasAdvice.UnwrapContained, "") == "unwrap the contained alias chains to their raw bases before comparing the containers"
+    (AliasAdvice.UnwrapContainedAndElements, "") == "unwrap the contained alias chains, and the alias elements inside them, to their raw bases before comparing the containers"
+    (AliasAdvice.NoEquality, "an `Integer` and a `String`") == "these values cannot be compared: their raw values are an `Integer` and a `String`, which have no equality"
+    (AliasAdvice.UnwrapBase, "") == "unwrap every alias layer before comparing the underlying values"
+    (AliasAdvice.UnwrapContainedBase, "") == "unwrap the contained alias values through every alias layer before comparing the containers"
+    (AliasAdvice.UnwrapContainerAlias, "") == "unwrap every layer of the container alias before comparing the containers"
+    (AliasAdvice.UnwrapBuilderSource, "") == "unwrap every alias layer on the source value before building the operand"
+    (AliasAdvice.UseOrValidate, "") == "use a value of the expected alias, or validate the source value for that alias"
+    (AliasAdvice.UseOrRevalidate, "") == "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"
+    (AliasAdvice.UseExpected, "a `String` does not convert to `UserId`") == "use a value of the expected alias; a `String` does not convert to `UserId`"
+    (AliasAdvice.PassOrRevalidate, "") == "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias"
+    (AliasAdvice.PassExpected, "a `String` does not convert to `UserId`") == "pass a value of the parameter's alias; a `String` does not convert to `UserId`"
+  }
+{
+  return match advice {
+    AliasAdvice.UnwrapOperands => "unwrap every alias layer on both operands before comparing the underlying values"
+    AliasAdvice.UnwrapOperandsAndElements => "unwrap every alias layer on both operands and on each element they hold before comparing the underlying values"
+    AliasAdvice.UnwrapContained => "unwrap the contained alias chains to their raw bases before comparing the containers"
+    AliasAdvice.UnwrapContainedAndElements => "unwrap the contained alias chains, and the alias elements inside them, to their raw bases before comparing the containers"
+    AliasAdvice.NoEquality => ["these values cannot be compared: their raw values are ", reason, ", which have no equality"].join("")
+    AliasAdvice.UnwrapBase => "unwrap every alias layer before comparing the underlying values"
+    AliasAdvice.UnwrapContainedBase => "unwrap the contained alias values through every alias layer before comparing the containers"
+    AliasAdvice.UnwrapContainerAlias => "unwrap every layer of the container alias before comparing the containers"
+    AliasAdvice.UnwrapBuilderSource => "unwrap every alias layer on the source value before building the operand"
+    AliasAdvice.UseOrValidate => "use a value of the expected alias, or validate the source value for that alias"
+    AliasAdvice.UseOrRevalidate => "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"
+    AliasAdvice.UseExpected => ["use a value of the expected alias; ", reason].join("")
+    AliasAdvice.PassOrRevalidate => "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias"
+    AliasAdvice.PassExpected => ["pass a value of the parameter's alias; ", reason].join("")
+  };
+}

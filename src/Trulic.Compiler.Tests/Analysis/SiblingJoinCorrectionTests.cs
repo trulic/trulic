@@ -85,8 +85,7 @@ public class SiblingJoinCorrectionTests
         var alias = new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
             $"operator `{op}` mixes distinct constrained aliases `UserId` and `OrderId`{(inside ? " inside its operands" : "")} — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create",
             DiagnosticSeverity.Error, new(4, at - source.LastIndexOf('\n', at)))
-            { Help = inside ? "unwrap the contained alias chains to their raw bases before comparing the containers"
-                : "unwrap every alias layer on both operands before comparing the underlying values" };
+            { Help = "these values cannot be compared: their raw values are an `Integer` and a `String`, which have no equality" };
         var mismatch = new Diagnostic(DiagnosticCodes.MismatchedScalarEquality,
             $"`List<UserId> {op} List<OrderId>` is not an equality this language defines. Its element equality `Integer {op} String` is not defined. Bring both element values to one type first, then compare.",
             DiagnosticSeverity.Error, alias.Location);

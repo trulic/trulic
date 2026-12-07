@@ -635,7 +635,7 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
         {
             var rewrittenAnalysis = analyses.For(RewrittenOf(module));
-            AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, rewrittenAnalysis));
+            AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, rewrittenAnalysis, modules));
             AddModuleDiagnostics(module.Name, EventValueAnalyzer.Analyze(
                 module, rewrittenAnalysis, eventUnions, eventUnionsKnown));
             // The PROJECT set, for the reason `RejectionRowAnalyzer.Analyze`

@@ -131,6 +131,95 @@ public sealed class PayloadCaseGridTests
         Assert.Equal(expected, errors);
     }
 
+    /// <summary>The positional cells refused for a two-field case written by
+    /// position (TRULIC2067), beside any other error of the cell.</summary>
+    public static IEnumerable<object[]> PositionalRefusals() =>
+        Cells().Where(row => Cell(row) is { Dim: "positional", Payload: "two fields" } cell
+            && PayloadCaseGrid.Expected(cell).Any(e => e.Code == DiagnosticCodes.PositionalVariantConstruction));
+
+    /// <summary>
+    /// TRULIC2067's help works when followed: on a refused grid cell it
+    /// writes a record literal, and that literal written in place of the call
+    /// removes the TRULIC2067 and adds no error. It writes none only for a
+    /// case under an owner no import brings in by name.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PositionalRefusals))]
+    public void TheHelpsLiteral_InPlaceOfTheCall_AddsNoError(
+        string dim, string spelling, string owners, string order, string slot, string payload, string kind)
+    {
+        var cell = new PayloadCaseGrid.Cell(spelling, owners, order, slot, payload, kind, dim);
+        var (source, at) = PayloadCaseGrid.Consumer(cell);
+        var others = new[] { PayloadCaseGrid.Left(cell), PayloadCaseGrid.Right(cell) };
+        var system = others.Append(source).Select(TrulicParser.Parse).ToList();
+        var help = Assert.Single(SemanticAnalyzer.Analyze(system).Diagnostics,
+            d => d.Code == DiagnosticCodes.PositionalVariantConstruction).Help;
+        Assert.Equal(cell is { Hidden: true, Spelling: "owner" }, help is null);
+        if (help is null)
+            return;
+        Assert.StartsWith("write `", help, StringComparison.Ordinal);
+        var call = source[at..(source.IndexOf(')', at) + 1)];
+        var followed = source.Replace(call, help["write `".Length..^1], StringComparison.Ordinal);
+        var before = AnalysisErrors([.. others, source]).Select(WithoutPlace)
+            .Where(e => !e.StartsWith(DiagnosticCodes.PositionalVariantConstruction, StringComparison.Ordinal));
+        Assert.Equal(before, AnalysisErrors([.. others, followed]).Select(WithoutPlace));
+
+        static string WithoutPlace(string error) => error[..error.IndexOf(' ')] + error[error.IndexOf(')')..];
+    }
+
+    public static IEnumerable<object[]> RepairCells() =>
+        PayloadCaseGrid.RepairCells().Select(cell =>
+            new object[] { cell.Spelling, cell.Declared, cell.Generic, cell.TypeArguments, cell.Shape, cell.Other, cell.Slot });
+
+    /// <summary>
+    /// TRULIC2067's help writes a record literal for a positional two-field
+    /// case where that literal builds the same case
+    /// (<see cref="PayloadCaseGrid.RepairCell.Repairs"/>): the case's fields,
+    /// under the call's spelling or its owner's. Written in place of the call,
+    /// it passes analysis. Everywhere else the diagnostic has no help.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RepairCells))]
+    public void TheHelp_WritesALiteral_ExactlyForTheSafeSubset(
+        string spelling, string declared, string generic, string typeArguments, string shape, bool other, string slot)
+    {
+        var cell = new PayloadCaseGrid.RepairCell(spelling, declared, generic, typeArguments, shape, other, slot);
+        var system = cell.Files(cell.Consumer).Select(f => TrulicParser.Parse(f.Source)).ToList();
+        var refusals = SemanticAnalyzer.Analyze(system).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.PositionalVariantConstruction).ToList();
+        if (!cell.Refused)
+        {
+            Assert.Empty(refusals);
+            return;
+        }
+        Assert.Equal(cell.Repairs ? $"write `{cell.Brace}`" : null, Assert.Single(refusals).Help);
+        if (cell.Repairs)
+            Assert.Empty(AnalysisErrors([.. cell.Files(cell.Followed).Select(f => f.Source)]));
+    }
+
+    /// <summary>The repair cells whose help writes a literal, compiled and
+    /// run with the literal in place; the run's sample on a pull request
+    /// (<see cref="GridSample"/>) covers each spelling and slot with every
+    /// other axis.</summary>
+    public static IEnumerable<object[]> RepairedCells() =>
+        RepairCells().Where(row => new PayloadCaseGrid.RepairCell(
+            (string)row[0], (string)row[1], (string)row[2], (string)row[3], (string)row[4], (bool)row[5], (string)row[6]).Repairs);
+
+    internal static readonly GridSample.Axes RepairAxes = new([0, 6], 1, 2, 3, 4, 5);
+
+    public static IEnumerable<object[]> SampledRepairedCells() => GridSample.Of(RepairedCells(), RepairAxes);
+
+    /// <summary>A cell with the help's literal in place of the call
+    /// compiles in the host and its rows run.</summary>
+    [Theory]
+    [MemberData(nameof(SampledRepairedCells))]
+    public void ARepairedCell_CompilesAndItsRowsRun(
+        string spelling, string declared, string generic, string typeArguments, string shape, bool other, string slot)
+    {
+        var cell = new PayloadCaseGrid.RepairCell(spelling, declared, generic, typeArguments, shape, other, slot);
+        CompilesAndRuns([], cell.Files(cell.Followed).ToArray());
+    }
+
     /// <summary>A well-formed payload takes the slot's own contract rule.
     /// A clause-free check accepts an error case as a throwing precondition.</summary>
     internal static void AValidCell_CompilesAndItsRowsRun(
@@ -237,6 +326,18 @@ public sealed class PayloadCaseGridTests
             .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}) {d.Message}")
             .Order(StringComparer.Ordinal);
         Assert.Equal(expected.Order(StringComparer.Ordinal), errors);
+    }
+
+    /// <summary>TRULIC2067's help writes a module-qualified positional case
+    /// as its record literal under the same qualifier, with the field names
+    /// of that module's case and never the local union's.</summary>
+    [Fact]
+    public void TheHelp_KeepsAModuleQualifiedPositionalCase_UnderItsModule()
+    {
+        var source = NamesakeConsumer("Right.Status.Pair(1, 2)");
+        Assert.Equal("write `Right.Status.Pair { X: 1, Y: 2 }`", Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(NamesakeRight), TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Code == DiagnosticCodes.PositionalVariantConstruction).Help);
     }
 
     /// <summary>The errors of a system, as the analysis tests read them.</summary>
@@ -404,24 +505,44 @@ public sealed class PayloadCaseGridTests
         """;
 
     /// <summary>The TRULIC2067 message for a two-field case: the case and its
-    /// fields in prose, with no spelling to paste (D45).</summary>
+    /// fields in prose. A record literal to write is the help's.</summary>
     private static string Prose(string source, string marker, string variant, string fields) =>
         $"TRULIC2067 {HeadAt(source, marker)} Variant '{variant}' has 2 payload fields; write it by name, "
         + $"with its fields {fields}, not positionally. A positional payload can silently swap two same-typed fields (ADR-0013).";
 
+    /// <summary>TRULIC2067 has no help over <paramref name="source"/>, read
+    /// in the system of <paramref name="others"/> and the source.</summary>
+    private static void TheHelpWritesNone(string source, params string[] others)
+    {
+        var system = others.Append(source).Select(TrulicParser.Parse).ToList();
+        Assert.All(SemanticAnalyzer.Analyze(system).Diagnostics.Where(d => d.Code == DiagnosticCodes.PositionalVariantConstruction),
+            refusal => Assert.Null(refusal.Help));
+    }
+
+    /// <summary>TRULIC2067's help writes <paramref name="brace"/>, and the
+    /// system with it in place of <paramref name="value"/> analyzes with no
+    /// error.</summary>
+    private static void TheHelpWrites(string source, string value, string brace, params string[] others)
+    {
+        var system = others.Append(source).Select(TrulicParser.Parse).ToList();
+        Assert.Equal($"write `{brace}`", Assert.Single(SemanticAnalyzer.Analyze(system).Diagnostics,
+            d => d.Code == DiagnosticCodes.PositionalVariantConstruction).Help);
+        Assert.Empty(AnalysisErrors([.. others, source.Replace(value, brace, StringComparison.Ordinal)]));
+    }
+
     /// <summary>
     /// A positional case beside a shape of its name: a bare brace would build
-    /// the shape, so the case is outside the fixer's subset whether the call is
-    /// written bare or under its owner. The message names the case in prose,
-    /// and <c>compile fix</c> leaves the call to its author.
+    /// the shape, so the record literal names the case under its owner,
+    /// whether the call is written bare or under its owner.
     /// </summary>
     [Theory]
     [InlineData("Rect(n, n)")]
     [InlineData("Shape.Rect(n, n)")]
-    public void APositionalCaseBesideASameNamedShape_IsNamedInProse(string value)
+    public void APositionalCaseBesideASameNamedShape_IsWrittenUnderItsOwner(string value)
     {
         var source = ShapeRect.Replace("{{V}}", value);
         Assert.Equal([Prose(source, "return ", "Shape.Rect", "W, H")], AnalysisErrors(source));
+        TheHelpWrites(source, value, "Shape.Rect { W: n, H: n }");
     }
 
     private const string SharedRight = """
@@ -464,23 +585,27 @@ public sealed class PayloadCaseGridTests
     /// <summary>
     /// A positional case another module declares, which a second visible
     /// union also declares: the message names the slot's case in prose, and
-    /// <c>compile fix</c> leaves the call, whether it is bare or qualified and
-    /// whether the owner is visible or hidden. A hidden owner's name spells no
-    /// case value: that call is also TRULIC2002, naming the alias.
+    /// the help writes the record literal the slot or the owner names. A
+    /// hidden owner's name spells no case value: that call is also
+    /// TRULIC2002, naming the alias, and the help writes none.
     /// </summary>
     [Theory]
-    [InlineData("import Probe.Left\nimport Probe.Right", "Pair(1, 2)", false)]
-    [InlineData("import Probe.Left\nimport Probe.Right", "RS.Pair(1, 2)", false)]
-    [InlineData("import Probe.Left\nimport Probe.Right { SB }", "Pair(1, 2)", false)]
-    [InlineData("import Probe.Left\nimport Probe.Right as Right { SB }", "RS.Pair(1, 2)", true)]
-    public void ASharedPositionalCase_IsNamedInProse(string imports, string value, bool hiddenOwner)
+    [InlineData("import Probe.Left\nimport Probe.Right", "Pair(1, 2)", "Pair { X: 1, Y: 2 }")]
+    [InlineData("import Probe.Left\nimport Probe.Right", "RS.Pair(1, 2)", "RS.Pair { X: 1, Y: 2 }")]
+    [InlineData("import Probe.Left\nimport Probe.Right { SB }", "Pair(1, 2)", "Pair { X: 1, Y: 2 }")]
+    [InlineData("import Probe.Left\nimport Probe.Right as Right { SB }", "RS.Pair(1, 2)", null)]
+    public void ASharedPositionalCase_IsNamedInProse_AndRepairedThroughAVisibleOwner(string imports, string value, string? brace)
     {
         var consumer = SharedConsumer(imports, value);
         List<string> expected = [Prose(consumer, "return ", "RS.Pair", "X, Y")];
-        if (hiddenOwner)
+        if (brace is null)
             expected.Insert(0, $"TRULIC2002 {HeadAt(consumer, "return ")} Qualified name 'RS.Pair' is not defined: 'RS' is "
                 + "not visible here; it is the union the imported alias 'SB' renames. Write 'SB.Pair', or import 'RS' from 'Probe.Right'");
         Assert.Equal(expected, AnalysisErrors(SharedLeft, SharedRight, consumer));
+        if (brace is null)
+            TheHelpWritesNone(consumer, SharedLeft, SharedRight);
+        else
+            TheHelpWrites(consumer, value, brace, SharedLeft, SharedRight);
     }
 
     private const string HiddenShapeRight = """
@@ -516,7 +641,8 @@ public sealed class PayloadCaseGridTests
         """;
 
     /// <summary>An owner no import names, beside a shape of the case's name:
-    /// the message names the case in prose and <c>compile fix</c> leaves the
+    /// the bare brace is the shape and the owner's name names nothing, so the
+    /// message names the case in prose and <c>compile fix</c> leaves the
     /// call.</summary>
     [Fact]
     public void AHiddenOwnerBesideASameNamedShape_IsNamedInProse()
@@ -560,16 +686,16 @@ public sealed class PayloadCaseGridTests
 
     /// <summary>
     /// An owner the consumer reaches only through another module's alias
-    /// (R-R14, the review's t1). The message names the case in prose and claims
-    /// no spelling either way; <c>compile fix</c> leaves the call, since the
-    /// case is another module's. The bare brace the author writes by hand
-    /// builds the slot's case, and its row passes.
+    /// (R-R14, the review's t1). The message names the case in prose, and
+    /// the help writes the bare brace, which builds the slot's case; with it
+    /// in place, the row passes.
     /// </summary>
     [Fact]
-    public void AnOwnerReachedThroughAnotherModulesAlias_IsNamedInProse()
+    public void AnOwnerReachedThroughAnotherModulesAlias_IsNamedInProse_AndRepairedBare()
     {
         var consumer = TransitiveConsumer("Pair(n, n)");
         Assert.Equal([Prose(consumer, "return ", "Status.Pair", "X, Y")], AnalysisErrors(TransitiveRight, TransitiveMid, consumer));
+        TheHelpWrites(consumer, "Pair(n, n)", "Pair { X: n, Y: n }", TransitiveRight, TransitiveMid);
 
         CompilesAndRuns([],
             ("Right.trulic", TransitiveRight), ("Mid.trulic", TransitiveMid), ("Consumer.trulic", TransitiveConsumer("Pair { X: n, Y: n }")));
@@ -596,8 +722,9 @@ public sealed class PayloadCaseGridTests
 
     /// <summary>
     /// A positional case under a generic owner with explicit type arguments
-    /// (R-R13, the review's Probe.G): the message names the case in prose,
-    /// and <c>compile fix</c> leaves the call rather than drop the arguments.
+    /// (R-R13, the review's Probe.G), with no slot and no field that uses the
+    /// parameter: a literal without the arguments cannot infer it, so the
+    /// message names the case in prose and <c>compile fix</c> leaves the call.
     /// </summary>
     [Theory]
     [InlineData("Box<Integer>.Pair(1, 2)")]
@@ -672,19 +799,19 @@ public sealed class PayloadCaseGridTests
     /// <summary>
     /// A verify row's positional <c>rejects</c> head beside a shape of the
     /// case's name (R-R15, the review's r9 and r10), bare and under its owner:
-    /// the row rule states the same prose as the construction rule, and
-    /// <c>compile fix</c> leaves the head, so the message and the fixer never
-    /// name different spellings.
+    /// the row rule states the same prose as the construction rule, and its
+    /// help writes the record literal. The row reads its
+    /// head against the function's error, so the bare literal is the case,
+    /// not the shape.
     /// </summary>
     [Theory]
-    [InlineData("Boom(1, 2)")]
-    [InlineData("MyErr.Boom(1, 2)")]
-    public void ARowsPositionalHeadBesideASameNamedShape_IsNamedInProse(string head)
+    [InlineData("Boom(1, 2)", "Boom { X: 1, Y: 2 }")]
+    [InlineData("MyErr.Boom(1, 2)", "MyErr.Boom { X: 1, Y: 2 }")]
+    public void ARowsPositionalHeadBesideASameNamedShape_IsNamedInProse_AndRepaired(string head, string record)
     {
         var source = RowHead(head);
         Assert.Contains(Prose(source, "(0) rejects ", "MyErr.Boom", "X, Y"), AnalysisErrors(source));
-        Assert.DoesNotContain(AnalysisErrors(source),
-            error => error.StartsWith("TRULIC2067", StringComparison.Ordinal) && !error.Contains("with its fields X, Y", StringComparison.Ordinal));
+        TheHelpWrites(source, head, record);
     }
 
     private const string FixRight = """
@@ -721,15 +848,31 @@ public sealed class PayloadCaseGridTests
 
     /// <summary>
     /// A bare positional case at an imported union's slot, beside a local
-    /// namesake: the binder resolves the imported case, which another module
-    /// declares, so <c>compile fix</c> leaves the call, and never writes the
-    /// local namesake's fields <c>A</c>, <c>B</c> into it, with or without a
-    /// system to read.
+    /// namesake: the binder resolves the imported case, so the help writes
+    /// its fields <c>X</c>, <c>Y</c>, never the local namesake's <c>A</c>,
+    /// <c>B</c>.
     /// </summary>
     [Fact]
     public void APositionalRefusalNamesTheFieldsOfTheResolvedCase()
     {
         Assert.Equal([Prose(FixConsumer, "return ", "Status.Pair", "X, Y")], AnalysisErrors(FixRight, FixConsumer));
+        TheHelpWrites(FixConsumer, "Pair(1, 2)", "Pair { X: 1, Y: 2 }", FixRight);
+    }
+
+    /// <summary>
+    /// A bare positional case at an imported union's slot, beside a local
+    /// shape of the case's name and a local union of the owner's name: the
+    /// bare brace is the shape and <c>Status.Pair</c> is the local union's
+    /// case, so neither names the binder's case. The message names its fields
+    /// <c>X</c>, <c>Y</c>, and the help writes no record literal.
+    /// </summary>
+    [Fact]
+    public void ANamesakeOfTheCaseAndOfItsOwner_IsNamedInProse_WithNoLiteral()
+    {
+        var consumer = FixConsumer.Replace(
+            "union Local {", "shape Pair {\n  X: Integer\n  Y: Integer\n}\n\nunion Status {", StringComparison.Ordinal);
+        Assert.Equal([Prose(consumer, "return ", "Status.Pair", "X, Y")], AnalysisErrors(FixRight, consumer));
+        TheHelpWritesNone(consumer, FixRight);
     }
 
     private const string TransitionRight = """

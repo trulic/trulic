@@ -346,6 +346,127 @@ internal static class PayloadCaseGrid
         };
     }
 
+    /// <summary>
+    /// The repair grid: a positional two-field case written bare or under its
+    /// owner, declared in the consumer or imported, of a plain or a generic
+    /// union, with or without explicit type arguments, beside a shape of the
+    /// case's name or not, beside another union that declares the case or
+    /// not, and at a slot. The shape is the consumer's (in scope), or another
+    /// module's: imported with a list that hides it, or not imported, so no
+    /// type of the case's name is in scope. The slot is a function's
+    /// <c>return</c>, a <c>let</c> with none, an arrow's target or a block's
+    /// <c>init</c>; a transition holds a plain union's state. A generic
+    /// union's case uses its parameter in one field (<c>pinned</c>), in no
+    /// field (<c>phantom</c>, which another case uses), or in both with two
+    /// field types to join (<c>mixed</c>). A bare call carries no type
+    /// arguments, and a plain union takes none, so those cells are not
+    /// written.
+    /// </summary>
+    public static IEnumerable<RepairCell> RepairCells() =>
+        from spelling in new[] { "bare", "owner" }
+        from declared in new[] { "consumer", "imported" }
+        from generic in new[] { "none", "pinned", "phantom", "mixed" }
+        from typeArguments in new[] { "none", "explicit" }
+        from shape in new[] { "none", "local", "hidden", "unimported" }
+        from other in new[] { false, true }
+        from slot in new[] { "return", "unslotted", "arrow target", "init" }
+        where typeArguments == "none" || spelling == "owner" && generic != "none"
+        where slot is "return" or "unslotted" || generic == "none"
+        select new RepairCell(spelling, declared, generic, typeArguments, shape, other, slot);
+
+    internal sealed record RepairCell(
+        string Spelling, string Declared, string Generic, string TypeArguments, string Shape, bool Other, string Slot)
+    {
+        /// <summary>Whether TRULIC2067's help writes a record literal, stated
+        /// here and not read from the help: it does, except where no slot
+        /// types the literal and it infers the owner's parameter otherwise
+        /// than the call does, from no field (<c>phantom</c>, TRULIC2157) or
+        /// from its first field alone (<c>mixed</c>, an <c>Integer</c> where
+        /// the call joins to a <c>Decimal</c>).</summary>
+        public bool Repairs => Refused && !(Slot == "unslotted" && Generic is "phantom" or "mixed");
+
+        /// <summary>Whether the call names the case and draws TRULIC2067: a
+        /// bare call with no slot names nothing beside a type of its name
+        /// (TRULIC2157) or a second union that declares it (TRULIC2133).</summary>
+        public bool Refused => !(Spelling == "bare" && Slot == "unslotted" && (Shape == "local" || Other));
+
+        /// <summary>The literal's head: the call's own spelling without its
+        /// type arguments, or the case under its owner where a bare literal
+        /// is the type of the case's name in scope.</summary>
+        private string Head => Spelling == "owner" || Shape == "local" ? "Status.Pair" : "Pair";
+
+        /// <summary>The type arguments of the slot's instance.</summary>
+        private string Instance => Generic switch
+        {
+            "none" => "",
+            "mixed" => "<Decimal>",
+            _ => "<Integer>",
+        };
+
+        private string Arguments => TypeArguments == "explicit" ? Instance : "";
+
+        private string Union => Generic switch
+        {
+            "none" => "union Status {\n  Pair(X: Integer, Y: Integer)\n  Done\n}\n\n",
+            "pinned" => "union Status<T> {\n  Pair(X: T, Y: Integer)\n  Done\n}\n\n",
+            "phantom" => "union Status<T> {\n  Pair(X: Integer, Y: Integer)\n  Full(V: T)\n  Done\n}\n\n",
+            _ => "union Status<T> {\n  Pair(X: T, Y: T)\n  Done\n}\n\n",
+        };
+
+        private string Payload => Generic == "mixed" ? "(1, 2.5)" : "(1, 2)";
+
+        public string Value => Spelling == "bare" ? $"Pair{Payload}" : $"Status{Arguments}.Pair{Payload}";
+
+        /// <summary>The consumer with the help's literal in place of the
+        /// call.</summary>
+        public string Followed => Consumer.Replace(Value, Brace, StringComparison.Ordinal);
+
+        /// <summary>The record literal TRULIC2067's help writes where it
+        /// writes one.</summary>
+        public string Brace => $"{Head} {{ X: 1, Y: {(Generic == "mixed" ? "2.5" : "2")} }}";
+
+        /// <summary>The module that declares the case, when it is not the
+        /// consumer.</summary>
+        public string? Right => Declared == "imported" ? $"module Probe.Right\n\n{Union}" : null;
+
+        /// <summary>The module that declares the shape namesake, when it is
+        /// not the consumer.</summary>
+        public string? Elsewhere => Shape is "hidden" or "unimported"
+            ? "module Probe.Elsewhere\n\nshape Pair {\n  Q: Integer\n}\n\nshape Thing {\n  T: Integer\n}\n"
+            : null;
+
+        /// <summary>Every module of the cell, by file name, the consumer's
+        /// written as <paramref name="consumer"/>.</summary>
+        public IEnumerable<(string Name, string Source)> Files(string consumer)
+        {
+            if (Right is { } right) yield return ("Right.trulic", right);
+            if (Elsewhere is { } elsewhere) yield return ("Elsewhere.trulic", elsewhere);
+            yield return ("Consumer.trulic", consumer);
+        }
+
+        public string Consumer => "module Probe.Consumer\n\n"
+            + (Declared == "imported" ? "import Probe.Right\n" : "")
+            + (Shape == "hidden" ? "import Probe.Elsewhere { Thing }\n" : "")
+            + (Declared == "imported" || Shape == "hidden" ? "\n" : "")
+            + (Declared == "consumer" ? Union : "")
+            + (Shape == "local" ? "shape Pair {\n  X: Integer\n  Y: Integer\n}\n\n" : "")
+            + (Other ? "union Other {\n  Pair(A: Integer, B: Integer)\n  Nil\n}\n\n" : "")
+            + Slot switch
+            {
+                "return" => $"pure F(): Status{Instance}\n  verify \"builds\" {{\n    () != Status{Instance}.Done\n  }}\n{{\n  return {Value};\n}}\n",
+                "unslotted" => $"pure F(): Integer\n  verify \"builds\" {{\n    () == 1\n  }}\n{{\n  let s = {Value};\n  return 1;\n}}\n",
+                "arrow target" => "shape M {\n  St: Status\n\n  transitions on St {\n    init { St: Status.Done }\n"
+                    + $"    Go: Done => {Value}\n\n    verify \"goes\" {{\n"
+                    + "      Go(M { St: Status.Done }) is { St: Status.Pair { X: 1, Y: 2 } }\n    }\n  }\n}\n",
+                _ => $"shape M {{\n  St: Status\n\n  transitions on St {{\n    init {{ St: {Value} }}\n"
+                    + "    Go: Pair => Done\n\n    verify \"goes\" {\n"
+                    + "      Go(M { St: Status.Pair { X: 1, Y: 2 } }) is { St: Status.Done }\n    }\n  }\n}\n",
+            };
+
+        public override string ToString() =>
+            $"{Spelling} | {Declared} | {Generic} | {TypeArguments} | shape {Shape} | {(Other ? "other" : "no other")} | {Slot}";
+    }
+
     /// <summary>The value as the messages quote it.</summary>
     private static string Quoted(Cell cell) =>
         cell.Positional ? Value(cell) : $"{Head(cell)} {(cell.Payload == "missing field" ? "{}" : PayloadText(cell))}";
