@@ -1006,6 +1006,7 @@ internal sealed class DocumentSymbolWalker
             return;
 
         // Preserve value references and any existing reference to the resolved case, including a built-in case.
+        // A type of the case's name gives way to the case the compiler resolved.
         // A case the walk placed before the member token sits in the head's
         // written name, such as its type argument (`E<Empty>.Empty`): the
         // member token is the case's only place in the head.
@@ -1018,7 +1019,10 @@ internal sealed class DocumentSymbolWalker
                 || reference.Span.Line == span.Line && reference.Span.Column < span.Column;
             if (!atMember && !before)
                 continue;
-            if (before ? reference.Key == resolved : reference.Key.Kind == SymbolKind.Variant && reference.Key != resolved)
+            if (before
+                    ? reference.Key == resolved
+                    : reference.Key.Kind == SymbolKind.Variant && reference.Key != resolved
+                        || reference.Key.Kind == SymbolKind.Type && resolved is not null)
                 _references.RemoveAt(i);
             else if (atMember)
                 attached = true;

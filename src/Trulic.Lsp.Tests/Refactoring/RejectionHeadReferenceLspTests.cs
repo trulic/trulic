@@ -160,6 +160,24 @@ public class RejectionHeadReferenceLspTests
         Assert.Equal(new[] { (AppUri, 14, 23), (AppUri, 16, 23) }, References(workspace, AppUri, 11, 15));
     }
 
+    /// <summary>A type of the case's name, on line 11, is no reading of a
+    /// row the clause selects: rename of the case edits the row, and rename
+    /// of the type leaves it.</summary>
+    [Fact]
+    public void ATypeOfTheCasesName_KeepsOnlyItsOwnReferences()
+    {
+        var workspace = Open(App("L.E", "L.E.Low", "Low", """
+
+            shape Low { Code: Integer }
+            """));
+
+        Assert.Equal(new[] { (AppUri, 6, 27), (AppUri, 8, 17) }, References(workspace, LibUri, 3, 11));
+        Assert.Empty(References(workspace, AppUri, 11, 7));
+        Assert.Equal(
+            new[] { (AppUri, 6, 27), (AppUri, 8, 17), (LibUri, 3, 11) },
+            Sorted(RenameEngine.Rename(workspace, LibUri, 3, 11, "Under").Edits!.Select(e => (e.Uri, e.Line, e.Column))));
+    }
+
     /// <summary>A bare head two channels carry (TRULIC2170), a bare head
     /// the clause's channel lacks while another visible error has it
     /// (TRULIC3004), and a qualifier that binds no module name nothing the
