@@ -797,9 +797,11 @@ public class UfcsRewriterTests
     }
 
     [Theory]
-    [InlineData("Token", "", "")]
-    [InlineData("Option<Token>", "Some(", ")")]
-    public void ConditionalResult_DeclinesSameSpelledForeignAndUnknownBranches(string slot, string before, string after)
+    [InlineData("Token", "", "", "<IfExpr>")]
+    [InlineData("Option<Token>", "Some(", ")", "Some(<IfExpr>)")]
+    [InlineData("Option<Token>", "if (flag) { Some(", ") } else { Some(local) }", "<IfExpr>")]
+    public void ConditionalResult_DeclinesSameSpelledForeignAndUnknownBranches(
+        string slot, string before, string after, string receiver)
     {
         var shared = TrulicParser.Parse("""
             module Shared
@@ -824,10 +826,10 @@ public class UfcsRewriterTests
         var rewritten = UfcsRewriter.RewriteModule(consumer, allModules: [shared, consumer]);
 
         Assert.Equal(
-            $"{before}<IfExpr>{after}.Inspect()",
+            $"{receiver}.Inspect()",
             ReturnValue("Foreign"));
         Assert.Equal(
-            $"{before}<IfExpr>{after}.Inspect()",
+            $"{receiver}.Inspect()",
             ReturnValue("Unknown"));
 
         string ReturnValue(string name)

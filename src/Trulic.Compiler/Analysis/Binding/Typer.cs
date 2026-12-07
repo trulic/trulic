@@ -3350,7 +3350,7 @@ internal sealed partial class Typer
                     expected = null;
                     _expectedAt.Remove(node);
                 }
-                else if (receiver && !branching && type is not null && expected is not null
+                else if (receiver && type is not null && expected is not null
                          && _typed.ResultsAt(node, expected, _analysis).Any(result =>
                              !ReferenceEquals(result.Node, node) && !FitsSlot(result.Type, result.Slot)))
                     type = null;
