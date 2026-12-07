@@ -533,6 +533,7 @@ public static class TransitionDecoration
             Doc = decoration?.Doc ?? declared.Doc,
             End = decoration?.End ?? declared.End,
             LentFrom = at,
+            LentParameters = declared.Params.Count,
             // The union's header `because` (#744): a decorating block writes
             // clauses only, so the rationale it shows is the union's.
             StatedRationale = declared.StatedRationale,

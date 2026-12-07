@@ -49,6 +49,7 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 #### `Trulic.Compiler.Analysis`
 
+- [`AliasHelpPolicy`](Trulic.Compiler.Analysis.AliasHelpPolicy.md) _[verified]_ — The help of a constrained-alias refusal (TRULIC2093, TRULIC2094).
 - [`CapabilityPolicy`](Trulic.Compiler.Analysis.CapabilityPolicy.md) _[verified]_ — The contextual-capability vocabulary: which names a `using [...]` clause may declare, and what Trulic type each one's slot holds.
 - [`ComplexityPolicy`](Trulic.Compiler.Analysis.ComplexityPolicy.md) _[verified]_ — A configured maximum is a source style ceiling for each executable owner.
 - [`ConversionLatticePolicy`](Trulic.Compiler.Analysis.ConversionLatticePolicy.md) _[verified]_ — The conversion lattice of the typing pass (#1241, the language reference's "Type inference" section): which step a value of one type takes to fill a slot of another, which type two numbers join at, and what a join over candidate traits gives.
@@ -82,4 +83,4 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 ## System evidence
 
-**Evidence:** 889 outcomes · 886 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 886; mutation: 1064 variants · 972 by rows · 7 by defect · 50 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)
+**Evidence:** 924 outcomes · 921 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 915; mutation: 1099 variants · 1007 by rows · 7 by defect · 50 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)

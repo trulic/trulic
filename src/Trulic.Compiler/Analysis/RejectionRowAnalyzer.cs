@@ -79,6 +79,8 @@ public static class RejectionRowAnalyzer
         var slots = NumericNarrowingAnalyzer.VisibleAliases.For(module, scopeModules);
         var typed = new Lazy<ModuleAnalysis>(() => analysis
             ?? ModuleAnalysis.Build(module, scopeModules.Contains(module) ? scopeModules : [module, .. scopeModules]));
+        var helps = new Lazy<IReadOnlyDictionary<AstNode, string>>(
+            () => VariantConstructionAnalyzer.Helps(module, scopeModules));
 
         foreach (var row in Rows(module, scopeModules, names, typed))
         {
@@ -242,7 +244,10 @@ public static class RejectionRowAnalyzer
                 case RejectionTargetKind.ForeignOwner:
                 case RejectionTargetKind.Resolved:
                     foreach (var diagnostic in PayloadDiagnostics(target, row.Value.Location, slots))
-                        yield return diagnostic;
+                        yield return diagnostic.Code == DiagnosticCodes.PositionalVariantConstruction
+                            && helps.Value.TryGetValue(row.Value, out var help)
+                            ? diagnostic with { Help = help }
+                            : diagnostic;
                     break;
             }
         }

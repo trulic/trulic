@@ -9,7 +9,9 @@ namespace Trulic.Compiler.Analysis.Mutation;
 /// every unchanged subtree with the original. Identity (not structural)
 /// matching is load-bearing: two structurally-equal expressions in one module
 /// are two distinct mutation sites, and replacing "all equal nodes" would fuse
-/// them into one variant.
+/// them into one variant. The TRULIC2067 repair
+/// (<see cref="VariantConstructionAnalyzer.Repairs"/>) types a module with
+/// one record literal in place of a positional call the same way.
 /// <para>
 /// The declaration-level walk descends exactly the positions
 /// <c>CodeRootEnumerator</c> enumerates roots at (function bodies and checks,

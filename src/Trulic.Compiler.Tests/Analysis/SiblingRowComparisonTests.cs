@@ -143,7 +143,11 @@ public class SiblingRowComparisonTests
         var alias = new Diagnostic(DiagnosticCodes.DistinctAliasMixing,
             $"operator `{op}` mixes distinct constrained aliases `{first}` and `{second}` inside its operands — sibling aliases are nominally distinct even when they share a base type, so comparing them defeats the distinction the aliases exist to create",
             DiagnosticSeverity.Error, location)
-            { Help = "unwrap the contained alias chains to their raw bases before comparing the containers" };
+            {
+                Help = differentBase
+                    ? $"these values cannot be compared: their raw values are {(reverse ? "a `String` and an `Integer`" : "an `Integer` and a `String`")}, which have no equality"
+                    : "unwrap the contained alias chains to their raw bases before comparing the containers",
+            };
         Assert.Equal(tier == "body" && mismatch is not null ? new[] { alias, mismatch } : [alias], diagnostics);
 
         string Position() => container.StartsWith("List", StringComparison.Ordinal) ? "element"

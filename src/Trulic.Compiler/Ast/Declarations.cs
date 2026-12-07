@@ -657,6 +657,12 @@ public record TransitionEntry(
     /// Set by <c>TransitionDecoration.Expand</c>; null on every other entry.
     /// </summary>
     public int? LentFrom { get; init; }
+
+    /// <summary>On a decorating block's transition: how many of
+    /// <see cref="TransitionEntry.Params"/>, from the first, are copies of
+    /// the union's transition's parameters; the rest are the block's own.
+    /// Set by <c>TransitionDecoration.Expand</c>.</summary>
+    internal int LentParameters { get; init; }
 }
 
 public record TransitionArrow(

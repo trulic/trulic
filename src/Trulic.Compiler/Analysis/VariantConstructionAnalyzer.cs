@@ -14,48 +14,47 @@ namespace Trulic.Compiler.Analysis;
 /// same-typed fields be silently swapped, the argument-order bug class named
 /// fields exist to remove. Positional stays legal at 0–1 fields, where nothing
 /// can be misordered. Produces <see cref="DiagnosticCodes.PositionalVariantConstruction"/>
-/// (TRULIC2067); <see cref="CollectSites"/> feeds a subset of those
-/// locations, the ones D45 proves safe, to <c>compile fix</c>'s
-/// positional→named rewrite.
+/// (TRULIC2067). Where a record literal is shown to build the same case
+/// (<see cref="Repairs"/>), the diagnostic's help writes it.
 /// </summary>
 public static class VariantConstructionAnalyzer
 {
-    /// <summary>One positional-construction violation: the offending call, the
-    /// variant it targets (for the declared field order), and the variant's
-    /// owning union/error name.</summary>
-    public sealed record Site(CallExpr Call, UnionVariant Variant, string OwnerName);
 
     /// <summary>The rules over <paramref name="module"/> alone or with the
     /// modules it imports, typed by an analysis of those modules.</summary>
     public static IEnumerable<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null) =>
-        Analyze(module, ModuleAnalysis.Build(module, [module, .. importedModules ?? []]));
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null)
+    {
+        var system = TransitionDecoration.Expand([module, .. importedModules ?? []]);
+        return Analyze(system[0], ModuleAnalysis.Build(system[0], system), system);
+    }
 
     /// <param name="analysis">The analysis whose typed table resolves each
     /// construction's case (<see cref="PayloadCases"/>). It may type a
     /// rewrite of <paramref name="module"/>: the table is read by place.</param>
-    internal static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
+    /// <param name="system">The modules of the program, with decorating
+    /// blocks expanded, over which the help plans its repairs
+    /// (<see cref="Helps"/>).</param>
+    internal static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis, IReadOnlyList<ModuleDecl> system)
     {
         var (expectationHeads, rejectionHeads) = ExpectationHeads(module);
         var cases = PayloadCases.For(analysis);
-        foreach (var root in RootNodes(module))
-            foreach (var node in Descendants(root))
-            {
-                if (node is not CallExpr call
-                    || rejectionHeads.Contains(call)
-                    || cases.Of(call) is not { } site
-                    || site.Variant.Fields.Count < 2)
-                    continue;
-                yield return new Diagnostic(
-                    DiagnosticCodes.PositionalVariantConstruction,
-                    PositionalConstructionMessage(site.Owner, site.Variant),
-                    DiagnosticSeverity.Error,
-                    call.Location);
-            }
-
         // A pattern over a type case is the typing pass's: a positional one
         // is refused there, and a record one reads the type's fields.
         var patterns = PatternNodes(module);
+        IReadOnlyDictionary<AstNode, string>? helps = null;
+        foreach (var (call, site) in PositionalSites(module, cases, rejectionHeads))
+        {
+            helps ??= Helps(module, system);
+            yield return new Diagnostic(
+                DiagnosticCodes.PositionalVariantConstruction,
+                PositionalConstructionMessage(site.Owner, site.Variant),
+                DiagnosticSeverity.Error,
+                call.Location)
+            {
+                Help = helps.TryGetValue(call, out var help) ? help : null,
+            };
+        }
 
         // Argument count where the positional form IS sanctioned (0–1 payload
         // fields; arity ≥ 2 already reported above, and repeating the count
@@ -187,10 +186,10 @@ public static class VariantConstructionAnalyzer
     /// payload of two or more fields depends on an order the author cannot see.
     /// </para>
     /// <para>
-    /// The message names the case and its fields in prose and writes no
-    /// spelling for the author to paste: which brace spelling names the case
-    /// depends on the module's imports, a record of the same name and the type
-    /// arguments, which the message does not judge.
+    /// The message names the case and its fields in prose. Which record
+    /// literal names the case depends on the module's imports, a type of the
+    /// same name and the type arguments, so the help writes one only where
+    /// <see cref="Repairs"/> shows it holds.
     /// </para>
     /// </summary>
     internal static string PositionalConstructionMessage(string owner, UnionVariant variant) =>
@@ -262,8 +261,8 @@ public static class VariantConstructionAnalyzer
     /// (TRULIC2133).
     /// <para>
     /// Its readers: this analyzer's named and positional rules,
-    /// <see cref="FieldNameAnalyzer"/>'s path rule, <see cref="CollectSites"/>
-    /// when <c>compile fix</c> has the system, and the emitter's construction
+    /// <see cref="FieldNameAnalyzer"/>'s path rule, <see cref="Repairs"/>, and
+    /// the emitter's construction
     /// (<c>ExpressionEmitter.TypedVariantFactory</c>); the emitter's call target
     /// of a hidden owner reads the same symbol
     /// (<c>ExpressionEmitter.HiddenOwnerVariantTarget</c>), and so does the
@@ -276,9 +275,6 @@ public static class VariantConstructionAnalyzer
     /// Readers that still resolve a payload's case by its spelling, each with
     /// the reason it stays:
     /// <list type="bullet">
-    ///   <item><see cref="CollectSites"/> with no system: there is no analysis;
-    ///   it rewrites only in a module that imports no other, where its own
-    ///   unions are every union in scope, and only a bare call.</item>
     ///   <item><see cref="VariantCallResolver"/>: the emitter's yes-or-no
     ///   fallback where the table records no symbol; it names no case.</item>
     ///   <item><c>ExpressionEmitter.ResolveVariantFactory</c> for calls and
@@ -347,75 +343,390 @@ public static class VariantConstructionAnalyzer
         }
     }
 
-    /// <summary>
-    /// The positional constructions and destructures of a variant with two or
-    /// more payload fields that <c>compile fix</c> rewrites to the bare brace
-    /// with the case's field names, in declaration order over the module. It
-    /// takes only the subset where that brace provably names the same case
-    /// (D45): a bare call or bare positional pattern (neither carries type
-    /// arguments) of a case its own module declares, whose owner declares no
-    /// type parameters, where no type of that name is in scope and no other
-    /// visible union or error declares the case. A generic owner is left out
-    /// because the call and the brace infer its parameters differently:
-    /// unslotted, a call of a case whose fields do not use the parameter is
-    /// accepted while its brace is TRULIC2157, and a call that joins two field
-    /// types is accepted while the brace takes the type of the first field
-    /// (TRULIC2115). Given the modules of the
-    /// system, the case is the binder's (<see cref="PayloadCases"/>); without
-    /// them, a module that imports another is left alone, since an imported
-    /// union may declare the name. Every other site is left to its author,
-    /// whom TRULIC2067 tells which fields to write.
-    /// </summary>
-    public static IReadOnlyList<Site> CollectSites(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? system = null)
+    /// <summary>The positional constructions and destructures of a variant
+    /// with two or more payload fields, other than a <c>rejects</c> head
+    /// (<see cref="RejectionRowAnalyzer"/>'s), with the case each names.</summary>
+    private static IEnumerable<(CallExpr Call, PayloadCase Case)> PositionalSites(
+        ModuleDecl module, PayloadCases cases, HashSet<AstNode> rejectionHeads)
     {
-        var sites = new List<Site>();
-        if (system is not null)
-        {
-            var analysis = ModuleAnalysis.Build(
-                module, [module, .. system.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal))]);
-            var cases = PayloadCases.For(analysis);
-            foreach (var root in RootNodes(module))
-                foreach (var node in Descendants(root))
-                    if (node is CallExpr { Target: IdentifierExpr bare } call
-                        && cases.Of(call) is { Variant.Fields.Count: >= 2 } found
-                        && string.Equals(found.Union.DeclaringModule, module.Name, StringComparison.Ordinal)
-                        && found.Union.TypeParameters.Count == 0
-                        && analysis.BindType(TypeRef.Simple(bare.Name)) is null
-                        && analysis.RejectionDomains.Domains.Count(domain =>
-                            !string.Equals(domain.DeclaringModule, VariantDomains.BuiltInModule, StringComparison.Ordinal)
-                            && domain.Declares(bare.Name)) == 1)
-                        sites.Add(new Site(call, found.Variant, found.Owner));
-            return sites;
-        }
-        if (module.Imports.Any(i => !string.Equals(i.ModulePath, module.Name, StringComparison.Ordinal)))
-            return sites;
-        var variants = BuildVariantIndex(module, null);
-        // Names a bare `Name(args)` could bind to instead of a variant: every
-        // function and every type the module declares (Resolve declines them).
-        var shadowing = BuildShadowingNames(module, null);
-        var generic = new HashSet<string>(
-            VariantDomains.BuildIndex([module], module).Domains
-                .Where(domain => domain.TypeParameters.Count > 0)
-                .Select(domain => domain.Name),
-            StringComparer.Ordinal);
         foreach (var root in RootNodes(module))
-        {
             foreach (var node in Descendants(root))
+                if (node is CallExpr call
+                    && !rejectionHeads.Contains(call)
+                    && cases.Of(call) is { Variant.Fields.Count: >= 2 } site)
+                    yield return (call, site);
+    }
+
+    /// <summary>The help of each positional call in
+    /// <paramref name="module"/>, a construction, a destructure or a
+    /// <c>rejects</c> head: the record literal of <see cref="Repairs"/>,
+    /// typed with the decorating blocks expanded in <paramref name="system"/>,
+    /// so each copy of a written call is typed in its own scope. The copies a
+    /// decorating clause lends to several arrows share one help; a call
+    /// borrowed from another module has none here.</summary>
+    internal static IReadOnlyDictionary<AstNode, string> Helps(ModuleDecl module, IReadOnlyList<ModuleDecl> system)
+    {
+        var analysis = ModuleAnalysis.Build(module, system.Any(m => ReferenceEquals(m, module)) ? system : [module, .. system]);
+        var helps = new Dictionary<AstNode, string>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        foreach (var repair in Repairs(module, analysis, [.. PositionalSites(module, PayloadCases.For(analysis), [])]))
+            helps[repair.Key] = $"write `{repair.Value}`";
+        return helps;
+    }
+
+    /// <summary>
+    /// The record literal that replaces each positional call of
+    /// <paramref name="sites"/> that has one, with the call's arguments as its
+    /// fields. Its head is the call's own spelling, or, for a bare call, the
+    /// case under its owner's name. A literal is taken only where the binder,
+    /// typing the module with it in the call's place, resolves the same case,
+    /// of the same instance, with no typing error in the literal that the call
+    /// did not have (<see cref="Holds"/>). A bare literal beside a type of the
+    /// case's name is that type, and an unslotted literal infers a generic
+    /// owner from its fields, where a call may not. A call whose arguments do
+    /// not pair one to one with the fields, or that stands outside the
+    /// positions <see cref="ReplaceIn"/> reaches, has none; TRULIC2067's
+    /// message still names the fields.
+    /// <para>
+    /// The sites are typed together, each under its first head, until one
+    /// typing holds for every site it holds; there, each literal types as its
+    /// call does, so it holds as it would alone. The sites that do not hold
+    /// are typed together again under their next head, and a site that holds
+    /// under no head together is tried alone, under each head.
+    /// </para>
+    /// <para>
+    /// A repair is made per written place. A clause a decorating block lends
+    /// to several arrows is one place with a call on each, which may name a
+    /// different case; the place is repaired only where every call there
+    /// holds with the same literal.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyDictionary<CallExpr, string> Repairs(
+        ModuleDecl module, ModuleAnalysis analysis, IReadOnlyList<(CallExpr Call, PayloadCase Case)> sites)
+    {
+        var lent = LentNodes(module);
+        sites = [.. sites.Where(site => !lent.Contains(site.Call))];
+        var repairs = new Dictionary<CallExpr, ConstructExpr>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
+        var others = analysis.BuiltOver
+            .Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal)).ToList();
+        var unresolved = sites.Where(site => Heads(site.Call, site.Case).Length > 0).ToList();
+        var alone = new List<(CallExpr Call, PayloadCase Case)>();
+        for (var head = 0; head < 2 && unresolved.Count > 0; head++)
+        {
+            var pending = unresolved.Where(site => Heads(site.Call, site.Case).Length > head).ToList();
+            var failed = new List<(CallExpr Call, PayloadCase Case)>();
+            while (pending.Count > 0)
             {
-                if (node is not CallExpr { Target: IdentifierExpr } call)
-                    continue;
-                var resolved = Resolve(call.Target, variants, shadowing);
-                if (resolved is null || resolved.Value.Variant.Fields.Count < 2 || generic.Contains(resolved.Value.Owner))
-                    continue;
-                // A positional variant application always carries plain-expression
-                // arguments; the named record form parses as ConstructExpr, never
-                // reaching here. Zero-arg calls to a ≥2-field variant are still
-                // wrong (all fields unset) and are reported too.
-                sites.Add(new Site(call, resolved.Value.Variant, resolved.Value.Owner));
+                var together = module;
+                var placed = new List<((CallExpr Call, PayloadCase Case) Site, ConstructExpr Brace)>();
+                foreach (var site in pending)
+                {
+                    var brace = Literal(Heads(site.Call, site.Case)[head], site.Call, site.Case.Variant);
+                    if (ReplaceIn(together, site.Call, brace) is { } next)
+                    {
+                        together = next;
+                        placed.Add((site, brace));
+                    }
+                }
+                if (placed.Count == 0)
+                    break;
+                var retyped = ModuleAnalysis.Build(together, [together, .. others]);
+                var named = placed.Where(p => NamesTheCase(analysis, retyped, p.Site.Call, p.Site.Case, p.Brace)).ToList();
+                var held = named.Where(p => AddsNoError(analysis, retyped, p.Site.Call, p.Site.Case)).ToList();
+                if (held.Count == placed.Count)
+                {
+                    foreach (var (site, brace) in placed)
+                        repairs[site.Call] = brace;
+                    break;
+                }
+                // A literal that names its case but holds an error may hold
+                // it only from a neighbour's literal that names another (a
+                // nested call's), so it stays at this head while such a
+                // neighbour leaves; only a literal of another case moves on.
+                var moving = named.Count < placed.Count
+                    ? placed.Where(p => !named.Contains(p)).ToList()
+                    : placed.Where(p => !held.Contains(p)).ToList();
+                // A nested literal can name another case only because the
+                // literal around it names another, which takes its slot: an
+                // innermost one stays at this head while those around it
+                // move on.
+                bool Around(((CallExpr Call, PayloadCase Case) Site, ConstructExpr Brace) p) =>
+                    moving.Any(other => Encloses(p.Site.Call, other.Site.Call));
+                var staying = moving.Where(p => !Around(p)
+                    && moving.Any(other => Encloses(other.Site.Call, p.Site.Call))).ToList();
+                failed.AddRange(moving.Where(p => !staying.Contains(p)).Select(p => p.Site));
+                pending = [.. placed.Where(p => !moving.Contains(p) || staying.Contains(p)).Select(p => p.Site)];
             }
+            alone.AddRange(failed);
+            unresolved = failed;
         }
-        return sites;
+        foreach (var (call, found) in alone.Where(site => !repairs.ContainsKey(site.Call)).Distinct())
+            foreach (var head in Heads(call, found))
+            {
+                var brace = Literal(head, call, found.Variant);
+                if (ReplaceIn(module, call, brace) is not { } rewritten)
+                    break;
+                if (Holds(analysis, ModuleAnalysis.Build(rewritten, [rewritten, .. others]), call, found, brace))
+                {
+                    repairs[call] = brace;
+                    break;
+                }
+            }
+        // The literal is written as source, which must read back as the same
+        // literal: a lambda, for one, is no field value of a record literal.
+        var patterns = PatternNodes(module);
+        var binders = WholeCaseBinders(module);
+        var written = new Dictionary<CallExpr, string>(RejectionSites.ReferenceComparer<CallExpr>.Instance);
+        foreach (var (call, _) in sites)
+        {
+            if (!repairs.TryGetValue(call, out var brace))
+                continue;
+            var text = Written(brace, call, patterns, binders);
+            var expected = $"{brace.Type.Name}|{(binders.TryGetValue(call, out var binder) ? binder.Name.Name : "")}|"
+                + string.Join(",", brace.Assignments.Select(field => field.Path[0]));
+            var pattern = patterns.Contains(call);
+            if (Shape(text, pattern) == expected)
+                written[call] = text;
+        }
+        // A place holds every call written there, and a decorating clause's
+        // copies there can name cases of other fields or arities.
+        var calls = RootNodes(module).SelectMany(Descendants).OfType<CallExpr>()
+            .Where(call => call.Target is IdentifierExpr or QualifiedIdentifierExpr && !lent.Contains(call))
+            .Distinct(RejectionSites.ReferenceComparer<CallExpr>.Instance)
+            .GroupBy(call => call.Location)
+            .ToDictionary(place => place.Key, place => place.Count());
+        foreach (var place in sites.GroupBy(site => site.Call.Location))
+            if (place.Any(site => !written.ContainsKey(site.Call))
+                || place.Select(site => site.Call).Distinct(RejectionSites.ReferenceComparer<CallExpr>.Instance).Count()
+                   < (calls.TryGetValue(place.Key, out var count) ? count : 0)
+                || place.Select(site => written[site.Call]).Distinct(StringComparer.Ordinal).Count() > 1)
+                foreach (var site in place)
+                    written.Remove(site.Call);
+        return written;
+    }
+
+    /// <summary>The tags of the parameters a decorating block's transition
+    /// borrows from its union's (<see cref="TransitionDecoration.Expand"/>).
+    /// They are copies of what the union's module writes, at that module's
+    /// places, so no repair stands on them here; the block's own parameters
+    /// follow them.</summary>
+    private static HashSet<AstNode> LentNodes(ModuleDecl module)
+    {
+        var lent = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        foreach (var block in module.Declarations.Select(TransitionOwnership.BlockOf))
+            foreach (var entry in block?.Entries.Where(entry => entry.LentFrom is not null) ?? [])
+            {
+                var copies = entry.Params.Take(entry.LentParameters).SelectMany(param => param.Tags).SelectMany(tag => tag.Args);
+                foreach (var copy in copies)
+                    foreach (var node in Descendants(copy))
+                        lent.Add(node);
+            }
+        return lent;
+    }
+
+    /// <summary>The record literal <paramref name="text"/> parses to, as a
+    /// pattern or an expression: its head, whole-case binder and field names;
+    /// null where it parses to no record literal.</summary>
+    private static string? Shape(string text, bool pattern)
+    {
+        try
+        {
+            var parsed = pattern ? Syntax.TrulicParser.ParsePattern(text) : Syntax.TrulicParser.ParseExpression(text);
+            var binder = parsed is BindingPattern binding ? binding.Name.Name : "";
+            return (parsed is BindingPattern whole ? whole.Case : parsed) is ConstructExpr literal
+                ? $"{literal.Type.Name}|{binder}|{string.Join(",", literal.Assignments.Select(field => string.Join(".", field.Path)))}"
+                : null;
+        }
+        catch (Syntax.ParseException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The heads a record literal for <paramref name="call"/> may
+    /// take, in order; none where its arguments do not pair one to one with
+    /// the case's fields.</summary>
+    private static string[] Heads(CallExpr call, PayloadCase found) =>
+        call.Arguments.Count != found.Variant.Fields.Count ? []
+        : call.Target switch
+        {
+            IdentifierExpr bare => [bare.Name, $"{found.Owner}.{bare.Name}"],
+            QualifiedIdentifierExpr qualified => [string.Join(".", qualified.Parts)],
+            _ => [],
+        };
+
+    /// <summary>The record literal under <paramref name="head"/> with the
+    /// call's arguments as the case's fields, in the call's place.</summary>
+    private static ConstructExpr Literal(string head, CallExpr call, UnionVariant variant) =>
+        new(new TypeRef(head, [], call.Target.Location) { End = call.Target.End },
+            [.. variant.Fields.Select((field, i) =>
+                new FieldAssignment([field.Name], call.Arguments[i], call.Arguments[i].Location))],
+            call.Location)
+        { End = call.End };
+
+    /// <summary>Whether <paramref name="brace"/>, typed in
+    /// <paramref name="retyped"/>, names the case <paramref name="analysis"/>
+    /// resolved for <paramref name="call"/>, of the same instance, with no
+    /// typing error inside it that the call did not have. A generic owner's
+    /// literal infers the type arguments from its fields, not as the call
+    /// does, so every typing error inside it is its own.</summary>
+    private static bool Holds(ModuleAnalysis analysis, ModuleAnalysis retyped, CallExpr call, PayloadCase found, ConstructExpr brace) =>
+        NamesTheCase(analysis, retyped, call, found, brace) && AddsNoError(analysis, retyped, call, found);
+
+    /// <summary>The first half of <see cref="Holds"/>: the literal names the
+    /// call's case, of the same instance.</summary>
+    private static bool NamesTheCase(ModuleAnalysis analysis, ModuleAnalysis retyped, CallExpr call, PayloadCase found, ConstructExpr brace) =>
+        PayloadCases.For(retyped).Of(brace) is { } named
+        && string.Equals(named.Union.DeclaringModule, found.Union.DeclaringModule, StringComparison.Ordinal)
+        && string.Equals(named.Owner, found.Owner, StringComparison.Ordinal)
+        && string.Equals(named.Variant.Name, found.Variant.Name, StringComparison.Ordinal)
+        && SameInstance(found, analysis.Typed.TypeOf(call), retyped.Typed.TypeOf(brace));
+
+    /// <summary>The second half of <see cref="Holds"/>: no typing error inside
+    /// the literal that the call did not have.</summary>
+    private static bool AddsNoError(ModuleAnalysis analysis, ModuleAnalysis retyped, CallExpr call, PayloadCase found)
+    {
+        var before = found.Union.TypeParameters.Count > 0 ? new List<(string, string)>()
+            : analysis.Typed.Diagnostics.Where(d => Within(d.Location, call)).Select(d => (d.Code, d.Message)).ToList();
+        return retyped.Typed.Diagnostics.Where(d => Within(d.Location, call))
+            .GroupBy(d => (d.Code, d.Message)).All(after => after.Count() <= before.Count(key => key == after.Key));
+    }
+
+    /// <summary>The module with <paramref name="call"/> replaced: in code, as
+    /// <see cref="Mutation.MutationRewriter"/> replaces a mutation site, or in
+    /// the other positions <see cref="RootNodes"/> reads: a verify row, a
+    /// <c>forall</c>'s <c>where</c>, a transition's source pattern or fact
+    /// head, an example, a field's default and a tag's argument. Null where
+    /// it is in none.</summary>
+    private static ModuleDecl? ReplaceIn(ModuleDecl module, CallExpr call, ConstructExpr brace)
+    {
+        if (Mutation.MutationRewriter.ReplaceInModule(module, call, brace) is { } inCode)
+            return inCode;
+        AstNode? Swap(AstNode? node)
+        {
+            if (node is null)
+                return null;
+            var replaced = Mutation.MutationRewriter.Replace(node, call, brace);
+            return ReferenceEquals(node, replaced) ? null : replaced;
+        }
+        FieldAssignment? Value(FieldAssignment field) =>
+            Swap(field.Value) is { } value ? field with { Value = value } : null;
+        TagApplication? Tag(TagApplication tag) => InOne(tag.Args, Value) is { } args ? tag with { Args = args } : null;
+        ParamDecl? Param(ParamDecl param) => InOne(param.Tags, Tag) is { } tags ? param with { Tags = tags } : null;
+        VerifyPatternItem? Item(VerifyPatternItem item) =>
+            item.Field is { } field && Value(field) is { } valued ? item with { Field = valued }
+            : Swap(item.Predicate) is { } predicate ? item with { Predicate = predicate }
+            : null;
+        VerifyExpectation? Expected(VerifyExpectation expected) =>
+            Swap(expected.EqualityValue) is { } value ? expected with { EqualityValue = value }
+            : Swap(expected.RejectsValue) is { } rejects ? expected with { RejectsValue = rejects }
+            : expected.EmitsValues is { } emits && InOne(emits, Swap) is { } emitted ? expected with { EmitsValues = emitted }
+            : expected.PatternItems is { } items && InOne(items, Item) is { } matched ? expected with { PatternItems = matched }
+            : expected.TaggedWith is { } tagged && InOne(tagged, Tag) is { } tags ? expected with { TaggedWith = tags }
+            : null;
+        VerifyAssertion? Row(VerifyAssertion row) =>
+            InOne(row.Inputs, Swap) is { } inputs ? row with { Inputs = inputs }
+            : Expected(row.Expected) is { } expected ? row with { Expected = expected }
+            : null;
+        VerifyBlock? Block(VerifyBlock block) => InOne(block.Assertions, Row) is { } rows ? block with { Assertions = rows } : null;
+        ForallBlock? Forall(ForallBlock block) =>
+            InOne(block.Assertions, Row) is { } rows ? block with { Assertions = rows }
+            : Swap(block.Where) is { } where ? block with { Where = where }
+            : null;
+        ExampleBlock? Example(ExampleBlock example) =>
+            InOne(example.Assignments, Value) is { } assignments ? example with { Assignments = assignments } : null;
+        FieldDecl? Field(FieldDecl field) =>
+            Swap(field.Default) is { } value ? field with { Default = value }
+            : InOne(field.Tags, Tag) is { } tags ? field with { Tags = tags }
+            : null;
+        TransitionArrow? Arrow(TransitionArrow arrow) =>
+            arrow.SourcePatterns is { } sources && InOne(sources, Swap) is { } swapped ? arrow with { SourcePatterns = swapped } : null;
+        TransitionEntry? Entry(TransitionEntry entry) =>
+            Swap(entry.HeadPattern) is { } head ? entry with { HeadPattern = head }
+            : InOne(entry.Arrows, Arrow) is { } arrows ? entry with { Arrows = arrows }
+            : InOne(entry.Params, Param) is { } parameters ? entry with { Params = parameters }
+            : null;
+        HandlesGroup? Group(HandlesGroup group) => InOne(group.Facts, Entry) is { } facts ? group with { Facts = facts } : null;
+        TransitionsBlock? Transitions(TransitionsBlock? block) =>
+            block is null ? null
+            : InOne(block.VerifyBlocks, Block) is { } blocks ? block with { VerifyBlocks = blocks }
+            : InOne(block.ForallBlocks, Forall) is { } foralls ? block with { ForallBlocks = foralls }
+            : InOne(block.Entries, Entry) is { } entries ? block with { Entries = entries }
+            : InOne(block.Handles, Group) is { } groups ? block with { Handles = groups }
+            : null;
+        var declarations = InOne<AstNode>(module.Declarations, declaration => declaration switch
+        {
+            FunctionDecl fn => InOne(fn.VerifyBlocks, Block) is { } blocks ? fn with { VerifyBlocks = blocks }
+                : InOne(fn.ForallBlocks, Forall) is { } foralls ? fn with { ForallBlocks = foralls }
+                : InOne(fn.Params, Param) is { } parameters ? fn with { Params = parameters }
+                : InOne(fn.ReturnTags, Tag) is { } tags ? fn with { ReturnTags = tags }
+                : null,
+            TypeAliasDecl alias => InOne(alias.VerifyBlocks, Block) is { } blocks ? alias with { VerifyBlocks = blocks } : null,
+            ShapeDecl shape => Transitions(shape.Transitions) is { } block ? shape with { Transitions = block }
+                : InOne(shape.Examples, Example) is { } examples ? shape with { Examples = examples }
+                : InOne(shape.Fields, Field) is { } fields ? shape with { Fields = fields }
+                : null,
+            EntityDecl entity => Transitions(entity.Transitions) is { } block ? entity with { Transitions = block }
+                : InOne(entity.Examples, Example) is { } examples ? entity with { Examples = examples }
+                : InOne(entity.Fields, Field) is { } fields ? entity with { Fields = fields }
+                : null,
+            UnionDecl union => Transitions(union.Transitions) is { } block ? union with { Transitions = block } : null,
+            _ => null,
+        });
+        return declarations is null ? null : module with { Declarations = declarations };
+    }
+
+    /// <summary><paramref name="items"/> with the first item
+    /// <paramref name="replace"/> changes replaced, or null where it changes none.</summary>
+    private static IReadOnlyList<T>? InOne<T>(IReadOnlyList<T> items, Func<T, T?> replace) where T : class
+    {
+        for (var i = 0; i < items.Count; i++)
+            if (replace(items[i]) is { } replaced)
+                return [.. items.Select((item, j) => j == i ? replaced : item)];
+        return null;
+    }
+
+    /// <summary>Whether two values of one case are of one instance: always
+    /// for an owner with no type parameters, else where both are typed with
+    /// the same type arguments.</summary>
+    private static bool SameInstance(PayloadCase found, BoundType? call, BoundType? brace) =>
+        found.Union.TypeParameters.Count == 0
+        || call is not null && brace is not null
+           && call.TypeArguments.Count == brace.TypeArguments.Count
+           && call.TypeArguments.Zip(brace.TypeArguments, ModuleAnalysis.SameType).All(same => same);
+
+    /// <summary>Whether <paramref name="outer"/>'s span holds
+    /// <paramref name="inner"/>'s and is longer: the copies a decorating
+    /// clause lends to several arrows share one span, and none encloses
+    /// another.</summary>
+    private static bool Encloses(AstNode outer, AstNode inner) =>
+        Within(inner.Location, outer) && inner.End is { } end && outer.End is { } outerEnd
+        && (end.Line, end.Column).CompareTo((outerEnd.Line, outerEnd.Column)) <= 0
+        && (inner.Location != outer.Location || end != outerEnd);
+
+    private static bool Within(SourceLocation at, AstNode node) =>
+        node.End is { } end
+        && (at.Line, at.Column).CompareTo((node.Location.Line, node.Location.Column)) >= 0
+        && (at.Line, at.Column).CompareTo((end.Line, end.Column)) < 0;
+
+    /// <summary>The record literal as the help shows it, printed from the
+    /// node <see cref="Repairs"/> typed: a whole-case binder keeps its name,
+    /// and a pattern prints as one.</summary>
+    private static string Written(
+        ConstructExpr brace, CallExpr call, HashSet<AstNode> patterns, Dictionary<AstNode, BindingPattern> binders) =>
+        binders.TryGetValue(call, out var binder) ? Formatting.Formatter.FormatPattern(binder with { Case = brace })
+        : patterns.Contains(call) ? Formatting.Formatter.FormatPattern(brace)
+        : Formatting.Formatter.FormatExpression(brace);
+
+    /// <summary>Each positional case a whole-case binder names
+    /// (<c>Rect rect(w, h)</c>), with its binder.</summary>
+    private static Dictionary<AstNode, BindingPattern> WholeCaseBinders(ModuleDecl module)
+    {
+        var binders = new Dictionary<AstNode, BindingPattern>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        foreach (var root in RootNodes(module))
+            foreach (var node in Descendants(root))
+                if (node is BindingPattern { Case: CallExpr call } binder)
+                    binders[call] = binder;
+        return binders;
     }
 
     // -------------------------------------------------------------------------
@@ -432,8 +743,8 @@ public static class VariantConstructionAnalyzer
 
     /// <summary>
     /// Whether a call target is a VARIANT CONSTRUCTION rather than a real call,
-    /// answered by the same <see cref="Resolve(AstNode, VariantIndex, HashSet{string})"/>
-    /// the <c>compile fix</c> sites use — qualified <c>Union.Variant(…)</c> resolves by owner;
+    /// answered by <see cref="Resolve(AstNode, VariantIndex, HashSet{string})"/>
+    /// — qualified <c>Union.Variant(…)</c> resolves by owner;
     /// a bare <c>Name(…)</c> only when a single visible variant carries the name
     /// AND no function or type shares it, because such a name binds the
     /// function. Codegen asks this instead of re-deriving the question from a
@@ -461,15 +772,6 @@ public static class VariantConstructionAnalyzer
     /// the same list the variant-domain index is built from.</summary>
     public static VariantCallResolver BuildCallResolver(ModuleDecl? owner, IReadOnlyList<ModuleDecl> scope) =>
         new(BuildVariantIndex(scope, owner), BuildShadowingNames(scope));
-
-    private static VariantIndex BuildVariantIndex(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules)
-    {
-        var scope = new List<ModuleDecl>(1 + (importedModules?.Count ?? 0)) { module };
-        if (importedModules is not null)
-            scope.AddRange(importedModules);
-        return BuildVariantIndex(scope, module);
-    }
 
     private static VariantIndex BuildVariantIndex(IReadOnlyList<ModuleDecl> scope, ModuleDecl? owner)
     {
@@ -524,11 +826,6 @@ public static class VariantConstructionAnalyzer
     /// <summary>Names a bare <c>Name(args)</c> could bind to instead of a
     /// variant: every function and every declared type across the module and its
     /// imports.</summary>
-    private static HashSet<string> BuildShadowingNames(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules) =>
-        BuildShadowingNames(
-            new[] { module }.Concat(importedModules ?? System.Array.Empty<ModuleDecl>()).ToList());
-
     private static HashSet<string> BuildShadowingNames(IReadOnlyList<ModuleDecl> scope)
     {
         var names = new HashSet<string>(System.StringComparer.Ordinal);
