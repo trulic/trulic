@@ -904,7 +904,8 @@ public sealed class SemanticAnalyzer
             var reported = sourceErrors[module.Name].Concat(typingErrors
                 .Where(error => error.ModuleName == module.Name)
                 .Select(error => error.Diagnostic)).ToList();
-            typingErrors.AddRange(analyses.For(module).Typed.DiagnosticsBeside(reported)
+            var analysis = analyses.For(module);
+            typingErrors.AddRange(analysis.Typed.DiagnosticsBeside(reported, analysis)
                 .Select(hole => (module.Name, hole.Diagnostic, hole.BranchJoin)));
         }
 

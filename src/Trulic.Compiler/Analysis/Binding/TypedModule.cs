@@ -127,7 +127,7 @@ internal sealed class TypedModule
     private readonly Dictionary<SourceLocation, (int Parts, BoundTypeIdentity.Declared Owner)> _pathPrefixRejections = new();
     private readonly Dictionary<AstNode, BoundType> _receivers = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, BoundType> _receiversAt = new();
-    private readonly List<(Diagnostic Diagnostic, AstNode Root, IReadOnlyList<AstNode> Causes, AstNode? BranchJoin)> _holes = [];
+    private readonly List<(Diagnostic Diagnostic, AstNode Root, IReadOnlyList<AstNode> Causes, bool BesideJoins, AstNode? BranchJoin)> _holes = [];
     private readonly Dictionary<AstNode, Hole> _holeNodes = new(ByReference.Instance);
     private readonly Dictionary<FieldAssignment, BoundType?> _fieldOwners = new(ByReference.Instance);
 
@@ -143,10 +143,81 @@ internal sealed class TypedModule
     /// <paramref name="errors"/> causes. A hole is another rule's cascade only
     /// when that rule's error lies in what the hole reads: the statement that
     /// holds it, or a binding its names read (<see cref="Hole.Causes"/>). An
-    /// independent hole in the same body still reports (Codex P3).</summary>
-    internal IEnumerable<(Diagnostic Diagnostic, AstNode? BranchJoin)> DiagnosticsBeside(IReadOnlyList<Diagnostic> errors) =>
-        _holes.Where(hole => !errors.Any(error => hole.Causes.Any(cause => Within(error.Location, cause))))
+    /// independent hole in the same body still reports (Codex P3).
+    /// A join refusal is never the cause of a slot refusal whose value type
+    /// and slot type are both known, and neither is any error in another
+    /// result of a merge whose join is refused (§3.3.1, #1473).</summary>
+    internal IEnumerable<(Diagnostic Diagnostic, AstNode? BranchJoin)> DiagnosticsBeside(IReadOnlyList<Diagnostic> errors, ModuleAnalysis analysis) =>
+        _holes.Where(hole => !errors.Any(error => hole.Causes.Any(cause => Within(error.Location, cause)
+                && !(hole.BesideJoins && (IsJoinRefusal(error, cause)
+                    || InAnotherResult(error.Location, hole.Diagnostic.Location, cause, errors, analysis))))))
             .Select(hole => (hole.Diagnostic, hole.BranchJoin));
+
+    /// <summary>Whether <paramref name="error"/> refuses the join of a merge
+    /// no slot types: a list literal with no slot whose elements mix types
+    /// (TRULIC2121), or the refusal of a branch the pass found to disagree,
+    /// matched by its place and the code that refusal has (TRULIC2146,
+    /// TRULIC2147 or TRULIC2115), so another rule's error at that place is
+    /// none.</summary>
+    private bool IsJoinRefusal(Diagnostic error, AstNode within)
+    {
+        _joinRefusals ??= [.. _joins.Select(entry => DisagreementAt(entry.Key, entry.Value.Disagreement)).OfType<BranchDisagreement>()
+            .Select(disagreement => (disagreement.Result.Location, disagreement.Mismatch switch
+            {
+                null => DiagnosticCodes.ScalarSlotTypeMismatch,
+                { Kind: ConversionLattice.Misfit.TypeArguments } => DiagnosticCodes.GenericTypeArgumentMismatch,
+                _ => DiagnosticCodes.DeclaredTypeMismatch,
+            }))];
+        return _joinRefusals.Contains((error.Location, error.Code))
+            || error.Code == DiagnosticCodes.ListLiteralNeedsElementType && MixedListAt(within, error.Location);
+    }
+
+    /// <summary>Whether <paramref name="error"/> and <paramref name="hole"/>
+    /// lie in two different results of a merge within
+    /// <paramref name="within"/> whose join is refused: each result is
+    /// judged as it stands alone. The results are the ones the join reads,
+    /// one level down (<see cref="Typer.BranchResults"/>).</summary>
+    private bool InAnotherResult(SourceLocation error, SourceLocation hole, AstNode within, IReadOnlyList<Diagnostic> errors,
+        ModuleAnalysis analysis)
+    {
+        IReadOnlyList<AstNode>? ResultsOf(AstNode node) => node switch
+        {
+            ListExpr { Elements.Count: > 1 } list when SlotAt(list) is null && errors.Any(other =>
+                other.Code == DiagnosticCodes.ListLiteralNeedsElementType && other.Location == list.Location) => list.Elements,
+            _ when JoinEntry(node) is { } entry && DisagreementAt(node, entry.Disagreement) is { } disagreement
+                && errors.Any(other => other.Location == disagreement.Result.Location) => [.. Typer.BranchResults(node)],
+            _ => null,
+        };
+        // A nested branch joins through the merge that holds it; where its
+        // own results disagree as its join judges them (a refused
+        // construction at its agreeing instance), each of them is a result
+        // too.
+        IReadOnlyList<AstNode>? Disagreeing(AstNode branch)
+        {
+            if (!ResultFlow.Branches(branch)) return null;
+            var inner = Typer.BranchResults(branch).ToList();
+            var joined = Typer.JoinTypes(inner, TypeOf, this, analysis);
+            var types = inner.Select(result => joined is not null && joined.TryGetValue(result, out var type) ? type : TypeOf(result)).ToList();
+            return types is [{ } first, _, ..] && types.All(type => type is not null)
+                && types.Any(type => !ModuleAnalysis.SameType(type!, first)) ? inner : null;
+        }
+        for (var results = ResultsOf(within); results is not null
+             && results.FirstOrDefault(result => Within(error, result)) is { } errorIn
+             && results.FirstOrDefault(result => Within(hole, result)) is { } holeIn;)
+        {
+            if (!ReferenceEquals(errorIn, holeIn))
+                return true;
+            results = Disagreeing(holeIn);
+        }
+        return (within.End is null || Within(error, within) && Within(hole, within))
+            && AstWalk.Children(within).Any(child => InAnotherResult(error, hole, child, errors, analysis));
+    }
+
+    private bool MixedListAt(AstNode node, SourceLocation at) =>
+        node is ListExpr { Elements.Count: > 1 } list && list.Location == at && SlotAt(list) is null
+        || (node.End is null || Within(at, node)) && AstWalk.Children(node).Any(child => MixedListAt(child, at));
+
+    private HashSet<(SourceLocation, string)>? _joinRefusals;
 
     /// <summary>A node the typing pass could not type: whether its cause is
     /// another hole it follows (a cascade, which reports nothing of its own),
@@ -680,14 +751,74 @@ internal sealed class TypedModule
     /// </summary>
     internal IReadOnlyList<BranchDisagreement> DisagreementsBelow(AstNode value) =>
         [.. ResultFlow.OutermostBranches(value)
-            .Select(branch => JoinEntry(branch)?.Disagreement)
+            .Select(branch => JoinEntry(branch) is { } entry ? DisagreementAt(branch, entry.Disagreement) : null)
             .OfType<BranchDisagreement>()];
+
+    /// <summary>The instance a construction refused for a sibling pair has
+    /// in a join with no slot (§3.3.1, #1473): the one its own fields agree
+    /// on, where each parameter with a sibling pair is still the parameter,
+    /// and the one its first evidence gives, as its control has.</summary>
+    internal (BoundType Agreeing, BoundType FirstEvidence)? RefusedInstance(AstNode construct) =>
+        _refusedInstances.TryGetValue(construct, out var instance) ? instance
+        : _refusedInstancesAt.TryGetValue(SiteKey.Of(construct), out instance) ? instance : null;
+
+    internal void RecordRefusedInstance(AstNode construct, BoundType agreeing, BoundType firstEvidence)
+    {
+        _refusedInstances[construct] = (agreeing, firstEvidence);
+        _refusedInstancesAt[SiteKey.Of(construct)] = (agreeing, firstEvidence);
+    }
+
+    /// <summary>Whether the pass last walked the list literal
+    /// <paramref name="list"/> with no slot, so its elements join.</summary>
+    internal bool HasNoSlot(AstNode list) => _unslottedLists.Contains(SiteKey.Of(list)) && !IsReadMerge(list);
+
+    /// <summary>Records that a use reads the merge <paramref name="value"/> (a
+    /// list literal, <c>if</c>, <c>match</c> or <c>table</c>), the value of a
+    /// <c>let</c> that states no type: the read gives it its type, so it has
+    /// no join (§3.3.1).</summary>
+    internal void RecordReadMerge(AstNode value) => _readMerges.Add(SiteKey.Of(value));
+
+    /// <summary>Whether a use reads the merge <paramref name="value"/>
+    /// (<see cref="RecordReadMerge"/>).</summary>
+    internal bool IsReadMerge(AstNode value) => _readMerges.Contains(SiteKey.Of(value));
+
+    private readonly HashSet<SiteKey> _readMerges = new();
+
+    internal void RecordListSlot(AstNode list, bool slotted)
+    {
+        if (slotted) _unslottedLists.Remove(SiteKey.Of(list));
+        else _unslottedLists.Add(SiteKey.Of(list));
+    }
+
+    private readonly HashSet<SiteKey> _unslottedLists = new();
+
+    private readonly Dictionary<AstNode, (BoundType, BoundType)> _refusedInstances = new(ByReference.Instance);
+    private readonly Dictionary<SiteKey, (BoundType, BoundType)> _refusedInstancesAt = new();
 
     internal void RecordJoin(AstNode branch, BranchJoin join, BranchDisagreement? disagreement)
     {
         _joins[branch] = (join, disagreement);
         _joinsAt[SiteKey.Of(branch)] = (join, disagreement);
+        _unjudged.Remove(SiteKey.Of(branch));
     }
+
+    /// <summary>As <see cref="RecordJoin(AstNode, BranchJoin, BranchDisagreement?)"/>,
+    /// with the disagreement judged as the results join, where a construction
+    /// refused for a sibling pair joins at its agreeing instance, and the one
+    /// as they stand (<paramref name="unjudged"/>), which a read merge keeps (§3.3.1).</summary>
+    internal void RecordJoin(AstNode branch, BranchJoin join, BranchDisagreement? disagreement, BranchDisagreement? unjudged)
+    {
+        RecordJoin(branch, join, disagreement);
+        _unjudged[SiteKey.Of(branch)] = unjudged;
+    }
+
+    private readonly Dictionary<SiteKey, BranchDisagreement?> _unjudged = new();
+
+    /// <summary>The disagreement of a branch's results: as they join, or, for
+    /// a branch a use reads, as they stand, since the read gives it its type
+    /// and it has no join (§3.3.1).</summary>
+    private BranchDisagreement? DisagreementAt(AstNode branch, BranchDisagreement? judged) =>
+        IsReadMerge(branch) && _unjudged.TryGetValue(SiteKey.Of(branch), out var unjudged) ? unjudged : judged;
 
     /// <summary>Forgets the join of a branch the pass walks again at a
     /// slot.</summary>
@@ -695,6 +826,7 @@ internal sealed class TypedModule
     {
         _joins.Remove(branch);
         _joinsAt.Remove(SiteKey.Of(branch));
+        _unjudged.Remove(SiteKey.Of(branch));
     }
 
     internal void RecordSymbol(AstNode node, Symbol symbol)
@@ -780,9 +912,12 @@ internal sealed class TypedModule
 
     /// <summary>Reports a hole of <paramref name="root"/>; an error another
     /// rule reports within one of <paramref name="causes"/> is its cause
-    /// (<see cref="DiagnosticsBeside"/>).</summary>
-    internal void ReportHole(Diagnostic diagnostic, AstNode root, IReadOnlyList<AstNode> causes, AstNode? branchJoin = null) =>
-        _holes.Add((diagnostic, root, causes, branchJoin));
+    /// (<see cref="DiagnosticsBeside"/>);
+    /// <paramref name="besideJoins"/>: a slot refusal whose value and slot
+    /// types are both known, which no join refusal causes.</summary>
+    internal void ReportHole(Diagnostic diagnostic, AstNode root, IReadOnlyList<AstNode> causes, bool besideJoins = false,
+        AstNode? branchJoin = null) =>
+        _holes.Add((diagnostic, root, causes, besideJoins, branchJoin));
 
     /// <summary>Drops the holes of one root before it is typed again.</summary>
     internal void RetractHoles(AstNode root) => _holes.RemoveAll(hole => ReferenceEquals(hole.Root, root));

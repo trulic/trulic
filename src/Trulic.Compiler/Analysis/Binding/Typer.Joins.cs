@@ -302,6 +302,161 @@ internal sealed partial class Typer
 
     private static AstNode Unwrap(AstNode node) => node is ExprStatement { Expression: var inner } ? inner : node;
 
+    /// <summary>
+    /// The type each of <paramref name="results"/> takes part in the join of
+    /// a merge with no slot as (§3.3.1, #1473), where one of them is a
+    /// construction refused for a sibling pair (<see cref="TypedModule.RefusedInstance"/>),
+    /// or a list or a <c>Some</c> of one: that construction joins at the
+    /// instance its own fields agree on, and a parameter with a sibling pair
+    /// matches any type, so it takes the argument of the first other result
+    /// that agrees with that instance everywhere else, and else its first
+    /// evidence. Inside a list or a <c>Some</c> result, the other results'
+    /// element or payload types count as such results too
+    /// (passed down as peers), so the parameter matches any type at every
+    /// depth. Every other result is its own type, except an open one: a
+    /// <c>[]</c>, a <c>None</c>, or a result whose type is still open
+    /// (<c>List&lt;Quad&gt;</c>, read from refused syntax). It takes the
+    /// others' type where all of them that have one agree, and else none.
+    /// Null where no result holds such a construction.
+    /// </summary>
+    /// <remarks>An open result that takes no type is in the answer as null,
+    /// and so is a list, a <c>Some</c> or a branch whose own join is refused
+    /// (<c>[R, RF]</c>): it gives the join no type, as in the control, and
+    /// the others type it. Any other result with no type is left out, so its
+    /// own reading stands.</remarks>
+    internal static Dictionary<AstNode, BoundType?>? JoinTypes(
+        IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, TypedModule typed, ModuleAnalysis analysis)
+    {
+        if (JoinTypes(results, typeOf, typed, analysis, null, out var untyped) is not { } types) return null;
+        foreach (var part in types.Keys.Where(part => types[part] is null && !untyped.Contains(part)).ToList())
+            types.Remove(part);
+        return types;
+    }
+
+    private static Dictionary<AstNode, BoundType?>? JoinTypes(
+        IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, TypedModule typed, ModuleAnalysis analysis,
+        IReadOnlyList<BoundType>? outer, out HashSet<AstNode> untyped)
+    {
+        var parts = results.Select(Unwrap).ToList();
+        var openParts = new HashSet<AstNode>(ByReference.Instance);
+        untyped = openParts;
+        if (!parts.Any(part => HoldsARefusal(part, typeOf, typed))) return null;
+        var types = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
+        foreach (var part in parts.Where(part => !HoldsARefusal(part, typeOf, typed)))
+        {
+            types[part] = typeOf(part);
+            if (types[part] is { } own ? OpenWithin(own, analysis) : Empty(part))
+                openParts.Add(part);
+        }
+        foreach (var part in parts.Where(part => HoldsARefusal(part, typeOf, typed)))
+            types[part] = JoinTypeOf(part,
+                [.. parts.Where(peer => types.ContainsKey(peer) && !openParts.Contains(peer)).Select(peer => types[peer]).OfType<BoundType>(), .. outer ?? []],
+                typeOf, typed, analysis);
+        var refusedWithin = parts.Where(part => types[part] is null
+            && (part is ListExpr or SomeExpr || part is ConstructExpr map && Walker.OpenMap(map) || ResultFlow.Branches(part))
+            && HoldsARefusal(part, typeOf, typed)).ToList();
+        // An open result lands at the others' type, not at one read from a
+        // refused construction's syntax, where the others agree on one.
+        var others = parts.Where(part => !openParts.Contains(part) && types[part] is not null).Select(part => types[part]!).ToList();
+        var landing = others is [var first, ..] && others.All(other => ModuleAnalysis.SameType(other, first)) ? first : null;
+        foreach (var part in openParts)
+            types[part] = landing;
+        openParts.UnionWith(refusedWithin);
+        return types;
+    }
+
+    /// <summary>Whether <paramref name="type"/> holds a generic declaration
+    /// with no type arguments (<c>Quad</c> in <c>List&lt;Quad&gt;</c>).</summary>
+    private static bool OpenWithin(BoundType type, ModuleAnalysis analysis) =>
+        type.TypeArguments.Count == 0
+            ? analysis.GenericUnionOf(type) is not null
+              || analysis.ResolveBaseType(type)?.Base is { TypeArguments.Count: 0 } resolved
+                 && analysis.DeclarationOf(resolved) is { Arity: > 0, Declaration: Ast.ShapeDecl or Ast.EntityDecl }
+            : type.TypeArguments.Any(argument => OpenWithin(argument, analysis));
+
+    /// <summary>Whether <paramref name="part"/> is an empty result: a
+    /// <c>[]</c>, a <c>None</c>, or a list of them (<c>[[]]</c>).</summary>
+    private static bool Empty(AstNode part) => part is ListExpr list ? list.Elements.All(element => Empty(Unwrap(element))) : IsNone(part);
+
+    /// <summary>Whether <paramref name="node"/> is a refused construction
+    /// with no type, or a list, a <c>Some</c>, a branch or an open map
+    /// literal that holds one, whose type the syntax or its parts alone give
+    /// at most (<c>List&lt;Quad&gt;</c>).</summary>
+    private static bool HoldsARefusal(AstNode node, Func<AstNode, BoundType?> typeOf, TypedModule typed) =>
+        node switch
+        {
+            ListExpr list => list.Elements.Any(element => HoldsARefusal(Unwrap(element), typeOf, typed)),
+            SomeExpr some => HoldsARefusal(Unwrap(some.Value), typeOf, typed),
+            ConstructExpr map when Walker.OpenMap(map) => map.Assignments.Any(entry =>
+                HoldsARefusal(Unwrap(entry.Key!), typeOf, typed) || HoldsARefusal(Unwrap(entry.Value), typeOf, typed)),
+            _ when ResultFlow.Branches(node) => BranchResults(node).Any(result => HoldsARefusal(result, typeOf, typed)),
+            _ => typeOf(node) is null && typed.RefusedInstance(node) is not null,
+        };
+
+    private static BoundType? JoinTypeOf(
+        AstNode node, IReadOnlyList<BoundType> peers, Func<AstNode, BoundType?> typeOf, TypedModule typed, ModuleAnalysis analysis)
+    {
+        if (typed.RefusedInstance(node) is var (agreeing, firstEvidence))
+        {
+            var joined = peers.FirstOrDefault(peer => peer.Identity == agreeing.Identity
+                && peer.TypeArguments.Count == agreeing.TypeArguments.Count
+                && agreeing.TypeArguments.Select((argument, index) => argument.Identity is BoundTypeIdentity.TypeParameter
+                    || ModuleAnalysis.SameType(argument, peer.TypeArguments[index])).All(agrees => agrees)) ?? firstEvidence;
+            return Walker.MentionsAParameter(joined) ? null : joined;
+        }
+        if (ResultFlow.Branches(node))
+            return Agreed(JoinTypes(BranchResults(node), typeOf, typed, analysis, peers, out _));
+        if (node is SomeExpr some)
+            return JoinTypeOf(Unwrap(some.Value), Inner(peers, "Option"), typeOf, typed, analysis) is { } payload
+                ? analysis.BuiltInType("Option", [payload], payload.Type.Location)
+                : null;
+        if (node is ConstructExpr map && Walker.OpenMap(map))
+        {
+            var mapPeers = peers.Where(peer => peer.Identity is BoundTypeIdentity.BuiltIn { Name: "Map" } && peer.TypeArguments.Count == 2).ToList();
+            BoundType? Side(IReadOnlyList<AstNode> parts, int argument)
+            {
+                if (JoinTypes(parts, typeOf, typed, analysis, [.. mapPeers.Select(peer => peer.TypeArguments[argument])], out _) is { } joined)
+                    return Agreed(joined);
+                var own = parts.Select(part => typeOf(Unwrap(part))).ToList();
+                return own is [{ } first, ..] && own.All(type => type is not null && ModuleAnalysis.SameType(type, first)) ? first : null;
+            }
+            return Side([.. map.Assignments.Select(entry => (AstNode)entry.Key!)], 0) is { } key
+                && Side([.. map.Assignments.Select(entry => entry.Value)], 1) is { } value
+                ? analysis.BuiltInType("Map", [key, value], map.Location)
+                : null;
+        }
+        return node is ListExpr list
+            && Agreed(JoinTypes(list.Elements, typeOf, typed, analysis, Inner(peers, "List"), out _)) is { } item
+            ? analysis.BuiltInType("List", [item], item.Type.Location)
+            : null;
+    }
+
+    /// <summary>The results of a branch, one level down: a nested branch is
+    /// one result, and joins through its own results.</summary>
+    internal static IEnumerable<AstNode> BranchResults(AstNode branch) => Unwrap(branch) switch
+    {
+        IfExpr conditional => [Unwrap(conditional.ThenBranch), Unwrap(conditional.ElseBranch)],
+        MatchExpr match => match.Arms.Select(arm => Unwrap(arm.Body)),
+        TableExpr table => table.Rows.Select(row => Unwrap(row.Result)),
+        Block { TrailingExpr: { } trailing } => [Unwrap(trailing)],
+        _ => [],
+    };
+
+    /// <summary>The one type all of <paramref name="parts"/> join at, or null
+    /// where one has none or two disagree: that join is refused.</summary>
+    private static BoundType? Agreed(Dictionary<AstNode, BoundType?>? parts) =>
+        parts is { Count: > 0 } && parts.Values.First() is { } first
+        && parts.Values.All(other => other is not null && ModuleAnalysis.SameType(other, first))
+            ? first
+            : null;
+
+    /// <summary>The element or payload types of the <paramref name="holder"/>
+    /// types among <paramref name="peers"/>.</summary>
+    private static List<BoundType> Inner(IReadOnlyList<BoundType> peers, string holder) =>
+        [.. peers.Where(peer => peer.Identity is BoundTypeIdentity.BuiltIn { Name: var name } && name == holder
+                && peer.TypeArguments.Count == 1)
+            .Select(peer => peer.TypeArguments[0])];
+
     private static bool IsNone(AstNode node) =>
         node is NoneExpr or IdentifierExpr { Name: "None" } or LiteralExpr { Kind: LiteralKind.None };
 

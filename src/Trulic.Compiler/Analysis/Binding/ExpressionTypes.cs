@@ -765,7 +765,8 @@ internal static class ExpressionTypes
         IReadOnlyDictionary<string, TypeRef> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
-        ISet<string>? binders = null)
+        ISet<string>? binders = null,
+        IReadOnlyDictionary<AstNode, BoundType?>? joinTypes = null)
     {
         if (list.Elements.Count == 0)
             return new ListComposition(
@@ -774,7 +775,11 @@ internal static class ExpressionTypes
         var elements = new List<BoundType>(list.Elements.Count);
         foreach (var item in list.Elements)
         {
-            var type = Read(item, scope, types, boundTypes, analysis, binders);
+            // A result the join gives no type (an open one beside results
+            // that disagree) has none here either.
+            var type = joinTypes is not null && joinTypes.TryGetValue(item, out var joined)
+                ? joined
+                : Read(item, scope, types, boundTypes, analysis, binders);
             if (type is null)
                 return new ListComposition(
                     ListCompositionKind.Unknown, null, elements);

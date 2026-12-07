@@ -270,6 +270,70 @@ public class GenericEvidenceSetTests
         Assert.Equal(2, AssertTheUnreadProgram(Module, "H(q)").Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
     }
 
+    /// <summary>A merge whose results hold refused constructions, directly or in a list or a
+    /// <c>Some</c>, and that only the reader types, also inside a list or a <c>Some</c> value, has
+    /// the diagnostics of the program with <c>return 1;</c> less that program's join refusal and its
+    /// refusal of an empty result: the read gives the merge its type, so it has no join (§3.3.1,
+    /// criterion 9).</summary>
+    [Theory]
+    [InlineData("Gl", "[{0}, {1}]", 2)]
+    [InlineData("G", "if (b) {{ {0} }} else {{ {1} }}", 2)]
+    [InlineData("G", "match n {{ 1 => {0}, _ => {1} }}", 2)]
+    [InlineData("Gm", "Map {{ \"a\": {0}, \"b\": {1} }}", 2)]
+    // A branch whose results hold the refused constructions in a list or a `Some`, with and
+    // without an empty result: the read gives the empty result its type too.
+    [InlineData("Gl", "if (b) {{ [{0}] }} else {{ [{1}] }}", 2)]
+    [InlineData("Go", "if (b) {{ Some({0}) }} else {{ Some({1}) }}", 2)]
+    [InlineData("Gl", "table (n) {{ (1) => [{0}], (_) => [{1}] }}", 2)]
+    [InlineData("Gl", "if (b) {{ [Quad {{ A: o, B: o, C: r, D: r }}] }} else {{ [{1}] }}", 1)]
+    [InlineData("Gll", "if (b) {{ [[{0}]] }} else {{ [[{1}]] }}", 2)]
+    [InlineData("Gl", "match n {{ 1 => [{0}], 2 => [{1}], _ => [] }}", 2)]
+    [InlineData("Gl", "match n {{ 1 => [{0}], 2 => [{1}] }}", 2)]
+    [InlineData("Gl", "table (n) {{ (1) => [{0}], (2) => [{1}], (_) => [] }}", 2)]
+    [InlineData("Go", "match n {{ 1 => Some({0}), 2 => Some({1}), _ => None }}", 2)]
+    [InlineData("Gl", "if (b) {{ [Quad {{ A: o, B: u, C: \"x\", D: \"y\" }}] }} else {{ if (o == o) {{ [{1}] }} else {{ [] }} }}", 2)]
+    // A branch inside a list or a `Some` value, at any depth.
+    [InlineData("Gl", "[if (b) {{ {0} }} else {{ {1} }}]", 2)]
+    [InlineData("Gl", "[match n {{ 1 => {0}, _ => {1} }}]", 2)]
+    [InlineData("Go", "Some(if (b) {{ {0} }} else {{ {1} }})", 2)]
+    [InlineData("Go", "Some(table (n) {{ (1) => {0}, (_) => {1} }})", 2)]
+    [InlineData("Gll", "[if (b) {{ [{0}] }} else {{ [{1}] }}]", 2)]
+    [InlineData("Gs", "[if (b) {{ Some({0}) }} else {{ Some({1}) }}]", 2)]
+    [InlineData("Gll", "[[if (b) {{ {0} }} else {{ {1} }}]]", 2)]
+    public void AMergeOfSiblingRefusalsAtAReadersPin_HasNoJoin(string reader, string value, int pairs)
+    {
+        string Module(string read) => Aliases + Constructions
+            + "private pure G(q: Quad<OrderId, RoomId>): Integer { return 1; }\n"
+            + "private pure Gl(q: List<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
+            + "private pure Gm(q: Map<String, Quad<OrderId, RoomId>>): Integer { return 1; }\n"
+            + "private pure Go(q: Option<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
+            + "private pure Gll(q: List<List<Quad<OrderId, RoomId>>>): Integer { return 1; }\n"
+            + "private pure Gs(q: List<Option<Quad<OrderId, RoomId>>>): Integer { return 1; }\n"
+            + $"private pure F({Parameters}, n: Integer, b: Boolean): Integer {{ let q = "
+            + $"{string.Format(value, "Quad { A: o, B: u, C: r, D: r }", "Quad { A: o, B: u, C: f, D: f }")}; return {read}; }}\n";
+        Assert.Equal(1, OrderedByPlace(Analyze(Module("1"))).Count(IsJoinRefusal));
+        Assert.Equal(pairs, AssertTheUnreadProgram(Module, $"{reader}(q)", RefusesAnEmptyLetResult)
+            .Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
+    }
+
+    /// <summary>A <c>Some</c> of a refused construction is no merge, and neither its payload nor a
+    /// list of such <c>Some</c>s takes the reader's slot: a read of it keeps the diagnostics of the
+    /// program with <c>return 1;</c>, as on item 2's head.</summary>
+    [Theory]
+    [InlineData("Go", "Some(Quad { A: o, B: u, C: \"a\", D: \"b\" })")]
+    [InlineData("Go", "Some(Quad { A: o, B: u, C: 1, D: \"s\" })")]
+    [InlineData("Gs", "[Some(Quad { A: o, B: u, C: \"x\", D: \"y\" }), None]")]
+    [InlineData("Gs", "[Some(Quad { A: o, B: u, C: \"x\", D: \"y\" }), Some(Quad { A: o, B: u, C: \"x\", D: \"y\" })]")]
+    [InlineData("Gs", "[Some(Quad { A: o, B: u, C: \"x\", D: \"y\" }), Some(Quad { A: o, B: u, C: f, D: f })]")]
+    public void ASomeOfASiblingRefusalAtAReadersPin_KeepsItsUnreadOutput(string reader, string value)
+    {
+        string Module(string read) => Aliases + Constructions
+            + "private pure Go(q: Option<Quad<OrderId, RoomId>>): Integer { return 1; }\n"
+            + "private pure Gs(q: List<Option<Quad<OrderId, RoomId>>>): Integer { return 1; }\n"
+            + $"private pure F({Parameters}): Integer {{ let q = {value}; return {read}; }}\n";
+        Assert.NotEqual(0, AssertTheUnreadProgram(Module, $"{reader}(q)").Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
+    }
+
     /// <summary>A peer's own type is the type it has with no slot, in every binding round: a later
     /// round reads no slot type that an earlier pinned walk recorded on the peer. With the chain
     /// <c>let a = []; let c = a;</c> after it, the function binds its lets in three rounds, and the
@@ -343,8 +407,8 @@ public class GenericEvidenceSetTests
 
     /// <summary>Other results whose own types disagree give no slot: beside a <c>RoomId</c> peer and
     /// an <c>Integer</c> peer, which have no join, the refused construction has the diagnostics of
-    /// the program with no read, in either order of the two peers. The read settles the type of a
-    /// <c>match</c>, so there the unread program's one branch-join TRULIC2146 is not expected.</summary>
+    /// the program with no read, in either order of the two peers. The read settles the type of
+    /// the merge, so the unread program's join refusal is not expected (§3.3.1).</summary>
     [Theory]
     [InlineData("Gl", "[{0}, {1}, Quad {{ A: o, B: u, C: \"x\", D: f }}]", false)]
     [InlineData("Gl", "[{0}, {1}, Quad {{ A: o, B: u, C: \"x\", D: f }}]", true)]
@@ -362,12 +426,8 @@ public class GenericEvidenceSetTests
             + "private pure Gm(q: Map<String, Quad<OrderId, RoomId>>): Integer { return 1; }\n"
             + $"private pure F({Parameters}, n: Integer): Integer {{ let q = "
             + $"{string.Format(value, swapped ? integerPeer : roomPeer, swapped ? roomPeer : integerPeer)}; return {read}; }}\n";
-        var unread = OrderedByPlace(Analyze(Module("1"))).ToList();
-        var join = unread.Where(d => d.Code == DiagnosticCodes.GenericTypeArgumentMismatch && d.Message.Contains("`match`", StringComparison.Ordinal)).ToList();
-        Assert.Equal(reader == "G" ? 1 : 0, join.Count);
-        var expected = unread.Except(join).ToList();
-        Assert.Equal(1, expected.Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
-        Assert.Equal(expected, OrderedByPlace(Analyze(Module($"{reader}(q)"))));
+        Assert.Equal(1, OrderedByPlace(Analyze(Module("1"))).Count(IsJoinRefusal));
+        Assert.Equal(1, AssertTheUnreadProgram(Module, $"{reader}(q)").Count(d => d.Code == DiagnosticCodes.DistinctAliasMixing));
     }
 
     /// <summary>Where a field of the refused construction gives the reader's slot (<c>C: r</c>), the
@@ -504,13 +564,31 @@ public class GenericEvidenceSetTests
     }
 
     /// <summary>The program built with <paramref name="read"/> as its result gives the diagnostics
-    /// of the program built with <c>1</c>, which has no read; returns those.</summary>
-    private static List<Diagnostic> AssertTheUnreadProgram(Func<string, string> module, string read)
+    /// of the program built with <c>1</c>, which has no read, less that program's join refusals: the
+    /// read gives the merge its type, so it has no join (§3.3.1), and less what
+    /// <paramref name="alsoLeftOut"/> names; returns those.</summary>
+    private static List<Diagnostic> AssertTheUnreadProgram(Func<string, string> module, string read,
+        Func<Diagnostic, bool>? alsoLeftOut = null)
     {
-        var unread = OrderedByPlace(Analyze(module("1"))).ToList();
+        var unread = OrderedByPlace(Analyze(module("1")))
+            .Where(diagnostic => !IsJoinRefusal(diagnostic) && alsoLeftOut?.Invoke(diagnostic) != true).ToList();
         Assert.Equal(unread, OrderedByPlace(Analyze(module(read))));
         return unread;
     }
+
+    /// <summary>A refusal of the join of a merge with no slot: a list literal that mixes types, the
+    /// branches of an <c>if</c>, <c>match</c> or <c>table</c>, or the keys or values of a map that
+    /// have no common type.</summary>
+    private static bool IsJoinRefusal(Diagnostic diagnostic) =>
+        diagnostic.Message.StartsWith("List literal mixes ", StringComparison.Ordinal)
+        || diagnostic.Message.StartsWith("The branches of this ", StringComparison.Ordinal)
+        || diagnostic.Message.StartsWith("the keys of this map are ", StringComparison.Ordinal)
+        || diagnostic.Message.StartsWith("the values of this map are ", StringComparison.Ordinal);
+
+    /// <summary>The unread program's refusal of an empty list result that the merge's join leaves
+    /// with no type: the read gives the merge, and so that result, its type.</summary>
+    private static bool RefusesAnEmptyLetResult(Diagnostic diagnostic) =>
+        diagnostic.Message.StartsWith("An empty list literal here is the value of a `let`", StringComparison.Ordinal);
 
     /// <summary>The program with <c>B: u</c> gives the diagnostics of its control, the program
     /// with <c>B: o</c>, and the pair's TRULIC2093 at <c>u</c>.</summary>
