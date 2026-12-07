@@ -217,9 +217,6 @@ public class PropertyVerificationIntegrationTests : IDisposable
     [InlineData("First > 0", " where n == 0",
         "(n) is { Consume(Positive { First: n }) == 5 }\n(n) is { First == 2 }",
         41, 18, VerificationState.Failed)]
-    [InlineData("First > 0", " where n == 0",
-        "(n) is { First == 1 && Consume(Positive { First: 1 } with { First: n }) == n }",
-        41, 32, VerificationState.Refused)]
     [InlineData("First > 0", "",
         "(n) is { First: Consume(Positive { First: 1 }) }",
         41, 25, VerificationState.Refused)]
@@ -322,6 +319,43 @@ public class PropertyVerificationIntegrationTests : IDisposable
             Assert.Equal(Refusal("Test.ForeignRecord.Positive", line, column), proof.Detail);
         }
         Assert.Equal(state, claim.State);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
+    }
+
+    [Fact]
+    public void ForallPredicate_RefusesACheckedRecordUpdate()
+    {
+        WriteSource("update.trulic", """
+            module Test.ForeignPredicate
+
+            shape Positive {
+              First: Integer
+              check First > 0 rejects NonPositive
+            }
+            shape Output { First: Integer }
+
+            pure Run(p: Positive, n: Integer): Output
+              verify "concrete" { (Positive { First: 1 }, 0) == Output { First: 1 } }
+              verify "update" forall (p, n) where n == 0 {
+                (p, n) is { First == 1 && Consume(p with { First: n }) == 0 }
+              }
+            { return Output { First: 1 }; }
+
+            pure Consume(p: Positive): Integer
+              verify "concrete" { (Positive { First: 1 }) == 1 }
+            { return p.First; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.NotNull(run.Analysis);
+        Assert.DoesNotContain(run.Analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var proof = ProofTier(run.Analysis.Modules, "Run");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, proof.Outcome);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, proof.Reason);
+        Assert.Equal(Refusal("Test.ForeignPredicate.Positive", 12, 39), proof.Detail);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Run_update");
+        Assert.Equal(VerificationState.Refused, claim.State);
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
     }
 
