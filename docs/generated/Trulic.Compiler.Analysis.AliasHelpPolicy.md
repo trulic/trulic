@@ -1,0 +1,248 @@
+# Module: Trulic.Compiler.Analysis.AliasHelpPolicy
+
+## Rationale
+
+> The help of a constrained-alias refusal (TRULIC2093, TRULIC2094). Help is
+> offered only where following it analyzes, so the advice depends on what the
+> binder knows about the refused pair: where it stands, whether the values
+> under the aliases still hold aliases, whether the raw values have an
+> equality, and whether the source's raw value converts to the target alias.
+> The analyzer reads those facts from the binder and this table picks the
+> advice. Compiled into Trulic.Compiler through the checked-in bootstrap
+> snapshot (ADR-0018).
+
+**Claims:** verified
+
+## Functions
+
+<a id="/declarations/function/5369626c696e67416476696365"></a>
+
+### `pure SiblingAdvice`(inside: `Boolean`, elements: `Boolean`, comparable: `Boolean`): [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365)
+
+The advice for two sibling aliases that meet at an equality, as operands
+or inside them. Unwrapping helps only where the raw values have an
+equality, and it must reach the aliases the unwrapped values still hold.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (!comparable) {
+        return AliasAdvice.NoEquality;
+    }
+    if (inside) {
+        return if (elements) { AliasAdvice.UnwrapContainedAndElements } else { AliasAdvice.UnwrapContained };
+    }
+    return if (elements) { AliasAdvice.UnwrapOperandsAndElements } else { AliasAdvice.UnwrapOperands };
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **sibling advice** _[verified]_ — listed examples checked
+  - `(inside: false, elements: false, comparable: true)` == AliasAdvice.UnwrapOperands
+  - `(inside: false, elements: true, comparable: true)` == AliasAdvice.UnwrapOperandsAndElements
+  - `(inside: true, elements: false, comparable: true)` == AliasAdvice.UnwrapContained
+  - `(inside: true, elements: true, comparable: true)` == AliasAdvice.UnwrapContainedAndElements
+  - `(inside: false, elements: false, comparable: false)` == AliasAdvice.NoEquality
+  - `(inside: true, elements: true, comparable: false)` == AliasAdvice.NoEquality
+
+**Evidence:** 8 outcomes · 8 by rows · CC 5
+
+**Mutation:** 12 variants · 12 by rows
+
+<a id="/declarations/function/42617365416476696365"></a>
+
+### `pure BaseAdvice`(inside: `Boolean`, container: `Boolean`): [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365)
+
+The advice for an alias beside its own base: inside the operands, at a
+container the alias renames, or at the operands.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (inside) {
+        return AliasAdvice.UnwrapContainedBase;
+    }
+    return if (container) { AliasAdvice.UnwrapContainerAlias } else { AliasAdvice.UnwrapBase };
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **base advice** _[verified]_ — listed examples checked
+  - `(inside: true, container: false)` == AliasAdvice.UnwrapContainedBase
+  - `(inside: true, container: true)` == AliasAdvice.UnwrapContainedBase
+  - `(inside: false, container: true)` == AliasAdvice.UnwrapContainerAlias
+  - `(inside: false, container: false)` == AliasAdvice.UnwrapBase
+
+**Evidence:** 4 outcomes · 4 by rows · CC 3
+
+**Mutation:** 6 variants · 6 by rows
+
+<a id="/declarations/function/4275696c646572416476696365"></a>
+
+### `pure BuilderAdvice`(sourceAlias: `Boolean`, converts: `Boolean`): [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365)
+
+The advice for a value a builder converts to an alias it does not
+widen to. Validating the source helps only where its raw value converts
+to the target alias.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (!converts) {
+        return AliasAdvice.UseExpected;
+    }
+    return if (sourceAlias) { AliasAdvice.UseOrRevalidate } else { AliasAdvice.UseOrValidate };
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **builder advice** _[verified]_ — listed examples checked
+  - `(sourceAlias: true, converts: true)` == AliasAdvice.UseOrRevalidate
+  - `(sourceAlias: false, converts: true)` == AliasAdvice.UseOrValidate
+  - `(sourceAlias: true, converts: false)` == AliasAdvice.UseExpected
+  - `(sourceAlias: false, converts: false)` == AliasAdvice.UseExpected
+
+**Evidence:** 4 outcomes · 4 by rows · CC 3
+
+**Mutation:** 7 variants · 7 by rows
+
+<a id="/declarations/function/417267756d656e74416476696365"></a>
+
+### `pure ArgumentAdvice`(elements: `Boolean`, converts: `Boolean`): [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365)
+
+The advice for an argument of a sibling alias of its parameter.
+Revalidating helps only where the argument's raw value converts to the
+parameter's alias, and must reach the alias elements the argument holds.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (!converts) {
+        return AliasAdvice.PassExpected;
+    }
+    return if (elements) { AliasAdvice.PassOrRevalidateElements } else { AliasAdvice.PassOrRevalidate };
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **argument advice** _[verified]_ — listed examples checked
+  - `(elements: false, converts: true)` == AliasAdvice.PassOrRevalidate
+  - `(elements: true, converts: true)` == AliasAdvice.PassOrRevalidateElements
+  - `(elements: false, converts: false)` == AliasAdvice.PassExpected
+  - `(elements: true, converts: false)` == AliasAdvice.PassExpected
+
+**Evidence:** 4 outcomes · 4 by rows · CC 3
+
+**Mutation:** 7 variants · 7 by rows
+
+<a id="/declarations/function/54657874"></a>
+
+### `pure Text`(advice: [AliasAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/enum/416c696173416476696365), reason: `String`): `String`
+
+The help text of an advice. The reason says why no conversion helps: the
+two raw values for NoEquality, the refused conversion for UseExpected and
+PassExpected. Every other advice reads no reason.
+
+**Rule:** cases of `advice`
+
+| case | result | shown by |
+|---|---|---|
+| `AliasAdvice.UnwrapOperands` | `"unwrap every alias layer on both operands before comparing the underlying values"` | ["advice texts", row 1](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/1) |
+| `AliasAdvice.UnwrapOperandsAndElements` | `"unwrap every alias layer on both operands and on each element they hold before comparing the underlying values"` | ["advice texts", row 2](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/2) |
+| `AliasAdvice.UnwrapContained` | `"unwrap the contained alias chains to their raw bases before comparing the containers"` | ["advice texts", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/3) |
+| `AliasAdvice.UnwrapContainedAndElements` | `"unwrap the contained alias chains, and the alias elements inside them, to their raw bases before comparing the containers"` | ["advice texts", row 4](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/4) |
+| `AliasAdvice.NoEquality` | `["these values cannot be compared: their raw values are ", reason, ", which have no equality"].join("")` | ["advice texts", row 5](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/5) |
+| `AliasAdvice.UnwrapBase` | `"unwrap every alias layer before comparing the underlying values"` | ["advice texts", row 6](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/6) |
+| `AliasAdvice.UnwrapContainedBase` | `"unwrap the contained alias values through every alias layer before comparing the containers"` | ["advice texts", row 7](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/7) |
+| `AliasAdvice.UnwrapContainerAlias` | `"unwrap every layer of the container alias before comparing the containers"` | ["advice texts", row 8](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/8) |
+| `AliasAdvice.UnwrapBuilderSource` | `"unwrap every alias layer on the source value before building the operand"` | ["advice texts", row 9](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/9) |
+| `AliasAdvice.UseOrValidate` | `"use a value of the expected alias, or validate the source value for that alias"` | ["advice texts", row 10](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/10) |
+| `AliasAdvice.UseOrRevalidate` | `"use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"` | ["advice texts", row 11](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/11) |
+| `AliasAdvice.UseExpected` | `["use a value of the expected alias; ", reason].join("")` | ["advice texts", row 12](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/12) |
+| `AliasAdvice.PassOrRevalidate` | `"pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias"` | ["advice texts", row 13](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/13) |
+| `AliasAdvice.PassOrRevalidateElements` | `"pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias"` | ["advice texts", row 14](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/14) |
+| `AliasAdvice.PassExpected` | `["pass a value of the parameter's alias; ", reason].join("")` | ["advice texts", row 15](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/15) |
+
+**Verified behaviors:**
+
+- **advice texts** _[verified]_ — listed examples checked
+  - <a id="/functions/Text/verify/1/row/1"></a>`(AliasAdvice.UnwrapOperands, "")` == "unwrap every alias layer on both operands before comparing the underlying values"
+  - <a id="/functions/Text/verify/1/row/2"></a>`(AliasAdvice.UnwrapOperandsAndElements, "")` == "unwrap every alias layer on both operands and on each element they hold before comparing the underlying values"
+  - <a id="/functions/Text/verify/1/row/3"></a>`(AliasAdvice.UnwrapContained, "")` == "unwrap the contained alias chains to their raw bases before comparing the containers"
+  - <a id="/functions/Text/verify/1/row/4"></a>`(AliasAdvice.UnwrapContainedAndElements, "")` == "unwrap the contained alias chains, and the alias elements inside them, to their raw bases before comparing the containers"
+  - <a id="/functions/Text/verify/1/row/5"></a>`(AliasAdvice.NoEquality, "an `Integer` and a `String`")` == "these values cannot be compared: their raw values are an `Integer` and a `String`, which have no equality"
+  - <a id="/functions/Text/verify/1/row/6"></a>`(AliasAdvice.UnwrapBase, "")` == "unwrap every alias layer before comparing the underlying values"
+  - <a id="/functions/Text/verify/1/row/7"></a>`(AliasAdvice.UnwrapContainedBase, "")` == "unwrap the contained alias values through every alias layer before comparing the containers"
+  - <a id="/functions/Text/verify/1/row/8"></a>`(AliasAdvice.UnwrapContainerAlias, "")` == "unwrap every layer of the container alias before comparing the containers"
+  - <a id="/functions/Text/verify/1/row/9"></a>`(AliasAdvice.UnwrapBuilderSource, "")` == "unwrap every alias layer on the source value before building the operand"
+  - <a id="/functions/Text/verify/1/row/10"></a>`(AliasAdvice.UseOrValidate, "")` == "use a value of the expected alias, or validate the source value for that alias"
+  - <a id="/functions/Text/verify/1/row/11"></a>`(AliasAdvice.UseOrRevalidate, "")` == "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"
+  - <a id="/functions/Text/verify/1/row/12"></a>`(AliasAdvice.UseExpected, "a `String` does not convert to `UserId`")` == "use a value of the expected alias; a `String` does not convert to `UserId`"
+  - <a id="/functions/Text/verify/1/row/13"></a>`(AliasAdvice.PassOrRevalidate, "")` == "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias"
+  - <a id="/functions/Text/verify/1/row/14"></a>`(AliasAdvice.PassOrRevalidateElements, "")` == "pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias"
+  - <a id="/functions/Text/verify/1/row/15"></a>`(AliasAdvice.PassExpected, "a `String` does not convert to `UserId`")` == "pass a value of the parameter's alias; a `String` does not convert to `UserId`"
+
+**Evidence:** 15 outcomes · 15 by rows · CC 15
+
+**Mutation:** 3 variants · 3 by rows
+
+## Enums
+
+<a id="/declarations/enum/416c696173416476696365"></a>
+
+### `AliasAdvice`
+
+The advice a refusal gives.
+
+| Member | Value | Wire string |
+|---|---|---|
+| `UnwrapOperands` | 0 | `UnwrapOperands` |
+| `UnwrapOperandsAndElements` | 1 | `UnwrapOperandsAndElements` |
+| `UnwrapContained` | 2 | `UnwrapContained` |
+| `UnwrapContainedAndElements` | 3 | `UnwrapContainedAndElements` |
+| `NoEquality` | 4 | `NoEquality` |
+| `UnwrapBase` | 5 | `UnwrapBase` |
+| `UnwrapContainedBase` | 6 | `UnwrapContainedBase` |
+| `UnwrapContainerAlias` | 7 | `UnwrapContainerAlias` |
+| `UnwrapBuilderSource` | 8 | `UnwrapBuilderSource` |
+| `UseOrValidate` | 9 | `UseOrValidate` |
+| `UseOrRevalidate` | 10 | `UseOrRevalidate` |
+| `UseExpected` | 11 | `UseExpected` |
+| `PassOrRevalidate` | 12 | `PassOrRevalidate` |
+| `PassOrRevalidateElements` | 13 | `PassOrRevalidateElements` |
+| `PassExpected` | 14 | `PassExpected` |
+
+## Module evidence
+
+**Evidence:** 35 outcomes · 35 by rows · CC 29
+
+**Mutation:** 35 variants · 35 by rows
+
+## Trust
+
+No trust entries.
+

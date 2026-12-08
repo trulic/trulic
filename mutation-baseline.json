@@ -10297,6 +10297,848 @@
         }
       ]
     },
+    "Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice": {
+      "Logic": "009b83a275b238ff",
+      "Rows": "ba7868ccdfeaddf1",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice": {
+      "Logic": "51fa61758d1c2ad5",
+      "Rows": "38b6cde07dc3e68f",
+      "Verdicts": {
+        "Variants": 7,
+        "ByRow": 7,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(elements: Boolean, converts: Boolean) -> (converts: Boolean, elements: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (!converts) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!converts -> converts",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "AliasAdvice.PassExpected -> AliasAdvice.UnwrapOperands",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+          ],
+          "Op": "ConditionNegation",
+          "Edit": "if (elements) -> if (!elements)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "AliasAdvice.PassOrRevalidateElements -> AliasAdvice.PassExpected",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "AliasAdvice.PassOrRevalidate -> AliasAdvice.PassOrRevalidateElements",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice": {
+      "Logic": "5182bb0fa9700991",
+      "Rows": "128256dabde38a1a",
+      "Verdicts": {
+        "Variants": 6,
+        "ByRow": 6,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(inside: Boolean, container: Boolean) -> (container: Boolean, inside: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (inside) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "AliasAdvice.UnwrapContainedBase -> AliasAdvice.UnwrapContainerAlias",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice"
+          ],
+          "Op": "ConditionNegation",
+          "Edit": "if (container) -> if (!container)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "AliasAdvice.UnwrapContainerAlias -> AliasAdvice.UnwrapBuilderSource",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "AliasAdvice.UnwrapBase -> AliasAdvice.UnwrapContainedBase",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice": {
+      "Logic": "220c52ddb38e98ca",
+      "Rows": "5ba319ed80731b45",
+      "Verdicts": {
+        "Variants": 7,
+        "ByRow": 7,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(sourceAlias: Boolean, converts: Boolean) -> (converts: Boolean, sourceAlias: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (!converts) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!converts -> converts",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "AliasAdvice.UseExpected -> AliasAdvice.PassOrRevalidate",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice"
+          ],
+          "Op": "ConditionNegation",
+          "Edit": "if (sourceAlias) -> if (!sourceAlias)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "AliasAdvice.UseOrRevalidate -> AliasAdvice.UseExpected",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "AliasAdvice.UseOrValidate -> AliasAdvice.UseOrRevalidate",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice": {
+      "Logic": "8fb9cb29983b9815",
+      "Rows": "00b54406217b2821",
+      "Verdicts": {
+        "Variants": 12,
+        "ByRow": 12,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(inside: Boolean, elements: Boolean) -> (elements: Boolean, inside: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(elements: Boolean, comparable: Boolean) -> (comparable: Boolean, elements: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (!comparable) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!comparable -> comparable",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "AliasAdvice.NoEquality -> AliasAdvice.UnwrapBase",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (inside) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice"
+          ],
+          "Op": "ConditionNegation",
+          "Edit": "if (elements) -> if (!elements)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "AliasAdvice.UnwrapContainedAndElements -> AliasAdvice.NoEquality",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "AliasAdvice.UnwrapContained -> AliasAdvice.UnwrapContainedAndElements",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice"
+          ],
+          "Op": "ConditionNegation",
+          "Edit": "if (elements) -> if (!elements)",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "AliasAdvice.UnwrapOperandsAndElements -> AliasAdvice.UnwrapContained",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "AliasAdvice.UnwrapOperands -> AliasAdvice.UnwrapOperandsAndElements",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Compiler.Analysis.AliasHelpPolicy.Text": {
+      "Logic": "153880d15e007c22",
+      "Rows": "23f8dc94701703ae",
+      "Verdicts": {
+        "Variants": 3,
+        "ByRow": 3,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.Text"
+          ],
+          "Op": "IntrinsicCallReplacement",
+          "Edit": "[\"these values cannot be compared: their raw values are \", reason, \", which have no equality\"].join(\"\") -> [\"these values cannot be compared: their raw values are \", reason, \", which have no equality\"].Reverse.join(\"\")",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 15,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.Text"
+          ],
+          "Op": "IntrinsicCallReplacement",
+          "Edit": "[\"use a value of the expected alias; \", reason].join(\"\") -> [\"use a value of the expected alias; \", reason].Reverse.join(\"\")",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 15,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.AliasHelpPolicy.Text",
+          "Owners": [
+            "Trulic.Compiler.Analysis.AliasHelpPolicy.Text"
+          ],
+          "Op": "IntrinsicCallReplacement",
+          "Edit": "[\"pass a value of the parameter's alias; \", reason].join(\"\") -> [\"pass a value of the parameter's alias; \", reason].Reverse.join(\"\")",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 15,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
     "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities": {
       "Logic": "a0db2403e0fd6c4e",
       "Rows": "ce04c65537383c1f",

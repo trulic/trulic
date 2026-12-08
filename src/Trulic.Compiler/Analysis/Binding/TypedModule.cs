@@ -294,7 +294,8 @@ internal sealed class TypedModule
 
     internal sealed record ResultAt(AstNode Node, BoundType? Type, BoundType Slot);
 
-    internal IReadOnlyList<ResultAt> ResultsAt(AstNode value, BoundType slot, ModuleAnalysis analysis)
+    internal IReadOnlyList<ResultAt> ResultsAt(
+        AstNode value, BoundType slot, ModuleAnalysis analysis, bool expandListBuilders = false)
     {
         var results = new List<ResultAt>();
         Gather(value, slot);
@@ -309,7 +310,10 @@ internal sealed class TypedModule
                 return;
             }
             var node = part is ExprStatement { Expression: var expression } ? expression : part;
-            if (ResultFlow.BranchesBelow(node) && analysis.ResolveBaseType(partSlot)?.Base is
+            var expandList = expandListBuilders
+                && partSlot.Identity is BoundTypeIdentity.BuiltIn { Name: "List" }
+                && ListBuilders.Builds(node);
+            if ((expandList || ResultFlow.BranchesBelow(node)) && analysis.ResolveBaseType(partSlot)?.Base is
                     { Identity: BoundTypeIdentity.BuiltIn { Name: var container }, TypeArguments: [var argument] })
             {
                 if (container == "Option" && node is SomeExpr some)

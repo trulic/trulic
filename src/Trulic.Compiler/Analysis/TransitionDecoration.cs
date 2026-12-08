@@ -407,6 +407,7 @@ public static class TransitionDecoration
             Doc = decoration?.Doc ?? declared.Doc,
             End = decoration?.End ?? declared.End,
             LentFrom = at,
+            LentParameters = declared.Params.Count,
             StatedRationale = declared.StatedRationale,
         };
     }

@@ -60,6 +60,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.BuildTools.MutationReportPolicy">Trulic.BuildTools.MutationReportPolicy</a></li>
 <li><a href="#m-Trulic.Cli.CliPolicy">Trulic.Cli.CliPolicy</a></li>
 <li><a href="#m-Trulic.Cli.OutputPolicy">Trulic.Cli.OutputPolicy</a></li>
+<li><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy">Trulic.Compiler.Analysis.AliasHelpPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy">Trulic.Compiler.Analysis.CapabilityPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.ComplexityPolicy">Trulic.Compiler.Analysis.ComplexityPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy">Trulic.Compiler.Analysis.ConversionLatticePolicy</a></li>
@@ -145,6 +146,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 </ul>
 <h4><code>Trulic.Compiler.Analysis</code></h4>
 <ul>
+<li><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy"><code>AliasHelpPolicy</code></a> <em>[verified]</em> — The help of a constrained-alias refusal (TRULIC2093, TRULIC2094).</li>
 <li><a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy"><code>CapabilityPolicy</code></a> <em>[verified]</em> — The contextual-capability vocabulary: which names a <code>using [...]</code> clause may declare, and what Trulic type each one's slot holds.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.ComplexityPolicy"><code>ComplexityPolicy</code></a> <em>[verified]</em> — A configured maximum is a source style ceiling for each executable owner.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy"><code>ConversionLatticePolicy</code></a> <em>[verified]</em> — The conversion lattice of the typing pass (#1241, the language reference's "Type inference" section): which step a value of one type takes to fill a slot of another, which type two numbers join at, and what a join over candidate traits gives.</li>
@@ -177,7 +179,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 889 outcomes · 886 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 886; mutation: 1064 variants · 972 by rows · 7 by defect · 50 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 924 outcomes · 921 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 915; mutation: 1099 variants · 1007 by rows · 7 by defect · 50 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -4058,6 +4060,237 @@ source line. GitHub has no info level, so info is a notice.</p>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 9 outcomes · 9 by rows · CC 7</p>
 <p><strong>Mutation:</strong> 13 variants · 13 by rows</p>
+<h2>Trust</h2>
+<p>No trust entries.</p>
+</section>
+<section id="m-Trulic.Compiler.Analysis.AliasHelpPolicy" class="page module">
+<h1>Module: Trulic.Compiler.Analysis.AliasHelpPolicy</h1>
+<h2>Rationale</h2>
+<blockquote>
+<p>The help of a constrained-alias refusal (TRULIC2093, TRULIC2094). Help is
+offered only where following it analyzes, so the advice depends on what the
+binder knows about the refused pair: where it stands, whether the values
+under the aliases still hold aliases, whether the raw values have an
+equality, and whether the source's raw value converts to the target alias.
+The analyzer reads those facts from the binder and this table picks the
+advice. Compiled into Trulic.Compiler through the checked-in bootstrap
+snapshot (ADR-0018).</p>
+</blockquote>
+<p><strong>Claims:</strong> verified</p>
+<h2>Functions</h2>
+<div class="decl" id="d-Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice" data-name="siblingadvice">
+<p><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/function/5369626c696e67416476696365"></a></p>
+<h3><code>pure SiblingAdvice</code>(inside: <code>Boolean</code>, elements: <code>Boolean</code>, comparable: <code>Boolean</code>): <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/enum/416c696173416476696365">AliasAdvice</a></h3>
+<p>The advice for two sibling aliases that meet at an equality, as operands
+or inside them. Unwrapping helps only where the raw values have an
+equality, and it must reach the aliases the unwrapped values still hold.</p>
+<p><strong>Rule:</strong></p>
+<details><summary>Source</summary>
+<pre class="code" data-lang="trulic">
+{
+    if (!comparable) {
+        return AliasAdvice.NoEquality;
+    }
+    if (inside) {
+        return if (elements) { AliasAdvice.UnwrapContainedAndElements } else { AliasAdvice.UnwrapContained };
+    }
+    return if (elements) { AliasAdvice.UnwrapOperandsAndElements } else { AliasAdvice.UnwrapOperands };
+}
+</pre>
+</details>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>sibling advice</strong> <em>[verified]</em> — listed examples checked
+<ul>
+<li><code>(inside: false, elements: false, comparable: true)</code> == AliasAdvice.UnwrapOperands</li>
+<li><code>(inside: false, elements: true, comparable: true)</code> == AliasAdvice.UnwrapOperandsAndElements</li>
+<li><code>(inside: true, elements: false, comparable: true)</code> == AliasAdvice.UnwrapContained</li>
+<li><code>(inside: true, elements: true, comparable: true)</code> == AliasAdvice.UnwrapContainedAndElements</li>
+<li><code>(inside: false, elements: false, comparable: false)</code> == AliasAdvice.NoEquality</li>
+<li><code>(inside: true, elements: true, comparable: false)</code> == AliasAdvice.NoEquality</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 8 outcomes · 8 by rows · CC 5</p>
+<p><strong>Mutation:</strong> 12 variants · 12 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice" data-name="baseadvice">
+<p><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/function/42617365416476696365"></a></p>
+<h3><code>pure BaseAdvice</code>(inside: <code>Boolean</code>, container: <code>Boolean</code>): <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/enum/416c696173416476696365">AliasAdvice</a></h3>
+<p>The advice for an alias beside its own base: inside the operands, at a
+container the alias renames, or at the operands.</p>
+<p><strong>Rule:</strong></p>
+<details><summary>Source</summary>
+<pre class="code" data-lang="trulic">
+{
+    if (inside) {
+        return AliasAdvice.UnwrapContainedBase;
+    }
+    return if (container) { AliasAdvice.UnwrapContainerAlias } else { AliasAdvice.UnwrapBase };
+}
+</pre>
+</details>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>base advice</strong> <em>[verified]</em> — listed examples checked
+<ul>
+<li><code>(inside: true, container: false)</code> == AliasAdvice.UnwrapContainedBase</li>
+<li><code>(inside: true, container: true)</code> == AliasAdvice.UnwrapContainedBase</li>
+<li><code>(inside: false, container: true)</code> == AliasAdvice.UnwrapContainerAlias</li>
+<li><code>(inside: false, container: false)</code> == AliasAdvice.UnwrapBase</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 4 outcomes · 4 by rows · CC 3</p>
+<p><strong>Mutation:</strong> 6 variants · 6 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice" data-name="builderadvice">
+<p><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/function/4275696c646572416476696365"></a></p>
+<h3><code>pure BuilderAdvice</code>(sourceAlias: <code>Boolean</code>, converts: <code>Boolean</code>): <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/enum/416c696173416476696365">AliasAdvice</a></h3>
+<p>The advice for a value a builder converts to an alias it does not
+widen to. Validating the source helps only where its raw value converts
+to the target alias.</p>
+<p><strong>Rule:</strong></p>
+<details><summary>Source</summary>
+<pre class="code" data-lang="trulic">
+{
+    if (!converts) {
+        return AliasAdvice.UseExpected;
+    }
+    return if (sourceAlias) { AliasAdvice.UseOrRevalidate } else { AliasAdvice.UseOrValidate };
+}
+</pre>
+</details>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>builder advice</strong> <em>[verified]</em> — listed examples checked
+<ul>
+<li><code>(sourceAlias: true, converts: true)</code> == AliasAdvice.UseOrRevalidate</li>
+<li><code>(sourceAlias: false, converts: true)</code> == AliasAdvice.UseOrValidate</li>
+<li><code>(sourceAlias: true, converts: false)</code> == AliasAdvice.UseExpected</li>
+<li><code>(sourceAlias: false, converts: false)</code> == AliasAdvice.UseExpected</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 4 outcomes · 4 by rows · CC 3</p>
+<p><strong>Mutation:</strong> 7 variants · 7 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice" data-name="argumentadvice">
+<p><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/function/417267756d656e74416476696365"></a></p>
+<h3><code>pure ArgumentAdvice</code>(elements: <code>Boolean</code>, converts: <code>Boolean</code>): <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/enum/416c696173416476696365">AliasAdvice</a></h3>
+<p>The advice for an argument of a sibling alias of its parameter.
+Revalidating helps only where the argument's raw value converts to the
+parameter's alias, and must reach the alias elements the argument holds.</p>
+<p><strong>Rule:</strong></p>
+<details><summary>Source</summary>
+<pre class="code" data-lang="trulic">
+{
+    if (!converts) {
+        return AliasAdvice.PassExpected;
+    }
+    return if (elements) { AliasAdvice.PassOrRevalidateElements } else { AliasAdvice.PassOrRevalidate };
+}
+</pre>
+</details>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>argument advice</strong> <em>[verified]</em> — listed examples checked
+<ul>
+<li><code>(elements: false, converts: true)</code> == AliasAdvice.PassOrRevalidate</li>
+<li><code>(elements: true, converts: true)</code> == AliasAdvice.PassOrRevalidateElements</li>
+<li><code>(elements: false, converts: false)</code> == AliasAdvice.PassExpected</li>
+<li><code>(elements: true, converts: false)</code> == AliasAdvice.PassExpected</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 4 outcomes · 4 by rows · CC 3</p>
+<p><strong>Mutation:</strong> 7 variants · 7 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.AliasHelpPolicy.Text" data-name="text">
+<p><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/function/54657874"></a></p>
+<h3><code>pure Text</code>(advice: <a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/enum/416c696173416476696365">AliasAdvice</a>, reason: <code>String</code>): <code>String</code></h3>
+<p>The help text of an advice. The reason says why no conversion helps: the
+two raw values for NoEquality, the refused conversion for UseExpected and
+PassExpected. Every other advice reads no reason.</p>
+<p><strong>Rule:</strong> cases of <code>advice</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>AliasAdvice.UnwrapOperands</code></td><td><code>"unwrap every alias layer on both operands before comparing the underlying values"</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/1">"advice texts", row 1</a></td></tr>
+<tr><td><code>AliasAdvice.UnwrapOperandsAndElements</code></td><td><code>"unwrap every alias layer on both operands and on each element they hold before comparing the underlying values"</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/2">"advice texts", row 2</a></td></tr>
+<tr><td><code>AliasAdvice.UnwrapContained</code></td><td><code>"unwrap the contained alias chains to their raw bases before comparing the containers"</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/3">"advice texts", row 3</a></td></tr>
+<tr><td><code>AliasAdvice.UnwrapContainedAndElements</code></td><td><code>"unwrap the contained alias chains, and the alias elements inside them, to their raw bases before comparing the containers"</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/4">"advice texts", row 4</a></td></tr>
+<tr><td><code>AliasAdvice.NoEquality</code></td><td><code>["these values cannot be compared: their raw values are ", reason, ", which have no equality"].join("")</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/5">"advice texts", row 5</a></td></tr>
+<tr><td><code>AliasAdvice.UnwrapBase</code></td><td><code>"unwrap every alias layer before comparing the underlying values"</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/6">"advice texts", row 6</a></td></tr>
+<tr><td><code>AliasAdvice.UnwrapContainedBase</code></td><td><code>"unwrap the contained alias values through every alias layer before comparing the containers"</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/7">"advice texts", row 7</a></td></tr>
+<tr><td><code>AliasAdvice.UnwrapContainerAlias</code></td><td><code>"unwrap every layer of the container alias before comparing the containers"</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/8">"advice texts", row 8</a></td></tr>
+<tr><td><code>AliasAdvice.UnwrapBuilderSource</code></td><td><code>"unwrap every alias layer on the source value before building the operand"</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/9">"advice texts", row 9</a></td></tr>
+<tr><td><code>AliasAdvice.UseOrValidate</code></td><td><code>"use a value of the expected alias, or validate the source value for that alias"</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/10">"advice texts", row 10</a></td></tr>
+<tr><td><code>AliasAdvice.UseOrRevalidate</code></td><td><code>"use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/11">"advice texts", row 11</a></td></tr>
+<tr><td><code>AliasAdvice.UseExpected</code></td><td><code>["use a value of the expected alias; ", reason].join("")</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/12">"advice texts", row 12</a></td></tr>
+<tr><td><code>AliasAdvice.PassOrRevalidate</code></td><td><code>"pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias"</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/13">"advice texts", row 13</a></td></tr>
+<tr><td><code>AliasAdvice.PassOrRevalidateElements</code></td><td><code>"pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias"</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/14">"advice texts", row 14</a></td></tr>
+<tr><td><code>AliasAdvice.PassExpected</code></td><td><code>["pass a value of the parameter's alias; ", reason].join("")</code></td><td><a href="#m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/15">"advice texts", row 15</a></td></tr>
+</tbody>
+</table>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>advice texts</strong> <em>[verified]</em> — listed examples checked
+<ul>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/1"></a><code>(AliasAdvice.UnwrapOperands, "")</code> == "unwrap every alias layer on both operands before comparing the underlying values"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/2"></a><code>(AliasAdvice.UnwrapOperandsAndElements, "")</code> == "unwrap every alias layer on both operands and on each element they hold before comparing the underlying values"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/3"></a><code>(AliasAdvice.UnwrapContained, "")</code> == "unwrap the contained alias chains to their raw bases before comparing the containers"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/4"></a><code>(AliasAdvice.UnwrapContainedAndElements, "")</code> == "unwrap the contained alias chains, and the alias elements inside them, to their raw bases before comparing the containers"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/5"></a><code>(AliasAdvice.NoEquality, "an </code>Integer<code>and a</code>String<code>")</code> == "these values cannot be compared: their raw values are an <code>Integer</code> and a <code>String</code>, which have no equality"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/6"></a><code>(AliasAdvice.UnwrapBase, "")</code> == "unwrap every alias layer before comparing the underlying values"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/7"></a><code>(AliasAdvice.UnwrapContainedBase, "")</code> == "unwrap the contained alias values through every alias layer before comparing the containers"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/8"></a><code>(AliasAdvice.UnwrapContainerAlias, "")</code> == "unwrap every layer of the container alias before comparing the containers"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/9"></a><code>(AliasAdvice.UnwrapBuilderSource, "")</code> == "unwrap every alias layer on the source value before building the operand"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/10"></a><code>(AliasAdvice.UseOrValidate, "")</code> == "use a value of the expected alias, or validate the source value for that alias"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/11"></a><code>(AliasAdvice.UseOrRevalidate, "")</code> == "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/12"></a><code>(AliasAdvice.UseExpected, "a </code>String<code>does not convert to</code>UserId<code>")</code> == "use a value of the expected alias; a <code>String</code> does not convert to <code>UserId</code>"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/13"></a><code>(AliasAdvice.PassOrRevalidate, "")</code> == "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/14"></a><code>(AliasAdvice.PassOrRevalidateElements, "")</code> == "pass a value of the parameter's alias, or unwrap every argument alias layer and every alias element it holds, and revalidate it for that alias"</li>
+<li><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/functions/Text/verify/1/row/15"></a><code>(AliasAdvice.PassExpected, "a </code>String<code>does not convert to</code>UserId<code>")</code> == "pass a value of the parameter's alias; a <code>String</code> does not convert to <code>UserId</code>"</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 15 outcomes · 15 by rows · CC 15</p>
+<p><strong>Mutation:</strong> 3 variants · 3 by rows</p>
+</div>
+<h2>Enums</h2>
+<div class="decl" id="d-Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice" data-name="aliasadvice">
+<p><a id="m-Trulic.Compiler.Analysis.AliasHelpPolicy/declarations/enum/416c696173416476696365"></a></p>
+<h3><code>AliasAdvice</code></h3>
+<p>The advice a refusal gives.</p>
+<table>
+<thead>
+<tr><th>Member</th><th>Value</th><th>Wire string</th></tr>
+</thead>
+<tbody>
+<tr><td><code>UnwrapOperands</code></td><td>0</td><td><code>UnwrapOperands</code></td></tr>
+<tr><td><code>UnwrapOperandsAndElements</code></td><td>1</td><td><code>UnwrapOperandsAndElements</code></td></tr>
+<tr><td><code>UnwrapContained</code></td><td>2</td><td><code>UnwrapContained</code></td></tr>
+<tr><td><code>UnwrapContainedAndElements</code></td><td>3</td><td><code>UnwrapContainedAndElements</code></td></tr>
+<tr><td><code>NoEquality</code></td><td>4</td><td><code>NoEquality</code></td></tr>
+<tr><td><code>UnwrapBase</code></td><td>5</td><td><code>UnwrapBase</code></td></tr>
+<tr><td><code>UnwrapContainedBase</code></td><td>6</td><td><code>UnwrapContainedBase</code></td></tr>
+<tr><td><code>UnwrapContainerAlias</code></td><td>7</td><td><code>UnwrapContainerAlias</code></td></tr>
+<tr><td><code>UnwrapBuilderSource</code></td><td>8</td><td><code>UnwrapBuilderSource</code></td></tr>
+<tr><td><code>UseOrValidate</code></td><td>9</td><td><code>UseOrValidate</code></td></tr>
+<tr><td><code>UseOrRevalidate</code></td><td>10</td><td><code>UseOrRevalidate</code></td></tr>
+<tr><td><code>UseExpected</code></td><td>11</td><td><code>UseExpected</code></td></tr>
+<tr><td><code>PassOrRevalidate</code></td><td>12</td><td><code>PassOrRevalidate</code></td></tr>
+<tr><td><code>PassOrRevalidateElements</code></td><td>13</td><td><code>PassOrRevalidateElements</code></td></tr>
+<tr><td><code>PassExpected</code></td><td>14</td><td><code>PassExpected</code></td></tr>
+</tbody>
+</table>
+</div>
+<h2>Module evidence</h2>
+<p><strong>Evidence:</strong> 35 outcomes · 35 by rows · CC 29</p>
+<p><strong>Mutation:</strong> 35 variants · 35 by rows</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

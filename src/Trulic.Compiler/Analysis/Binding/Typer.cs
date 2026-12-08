@@ -2460,7 +2460,7 @@ internal sealed partial class Typer
         }
 
         private BoundType? Value(AstNode node, ImmutableDictionary<string, Symbol> env, BoundType? expected,
-            BoundType? constructedAlias = null)
+            BoundType? constructedAlias = null, bool receiver = false)
         {
             if (node is Block or LetStatement or ReturnStatement or RejectStatement or EmitStatement
                 or IfStatement or ExprStatement)
@@ -2561,7 +2561,9 @@ internal sealed partial class Typer
                         _typed.ForgetTransient(node);
                     type = node is ConstructExpr ? Synthesize(node, expected) : null;
                     Children(node, env, type, expected);
-                    if (conditionSlot is not null && branching && !ResultsFitCondition(node, conditionSlot))
+                    if (branching
+                        && (conditionSlot ?? (receiver ? expected : null)) is { } resultSlot
+                        && !ResultsFitSlot(node, resultSlot, receiver && conditionSlot is null))
                     {
                         expected = null;
                         _expectedAt.Remove(node);
@@ -2630,6 +2632,22 @@ internal sealed partial class Typer
                 {
                     _untyped.Add(node);
                     type = null;
+                }
+                if (receiver && type is not null && expected is not null)
+                {
+                    if (ConversionLattice.Between(type, expected, _analysis) is null)
+                    {
+                        if (ReceiverListFitsSlot(node, expected))
+                            type = _analysis.Relocate(expected, node.Location);
+                        else
+                        {
+                            expected = null;
+                            _expectedAt.Remove(node);
+                        }
+                    }
+                    else if (_typed.ResultsAt(node, expected, _analysis, expandListBuilders: true).Any(result =>
+                                 !ReferenceEquals(result.Node, node) && !FitsSlot(result.Type, result.Slot)))
+                        type = null;
                 }
                 _typed.RecordType(node, type);
                 if (_typed.SymbolOf(node) is Symbol.Variant variant && !_callTargets.Contains(node)
@@ -2737,14 +2755,22 @@ internal sealed partial class Typer
                 MarkConditionResults(result);
         }
 
-        private bool ResultsFitCondition(AstNode branch, BoundType slot)
+        private bool ResultsFitSlot(AstNode branch, BoundType slot, bool receiver)
         {
             foreach (var leaf in ResultFlow.Leaves(branch))
-                if (_typed.TypeOf(leaf) is not { } type || ConversionLattice.Between(type, slot, _analysis) is null)
+                if (!FitsSlot(_typed.TypeOf(leaf), slot) && !(receiver && ReceiverListFitsSlot(leaf, slot)))
                     return false;
             return true;
         }
 
+        private bool ReceiverListFitsSlot(AstNode node, BoundType slot) =>
+            slot.Identity is BoundTypeIdentity.BuiltIn { Name: "List" }
+            && ListBuilders.Leaves(node).Any()
+            && _typed.ResultsAt(node, slot, _analysis, expandListBuilders: true)
+                .All(result => FitsSlot(result.Type, result.Slot));
+
+        private bool FitsSlot(BoundType? type, BoundType slot) =>
+            type is not null && ConversionLattice.Between(type, slot, _analysis) is not null;
         private void KeepsOptionBeside(AstNode left, AstNode right)
         {
             foreach (var (read, other) in new[] { (left, right), (right, left) })
@@ -4232,7 +4258,7 @@ internal sealed partial class Typer
                                     : string.Join(", ", transition.Entries.Select(name => $"`{name}`"))));
                     }
                     else
-                        Callee(call.Target, env, expected);
+                        Callee(call, env, expected);
                     if (_typed.SymbolOf(call.Target) is Symbol.Declaration called)
                         _typed.RecordSymbol(call, called);
                     var slots = CallSlots(call, expected);
@@ -4499,8 +4525,9 @@ internal sealed partial class Typer
                     "List", [typer._analysis.BuiltInType("String", member.Location)], member.Location)
                 : null;
 
-        private void Callee(AstNode target, ImmutableDictionary<string, Symbol> env, BoundType? expected = null)
+        private void Callee(CallExpr call, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
+            var target = call.Target;
             switch (target)
             {
                 case ItExpr when rowOwner is not null:
@@ -4537,6 +4564,17 @@ internal sealed partial class Typer
                             { ResultKind: CollectionResultKind.Receiver }
                             ? _analysis.ResolveBaseType(expected)?.Base
                             : EmptyListAtItsContract(member);
+                    if (receiverExpected is null && !IntrinsicMemberCalls.IsReserved(member.MemberName)
+                        && typer.FunctionSymbol(member.MemberName) is { } declared
+                        && typer.FunctionNamed(declared.Module, declared.Name) is { Kind: not FunctionKind.Extern } function
+                        && function.Params.Count == call.Arguments.Count + 1
+                        && _analysis.BindTypeIn(function.Params[0].Type, declared.Module) is { } declaredReceiver)
+                    {
+                        typer.Source(member.Object, $"parameter '{function.Params[0].Name}' of "
+                            + CalleeSpelled(new IdentifierExpr(member.MemberName, member.Location), "function"));
+                        Value(member.Object, env, declaredReceiver, receiver: true);
+                        return;
+                    }
                     if (receiverExpected is not null
                         || _analysis.ReceiverCallParameterSlots(member) is not [{ } receiverParameter, ..]
                         || _analysis.BindType(receiverParameter.Type) is not { } receiverSlot)

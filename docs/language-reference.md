@@ -308,7 +308,9 @@ member. When the head is a module qualifier
 function that the import admits, or `TRULIC2002` refuses the call. A variant
 there is written after its union (`Status.Ready(n)`). A call to a declared
 function passes the number of arguments the function declares, and a receiver
-written before the name is the first argument. Another count is
+written before the name is the first argument. For a declared receiver call,
+the first parameter supplies the contextual type for the receiver, as it does
+for the first argument in a direct call. Another count is
 **`TRULIC2128`**.
 A built-in's compile-time constructor, such as `Bytes.FromHex("00ff")`, applies
 only when the head is the built-in. A value named `Bytes` takes the value-headed
@@ -2983,7 +2985,14 @@ How a variant is constructed follows from its payload **arity**:
   Nothing can be misordered, so naming would be ceremony.
 - **Two or more payload fields → named-record required**
   (`TooManyItems { Count: n, Max: 10 }`). Positional construction is the error
-  `TRULIC2067` — two same-typed fields could otherwise be silently swapped. Its message names the case and its fields.
+  `TRULIC2067` — two same-typed fields could otherwise be silently swapped. Its
+  message names the case and its fields in prose. Where a record literal in the
+  place of the call or positional pattern builds the same case of the same
+  instance, the diagnostic's help writes that literal, keeping the call's
+  qualifier: for `Pair(1, 2)` it writes `Pair { X: 1, Y: 2 }`, and for
+  `L.Fig.Rect(n, n)` it writes `L.Fig.Rect { W: n, H: n }`. Beside `shape Rect`
+  a bare literal is the shape, so for a bare `Rect(n, n)` at a `Fig` slot it
+  writes `Fig.Rect { W: n, H: n }`. Elsewhere the message's field names are the guide.
 - The same arity rule governs **patterns**: destructuring a multi-field variant in
   `match` names each field, closing the mirror-image swap bug. Each field's
   pattern is read by case, as every pattern is (§4.7.6,

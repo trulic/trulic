@@ -3,6 +3,8 @@ using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Advice = Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice;
+using HelpPolicy = Trulic.Compiler.Analysis.AliasHelpPolicy.AliasHelpPolicyFunctions;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -233,9 +235,7 @@ public static class AliasMixingAnalyzer
                 DiagnosticSeverity.Error,
                 comparison.Location)
             {
-                Help = inside
-                    ? "unwrap the contained alias chains to their raw bases before comparing the containers"
-                    : "unwrap every alias layer on both operands before comparing the underlying values",
+                Help = SiblingHelp(leftType, rightType, inside, analysis),
             });
             return true;
         }
@@ -265,11 +265,7 @@ public static class AliasMixingAnalyzer
             DiagnosticSeverity.Error,
             comparison.Location)
         {
-            Help = inside
-                ? "unwrap the contained alias values through every alias layer before comparing the containers"
-                : IsComparisonContainer(otherType)
-                ? "unwrap every layer of the container alias before comparing the containers"
-                : "unwrap every alias layer before comparing the underlying values",
+            Help = HelpPolicy.Text(HelpPolicy.BaseAdvice(inside, IsComparisonContainer(otherType)), ""),
         });
     }
 
@@ -301,7 +297,8 @@ public static class AliasMixingAnalyzer
                 DiagnosticSeverity.Error,
                 comparison.Location)
             {
-                Help = BuilderValidationHelp(sourceAlias),
+                Help = ConversionHelp(sourceType, targetType, form, analysis,
+                    (_, converts) => HelpPolicy.BuilderAdvice(sourceAlias, converts)),
             });
             return true;
         }
@@ -319,7 +316,8 @@ public static class AliasMixingAnalyzer
                 DiagnosticSeverity.Error,
                 comparison.Location)
             {
-                Help = BuilderValidationHelp(sourceAlias),
+                Help = ConversionHelp(sourceType, targetType, form, analysis,
+                    (_, converts) => HelpPolicy.BuilderAdvice(sourceAlias, converts)),
             });
             return true;
         }
@@ -334,17 +332,124 @@ public static class AliasMixingAnalyzer
                 DiagnosticSeverity.Error,
                 comparison.Location)
             {
-                Help = "unwrap every alias layer on the source value before building the operand",
+                Help = HelpPolicy.Text(Advice.UnwrapBuilderSource, ""),
             });
             return true;
         }
         return false;
     }
 
-    private static string BuilderValidationHelp(bool sourceAlias) =>
-        sourceAlias
-            ? "use a value of the expected alias, or unwrap every source alias layer and revalidate the source value for that alias"
-            : "use a value of the expected alias, or validate the source value for that alias";
+    /// <summary>The help of two sibling aliases at an equality. Unwrapping
+    /// is offered where the raw values have an equality
+    /// (<see cref="RawCompares"/>), and reaches the elements where the
+    /// unwrapped values still meet an alias refusal or compare only with
+    /// their elements unwrapped too.</summary>
+    private static string SiblingHelp(BoundType left, BoundType right, bool inside, ModuleAnalysis analysis)
+    {
+        var comparable = RawCompares(left, right, inside, analysis);
+        var (leftBase, rightBase) = (Base(left, analysis), Base(right, analysis));
+        var elements = comparable
+            && (AliasesBelow(leftBase, rightBase, analysis, [])
+                || ConversionLattice.ComparisonJoin(left, right, analysis) is null && !Compares(leftBase, rightBase, inside, analysis));
+        return HelpPolicy.Text(HelpPolicy.SiblingAdvice(inside, elements, comparable),
+            comparable ? "" : RawPair(left, right, analysis, []));
+    }
+
+    /// <summary>Whether the values of <paramref name="left"/> and
+    /// <paramref name="right"/>, with their alias chains unwrapped, and then
+    /// with their elements unwrapped too, have an equality: a join of the two
+    /// (<see cref="ConversionLattice.ComparisonJoin"/>), or, for two operands,
+    /// the declared-pair rule's (<see cref="ScalarEqualityAnalyzer.DeclaredPairCompares"/>),
+    /// where a case's value compares with its union written after it. Two
+    /// elements compare in either order where one enters a case of the
+    /// other's union as a stored element does (<see cref="ConversionLattice.ElementCase"/>).</summary>
+    private static bool RawCompares(BoundType left, BoundType right, bool inside, ModuleAnalysis analysis) =>
+        ConversionLattice.ComparisonJoin(left, right, analysis) is not null
+        || Compares(Base(left, analysis), Base(right, analysis), inside, analysis)
+        || Compares(Raw(left, analysis, []), Raw(right, analysis, []), inside, analysis);
+
+    /// <summary>Whether <paramref name="left"/> and <paramref name="right"/>,
+    /// as they are, compare by the rules <see cref="RawCompares"/> reads.</summary>
+    private static bool Compares(BoundType left, BoundType right, bool inside, ModuleAnalysis analysis) =>
+        ConversionLattice.ComparisonJoin(left, right, analysis) is not null
+        || (inside
+            ? ConversionLattice.ElementCase(left, right, analysis) is not null || ConversionLattice.ElementCase(right, left, analysis) is not null
+            : ScalarEqualityAnalyzer.DeclaredPairCompares(left, right, analysis));
+
+    private static BoundType Base(BoundType type, ModuleAnalysis analysis) => analysis.ResolveBaseType(type)?.Base ?? type;
+
+    /// <summary>Whether two containers of one kind, element by element, meet
+    /// a pair the lattice refuses: two distinct aliases, or an alias beside
+    /// its own base. <paramref name="open"/> holds the pairs on this path, so
+    /// an alias that names itself is read once.</summary>
+    private static bool AliasesBelow(BoundType left, BoundType right, ModuleAnalysis analysis, HashSet<string> open)
+    {
+        if (!IsComparisonContainer(left) || !Equals(left.Identity, right.Identity)
+            || left.TypeArguments.Count != right.TypeArguments.Count
+            || !open.Add(left.Type.Format() + " | " + right.Type.Format()))
+            return false;
+        for (var i = 0; i < left.TypeArguments.Count; i++)
+        {
+            var (l, r) = (left.TypeArguments[i], right.TypeArguments[i]);
+            if (OwnsDistinctAliasComparison(l, r, analysis)
+                || IsAlias(l, analysis) != IsAlias(r, analysis)
+                   && (IsAlias(l, analysis) ? MeetsAliasBase(l, r, analysis, out _) : MeetsAliasBase(r, l, analysis, out _))
+                || AliasesBelow(Base(l, analysis), Base(r, analysis), analysis, open))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>The first two raw values of <paramref name="left"/> and
+    /// <paramref name="right"/> that have no equality, in words: through
+    /// containers of one kind, element by element. <paramref name="open"/>
+    /// holds the pairs on this path; a pair that recurs is named as it
+    /// stands.</summary>
+    private static string RawPair(BoundType left, BoundType right, ModuleAnalysis analysis, HashSet<string> open)
+    {
+        var l = Base(left, analysis);
+        var r = Base(right, analysis);
+        if (IsComparisonContainer(l) && Equals(l.Identity, r.Identity) && l.TypeArguments.Count == r.TypeArguments.Count
+            && open.Add(l.Type.Format() + " | " + r.Type.Format()))
+            for (var i = 0; i < l.TypeArguments.Count; i++)
+                if (!RawCompares(l.TypeArguments[i], r.TypeArguments[i], inside: true, analysis))
+                    return RawPair(l.TypeArguments[i], r.TypeArguments[i], analysis, open);
+        return $"{TypeProse.Describe(l.Type.Format())} and {TypeProse.Describe(r.Type.Format())}";
+    }
+
+    /// <summary><paramref name="type"/> with every alias layer unwrapped,
+    /// down through the elements of its built-in containers.
+    /// <paramref name="open"/> holds the types on this path, so an alias that
+    /// names itself is unwrapped once.</summary>
+    private static BoundType Raw(BoundType type, ModuleAnalysis analysis, HashSet<string> open)
+    {
+        var resolved = Base(type, analysis);
+        if (!IsComparisonContainer(resolved))
+            return resolved;
+        if (!open.Add(resolved.Type.Format()))
+            return type;
+        var arguments = resolved.TypeArguments.Select(argument => Raw(argument, analysis, open)).ToList();
+        open.Remove(resolved.Type.Format());
+        return new BoundType(
+            new TypeRef(resolved.Type.Name, [.. arguments.Select(argument => argument.Type)], resolved.Type.Location),
+            resolved.Identity, arguments);
+    }
+
+    /// <summary>The help of a value converted to an alias it is not: the
+    /// advice <paramref name="advise"/> gives where the source's raw value,
+    /// its elements unwrapped too, lands at the target as a stored value does
+    /// (<see cref="ConversionLattice.StoredLands"/>), so validating it can
+    /// succeed, and where it does not. The advice also reads whether reaching
+    /// that raw value unwraps alias elements of the source.</summary>
+    private static string ConversionHelp(
+        BoundType source, BoundType target, AstNode site, ModuleAnalysis analysis, System.Func<bool, bool, Advice> advise)
+    {
+        var raw = Raw(source, analysis, []);
+        var converts = ConversionLattice.StoredLands(raw, target, analysis);
+        var elements = !string.Equals(raw.Type.Format(), Base(source, analysis).Type.Format(), System.StringComparison.Ordinal);
+        return HelpPolicy.Text(advise(elements, converts), converts ? ""
+            : $"{TypeProse.Describe(raw.Type.Format())} does not convert to `{DisplayName(target, site, analysis)}`");
+    }
 
     private sealed record Side(
         BoundType? Type, string? Head, IReadOnlyList<Side?> Elements, bool Built, AstNode? Builder = null)
@@ -450,7 +555,7 @@ public static class AliasMixingAnalyzer
                 DiagnosticSeverity.Error,
                 call.Arguments[i].Location)
             {
-                Help = "pass a value of the parameter's alias, or unwrap every argument alias layer and revalidate it for that alias",
+                Help = ConversionHelp(argBound, paramBound, call, analysis, HelpPolicy.ArgumentAdvice),
             });
         }
     }

@@ -600,7 +600,7 @@ public sealed class SemanticAnalyzer
         AddDiagnostics(TransitionAnalyzer.CheckTableCellTyping(onlyRewrittenMod, skelTable, skelRewrittenModules, analysis));
         AddDiagnostics(TransitionAnalyzer.CheckGovernedFieldWrites(onlyRewrittenMod, skelTable, analysis));
 
-        AddDiagnostics(VariantConstructionAnalyzer.Analyze(onlyRawMod, analysis));
+        AddDiagnostics(VariantConstructionAnalyzer.Analyze(onlyRawMod, analysis, skelModules));
         AddDiagnostics(SurfaceRulesAnalyzer.EventValues(onlyRawMod, analysis, context.EventUnions, context.EventUnionsKnown));
         if (keepVerifyBlocks)
             AddDiagnostics(RejectionRowAnalyzer.Analyze(onlyRawMod, skelModules, analysis));
@@ -1625,7 +1625,7 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
         {
             var rewrittenAnalysis = analyses.For(RewrittenOf(module));
-            AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, rewrittenAnalysis));
+            AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, rewrittenAnalysis, modules));
             AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.EventValues(
                 module, rewrittenAnalysis, eventUnions, eventUnionsKnown));
             AddModuleDiagnostics(module.Name, RejectionRowAnalyzer.Analyze(module, modules, rewrittenAnalysis));

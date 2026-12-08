@@ -301,6 +301,24 @@ public static class ScalarEqualityAnalyzer
         operand is SomeExpr or NoneExpr || ListBuilders.Builds(operand)
         || operand is ConstructExpr { Type.Name: "Map" or "Set" or "List" };
 
+    /// <summary>Whether two stored values of <paramref name="left"/> and
+    /// <paramref name="right"/>, two declared types other than traits, in that
+    /// order, form an equality the declared-pair rule accepts
+    /// (<see cref="ReportIfDeclarationsDiffer"/>): a case's value before its
+    /// union does, the union before it does not. Built-in values and traits
+    /// are other rules' to judge, so they answer false here.</summary>
+    internal static bool DeclaredPairCompares(BoundType left, BoundType right, ModuleAnalysis analysis)
+    {
+        static bool Declared(BoundType type, ModuleAnalysis analysis) =>
+            ConversionLattice.IsDeclaredKind(type, analysis)
+            && analysis.DeclarationOf(type)?.Declaration is not TraitDecl;
+        if (!Declared(left, analysis) || !Declared(right, analysis))
+            return false;
+        var refusals = new List<Diagnostic>();
+        ReportIfDeclarationsDiffer(left, right, "==", new SourceLocation(0, 0), analysis, refusals);
+        return refusals.Count == 0;
+    }
+
     private static void ReportIfDeclarationsDiffer(
         BoundType left, BoundType right, string op, SourceLocation location,
         ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool built = false)
