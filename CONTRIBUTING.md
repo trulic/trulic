@@ -172,6 +172,16 @@ rates are lower for the same code. No coverage figure from before #925
 compares with one after it. [`docs/coverage.md`](docs/coverage.md) says why,
 and the workflow carries the measurement beside each threshold.
 
+### SMT solver modes
+
+The verification runtime tries its pure-C# internal SMT solver first for eligible ground linear, boolean, exact-`Decimal`, and bounded UF queries, and falls back to Z3 child-process workers for everything else ([ADR-0047](docs/adr/0047-internal-smt-solver-and-z3-cross-check.md)). Set `TRULIC_SMT_SOLVER` to control routing during local runs or debugging:
+
+- `auto` / `default` / `internal` (or unset): internal solver first with Z3 fallback.
+- `z3`: bypass the internal solver and send every query to Z3.
+- `cross-check` (or `crosscheck`): run Z3 alongside every query the internal solver answers and fail immediately on any `SAT`/`UNSAT` disagreement.
+
+`InternalSmtSolverTests` runs focused differential cross-checks on every PR and local run, and CI runs both `Verification Tests` and `Trulic dogfood gate` with `TRULIC_SMT_SOLVER=cross-check` on every `main` push and manual run.
+
 ## Mutation Testing
 
 Coverage proves a line *ran*; it can't prove a test would *notice* if that line

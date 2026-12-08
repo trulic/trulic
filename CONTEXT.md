@@ -279,7 +279,7 @@ The pinned public surface of `Trulic.Runtime` (`Option<T>`, `Result<T, E>`, `Tru
 _Avoid_: runtime API, public API (qualify as Runtime ABI).
 
 **Verification runtime**:
-The executor that runs every verification kind (`verify` (with or without `forall`), whole-module VCs) against the emitted domain code and reports results as `TRULIC3xxx` diagnostics. It coordinates verification in-process and runs native SMT checks in reusable child processes with an external watchdog. Singular and definite — there is one, and it is the only execution surface: no xUnit is emitted, and `dotnet build` never runs it (ADR-0016). It reaches users through three **verification surfaces**. See [ADR-0002](docs/adr/0002-unified-verification-runtime.md).
+The executor that runs every verification kind (`verify` (with or without `forall`), whole-module VCs) against the emitted domain code and reports results as `TRULIC3xxx` diagnostics. It coordinates verification in-process, discharges eligible ground linear, boolean, exact-`Decimal`, and bounded UF queries through a pure-C# internal SMT solver (verified against Z3 via SAT self-validation and `TRULIC_SMT_SOLVER=cross-check`), and runs fallback native Z3 checks in reusable child processes with an external watchdog. Singular and definite — there is one, and it is the only execution surface: no xUnit is emitted, and `dotnet build` never runs it (ADR-0016). It reaches users through three **verification surfaces**. See [ADR-0002](docs/adr/0002-unified-verification-runtime.md) and [ADR-0047](docs/adr/0047-internal-smt-solver-and-z3-cross-check.md).
 _Avoid_: verification runner, test runner, spec runner.
 
 **Verification surface**:

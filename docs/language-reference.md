@@ -9318,6 +9318,8 @@ Set `verify.maxParallelSmt` to a positive integer in `trulic.json` to override
 the limit. The editor keeps a separate conservative default; see
 [ADR-0004](adr/0004-live-verification-lsp-integration.md#worker-pool--min8-processorcount---1-configurable-single-pool).
 
+For eligible ground linear, boolean, exact-`Decimal`, and bounded uninterpreted-function queries, the verification runtime discharges in-process through a pure-C# internal SMT solver and falls back to Z3 child-process workers for all other queries, tracked unsat cores, optimization, and proof artifacts ([ADR-0047](adr/0047-internal-smt-solver-and-z3-cross-check.md)). Every internal `SAT` model is self-validated against the original assertions, and `TRULIC_SMT_SOLVER=cross-check` verifies internal solver verdicts directly against Z3 (run in unit tests on every PR and across the verification suite and dogfood gate in `main` CI). This fast path does not change the four-state verdicts, refusal boundary, or the runtime check in §6.9.7.
+
 Set `verify.collectProofEvidence` to `true` in `trulic.json` to inspect a
 verified proof's assumptions. After the primary solver returns unsatisfiable
 and the defect-freedom checks pass, Trulic runs a separate tracked solve for

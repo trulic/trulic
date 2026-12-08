@@ -265,6 +265,7 @@ Trulic is built with AI coding agents under human direction and review, includin
 - Every example, standard library module, and documentation snippet is parsed, analysed, emitted to C#, and compiled by Roslyn.
 - A corpus of captured defect repros (`src/Trulic.Compiler.Tests.E2E/probes/`) whose classification must hold in both directions: a fixed defect fails the gate until its entry is updated, and a regression fails it again.
 - Mutation analysis of the toolchain's own `.trulic` modules, as a step of `trulic compile`.
+- Differential Z3 cross-checking of the pure-C# internal SMT solver (`TRULIC_SMT_SOLVER=cross-check`), run on focused corpora in every PR and across the full verification suite and dogfood gate on `main` ([ADR-0047](docs/adr/0047-internal-smt-solver-and-z3-cross-check.md)).
 - One `trulic` CI job that checks the format, builds the whole system cold, and fails when the committed documentation differs from what the build rendered.
 
 Trulic is also built with Trulic. The toolchain's own decision logic, such as verification outcome folding, diagnostic severity policy, and CLI and language server surface rules, is written in `.trulic` modules compiled into the compiler, verification runtime, CLI, and language server. Their verifications run in CI at full source coverage, and their [rendered documentation](docs/generated/README.md) is committed: each verify row shown there ran, its badge is the real outcome ([ADR-0018](docs/adr/0018-bootstrap-via-checked-in-snapshot.md)), and the `trulic` CI job fails a change that does not regenerate it.

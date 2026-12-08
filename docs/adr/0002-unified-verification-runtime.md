@@ -1,10 +1,21 @@
 ---
 status: accepted
 date: 2026-05-27
-amended: 2026-11-25
+amended: 2026-12-08
 ---
 
 # Unified verification runtime
+
+> **Amendment 2026-12-08 (#1635, #1636, #1638).** The parent process builds
+> managed SMT IR (`Trulic.Verification.Smt.Ir`) instead of native
+> `Microsoft.Z3.Context` ASTs. `BoundedSolver` attempts an in-process pure-C#
+> internal SMT solver (`InternalSmtSolver` + `LinearSimplex`) first for
+> supported ground linear, boolean, exact-`Decimal`, and bounded UF fragments,
+> and falls back to the reusable Z3 child-process workers for everything else.
+> Every internal SAT model is self-validated, `TRULIC_SMT_SOLVER=cross-check`
+> verifies internal solver answers directly against Z3, and CI runs that
+> cross-check across the verification suite and dogfood gate on `main`. See
+> [ADR-0047](0047-internal-smt-solver-and-z3-cross-check.md).
 
 > **Amendment 2026-11-03 (#1247).** Private declarations use the evidence
 > obligations in language-reference §6.6.1. A private helper has no own-row
