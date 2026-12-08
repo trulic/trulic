@@ -13,6 +13,8 @@ internal static class SolverBounds
     private static readonly AsyncLocal<TimeSpan?> WatchdogOverride = new();
     private static readonly AsyncLocal<int> WorkerDelayOverride = new();
     private static readonly AsyncLocal<Action?> WorkerStartObserver = new();
+    private static readonly AsyncLocal<bool> InternalSolverDisabled = new();
+    private static readonly AsyncLocal<bool> InternalSolverCrossCheck = new();
 
     public const uint DefaultRlimit = 2_000_000;
 
@@ -82,6 +84,24 @@ internal static class SolverBounds
     internal static int WorkerDelayForTests => WorkerDelayOverride.Value;
 
     internal static Action? WorkerStartObserverForTests => WorkerStartObserver.Value;
+
+    internal static bool InternalSolverDisabledForTests => InternalSolverDisabled.Value;
+
+    internal static bool InternalSolverCrossCheckForTests => InternalSolverCrossCheck.Value;
+
+    internal static IDisposable UseInternalSolverDisabledForTests()
+    {
+        var previous = InternalSolverDisabled.Value;
+        InternalSolverDisabled.Value = true;
+        return new CallbackScope(() => InternalSolverDisabled.Value = previous);
+    }
+
+    internal static IDisposable UseInternalSolverCrossCheckForTests()
+    {
+        var previous = InternalSolverCrossCheck.Value;
+        InternalSolverCrossCheck.Value = true;
+        return new CallbackScope(() => InternalSolverCrossCheck.Value = previous);
+    }
 
     internal static IDisposable UseExecutionCancellation(CancellationToken cancellationToken)
     {

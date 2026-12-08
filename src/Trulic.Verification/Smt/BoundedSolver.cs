@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using Microsoft.Z3;
 using Trulic.Verification.Smt.Ir;
+using Trulic.Verification.Smt.Internal;
 using ArithExpr = Trulic.Verification.Smt.Ir.ArithExpr;
 using BoolExpr = Trulic.Verification.Smt.Ir.BoolExpr;
 using Context = Trulic.Verification.Smt.Ir.Context;
@@ -73,7 +74,37 @@ internal sealed class BoundedSolver : IDisposable
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
             SolverBounds.CancellationToken, _disposeCancellation.Token);
 
-        _last = RunViaZ3(_builder.AssertionList, evaluations, needBindings, cancellation.Token);
+        var assertionsList = _builder.AssertionList;
+
+        // O(1) decision path for the internal pure-C# solver:
+        // skips immediately on tracked assertions, experiments, or test worker hooks.
+        var canTryInternal = !SolverBounds.InternalSolverDisabledForTests
+            && _tracked.Count == 0
+            && _experiment is null
+            && SolverBounds.WorkerDelayForTests <= 0
+            && SolverBounds.WorkerStartObserverForTests is null;
+
+        if (canTryInternal)
+        {
+            var internalResponse = InternalSmtSolver.TrySolve(
+                assertionsList, evaluations, needBindings, cancellation.Token);
+            if (internalResponse is not null)
+            {
+                if (SolverBounds.InternalSolverCrossCheckForTests)
+                {
+                    var z3Response = RunViaZ3(assertionsList, evaluations, needBindings, cancellation.Token);
+                    if (z3Response.Status != Status.UNKNOWN && z3Response.Status != internalResponse.Status)
+                    {
+                        throw new InvalidOperationException(
+                            $"InternalSmtSolver disagreed with Z3! Internal={internalResponse.Status}, Z3={z3Response.Status}.\nQuery:\n{SmtLib2Emitter.EmitQuery(assertionsList)}");
+                    }
+                }
+                _last = internalResponse;
+                return _last.Status;
+            }
+        }
+
+        _last = RunViaZ3(assertionsList, evaluations, needBindings, cancellation.Token);
         return _last.Status;
     }
 
