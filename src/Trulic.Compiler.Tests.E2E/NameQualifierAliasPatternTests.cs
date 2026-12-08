@@ -583,4 +583,180 @@ public class NameQualifierAliasPatternTests
             }
             """);
     }
+
+    // Copilot review #1644: suffix-named module must not collide with shorter module name in emitted error matching.
+    [Fact]
+    public void Copilot1644_SuffixNamedModuleSuccessCase_DoesNotCollideWithErrorOwner()
+    {
+        AssertCompilesClean(
+            """
+            module Lib.App
+
+            union Tone {
+              Loud
+              Soft
+            }
+            error Fault {
+              Full(T: Tone)
+              Empty
+            }
+            type Alias: Fault
+
+            pure Make(s: String): Alias
+              verify "make" {
+                ("l") == Alias(Fault.Full(Tone.Loud))
+                ("") == Alias(Fault.Empty)
+              }
+            {
+              if (s == "l") { return Alias(Fault.Full(Tone.Loud)); }
+              return Alias(Fault.Empty);
+            }
+            """,
+            """
+            module App
+
+            import Lib.App as L { Alias, Tone, Make }
+
+            error Fault { Bad }
+
+            pure Risky(s: String): Alias
+              rejects Fault
+              check s != "x" rejects Fault.Bad
+              verify "risky" {
+                ("") == Make("")
+                ("x") rejects Fault.Bad
+              }
+            {
+              return Make(s);
+            }
+
+            pure Host(s: String): String
+              verify "match" {
+                ("l") == "loud"
+                ("") == "other"
+                ("x") == "bad"
+              }
+            {
+              return match Risky(s) {
+                Full { T: Tone.Loud } => "loud"
+                Fault.Bad => "bad"
+                v => "other"
+              };
+            }
+            """);
+    }
+
+    // Copilot review #1644: union-alias case binding narrows inside .Value rather than binding the outer alias.
+    [Fact]
+    public void Copilot1644_WholeCaseBindingOverUnionAlias_CompilesAndRuns()
+    {
+        AssertCompilesClean(
+            """
+            module UnionAliasBind
+
+            union Status {
+              Active(Level: Integer)
+              Idle
+            }
+
+            type StatusAlias: Status
+
+            pure ReadCase(s: StatusAlias): Integer
+              verify "match" {
+                (StatusAlias(Status.Active(7))) == 7
+                (StatusAlias(Status.Idle)) == 0
+              }
+            {
+              return match s {
+                Active whole { Level: level } => whole.Level
+                Idle => 0
+              };
+            }
+
+            pure ReadMixed(s: StatusAlias): Integer
+              verify "mixed" {
+                (StatusAlias(Status.Active(7))) == 7
+                (StatusAlias(Status.Idle)) == -1
+              }
+            {
+              return match s {
+                Active whole { Level: level } => whole.Level
+                other => -1
+              };
+            }
+            """);
+    }
+
+    // Copilot review #1644: alias with its own rejection still qualifies inherited rejections along the alias chain.
+    [Fact]
+    public void Copilot1644_AliasWithOwnRejection_QualifiesInheritedRejection()
+    {
+        AssertCompilesClean(
+            """
+            module AliasChain
+
+            type Code: Integer
+              check value > 0 rejects Low("low")
+
+            type MyCode: Code
+              check value < 100 rejects High("high")
+
+            pure Risky(n: Integer): Integer
+              rejects Code.Low
+              verify "r" {
+                (1) == 1
+                (0) rejects Code.Low
+              }
+            {
+              if (n <= 0) { reject Code.Low; }
+              return n;
+            }
+
+            pure Handle(n: Integer): Integer
+              verify "h" {
+                (1) == 1
+                (0) == -1
+              }
+            {
+              return match Risky(n) {
+                MyCode.Low => -1
+                v => v
+              };
+            }
+            """);
+
+        var unknown = Errors(
+            """
+            module AliasChainUnknown
+
+            type Code: Integer
+              check value > 0 rejects Low("low")
+
+            type MyCode: Code
+              check value < 100 rejects High("high")
+
+            pure Risky(n: Integer): Integer
+              rejects Code.Low
+              verify "r" {
+                (1) == 1
+                (0) rejects Code.Low
+              }
+            {
+              if (n <= 0) { reject Code.Low; }
+              return n;
+            }
+
+            pure Handle(n: Integer): Integer
+              verify "h" {
+                (1) == 1
+              }
+            {
+              return match Risky(n) {
+                MyCode.Nope => -1
+                v => v
+              };
+            }
+            """);
+        Assert.Contains(unknown, d => d.Code == DiagnosticCodes.UnknownVariantPattern);
+    }
 }

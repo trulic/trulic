@@ -133,6 +133,8 @@ public sealed record RejectionHandling(
 {
     public int SuccessAliasHops { get; init; }
 
+    public string? ErrorsNamespace { get; init; }
+
     public IReadOnlyList<RejectionHandling>? Owners { get; init; }
 
     public bool Equals(RejectionHandling? other) =>
@@ -140,6 +142,7 @@ public sealed record RejectionHandling(
         && Success == other.Success
         && Errors == other.Errors
         && string.Equals(ErrorsModule, other.ErrorsModule, System.StringComparison.Ordinal)
+        && string.Equals(ErrorsNamespace, other.ErrorsNamespace, System.StringComparison.Ordinal)
         && System.Linq.Enumerable.SequenceEqual(Kinds, other.Kinds)
         && SuccessAliasHops == other.SuccessAliasHops
         && (Owners is null

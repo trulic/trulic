@@ -1165,8 +1165,12 @@ public static class ForeignVariantPatternAnalyzer
                         && analysis.DomainsOfModule(declaring)?.AliasRejectionsOf(declared.Name) is { } rejections
                         && string.Equals(rejections.DeclaringModule, declaring, StringComparison.Ordinal))
                     {
-                        owner = rejections;
-                        break;
+                        owner ??= rejections;
+                        if (rejections.Declares(variant))
+                        {
+                            owner = rejections;
+                            break;
+                        }
                     }
             }
             if (owner is null)

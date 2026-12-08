@@ -1334,13 +1334,14 @@ internal static class UfcsRewriter
                     .ToList();
                 var bindsAlias = _codeGenPath && handling is null
                     && subjectResolution is { AliasHops: > 0 } aliased
-                    && arms.Any(arm => HoldsTheWholeValue(arm.Pattern));
+                    && arms.Any(arm => HoldsTheWholeValue(arm.Pattern, aliased));
                 if (bindsAlias)
                     arms = arms
                         .Select(arm => arm.Pattern is BindingPattern { Case: ConstructExpr caseCtor } binding
-                                       && _moduleAnalysis?.Typed.ScalarPatternOf(caseCtor) is null
+                                       && _moduleAnalysis?.IsRecord(subjectResolution!.Base) == true
+                                       && _moduleAnalysis.Typed.ScalarPatternOf(caseCtor) is null
                             ? arm with { Pattern = binding with { Case = ThroughAliasValue(caseCtor, subjectResolution!) } }
-                            : HoldsTheWholeValue(arm.Pattern)
+                            : HoldsTheWholeValue(arm.Pattern, subjectResolution)
                               || Binding.ExpressionTypes.IsWildcard(arm.Pattern)
                                 ? arm
                                 : arm with { Pattern = ThroughAliasValue(arm.Pattern, subjectResolution!) })
@@ -1418,7 +1419,7 @@ internal static class UfcsRewriter
                         && i < columnBounds.Count && columnBounds[i] is { } bound
                         && _moduleAnalysis?.ResolveBaseType(bound) is { AliasHops: > 0 } aliased
                         && table.Rows.Any(row => i < row.Patterns.Count
-                                                 && HoldsTheWholeValue(row.Patterns[i]))
+                                                 && HoldsTheWholeValue(row.Patterns[i], aliased))
                             ? aliased
                             : null)
                     .ToList();
@@ -1473,9 +1474,14 @@ internal static class UfcsRewriter
                                                 ? RewriteExpr(p, rowScope, functionsByName, typeFieldsByName)
                                                 : qualified;
                                             return i < boundAliases.Count && boundAliases[i] is { } alias
-                                                   && !HoldsTheWholeValue(p)
-                                                   && !Binding.ExpressionTypes.IsWildcard(p)
-                                                ? ThroughAliasValue(rewritten, alias)
+                                                ? rewritten is BindingPattern { Case: ConstructExpr caseCtor } binding
+                                                  && _moduleAnalysis?.IsRecord(alias.Base) == true
+                                                  && _moduleAnalysis.Typed.ScalarPatternOf(caseCtor) is null
+                                                    ? binding with { Case = ThroughAliasValue(caseCtor, alias) }
+                                                    : !HoldsTheWholeValue(p, alias)
+                                                      && !Binding.ExpressionTypes.IsWildcard(p)
+                                                        ? ThroughAliasValue(rewritten, alias)
+                                                        : rewritten
                                                 : rewritten;
                                         })
                                         .ToList(),
@@ -1884,6 +1890,8 @@ internal static class UfcsRewriter
             var ownerDomains = _moduleAnalysis?.DomainsOfModule(ownerModule.Name)
                 ?? VariantDomains.BuildIndex(ownerModule, null, _handlingScope);
             var form = RejectionSites.HandlingFormOf(callee, emits, ownerDomains, out var declared);
+            if (form is not null && EmittedNamespaceOf(form.ErrorsModule) is { } errorsNs)
+                form = form with { ErrorsNamespace = errorsNs };
             errors = SubjectDomainOf(declared) is { } calleeErrors ? calleeErrors with { Handling = true } : null;
             return form;
         }
@@ -1933,7 +1941,10 @@ internal static class UfcsRewriter
             plan.AliasType.Type,
             TypeRef.Simple(domain.Name, call.Location),
             domain.DeclaringModule,
-            domain.EffectiveVariants.Select(v => v.Name).ToList())).ToList();
+            domain.EffectiveVariants.Select(v => v.Name).ToList())
+        {
+            ErrorsNamespace = EmittedNamespaceOf(domain.DeclaringModule),
+        }).ToList();
         var subjects = domains.Select(domain => SubjectDomainOf(domain)! with { Handling = true }).ToList();
         if (parts.Count == 1)
         {
@@ -1953,9 +1964,16 @@ internal static class UfcsRewriter
             declaration.Module.Name,
             merged.EffectiveVariants.Select(v => v.Name).ToList())
         {
+            ErrorsNamespace = EmittedNamespaceOf(declaration.Module.Name),
             Owners = parts,
         };
     }
+
+    private static string? EmittedNamespaceOf(string? moduleName) =>
+        moduleName is not null && _declaringNamespaces is not null
+        && _declaringNamespaces.TryGetValue(moduleName, out var ns)
+            ? ns
+            : null;
 
     private static VariantSubjectDomain? SubjectDomainOf(VariantDomain? domain) =>
         domain is null
@@ -2648,9 +2666,10 @@ internal static class UfcsRewriter
         return loweredSubject;
     }
 
-    private static bool HoldsTheWholeValue(AstNode pattern) =>
+    private static bool HoldsTheWholeValue(AstNode pattern, ResolvedBoundType? subject = null) =>
         Binding.ExpressionTypes.TopBinder(pattern) is not null
         || pattern is BindingPattern { Case: ConstructExpr }
+           && (subject is null || _moduleAnalysis?.IsRecord(subject.Base) == true)
         || pattern is BindingPattern { Case: var @case }
            && _moduleAnalysis?.Typed.ScalarPatternOf(@case) is not null;
 

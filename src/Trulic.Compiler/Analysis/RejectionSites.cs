@@ -364,7 +364,7 @@ internal static class RejectionSites
         var ownerIndex = parts.Length >= 3 && string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
             ? parts.Length - 3
             : parts.Length - 2;
-        return ownerIndex > 0 ? (string.Join(".", parts.Take(ownerIndex)), parts[ownerIndex]) : null;
+        return ownerIndex >= 0 ? (string.Join(".", parts.Take(ownerIndex)), parts[ownerIndex]) : null;
     }
 
     private static bool MatchesEmittedError(RejectionHandling handling, string emittedNamespace, string? ownerName)
@@ -374,8 +374,7 @@ internal static class RejectionSites
         bool Matches(RejectionHandling target) =>
             NamesOwner(target, ownerName)
             && (target.ErrorsModule is null
-                || string.Equals(emittedNamespace, target.ErrorsModule, StringComparison.Ordinal)
-                || emittedNamespace.EndsWith("." + target.ErrorsModule, StringComparison.Ordinal));
+                || string.Equals(emittedNamespace, target.ErrorsNamespace ?? target.ErrorsModule, StringComparison.Ordinal));
         return Matches(handling) || handling.Owners is { } owners && owners.Any(Matches);
     }
 
