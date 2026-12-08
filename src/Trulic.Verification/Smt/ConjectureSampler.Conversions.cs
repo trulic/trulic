@@ -23,6 +23,8 @@ public sealed partial class ConjectureSampler
                     module.Declarations.Any(declaration => ReferenceEquals(declaration, executing)));
             }
             if (owner is null || ReferenceEquals(owner, _analysis.Module)) return recorded;
+            if (_directCalls is not null && _directCalls.TryGetAnalysis(owner.Name) is { } directAnalysis)
+                return directAnalysis.Typed.RecordedConversionOf(node);
             if (!_conversionAnalyses.TryGetValue(owner, out var analysis))
                 _conversionAnalyses[owner] = analysis = ModuleAnalysis.Build(owner, _analysis.BuiltOver);
             return analysis.Typed.RecordedConversionOf(node)

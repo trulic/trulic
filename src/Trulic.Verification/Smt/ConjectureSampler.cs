@@ -518,6 +518,10 @@ public sealed partial class ConjectureSampler
     private static bool ValueEquals(object a, object b)
     {
         if (a is bool ab && b is bool bb) return ab == bb;
+        if (a is NoneValue && b is NoneValue) return true;
+        if (a is NoneValue || b is NoneValue) return false;
+        if (a is SomeValue asv && b is SomeValue bsv) return ValueEquals(asv.Value, bsv.Value);
+        if (a is SomeValue || b is SomeValue) return false;
         if (a is VariantValue av && b is VariantValue bv)
             return av.Union == bv.Union && av.Variant == bv.Variant
                 && (av.Payload ?? []).Count == (bv.Payload ?? []).Count
@@ -1079,6 +1083,18 @@ public sealed partial class ConjectureSampler
         return analysis.BindType(type) is { } bound && Walk(bound);
     }
 
+    private sealed class NoneValue
+    {
+        public static readonly NoneValue Instance = new();
+        private NoneValue() { }
+        public override string ToString() => "None";
+    }
+
+    private sealed record SomeValue(object Value)
+    {
+        public override string ToString() => $"Some({Show(Value)})";
+    }
+
     private sealed partial class Interpreter
     {
         private readonly FunctionDecl _enclosing;
@@ -1087,6 +1103,8 @@ public sealed partial class ConjectureSampler
         private readonly ModuleAnalysis? _analysis;
         private readonly bool _equivalence;
         private readonly EquivalenceCalls? _equivalenceCalls;
+        private readonly bool _directVerify;
+        private readonly DirectVerifyCallContext? _directCalls;
         private readonly Func<AstNode, int, bool>? _readsAliasValue;
         private readonly Dictionary<AstNode, (SubjectMemberBindings Bindings, bool AliasResult)> _predicateBindings
             = new(ReferenceEqualityComparer.Instance);
@@ -1097,10 +1115,13 @@ public sealed partial class ConjectureSampler
             FunctionDecl enclosing,
             IReadOnlyDictionary<string, FunctionDecl> functionsByName,
             IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms,
-            ModuleAnalysis? analysis = null, bool equivalence = false, EquivalenceCalls? equivalenceCalls = null)
+            ModuleAnalysis? analysis = null, bool equivalence = false, EquivalenceCalls? equivalenceCalls = null,
+            bool directVerify = false, DirectVerifyCallContext? directCalls = null)
         {
             _equivalence = equivalence;
             _equivalenceCalls = equivalenceCalls;
+            _directVerify = directVerify;
+            _directCalls = directCalls;
             _enclosing = enclosing;
             _functionsByName = functionsByName;
             _handlingForms = handlingForms;
@@ -1167,6 +1188,7 @@ public sealed partial class ConjectureSampler
 
         public object Eval(AstNode node, Dictionary<string, object> env)
         {
+            _directCalls?.Step();
             var convert = ConverterFor(ConversionFor(node));
             var value = convert(EvalNode(node, env));
             if (_guardLeaves.Count > 0 && value is bool leafValue && _guardLeaves.TryGetValue(node, out var leaf))
@@ -1293,8 +1315,12 @@ public sealed partial class ConjectureSampler
                     return aliased;
                 case LiteralExpr lit:
                     return EvalLiteral(lit);
-                case ListExpr list when _enclosing.Capabilities.Contains("Collation", StringComparer.Ordinal):
+                case ListExpr list when _directVerify || _enclosing.Capabilities.Contains("Collation", StringComparer.Ordinal):
                     return list.Elements.Select(element => Eval(element, env)).ToList();
+                case SomeExpr some when _directVerify && !some.NoPayload:
+                    return new SomeValue(Eval(some.Value, env));
+                case NoneExpr when _directVerify:
+                    return NoneValue.Instance;
                 case IdentifierExpr id:
                     return ReadName(id, id.Name, env);
                 case BinaryExpr b:
@@ -1318,7 +1344,7 @@ public sealed partial class ConjectureSampler
                     return EvalCall(call, env);
                 case MatchExpr match:
                     return EvalMatch(match, env);
-                case TableExpr table when _equivalence:
+                case TableExpr table when _equivalence || _directVerify:
                     return EvalEquivalenceTable(table, env);
                 case ReturnStatement ret:
                     return Eval(ret.Value, env);
@@ -1326,6 +1352,8 @@ public sealed partial class ConjectureSampler
                     return field;
                 case QualifiedIdentifierExpr q when VariantValueOf(q, env) is { } variant:
                     return variant;
+                case QualifiedIdentifierExpr q when _directVerify && TryEvalDirectExample(q, env) is { } exampleVal:
+                    return exampleVal;
                 case QualifiedIdentifierExpr { Parts.Count: >= 2 } path
                     when env.ContainsKey(path.Parts[0]):
                     return EvalQualifiedPath(path, env, path.Parts.Count);
@@ -1364,13 +1392,29 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        private static object? Member(object value, string name) => value switch
+        private object? Member(object value, string name) => value switch
         {
             RecordValue record when record.Fields.TryGetValue(name, out var field) => field,
             System.Collections.IList list when name == "Length" => (BigInteger)list.Count,
             string text when name == "Length" => (BigInteger)Trulic.Runtime.TrulicString.Length(text),
+            string text when _directVerify && name == "Trim" => Trulic.Runtime.TrulicString.Trim(text),
+            System.Collections.IList list when _directVerify && TryEvalDirectListProperty(list, name, out var listProp) => listProp,
+            VariantValue vv when _directVerify && vv.Payload is { Count: > 0 } => ReadVariantPayloadField(vv, name),
             _ => null,
         };
+
+        private object? ReadVariantPayloadField(VariantValue vv, string fieldName)
+        {
+            var fields = _analysis?.EffectiveVariantsOf(vv.Union)
+                ?.FirstOrDefault(v => string.Equals(v.Name, vv.Variant, StringComparison.Ordinal))?.PayloadFields;
+            if (fields is null || vv.Payload is null) return null;
+            for (var i = 0; i < fields.Count && i < vv.Payload.Count; i++)
+            {
+                if (string.Equals(fields[i], fieldName, StringComparison.Ordinal))
+                    return vv.Payload[i];
+            }
+            return null;
+        }
 
         private AstNode? RecordDeclarationOfNode(ConstructExpr construct)
         {
@@ -1440,6 +1484,10 @@ public sealed partial class ConjectureSampler
                         break;
                     case ReturnStatement ret:
                         return Eval(ret.Value, local);
+                    case RejectStatement rej when _directVerify:
+                        throw new DirectRejectStatementException(
+                            rej, _frames.LastOrDefault(frame => frame is not null) ?? _enclosing,
+                            new Dictionary<string, object>(local, StringComparer.Ordinal));
                     case IfStatement ifs:
                         var c = EvalCondition(ifs.Condition, local);
                         if (c is not bool cb) throw new InterpreterUnknownException("if condition not bool");
@@ -1538,6 +1586,9 @@ public sealed partial class ConjectureSampler
                 return value.Union == union && value.Variant == name;
             }
 
+            if (_directVerify && TryDirectPatternTakes(pattern, subject, bindings, out var matched))
+                return matched;
+
             throw new InterpreterUnknownException(
                 $"match arm pattern `{pattern.GetType().Name}`");
         }
@@ -1550,7 +1601,8 @@ public sealed partial class ConjectureSampler
                 {
                     LiteralKind.Integer or LiteralKind.Decimal => NumericLiteral(lit),
                     LiteralKind.Boolean => lit.RawValue is "true",
-                    LiteralKind.String when _equivalence || _enclosing.Capabilities.Contains("Collation", StringComparer.Ordinal) => lit.RawValue,
+                    LiteralKind.String when _equivalence || _directVerify || _enclosing.Capabilities.Contains("Collation", StringComparer.Ordinal) => lit.RawValue,
+                    LiteralKind.None when _directVerify => NoneValue.Instance,
                     _ => throw new InterpreterUnknownException($"literal kind {lit.Kind}"),
                 };
             }
@@ -1719,10 +1771,18 @@ public sealed partial class ConjectureSampler
             if (call.Target is MemberAccessExpr stringMember
                 && TryEvalStringMember(stringMember, call.Arguments, env, out var stringResult))
                 return stringResult;
+            if (_directVerify && call.Target is MemberAccessExpr directMember
+                && TryEvalDirectIntrinsic(directMember, call.Arguments, env, out var directResult))
+                return directResult;
+            if (_directVerify && call.Target is QualifiedIdentifierExpr { Parts: [.., "List", "Repeat"] }
+                && call.Arguments.Count == 2)
+                return EvalDirectListRepeat(call.Arguments, env);
             var foreign = _analysis?.ForeignCheckOwner(call);
             if (_analysis is not null && call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasCall
                 && (foreign is null || _analysis.NamesAliasIn(call.Target, aliasCall.AliasType, foreign)))
                 return Eval(call.Arguments[0], env);
+            if (_directCalls is not null)
+                return _directCalls.Evaluate(this, _frames.LastOrDefault(frame => frame is not null) ?? _enclosing, call, env, foreign);
             if (_equivalenceCalls is not null)
                 return _equivalenceCalls.Evaluate(this, _frames.LastOrDefault() ?? _enclosing, call, env, foreign);
             var name = call.Target switch
@@ -1843,6 +1903,7 @@ public sealed partial class ConjectureSampler
         private static object Add(object a, object b)
         {
             if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(ba + bb);
+            if (a is string sa && b is string sb) return sa + sb;
             return ToRational(a) + ToRational(b);
         }
         [SuppressMessage("Performance", "CA1859",

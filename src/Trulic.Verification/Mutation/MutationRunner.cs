@@ -271,8 +271,10 @@ internal sealed class MutationRunner : IMutationRunner
         var checkedOrder = checkedList.ToArray();
         var plainOrder = plainList.ToArray();
 
+        Task? directCacheFlushTask = null;
         Task? cacheFlushTask = null;
         Task? hostExecTask = null;
+        var directCacheWrites = cache is not null ? new ConcurrentBag<(string Key, byte[] Bytes)>() : null;
         var pendingCacheWrites = cache is not null ? new ConcurrentBag<(string Key, byte[] Bytes)>() : null;
         try
         {
@@ -336,13 +338,65 @@ internal sealed class MutationRunner : IMutationRunner
             // One batch per scope. Batch ids are the slot index plus one: 0 selects the baseline.
             var compiledModules = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
             var executedRows = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
-            var knownModuleNames = baseline.Modules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
-            var hostRemaining = new List<int>();
-            var pureRemaining = toRun;
+            var remainingToRun = toRun;
+            var directExecutedCount = 0;
+            ConjectureSampler.DirectVerifySession? directSession = null;
             if (_stage is ExecutionStageAdapter && toRun.Count > 0)
             {
-                var pureList = new List<int>(toRun.Count);
-                foreach (var i in toRun)
+                directSession = new ConjectureSampler.DirectVerifySession(baseline.Modules);
+                var directHandled = new bool[toRun.Count];
+                Parallel.For(0, toRun.Count, parallelOptions, idx =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var i = toRun[idx];
+                    var p = (Pending)prepared[i];
+                    if (hostCode[p.Scope.Key]) return;
+                    var started = _timestamp();
+                    if (directSession.TryRunVariant(p.Variant, p.VariantAnalyses, p.Selected, cancellationToken) is not { } fragment)
+                        return;
+                    directHandled[idx] = true;
+                    fragments[i] = fragment;
+                    foreach (var m in p.Scope.RunNames)
+                        compiledModules.TryAdd(m, 0);
+                    foreach (var r in fragment.Results)
+                        executedRows.TryAdd($"{r.TargetFunction}::{r.EntryName}", 0);
+                    if (keys[i] is { } key && directCacheWrites is not null)
+                    {
+                        if (MutationOutcomeCache.SerializeForPut(p.Selected, fragment) is { } bytes)
+                            directCacheWrites.Add((key, bytes));
+                    }
+                    spent[i] += _timestamp() - started;
+                });
+                var nextToRun = new List<int>(toRun.Count);
+                for (var idx = 0; idx < toRun.Count; idx++)
+                {
+                    if (directHandled[idx]) directExecutedCount++;
+                    else nextToRun.Add(toRun[idx]);
+                }
+                remainingToRun = nextToRun;
+            }
+
+            // Flush direct-verified cache entries in parallel while Compile and Execute run.
+            if (directCacheWrites is { IsEmpty: false })
+            {
+                var toWrite = directCacheWrites.ToArray();
+                var flushParallelism = Math.Min(8, Math.Max(1, maxWorkers));
+                directCacheFlushTask = Task.Run(() =>
+                {
+                    Parallel.For(0, toWrite.Length, new ParallelOptions { MaxDegreeOfParallelism = flushParallelism }, idx =>
+                    {
+                        cache!.WriteBytes(toWrite[idx].Key, toWrite[idx].Bytes);
+                    });
+                }, CancellationToken.None);
+            }
+
+            var knownModuleNames = baseline.Modules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
+            var hostRemaining = new List<int>();
+            var pureRemaining = remainingToRun;
+            if (_stage is ExecutionStageAdapter && remainingToRun.Count > 0)
+            {
+                var pureList = new List<int>(remainingToRun.Count);
+                foreach (var i in remainingToRun)
                 {
                     var p = (Pending)prepared[i];
                     if (hostCode[p.Scope.Key]) hostRemaining.Add(i);
@@ -471,6 +525,8 @@ internal sealed class MutationRunner : IMutationRunner
             }
 
             progress?.PhaseStarted(MutationPhase.Execute, toRun.Count, cached: pending.Count - toRun.Count);
+            for (var d = 0; d < directExecutedCount; d++)
+                progress?.Advanced(MutationPhase.Execute);
             ForEachVariant(pureRemaining, parallelOptions, _variantScheduler, async i =>
             {
                 var started = _timestamp();
@@ -556,11 +612,20 @@ internal sealed class MutationRunner : IMutationRunner
                     var fragment = key is not null ? cache!.TryGet(key, p.Selected) : null;
                     if (fragment is null)
                     {
-                        foreach (var m in p.RunModules)
-                            compiledModules.TryAdd(m.Name, 0);
-                        fragment = Bounded(
-                            VariantCall(p, variantConfig, references, cancellationToken),
-                            options, cancellationToken).GetAwaiter().GetResult();
+                        fragment = directSession?.TryRunVariant(p.Variant, p.VariantAnalyses, p.Selected, cancellationToken);
+                        if (fragment is not null)
+                        {
+                            foreach (var m in p.Scope.RunNames)
+                                compiledModules.TryAdd(m, 0);
+                        }
+                        else
+                        {
+                            foreach (var m in p.RunModules)
+                                compiledModules.TryAdd(m.Name, 0);
+                            fragment = Bounded(
+                                VariantCall(p, variantConfig, references, cancellationToken),
+                                options, cancellationToken).GetAwaiter().GetResult();
+                        }
                         if (fragment is not null)
                         {
                             foreach (var r in fragment.Results)
@@ -593,6 +658,15 @@ internal sealed class MutationRunner : IMutationRunner
             {
                 try { hostExecTask.GetAwaiter().GetResult(); }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+            }
+            if (directCacheFlushTask is not null)
+            {
+                directCacheFlushTask.GetAwaiter().GetResult();
+            }
+            else if (directCacheWrites is { IsEmpty: false })
+            {
+                foreach (var (key, bytes) in directCacheWrites)
+                    cache!.WriteBytes(key, bytes);
             }
             if (cacheFlushTask is not null)
             {
