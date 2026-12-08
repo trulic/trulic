@@ -13,7 +13,7 @@ internal sealed class DriverPool : IDisposable
     private readonly Action<LiveDecoration> _publishDecoration;
     private readonly Action<VerificationResult> _publishResult;
     private readonly Action<VerificationResult>? _withdrawStoppedProof;
-    private readonly Action<string, IReadOnlyList<CompilerDiagnostic>> _publishRunDiagnostics;
+    private readonly Action<IReadOnlyCollection<string>, IReadOnlyList<CompilerDiagnostic>> _publishRunDiagnostics;
     private readonly Action<IReadOnlyList<DeadOutcomeReport>> _publishDeadOutcomes;
     private readonly Action<DriverRun> _publishCoverage;
     private readonly Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver> _driverFactory;
@@ -45,7 +45,7 @@ internal sealed class DriverPool : IDisposable
         string? cacheRoot,
         Action<LiveDecoration> publishDecoration,
         Action<VerificationResult> publishResult,
-        Action<string, IReadOnlyList<CompilerDiagnostic>> publishRunDiagnostics,
+        Action<IReadOnlyCollection<string>, IReadOnlyList<CompilerDiagnostic>> publishRunDiagnostics,
         Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities,
         Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver>? driverFactory = null,
         bool collectProofEvidence = false,
@@ -149,7 +149,7 @@ internal sealed class DriverPool : IDisposable
     {
         try
         {
-            await shard.Scheduler.ExecuteVerifyRowsAsync(shard.MemberFiles, cancellationToken).ConfigureAwait(false);
+            await shard.Scheduler.ExecuteVerifyRowsAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (ObjectDisposedException)
         {
@@ -231,19 +231,23 @@ internal sealed class DriverPool : IDisposable
     {
         var driver = _driverFactory(
             component.Members.Select(m => (m.FilePath, m.Module)).ToList());
-        var scheduler = VerificationScheduler.Create(
-            driver,
-            publishDecoration: _publishDecoration,
-            publishResult: _publishResult,
-            publishRunDiagnostics: (file, diags) => _publishRunDiagnostics(file, diags),
-            sharedWorkerPool: _smtPool,
-            publishDeadOutcomes: reports => _publishDeadOutcomes(reports),
-            publishCoverage: run => _publishCoverage(run),
-            withdrawStoppedProof: _withdrawStoppedProof);
         var memberFiles = new HashSet<string>(
             component.Members.Select(m => m.FilePath), StringComparer.Ordinal);
         var moduleNames = new HashSet<string>(
             component.Members.Select(m => m.Module.Name), StringComparer.Ordinal);
+        var initialImplPaths = component.Members.ToDictionary(
+            m => m.FilePath, m => m.Module.ImplPaths, StringComparer.Ordinal);
+        var scheduler = VerificationScheduler.Create(
+            driver,
+            publishDecoration: _publishDecoration,
+            publishResult: _publishResult,
+            publishRunDiagnostics: _publishRunDiagnostics,
+            sharedWorkerPool: _smtPool,
+            publishDeadOutcomes: reports => _publishDeadOutcomes(reports),
+            publishCoverage: run => _publishCoverage(run),
+            withdrawStoppedProof: _withdrawStoppedProof,
+            shardFiles: memberFiles,
+            initialImplPaths: initialImplPaths);
         return new Shard(scheduler, memberFiles, moduleNames);
     }
 

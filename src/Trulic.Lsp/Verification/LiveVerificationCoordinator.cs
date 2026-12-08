@@ -1,9 +1,11 @@
+using System.IO;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
 using Trulic.Verification.Coverage;
+using Trulic.Verification.Mutation;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Lsp.Verification;
@@ -236,7 +238,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             PublishFile(filePath);
     }
 
-    internal Task ReverifyHostFilesAsync(
+    internal async Task ReverifyHostFilesAsync(
         IReadOnlyCollection<string> affectedExternUris, CancellationToken cancellationToken)
     {
         DriverPool? pool;
@@ -246,7 +248,17 @@ public sealed class LiveVerificationCoordinator : IDisposable
             pool = _pool;
             snapshot = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
         }
-        return pool?.ReverifyHostFilesAsync(snapshot, affectedExternUris, cancellationToken) ?? Task.CompletedTask;
+        if (pool is null) return;
+        await pool.ReverifyHostFilesAsync(snapshot, affectedExternUris, cancellationToken).ConfigureAwait(false);
+        List<string> running;
+        lock (_gate)
+        {
+            running = [.. _decorationsByFile
+                .Where(kv => _modules.ContainsKey(kv.Key) && kv.Value.Values.Any(d => d.State == LiveDecorationState.Running))
+                .Select(kv => kv.Key)];
+        }
+        foreach (var filePath in running)
+            PublishFile(filePath);
     }
 
     private async Task RunAndPublishAsync(
@@ -362,7 +374,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
         bool tracked;
         lock (_gate)
         {
-            if (!ReferenceEquals(_store.TryGet(file, stopped.EntryName), stopped)) return;
+            var current = _store.TryGet(file, stopped.EntryName);
+            if (current is null || current with { Line = stopped.Line, Column = stopped.Column } != stopped)
+                return;
             _store.Remove(file, stopped.EntryName);
             _historyGeneration++;
             if (_decorationsByFile.TryGetValue(file, out var map)
@@ -417,6 +431,21 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
     private void OnCoverage(DriverRun run)
     {
+        var refreshed = run.StoppedBy is null && run.BranchTables.Count > 0
+            ? RowOutcomes.Of(run.Results, run.BranchTables)
+            : [];
+        DriverPool? pool = null;
+        if (refreshed.Count > 0)
+            lock (_gate) pool = _pool;
+        Dictionary<(string EntryName, string TargetFunction), ulong>? currentDeadHashes = null;
+        if (refreshed.Count > 0 && pool is not null)
+        {
+            currentDeadHashes = new Dictionary<(string, string), ulong>();
+            foreach (var entry in pool.CurrentEntries)
+                if (entry.Kind == EntryKind.DeadOutcomes)
+                    currentDeadHashes[(entry.Name, entry.TargetFunction)] = entry.LogicHash;
+        }
+        var affectedFiles = new HashSet<string>(StringComparer.Ordinal);
         lock (_gate)
         {
             _historyGeneration++;
@@ -424,7 +453,79 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 _claimOutcomes.Remove(VerifyRun.ClaimKey(result.TargetFunction, result.EntryName));
             foreach (var (key, reached) in run.ClaimOutcomes)
                 _claimOutcomes[key] = reached;
+
+            if (refreshed.Count > 0 && currentDeadHashes is not null && _deadOutcomesByFile.Count > 0)
+            {
+                var byTarget = refreshed
+                    .GroupBy(row => row.Row.TargetFunction, StringComparer.Ordinal)
+                    .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+                var credited = new HashSet<string>(StringComparer.Ordinal);
+
+                foreach (var (file, reports) in _deadOutcomesByFile)
+                {
+                    foreach (var (target, existing) in reports.ToList())
+                    {
+                        if (!byTarget.TryGetValue(target, out var updatedRows)) continue;
+                        if (!currentDeadHashes.TryGetValue((existing.EntryName, existing.TargetFunction), out var currentHash)
+                            || currentHash != existing.LogicHash)
+                            continue;
+                        credited.UnionWith(Ran(existing));
+                        var replacement = existing with
+                        {
+                            Rows = MergeRowOutcomes(existing.Rows, updatedRows),
+                            Sites = run.BranchTables,
+                        };
+                        credited.UnionWith(Ran(replacement));
+                        reports[target] = replacement;
+                        if (_modules.ContainsKey(file))
+                            affectedFiles.Add(file);
+                    }
+                }
+
+                foreach (var (file, module) in _modules)
+                    if (CheckOwners.Functions(module).Any(f => credited.Contains(CheckOwners.Target(module, f))))
+                        affectedFiles.Add(file);
+            }
         }
+        if (affectedFiles.Count > 0)
+        {
+            lock (_gate)
+                foreach (var (path, module) in _modules.ToArray())
+                    CurrentOutcomeCoverage([module, .. _modules.Values.Where(m => m.Name != module.Name)], path);
+            foreach (var file in affectedFiles)
+                _onResultsChanged?.Invoke(file);
+        }
+    }
+
+    private static List<RowOutcomes> MergeRowOutcomes(
+        IReadOnlyList<RowOutcomes> existing, List<RowOutcomes> updated)
+    {
+        var byKey = new Dictionary<(string SourceFile, string EntryName), RowOutcomes>();
+        foreach (var row in updated)
+            byKey[(row.Row.SourceFile, row.Row.EntryName)] = row;
+
+        var merged = new List<RowOutcomes>(Math.Max(existing.Count, updated.Count));
+        var emitted = new HashSet<(string SourceFile, string EntryName)>();
+        foreach (var row in existing)
+        {
+            var key = (row.Row.SourceFile, row.Row.EntryName);
+            if (byKey.TryGetValue(key, out var fresh))
+            {
+                merged.Add(fresh);
+                emitted.Add(key);
+            }
+            else
+            {
+                merged.Add(row);
+            }
+        }
+        foreach (var row in updated)
+        {
+            var key = (row.Row.SourceFile, row.Row.EntryName);
+            if (emitted.Add(key))
+                merged.Add(row);
+        }
+        return merged;
     }
 
     private static Dictionary<string, HashSet<string>> CallersOf(IReadOnlyList<ModuleDecl> closure)
@@ -860,17 +961,118 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return null;
     }
 
-    private void OnRunDiagnostics(string filePath, IReadOnlyList<CompilerDiagnostic> diagnostics)
+    private void OnRunDiagnostics(IReadOnlyCollection<string> shardFiles, IReadOnlyList<CompilerDiagnostic> diagnostics)
     {
         var runDiagnostics = diagnostics.Where(d => IsRunDiagnostic(d.Code)).ToList();
+        var changed = new List<string>();
+        var pathComparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+
         lock (_gate)
         {
-            if (runDiagnostics.Count == 0)
-                _runDiagnosticsByFile.Remove(filePath);
-            else
-                _runDiagnosticsByFile[filePath] = runDiagnostics;
+            var shardList = shardFiles.Distinct(StringComparer.Ordinal).ToList();
+            if (shardList.Count == 0) return;
+
+            var byFile = shardList.ToDictionary(
+                f => f, _ => new List<CompilerDiagnostic>(), StringComparer.Ordinal);
+
+            if (runDiagnostics.Count > 0)
+            {
+                var implOwners = new Dictionary<string, List<(string File, ModuleDecl Module)>>(pathComparer);
+                var modulesByFile = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+                foreach (var file in shardList)
+                {
+                    if (!_modules.TryGetValue(file, out var module)) continue;
+                    modulesByFile[file] = module;
+                    if (module.ImplPaths.Count == 0) continue;
+                    foreach (var implPath in LiveMutationPlanner.BoundImplFilesOf([module], [file]))
+                    {
+                        if (!implOwners.TryGetValue(implPath, out var owners))
+                            implOwners[implPath] = owners = [];
+                        owners.Add((file, module));
+                    }
+                }
+                var modulesByPrefix = modulesByFile
+                    .OrderByDescending(kv => kv.Value.Name.Length)
+                    .ToList();
+
+                foreach (var diagnostic in runDiagnostics)
+                {
+                    if (diagnostic.SourceFile is { Length: > 0 } sourceFile)
+                    {
+                        if (byFile.TryGetValue(sourceFile, out var exactTarget))
+                        {
+                            exactTarget.Add(diagnostic);
+                            continue;
+                        }
+
+                        var normalized = TryNormalizePath(sourceFile);
+                        if (normalized is not null && implOwners.TryGetValue(normalized, out var owners))
+                        {
+                            foreach (var (ownerFile, ownerModule) in owners)
+                                byFile[ownerFile].Add(diagnostic with { Location = ownerModule.Location });
+                            continue;
+                        }
+
+                        if (sourceFile.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var fileName = Path.GetFileName(sourceFile);
+                            var matched = modulesByPrefix.FirstOrDefault(
+                                kv => fileName.StartsWith(kv.Value.Name + ".", StringComparison.Ordinal));
+                            if (matched.Key is not null)
+                            {
+                                byFile[matched.Key].Add(diagnostic with { Location = matched.Value.Location });
+                                continue;
+                            }
+
+                            foreach (var file in shardList)
+                            {
+                                var location = modulesByFile.TryGetValue(file, out var module)
+                                    ? module.Location
+                                    : new SourceLocation(1, 1);
+                                byFile[file].Add(diagnostic with { Location = location });
+                            }
+                            continue;
+                        }
+                    }
+
+                    foreach (var file in shardList)
+                        byFile[file].Add(diagnostic);
+                }
+            }
+
+            foreach (var (file, next) in byFile)
+            {
+                if (!_modules.ContainsKey(file)) continue;
+                var hadPrevious = _runDiagnosticsByFile.TryGetValue(file, out var previous);
+                if (next.Count == 0)
+                {
+                    if (hadPrevious)
+                    {
+                        _runDiagnosticsByFile.Remove(file);
+                        changed.Add(file);
+                    }
+                }
+                else if (!hadPrevious || !previous!.SequenceEqual(next))
+                {
+                    _runDiagnosticsByFile[file] = next;
+                    changed.Add(file);
+                }
+            }
         }
-        _onResultsChanged?.Invoke(filePath);
+
+        foreach (var file in changed)
+            _onResultsChanged?.Invoke(file);
+    }
+
+    private static string? TryNormalizePath(string path)
+    {
+        try { return Path.GetFullPath(path); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
     }
 
     private static bool IsRunDiagnostic(string code) =>

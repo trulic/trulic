@@ -47,12 +47,15 @@ public sealed class VerificationScheduler : IDisposable
     private readonly Action<LiveDecoration> _publishDecoration;
     private readonly Action<VerificationResult> _publishResult;
     private readonly Action<VerificationResult> _withdrawStoppedProof;
-    private readonly Action<string, IReadOnlyList<Diagnostic>> _publishRunDiagnostics;
+    private readonly Action<IReadOnlyCollection<string>, IReadOnlyList<Diagnostic>> _publishRunDiagnostics;
     private readonly Action<IReadOnlyList<DeadOutcomeReport>> _publishDeadOutcomes;
     private readonly Action<DriverRun> _publishCoverage;
+    private readonly HashSet<string> _shardFiles;
+    private readonly Dictionary<string, IReadOnlyList<string>> _implPathsByFile = new(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, ulong> _lastTargetHashes;
     private volatile IReadOnlyList<EntryDescriptor> _lastEntries = Array.Empty<EntryDescriptor>();
     private readonly Dictionary<string, VerificationResult> _stoppedProofs = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _stoppedDeadOutcomes = new(StringComparer.Ordinal);
     private int _disposed;
 
     public static int DefaultWorkerCount =>
@@ -65,9 +68,11 @@ public sealed class VerificationScheduler : IDisposable
         Action<LiveDecoration> publishDecoration,
         Action<VerificationResult> publishResult,
         Action<VerificationResult> withdrawStoppedProof,
-        Action<string, IReadOnlyList<Diagnostic>> publishRunDiagnostics,
+        Action<IReadOnlyCollection<string>, IReadOnlyList<Diagnostic>> publishRunDiagnostics,
         Action<IReadOnlyList<DeadOutcomeReport>> publishDeadOutcomes,
-        Action<DriverRun> publishCoverage)
+        Action<DriverRun> publishCoverage,
+        IReadOnlyCollection<string>? shardFiles,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? initialImplPaths)
     {
         _driver = driver;
         _publishDeadOutcomes = publishDeadOutcomes;
@@ -78,6 +83,12 @@ public sealed class VerificationScheduler : IDisposable
         _publishResult = publishResult;
         _withdrawStoppedProof = withdrawStoppedProof;
         _publishRunDiagnostics = publishRunDiagnostics;
+        _shardFiles = shardFiles is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(shardFiles, StringComparer.Ordinal);
+        if (initialImplPaths is not null)
+            foreach (var (file, paths) in initialImplPaths)
+                _implPathsByFile[file] = paths;
         _lastTargetHashes = new Dictionary<string, ulong>(StringComparer.Ordinal);
     }
 
@@ -86,11 +97,13 @@ public sealed class VerificationScheduler : IDisposable
         int? maxParallelSmt = null,
         Action<LiveDecoration>? publishDecoration = null,
         Action<VerificationResult>? publishResult = null,
-        Action<string, IReadOnlyList<Diagnostic>>? publishRunDiagnostics = null,
+        Action<IReadOnlyCollection<string>, IReadOnlyList<Diagnostic>>? publishRunDiagnostics = null,
         SemaphoreSlim? sharedWorkerPool = null,
         Action<IReadOnlyList<DeadOutcomeReport>>? publishDeadOutcomes = null,
         Action<DriverRun>? publishCoverage = null,
-        Action<VerificationResult>? withdrawStoppedProof = null)
+        Action<VerificationResult>? withdrawStoppedProof = null,
+        IReadOnlyCollection<string>? shardFiles = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? initialImplPaths = null)
     {
         ArgumentNullException.ThrowIfNull(driver);
         SemaphoreSlim workerPool;
@@ -117,7 +130,9 @@ public sealed class VerificationScheduler : IDisposable
             withdrawStoppedProof ?? (static _ => { }),
             publishRunDiagnostics ?? (static (_, _) => { }),
             publishDeadOutcomes ?? (static _ => { }),
-            publishCoverage ?? (static _ => { }));
+            publishCoverage ?? (static _ => { }),
+            shardFiles,
+            initialImplPaths);
     }
 
     public async Task<IReadOnlyList<VerificationResult>> ApplyEditAsync(
@@ -132,6 +147,11 @@ public sealed class VerificationScheduler : IDisposable
         await _driverLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            _shardFiles.Add(filePath);
+            var implPathsChanged = _implPathsByFile.TryGetValue(filePath, out var previousImplPaths)
+                && !previousImplPaths.SequenceEqual(module.ImplPaths, StringComparer.Ordinal);
+            _implPathsByFile[filePath] = module.ImplPaths;
+
             _driver.ApplyEdit(filePath, module);
             var newHashes = _driver.CurrentTargetHashes();
             var affected = DiffAffectedTargets(_lastTargetHashes, newHashes);
@@ -158,6 +178,7 @@ public sealed class VerificationScheduler : IDisposable
                 currentByKey[EntryKeyOf(entry)] = entry;
             foreach (var key in _stoppedProofs.Keys.Where(key => !currentByKey.ContainsKey(key)).ToList())
                 _stoppedProofs.Remove(key);
+            _stoppedDeadOutcomes.RemoveWhere(key => !currentByKey.ContainsKey(key));
             var preemptedSalvage = new List<EntryDescriptor>();
             foreach (var descriptor in preempted)
             {
@@ -169,16 +190,31 @@ public sealed class VerificationScheduler : IDisposable
             }
 
             var instant = dirty.Where(e => e.Tier == VcTier.Instant).ToList();
+            if (implPathsChanged)
+            {
+                var instantKeys = instant.Select(EntryKeyOf).ToHashSet(StringComparer.Ordinal);
+                foreach (var entry in entries.Where(e => e.Kind == EntryKind.Verify && e.Tier == VcTier.Instant))
+                    if (instantKeys.Add(EntryKeyOf(entry)))
+                        instant.Add(entry);
+            }
             var async = dirty.Where(e => e.Tier != VcTier.Instant)
                 .Concat(salvaged)
                 .Concat(preemptedSalvage)
                 .ToList();
+            foreach (var entry in async)
+            {
+                var key = EntryKeyOf(entry);
+                _stoppedProofs.Remove(key);
+                _stoppedDeadOutcomes.Remove(key);
+            }
 
-            var instantResults = instant.Count > 0
-                ? ExecuteInstantLocked(instant, [filePath], cancellationToken).Results
-                : Array.Empty<VerificationResult>();
-            DispatchAsyncCycle(async, filePath);
-            return instantResults;
+            DriverRun? instantRun = null;
+            if (instant.Count > 0 || (implPathsChanged && async.Count == 0))
+                instantRun = ExecuteInstantLocked(instant, cancellationToken);
+            if (instantRun is { StoppedBy: null })
+                CollectStoppedForRescheduleLocked(entries, async);
+            DispatchAsyncCycle(async);
+            return instantRun?.Results ?? Array.Empty<VerificationResult>();
         }
         finally
         {
@@ -193,6 +229,8 @@ public sealed class VerificationScheduler : IDisposable
         await _driverLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            _stoppedProofs.Clear();
+            _stoppedDeadOutcomes.Clear();
             var entries = _driver.ListEntries();
             _lastEntries = entries;
             _lastTargetHashes = new Dictionary<string, ulong>(_driver.CurrentTargetHashes());
@@ -200,10 +238,10 @@ public sealed class VerificationScheduler : IDisposable
             var instant = entries.Where(e => e.Tier == VcTier.Instant).ToList();
             var async = entries.Where(e => e.Tier != VcTier.Instant).ToList();
 
-            var instantResults = instant.Count > 0
-                ? ExecuteInstantLocked(instant, [], cancellationToken).Results
+            var instantResults = instant.Count > 0 || (async.Count == 0 && _shardFiles.Count > 0)
+                ? ExecuteInstantLocked(instant, cancellationToken).Results
                 : Array.Empty<VerificationResult>();
-            DispatchAsyncCycle(async, originatingFile: null);
+            DispatchAsyncCycle(async);
             return instantResults;
         }
         finally
@@ -212,22 +250,19 @@ public sealed class VerificationScheduler : IDisposable
         }
     }
 
-    internal async Task ExecuteVerifyRowsAsync(
-        IReadOnlyCollection<string> shardFiles, CancellationToken cancellationToken)
+    internal async Task ExecuteVerifyRowsAsync(CancellationToken cancellationToken)
     {
         using var use = BeginUse();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposeCts.Token);
         await _driverLock.WaitAsync(linked.Token).ConfigureAwait(false);
         try
         {
-            var rows = _driver.ListEntries().Where(e => e.Kind == EntryKind.Verify && e.Tier == VcTier.Instant).ToList();
-            var run = ExecuteInstantLocked(rows, shardFiles, linked.Token);
+            var allEntries = _driver.ListEntries();
+            _lastEntries = allEntries;
+            var rows = allEntries.Where(e => e.Kind == EntryKind.Verify && e.Tier == VcTier.Instant).ToList();
+            var run = ExecuteInstantLocked(rows, linked.Token);
             if (run.StoppedBy is null)
-            {
-                foreach (var stopped in _stoppedProofs.Values)
-                    _withdrawStoppedProof(stopped);
-                _stoppedProofs.Clear();
-            }
+                RecoverStoppedEntriesLocked(allEntries);
         }
         finally
         {
@@ -245,6 +280,12 @@ public sealed class VerificationScheduler : IDisposable
         await _driverLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            _shardFiles.Remove(filePath);
+            _implPathsByFile.Remove(filePath);
+            var prefix = filePath + "|";
+            foreach (var key in _stoppedProofs.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+                _stoppedProofs.Remove(key);
+            _stoppedDeadOutcomes.RemoveWhere(k => k.StartsWith(prefix, StringComparison.Ordinal));
             _driver.RemoveModule(filePath);
             _lastEntries = _driver.ListEntries();
             _lastTargetHashes = new Dictionary<string, ulong>(_driver.CurrentTargetHashes());
@@ -255,8 +296,7 @@ public sealed class VerificationScheduler : IDisposable
         }
     }
 
-    private DriverRun ExecuteInstantLocked(
-        List<EntryDescriptor> instant, IReadOnlyCollection<string> diagnosticFiles, CancellationToken token)
+    private DriverRun ExecuteInstantLocked(List<EntryDescriptor> instant, CancellationToken token)
     {
         foreach (var entry in instant)
             _publishDecoration(LiveDecoration.Running(entry));
@@ -269,13 +309,54 @@ public sealed class VerificationScheduler : IDisposable
         }
         ResolveStuckEntries(instant, run);
         _publishCoverage(run);
-        foreach (var file in diagnosticFiles)
-            _publishRunDiagnostics(file, run.Diagnostics);
+        _publishRunDiagnostics(ShardFilesLocked(), run.Diagnostics);
         return run;
+    }
+
+    private List<string> ShardFilesLocked() =>
+        _shardFiles.Count > 0
+            ? [.. _shardFiles]
+            : _lastEntries.Select(e => e.SourceFile).Distinct(StringComparer.Ordinal).ToList();
+
+    private void CollectStoppedForRescheduleLocked(
+        IReadOnlyList<EntryDescriptor> allEntries, List<EntryDescriptor> target)
+    {
+        if (_stoppedProofs.Count == 0 && _stoppedDeadOutcomes.Count == 0)
+            return;
+
+        var currentByKey = new Dictionary<string, EntryDescriptor>(allEntries.Count, StringComparer.Ordinal);
+        foreach (var entry in allEntries)
+            currentByKey[EntryKeyOf(entry)] = entry;
+        var existingKeys = target.Select(EntryKeyOf).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var (key, stopped) in _stoppedProofs)
+        {
+            _withdrawStoppedProof(stopped);
+            if (currentByKey.TryGetValue(key, out var current) && existingKeys.Add(key))
+                target.Add(current);
+        }
+        _stoppedProofs.Clear();
+
+        foreach (var key in _stoppedDeadOutcomes)
+        {
+            if (currentByKey.TryGetValue(key, out var current) && existingKeys.Add(key))
+                target.Add(current);
+        }
+        _stoppedDeadOutcomes.Clear();
+    }
+
+    private void RecoverStoppedEntriesLocked(IReadOnlyList<EntryDescriptor> allEntries)
+    {
+        if (_stoppedProofs.Count == 0 && _stoppedDeadOutcomes.Count == 0)
+            return;
+        var reschedule = new List<EntryDescriptor>();
+        CollectStoppedForRescheduleLocked(allEntries, reschedule);
+        DispatchAsyncCycle(reschedule);
     }
 
     private void PublishDeadOutcomes(IReadOnlyList<EntryDescriptor> batch, DriverRun run)
     {
+        if (run.StoppedBy is not null) return;
         var asked = batch.Where(d => d.Kind == EntryKind.DeadOutcomes).ToList();
         if (asked.Count == 0) return;
         var answered = new Dictionary<(string, string), DeadOutcomeReport>();
@@ -296,7 +377,11 @@ public sealed class VerificationScheduler : IDisposable
 
         foreach (var entry in batch)
         {
-            if (entry.Kind == EntryKind.DeadOutcomes) continue;
+            if (entry.Kind == EntryKind.DeadOutcomes)
+            {
+                _stoppedDeadOutcomes.Add(EntryKeyOf(entry));
+                continue;
+            }
             if (produced.Contains((entry.Name, entry.TargetFunction))) continue;
             var stuck = new VerificationResult(
                 EntryName: entry.Name,
@@ -313,7 +398,7 @@ public sealed class VerificationScheduler : IDisposable
         }
     }
 
-    private void DispatchAsyncCycle(List<EntryDescriptor> async, string? originatingFile)
+    private void DispatchAsyncCycle(List<EntryDescriptor> async)
     {
         if (async.Count == 0) return;
 
@@ -331,7 +416,7 @@ public sealed class VerificationScheduler : IDisposable
                 cts,
                 new HashSet<string>(async.Select(d => d.TargetFunction), StringComparer.Ordinal),
                 async,
-                originatingFile, use);
+                use);
 
             _cycles.Add(cycle);
 
@@ -362,9 +447,14 @@ public sealed class VerificationScheduler : IDisposable
                     }
                     ResolveStuckEntries(cycle.Descriptors, run);
                     _publishCoverage(run);
-                    if (cycle.OriginatingFile is not null)
-                        _publishRunDiagnostics(cycle.OriginatingFile, run.Diagnostics);
+                    _publishRunDiagnostics(ShardFilesLocked(), run.Diagnostics);
                     PublishDeadOutcomes(cycle.Descriptors, run);
+                    if (run.StoppedBy is null)
+                    {
+                        foreach (var report in run.DeadOutcomes)
+                            _stoppedDeadOutcomes.Remove(EntryKeyOf(report.SourceFile, report.EntryName));
+                        RecoverStoppedEntriesLocked(_driver.ListEntries());
+                    }
                 }
                 finally
                 {
@@ -531,19 +621,17 @@ public sealed class VerificationScheduler : IDisposable
             CancellationTokenSource cts,
             HashSet<string> targets,
             IReadOnlyList<EntryDescriptor> descriptors,
-            string? originatingFile, ResourceUse use)
+            ResourceUse use)
         {
             Cts = cts;
             Targets = targets;
             Descriptors = descriptors;
-            OriginatingFile = originatingFile;
             Use = use;
         }
 
         public CancellationTokenSource Cts { get; }
         public HashSet<string> Targets { get; }
         public IReadOnlyList<EntryDescriptor> Descriptors { get; }
-        public string? OriginatingFile { get; }
         public ResourceUse Use { get; }
     }
 }

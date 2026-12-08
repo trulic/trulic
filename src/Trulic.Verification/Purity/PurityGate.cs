@@ -41,7 +41,10 @@ internal static class PurityGate
                 DiagnosticCodes.ImpureExternImplementation,
                 prefixed,
                 DiagnosticSeverity.Error,
-                new SourceLocation(line, col)));
+                new SourceLocation(line, col))
+            {
+                SourceFile = string.IsNullOrEmpty(span.Path) ? null : span.Path,
+            });
         }
 
         foreach (var tree in implTrees)

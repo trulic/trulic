@@ -1583,7 +1583,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         string brokenExpression, string diagnosticCode, string offendingName)
     {
         var hostUri = WriteFile("Host.trulic", WatchedHostSource);
-        var implUri = WriteHostImplementation(brokenExpression);
+        var implUri = WriteHostImplementation(brokenExpression, leadingCommentLines: 10);
         var callerUri = WriteFile("Caller.trulic", """
             module Editor.Caller
             import Editor.Host
@@ -1606,16 +1606,200 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         var diagnostic = Assert.Single(diagnostics, d => d.Code?.String == diagnosticCode);
         Assert.Contains("Host.impl.cs", diagnostic.Message, StringComparison.Ordinal);
         Assert.Contains(offendingName, diagnostic.Message, StringComparison.Ordinal);
-        Assert.Equal(4, diagnostic.Range.Start.Line);
+        Assert.Equal(0, diagnostic.Range.Start.Line);
+        Assert.DoesNotContain(
+            TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, callerUri),
+            d => d.Code?.String == diagnosticCode);
 
         WriteHostImplementation("n > 12");
         var handler = new TrulicWatchedFilesHandler(workspace, () => verification, () => null, () => null, null!, new());
         await SaveWatchedFileAsync(handler, implUri);
+        await verification.WorkIdle.WaitAsync(HangGuard.Bound);
 
         Assert.Empty(TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, hostUri));
         Assert.Equal(VerificationState.Verified, Assert.Single(verification.States.SnapshotForFile(hostUri)).State);
         Assert.Empty(TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, callerUri));
-        Assert.Equal(VerificationState.Verified, Assert.Single(verification.States.SnapshotForFile(callerUri)).State);
+        var callerResults = verification.States.SnapshotForFile(callerUri);
+        Assert.Equal(2, callerResults.Count);
+        Assert.All(callerResults, result => Assert.Equal(VerificationState.Verified, result.State));
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(
+            workspace.GetDocumentModule(callerUri)!, callerUri, verification.States));
+        Assert.Equal("verified", lens.Title);
+    }
+
+    [Fact]
+    public async Task WatchedHostSave_MovedStoppedProof_RecoversAtShiftedLocation()
+    {
+        var hostUri = WriteFile("Host.trulic", WatchedHostSource);
+        var implUri = WriteHostImplementation("UnknownName");
+        const string callerSource = """
+            module Editor.Caller
+            import Editor.Host
+
+            pure Same(n: Integer): Integer
+              verify "same row" { (1) == 1 }
+              verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
+            { return n; }
+            """;
+        var callerUri = WriteFile("Caller.trulic", callerSource);
+        var workspace = OpenWatchedHostWorkspace(hostUri);
+        workspace.OpenDocument(callerUri, callerSource.ReplaceLineEndings("\n"), version: 1);
+        using var verification = new LiveVerificationCoordinator(
+            new NullDecorationPublisher(), configuredSeverities: () => workspace.ProjectConfig);
+        verification.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
+        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentModule(hostUri)!);
+        await verification.WorkIdle.WaitAsync(HangGuard.Bound);
+
+        var stoppedBefore = Assert.Single(verification.States.SnapshotForFile(callerUri), VerificationStatePolicy.IsForall);
+        Assert.Equal(VerificationState.Unverified, stoppedBefore.State);
+
+        var shiftedSource = "// comment 1\n// comment 2\n// comment 3\n" + callerSource.ReplaceLineEndings("\n");
+        workspace.UpdateDocument(callerUri, shiftedSource, version: 2);
+        await verification.OnDocumentChangedAsync(callerUri, workspace.GetDocumentModule(callerUri)!);
+        await verification.WorkIdle.WaitAsync(HangGuard.Bound);
+
+        var repositioned = Assert.Single(verification.States.SnapshotForFile(callerUri), VerificationStatePolicy.IsForall);
+        Assert.Equal(VerificationState.Unverified, repositioned.State);
+        Assert.Equal(stoppedBefore.Line + 3, repositioned.Line);
+
+        WriteHostImplementation("n > 12");
+        var handler = new TrulicWatchedFilesHandler(workspace, () => verification, () => null, () => null, null!, new());
+        await SaveWatchedFileAsync(handler, implUri);
+        await verification.WorkIdle.WaitAsync(HangGuard.Bound);
+
+        Assert.Empty(TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, callerUri));
+        var recovered = Assert.Single(verification.States.SnapshotForFile(callerUri), VerificationStatePolicy.IsForall);
+        Assert.Equal(VerificationState.Verified, recovered.State);
+        Assert.Equal(stoppedBefore.Line + 3, recovered.Line);
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(
+            workspace.GetDocumentModule(callerUri)!, callerUri, verification.States));
+        Assert.Equal("verified", lens.Title);
+    }
+
+    [Fact]
+    public async Task WatchedHostSave_RefreshesCallerOutcomeCoverage_WithoutRerunningProofs()
+    {
+        var hostUri = WriteFile("Host.trulic", WatchedHostSource);
+        var implUri = WriteHostImplementation("n == 1");
+        const string callerSource = """
+            module Editor.Caller
+            import Editor.Host
+
+            pure Classify(n: Integer): Integer
+              verify "branches" {
+                (1) == 1
+                (2) == 1
+              }
+            {
+              return match CheckViaHost(n) {
+                Unexpected => 0,
+                value => if (value) { 1 } else { 1 },
+              };
+            }
+
+            pure Same(n: Integer): Integer
+              verify "same row" { (1) == 1 }
+              verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
+            { return n; }
+            """;
+        var callerUri = WriteFile("Caller.trulic", callerSource);
+        var workspace = OpenWatchedHostWorkspace(hostUri);
+        workspace.OpenDocument(callerUri, callerSource.ReplaceLineEndings("\n"), version: 1);
+        using var verification = new LiveVerificationCoordinator(
+            new NullDecorationPublisher(), configuredSeverities: () => workspace.ProjectConfig);
+        verification.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
+        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentModule(hostUri)!);
+        await verification.WorkIdle.WaitAsync(HangGuard.Bound);
+
+        var proofBefore = Assert.Single(verification.States.SnapshotForFile(callerUri), VerificationStatePolicy.IsForall);
+        Assert.Equal(VerificationState.Verified, proofBefore.State);
+        var coverageBefore = TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, callerUri)
+            .Where(d => d.Code?.String == "TRULIC3005")
+            .ToList();
+
+        // Both Classify rows now take the true branch; the false branch becomes uncovered.
+        WriteHostImplementation("true");
+        var handler = new TrulicWatchedFilesHandler(workspace, () => verification, () => null, () => null, null!, new());
+        await SaveWatchedFileAsync(handler, implUri);
+        await verification.WorkIdle.WaitAsync(HangGuard.Bound);
+
+        var coverageAfterLoss = TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, callerUri)
+            .Where(d => d.Code?.String == "TRULIC3005")
+            .ToList();
+        Assert.True(coverageAfterLoss.Count > coverageBefore.Count,
+            $"Expected an added TRULIC3005 after host change dropped the false branch (before={coverageBefore.Count}, after={coverageAfterLoss.Count}).");
+        Assert.Same(proofBefore, Assert.Single(verification.States.SnapshotForFile(callerUri), VerificationStatePolicy.IsForall));
+
+        // Restoring the host implementation restores branch coverage and clears the added TRULIC3005.
+        WriteHostImplementation("n == 1");
+        await SaveWatchedFileAsync(handler, implUri);
+        await verification.WorkIdle.WaitAsync(HangGuard.Bound);
+
+        var coverageAfterRestore = TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, callerUri)
+            .Where(d => d.Code?.String == "TRULIC3005")
+            .ToList();
+        Assert.Equal(coverageBefore.Count, coverageAfterRestore.Count);
+        Assert.Same(proofBefore, Assert.Single(verification.States.SnapshotForFile(callerUri), VerificationStatePolicy.IsForall));
+    }
+
+    [Fact]
+    public async Task ShardRunDiagnostics_ClearAfterTrulicRepair_AndConfigReverifyAll()
+    {
+        var hostUri = WriteFile("Host.trulic", WatchedHostSource);
+        var implUri = WriteHostImplementation("UnknownName");
+        WriteFile("Good.impl.cs", """
+            namespace Editor.Host;
+
+            public static partial class HostFunctions
+            {
+                private static partial bool CheckViaHost__Impl(long n) => n > 12;
+            }
+            """);
+        var callerUri = WriteFile("Caller.trulic", """
+            module Editor.Caller
+            import Editor.Host
+
+            pure Same(n: Integer): Integer
+              verify "same row" { (1) == 1 }
+              verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
+            { return n; }
+            """);
+        var workspace = OpenWatchedHostWorkspace(hostUri);
+        using var verification = new LiveVerificationCoordinator(
+            new NullDecorationPublisher(), configuredSeverities: () => workspace.ProjectConfig);
+        verification.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
+        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentModule(hostUri)!);
+        await verification.WorkIdle.WaitAsync(HangGuard.Bound);
+        Assert.Contains(
+            TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, hostUri),
+            d => d.Code?.String == "TRULIC0001");
+
+        // 1. Repair via .trulic edit (repointing impl to Good.impl.cs) clears shard run diagnostics and recovers proofs.
+        var repairedHost = WatchedHostSource.Replace("Host.impl.cs", "Good.impl.cs", StringComparison.Ordinal).ReplaceLineEndings("\n");
+        workspace.UpdateDocument(hostUri, repairedHost, version: 2);
+        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentModule(hostUri)!);
+        await verification.WorkIdle.WaitAsync(HangGuard.Bound);
+
+        Assert.Empty(TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, hostUri));
+        Assert.Empty(TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, callerUri));
+        Assert.Equal(2, verification.States.SnapshotForFile(callerUri).Count);
+        Assert.All(verification.States.SnapshotForFile(callerUri), r => Assert.Equal(VerificationState.Verified, r.State));
+
+        // 2. Point back to broken Host.impl.cs, then fix Host.impl.cs on disk and run ReverifyAllAsync (config reload path).
+        workspace.UpdateDocument(hostUri, WatchedHostSource.ReplaceLineEndings("\n"), version: 3);
+        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentModule(hostUri)!);
+        await verification.WorkIdle.WaitAsync(HangGuard.Bound);
+        Assert.Contains(
+            TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, hostUri),
+            d => d.Code?.String == "TRULIC0001");
+
+        WriteHostImplementation("n > 12");
+        await verification.ReverifyAllAsync();
+        await verification.WorkIdle.WaitAsync(HangGuard.Bound);
+
+        Assert.Empty(TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, hostUri));
+        Assert.Empty(TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, callerUri));
+        Assert.Equal(VerificationState.Verified, Assert.Single(verification.States.SnapshotForFile(hostUri)).State);
     }
 
     private const string WatchedHostSource = """
@@ -1626,14 +1810,20 @@ public sealed class LiveMutationFeedbackTests : IDisposable
           verify "host boundary" { (12) == false }
         """;
 
-    private string WriteHostImplementation(string expression) => WriteFile("Host.impl.cs", $$"""
-        namespace Editor.Host;
+    private string WriteHostImplementation(string expression, int leadingCommentLines = 0)
+    {
+        var header = leadingCommentLines > 0
+            ? string.Join("\n", Enumerable.Range(1, leadingCommentLines).Select(i => $"// leading comment {i}")) + "\n"
+            : "";
+        return WriteFile("Host.impl.cs", header + $$"""
+            namespace Editor.Host;
 
-        public static partial class HostFunctions
-        {
-            private static partial bool CheckViaHost__Impl(long n) => {{expression}};
-        }
-        """);
+            public static partial class HostFunctions
+            {
+                private static partial bool CheckViaHost__Impl(long n) => {{expression}};
+            }
+            """);
+    }
 
     private TrulicWorkspace OpenWatchedHostWorkspace(string hostUri)
     {
