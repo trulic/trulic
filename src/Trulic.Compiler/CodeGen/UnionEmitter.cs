@@ -38,15 +38,15 @@ public static class UnionEmitter
         var converters = WireFormWriter.RecordConverters(
             [decl.Name], decl.Name, decl.TypeParams, variants.Select(variant => (variant.Name, variant.Fields)), parserRegistry,
             unionCases: true);
-        if (decl.TypeCases.Count > 0)
+        var hasTypeCases = decl.TypeCases.Count > 0;
+        var isGeneric = decl.TypeParams.Count > 0;
+        var wireForm = hasTypeCases == isGeneric ? WireFormWriter.UnionConverter(decl, parserRegistry) : null;
+        if (hasTypeCases)
         {
-            var write = parserRegistry is not null && decl.TypeParams.Count == 0
-                ? WireFormWriter.EmitWrite(decl, parserRegistry)
-                : null;
-            return EmitTypeUnion(decl, isDomainEvent, parsers, write, docCrefs, isTrait ?? (_ => false), converters.Attributes)
-                + converters.Classes;
+            var write = parserRegistry is not null && !isGeneric ? WireFormWriter.EmitWrite(decl, parserRegistry) : null;
+            return EmitTypeUnion(decl, isDomainEvent, parsers, write, docCrefs, isTrait ?? (_ => false), converters.Attributes,
+                wireForm?.Attribute) + wireForm?.Class + converters.Classes;
         }
-        var wireForm = WireFormWriter.InlineUnionConverter(decl, parserRegistry);
         return EmitAbstractUnion(decl.Name, decl.TypeParams, variants, decl.Doc, isDomainEvent, parsers, docCrefs,
             declared, rechecked: ExpressionEmitter.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true,
             fieldAttributes: converters.Attributes, converterAttribute: wireForm?.Attribute) + wireForm?.Class + converters.Classes;
@@ -81,7 +81,8 @@ public static class UnionEmitter
         string? write,
         IReadOnlyDictionary<string, string>? docCrefs,
         Func<TypeRef, bool> isTrait,
-        Func<string, string, string> fieldAttributes)
+        Func<string, string, string> fieldAttributes,
+        string? converterAttribute)
     {
         var name = decl.Name;
         var typeParams = decl.TypeParams.Count > 0 ? $"<{string.Join(", ", decl.TypeParams)}>" : "";
@@ -101,7 +102,9 @@ public static class UnionEmitter
         if (ExpressionEmitter.DeclarationVerifies(decl))
             baseTypes.Add(ExpressionEmitter.RecheckedInterface);
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        if (decl.TypeParams.Count == 0)
+        if (converterAttribute is not null)
+            sb.AppendLine(converterAttribute);
+        else if (decl.TypeParams.Count == 0)
             sb.AppendLine($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}WireForm))]");
         sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} readonly struct {self} : {string.Join(", ", baseTypes)}");
         sb.AppendLine("{");

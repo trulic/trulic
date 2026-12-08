@@ -7,12 +7,12 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record IntrinsicSignature(
-    ReceiverContract Receiver,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic18IntrinsicSignature8ReceiverForm))] ReceiverContract Receiver,
     [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic18IntrinsicSignature9ArgumentsForm))] global::Trulic.Runtime.TrulicList<ArgumentContract> Arguments,
-    ResultContract Returns,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic18IntrinsicSignature7ReturnsForm))] ResultContract Returns,
     [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic18IntrinsicSignature14AllowsPropertyForm))] bool AllowsProperty,
     [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic18IntrinsicSignature24RequiresDeclaredEqualityForm))] bool RequiresDeclaredEquality,
-    MutationContract Mutation) : global::System.IComparable<IntrinsicSignature>
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic18IntrinsicSignature8MutationForm))] MutationContract Mutation) : global::System.IComparable<IntrinsicSignature>
 {
     public bool Equals(IntrinsicSignature? other)
     {
@@ -164,6 +164,45 @@ public sealed record IntrinsicSignature(
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic18IntrinsicSignature8ReceiverForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract>
+{
+    public override bool HandleNull => true;
+    public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (reader.TokenType == global::System.Text.Json.JsonTokenType.Null) throw new global::System.Text.Json.JsonException("not a IntrinsicSignature.Receiver");
+        return Resolve(options).Read(ref reader, typeToConvert, options)
+            ?? throw new global::System.Text.Json.JsonException("not a IntrinsicSignature.Receiver");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a IntrinsicSignature.Receiver");
+        Resolve(options).Write(writer, value, options);
+    }
+
+    private static global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract> Resolve(global::System.Text.Json.JsonSerializerOptions options)
+    {
+        global::System.Text.Json.Serialization.JsonConverter converter = options.GetConverter(typeof(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract));
+        if (converter is global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract> typed) return typed;
+        global::System.Type cursor = converter.GetType();
+        while (!cursor.IsGenericType || cursor.GetGenericTypeDefinition() != typeof(global::System.Text.Json.Serialization.JsonConverter<>))
+            cursor = cursor.BaseType!;
+        return (global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract>)global::System.Activator.CreateInstance(typeof(Bridge<>).MakeGenericType(cursor.GetGenericArguments()[0]), converter)!;
+    }
+
+    [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+    private sealed class Bridge<__TBase> : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract>
+    {
+        private readonly global::System.Text.Json.Serialization.JsonConverter<__TBase> _inner;
+        public Bridge(global::System.Text.Json.Serialization.JsonConverter<__TBase> inner) => _inner = inner;
+        public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract? Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options) =>
+            (global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract?)(object?)_inner.Read(ref reader, typeToConvert, options);
+        public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract value, global::System.Text.Json.JsonSerializerOptions options) =>
+            _inner.Write(writer, (__TBase)(object)value, options);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic18IntrinsicSignature9ArgumentsForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>>
 {
     public override global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
@@ -244,6 +283,45 @@ internal sealed class __Trulic18IntrinsicSignature9ArgumentsForm : global::Syste
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic18IntrinsicSignature7ReturnsForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract>
+{
+    public override bool HandleNull => true;
+    public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (reader.TokenType == global::System.Text.Json.JsonTokenType.Null) throw new global::System.Text.Json.JsonException("not a IntrinsicSignature.Returns");
+        return Resolve(options).Read(ref reader, typeToConvert, options)
+            ?? throw new global::System.Text.Json.JsonException("not a IntrinsicSignature.Returns");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a IntrinsicSignature.Returns");
+        Resolve(options).Write(writer, value, options);
+    }
+
+    private static global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract> Resolve(global::System.Text.Json.JsonSerializerOptions options)
+    {
+        global::System.Text.Json.Serialization.JsonConverter converter = options.GetConverter(typeof(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract));
+        if (converter is global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract> typed) return typed;
+        global::System.Type cursor = converter.GetType();
+        while (!cursor.IsGenericType || cursor.GetGenericTypeDefinition() != typeof(global::System.Text.Json.Serialization.JsonConverter<>))
+            cursor = cursor.BaseType!;
+        return (global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract>)global::System.Activator.CreateInstance(typeof(Bridge<>).MakeGenericType(cursor.GetGenericArguments()[0]), converter)!;
+    }
+
+    [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+    private sealed class Bridge<__TBase> : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract>
+    {
+        private readonly global::System.Text.Json.Serialization.JsonConverter<__TBase> _inner;
+        public Bridge(global::System.Text.Json.Serialization.JsonConverter<__TBase> inner) => _inner = inner;
+        public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract? Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options) =>
+            (global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract?)(object?)_inner.Read(ref reader, typeToConvert, options);
+        public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract value, global::System.Text.Json.JsonSerializerOptions options) =>
+            _inner.Write(writer, (__TBase)(object)value, options);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic18IntrinsicSignature14AllowsPropertyForm : global::System.Text.Json.Serialization.JsonConverter<bool>
 {
     public override bool Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
@@ -302,5 +380,44 @@ internal sealed class __Trulic18IntrinsicSignature24RequiresDeclaredEqualityForm
             else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
         }
         return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<bool>(value) : global::Trulic.Runtime.ParseResult.Failure<bool>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic18IntrinsicSignature8MutationForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>
+{
+    public override bool HandleNull => true;
+    public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (reader.TokenType == global::System.Text.Json.JsonTokenType.Null) throw new global::System.Text.Json.JsonException("not a IntrinsicSignature.Mutation");
+        return Resolve(options).Read(ref reader, typeToConvert, options)
+            ?? throw new global::System.Text.Json.JsonException("not a IntrinsicSignature.Mutation");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a IntrinsicSignature.Mutation");
+        Resolve(options).Write(writer, value, options);
+    }
+
+    private static global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract> Resolve(global::System.Text.Json.JsonSerializerOptions options)
+    {
+        global::System.Text.Json.Serialization.JsonConverter converter = options.GetConverter(typeof(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract));
+        if (converter is global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract> typed) return typed;
+        global::System.Type cursor = converter.GetType();
+        while (!cursor.IsGenericType || cursor.GetGenericTypeDefinition() != typeof(global::System.Text.Json.Serialization.JsonConverter<>))
+            cursor = cursor.BaseType!;
+        return (global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>)global::System.Activator.CreateInstance(typeof(Bridge<>).MakeGenericType(cursor.GetGenericArguments()[0]), converter)!;
+    }
+
+    [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+    private sealed class Bridge<__TBase> : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract>
+    {
+        private readonly global::System.Text.Json.Serialization.JsonConverter<__TBase> _inner;
+        public Bridge(global::System.Text.Json.Serialization.JsonConverter<__TBase> inner) => _inner = inner;
+        public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract? Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options) =>
+            (global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract?)(object?)_inner.Read(ref reader, typeToConvert, options);
+        public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract value, global::System.Text.Json.JsonSerializerOptions options) =>
+            _inner.Write(writer, (__TBase)(object)value, options);
     }
 }

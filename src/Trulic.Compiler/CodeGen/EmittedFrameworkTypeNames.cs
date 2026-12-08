@@ -45,6 +45,7 @@ internal static class EmittedFrameworkTypeNames
     internal const string MemoryStream = "global::System.IO.MemoryStream";
     internal const string JsonElement = "global::System.Text.Json.JsonElement";
     internal const string JsonProperty = "global::System.Text.Json.JsonProperty";
+    internal const string JsonTokenType = "global::System.Text.Json.JsonTokenType";
     internal const string JsonValueKind = "global::System.Text.Json.JsonValueKind";
     internal const string JsonConverterAttribute = "global::System.Text.Json.Serialization.JsonConverterAttribute";
     internal const string JsonConverterOf = "global::System.Text.Json.Serialization.JsonConverter";
@@ -104,6 +105,7 @@ internal static class EmittedFrameworkTypeNames
         ReadOnlySpan,
         JsonElement,
         JsonProperty,
+        JsonTokenType,
         JsonValueKind,
         JsonConverterAttribute,
         JsonConverterOf,

@@ -172,4 +172,35 @@ public class UnionEmitterTests
         Assert.Contains("writer.WriteString(\"case\", value.Case);", code, StringComparison.Ordinal);
         Assert.Equal(isDomainEvent, code.Contains(EmittedTypeNames.IDomainEvent, StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void UnaffectedControlModule_EmitsUnchangedCSharp()
+    {
+        var module = TrulicParser.Parse("""
+            module Probe.Control
+
+            shape Simple {
+              Qty: Integer
+            }
+
+            shape Holder<T> {
+              Item: T
+            }
+
+            union UnusedInline<T> {
+              Item(Value: T)
+            }
+            """);
+        var actual = string.Join(
+            "\n",
+            CSharpEmitter.Emit(module)
+                .Where(file => file.HintName != "__TrulicParseSupport.g.cs")
+                .Select(file => $"// --- {file.HintName} ---\n{file.SourceText}"));
+
+        GoldenFile.AssertMatches(
+            Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "CodeGen", "Snapshots",
+                nameof(UnaffectedControlModule_EmitsUnchangedCSharp) + ".cs.txt"),
+            actual,
+            "A module without the changed union forms must emit identical C# to the base.");
+    }
 }
