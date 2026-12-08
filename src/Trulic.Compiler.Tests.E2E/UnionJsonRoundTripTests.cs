@@ -13,7 +13,7 @@ public class UnionJsonRoundTripTests
     private static readonly JsonSerializerOptions Unescaped = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     [Fact]
-    public void C1_ConcreteContainerCaseFields_RoundTripAndMatchParse()
+    public void ConcreteContainerCaseFields_RoundTripAndMatchParse()
     {
         var countsUnion = PositionType("Counts`1").MakeGenericType(typeof(long));
         var countsItem = PositionType("Counts`1+Variants+Item").MakeGenericType(typeof(long));
@@ -83,7 +83,7 @@ public class UnionJsonRoundTripTests
     }
 
     [Fact]
-    public void C2_RequiredInlineUnionFields_RefuseNullAndKeepValidAndOptionForms()
+    public void RequiredInlineUnionFields_RefuseNullAndKeepValidAndOptionForms()
     {
         var lone = PositionType("Lone");
         AssertParseFails(lone, new Dictionary<string, object?> { ["Heading"] = null });
@@ -156,7 +156,7 @@ public class UnionJsonRoundTripTests
     }
 
     [Fact]
-    public void C3_GenericTypeCaseUnion_RoundTripsTaggedFormForEveryCase()
+    public void GenericTypeCaseUnion_RoundTripsTaggedFormForEveryCase()
     {
         var direct = PositionType("Direct");
 
@@ -197,7 +197,7 @@ public class UnionJsonRoundTripTests
     }
 
     [Fact]
-    public void C3_MixedAndMultiParamGenericUnions_RoundTripAndRefuseInvalidInput()
+    public void MixedAndMultiParamGenericUnions_RoundTripAndRefuseInvalidInput()
     {
         var directMixed = PositionType("DirectMixed");
         foreach (var (input, json) in new (Dictionary<string, object?> Input, string Json)[]
@@ -256,7 +256,7 @@ public class UnionJsonRoundTripTests
     }
 
     [Fact]
-    public void C4_ContainerPositions_ListOptionMap_RoundTripAndRefuseInvalidInput()
+    public void ListOptionAndMapPositions_RoundTripAndRefuseInvalidInput()
     {
         var dirMap = new Dictionary<string, object?> { ["$type"] = "North" };
         var countsMap = new Dictionary<string, object?> { ["$type"] = "Item", ["Count"] = 3L, ["Value"] = 1L };
@@ -319,7 +319,7 @@ public class UnionJsonRoundTripTests
     }
 
     [Fact]
-    public void C4_NestedGenericRecordArgument_Box_RoundTripsAndRefusesInvalidInput()
+    public void NestedGenericRecordArgument_RoundTripsAndRefusesInvalidInput()
     {
         var boxHolder = PositionType("BoxHolder");
         var parsed = Parse(boxHolder, new Dictionary<string, object?>
@@ -379,7 +379,7 @@ public class UnionJsonRoundTripTests
     }
 
     [Fact]
-    public void C4_UnionCaseFieldPositions_RoundTripAndRefuseInvalidInput()
+    public void UnionCaseFieldPositions_RoundTripAndRefuseInvalidInput()
     {
         // Non-generic inline union holding Dir, Counts<Integer>, Loaded<Integer>
         var caseHolder = PositionType("CaseHolder");
@@ -466,7 +466,7 @@ public class UnionJsonRoundTripTests
     }
 
     [Fact]
-    public void R1_HostPositionsAndOpaqueArguments_KeepBaseNullBehavior()
+    public void HostPositionsAndOpaqueArguments_KeepHostNullBehavior()
     {
         var dirType = PositionType("Dir");
 
@@ -510,7 +510,7 @@ public class UnionJsonRoundTripTests
     }
 
     [Fact]
-    public void R2_RecordTypeArgument_LoadedOfLine_RefusesInvalidRecordAtEveryC4Position()
+    public void RecordTypeArgument_RefusesInvalidRecordAtEveryPosition()
     {
         var validLine = new Dictionary<string, object?> { ["Qty"] = 7L };
         var missingQty = new Dictionary<string, object?>();
@@ -589,7 +589,7 @@ public class UnionJsonRoundTripTests
     }
 
     [Fact]
-    public void R4_NestedGenericRecordOfPlainInlineUnion_KeepsHostPolicies()
+    public void NestedGenericRecordOfPlainInlineUnion_KeepsHostPolicies()
     {
         var nestedEnvelope = ControlRouteType("NestedEnvelope");
         var camel = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -608,7 +608,7 @@ public class UnionJsonRoundTripTests
     }
 
     [Fact]
-    public void R4_PlainInlineUnionField_KeepsHostOptionsConverterWhileRefusingNull()
+    public void PlainInlineUnionField_KeepsHostOptionsConverterWhileRefusingNull()
     {
         var envelope = ControlRouteType("Envelope");
         var direction = ControlRouteType("Direction");
@@ -632,7 +632,7 @@ public class UnionJsonRoundTripTests
     }
 
     [Fact]
-    public void R4_PlainInlineUnionAliasField_KeepsBaseWrappedForm()
+    public void PlainInlineUnionAliasField_KeepsWrappedForm()
     {
         var aliasEnvelope = ControlRouteType("AliasEnvelope");
         const string aliasWrappedJson = """{"Heading":{"Value":{"$type":"North"}}}""";
@@ -650,7 +650,7 @@ public class UnionJsonRoundTripTests
     }
 
     [Fact]
-    public void R7_PlainInlineUnionFields_PreserveJsonExceptionPathAndHostConverters()
+    public void PlainInlineUnionFields_PreserveJsonExceptionPathAndHostConverters()
     {
         var duo = ControlRouteType("Duo");
         var direction = ControlRouteType("Direction");

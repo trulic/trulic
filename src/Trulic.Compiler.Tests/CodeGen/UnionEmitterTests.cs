@@ -201,6 +201,6 @@ public class UnionEmitterTests
             Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "CodeGen", "Snapshots",
                 nameof(UnaffectedControlModule_EmitsUnchangedCSharp) + ".cs.txt"),
             actual,
-            "Unaffected module emission drift (C5): a module without the changed union forms must emit identical C# to the base.");
+            "A module without the changed union forms must emit identical C# to the base.");
     }
 }
