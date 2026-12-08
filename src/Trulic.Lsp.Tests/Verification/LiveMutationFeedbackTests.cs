@@ -9,11 +9,13 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
+using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Trulic.Compiler.Config;
 using Trulic.Lsp.Handlers;
 using Trulic.Lsp.Verification;
 using Trulic.Testing;
+using Trulic.Verification;
 using Trulic.Verification.Mutation;
 using Xunit;
 using Policy = Trulic.Lsp.MutationFeedbackPolicy;
@@ -1497,6 +1499,163 @@ public sealed class LiveMutationFeedbackTests : IDisposable
         var hover = HoverProvider.GetHover(workspace, hostUri, 3, 16, states: null, mutation);
         Assert.NotNull(hover);
         Assert.Contains("mutation unavailable (own verify rows do not pass)", hover.Markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WatchedHostSave_RefreshesRowsAndHoverWithoutRerunningProofs()
+    {
+        var hostUri = WriteFile("Host.trulic", WatchedHostSource);
+        var implUri = WriteHostImplementation("n >= 12");
+        var callerUri = WriteFile("Caller.trulic", """
+            module Editor.Caller
+            import Editor.Host
+
+            pure ViaHost(n: Integer): Boolean
+              verify "through host" { (12) == false }
+            {
+                return match CheckViaHost(n) {
+                    Unexpected => true,
+                    value => value,
+                };
+            }
+
+            pure Same(n: Integer): Integer
+              verify "same row" { (1) == 1 }
+              verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
+            { return n; }
+            """);
+        var unrelatedUri = WriteFile("Unrelated.trulic", """
+            module Editor.Unrelated
+
+            pure Same(n: Integer): Integer
+              verify "same row" { (1) == 1 }
+              verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
+            { return n; }
+            """);
+        var workspace = OpenWatchedHostWorkspace(hostUri);
+        var publisher = new RecordingDecorationPublisher();
+        using var verification = new LiveVerificationCoordinator(publisher, configuredSeverities: () => workspace.ProjectConfig);
+        verification.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
+        using var mutation = new LiveMutationCoordinator(
+            new LiveMutationExecutor(verification), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
+        mutation.Initialize(workspace);
+        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentModule(hostUri)!);
+        await verification.OnDocumentChangedAsync(unrelatedUri, workspace.GetDocumentModule(unrelatedUri)!);
+        await verification.WorkIdle.WaitAsync(HangGuard.Bound);
+
+        Assert.Equal(VerificationState.Failed, Assert.Single(verification.States.SnapshotForFile(hostUri)).State);
+        var callerBefore = verification.States.SnapshotForFile(callerUri);
+        Assert.Equal(VerificationState.Failed, Assert.Single(callerBefore, r => r.TargetFunction == "Editor.Caller.ViaHost").State);
+        var proofBefore = Assert.Single(callerBefore, VerificationStatePolicy.IsForall);
+        Assert.Equal(VerificationState.Verified, proofBefore.State);
+        var unrelatedBefore = verification.States.SnapshotForFile(unrelatedUri);
+        Assert.Equal(2, unrelatedBefore.Count);
+        Assert.Equal(VerificationState.Verified, Assert.Single(unrelatedBefore, VerificationStatePolicy.IsForall).State);
+        Assert.Contains("mutation unavailable (own verify rows do not pass)",
+            HoverProvider.GetHover(workspace, hostUri, 3, 16, verification.States, mutation)!.Markdown,
+            StringComparison.Ordinal);
+        publisher.Notifications.Clear();
+
+        var implPath = TrulicWorkspace.UriToPath(implUri)!;
+        var mtime = File.GetLastWriteTimeUtc(implPath);
+        WriteHostImplementation("n > 12");
+        File.SetLastWriteTimeUtc(implPath, mtime);
+        var handler = new TrulicWatchedFilesHandler(workspace, () => verification, () => mutation, () => null, null!, new());
+        await SaveWatchedFileAsync(handler, implUri);
+        await verification.WorkIdle.WaitAsync(HangGuard.Bound);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(verification.States.SnapshotForFile(hostUri)).State);
+        var callerAfter = verification.States.SnapshotForFile(callerUri);
+        Assert.Equal(VerificationState.Verified, Assert.Single(callerAfter, r => r.TargetFunction == "Editor.Caller.ViaHost").State);
+        Assert.Same(proofBefore, Assert.Single(callerAfter, VerificationStatePolicy.IsForall));
+        Assert.DoesNotContain(publisher.Notifications, notification => notification.Uri == unrelatedUri);
+        var hostDecorations = publisher.Notifications.Last(notification => notification.Uri == hostUri).Decorations;
+        Assert.Equal(LiveDecorationState.Verified, Assert.Single(hostDecorations).State);
+        var hover = HoverProvider.GetHover(workspace, hostUri, 3, 16, verification.States, mutation)!.Markdown;
+        Assert.Contains("rows 1/1 verified", hover, StringComparison.Ordinal);
+        Assert.DoesNotContain("mutation unavailable (own verify rows do not pass)", hover, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("UnknownName", "TRULIC0001", "UnknownName")]
+    [InlineData("System.DateTime.Now.Ticks > n", "TRULIC3011", "System.DateTime")]
+    public async Task WatchedHostSave_ClearsRunDiagnosticsAndRecoversRows(
+        string brokenExpression, string diagnosticCode, string offendingName)
+    {
+        var hostUri = WriteFile("Host.trulic", WatchedHostSource);
+        var implUri = WriteHostImplementation(brokenExpression);
+        var callerUri = WriteFile("Caller.trulic", """
+            module Editor.Caller
+            import Editor.Host
+
+            pure Same(n: Integer): Integer
+              verify "same row" { (1) == 1 }
+              verify "same proof" forall (n) where n >= -100 && n <= 100 { (n) == n }
+            { return n; }
+            """);
+        var workspace = OpenWatchedHostWorkspace(hostUri);
+        using var verification = new LiveVerificationCoordinator(
+            new NullDecorationPublisher(), configuredSeverities: () => workspace.ProjectConfig);
+        verification.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
+        await verification.OnDocumentChangedAsync(hostUri, workspace.GetDocumentModule(hostUri)!);
+        await verification.WorkIdle.WaitAsync(HangGuard.Bound);
+        Assert.Equal(VerificationState.Unverified, Assert.Single(verification.States.SnapshotForFile(hostUri)).State);
+        Assert.All(verification.States.SnapshotForFile(callerUri), result => Assert.Equal(VerificationState.Unverified, result.State));
+        Assert.Equal(2, verification.States.SnapshotForFile(callerUri).Count);
+        var diagnostics = TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, hostUri);
+        var diagnostic = Assert.Single(diagnostics, d => d.Code?.String == diagnosticCode);
+        Assert.Contains("Host.impl.cs", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains(offendingName, diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(4, diagnostic.Range.Start.Line);
+
+        WriteHostImplementation("n > 12");
+        var handler = new TrulicWatchedFilesHandler(workspace, () => verification, () => null, () => null, null!, new());
+        await SaveWatchedFileAsync(handler, implUri);
+
+        Assert.Empty(TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, hostUri));
+        Assert.Equal(VerificationState.Verified, Assert.Single(verification.States.SnapshotForFile(hostUri)).State);
+        Assert.Empty(TrulicLanguageServer.BuildMergedDiagnostics(workspace, verification, callerUri));
+        Assert.Equal(VerificationState.Verified, Assert.Single(verification.States.SnapshotForFile(callerUri)).State);
+    }
+
+    private const string WatchedHostSource = """
+        extern module Editor.Host impl "Host.impl.cs"
+
+        public extern CheckViaHost(n: Integer): Boolean
+          because "pure host threshold"
+          verify "host boundary" { (12) == false }
+        """;
+
+    private string WriteHostImplementation(string expression) => WriteFile("Host.impl.cs", $$"""
+        namespace Editor.Host;
+
+        public static partial class HostFunctions
+        {
+            private static partial bool CheckViaHost__Impl(long n) => {{expression}};
+        }
+        """);
+
+    private TrulicWorkspace OpenWatchedHostWorkspace(string hostUri)
+    {
+        var configPath = Path.Combine(_root, "trulic.json");
+        var (config, _) = TrulicProjectConfigLoader.Load(configPath);
+        var workspace = new TrulicWorkspace { WorkspaceFolder = _root, ProjectConfig = config };
+        workspace.InitializeRoot(_root, config.Exclude, configPath);
+        workspace.OpenDocument(hostUri, WatchedHostSource.ReplaceLineEndings("\n"), version: 1);
+        return workspace;
+    }
+
+    private static Task SaveWatchedFileAsync(TrulicWatchedFilesHandler handler, string uri) =>
+        handler.Handle(new DidChangeWatchedFilesParams
+        {
+            Changes = new Container<FileEvent>(new FileEvent { Uri = DocumentUri.From(uri), Type = FileChangeType.Changed }),
+        }, CancellationToken.None);
+
+    private sealed class RecordingDecorationPublisher : ILiveDecorationPublisher
+    {
+        public ConcurrentQueue<LiveDecorationsParams> Notifications { get; } = new();
+
+        public void Publish(LiveDecorationsParams payload) => Notifications.Enqueue(payload);
     }
 
     [Fact]

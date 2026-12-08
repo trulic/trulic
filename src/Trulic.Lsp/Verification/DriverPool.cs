@@ -12,6 +12,7 @@ internal sealed class DriverPool : IDisposable
     private readonly bool _collectProofEvidence;
     private readonly Action<LiveDecoration> _publishDecoration;
     private readonly Action<VerificationResult> _publishResult;
+    private readonly Action<VerificationResult>? _withdrawStoppedProof;
     private readonly Action<string, IReadOnlyList<CompilerDiagnostic>> _publishRunDiagnostics;
     private readonly Action<IReadOnlyList<DeadOutcomeReport>> _publishDeadOutcomes;
     private readonly Action<DriverRun> _publishCoverage;
@@ -49,7 +50,8 @@ internal sealed class DriverPool : IDisposable
         Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver>? driverFactory = null,
         bool collectProofEvidence = false,
         Action<IReadOnlyList<DeadOutcomeReport>>? publishDeadOutcomes = null,
-        Action<DriverRun>? publishCoverage = null)
+        Action<DriverRun>? publishCoverage = null,
+        Action<VerificationResult>? withdrawStoppedProof = null)
     {
         _publishDeadOutcomes = publishDeadOutcomes ?? (static _ => { });
         _publishCoverage = publishCoverage ?? (static _ => { });
@@ -61,6 +63,7 @@ internal sealed class DriverPool : IDisposable
         _collectProofEvidence = collectProofEvidence;
         _publishDecoration = publishDecoration;
         _publishResult = publishResult;
+        _withdrawStoppedProof = withdrawStoppedProof;
         _publishRunDiagnostics = publishRunDiagnostics;
         _driverFactory = driverFactory ?? (modules => IncrementalDriver.Create(
             modules, cacheRoot: _cacheRoot, collectProofEvidence: _collectProofEvidence,
@@ -118,6 +121,43 @@ internal sealed class DriverPool : IDisposable
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             // Superseded meanwhile: its disposal cancelled the run.
+        }
+    }
+
+    internal Task ReverifyHostFilesAsync(
+        IReadOnlyList<(string FilePath, ModuleDecl Module)> allModules,
+        IReadOnlyCollection<string> affectedExternUris,
+        CancellationToken cancellationToken)
+    {
+        List<Shard> affected;
+        List<VerificationScheduler> superseded;
+        lock (_poolLock)
+        {
+            if (_disposed != 0) return Task.CompletedTask;
+            superseded = _fileToShard.Count == 0 ? Reconcile(allModules) : [];
+            affected = [.. affectedExternUris
+                .Where(_fileToShard.ContainsKey)
+                .Select(uri => _fileToShard[uri])
+                .Distinct(StringComparer.Ordinal)
+                .Select(key => _shards[key])];
+        }
+        DisposeOffLock(superseded);
+        return Task.WhenAll(affected.Select(shard => ReverifyHostShardAsync(shard, cancellationToken)));
+    }
+
+    private static async Task ReverifyHostShardAsync(Shard shard, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await shard.Scheduler.ExecuteVerifyRowsAsync(shard.MemberFiles, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The shard left the workspace or a source edit replaced it.
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The shard's disposal cancelled the run.
         }
     }
 
@@ -198,7 +238,8 @@ internal sealed class DriverPool : IDisposable
             publishRunDiagnostics: (file, diags) => _publishRunDiagnostics(file, diags),
             sharedWorkerPool: _smtPool,
             publishDeadOutcomes: reports => _publishDeadOutcomes(reports),
-            publishCoverage: run => _publishCoverage(run));
+            publishCoverage: run => _publishCoverage(run),
+            withdrawStoppedProof: _withdrawStoppedProof);
         var memberFiles = new HashSet<string>(
             component.Members.Select(m => m.FilePath), StringComparer.Ordinal);
         var moduleNames = new HashSet<string>(

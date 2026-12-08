@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
 using Trulic.Verification.Coverage;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
@@ -235,6 +236,19 @@ public sealed class LiveVerificationCoordinator : IDisposable
             PublishFile(filePath);
     }
 
+    internal Task ReverifyHostFilesAsync(
+        IReadOnlyCollection<string> affectedExternUris, CancellationToken cancellationToken)
+    {
+        DriverPool? pool;
+        List<(string, ModuleDecl)> snapshot;
+        lock (_gate)
+        {
+            pool = _pool;
+            snapshot = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
+        }
+        return pool?.ReverifyHostFilesAsync(snapshot, affectedExternUris, cancellationToken) ?? Task.CompletedTask;
+    }
+
     private async Task RunAndPublishAsync(
         DriverPool pool,
         IReadOnlyList<(string, ModuleDecl)> snapshot,
@@ -342,6 +356,25 @@ public sealed class LiveVerificationCoordinator : IDisposable
             PublishFile(result.SourceFile);
     }
 
+    private void WithdrawStoppedProof(VerificationResult stopped)
+    {
+        var file = stopped.SourceFile;
+        bool tracked;
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_store.TryGet(file, stopped.EntryName), stopped)) return;
+            _store.Remove(file, stopped.EntryName);
+            _historyGeneration++;
+            if (_decorationsByFile.TryGetValue(file, out var map)
+                && map.TryGetValue(stopped.EntryName, out var decoration)
+                && decoration.State == LiveDecorationState.Unverified)
+                map.Remove(stopped.EntryName);
+            tracked = _modules.ContainsKey(file);
+        }
+        if (tracked)
+            PublishFile(file);
+    }
+
     private void PublishFile(string filePath)
     {
         IReadOnlyList<LiveDecoration> rows;
@@ -377,7 +410,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
             collectProofEvidence: _collectProofEvidence,
             publishDeadOutcomes: OnDeadOutcomes,
             publishCoverage: OnCoverage,
-            configuredSeverities: _configuredSeverities);
+            configuredSeverities: _configuredSeverities,
+            withdrawStoppedProof: WithdrawStoppedProof);
         return _pool;
     }
 
@@ -828,18 +862,19 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
     private void OnRunDiagnostics(string filePath, IReadOnlyList<CompilerDiagnostic> diagnostics)
     {
-        var toolInternal = diagnostics.Where(d => IsToolInternal(d.Code)).ToList();
+        var runDiagnostics = diagnostics.Where(d => IsRunDiagnostic(d.Code)).ToList();
         lock (_gate)
         {
-            if (toolInternal.Count == 0)
+            if (runDiagnostics.Count == 0)
                 _runDiagnosticsByFile.Remove(filePath);
             else
-                _runDiagnosticsByFile[filePath] = toolInternal;
+                _runDiagnosticsByFile[filePath] = runDiagnostics;
         }
         _onResultsChanged?.Invoke(filePath);
     }
 
-    private static bool IsToolInternal(string code) =>
+    private static bool IsRunDiagnostic(string code) =>
+        code is DiagnosticCodes.ImpureExternImplementation or DiagnosticCodes.ExternImplFileNotFound ||
         code.StartsWith("TRULIC0", StringComparison.Ordinal) ||
         code.StartsWith("TRULIC8", StringComparison.Ordinal);
 
