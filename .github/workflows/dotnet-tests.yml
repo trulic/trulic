@@ -296,7 +296,7 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-nuget
 
-      - name: Build Testing framework tests and Benchmarks
+      - name: Build Testing framework tests
         if: steps.changes.outputs.run == 'true'
         run: dotnet build eng/ci/main-gates.slnf -c Release -p:EnableNETAnalyzers=false
 
@@ -304,9 +304,29 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release
 
+  benchmark-smoke:
+    needs: [build]
+    if: github.event_name != 'pull_request' && needs.build.outputs.run == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: ./.github/actions/cache-z3-feed
+      - uses: ./.github/actions/cache-nuget
+      - uses: ./.github/actions/restore-linux-build
+
+      - name: Build benchmark project
+        # The artifact has the runtime assemblies but omits the reference assemblies and apphost in obj.
+        run: >-
+          dotnet build src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release
+          -p:BuildProjectReferences=false -p:ProduceReferenceAssembly=false
+          -p:UseAppHost=false -p:EnableNETAnalyzers=false
+
       - name: Benchmark smoke
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj --no-build -c Release -- --smoke
+        run: dotnet src/Trulic.Benchmarks/bin/Release/net10.0/Trulic.Benchmarks.dll --smoke
 
   windows-collation:
     if: github.event_name != 'pull_request'
