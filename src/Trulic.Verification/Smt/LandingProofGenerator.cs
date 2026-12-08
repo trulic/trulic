@@ -37,11 +37,16 @@ internal static partial class LandingProofGenerator
         ModuleDecl module,
         string sourceFile,
         ModuleAnalysis analysis,
-        LandingProofCache? cache = null)
+        LandingProofCache? cache = null,
+        bool proveOnly = false,
+        Func<string, bool>? rootFilter = null,
+        ModuleDecl? unstrippedModule = null)
     {
         var subjects = new List<ModuleVcSubject>();
         foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
+            if (rootFilter is not null && !rootFilter(root.TargetFqn))
+                continue;
             foreach (var site in BoundSites.Collect(root, analysis, node => LandingSites.StoredContainerLandingsAt(node, analysis).Count > 0))
             foreach (var (alias, declaring) in LandingSites.StoredContainerLandingsAt(site.Node, analysis))
             {
@@ -69,8 +74,36 @@ internal static partial class LandingProofGenerator
             var owed = OwedIn(sites, function, analysis);
             if (owed.Count == 0)
                 continue;
+            if (proveOnly)
+            {
+                var first = owed[0].Landing;
+                var entry = EntryName(root, first);
+                subjects.Add(new ModuleVcSubject(
+                    EntryName: entry,
+                    SourceFile: sourceFile,
+                    Line: first.Value.Location.Line,
+                    Column: first.Value.Location.Column,
+                    TargetFunction: root.TargetFqn,
+                    Claim: ModuleVcClaim.AliasLanding,
+                    Tier: VcTier.Fast,
+                    Discharge: (subject, ctx) =>
+                    {
+                        var outcomes = ProveRoot(root, sites, owed, analysis, sourceFile, module, proveOnly: true, unstrippedModule: unstrippedModule);
+                        var chosen = outcomes[0];
+                        for (var idx = 0; idx < outcomes.Count; idx++)
+                        {
+                            if (outcomes[idx].Result.State != VerificationState.Verified)
+                            {
+                                chosen = outcomes[idx];
+                                break;
+                            }
+                        }
+                        return chosen.Result with { EntryName = subject.EntryName };
+                    }));
+                continue;
+            }
             var proved = new Lazy<IReadOnlyList<Outcome>>(
-                () => ProveRoot(root, sites, owed, analysis, sourceFile, module),
+                () => ProveRoot(root, sites, owed, analysis, sourceFile, module, proveOnly),
                 System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
             for (var index = 0; index < owed.Count; index++)
             {
@@ -107,7 +140,10 @@ internal static partial class LandingProofGenerator
             }
         }
         // A generic owner's seed, which no row run reads (plan H).
-        subjects.AddRange(SeedSubjects(module, sourceFile, analysis));
+        if (rootFilter is null)
+            subjects.AddRange(SeedSubjects(module, sourceFile, analysis));
+        else
+            subjects.AddRange(SeedSubjects(module, sourceFile, analysis).Where(s => rootFilter(s.TargetFunction)));
         return subjects;
     }
 
@@ -386,13 +422,69 @@ internal static partial class LandingProofGenerator
 
     private static List<Outcome> ProveRoot(
         CodeRoot root, RootSites sites, IReadOnlyList<(Owed Landing, LandingSite Site)> owed,
-        ModuleAnalysis analysis, string sourceFile, ModuleDecl module)
+        ModuleAnalysis analysis, string sourceFile, ModuleDecl module, bool proveOnly = false,
+        ModuleDecl? unstrippedModule = null)
     {
+        if (proveOnly && root.Kind == CodeRootKind.FunctionBody)
+        {
+            FunctionDecl? targetFn = null;
+            List<(CheckedType Type, AstNode Node)>? nonTrivial = null;
+            for (var i = 0; i < owed.Count; i++)
+            {
+                var landing = owed[i].Landing;
+                if (landing.Restated || landing.Carried) continue;
+                targetFn ??= landing.Function;
+                nonTrivial ??= new List<(CheckedType, AstNode)>(owed.Count);
+                nonTrivial.Add((landing.Type, landing.Node));
+            }
+            if (targetFn is not null && nonTrivial is { Count: > 0 })
+            {
+                var verifySource = targetFn.VerifyBlocks.Count > 0
+                    ? targetFn
+                    : unstrippedModule?.Declarations.OfType<FunctionDecl>()
+                        .FirstOrDefault(f => string.Equals(f.Name, targetFn.Name, StringComparison.Ordinal));
+                if (verifySource is { VerifyBlocks.Count: > 0 }
+                    && ConjectureSampler.TryPreFalsifyLanding(targetFn, verifySource, analysis, nonTrivial))
+                {
+                    var falsified = new List<Outcome>(owed.Count);
+                    for (var i = 0; i < owed.Count; i++)
+                    {
+                        falsified.Add(new Outcome(
+                            Result(owed[i].Landing, sourceFile, root.TargetFqn, VerificationState.Failed, null,
+                                VerificationFailureReason.ProofDisproven),
+                            null));
+                    }
+                    return falsified;
+                }
+            }
+        }
         try
         {
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
-            var proof = new RootProof(ctx, root, sites, analysis, module);
-            return owed.Select(o => proof.Prove(o.Landing, o.Site, sourceFile)).ToList();
+            var proof = new RootProof(ctx, root, sites, analysis, module, proveOnly);
+            if (!proveOnly)
+                return owed.Select(o => proof.Prove(o.Landing, o.Site, sourceFile)).ToList();
+
+            var outcomes = new Outcome[owed.Count];
+            Outcome? failed = null;
+            // In prove-only mode for multi-landing rounding roots, prove later dependent landings first so
+            // compound terms (e.g. balance = total - rounded) fail fast without proving earlier landings first.
+            var reverseOrder = owed.Count > 1 && owed.Any(o => o.Landing.Checks.Any(c => RootProof.ContainsRounded(c.Condition)));
+            for (var step = 0; step < owed.Count; step++)
+            {
+                var idx = reverseOrder ? owed.Count - 1 - step : step;
+                if (failed is not null)
+                {
+                    outcomes[idx] = failed;
+                    continue;
+                }
+                var o = owed[idx];
+                var outcome = proof.Prove(o.Landing, o.Site, sourceFile);
+                if (outcome.Result.State != VerificationState.Verified)
+                    failed = outcome;
+                outcomes[idx] = outcome;
+            }
+            return [.. outcomes];
         }
         catch (EncoderResourceException exception)
         {
@@ -427,6 +519,7 @@ internal static partial class LandingProofGenerator
         private readonly RootSites _sites;
         private readonly ModuleAnalysis _analysis;
         private readonly SmtExprEncoder _encoder;
+        private readonly bool _proveOnly;
         private readonly List<BoolExpr> _baseFacts = new();
 
         private readonly ISet<string> _rebound;
@@ -436,12 +529,13 @@ internal static partial class LandingProofGenerator
         private readonly Dictionary<AstNode, SiteReading> _readings = new(ReferenceEqualityComparer.Instance);
         private int _fresh;
 
-        public RootProof(Context ctx, CodeRoot root, RootSites sites, ModuleAnalysis analysis, ModuleDecl module)
+        public RootProof(Context ctx, CodeRoot root, RootSites sites, ModuleAnalysis analysis, ModuleDecl module, bool proveOnly = false)
         {
             _ctx = ctx;
             _root = root;
             _sites = sites;
             _analysis = analysis;
+            _proveOnly = proveOnly;
             _rebound = BoundSites.BindersUnder(root.Node, root.Scope, analysis);
             _encoder = SmtEncoder.ForModuleVc(ctx, analysis, roundingIn: module);
         }
@@ -472,6 +566,14 @@ internal static partial class LandingProofGenerator
             }
             return proved ?? new Outcome(
                 Result(landing, sourceFile, _root.TargetFqn, VerificationState.Verified, null, null), null);
+        }
+
+        internal static bool ContainsRounded(AstNode node)
+        {
+            if (node is RoundedExpr) return true;
+            foreach (var child in AstWalk.Children(node))
+                if (ContainsRounded(child)) return true;
+            return false;
         }
 
         private Outcome ProveAt(Owed landing, AstNode shown, BoundSite site, int order, AstNode value, string sourceFile)
@@ -515,23 +617,56 @@ internal static partial class LandingProofGenerator
                     VerificationState.Refused, VerificationFailureReason.RefusedOperator);
             }
             facts.AddRange(StandingAxioms());
+            // When proving only, falsify cheap linear checks before mixing them with rounding checks.
+            if (_proveOnly && owedChecks.Count > 1 && reading.Unread.Count == 0
+                && owedChecks.Any(c => ContainsRounded(c.Check.Condition)))
+            {
+                foreach (var check in owedChecks)
+                {
+                    if (ContainsRounded(check.Check.Condition)) continue;
+                    using var quick = SolverBounds.NewSolver(_ctx, rlimitOverride: 200_000, coreFallback: false);
+                    foreach (var fact in facts)
+                        quick.Assert(fact);
+                    foreach (var guard in reading.Guards)
+                        quick.Assert(guard);
+                    quick.Assert(_ctx.MkNot(check.Holds));
+                    if (quick.Check() == Status.SATISFIABLE)
+                    {
+                        return new Outcome(
+                            Result(landing, sourceFile, target, VerificationState.Failed, null, VerificationFailureReason.ProofDisproven),
+                            null);
+                    }
+                }
+            }
             using var solver = SolverBounds.NewSolver(_ctx, coreFallback: true);
             foreach (var fact in facts)
                 solver.Assert(fact);
             foreach (var guard in reading.Guards)
                 solver.Assert(guard);
             solver.Assert(_ctx.MkNot(owedHolds));
-            var inputs = reading.Env.Select(e => (Name: e.Key, Term: e.Value)).ToList();
-            var keptReads = landing.Type.IsRecord
-                ? CheckBindings(landing.Type, value).ToDictionary(
-                    binding => binding.Key, binding => FieldReadTerms([binding.Value], reading.Env), StringComparer.Ordinal)
-                : new Dictionary<string, List<(string Spelled, Expr Term)>>(StringComparer.Ordinal);
-            var evaluations = new List<Expr> { term };
-            evaluations.AddRange(inputs.Select(i => i.Term));
-            evaluations.AddRange(owedChecks.Select(c => (Expr)c.Holds));
-            evaluations.AddRange(keptReads.Values.SelectMany(reads => reads.Select(r => r.Term)));
+            var inputs = _proveOnly ? null : reading.Env.Select(e => (Name: e.Key, Term: e.Value)).ToList();
+            var keptReads = _proveOnly
+                ? null
+                : landing.Type.IsRecord
+                    ? CheckBindings(landing.Type, value).ToDictionary(
+                        binding => binding.Key, binding => FieldReadTerms([binding.Value], reading.Env), StringComparer.Ordinal)
+                    : new Dictionary<string, List<(string Spelled, Expr Term)>>(StringComparer.Ordinal);
+            Expr[] evaluationArray;
+            List<Expr>? evaluations = null;
+            if (_proveOnly)
+            {
+                evaluationArray = Array.Empty<Expr>();
+            }
+            else
+            {
+                evaluations = new List<Expr> { term };
+                evaluations.AddRange(inputs!.Select(i => i.Term));
+                evaluations.AddRange(owedChecks.Select(c => (Expr)c.Holds));
+                evaluations.AddRange(keptReads!.Values.SelectMany(reads => reads.Select(r => r.Term)));
+                evaluationArray = evaluations.ToArray();
+            }
             Status status;
-            try { status = _encoder.CheckWitness(solver, facts.Concat(reading.Guards), evaluations.ToArray(), definitionMark); }
+            try { status = _encoder.CheckWitness(solver, facts.Concat(reading.Guards), evaluationArray, definitionMark); }
             catch (EncoderUnknownException exception) when (exception is not EncoderResourceException)
             {
                 return CannotProve(landing, shown, sourceFile, target, exception.Message,
@@ -545,11 +680,13 @@ internal static partial class LandingProofGenerator
                     return new Outcome(Result(landing, sourceFile, target, VerificationState.Verified, null, null), null);
                 case Status.SATISFIABLE when reading.Unread.Count == 0:
                 {
+                    if (_proveOnly)
+                        return new Outcome(Result(landing, sourceFile, target, VerificationState.Failed, null, VerificationFailureReason.ProofDisproven), null);
                     var found = solver.Model;
-                    var model = SmallModel(solver, evaluations, inputs, found);
+                    var model = SmallModel(solver, evaluations!, inputs!, found);
                     var failing = owedChecks.FirstOrDefault(c => model.Eval(c.Holds) == "false");
                     var check = failing.Check ?? landing.Checks[0];
-                    var bindings = inputs
+                    var bindings = inputs!
                         .Where(input => FreeIdentifiers.ReferencesName(shown, input.Name))
                         .Select(input => (input.Name, Value: Z3Values.Render(model.Eval(input.Term))))
                         .Where(input => Z3Values.IsLiteral(input.Value))
@@ -558,13 +695,13 @@ internal static partial class LandingProofGenerator
                     var read = new HashSet<string>(StringComparer.Ordinal);
                     FreeIdentifiers.CollectEvaluatedHeads(check.Condition, read);
                     foreach (var field in landing.Type.Fields.Where(f => read.Contains(f.Name)))
-                        if (keptReads.TryGetValue(field.Name, out var reads))
+                        if (keptReads!.TryGetValue(field.Name, out var reads))
                             foreach (var (spelled, readTerm) in reads)
                                 if (Z3Values.Render(model.Eval(readTerm)) is var shownValue && Z3Values.IsLiteral(shownValue)
                                     && !bindings.Contains($"{spelled} = {shownValue}"))
                                     bindings.Add($"{spelled} = {shownValue}");
                     var counterexample = Counterexample(landing, shown, sourceFile, target, Z3Values.Render(model.Eval(term)), bindings, check);
-                    var fields = inputs.ToDictionary(input => input.Name,
+                    var fields = inputs!.ToDictionary(input => input.Name,
                         input => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(model.Eval(input.Term))));
                     fields["__value"] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(model.Eval(term)));
                     return counterexample with { Result = counterexample.Result with { Witness = new WitnessModel(WitnessKind.Shape, Fields: fields) } };

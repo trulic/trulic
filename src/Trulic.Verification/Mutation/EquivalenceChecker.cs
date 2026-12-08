@@ -312,8 +312,8 @@ internal sealed class EquivalenceChecker(
     {
         if (variant.SubjectKind is not (MutationSubjectKind.Unknown or MutationSubjectKind.Function or MutationSubjectKind.TypeAlias))
             return (null, false);
-        var originalScope = allModules.ToArray();
-        var candidateScope = allModules.Select(module => ReferenceEquals(module, originalModule) ? variant.Module : module).ToArray();
+        var originalScope = ImportClosureOf(originalModule, allModules);
+        var candidateScope = originalScope.Select(module => ReferenceEquals(module, originalModule) ? variant.Module : module).ToArray();
         if (ExternTaintAnalyzer.Analyze(originalScope).ReachesExtern(variant.TargetFqn)
             || ExternTaintAnalyzer.Analyze(candidateScope).ReachesExtern(variant.TargetFqn)) return (null, true);
         var name = variant.TargetFqn[(variant.TargetFqn.LastIndexOf('.') + 1)..];
@@ -367,6 +367,27 @@ internal sealed class EquivalenceChecker(
 
     private sealed record Pair(FunctionDecl Original, FunctionDecl Candidate, ModuleAnalysis OriginalAnalysis,
         ModuleAnalysis CandidateAnalysis, IReadOnlyList<LiteralExpr> Literals, string? AliasOwner);
+
+    internal static ModuleDecl[] ImportClosureOf(ModuleDecl root, IReadOnlyList<ModuleDecl> allModules)
+    {
+        var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
+        var closureNames = new HashSet<string>(StringComparer.Ordinal) { root.Name };
+        var queue = new Queue<ModuleDecl>();
+        queue.Enqueue(root);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            foreach (var import in current.Imports)
+            {
+                if (closureNames.Add(import.ModulePath)
+                    && moduleLookup.TryGetValue(import.ModulePath, out var target))
+                {
+                    queue.Enqueue(target);
+                }
+            }
+        }
+        return allModules.Where(m => closureNames.Contains(m.Name)).ToArray();
+    }
 
     private static ModuleDecl[] LowerClosure(ModuleDecl root, ModuleDecl[] scope)
     {

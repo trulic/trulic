@@ -26,7 +26,12 @@ public sealed class ContractValidator
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
         => Validate(module, ModuleAnalysis.Build(module, allModules ?? [module]));
 
-    internal IReadOnlyList<Diagnostic> Validate(ModuleDecl module, ModuleAnalysis analysis)
+    internal IReadOnlyList<Diagnostic> Validate(
+        ModuleDecl module,
+        ModuleAnalysis analysis,
+        string? onlyFunctionName = null,
+        IReadOnlyList<VerifyBlock>? originalVerifyBlocks = null,
+        IReadOnlyList<ForallBlock>? originalForallBlocks = null)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (analysis is null) throw new ArgumentNullException(nameof(analysis));
@@ -34,6 +39,27 @@ public sealed class ContractValidator
         _conversions = TemporalRejectionSites.Collect(
             module, analysis).ByNode;
         _analysis = analysis;
+
+        if (onlyFunctionName is not null)
+        {
+            foreach (var decl in module.Declarations)
+            {
+                if (decl is FunctionDecl func && string.Equals(func.Name, onlyFunctionName, StringComparison.Ordinal))
+                {
+                    var target = originalVerifyBlocks is not null || originalForallBlocks is not null
+                        ? func with
+                        {
+                            VerifyBlocks = originalVerifyBlocks ?? func.VerifyBlocks,
+                            ForallBlocks = originalForallBlocks ?? func.ForallBlocks,
+                        }
+                        : func;
+                    ValidateFunction(target);
+                    ValidateFulfills(target);
+                    break;
+                }
+            }
+            return _diagnostics;
+        }
 
         foreach (var decl in module.Declarations)
         {
@@ -541,7 +567,8 @@ public sealed class ContractValidator
                 continue;
             var calleeIndex = ReferenceEquals(calleeModule, analysis.Module)
                 ? index
-                : VariantDomains.BuildIndex(calleeModule, analysis.VisibleModules.ToList());
+                : analysis.DomainsOfModule(calleeModule.Name)
+                    ?? VariantDomains.BuildIndex(calleeModule, analysis.VisibleModules.ToList());
             var calleeChannels = RejectionChannels.Of(callee, calleeIndex);
             var carried = calleeChannels.Kinds.Select(kind => channels.Kinds.FirstOrDefault(k => k.SameAs(kind)))
                 .OfType<RejectionKind>().ToList();

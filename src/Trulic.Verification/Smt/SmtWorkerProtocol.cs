@@ -48,8 +48,9 @@ internal static class SmtWorkerProtocol
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
+    // Cap concurrent external Z3 processes to avoid Windows process-spawn storms and CPU oversubscription.
     private static readonly SmtWorkerPool WorkerPool = new(
-        Math.Max(1, Environment.ProcessorCount), Start);
+        Math.Min(6, Math.Max(1, Environment.ProcessorCount)), Start);
 
     static SmtWorkerProtocol() => AppDomain.CurrentDomain.ProcessExit += (_, _) => WorkerPool.Dispose();
 
@@ -80,7 +81,23 @@ internal static class SmtWorkerProtocol
     }
 
     private const string InlinePrefix = "JSON\t";
+    private const int MaxCacheEntries = 4096;
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SmtWorkerResponse> ResponseCache = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SmtWorkerResponse> UnsatProofCache = new(StringComparer.Ordinal);
+    private static readonly SmtWorkerResponse CachedUnsatResponse = new(
+        Status.UNSATISFIABLE,
+        null,
+        new Dictionary<string, string>(0, StringComparer.Ordinal),
+        Array.Empty<SmtModelBinding>(),
+        Array.Empty<string>(),
+        Array.Empty<string>());
+
+    private static string HashText(string text) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Utf8NoBom.GetBytes(text)));
+
+    internal static string UnsatCacheKey(string canonicalUnsatQuery, bool coreFallback) =>
+        HashText((coreFallback ? "1:" : "0:") + canonicalUnsatQuery);
 
     internal static SmtWorkerResponse Run(
         string query,
@@ -92,6 +109,7 @@ internal static class SmtWorkerProtocol
         SolverExperiment? experiment = null,
         bool coreFallback = false,
         bool useQueryAssertions = false,
+        string? canonicalUnsatQuery = null,
         CancellationToken cancellationToken = default)
     {
         var request = new SmtWorkerRequest(
@@ -100,6 +118,28 @@ internal static class SmtWorkerProtocol
             evaluations, objectives ?? Array.Empty<SmtObjectiveRequest>(), experiment,
             SolverBounds.WorkerDelayForTests, coreFallback, useQueryAssertions);
         var requestJson = JsonSerializer.Serialize(request, JsonOptions);
+
+        var cacheable = SolverBounds.WorkerDelayForTests <= 0
+            && SolverBounds.WorkerStartObserverForTests is null
+            && SolverBounds.WatchdogTimeout >= TimeSpan.FromSeconds(5)
+            && experiment is null
+            && (objectives is null || objectives.Count == 0)
+            && trackedAssertions.Count == 0;
+        string? exactKey = null;
+        string? unsatKey = null;
+        if (cacheable)
+        {
+            exactKey = HashText(requestJson);
+            if (ResponseCache.TryGetValue(exactKey, out var cached))
+                return cached;
+            if (rlimit == SolverBounds.DefaultRlimit && canonicalUnsatQuery is not null)
+            {
+                // Include coreFallback so a core-fallback UNSAT proof never leaks to a non-fallback caller.
+                unsatKey = UnsatCacheKey(canonicalUnsatQuery, coreFallback);
+                if (UnsatProofCache.TryGetValue(unsatKey, out var unsatCached))
+                    return unsatCached;
+            }
+        }
 
         string? tempDirectory = null;
         try
@@ -169,6 +209,16 @@ internal static class SmtWorkerProtocol
             }
             if (response.Error is not null)
                 throw new InvalidOperationException($"The SMT worker failed: {response.Error}");
+            if (cacheable && exactKey is not null && !string.Equals(response.ReasonUnknown, "timeout", StringComparison.Ordinal))
+            {
+                if (ResponseCache.Count >= MaxCacheEntries) ResponseCache.Clear();
+                ResponseCache[exactKey] = response;
+                if (response.Status == Status.UNSATISFIABLE && unsatKey is not null)
+                {
+                    if (UnsatProofCache.Count >= MaxCacheEntries) UnsatProofCache.Clear();
+                    UnsatProofCache[unsatKey] = CachedUnsatResponse;
+                }
+            }
             return response;
         }
         finally

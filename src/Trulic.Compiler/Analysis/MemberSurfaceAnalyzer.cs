@@ -14,10 +14,11 @@ internal static class MemberSurfaceAnalyzer
         ModuleAnalysis analysis,
         ISet<SourceLocation>? refusedHeads = null,
         Func<AstNode, bool>? followsARefusedPattern = null,
-        ISet<SourceLocation>? reportedMembers = null)
+        ISet<SourceLocation>? reportedMembers = null,
+        EmitContext? precomputedEmitContext = null)
     {
         var diagnostics = new List<Diagnostic>();
-        var emitContext = EmitContext.Build(allModules);
+        var emitContext = precomputedEmitContext ?? EmitContext.Build(allModules);
         var temporalMembers = TemporalMembers.Collect(module, analysis);
         var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
         var builtInNamesOwnedInCSharp =

@@ -20,7 +20,9 @@ public static class NumericNarrowingAnalyzer
 
     internal static (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> AfterTyping) Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> modules,
-        ModuleAnalysis analysis)
+        ModuleAnalysis analysis,
+        int onlyDeclarationIndex = -1,
+        VisibleAliases? precomputedVisibleAliases = null)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         if (symbols is null) throw new System.ArgumentNullException(nameof(symbols));
@@ -33,8 +35,11 @@ public static class NumericNarrowingAnalyzer
             if (!lookup.ContainsKey(m.Name))
                 lookup[m.Name] = m;
 
-        var unannotatedLets = UnannotatedLetValues(module);
-        var (scopes, types, boundTypes, binders, initializers) = BinderMaps(module, analysis);
+        var targetModule = onlyDeclarationIndex >= 0
+            ? module with { Declarations = [module.Declarations[onlyDeclarationIndex]] }
+            : module;
+        var unannotatedLets = UnannotatedLetValues(targetModule);
+        var (scopes, types, boundTypes, binders, initializers) = BinderMaps(targetModule, analysis);
         var ctx = new Context(
             symbols,
             analysis,
@@ -50,10 +55,10 @@ public static class NumericNarrowingAnalyzer
             Initializers = initializers,
             InferredLetValues = unannotatedLets.Values,
             InferredLetLeaves = unannotatedLets.Leaves,
-            VisibleAliases = VisibleAliases.For(module, modules),
+            VisibleAliases = precomputedVisibleAliases ?? VisibleAliases.For(module, modules),
         };
 
-        foreach (var decl in module.Declarations)
+        foreach (var decl in targetModule.Declarations)
         {
             var (declName, typeParams, fields, transitions) = decl switch
             {
@@ -100,7 +105,7 @@ public static class NumericNarrowingAnalyzer
             }
         }
 
-        foreach (var decl in module.Declarations)
+        foreach (var decl in targetModule.Declarations)
         {
             switch (decl)
             {
@@ -136,7 +141,7 @@ public static class NumericNarrowingAnalyzer
         }
 
         var claimNodes = new HashSet<AstNode>(ByReference.Instance);
-        foreach (var root in ExpressionRootEnumerator.ClaimRoots(module))
+        foreach (var root in ExpressionRootEnumerator.ClaimRoots(targetModule))
         {
             claimNodes.Add(root.Node);
             if (root.PayloadOnly) ctx.NotCalls.Add(root.Node);
@@ -146,8 +151,8 @@ public static class NumericNarrowingAnalyzer
         }
 
         var lowered = new HashSet<AstNode>(
-            ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver).Select(root => root.Node), ByReference.Instance);
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+            ExpressionRootEnumerator.EmittedRoots(targetModule, analysis.BuiltOver).Select(root => root.Node), ByReference.Instance);
+        foreach (var root in ExpressionRootEnumerator.Enumerate(targetModule, analysis.BuiltOver))
         {
             if (claimNodes.Contains(root.Node))
                 continue;

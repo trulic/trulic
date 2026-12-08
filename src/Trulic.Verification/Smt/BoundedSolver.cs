@@ -65,9 +65,11 @@ internal sealed class BoundedSolver : IDisposable
         SmtTrackedAssertion[] trackedAssertions;
         SmtEvaluationRequest[] requests;
         bool useQueryAssertions;
+        string? canonicalUnsatQuery = null;
         if (_tracked.Count == 0 && evaluations.Length == 0)
         {
             query = _builder.ToString();
+            canonicalUnsatQuery = query;
             assertions = Array.Empty<string>();
             trackedAssertions = Array.Empty<SmtTrackedAssertion>();
             requests = Array.Empty<SmtEvaluationRequest>();
@@ -75,6 +77,8 @@ internal sealed class BoundedSolver : IDisposable
         }
         else
         {
+            if (_tracked.Count == 0)
+                canonicalUnsatQuery = _builder.ToString();
             requests = evaluations
                 .Select((expression, index) => new SmtEvaluationRequest(
                     expression.ToString(), $"__trulic_eval_{index}", expression.ToString(), expression.Sort.ToString()))
@@ -103,6 +107,7 @@ internal sealed class BoundedSolver : IDisposable
             experiment: _experiment,
             coreFallback: _coreFallback,
             useQueryAssertions: useQueryAssertions,
+            canonicalUnsatQuery: canonicalUnsatQuery,
             cancellationToken: cancellation.Token);
         return _last.Status;
     }

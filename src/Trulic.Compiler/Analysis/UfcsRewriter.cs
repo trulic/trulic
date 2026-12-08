@@ -44,6 +44,11 @@ internal static class UfcsRewriter
     private static bool _codeGenPath;
 
     [ThreadStatic]
+    private static bool _codeGenPathSensitive;
+
+    internal static bool LastRewriteWasCodeGenPathSensitive => _codeGenPathSensitive;
+
+    [ThreadStatic]
     private static bool _csharpEmissionPath;
 
     [ThreadStatic]
@@ -162,7 +167,27 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null,
         IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariantValues = null,
         IReadOnlyDictionary<SourceLocation, string>? bareConstructions = null,
-        IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guardedPaths = null)
+        IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guardedPaths = null) =>
+        RewriteModuleWithAnalysis(
+            module, symbols, allModules, moduleLookup, importedFunctionClasses, aliasQualifiedFunctionClasses,
+            declaringNamespaces, csharpEmission, calleeEmits, bareVariantValues, bareConstructions, guardedPaths,
+            precomputedAnalysis: null);
+
+    internal static ModuleDecl RewriteModuleWithAnalysis(
+        ModuleDecl module,
+        SymbolTable? symbols = null,
+        IReadOnlyList<ModuleDecl>? allModules = null,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
+        IReadOnlyDictionary<string, string>? importedFunctionClasses = null,
+        IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses = null,
+        IReadOnlyDictionary<string, string>? declaringNamespaces = null,
+        bool csharpEmission = false,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null,
+        IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariantValues = null,
+        IReadOnlyDictionary<SourceLocation, string>? bareConstructions = null,
+        IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guardedPaths = null,
+        ModuleAnalysis? precomputedAnalysis = null,
+        int onlyDeclarationIndex = -1)
     {
         var canCacheDefault = symbols is null
             && !csharpEmission
@@ -172,6 +197,8 @@ internal static class UfcsRewriter
             && bareVariantValues is null
             && bareConstructions is null
             && guardedPaths is null
+            && precomputedAnalysis is null
+            && onlyDeclarationIndex < 0
             && (allModules is not null || moduleLookup is null);
         if (canCacheDefault)
         {
@@ -182,7 +209,8 @@ internal static class UfcsRewriter
                     module, symbols: null, allModules, moduleLookup,
                     importedFunctionClasses: null, aliasQualifiedFunctionClasses: null,
                     declaringNamespaces: null, csharpEmission: false, calleeEmits,
-                    pre.BareVariants, pre.BareConstructions, pre.GuardedPaths);
+                    pre.BareVariants, pre.BareConstructions, pre.GuardedPaths, precomputedAnalysis: null,
+                    onlyDeclarationIndex: -1);
             });
         }
 
@@ -197,7 +225,7 @@ internal static class UfcsRewriter
             module, symbols, allModules, moduleLookup,
             importedFunctionClasses, aliasQualifiedFunctionClasses,
             declaringNamespaces, csharpEmission, calleeEmits,
-            bareVariants, bareConstructs, guarded);
+            bareVariants, bareConstructs, guarded, precomputedAnalysis, onlyDeclarationIndex);
     }
 
     private static ModuleDecl ExecuteRewrite(
@@ -212,7 +240,9 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
         IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariants,
         IReadOnlyDictionary<SourceLocation, string>? bareConstructs,
-        IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guarded)
+        IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guarded,
+        ModuleAnalysis? precomputedAnalysis,
+        int onlyDeclarationIndex = -1)
     {
         _bareVariantValues = bareVariants;
         _bareConstructions = bareConstructs;
@@ -223,7 +253,7 @@ internal static class UfcsRewriter
         _csharpEmissionPath = csharpEmission;
         try
         {
-            return RewriteModuleCore(module, symbols, allModules, moduleLookup, calleeEmits);
+            return RewriteModuleCore(module, symbols, allModules, moduleLookup, calleeEmits, precomputedAnalysis, onlyDeclarationIndex);
         }
         finally
         {
@@ -265,14 +295,23 @@ internal static class UfcsRewriter
         SymbolTable? symbols,
         IReadOnlyList<ModuleDecl>? allModules,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
+        ModuleAnalysis? precomputedAnalysis = null,
+        int onlyDeclarationIndex = -1)
     {
-        var analysisModules = allModules?.ToList()
-            ?? moduleLookup?.Values.ToList()
-            ?? [module];
-        if (!analysisModules.Any(candidate => ReferenceEquals(candidate, module)))
-            analysisModules.Insert(0, module);
-        _moduleAnalysis = ModuleAnalysis.Build(module, analysisModules);
+        if (precomputedAnalysis is not null)
+        {
+            _moduleAnalysis = precomputedAnalysis;
+        }
+        else
+        {
+            var analysisModules = allModules?.ToList()
+                ?? moduleLookup?.Values.ToList()
+                ?? [module];
+            if (!analysisModules.Any(candidate => ReferenceEquals(candidate, module)))
+                analysisModules.Insert(0, module);
+            _moduleAnalysis = ModuleAnalysis.Build(module, analysisModules);
+        }
 
         var functionsByName = module.Declarations
             .OfType<FunctionDecl>()
@@ -326,7 +365,8 @@ internal static class UfcsRewriter
                 typeFieldsByName[fieldOwner] = fields;
         }
 
-        var variantDomains = VariantDomains.BuildIndex(module, allModules, moduleLookup);
+        var variantDomains = precomputedAnalysis?.RejectionDomains
+            ?? VariantDomains.BuildIndex(module, allModules, moduleLookup);
         _variantDomains = variantDomains;
 
         _visibleModuleQualifiers = ModuleQualifiers(module);
@@ -334,7 +374,7 @@ internal static class UfcsRewriter
         var scopeLookup = moduleLookup
             ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
 
-        _importBindings = ImportBindings.For(module, scopeLookup);
+        _importBindings = precomputedAnalysis?.ImportBindings ?? ImportBindings.For(module, scopeLookup);
 
         _calleeEmits = calleeEmits
             ?? BuildCalleeEmits(allModules ?? moduleLookup?.Values.ToList() ?? (IReadOnlyList<ModuleDecl>)[module]);
@@ -355,6 +395,7 @@ internal static class UfcsRewriter
         _handlingScope = everyModule;
 
         _aliasBaseByName = BuildVisibleAliasIndex(module, allModules, moduleLookup);
+        _codeGenPathSensitive = module.Imports.Count > 0 || _aliasBaseByName.Count > 0;
 
         if (symbols is null)
         {
@@ -372,9 +413,13 @@ internal static class UfcsRewriter
             _unionVariants = unionVariants;
         }
 
-        var declarations = module.Declarations
-            .Select(decl => RewriteDeclaration(decl, functionsByName, typeFieldsByName))
-            .ToList();
+        var declarations = new List<AstNode>(module.Declarations.Count);
+        for (var d = 0; d < module.Declarations.Count; d++)
+        {
+            declarations.Add(onlyDeclarationIndex >= 0 && d != onlyDeclarationIndex
+                ? module.Declarations[d]
+                : RewriteDeclaration(module.Declarations[d], functionsByName, typeFieldsByName));
+        }
 
         return module with { Declarations = declarations };
     }
@@ -1218,6 +1263,8 @@ internal static class UfcsRewriter
                     domain = binderDomain;
                 if (_codeGenPath)
                     domain ??= CalleeResultDomain(subject, scope, functionsByName);
+                else if (!_codeGenPathSensitive && domain is null && CalleeResultDomain(subject, scope, functionsByName) is not null)
+                    _codeGenPathSensitive = true;
                 var handling = HandlingFormOfSubject(subject, scope, functionsByName, out var handledErrors);
                 BoundType? successBound = null;
                 VariantSubjectDomain? successDomain = null;
@@ -1827,8 +1874,9 @@ internal static class UfcsRewriter
                 || _calleeEmits is null || !_calleeEmits.TryGetValue((owner, callee.Name), out var emits)
                 || _handlingScope is null || !_handlingScope.TryGetValue(owner, out var ownerModule))
                 return null;
-            var form = RejectionSites.HandlingFormOf(
-                callee, emits, VariantDomains.BuildIndex(ownerModule, null, _handlingScope), out var declared);
+            var ownerDomains = _moduleAnalysis?.DomainsOfModule(ownerModule.Name)
+                ?? VariantDomains.BuildIndex(ownerModule, null, _handlingScope);
+            var form = RejectionSites.HandlingFormOf(callee, emits, ownerDomains, out var declared);
             errors = SubjectDomainOf(declared) is { } calleeErrors ? calleeErrors with { Handling = true } : null;
             return form;
         }
@@ -2458,6 +2506,8 @@ internal static class UfcsRewriter
 
     private static VariantDomainIndex? DomainsVisibleIn(string moduleName)
     {
+        if (_moduleAnalysis?.DomainsOfModule(moduleName) is { } shared)
+            return shared;
         if (_domainsByModule is null || _moduleLookup is null)
             return null;
         if (_domainsByModule.TryGetValue(moduleName, out var cached))

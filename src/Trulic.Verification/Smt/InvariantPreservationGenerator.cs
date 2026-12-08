@@ -17,7 +17,9 @@ internal static class InvariantPreservationGenerator
     public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
         ModuleDecl module,
         string sourceFile,
-        ModuleAnalysis analysis)
+        ModuleAnalysis analysis,
+        bool proveOnly = false,
+        Func<string, bool>? rootFilter = null)
     {
         var recursiveEnvelopes = RecursiveEnvelopeDetector.Collect(module);
 
@@ -27,12 +29,16 @@ internal static class InvariantPreservationGenerator
             switch (decl)
             {
                 case ShapeDecl shape when shape.Checks.Count > 0 && shape.Transitions is not null:
+                    if (rootFilter is not null && !rootFilter($"{module.Name}.{shape.Name}"))
+                        break;
                     CollectShape(module, sourceFile, analysis, shape, shape.Name, shape.Checks, shape.Transitions,
-                        recursiveEnvelopes.Contains(shape.Name), subjects);
+                        recursiveEnvelopes.Contains(shape.Name), subjects, proveOnly);
                     break;
                 case EntityDecl entity when entity.Checks.Count > 0 && entity.Transitions is not null:
+                    if (rootFilter is not null && !rootFilter($"{module.Name}.{entity.Name}"))
+                        break;
                     CollectShape(module, sourceFile, analysis, entity, entity.Name, entity.Checks, entity.Transitions,
-                        recursiveEnvelopes.Contains(entity.Name), subjects);
+                        recursiveEnvelopes.Contains(entity.Name), subjects, proveOnly);
                     break;
             }
         }
@@ -63,7 +69,8 @@ internal static class InvariantPreservationGenerator
         IReadOnlyList<CheckClause> checks,
         TransitionsBlock transitions,
         bool isRecursiveEnvelope,
-        List<ModuleVcSubject> subjects)
+        List<ModuleVcSubject> subjects,
+        bool proveOnly)
     {
         var targetField = transitions.TargetField;
         var record = CheckedType.OfRecord(host)!;
@@ -123,7 +130,7 @@ internal static class InvariantPreservationGenerator
                     new LandingProofGenerator.ArrowObligation(
                         module, record, arrow, shownName, targetField, isFact, errorUnion?.Name, errorUnion?.Import,
                         errorUnion?.FreeName, errorUnion?.Value),
-                    owed, analysis),
+                    owed, analysis, proveOnly),
                 System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
 
             for (int i = 0; i < checks.Count; i++)

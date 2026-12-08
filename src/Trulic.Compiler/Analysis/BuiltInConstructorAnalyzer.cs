@@ -10,18 +10,22 @@ namespace Trulic.Compiler.Analysis;
 public static class BuiltInConstructorAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) =>
+        Analyze(module, allModules, precomputedAnalysis: null);
+
+    internal static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis? precomputedAnalysis)
     {
         if (module is null) return [];
 
         var modules = allModules ?? [module];
-        var lookup = UfcsRewriter.BuildModuleLookup(modules);
+        var lookup = precomputedAnalysis?.ModuleLookup ?? UfcsRewriter.BuildModuleLookup(modules);
 
         var declared = VariantDomains.BuiltInNamesOwnedInCSharp(module, lookup);
         var owners = BuiltInConstructors.All.Where(o => !declared.Contains(o.Name)).ToList();
         if (owners.Count == 0) return [];
 
-        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, modules);
+        var analysis = precomputedAnalysis ?? ModuleAnalysis.BuildWithoutCallReturnTypes(module, modules);
         var diagnostics = new List<Diagnostic>();
         foreach (var owner in owners)
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
