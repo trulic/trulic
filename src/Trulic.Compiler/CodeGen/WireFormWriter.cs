@@ -206,7 +206,9 @@ internal static class WireFormWriter
         sb.AppendLine($"    public override {self} Read(ref {EmittedFrameworkTypeNames.Utf8JsonReader} reader, {EmittedFrameworkTypeNames.Type} typeToConvert, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
         sb.AppendLine("    {");
         sb.AppendLine($"        if (reader.TokenType == {EmittedFrameworkTypeNames.JsonTokenType}.Null) throw new {EmittedFrameworkTypeNames.JsonException}(\"not a {errorLabel}\");");
-        sb.AppendLine($"        {self}? value = {EmittedFrameworkTypeNames.JsonSerializer}.Deserialize<{self}>(ref reader, options);");
+        sb.AppendLine($"        {self}? value = options.GetConverter(typeof({self})) is {EmittedFrameworkTypeNames.JsonConverterOf}<{self}> converter");
+        sb.AppendLine("            ? converter.Read(ref reader, typeToConvert, options)");
+        sb.AppendLine($"            : {EmittedFrameworkTypeNames.JsonSerializer}.Deserialize<{self}>(ref reader, options);");
         sb.AppendLine("        if (value is not null) return value;");
         sb.AppendLine($"        throw new {EmittedFrameworkTypeNames.JsonException}(\"not a {errorLabel}\");");
         sb.AppendLine("    }");
@@ -214,7 +216,10 @@ internal static class WireFormWriter
         sb.AppendLine($"    public override void Write({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {self} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
         sb.AppendLine("    {");
         sb.AppendLine($"        if (value is null) throw new {EmittedFrameworkTypeNames.JsonException}(\"not a {errorLabel}\");");
-        sb.AppendLine($"        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize<{self}>(writer, value, options);");
+        sb.AppendLine($"        if (options.GetConverter(typeof({self})) is {EmittedFrameworkTypeNames.JsonConverterOf}<{self}> converter)");
+        sb.AppendLine("            converter.Write(writer, value, options);");
+        sb.AppendLine("        else");
+        sb.AppendLine($"            {EmittedFrameworkTypeNames.JsonSerializer}.Serialize<{self}>(writer, value, options);");
         sb.AppendLine("    }");
         sb.AppendLine("}");
     }

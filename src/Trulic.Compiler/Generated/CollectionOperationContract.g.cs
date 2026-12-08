@@ -135,7 +135,9 @@ internal sealed class __Trulic27CollectionOperationContract8ReceiverForm : globa
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         if (reader.TokenType == global::System.Text.Json.JsonTokenType.Null) throw new global::System.Text.Json.JsonException("not a CollectionOperationContract.Receiver");
-        global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract? value = global::System.Text.Json.JsonSerializer.Deserialize<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract>(ref reader, options);
+        global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract? value = options.GetConverter(typeof(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract)) is global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract> converter
+            ? converter.Read(ref reader, typeToConvert, options)
+            : global::System.Text.Json.JsonSerializer.Deserialize<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract>(ref reader, options);
         if (value is not null) return value;
         throw new global::System.Text.Json.JsonException("not a CollectionOperationContract.Receiver");
     }
@@ -143,7 +145,10 @@ internal sealed class __Trulic27CollectionOperationContract8ReceiverForm : globa
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract value, global::System.Text.Json.JsonSerializerOptions options)
     {
         if (value is null) throw new global::System.Text.Json.JsonException("not a CollectionOperationContract.Receiver");
-        global::System.Text.Json.JsonSerializer.Serialize<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract>(writer, value, options);
+        if (options.GetConverter(typeof(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract)) is global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract> converter)
+            converter.Write(writer, value, options);
+        else
+            global::System.Text.Json.JsonSerializer.Serialize<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract>(writer, value, options);
     }
 }
 
@@ -185,7 +190,9 @@ internal sealed class __Trulic27CollectionOperationContract8CallbackForm : globa
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         if (reader.TokenType == global::System.Text.Json.JsonTokenType.Null) throw new global::System.Text.Json.JsonException("not a CollectionOperationContract.Callback");
-        global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract? value = global::System.Text.Json.JsonSerializer.Deserialize<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract>(ref reader, options);
+        global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract? value = options.GetConverter(typeof(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract)) is global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract> converter
+            ? converter.Read(ref reader, typeToConvert, options)
+            : global::System.Text.Json.JsonSerializer.Deserialize<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract>(ref reader, options);
         if (value is not null) return value;
         throw new global::System.Text.Json.JsonException("not a CollectionOperationContract.Callback");
     }
@@ -193,7 +200,10 @@ internal sealed class __Trulic27CollectionOperationContract8CallbackForm : globa
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract value, global::System.Text.Json.JsonSerializerOptions options)
     {
         if (value is null) throw new global::System.Text.Json.JsonException("not a CollectionOperationContract.Callback");
-        global::System.Text.Json.JsonSerializer.Serialize<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract>(writer, value, options);
+        if (options.GetConverter(typeof(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract)) is global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract> converter)
+            converter.Write(writer, value, options);
+        else
+            global::System.Text.Json.JsonSerializer.Serialize<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract>(writer, value, options);
     }
 }
 
@@ -204,7 +214,9 @@ internal sealed class __Trulic27CollectionOperationContract7ReturnsForm : global
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         if (reader.TokenType == global::System.Text.Json.JsonTokenType.Null) throw new global::System.Text.Json.JsonException("not a CollectionOperationContract.Returns");
-        global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract? value = global::System.Text.Json.JsonSerializer.Deserialize<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract>(ref reader, options);
+        global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract? value = options.GetConverter(typeof(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract)) is global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract> converter
+            ? converter.Read(ref reader, typeToConvert, options)
+            : global::System.Text.Json.JsonSerializer.Deserialize<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract>(ref reader, options);
         if (value is not null) return value;
         throw new global::System.Text.Json.JsonException("not a CollectionOperationContract.Returns");
     }
@@ -212,7 +224,10 @@ internal sealed class __Trulic27CollectionOperationContract7ReturnsForm : global
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract value, global::System.Text.Json.JsonSerializerOptions options)
     {
         if (value is null) throw new global::System.Text.Json.JsonException("not a CollectionOperationContract.Returns");
-        global::System.Text.Json.JsonSerializer.Serialize<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract>(writer, value, options);
+        if (options.GetConverter(typeof(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract)) is global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract> converter)
+            converter.Write(writer, value, options);
+        else
+            global::System.Text.Json.JsonSerializer.Serialize<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract>(writer, value, options);
     }
 }
 
