@@ -884,9 +884,36 @@ public sealed partial class TypeChecker
 
     private void CheckFunction(FunctionDecl func)
     {
-        // Param types
+        // Param types and duplicate/capability parameter collisions
+        var seenParams = new HashSet<string>(StringComparer.Ordinal);
+        var seenFacadeParams = new HashSet<string>(StringComparer.Ordinal);
         foreach (var param in func.Params)
+        {
             CheckTypeRef(param.Type);
+            var emitted = CommonEmitter.EscapeCSharpIdentifier(param.Name);
+            var facade = CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(param.Name));
+            if (!seenParams.Add(emitted) || !seenFacadeParams.Add(facade))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"Function '{func.Name}' already takes a parameter named '{param.Name}'. Rename this parameter.",
+                    DiagnosticSeverity.Error,
+                    param.Location));
+            }
+            else if (func.Kind == FunctionKind.Contextual
+                     && func.Capabilities.FirstOrDefault(cap =>
+                         Capabilities.Declared.Contains(cap)
+                         && (CommonEmitter.CapabilityReference(cap) == emitted
+                             || CommonEmitter.CapabilityReference(cap) == facade)) is { } capability)
+            {
+                var capParam = CommonEmitter.CapabilityReference(capability);
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"Function '{func.Name}' already takes the capability '{capability}' as '{capParam}'. Rename this parameter.",
+                    DiagnosticSeverity.Error,
+                    param.Location));
+            }
+        }
 
         // Return type
         CheckTypeRef(func.ReturnType);

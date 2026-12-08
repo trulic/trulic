@@ -1042,8 +1042,15 @@ internal sealed partial class Typer
 
     private void ForgetRoundsWithin(AstNode node)
     {
-        _typed.ForgetRound(node);
-        foreach (var child in AstWalk.Children(node)) ForgetRoundsWithin(child);
+        var pending = new Stack<AstNode>();
+        pending.Push(node);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            _typed.ForgetRound(current);
+            foreach (var child in AstWalk.Children(current))
+                pending.Push(child);
+        }
     }
 
     private static Dictionary<AstNode, AstNode> ParentsWithin(AstNode root)
@@ -1110,8 +1117,20 @@ internal sealed partial class Typer
         return causes;
     }
 
-    private static int LetsWithin(AstNode node) =>
-        (node is LetStatement ? 1 : 0) + AstWalk.Children(node).Sum(LetsWithin);
+    private static int LetsWithin(AstNode node)
+    {
+        var count = 0;
+        var pending = new Stack<AstNode>();
+        pending.Push(node);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (current is LetStatement) count++;
+            foreach (var child in AstWalk.Children(current))
+                pending.Push(child);
+        }
+        return count;
+    }
 
     private static Diagnostic TypeNotInferred(AstNode node, string message) =>
         new Diagnostic(DiagnosticCodes.TypeNotInferred, message, DiagnosticSeverity.Error, node.Location);
@@ -2469,6 +2488,10 @@ internal sealed partial class Typer
                 Statement(node, ref inner, expected);
                 return node is Block { TrailingExpr: { } trailing } ? _typed.TypeOf(trailing) : null;
             }
+            if (node is BinaryExpr { Left: BinaryExpr, Operator: not ("==" or "!=") } binaryChain
+                && !typer._opaqueRejections.Contains(binaryChain)
+                && !typer._expectedRejections.Contains(binaryChain))
+                return WalkLeftBinaryChain(binaryChain, env, expected, constructedAlias, receiver);
 
             if (expected is null && typer._rootSlots.TryGetValue(node, out var rootSlot))
                 expected = rootSlot;
@@ -2572,162 +2595,255 @@ internal sealed partial class Typer
                     if (node is CallExpr call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
                         RecheckPayload(call, inferred, type, env);
                 }
-                if (conditionSlot is not null && !branching)
-                {
-                    var source = OptionSource(node, type);
-                    var result = Narrowed(node, source, conditionSlot) ?? source;
-                    if (result is null || ConversionLattice.Between(result, conditionSlot, _analysis) is null)
-                    {
-                        expected = null;
-                        _expectedAt.Remove(node);
-                    }
-                }
-                if ((expected is null || _inherited.Contains(node)
-                        || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
-                    && RefuseSiblingMerge(node))
-                {
-                    if (expected is null) typer._contextFreeMerges.Add(node);
-                    type = null;
-                }
-                else if (type is not null
-                         && (_inherited.Contains(node) || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
-                         && RefuseInheritedEvidence(node))
-                    type = null;
-                if (type is not null && expected is null && node is SomeExpr or ListExpr && HoldsAnOwnJoinRefusal(node))
-                    type = null;
-                if (node switch
-                    {
-                        ListExpr list => list.Elements,
-                        ConstructExpr entries when OpenMap(entries) => entries.Assignments.Select(entry => entry.Value).ToList(),
-                        _ => null,
-                    } is { } elements && elements.Any(element => _typed.HasSiblingRefusalBelow(element, _analysis)))
-                    UnpinnedNotesWithin(elements);
-                if (expected is not null && _typed.LetReadBy(node) is { } pinnedMap && _ownJoinRefusals.Contains(pinnedMap.Value))
-                    type = _typed.TypeOf(pinnedMap);
-                if (_typed.LetReadBy(node) is { } binding && _typed.TypeOf(binding) is null
-                    && _typed.HasSiblingRefusalBelow(binding.Value, _analysis))
-                    type = null;
-                type = OptionSource(node, type);
-                var payload = Narrowed(node, type, expected);
-                _typed.RecordUnwrap(node, payload is not null);
-                if (payload is not null)
-                {
-                    typer._narrowedFrom[node] = type!;
-                    type = payload;
-                }
-                var foreign = type is not null && ForeignBareVariant(node, expected);
-                if (foreign) type = null;
-                if (node is QualifiedIdentifierExpr casePath && _typed.SymbolOf(casePath) is Symbol.Member
-                    && !ValueHead(casePath.Parts, env, _current)
-                    && !typer._rejectionTargets.Contains(node) && !typer._expectedRejections.Contains(node)
-                    && !typer._opaqueRejections.Contains(node)
-                    && typer.CaseMemberRefusal(casePath) is { } caseRefusal)
-                {
-                    type = null;
-                    Hole(node, caseRefusal.Message);
-                    if (caseRefusal.Lacks is { } lacks)
-                        _typed.RecordCaseMemberLack(casePath.Location, lacks);
-                }
-                if (Untyped(node, type))
-                {
-                    _untyped.Add(node);
-                    type = null;
-                }
-                if (receiver && type is not null && expected is not null)
-                {
-                    if (ConversionLattice.Between(type, expected, _analysis) is null)
-                    {
-                        if (ReceiverListFitsSlot(node, expected))
-                            type = _analysis.Relocate(expected, node.Location);
-                        else
-                        {
-                            expected = null;
-                            _expectedAt.Remove(node);
-                        }
-                    }
-                    else if (_typed.ResultsAt(node, expected, _analysis, expandListBuilders: true).Any(result =>
-                                 !ReferenceEquals(result.Node, node) && !FitsSlot(result.Type, result.Slot)))
-                        type = null;
-                }
-                _typed.RecordType(node, type);
-                if (_typed.SymbolOf(node) is Symbol.Variant variant && !_callTargets.Contains(node)
-                    && !typer._expectedRejections.Contains(node) && !typer._variantTests.Contains(node)
-                    && PayloadOf(variant) is { } fields)
-                    PayloadHole(node, fields);
-                if (!named)
-                    Hole(node, typer._rejectionTargets.Contains(node) || typer.UnboundHeadArgument(node)
-                        ? null
-                        : $"`{TrulicExpressionFormatter.Format(node)}` names nothing here");
-                else if ((type is null || _mapJoins.Contains(node)) && _unpinnedVariants.TryGetValue(node, out var unpinned))
-                {
-                    if (!typer._unpinnedRowValues.Contains(node))
-                        Hole(node, typer._rejectionTargets.Contains(node) && !typer._unclosedHeads.Contains(node)
-                            || typer._unpinnedRowValues.Contains(typer._root!) || _followers.Contains(node)
-                            || _untyped.Contains(node) ? null : unpinned);
-                }
-                // A refused path's value has its slot as context only (BuildSlot).
-                else if (typer._pathValues.Contains(node) && type is not null)
-                {
-                }
-                else if (type is not null && expected is not null && AmbiguousCase(type, expected) is { } ambiguous)
-                    Hole(node, ambiguous, DiagnosticCodes.AmbiguousUnionCase);
-                else if (type is not null && (constructedAlias ?? expected) is { } landing
-                    && SiblingSlotMisfit(type, landing, node, constructedAlias is not null) is { } sibling)
-                {
-                    SlotHole(node, sibling);
-                    if (constructedAlias is not null) _typed.RecordMisfit(node, constructedAlias);
-                }
-                else if (type is not null && expected is not null && ScalarSlotMisfit(type, expected, node) is { } misfit)
-                    SlotHole(node, misfit);
-                else if (type is not null && expected is not null && DeclaredSlotMisfit(type, expected, node) is { } declared)
-                {
-                    DeclarationHole(node, declared);
-                    if (declared.Code is DiagnosticCodes.ScalarSlotTypeMismatch or DiagnosticCodes.DeclaredTypeMismatch) _slotRefusals.Add(node);
-                }
-                else if (type is not null && expected is not null && !_ownJoinRefusals.Contains(node)
-                    && PayloadSlotMisfit(type, expected, node) is { } payloadMisfit)
-                    SlotHole(node, payloadMisfit);
-                else if (type is not null && expected is not null && ContainerSlotMisfit(type, expected, node) is { } containerMisfit)
-                    SlotHole(node, (DiagnosticCodes.ScalarSlotTypeMismatch, containerMisfit));
-                else if (type is null)
-                {
-                    if (foreign || _twoReadings.Contains(node) || _untyped.Contains(node) || Follows(node) && !_ownJoinRefusals.Contains(node) || typer._rejectionTargets.Contains(node)
-                        || typer._undefinedSlots.Contains(node) || ReadsAnUnimportedField(node)
-                        || typer.UntypedBindingUse(node) || ReadsAnOldSpelling(node))
-                        Hole(node, null);
-                    else if (NamesAType(node))
-                        Hole(node, $"`{TrulicExpressionFormatter.Format(node)}` names a type, not a value");
-                    else if (node is IfExpr)
-                        Hole(node, "the branches of this `if` share no type", branchJoin: true);
-                    else if (node is MatchExpr)
-                        Hole(node, "the arms of this `match` share no type", branchJoin: true);
-                    else if (node is TableExpr)
-                        Hole(node, "the rows of this `table` share no type", branchJoin: true);
-                    else
-                        Hole(node, $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here"
-                            + (expected is null && node is ConstructExpr { Type.TypeArgs.Count: 0 } brace
-                                && !brace.Type.Name.Contains('.') ? HiddenCaseOwnerHint(brace) : null));
-                }
-                if (expected is not null && type is not null
-                    && ConversionLattice.Between(type, expected, _analysis) is { } conversion)
-                    _typed.RecordConversion(node, conversion, expected);
-                else
-                {
-                    _typed.RecordConversion(node, Conversion.None.Instance);
-                    if (expected is not null && type is not null && !typer._pathValues.Contains(node))
-                        _typed.RecordMisfit(node, expected);
-                }
-                if (typer._conditions.TryGetValue(node, out var clause)) BooleanCondition(node, type, clause);
-                if (node is BinaryExpr binary)
-                    OperandReads(binary);
-                if (typer._equalityComparisons.Contains(node) && Results([node], node) is not null)
-                    RetractDeclarationHolesHeldBy(node);
-                return type;
+                return FinishValue(node, env, expected, constructedAlias, receiver, conditionSlot, type, named, branching);
             }
             finally
             {
                 _current = outer;
             }
+        }
+
+        // Flatten left-associative binary spines iteratively so deep sums do not exhaust the Windows Debug stack (#1619).
+        private BoundType? WalkLeftBinaryChain(
+            BinaryExpr root, ImmutableDictionary<string, Symbol> env, BoundType? expected,
+            BoundType? constructedAlias, bool receiver)
+        {
+            var savedRootOuter = _current;
+            var frames = new Stack<(BinaryExpr Node, BoundType? Expected, BoundType? ConstructedAlias, bool Receiver,
+                BoundType? ConditionSlot, BoundSite? Outer, bool Logical, bool Comparison, bool RightTakes)>();
+            try
+            {
+                AstNode current = root;
+                var curExpected = expected;
+                var curConstructedAlias = constructedAlias;
+                var curReceiver = receiver;
+                while (current is BinaryExpr bin && bin.Left is BinaryExpr
+                       && bin.Operator is not ("==" or "!=")
+                       && !typer._opaqueRejections.Contains(bin)
+                       && !typer._expectedRejections.Contains(bin))
+                {
+                    if (curExpected is null && typer._rootSlots.TryGetValue(bin, out var rootSlot))
+                        curExpected = rootSlot;
+                    if (_pinnedValues > 0 && _peerSlot.TryGetValue(bin, out var peerSlot))
+                        GivePeerSlots(bin, peerSlot);
+                    var conditionSlot = ConditionResultSlot(bin, branching: false, curExpected);
+                    if (_writtenMapReceivers?.Contains(bin) == true)
+                    {
+                        curExpected = null;
+                        _expectedAt.Remove(bin);
+                        _typed.RecordConversion(bin, Conversion.None.Instance);
+                        _typed.ForgetMisfit(bin);
+                    }
+                    var outer = _current;
+                    _current = sites.Find(bin) ?? _current;
+                    if (curExpected is not null) _expectedAt[bin] = curExpected;
+                    if (_inherited.Contains(bin) && _typed.RecordedTypeOf(bin) is { } earlier && MentionsAParameter(earlier))
+                        _typed.ForgetTransient(bin);
+
+                    typer._rowSlots.Add(bin.Left);
+                    typer._rowSlots.Add(bin.Right);
+                    typer._wantsPayload.Add(bin.Left);
+                    typer._wantsPayload.Add(bin.Right);
+                    _typed.RecordOperand(bin.Left);
+                    _typed.RecordOperand(bin.Right);
+
+                    var logical = bin.Operator is "&&" or "||" or "and" or "or";
+                    var comparison = !logical && bin.Operator is "<" or "<=" or ">" or ">=";
+                    if (comparison)
+                        KeepsOptionBeside(bin.Left, bin.Right);
+                    var rightTakes = !logical && (HoleShaped(bin.Right)
+                        || comparison && LiteralShaped(bin.Right) && ExpressionTypes.AsNumericLiteral(bin.Right) is null
+                            && !WholeNumberConstants.TryLiteral(bin.Right, out _));
+
+                    frames.Push((bin, curExpected, curConstructedAlias, curReceiver, conditionSlot, outer, logical, comparison, rightTakes));
+                    current = bin.Left;
+                    curExpected = logical ? Condition(bin.Left, $"an operand of `{bin.Operator}`") : null;
+                    curConstructedAlias = null;
+                    curReceiver = false;
+                }
+
+                var left = Value(current, env, curExpected, curConstructedAlias, curReceiver);
+                while (frames.Count > 0)
+                {
+                    var (bin, bExpected, bConstructedAlias, bReceiver, bConditionSlot, bOuter, logical, comparison, rightTakes) = frames.Pop();
+                    var rightExpected = logical
+                        ? Condition(bin.Right, $"an operand of `{bin.Operator}`")
+                        : rightTakes ? left : null;
+                    Value(bin.Right, env, rightExpected);
+                    if (comparison && SubjectPathOf(bin.Left, env) is { } path
+                        && string.Equals(path, SubjectPathOf(bin.Right, env), StringComparison.Ordinal))
+                        Hole(bin,
+                            $"`{bin.Operator}` compares the member `{path}` of the result with itself, so the row "
+                            + "holds or fails whatever the result is; compare it with a value",
+                            DiagnosticCodes.SelfComparison);
+                    var type = Synthesize(bin, bExpected);
+                    left = FinishValue(bin, env, bExpected, bConstructedAlias, bReceiver, bConditionSlot, type, named: true, branching: false);
+                    _current = bOuter;
+                }
+                return left;
+            }
+            finally
+            {
+                _current = savedRootOuter;
+            }
+        }
+
+        private BoundType? FinishValue(
+            AstNode node, ImmutableDictionary<string, Symbol> env, BoundType? expected,
+            BoundType? constructedAlias, bool receiver, BoundType? conditionSlot,
+            BoundType? type, bool named, bool branching)
+        {
+            if (conditionSlot is not null && !branching)
+            {
+                var source = OptionSource(node, type);
+                var result = Narrowed(node, source, conditionSlot) ?? source;
+                if (result is null || ConversionLattice.Between(result, conditionSlot, _analysis) is null)
+                {
+                    expected = null;
+                    _expectedAt.Remove(node);
+                }
+            }
+            if ((expected is null || _inherited.Contains(node)
+                    || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
+                && RefuseSiblingMerge(node))
+            {
+                if (expected is null) typer._contextFreeMerges.Add(node);
+                type = null;
+            }
+            else if (type is not null
+                     && (_inherited.Contains(node) || _pinnedValues > 0 && typer._contextFreeMerges.Contains(node))
+                     && RefuseInheritedEvidence(node))
+                type = null;
+            if (type is not null && expected is null && node is SomeExpr or ListExpr && HoldsAnOwnJoinRefusal(node))
+                type = null;
+            if (node switch
+                {
+                    ListExpr list => list.Elements,
+                    ConstructExpr entries when OpenMap(entries) => entries.Assignments.Select(entry => entry.Value).ToList(),
+                    _ => null,
+                } is { } elements && elements.Any(element => _typed.HasSiblingRefusalBelow(element, _analysis)))
+                UnpinnedNotesWithin(elements);
+            if (expected is not null && _typed.LetReadBy(node) is { } pinnedMap && _ownJoinRefusals.Contains(pinnedMap.Value))
+                type = _typed.TypeOf(pinnedMap);
+            if (_typed.LetReadBy(node) is { } binding && _typed.TypeOf(binding) is null
+                && _typed.HasSiblingRefusalBelow(binding.Value, _analysis))
+                type = null;
+            type = OptionSource(node, type);
+            var payload = Narrowed(node, type, expected);
+            _typed.RecordUnwrap(node, payload is not null);
+            if (payload is not null)
+            {
+                typer._narrowedFrom[node] = type!;
+                type = payload;
+            }
+            var foreign = type is not null && ForeignBareVariant(node, expected);
+            if (foreign) type = null;
+            if (node is QualifiedIdentifierExpr casePath && _typed.SymbolOf(casePath) is Symbol.Member
+                && !ValueHead(casePath.Parts, env, _current)
+                && !typer._rejectionTargets.Contains(node) && !typer._expectedRejections.Contains(node)
+                && !typer._opaqueRejections.Contains(node)
+                && typer.CaseMemberRefusal(casePath) is { } caseRefusal)
+            {
+                type = null;
+                Hole(node, caseRefusal.Message);
+                if (caseRefusal.Lacks is { } lacks)
+                    _typed.RecordCaseMemberLack(casePath.Location, lacks);
+            }
+            if (Untyped(node, type))
+            {
+                _untyped.Add(node);
+                type = null;
+            }
+            if (receiver && type is not null && expected is not null)
+            {
+                if (ConversionLattice.Between(type, expected, _analysis) is null)
+                {
+                    if (ReceiverListFitsSlot(node, expected))
+                        type = _analysis.Relocate(expected, node.Location);
+                    else
+                    {
+                        expected = null;
+                        _expectedAt.Remove(node);
+                    }
+                }
+                else if (_typed.ResultsAt(node, expected, _analysis, expandListBuilders: true).Any(result =>
+                             !ReferenceEquals(result.Node, node) && !FitsSlot(result.Type, result.Slot)))
+                    type = null;
+            }
+            _typed.RecordType(node, type);
+            if (_typed.SymbolOf(node) is Symbol.Variant variant && !_callTargets.Contains(node)
+                && !typer._expectedRejections.Contains(node) && !typer._variantTests.Contains(node)
+                && PayloadOf(variant) is { } fields)
+                PayloadHole(node, fields);
+            if (!named)
+                Hole(node, typer._rejectionTargets.Contains(node) || typer.UnboundHeadArgument(node)
+                    ? null
+                    : $"`{TrulicExpressionFormatter.Format(node)}` names nothing here");
+            else if ((type is null || _mapJoins.Contains(node)) && _unpinnedVariants.TryGetValue(node, out var unpinned))
+            {
+                if (!typer._unpinnedRowValues.Contains(node))
+                    Hole(node, typer._rejectionTargets.Contains(node) && !typer._unclosedHeads.Contains(node)
+                        || typer._unpinnedRowValues.Contains(typer._root!) || _followers.Contains(node)
+                        || _untyped.Contains(node) ? null : unpinned);
+            }
+            // A refused path's value has its slot as context only (BuildSlot).
+            else if (typer._pathValues.Contains(node) && type is not null)
+            {
+            }
+            else if (type is not null && expected is not null && AmbiguousCase(type, expected) is { } ambiguous)
+                Hole(node, ambiguous, DiagnosticCodes.AmbiguousUnionCase);
+            else if (type is not null && (constructedAlias ?? expected) is { } landing
+                && SiblingSlotMisfit(type, landing, node, constructedAlias is not null) is { } sibling)
+            {
+                SlotHole(node, sibling);
+                if (constructedAlias is not null) _typed.RecordMisfit(node, constructedAlias);
+            }
+            else if (type is not null && expected is not null && ScalarSlotMisfit(type, expected, node) is { } misfit)
+                SlotHole(node, misfit);
+            else if (type is not null && expected is not null && DeclaredSlotMisfit(type, expected, node) is { } declared)
+            {
+                DeclarationHole(node, declared);
+                if (declared.Code is DiagnosticCodes.ScalarSlotTypeMismatch or DiagnosticCodes.DeclaredTypeMismatch) _slotRefusals.Add(node);
+            }
+            else if (type is not null && expected is not null && !_ownJoinRefusals.Contains(node)
+                && PayloadSlotMisfit(type, expected, node) is { } payloadMisfit)
+                SlotHole(node, payloadMisfit);
+            else if (type is not null && expected is not null && ContainerSlotMisfit(type, expected, node) is { } containerMisfit)
+                SlotHole(node, (DiagnosticCodes.ScalarSlotTypeMismatch, containerMisfit));
+            else if (type is null)
+            {
+                if (foreign || _twoReadings.Contains(node) || _untyped.Contains(node) || Follows(node) && !_ownJoinRefusals.Contains(node) || typer._rejectionTargets.Contains(node)
+                    || typer._undefinedSlots.Contains(node) || ReadsAnUnimportedField(node)
+                    || typer.UntypedBindingUse(node) || ReadsAnOldSpelling(node))
+                    Hole(node, null);
+                else if (NamesAType(node))
+                    Hole(node, $"`{TrulicExpressionFormatter.Format(node)}` names a type, not a value");
+                else if (node is IfExpr)
+                    Hole(node, "the branches of this `if` share no type", branchJoin: true);
+                else if (node is MatchExpr)
+                    Hole(node, "the arms of this `match` share no type", branchJoin: true);
+                else if (node is TableExpr)
+                    Hole(node, "the rows of this `table` share no type", branchJoin: true);
+                else
+                    Hole(node, $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here"
+                        + (expected is null && node is ConstructExpr { Type.TypeArgs.Count: 0 } brace
+                            && !brace.Type.Name.Contains('.') ? HiddenCaseOwnerHint(brace) : null));
+            }
+            if (expected is not null && type is not null
+                && ConversionLattice.Between(type, expected, _analysis) is { } conversion)
+                _typed.RecordConversion(node, conversion, expected);
+            else
+            {
+                _typed.RecordConversion(node, Conversion.None.Instance);
+                if (expected is not null && type is not null && !typer._pathValues.Contains(node))
+                    _typed.RecordMisfit(node, expected);
+            }
+            if (typer._conditions.TryGetValue(node, out var clause)) BooleanCondition(node, type, clause);
+            if (node is BinaryExpr binary)
+                OperandReads(binary);
+            if (typer._equalityComparisons.Contains(node) && Results([node], node) is not null)
+                RetractDeclarationHolesHeldBy(node);
+            return type;
         }
 
         private HashSet<AstNode>? _conditionResults;
@@ -4300,17 +4416,24 @@ internal sealed partial class Typer
                             _followers.Add(seeded);
                             if (seeded.Body is LambdaExpr inner) _followers.Add(inner);
                         }
-                        if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpr step
-                            && FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver) is { } accumulator)
+                        if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpr step)
                         {
-                            _lambdaHints[step] = accumulator;
-                            _foldAccumulators[call] = accumulator;
-                            if (step.Body is LambdaExpr next && !_lambdaResults.ContainsKey(next))
+                            if (FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver) is { } accumulator)
                             {
-                                _lambdaResults[next] = accumulator;
-                                typer.Source(next.Body, "the seed of 'fold'");
-                                if (expected is null || _inherited.Contains(call)) Inherit(next.Body);
+                                _lambdaHints[step] = accumulator;
+                                _foldAccumulators[call] = accumulator;
+                                if (step.Body is LambdaExpr next && !_lambdaResults.ContainsKey(next))
+                                {
+                                    _lambdaResults[next] = accumulator;
+                                    typer.Source(next.Body, "the seed of 'fold'");
+                                    if (expected is null || _inherited.Contains(call)) Inherit(next.Body);
+                                }
                             }
+                            if (step.Body is LambdaExpr foldedElement && !_lambdaHints.ContainsKey(foldedElement)
+                                && intrinsic is { Receiver: { } foldReceiver }
+                                && IntrinsicCallSignatures.CollectionOperation("fold") is { } foldContract
+                                && IntrinsicCallSignatures.ResolveCollectionReceiver(foldContract, foldReceiver, _analysis)?.Element is { } foldElement)
+                                _lambdaHints[foldedElement] = foldElement;
                         }
                         // A `map` callback's result is an element of the slot.
                         if (intrinsic is { Name: var mapped } && call.Arguments[i] is LambdaExpr mapper
@@ -4327,11 +4450,24 @@ internal sealed partial class Typer
                             && callbackAt == i
                             && IntrinsicCallSignatures.ResolveCollectionReceiver(walkContract, walkedReceiver, _analysis)?.Element is { } walkedElement)
                             _lambdaHints[walker] = walkedElement;
-                        // `reduce`'s accumulator is an element of the receiver.
+                        // `reduce`'s accumulator and elements share the receiver's element type.
                         if (intrinsic is { Name: "reduce" } reduce
                             && call.Arguments is [LambdaExpr combine]
                             && ReducedElement(reduce.Receiver, combine) is { } element)
+                        {
                             _lambdaHints[combine] = element;
+                            if (combine.Body is LambdaExpr next)
+                            {
+                                if (!_lambdaHints.ContainsKey(next))
+                                    _lambdaHints[next] = element;
+                                if (!_lambdaResults.ContainsKey(next))
+                                {
+                                    _lambdaResults[next] = element;
+                                    typer.Source(next.Body, "the element type of 'reduce'");
+                                    if (expected is null || _inherited.Contains(call)) Inherit(next.Body);
+                                }
+                            }
+                        }
                         var slot = slots is not null && i < slots.Count ? slots[i] : null;
                         if (i == seedIndex && slot is null)
                         {
@@ -4903,8 +5039,8 @@ internal sealed partial class Typer
         private BoundType? ReducedElement(BoundType? receiver, LambdaExpr combine)
         {
             if (receiver is not null
-                && _analysis.ResolveBaseType(receiver)?.Base is
-                    { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var element] })
+                && IntrinsicCallSignatures.CollectionOperation("reduce") is { } contract
+                && IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, _analysis)?.Element is { } element)
                 return element;
             return combine.Body is LambdaExpr next ? LambdaSiteType(next) : null;
         }

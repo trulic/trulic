@@ -2461,4 +2461,19 @@ public class NumericNarrowingAnalyzerTests
             .ToList();
         Assert.Single(diagnostics);
     }
+
+    [Fact]
+    public void StoredOption_IncompatibleAliasPayloadSlot_ReportsMismatch()
+    {
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Probe
+            type UserId: Integer
+            type OrderId: String
+            private pure Other(): Option<OrderId> { return Some("one"); }
+            pure Same(): Option<UserId> verify "cell" { () == Some(1) } { return Other(); }
+            """)]);
+        var error = Assert.Single(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
+        Assert.Equal(5, error.Location.Line);
+    }
 }

@@ -2284,8 +2284,10 @@ public static class NumericNarrowingAnalyzer
                 value.Location));
             return;
         }
-        if (slotPayload is not { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 }
-            || Unwrap(value) is SomeExpr && valuePayload.Identity is not BoundTypeIdentity.BuiltIn
+        var isSome = Unwrap(value) is SomeExpr;
+        if ((isSome ? slotPayload : ctx.Analysis.ResolveBaseType(slotPayload)?.Base)
+                is not { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 }
+            || isSome && valuePayload.Identity is not BoundTypeIdentity.BuiltIn
             || ctx.Analysis.ResolveBaseType(valuePayload)?.Base.TypeArguments.Count != 0
             || DifferingScalars(valuePayload, slotPayload, ctx) is not (var valueBase, var slotBase, false))
             return;
