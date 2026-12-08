@@ -55,14 +55,17 @@ public static class TransitionAnalyzer
         private readonly string? _previousModule;
         private readonly VariantDomains.InjectionScope? _previousScope;
 
-        internal AliasContext(IReadOnlyDictionary<string, ModuleDecl>? lookup, string? consumingModule)
+        internal AliasContext(
+            IReadOnlyDictionary<string, ModuleDecl>? lookup,
+            string? consumingModule,
+            VariantDomains.InjectionScope? injectionScope = null)
         {
             _previousLookup = _moduleLookup;
             _previousModule = _consumingModule;
             _previousScope = _injectionScope;
             _moduleLookup = lookup;
             _consumingModule = consumingModule;
-            _injectionScope = null;
+            _injectionScope = injectionScope;
         }
 
         public void Dispose()
@@ -1180,7 +1183,7 @@ public static class TransitionAnalyzer
         var diagnostics = new List<Diagnostic>();
         using var context = allModules is null
             ? new AliasContext(null, null)
-            : new AliasContext(UfcsRewriter.BuildModuleLookup(allModules), module.Name);
+            : new AliasContext(analysis.ModuleLookup, module.Name, analysis.VariantInjectionScope());
 
         var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver).ToList();
         if (roots.Count == 0) return diagnostics;
@@ -1216,7 +1219,7 @@ public static class TransitionAnalyzer
         var diagnostics = new List<Diagnostic>();
         using var context = allModules is null
             ? new AliasContext(null, null)
-            : new AliasContext(UfcsRewriter.BuildModuleLookup(allModules), module.Name);
+            : new AliasContext(analysis.ModuleLookup, module.Name, analysis.VariantInjectionScope());
 
         foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
             foreach (var site in Binding.BoundSites.Collect(

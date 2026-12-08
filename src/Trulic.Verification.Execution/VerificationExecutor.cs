@@ -17,6 +17,13 @@ public static class VerificationExecutor
         IReadOnlyList<VerifyEntry> entries,
         bool recordCalls,
         CancellationToken cancellationToken)
+        => Run(entries, recordCalls, captureTraceOnFailure: true, cancellationToken);
+
+    internal static IReadOnlyList<VerificationResult> Run(
+        IReadOnlyList<VerifyEntry> entries,
+        bool recordCalls,
+        bool captureTraceOnFailure,
+        CancellationToken cancellationToken)
     {
         var results = new List<VerificationResult>(entries.Count);
         foreach (var entry in entries)
@@ -24,7 +31,7 @@ public static class VerificationExecutor
             cancellationToken.ThrowIfCancellationRequested();
             var result = RunCore(entry, captureBindings: false, recordCalls, cancellationToken);
 
-            if (result.State == VerificationState.Failed && !cancellationToken.IsCancellationRequested)
+            if (captureTraceOnFailure && result.State == VerificationState.Failed && !cancellationToken.IsCancellationRequested)
             {
                 // Only the trace is taken from the re-run, so it records no calls.
                 var captured = RunCore(entry, captureBindings: true, recordCalls: false, cancellationToken);

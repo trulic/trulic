@@ -113,7 +113,7 @@ internal static class SolverBounds
 
     internal static Solver NewParsingSolver(Context ctx) => ctx.MkSolver();
 
-    private static Params WorkerBounds(Context ctx, uint rlimit, uint timeoutMs)
+    internal static Params WorkerBounds(Context ctx, uint rlimit, uint timeoutMs)
     {
         var parameters = ctx.MkParams();
         parameters.Add("rlimit", rlimit);

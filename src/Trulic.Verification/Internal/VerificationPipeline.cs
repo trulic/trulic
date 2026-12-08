@@ -247,6 +247,20 @@ internal static class VerificationPipeline
                 s.SourceText, path: s.HintName, cancellationToken: cancellationToken))
             .ToArray();
 
+        return CompileTreesInMemory(syntaxTrees, references, cancellationToken, purityScopeHintNames, concurrentBuild);
+    }
+
+    public static (Assembly? Assembly, AssemblyLoadContext? LoadContext, IReadOnlyList<CompilerDiagnostic> Diagnostics)
+        CompileTreesInMemory(
+            SyntaxTree[] syntaxTrees,
+            MetadataReference[] references,
+            CancellationToken cancellationToken,
+            IReadOnlySet<string>? purityScopeHintNames = null,
+            bool concurrentBuild = true)
+    {
+        if (syntaxTrees.Length == 0)
+            return (null, null, Array.Empty<CompilerDiagnostic>());
+
         var compilation = CreateCompilation(syntaxTrees, references);
         if (!concurrentBuild || syntaxTrees.Length < 16)
             compilation = compilation.WithOptions(compilation.Options.WithConcurrentBuild(false));

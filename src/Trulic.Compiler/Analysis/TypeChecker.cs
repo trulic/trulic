@@ -53,14 +53,19 @@ public sealed partial class TypeChecker
         _analysis = analysis ?? throw new ArgumentNullException(nameof(analysis));
     }
 
-    public IReadOnlyList<Diagnostic> Check(ModuleDecl module)
+    public IReadOnlyList<Diagnostic> Check(ModuleDecl module) => Check(module, onlyDeclarationIndex: -1);
+
+    internal IReadOnlyList<Diagnostic> Check(ModuleDecl module, int onlyDeclarationIndex)
     {
         _checkedModule = module;
         _rejectionHeadLocations = null;
         _ownerReported = null;
         _bracedOwnedHeads = null;
         _activeAnalysis = _analysis ?? ModuleAnalysis.Build(module, _allModules ?? [module]);
-        foreach (var decl in module.Declarations)
+        var targetModule = onlyDeclarationIndex >= 0
+            ? module with { Declarations = [module.Declarations[onlyDeclarationIndex]] }
+            : module;
+        foreach (var decl in targetModule.Declarations)
         {
             switch (decl)
             {
@@ -120,15 +125,15 @@ public sealed partial class TypeChecker
 
         // Rejection call-graph analysis: check rejection type compatibility across calls
         _conversions = TemporalRejectionSites.Collect(
-            module, _activeAnalysis).ByNode;
-        CheckRejectionCallGraph(module);
-        CheckRejectionMessages(module);
-        CheckBracedOwnedRejections(module);
-        CheckEffectfulCallsInConditionalPositions(module);
+            targetModule, _activeAnalysis).ByNode;
+        CheckRejectionCallGraph(targetModule, module);
+        CheckRejectionMessages(targetModule);
+        CheckBracedOwnedRejections(targetModule);
+        CheckEffectfulCallsInConditionalPositions(targetModule);
 
-        CheckForeignVariantValues(module);
+        CheckForeignVariantValues(targetModule);
 
-        CheckExpressionTypeRefs(module);
+        CheckExpressionTypeRefs(targetModule, module);
 
         return _diagnostics;
     }
@@ -217,9 +222,9 @@ public sealed partial class TypeChecker
             CheckTypeRef(arg);
     }
 
-    private void CheckExpressionTypeRefs(ModuleDecl module)
+    private void CheckExpressionTypeRefs(ModuleDecl module, ModuleDecl? fullModule = null)
     {
-        foreach (var typeParam in module.Declarations.SelectMany(DeclaredTypeParams))
+        foreach (var typeParam in (fullModule ?? module).Declarations.SelectMany(DeclaredTypeParams))
             _typeParamsInScope.Add(typeParam);
 
         var seen = new HashSet<AstNode>(NodeIdentityComparer.Instance);
@@ -1146,6 +1151,7 @@ public sealed partial class TypeChecker
 
     private VariantDomainIndex ChannelIndex() =>
         _channelIndex ??= DomainsOf(_checkedModule?.Name)
+            ?? _activeAnalysis?.RejectionDomains
             ?? VariantDomains.BuildIndex(_checkedModule!, _allModules, _moduleLookup);
 
     private ChannelSet ChannelsOf(FunctionDecl func, string? declaringModule) =>
@@ -1883,10 +1889,10 @@ public sealed partial class TypeChecker
             ? RejectionForms.DeclaredOwner(check, analysis)
             : RejectionForms.Resolve(check.RejectsExpr) is { } form ? (form, form.OwnerType ?? string.Empty) : null;
 
-    private void CheckRejectionCallGraph(ModuleDecl module)
+    private void CheckRejectionCallGraph(ModuleDecl module, ModuleDecl? allFunctionsSource = null)
     {
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
-        var functionsByName = RejectionSites.IndexModuleFunctions(module);
+        var functionsByName = RejectionSites.IndexModuleFunctions(allFunctionsSource ?? module);
 
         foreach (var func in functions)
         {
@@ -2020,7 +2026,11 @@ public sealed partial class TypeChecker
 
     private VariantDomainIndex? DomainsOf(string? moduleName)
     {
-        if (moduleName is null || _allModules is null)
+        if (moduleName is null)
+            return null;
+        if (_activeAnalysis?.DomainsOfModule(moduleName) is { } shared)
+            return shared;
+        if (_allModules is null)
             return null;
         if (_domainsByModule.TryGetValue(moduleName, out var cached))
             return cached;

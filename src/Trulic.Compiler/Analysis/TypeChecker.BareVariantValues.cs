@@ -27,16 +27,27 @@ public sealed partial class TypeChecker
     internal static bool HasBareVariantCandidate(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl> scope,
-        IReadOnlyDictionary<string, ModuleDecl>? lookup)
+        IReadOnlyDictionary<string, ModuleDecl>? lookup,
+        ModuleAnalysis? baseAnalysis = null)
     {
         var slotted = SlottedBareRejections(module);
         if (slotted.Count > 0)
             return true;
-        var variantNames = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var domain in VariantDomains.BuildIndex(module, scope, lookup).Domains
-                     .Concat(VariantDomains.BuildIndex(ImportClosure(module, scope, lookup), module).Domains))
-            foreach (var variant in domain.EffectiveVariants)
-                variantNames.Add(variant.Name);
+        HashSet<string> BuildVariantNames()
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            var ownDomains = baseAnalysis is not null
+                ? baseAnalysis.RejectionDomains.Domains
+                : VariantDomains.BuildIndex(module, scope, lookup).Domains;
+            foreach (var domain in ownDomains
+                         .Concat(VariantDomains.BuildIndex(ImportClosure(module, scope, lookup), module).Domains))
+                foreach (var variant in domain.EffectiveVariants)
+                    names.Add(variant.Name);
+            return names;
+        }
+        var variantNames = baseAnalysis is not null
+            ? baseAnalysis.GetOrAddBareVariantCandidateNames(BuildVariantNames)
+            : BuildVariantNames();
         if (variantNames.Count == 0)
             return false;
 

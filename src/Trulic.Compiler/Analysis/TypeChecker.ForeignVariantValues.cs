@@ -1042,7 +1042,8 @@ public sealed partial class TypeChecker
         _allModuleLookup ??= _allModules is not null
             ? UfcsRewriter.BuildModuleLookup(_allModules)
             : null;
-        var domains = VariantDomains.BuildIndex(origin, _allModules, _allModuleLookup);
+        var domains = _activeAnalysis?.DomainsOfModule(origin.Name)
+            ?? VariantDomains.BuildIndex(origin, _allModules, _allModuleLookup);
 
         var aliasBases = new Dictionary<string, (TypeRef Base, string DeclaringModule)>(StringComparer.Ordinal);
         var aggregates = new Dictionary<string, Aggregate>(StringComparer.Ordinal);

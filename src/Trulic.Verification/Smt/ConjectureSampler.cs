@@ -1179,12 +1179,12 @@ public sealed partial class ConjectureSampler
         private void Land(AstNode node, object value)
         {
             foreach (var (alias, declaring) in LandingSites.LandingsAt(node, _analysis!))
-                LandAt(CheckedType.Of(alias), declaring, value, ValueEnv(value));
+                LandAt(node, CheckedType.Of(alias), declaring, value, ValueEnv(value));
             if (value is RecordValue built && LandingSites.RecordLandingAt(node, _analysis!) is { } record)
-                LandAt(record.Record, record.Declaring, value, RecordEnv(built));
+                LandAt(node, record.Record, record.Declaring, value, RecordEnv(built));
         }
 
-        private void LandAt(CheckedType type, ModuleDecl declaring, object value, Dictionary<string, object> checkEnv)
+        private void LandAt(AstNode site, CheckedType type, ModuleDecl declaring, object value, Dictionary<string, object> checkEnv)
         {
             foreach (var check in type.Checks)
             {
@@ -1196,7 +1196,7 @@ public sealed partial class ConjectureSampler
                     throw new LandingRejectedException(_enclosing, type, check, checkEnv);
                 if (_frames[^1] is { } function && Carries(function, type, declaring, check))
                     throw new LandingRejectedException(function, type, check, checkEnv);
-                throw new LandingThrewException(type, check, value);
+                throw new LandingThrewException(type, check, value, site, InEnclosingBody);
             }
         }
 
@@ -1933,15 +1933,22 @@ internal sealed class LandingRejectedException : SampleRejectedException
 
 internal sealed class LandingThrewException : Exception
 {
-    public LandingThrewException(CheckedType type, CheckClause check, object value)
+    public LandingThrewException(
+        CheckedType type, CheckClause check, object value, AstNode? site = null, bool inEnclosingBody = false)
         : base($"`{ConjectureSampler.Show(value)}` lands as a {type.Name} and fails `{TrulicExpressionFormatter.Format(check.Condition)}`, "
             + "and the function does not carry that rejection, so the host throws")
     {
         Type = type;
         Check = check;
+        Site = site;
+        InEnclosingBody = inEnclosingBody;
     }
 
     public CheckedType Type { get; }
 
     public CheckClause Check { get; }
+
+    public AstNode? Site { get; }
+
+    public bool InEnclosingBody { get; }
 }

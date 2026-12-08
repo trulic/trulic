@@ -26,13 +26,13 @@ public static class ForeignVariantPatternAnalyzer
         if (analysis is null) throw new ArgumentNullException(nameof(analysis));
 
         var diagnostics = new List<Diagnostic>();
-        CheckTransitionPatterns(module, symbols, analysis, VariantDomains.InjectionScope.Build(allModules), diagnostics);
+        var injectionScope = analysis.VariantInjectionScope();
+        CheckTransitionPatterns(module, symbols, analysis, injectionScope, diagnostics);
         var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         if (roots.Count == 0)
             return diagnostics;
 
-        var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
-        var injectionScope = VariantDomains.InjectionScope.Build(allModules);
+        var moduleLookup = analysis.ModuleLookup;
         var functions = RejectionSites.IndexModuleFunctions(module);
         var conversions = TemporalRejectionSites.Collect(module, analysis);
         foreach (var root in roots)
@@ -51,8 +51,8 @@ public static class ForeignVariantPatternAnalyzer
         if (roots.Count == 0)
             return unions;
 
-        var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
-        var injectionScope = VariantDomains.InjectionScope.Build(allModules);
+        var moduleLookup = analysis.ModuleLookup;
+        var injectionScope = analysis.VariantInjectionScope();
         foreach (var root in roots)
             foreach (var site in BoundSites.Collect(root, analysis, IsPatternSite))
             {

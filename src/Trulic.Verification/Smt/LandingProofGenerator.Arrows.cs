@@ -30,7 +30,7 @@ internal static partial class LandingProofGenerator
         IReadOnlyDictionary<int, ArrowCheckAnswer> Checks, Diagnostic? Diagnostic, int DiagnosticCheck);
 
     internal static ArrowAnswer ProveArrow(
-        ArrowObligation arrow, IReadOnlyList<int> owed, ModuleAnalysis analysis)
+        ArrowObligation arrow, IReadOnlyList<int> owed, ModuleAnalysis analysis, bool proveOnly = false)
     {
         var checks = arrow.Host.Checks;
         var answers = new Dictionary<int, ArrowCheckAnswer>();
@@ -52,14 +52,25 @@ internal static partial class LandingProofGenerator
             var found = BoundSites.Collect(root, analysis,
                 at => at.GetType() == node.GetType() && at.Location == node.Location && at.End == node.End);
             var site = found.Count > 0 ? found[0] : default;
-            var proof = new RootProof(ctx, root, sites, analysis, arrow.Module);
+            var proof = new RootProof(ctx, root, sites, analysis, arrow.Module, proveOnly);
+            ArrowCheckAnswer? firstFailure = null;
             foreach (var index in owed)
-                answers[index] = site.Node is null
+            {
+                if (proveOnly && firstFailure is not null)
+                {
+                    answers[index] = firstFailure;
+                    continue;
+                }
+                var answer = site.Node is null
                     ? Unproven(arrow, checks[index],
                         $"cannot prove that {Owner(arrow)} `{ShownText(arrow)}` is a valid {arrow.Host.Name}: "
                         + "Z3 reads no code of this arrow.",
                         VerificationState.Refused, VerificationFailureReason.RefusedOperator)
                     : proof.ProveArrowCheck(arrow, site, checks[index]);
+                if (proveOnly && answer.State != VerificationState.Verified)
+                    firstFailure = answer;
+                answers[index] = answer;
+            }
         }
         catch (EncoderResourceException exception)
         {
@@ -326,23 +337,37 @@ internal static partial class LandingProofGenerator
                 solver.Assert(guard);
             solver.Assert(_ctx.MkNot(holds));
 
-            var inputs = reading.Env
-                .Where(e => e.Key != "self" && (!fieldNames.Contains(e.Key) || !hostFields.Contains(e.Key)))
-                .OrderBy(e => e.Key, StringComparer.Ordinal)
-                .Select(e => (Name: e.Key, Term: e.Value))
-                .Concat(host.Fields.Where(f => before.ContainsKey(f.Name)).Select(f => (Name: f.Name, Term: before[f.Name])))
-                .ToList();
-            var shownNodes = arrow.Arrow.WithUpdates.Select(u => u.Value)
-                .Concat(arrow.Arrow.TargetVariant is { } shownTarget ? [shownTarget] : Array.Empty<AstNode>())
-                .ToList();
-            var fieldReads = FieldReadTerms(shownNodes, reading.Env);
-            var evaluations = new List<Expr> { holds };
-            evaluations.AddRange(inputs.Select(i => i.Term));
-            evaluations.AddRange(reading.Env.Values);
-            evaluations.AddRange(after.Values);
-            evaluations.AddRange(fieldReads.Select(r => r.Term));
+            var inputs = _proveOnly
+                ? null
+                : reading.Env
+                    .Where(e => e.Key != "self" && (!fieldNames.Contains(e.Key) || !hostFields.Contains(e.Key)))
+                    .OrderBy(e => e.Key, StringComparer.Ordinal)
+                    .Select(e => (Name: e.Key, Term: e.Value))
+                    .Concat(host.Fields.Where(f => before.ContainsKey(f.Name)).Select(f => (Name: f.Name, Term: before[f.Name])))
+                    .ToList();
+            var shownNodes = _proveOnly
+                ? null
+                : arrow.Arrow.WithUpdates.Select(u => u.Value)
+                    .Concat(arrow.Arrow.TargetVariant is { } shownTarget ? [shownTarget] : Array.Empty<AstNode>())
+                    .ToList();
+            var fieldReads = _proveOnly ? null : FieldReadTerms(shownNodes!, reading.Env);
+            Expr[] evaluationArray;
+            List<Expr>? evaluations = null;
+            if (_proveOnly)
+            {
+                evaluationArray = Array.Empty<Expr>();
+            }
+            else
+            {
+                evaluations = new List<Expr> { holds };
+                evaluations.AddRange(inputs!.Select(i => i.Term));
+                evaluations.AddRange(reading.Env.Values);
+                evaluations.AddRange(after.Values);
+                evaluations.AddRange(fieldReads!.Select(r => r.Term));
+                evaluationArray = evaluations.ToArray();
+            }
             Status status;
-            try { status = _encoder.CheckWitness(solver, facts.Concat(reading.Guards), evaluations.ToArray(), definitionMark); }
+            try { status = _encoder.CheckWitness(solver, facts.Concat(reading.Guards), evaluationArray, definitionMark); }
             catch (EncoderUnknownException exception) when (exception is not EncoderResourceException)
             {
                 return CannotProve(exception.Message, VerificationState.Refused, ModuleVcGenerator.RefusalReasonFor(exception));
@@ -353,17 +378,19 @@ internal static partial class LandingProofGenerator
                     return new ArrowCheckAnswer(VerificationState.Verified, null, null, null);
                 case Status.SATISFIABLE when reading.Unread.Count == 0:
                 {
+                    if (_proveOnly)
+                        return new ArrowCheckAnswer(VerificationState.Failed, VerificationFailureReason.ProofDisproven, null, null);
                     var found = solver.Model;
-                    var model = SmallModel(solver, evaluations, inputs, found);
-                    var shownInputs = inputs
+                    var model = SmallModel(solver, evaluations!, inputs!, found);
+                    var shownInputs = inputs!
                         .Where(input => read.Contains(input.Name) && fieldNames.Contains(input.Name)
-                            || shownNodes.Any(node => FreeIdentifiers.ReferencesName(node, input.Name)
+                            || shownNodes!.Any(node => FreeIdentifiers.ReferencesName(node, input.Name)
                                 || (fieldNames.Contains(input.Name) && ReadsField(node, input.Name))))
                         .Select(input => (input.Name, Value: Z3Values.Render(model.Eval(input.Term))))
                         .Where(input => Z3Values.IsLiteral(input.Value))
                         .Select(input => $"{input.Name} = {input.Value}")
                         .ToList();
-                    shownInputs.AddRange(fieldReads
+                    shownInputs.AddRange(fieldReads!
                         .Select(read => (read.Spelled, Value: Z3Values.Render(model.Eval(read.Term))))
                         .Where(read => Z3Values.IsLiteral(read.Value))
                         .Select(read => $"{read.Spelled} = {read.Value}"));

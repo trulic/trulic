@@ -30,11 +30,31 @@ internal sealed class ModuleAnalysisSet
         return new ModuleAnalysisSet(snapshot, byModule);
     }
 
+    internal static ModuleAnalysisSet BuildSingle(
+        IReadOnlyList<ModuleDecl> modules, ModuleDecl single, ModuleAnalysis analysis, ModuleDecl? alias = null)
+    {
+        var byModule = new Dictionary<ModuleDecl, ModuleAnalysis>(alias is null ? 1 : 2, ModuleIdentityComparer.Instance)
+        {
+            [single] = analysis,
+        };
+        if (alias is not null && !ReferenceEquals(alias, single))
+            byModule[alias] = analysis;
+        return new ModuleAnalysisSet(modules, byModule);
+    }
+
     public ModuleAnalysis For(ModuleDecl module)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (_byModule.TryGetValue(module, out var analysis)) return analysis;
         throw new ArgumentException("The module does not belong to this analysis run.", nameof(module));
+    }
+
+    internal ModuleAnalysis? TryForName(string moduleName)
+    {
+        foreach (var kv in _byModule)
+            if (string.Equals(kv.Key.Name, moduleName, StringComparison.Ordinal))
+                return kv.Value;
+        return null;
     }
 
     private sealed class ModuleIdentityComparer : IEqualityComparer<ModuleDecl>

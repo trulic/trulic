@@ -21,6 +21,7 @@ public sealed class CallGraph
     private readonly HashSet<string> _externNodes;
     private readonly Dictionary<string, List<FunctionOwner>> _byShortName;
     private readonly Dictionary<string, ModuleImports> _importsByModule;
+    private readonly Dictionary<string, List<string>> _typeByShortName;
 
     private CallGraph(
         Dictionary<string, HashSet<string>> edges,
@@ -31,7 +32,8 @@ public sealed class CallGraph
         HashSet<string> externNodes,
         Dictionary<string, string> externJustifications,
         Dictionary<string, List<FunctionOwner>> byShortName,
-        Dictionary<string, ModuleImports> importsByModule)
+        Dictionary<string, ModuleImports> importsByModule,
+        Dictionary<string, List<string>> typeByShortName)
     {
         Edges = edges;
         BodyEdges = bodyEdges;
@@ -42,6 +44,7 @@ public sealed class CallGraph
         ExternJustifications = externJustifications;
         _byShortName = byShortName;
         _importsByModule = importsByModule;
+        _typeByShortName = typeByShortName;
     }
 
     private readonly record struct ModuleImports(
@@ -197,7 +200,68 @@ public sealed class CallGraph
             }
         }
 
-        return new CallGraph(graph, bodyGraph, locations, displayNames, nodeModules, externNodes, externJustifications, byShortName, importsByModule);
+        return new CallGraph(graph, bodyGraph, locations, displayNames, nodeModules, externNodes, externJustifications, byShortName, importsByModule, typeByShortName);
+    }
+
+    internal bool IntroducesCycle(string moduleName, FunctionDecl func)
+    {
+        if (func.Kind == FunctionKind.Extern || func.Body is null)
+            return false;
+        if (!_importsByModule.TryGetValue(moduleName, out var imports))
+            return false;
+
+        var qualified = moduleName + "." + func.Name;
+        var tempGraph = new Dictionary<string, HashSet<string>>(1, StringComparer.Ordinal)
+        {
+            [qualified] = new HashSet<string>(StringComparer.Ordinal),
+        };
+        var tempBody = new Dictionary<string, HashSet<string>>(1, StringComparer.Ordinal)
+        {
+            [qualified] = new HashSet<string>(StringComparer.Ordinal),
+        };
+        CollectFromFunction(func, qualified, moduleName, imports.Modules, imports.Aliases, _byShortName, tempGraph, tempBody);
+        CollectConstructionEdges(func.Body, qualified, moduleName, imports.Modules, imports.TypeQualifiers, _typeByShortName, tempGraph);
+        foreach (var check in func.Checks)
+        {
+            CollectConstructionEdges(check.Condition, qualified, moduleName, imports.Modules, imports.TypeQualifiers, _typeByShortName, tempGraph);
+            CollectConstructionEdges(check.RejectsExpr, qualified, moduleName, imports.Modules, imports.TypeQualifiers, _typeByShortName, tempGraph);
+        }
+
+        var newEdges = tempGraph[qualified];
+        if (newEdges.Count == 0)
+            return false;
+        if (newEdges.Contains(qualified))
+            return true;
+
+        Edges.TryGetValue(qualified, out var baselineEdges);
+        HashSet<string>? visited = null;
+        Stack<string>? stack = null;
+        foreach (var edge in newEdges)
+        {
+            if (baselineEdges is not null && baselineEdges.Contains(edge))
+                continue;
+            visited ??= new HashSet<string>(StringComparer.Ordinal);
+            stack ??= new Stack<string>();
+            if (!visited.Add(edge))
+                continue;
+            stack.Push(edge);
+            while (stack.Count > 0)
+            {
+                var cur = stack.Pop();
+                if (string.Equals(cur, qualified, StringComparison.Ordinal))
+                    return true;
+                if (!Edges.TryGetValue(cur, out var nexts))
+                    continue;
+                foreach (var next in nexts)
+                {
+                    if (string.Equals(next, qualified, StringComparison.Ordinal))
+                        return true;
+                    if (visited.Add(next))
+                        stack.Push(next);
+                }
+            }
+        }
+        return false;
     }
 
     private static void CollectFromFunction(

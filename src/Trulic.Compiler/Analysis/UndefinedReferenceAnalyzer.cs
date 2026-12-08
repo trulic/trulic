@@ -27,18 +27,25 @@ public static class UndefinedReferenceAnalyzer
 
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms)
+        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms) =>
+        Analyze(module, symbols, allModules, handlingForms, precomputedAnalysis: null, precomputedEmitContext: null);
+
+    internal static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
+        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms,
+        ModuleAnalysis? precomputedAnalysis,
+        CodeGen.EmitContext? precomputedEmitContext)
     {
         var diagnostics = new List<Diagnostic>();
 
         var context = new Context(
             module, symbols, UfcsRewriter.BuildModuleLookup(allModules), diagnostics,
-            CodeGen.EmitContext.Build(allModules))
+            precomputedEmitContext ?? CodeGen.EmitContext.Build(allModules))
         {
             HandlingForms = handlingForms,
         };
 
-        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
+        var analysis = precomputedAnalysis ?? ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
         context.Analysis = analysis;
         RefuseBareBuiltInCalls(module, analysis, context);
         RefuseUnansweredQualifiedCalls(module, analysis, context);

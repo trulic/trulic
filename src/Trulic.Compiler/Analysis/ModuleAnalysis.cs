@@ -296,6 +296,78 @@ internal sealed class ModuleAnalysis
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, VariantDomainIndex> _domainsByModule =
         new(StringComparer.Ordinal);
 
+    internal ModuleAnalysis WithRewrittenSingleFunction(
+        ModuleDecl rewrittenModule,
+        IReadOnlyList<ModuleDecl> allModules,
+        FunctionDecl? replacedFunction = null,
+        bool paramsPermuted = false,
+        Binding.TypedModule? prebuiltTyped = null)
+    {
+        if (paramsPermuted && replacedFunction is { Capabilities.Count: > 0 })
+            return Build(rewrittenModule, allModules, WithCallReturnTypes);
+
+        var functions = new Dictionary<string, FunctionDecl>(FunctionsByName.Count, StringComparer.Ordinal);
+        foreach (var decl in rewrittenModule.Declarations)
+        {
+            if (decl is FunctionDecl fn && !functions.ContainsKey(fn.Name))
+                functions[fn.Name] = fn;
+        }
+
+        var byName = new Dictionary<string, ModuleDecl>(_moduleLookup.Count, StringComparer.Ordinal);
+        foreach (var kv in _moduleLookup)
+            byName[kv.Key] = kv.Value;
+        byName[rewrittenModule.Name] = rewrittenModule;
+
+        var callParameterSlots = _callParameterSlots;
+        var declaredCallParameters = _declaredCallParameters;
+        if (paramsPermuted && replacedFunction is not null)
+        {
+            var newSlots = new Dictionary<string, IReadOnlyList<ParamDecl?>>(_callParameterSlots.Count, StringComparer.Ordinal);
+            foreach (var kv in _callParameterSlots) newSlots[kv.Key] = kv.Value;
+            var newDeclared = new Dictionary<string, IReadOnlyList<ParamDecl?>>(_declaredCallParameters.Count, StringComparer.Ordinal);
+            foreach (var kv in _declaredCallParameters) newDeclared[kv.Key] = kv.Value;
+
+            var paramArray = new ParamDecl?[replacedFunction.Params.Count];
+            for (var i = 0; i < paramArray.Length; i++) paramArray[i] = replacedFunction.Params[i];
+            if (newSlots.ContainsKey(replacedFunction.Name)) newSlots[replacedFunction.Name] = paramArray;
+            if (newDeclared.ContainsKey(replacedFunction.Name)) newDeclared[replacedFunction.Name] = paramArray;
+            var qual = rewrittenModule.Name + "." + replacedFunction.Name;
+            if (newSlots.ContainsKey(qual)) newSlots[qual] = paramArray;
+            if (newDeclared.ContainsKey(qual)) newDeclared[qual] = paramArray;
+            callParameterSlots = newSlots;
+            declaredCallParameters = newDeclared;
+        }
+
+        var sharedRejectionDomains = RejectionDomains;
+        var sharedBareFunctions = BareFunctionNames;
+        var sharedImportBindings = ImportBindings;
+        var sharedInjectionScope = VariantInjectionScope();
+
+        return new ModuleAnalysis(
+            rewrittenModule, byName, _typeScopes, _typeParameters,
+            functions, AliasesByName, _fieldTypes, _exampleTypes, _fieldAliasBase, _allAliasesByName, _ambiguousFieldAliases,
+            _variantPositionalFieldTypes, _variantNamedFieldTypes, _ownerPositionalFieldTypes, _ownerNamedFieldTypes, _ownerEffectiveVariants,
+            _equalityModels, _ambiguousAggregates, _declaredAggregates, _declaredNonAggregates,
+            _callReturnTypes, callParameterSlots, _callCapabilities, _emittedCalleeCapabilities,
+            _reboundBuiltInNames, _declarationClaimedBuiltInNames, _aliasCalls, _domainsByModule)
+        {
+            _callSpellings = _callSpellings,
+            _hiddenCallSpellings = _hiddenCallSpellings,
+            _declaredCallParameters = declaredCallParameters,
+            _declaredCallReturnTypes = _declaredCallReturnTypes,
+            BuiltOver = allModules is ModuleDecl[] arr ? arr : allModules.ToArray(),
+            WithCallReturnTypes = WithCallReturnTypes,
+            _receiverCallees = _receiverCallees,
+            _emittingCallSpellings = _emittingCallSpellings,
+            _rejectionDomains = sharedRejectionDomains,
+            _bareFunctionNames = sharedBareFunctions,
+            _importBindings = sharedImportBindings,
+            _variantInjectionScope = sharedInjectionScope,
+            _bareVariantCandidateNames = Volatile.Read(ref _bareVariantCandidateNames),
+            _typed = prebuiltTyped,
+        };
+    }
+
     internal VariantDomainIndex? DomainsOfModule(string moduleName)
     {
         if (_domainsByModule.TryGetValue(moduleName, out var cached))
@@ -311,20 +383,19 @@ internal sealed class ModuleAnalysis
             : BindType(type);
     private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
     private ImportBindings? _importBindings;
+    private HashSet<string>? _bareVariantCandidateNames;
 
-    internal RejectionScope RejectionScope
-    {
-        get
-        {
-            var bindings = Volatile.Read(ref _importBindings);
-            if (bindings is null)
-            {
-                var builtBindings = ImportBindings.For(_module, _moduleLookup);
-                bindings = Interlocked.CompareExchange(ref _importBindings, builtBindings, null) ?? builtBindings;
-            }
-            return new RejectionScope(RejectionDomains, bindings);
-        }
-    }
+    internal ImportBindings ImportBindings =>
+        Volatile.Read(ref _importBindings)
+        ?? Interlocked.CompareExchange(ref _importBindings, ImportBindings.For(_module, _moduleLookup), null)
+        ?? _importBindings!;
+
+    internal HashSet<string> GetOrAddBareVariantCandidateNames(Func<HashSet<string>> build) =>
+        Volatile.Read(ref _bareVariantCandidateNames)
+        ?? Interlocked.CompareExchange(ref _bareVariantCandidateNames, build(), null)
+        ?? _bareVariantCandidateNames!;
+
+    internal RejectionScope RejectionScope => new(RejectionDomains, ImportBindings);
     private readonly IReadOnlyDictionary<TypeRef, ModuleDecl> _typeScopes;
     private readonly IReadOnlyDictionary<TypeRef, BoundTypeIdentity.TypeParameter> _typeParameters;
     private readonly ConcurrentDictionary<TypeRef, BoundType> _boundTypes =
@@ -393,8 +464,10 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<string, IReadOnlyList<string>> emittedCalleeCapabilities,
         IReadOnlyCollection<string> reboundBuiltInNames,
         IReadOnlyCollection<string> declarationClaimedBuiltInNames,
-        IReadOnlyDictionary<string, (TypeAliasDecl Alias, ModuleDecl Owner)> aliasCalls)
+        IReadOnlyDictionary<string, (TypeAliasDecl Alias, ModuleDecl Owner)> aliasCalls,
+        System.Collections.Concurrent.ConcurrentDictionary<string, VariantDomainIndex>? domainsByModule = null)
     {
+        if (domainsByModule is not null) _domainsByModule = domainsByModule;
         _module = module;
         _moduleLookup = moduleLookup;
         _typeScopes = typeScopes;

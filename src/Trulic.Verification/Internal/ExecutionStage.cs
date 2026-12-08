@@ -21,7 +21,7 @@ internal sealed class ExecutionStage : IDisposable
     private int _refCount = 1;
     private int _ownerDisposed;
 
-    private ExecutionStage(Assembly assembly, AssemblyLoadContext loadContext)
+    internal ExecutionStage(Assembly assembly, AssemblyLoadContext loadContext)
     {
         _assembly = assembly;
         _loadContext = loadContext;
@@ -85,6 +85,120 @@ internal sealed class ExecutionStage : IDisposable
             new ExecutionStage(assembly, loadContext), diagnostics, branchTables, implHintNames, implStamps);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "Ownership of the stage transfers to the caller via the returned LoadResult; the caller unloads the ALC by disposing it.")]
+    public static LoadResult LoadEmittedTrees(
+        SyntaxTree[] syntaxTrees,
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        MetadataReference[] references,
+        CancellationToken cancellationToken,
+        bool concurrentBuild = true)
+    {
+        var diagnostics = new List<CompilerDiagnostic>();
+        var implSources = VerificationPipeline.CollectExternImplSources(
+            modules, modulePaths, out var implDiagnostics, out var implHintNames, out var implStamps);
+        diagnostics.AddRange(implDiagnostics);
+        if (VerificationPipeline.HasErrors(diagnostics))
+            return new LoadResult(null, diagnostics, branchTables, implHintNames, implStamps);
+
+        SyntaxTree[] allTrees;
+        if (implSources.Count == 0)
+        {
+            allTrees = syntaxTrees;
+        }
+        else
+        {
+            allTrees = new SyntaxTree[syntaxTrees.Length + implSources.Count];
+            Array.Copy(syntaxTrees, allTrees, syntaxTrees.Length);
+            for (var i = 0; i < implSources.Count; i++)
+                allTrees[syntaxTrees.Length + i] = CSharpSyntaxTree.ParseText(
+                    implSources[i].SourceText, path: implSources[i].HintName, cancellationToken: cancellationToken);
+        }
+
+        var (assembly, loadContext, compileDiagnostics) = VerificationPipeline.CompileTreesInMemory(
+            allTrees, references, cancellationToken, implHintNames, concurrentBuild);
+        diagnostics.AddRange(compileDiagnostics);
+        if (assembly is null || loadContext is null || VerificationPipeline.HasErrors(diagnostics))
+        {
+            loadContext?.Unload();
+            return new LoadResult(null, diagnostics, branchTables, implHintNames, implStamps);
+        }
+
+        return new LoadResult(
+            new ExecutionStage(assembly, loadContext), diagnostics, branchTables, implHintNames, implStamps);
+    }
+
+    internal static (byte[]? PeBytes, IReadOnlyList<CompilerDiagnostic> Diagnostics) CompileEmittedTreesToPe(
+        SyntaxTree[] syntaxTrees,
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        MetadataReference[] references,
+        CancellationToken cancellationToken,
+        bool concurrentBuild = false)
+    {
+        var diagnostics = new List<CompilerDiagnostic>();
+        var implSources = VerificationPipeline.CollectExternImplSources(
+            modules, modulePaths, out var implDiagnostics, out var implHintNames, out _);
+        diagnostics.AddRange(implDiagnostics);
+        if (VerificationPipeline.HasErrors(diagnostics))
+            return (null, diagnostics);
+
+        SyntaxTree[] allTrees;
+        SyntaxTree[] implTrees;
+        if (implSources.Count == 0)
+        {
+            allTrees = syntaxTrees;
+            implTrees = Array.Empty<SyntaxTree>();
+        }
+        else
+        {
+            allTrees = new SyntaxTree[syntaxTrees.Length + implSources.Count];
+            implTrees = new SyntaxTree[implSources.Count];
+            Array.Copy(syntaxTrees, allTrees, syntaxTrees.Length);
+            for (var i = 0; i < implSources.Count; i++)
+            {
+                var tree = CSharpSyntaxTree.ParseText(
+                    implSources[i].SourceText, path: implSources[i].HintName, cancellationToken: cancellationToken);
+                implTrees[i] = tree;
+                allTrees[syntaxTrees.Length + i] = tree;
+            }
+        }
+
+        var compilation = VerificationPipeline.CreateCompilation(allTrees, references);
+        if (!concurrentBuild)
+            compilation = compilation.WithOptions(compilation.Options.WithConcurrentBuild(false));
+        if (implHintNames.Count > 0)
+        {
+            diagnostics.AddRange(Purity.PurityGate.Analyze(compilation, implTrees, cancellationToken));
+            if (VerificationPipeline.HasErrors(diagnostics))
+                return (null, diagnostics);
+        }
+
+        using var ms = new System.IO.MemoryStream();
+        var emitResult = compilation.Emit(ms, cancellationToken: cancellationToken);
+        if (!emitResult.Success)
+        {
+            foreach (var d in emitResult.Diagnostics)
+            {
+                if (d.Severity != Microsoft.CodeAnalysis.DiagnosticSeverity.Error) continue;
+                var span = d.Location.GetLineSpan();
+                var path = string.IsNullOrEmpty(span.Path) ? "<unknown>" : span.Path;
+                var line = span.StartLinePosition.Line + 1;
+                var col = span.StartLinePosition.Character + 1;
+                diagnostics.Add(new CompilerDiagnostic(
+                    Code: Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratedCodeCompileFailure,
+                    Message: $"Generated C# compilation failed in {path}({line},{col}): {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}",
+                    Severity: Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                    Location: new Trulic.Compiler.Ast.SourceLocation(line, col)));
+            }
+            return (null, diagnostics);
+        }
+
+        return (ms.ToArray(), diagnostics);
+    }
+
     public static RunFragment Run(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
@@ -123,20 +237,22 @@ internal sealed class ExecutionStage : IDisposable
         ManifestLoader.DiscoverEntries(LoadedAssembly);
 
     public IReadOnlyList<VerificationResult> Execute(
-        IReadOnlyList<VerifyEntry> entries, CancellationToken cancellationToken, bool recordCalls = true)
+        IReadOnlyList<VerifyEntry> entries, CancellationToken cancellationToken,
+        bool recordCalls = true, bool captureTraceOnFailure = true)
     {
         _ = LoadedAssembly;
-        return VerificationExecutor.Run(entries, recordCalls, cancellationToken);
+        return VerificationExecutor.Run(entries, recordCalls, captureTraceOnFailure, cancellationToken);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     public IReadOnlyList<VerificationResult> ExecuteSelected(
-        Func<VerifyEntry, bool>? entryFilter, CancellationToken cancellationToken, bool recordCalls = true)
+        Func<VerifyEntry, bool>? entryFilter, CancellationToken cancellationToken,
+        bool recordCalls = true, bool captureTraceOnFailure = true)
     {
         IReadOnlyList<VerifyEntry> entries = ManifestLoader.DiscoverEntries(LoadedAssembly);
         if (entryFilter is not null)
             entries = entries.Where(entryFilter).ToList();
-        return VerificationExecutor.Run(entries, recordCalls, cancellationToken);
+        return VerificationExecutor.Run(entries, recordCalls, captureTraceOnFailure, cancellationToken);
     }
 
     private Assembly LoadedAssembly =>
@@ -172,33 +288,209 @@ internal sealed class ExecutionStage : IDisposable
 
     internal sealed class IncrementalVariantRunner
     {
+        private readonly IReadOnlyList<ModuleDecl> _baselineModules;
+        private readonly int[] _mutableIndices;
+        private readonly IReadOnlySet<string>? _manifestModuleNames;
         private readonly CodeGenPipeline.BaselineEmitState _emitState;
         private readonly Dictionary<string, (string SourceText, SyntaxTree Tree)> _baselineByHint;
         private readonly IReadOnlyList<SyntaxTree> _implTrees;
-        private readonly IReadOnlyList<CompilerDiagnostic> _implDiagnostics;
+        private readonly List<CompilerDiagnostic> _implDiagnostics;
         private readonly IReadOnlySet<string> _implHintNames;
         private readonly CSharpCompilation _baseCompilation;
+        private readonly byte[]? _precompiledOtherPe;
+
+        private static bool KeepSource(string hintName, IReadOnlySet<string>? manifestModuleNames)
+        {
+            if (manifestModuleNames is null) return true;
+            var suffix = $".{EmittedTypeNames.ManifestClass}.g.cs";
+            if (!hintName.EndsWith(suffix, StringComparison.Ordinal)) return true;
+            var moduleName = hintName[..^suffix.Length];
+            return manifestModuleNames.Contains(moduleName);
+        }
 
         public IncrementalVariantRunner(
             IReadOnlyList<ModuleDecl> baselineModules,
             IReadOnlyList<string> baselinePaths,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            IReadOnlySet<string>? mutableModuleNames = null,
+            IReadOnlySet<string>? manifestModuleNames = null)
         {
-            _emitState = CodeGenPipeline.CreateBaselineEmitState(
-                baselineModules, baselinePaths, config, computeLogicHashes: false);
-            var implSources = VerificationPipeline.CollectExternImplSources(
-                baselineModules, baselinePaths, out _implDiagnostics, out _implHintNames);
+            _baselineModules = baselineModules;
+            _manifestModuleNames = manifestModuleNames;
+            var effectiveReferences = references;
+            var activeIndices = Enumerable.Range(0, baselineModules.Count).ToArray();
 
-            _baselineByHint = new Dictionary<string, (string, SyntaxTree)>(
-                _emitState.BaselineSources.Count, StringComparer.Ordinal);
-            var allTrees = new List<SyntaxTree>(_emitState.BaselineSources.Count + implSources.Count);
-            foreach (var (hint, text) in _emitState.BaselineSources)
+            if (mutableModuleNames is { Count: > 0 } && mutableModuleNames.Count < baselineModules.Count)
             {
-                var tree = CSharpSyntaxTree.ParseText(text, path: hint, cancellationToken: cancellationToken);
-                _baselineByHint[hint] = (text, tree);
-                allTrees.Add(tree);
+                var indexByName = new Dictionary<string, int>(baselineModules.Count, StringComparer.Ordinal);
+                for (var i = 0; i < baselineModules.Count; i++)
+                    indexByName[baselineModules[i].Name] = i;
+
+                // First try the minimal forward-import closure of mutableModuleNames standalone.
+                var forwardSet = new HashSet<int>();
+                var queue = new Queue<int>();
+                foreach (var name in mutableModuleNames)
+                {
+                    if (indexByName.TryGetValue(name, out var idx) && forwardSet.Add(idx))
+                        queue.Enqueue(idx);
+                }
+                while (queue.Count > 0)
+                {
+                    var cur = queue.Dequeue();
+                    foreach (var imp in baselineModules[cur].Imports)
+                    {
+                        if (indexByName.TryGetValue(imp.ModulePath, out var depIdx) && forwardSet.Add(depIdx))
+                            queue.Enqueue(depIdx);
+                    }
+                }
+
+                if (forwardSet.Count > 0 && forwardSet.Count < baselineModules.Count)
+                {
+                    var activeCandidate = forwardSet.OrderBy(i => i).ToArray();
+                    var activeMods = activeCandidate.Select(i => baselineModules[i]).ToList();
+                    var activePths = activeCandidate.Select(i => baselinePaths[i]).ToList();
+                    var candidateEmit = CodeGenPipeline.CreateBaselineEmitState(
+                        activeMods, activePths, config, computeLogicHashes: false, omitInstrumentation: true);
+                    var candidateImpl = VerificationPipeline.CollectExternImplSources(
+                        activeMods, activePths, out var candidateImplDiags, out var candidateImplHints);
+                    var keptCandidateSources = candidateEmit.BaselineSources
+                        .Where(s => KeepSource(s.HintName, manifestModuleNames))
+                        .ToList();
+
+                    var candidateTrees = new SyntaxTree[keptCandidateSources.Count + candidateImpl.Count];
+                    System.Threading.Tasks.Parallel.For(0, keptCandidateSources.Count, i =>
+                    {
+                        var (hint, text) = keptCandidateSources[i];
+                        candidateTrees[i] = CSharpSyntaxTree.ParseText(text, path: hint, cancellationToken: cancellationToken);
+                    });
+                    for (var i = 0; i < candidateImpl.Count; i++)
+                    {
+                        var (hint, text) = candidateImpl[i];
+                        candidateTrees[keptCandidateSources.Count + i] =
+                            CSharpSyntaxTree.ParseText(text, path: hint, cancellationToken: cancellationToken);
+                    }
+
+                    // Skip emitting and compiling unrelated modules when the forward closure compiles self-contained.
+                    var standaloneComp = VerificationPipeline.CreateCompilation(candidateTrees, references);
+                    var standaloneOk = !VerificationPipeline.HasErrors(candidateImplDiags)
+                        && !standaloneComp.GetDiagnostics(cancellationToken)
+                            .Any(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+                    if (standaloneOk)
+                    {
+                        _mutableIndices = activeCandidate;
+                        _emitState = candidateEmit;
+                        _implHintNames = candidateImplHints;
+                        _baselineByHint = new Dictionary<string, (string, SyntaxTree)>(
+                            keptCandidateSources.Count, StringComparer.Ordinal);
+                        for (var i = 0; i < keptCandidateSources.Count; i++)
+                        {
+                            var (hint, text) = keptCandidateSources[i];
+                            _baselineByHint[hint] = (text, candidateTrees[i]);
+                        }
+                        var implList = new List<SyntaxTree>(candidateImpl.Count);
+                        for (var i = 0; i < candidateImpl.Count; i++)
+                            implList.Add(candidateTrees[keptCandidateSources.Count + i]);
+                        _implTrees = implList;
+                        _baseCompilation = standaloneComp.WithOptions(standaloneComp.Options.WithConcurrentBuild(false));
+                        var standaloneDiags = new List<CompilerDiagnostic>(candidateImplDiags);
+                        if (_implHintNames.Count > 0)
+                            standaloneDiags.AddRange(Purity.PurityGate.Analyze(_baseCompilation, _implTrees, cancellationToken));
+                        _implDiagnostics = standaloneDiags;
+                        return;
+                    }
+
+                    // Fallback: split into mutable (forward-closed + reverse importers) + precompiled frozen PE.
+                    var mutable = new List<int>();
+                    var frozen = new List<int>();
+                    for (var i = 0; i < baselineModules.Count; i++)
+                    {
+                        if (forwardSet.Contains(i) || baselineModules[i].ImplPaths.Count > 0)
+                            mutable.Add(i);
+                        else
+                            frozen.Add(i);
+                    }
+
+                    if (mutable.Count > 0 && frozen.Count > 0)
+                    {
+                        var mutableSet = mutable.Select(i => baselineModules[i].Name).ToHashSet(StringComparer.Ordinal);
+                        bool expanded;
+                        do
+                        {
+                            expanded = false;
+                            for (var f = frozen.Count - 1; f >= 0; f--)
+                            {
+                                var idx = frozen[f];
+                                if (baselineModules[idx].Imports.Any(imp => mutableSet.Contains(imp.ModulePath)))
+                                {
+                                    mutableSet.Add(baselineModules[idx].Name);
+                                    mutable.Add(idx);
+                                    frozen.RemoveAt(f);
+                                    expanded = true;
+                                }
+                            }
+                        }
+                        while (expanded);
+
+                        if (frozen.Count > 0)
+                        {
+                            mutable.Sort();
+                            frozen.Sort();
+                            var fallbackActive = mutable.ToArray();
+                            var frozenMods = frozen.Select(i => baselineModules[i]).ToList();
+                            var frozenPaths = frozen.Select(i => baselinePaths[i]).ToList();
+                            var frozenEmit = CodeGenPipeline.CreateBaselineEmitState(
+                                frozenMods, frozenPaths, config, computeLogicHashes: false, omitInstrumentation: true);
+                            var manifestSuffix = $".{EmittedTypeNames.ManifestClass}.g.cs";
+                            var frozenDomainSources = frozenEmit.BaselineSources
+                                .Where(s => !s.HintName.EndsWith(manifestSuffix, StringComparison.Ordinal))
+                                .ToList();
+                            var frozenTrees = new SyntaxTree[frozenDomainSources.Count];
+                            System.Threading.Tasks.Parallel.For(0, frozenTrees.Length, i =>
+                            {
+                                var (hint, text) = frozenDomainSources[i];
+                                frozenTrees[i] = CSharpSyntaxTree.ParseText(text, path: hint, cancellationToken: cancellationToken);
+                            });
+                            var frozenComp = VerificationPipeline.CreateCompilation(frozenTrees, references);
+                            using var frozenMs = new System.IO.MemoryStream();
+                            if (frozenComp.Emit(frozenMs, cancellationToken: cancellationToken).Success)
+                            {
+                                _precompiledOtherPe = frozenMs.ToArray();
+                                effectiveReferences = [.. references, MetadataReference.CreateFromImage(_precompiledOtherPe)];
+                                activeIndices = fallbackActive;
+                            }
+                        }
+                    }
+                }
+            }
+
+            _mutableIndices = activeIndices;
+            var activeModules = activeIndices.Select(i => baselineModules[i]).ToList();
+            var activePaths = activeIndices.Select(i => baselinePaths[i]).ToList();
+
+            _emitState = CodeGenPipeline.CreateBaselineEmitState(
+                activeModules, activePaths, config, computeLogicHashes: false, omitInstrumentation: true);
+            var implSources = VerificationPipeline.CollectExternImplSources(
+                activeModules, activePaths, out var implDiagnostics, out _implHintNames);
+
+            var keptBaselineSources = _emitState.BaselineSources
+                .Where(s => KeepSource(s.HintName, manifestModuleNames))
+                .ToList();
+            _baselineByHint = new Dictionary<string, (string, SyntaxTree)>(
+                keptBaselineSources.Count, StringComparer.Ordinal);
+            var parsedBaseline = new SyntaxTree[keptBaselineSources.Count];
+            System.Threading.Tasks.Parallel.For(0, parsedBaseline.Length, i =>
+            {
+                var (hint, text) = keptBaselineSources[i];
+                parsedBaseline[i] = CSharpSyntaxTree.ParseText(text, path: hint, cancellationToken: cancellationToken);
+            });
+            var allTrees = new List<SyntaxTree>(keptBaselineSources.Count + implSources.Count);
+            for (var i = 0; i < parsedBaseline.Length; i++)
+            {
+                var (hint, text) = keptBaselineSources[i];
+                _baselineByHint[hint] = (text, parsedBaseline[i]);
+                allTrees.Add(parsedBaseline[i]);
             }
             var implTrees = new List<SyntaxTree>(implSources.Count);
             foreach (var (hint, text) in implSources)
@@ -209,15 +501,24 @@ internal sealed class ExecutionStage : IDisposable
             }
             _implTrees = implTrees;
 
-            var baseCompilation = VerificationPipeline.CreateCompilation(allTrees, references);
+            var baseCompilation = VerificationPipeline.CreateCompilation(allTrees, effectiveReferences);
             _baseCompilation = baseCompilation.WithOptions(baseCompilation.Options.WithConcurrentBuild(false));
+
+            var combinedImplDiagnostics = new List<CompilerDiagnostic>(implDiagnostics);
+            if (!VerificationPipeline.HasErrors(combinedImplDiagnostics) && _implHintNames.Count > 0)
+            {
+                combinedImplDiagnostics.AddRange(
+                    Purity.PurityGate.Analyze(_baseCompilation, _implTrees, cancellationToken));
+            }
+            _implDiagnostics = combinedImplDiagnostics;
         }
 
         public RunFragment Run(
             IReadOnlyList<ModuleDecl> modules,
             IReadOnlyList<string> modulePaths,
             Func<VerifyEntry, bool>? entryFilter,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            string? mutatedModuleName = null)
         {
             if (VerificationPipeline.HasErrors(_implDiagnostics))
             {
@@ -225,12 +526,27 @@ internal sealed class ExecutionStage : IDisposable
                     _implDiagnostics, Array.Empty<VerificationResult>(), _emitState.BaselineBranchTables, Executed: false);
             }
 
-            var sources = _emitState.EmitVariant(modules, modulePaths);
+            var activeModules = new ModuleDecl[_mutableIndices.Length];
+            var activePaths = new string[_mutableIndices.Length];
+            for (var k = 0; k < _mutableIndices.Length; k++)
+            {
+                var idx = _mutableIndices[k];
+                var candidate = modules[idx];
+                activeModules[k] = mutatedModuleName is not null
+                    && !string.Equals(candidate.Name, mutatedModuleName, StringComparison.Ordinal)
+                    && string.Equals(_baselineModules[idx].Name, candidate.Name, StringComparison.Ordinal)
+                    ? _baselineModules[idx]
+                    : candidate;
+                activePaths[k] = modulePaths[idx];
+            }
+
+            var sources = _emitState.EmitVariant(activeModules, activePaths);
             var compilation = _baseCompilation;
             var seenHints = new HashSet<string>(sources.Count, StringComparer.Ordinal);
             var toAdd = new List<SyntaxTree>();
             foreach (var (hint, text) in sources)
             {
+                if (!KeepSource(hint, _manifestModuleNames)) continue;
                 seenHints.Add(hint);
                 if (_baselineByHint.TryGetValue(hint, out var prior))
                 {
@@ -257,8 +573,9 @@ internal sealed class ExecutionStage : IDisposable
             if (toAdd.Count > 0)
                 compilation = compilation.AddSyntaxTrees(toAdd);
 
-            var (assembly, loadContext, compileDiagnostics) = VerificationPipeline.EmitAndLoad(
-                compilation, _implTrees, cancellationToken, _implHintNames);
+            // PurityGate was already verified on the invariant .impl.cs files in the constructor.
+            var (assembly, loadContext, compileDiagnostics) = EmitAndLoadWithBase(
+                compilation, _precompiledOtherPe, cancellationToken);
             var diagnostics = new List<CompilerDiagnostic>(_implDiagnostics.Count + compileDiagnostics.Count);
             diagnostics.AddRange(_implDiagnostics);
             diagnostics.AddRange(compileDiagnostics);
@@ -270,8 +587,45 @@ internal sealed class ExecutionStage : IDisposable
             }
 
             using var stage = new ExecutionStage(assembly, loadContext);
-            var results = stage.ExecuteSelected(entryFilter, cancellationToken, recordCalls: false);
+            var results = stage.ExecuteSelected(entryFilter, cancellationToken, recordCalls: false, captureTraceOnFailure: false);
             return new RunFragment(diagnostics, results, _emitState.BaselineBranchTables, Executed: true);
+        }
+
+        private static (Assembly? Assembly, AssemblyLoadContext? LoadContext, IReadOnlyList<CompilerDiagnostic> Diagnostics)
+            EmitAndLoadWithBase(CSharpCompilation compilation, byte[]? precompiledBasePe, CancellationToken cancellationToken)
+        {
+            if (precompiledBasePe is null)
+                return VerificationPipeline.EmitAndLoad(compilation, Array.Empty<SyntaxTree>(), cancellationToken, purityScopeHintNames: null);
+
+            using var ms = new System.IO.MemoryStream();
+            var emitResult = compilation.Emit(ms, cancellationToken: cancellationToken);
+            if (!emitResult.Success)
+            {
+                var diagnostics = emitResult.Diagnostics
+                    .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+                    .Select(d =>
+                    {
+                        var span = d.Location.GetLineSpan();
+                        var path = string.IsNullOrEmpty(span.Path) ? "<unknown>" : span.Path;
+                        var line = span.StartLinePosition.Line + 1;
+                        var col = span.StartLinePosition.Character + 1;
+                        return new CompilerDiagnostic(
+                            Code: Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratedCodeCompileFailure,
+                            Message: $"Generated C# compilation failed in {path}({line},{col}): {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}",
+                            Severity: Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                            Location: new SourceLocation(line, col));
+                    }).ToList();
+                return (null, null, diagnostics);
+            }
+
+            ms.Seek(0, System.IO.SeekOrigin.Begin);
+            var alc = new AssemblyLoadContext(
+                name: "Trulic.Verification.InProcess_" + Guid.NewGuid().ToString("N"),
+                isCollectible: true);
+            using (var baseMs = new System.IO.MemoryStream(precompiledBasePe, writable: false))
+                alc.LoadFromStream(baseMs);
+            var assembly = alc.LoadFromStream(ms);
+            return (assembly, alc, Array.Empty<CompilerDiagnostic>());
         }
     }
 }

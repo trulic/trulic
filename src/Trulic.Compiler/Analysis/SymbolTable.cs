@@ -91,6 +91,64 @@ public sealed class SymbolTable
         ModuleName = moduleName;
     }
 
+    private SymbolTable(
+        string moduleName,
+        Dictionary<string, SymbolEntry> types,
+        Dictionary<string, SymbolEntry> qualifiedOnlyTypes,
+        HashSet<string> ambiguousQualifiedOnlyTypes,
+        Dictionary<string, SymbolEntry> functions,
+        Dictionary<string, SymbolEntry> privateSpellings,
+        HashSet<string> contestedTypeNames,
+        HashSet<string> contestedFunctionNames,
+        Dictionary<string, ModuleDecl> registeredModules,
+        HashSet<(string Module, string Name)>? injectedErrors,
+        bool injectedErrorsShared)
+    {
+        ModuleName = moduleName;
+        _types = types;
+        _qualifiedOnlyTypes = qualifiedOnlyTypes;
+        _ambiguousQualifiedOnlyTypes = ambiguousQualifiedOnlyTypes;
+        _functions = functions;
+        _privateSpellings = privateSpellings;
+        _contestedTypeNames = contestedTypeNames;
+        _contestedFunctionNames = contestedFunctionNames;
+        _registeredModules = registeredModules;
+        _injectedErrors = injectedErrors;
+        _injectedErrorsShared = injectedErrorsShared;
+    }
+
+    internal SymbolTable CloneWithReplacedModuleFunctions(ModuleDecl skelModule)
+    {
+        var functions = new Dictionary<string, SymbolEntry>(_functions.Count, StringComparer.Ordinal);
+        foreach (var kv in _functions)
+            functions[kv.Key] = kv.Value;
+        foreach (var decl in skelModule.Declarations)
+        {
+            if (decl is FunctionDecl fn
+                && functions.TryGetValue(fn.Name, out var existing)
+                && string.Equals(existing.ModuleName, skelModule.Name, StringComparison.Ordinal))
+            {
+                functions[fn.Name] = new SymbolEntry(fn.Name, fn, skelModule.Name);
+            }
+        }
+        var registered = new Dictionary<string, ModuleDecl>(_registeredModules.Count, StringComparer.Ordinal);
+        foreach (var kv in _registeredModules)
+            registered[kv.Key] = kv.Value;
+        registered[skelModule.Name] = skelModule;
+        return new SymbolTable(
+            ModuleName,
+            _types,
+            _qualifiedOnlyTypes,
+            _ambiguousQualifiedOnlyTypes,
+            functions,
+            _privateSpellings,
+            _contestedTypeNames,
+            _contestedFunctionNames,
+            registered,
+            _injectedErrors,
+            _injectedErrorsShared);
+    }
+
     public void Register(ModuleDecl module)
     {
         _registeredModules[module.Name] = module;

@@ -9,6 +9,9 @@ namespace Trulic.Compiler.CodeGen;
 
 internal static class CheckOwnerEmitter
 {
+    [ThreadStatic]
+    internal static bool KeepAllCheckParameters;
+
     internal static string Condition(CheckClause check, int index, IReadOnlyList<(string Name, string Type)> parameters) =>
         ExpressionEmitter.EmittingModuleName is null ? ExpressionEmitter.Emit(check.Condition)
             : $"__Check{index}({string.Join(", ", Parameters(check, parameters).Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)))})";
@@ -23,6 +26,8 @@ internal static class CheckOwnerEmitter
 
     private static IEnumerable<(string Name, string Type)> Parameters(CheckClause check, IReadOnlyList<(string Name, string Type)> parameters)
     {
+        if (KeepAllCheckParameters)
+            return parameters;
         var references = References(check.Condition, parameters.Select(p => p.Name.TrimStart('@')));
         return parameters.Where(p => references.Contains(p.Name.TrimStart('@')));
     }
