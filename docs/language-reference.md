@@ -3513,9 +3513,12 @@ visible union that lists both types as cases.
 not, reads and writes its `$type` tag beside the payload fields. For
 example, `{"$type":"North"}` has no payload and
 `{"$type":"Ahead","Steps":3}` has one field. The host's `JsonSerializer`
-raises `JsonException` if `Parse` refuses the tag or payload, including
-when JSON `null` enters a required field of that union. An `Option` field
-of an inline union still reads absent or `null` as `None`.
+raises `JsonException` if `Parse` refuses the tag or payload. A required
+Trulic field whose declared type is an inline union, generic or not,
+refuses JSON `null` with `JsonException`; an `Option` field of that union
+still reads absent or `null` as `None`, and host positions (root values,
+nullable host DTO properties, and host list elements) keep their host null
+rules.
 
 When a resolver sets `PolymorphismOptions` for the union, the serializer
 raises `InvalidOperationException`. To keep a custom wire form, remove that assignment.
@@ -4793,12 +4796,15 @@ is absent or `null`. It writes `None` as `null`. A `List` field reads and
 writes a JSON array, including `[]`. A concrete record of a generic union
 case also uses these forms and the map form below for `Option`, `List` and
 `Map` fields, whether or not the field uses a type parameter. A required
-field whose declared type is an inline union, generic or not, refuses JSON
-`null` with `JsonException`; an `Option` field of that union still reads
-`null` as `None`. A generic union with type cases round-trips its tagged
-form through `JsonSerializer` at concrete arguments, directly and inside
-`List`, `Option`, `Map`, a generic record argument, or a union case field.
-When `Parse` refuses a container or its element, the field converter raises
+Trulic field whose declared type is an inline union, generic or not,
+refuses JSON `null` with `JsonException`; an `Option` field of that union
+still reads `null` as `None`, and host positions (root values, nullable
+host DTO properties, and host list elements) keep their host null rules. A
+generic union with type cases round-trips its tagged form through
+`JsonSerializer` at concrete arguments, directly and inside `List`,
+`Option`, `Map`, a generic record argument, or a union case field, using
+each concrete Trulic field's declared type-argument parser. When `Parse`
+refuses a container or its element, the field converter raises
 `JsonException`.
 
 For a direct `Integer` field, the CLR `long` type's `NumberHandling`

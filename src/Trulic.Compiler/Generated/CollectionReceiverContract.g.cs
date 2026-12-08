@@ -129,7 +129,6 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic26CollectionReceiverContractWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract>
 {
-    public override bool HandleNull => true;
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
@@ -140,7 +139,6 @@ internal sealed class __Trulic26CollectionReceiverContractWireForm : global::Sys
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a CollectionReceiverContract");
         __Write0(writer, value, options);
     }
 

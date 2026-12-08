@@ -103,7 +103,6 @@ public abstract record JoinOutcome : global::System.IComparable<JoinOutcome>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic11JoinOutcomeWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome>
 {
-    public override bool HandleNull => true;
     public override global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
@@ -114,7 +113,6 @@ internal sealed class __Trulic11JoinOutcomeWireForm : global::System.Text.Json.S
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        if (value is null) throw new global::System.Text.Json.JsonException("not a JoinOutcome");
         __Write0(writer, value, options);
     }
 

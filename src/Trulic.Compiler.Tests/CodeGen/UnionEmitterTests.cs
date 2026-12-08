@@ -174,47 +174,29 @@ public class UnionEmitterTests
     }
 
     [Fact]
-    public void GenericAndInlineUnions_EmitExpectedWireFormConverters()
+    public void UnaffectedControlModule_EmitsUnchangedCSharp()
     {
         var module = TrulicParser.Parse("""
-            module Test.UnionWire
+            module Probe.Control
 
-            shape Line {
+            shape Simple {
               Qty: Integer
             }
 
-            union Dir {
-              North
+            shape Holder<T> {
+              Item: T
             }
-
-            union Counts<T> {
-              Item(Count: Option<Integer>, Value: T)
-            }
-
-            union Loaded<T>(List<T>, Line)
-
-            union Pay(Line)
             """);
-        var registry = ParserEmitter.Registry.Build(module, [module]);
+        var actual = string.Join(
+            "\n",
+            CSharpEmitter.Emit(module)
+                .Where(file => file.HintName != "__TrulicParseSupport.g.cs")
+                .Select(file => $"// --- {file.HintName} ---\n{file.SourceText}"));
 
-        var dir = UnionEmitter.EmitUnion(module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "Dir"), parserRegistry: registry);
-        Assert.Contains("public override bool HandleNull => true;", dir, StringComparison.Ordinal);
-        Assert.Contains("if (value is null) throw new global::System.Text.Json.JsonException(\"not a Dir\");", dir, StringComparison.Ordinal);
-        Assert.DoesNotContain("WireFormFactory", dir, StringComparison.Ordinal);
-
-        var counts = UnionEmitter.EmitUnion(module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "Counts"), parserRegistry: registry);
-        Assert.Contains("JsonConverterAttribute(typeof(__Trulic6CountsWireFormFactory))", counts, StringComparison.Ordinal);
-        Assert.Contains("internal sealed class __Trulic6CountsWireForm<__T0> :", counts, StringComparison.Ordinal);
-        Assert.Contains("public override bool HandleNull => true;", counts, StringComparison.Ordinal);
-        Assert.Contains("JsonConverterAttribute(typeof(__Trulic6Counts4Item5CountForm))", counts, StringComparison.Ordinal);
-
-        var loaded = UnionEmitter.EmitUnion(module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "Loaded"), parserRegistry: registry);
-        Assert.Contains("JsonConverterAttribute(typeof(__Trulic6LoadedWireFormFactory))", loaded, StringComparison.Ordinal);
-        Assert.Contains("internal sealed class __Trulic6LoadedWireForm<__T0> :", loaded, StringComparison.Ordinal);
-        Assert.DoesNotContain("HandleNull", loaded, StringComparison.Ordinal);
-
-        var pay = UnionEmitter.EmitUnion(module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "Pay"), parserRegistry: registry);
-        Assert.Contains("JsonConverterAttribute(typeof(PayWireForm))", pay, StringComparison.Ordinal);
-        Assert.DoesNotContain("WireFormFactory", pay, StringComparison.Ordinal);
+        GoldenFile.AssertMatches(
+            Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "CodeGen", "Snapshots",
+                nameof(UnaffectedControlModule_EmitsUnchangedCSharp) + ".cs.txt"),
+            actual,
+            "Unaffected module emission drift (C5): a module without the changed union forms must emit identical C# to the base.");
     }
 }

@@ -57,8 +57,7 @@ internal static class WireFormWriter
             decl.Name,
             writers.Write(union, "value"),
             writers,
-            extraMembers: typeParams.Count > 0 ? EmitReadArgument : null,
-            handleNull: decl.TypeCases.Count == 0);
+            extraMembers: typeParams.Count > 0 ? EmitReadArgument : null);
         if (typeParams.Count > 0)
         {
             EmitFactory(classes, name, open);
@@ -104,9 +103,7 @@ internal static class WireFormWriter
             var argumentParsers = string.Concat(arguments.Values.Select(emitted =>
                 $", (object? __raw, string __path, bool __draft) => ReadArgument<{emitted}>(__raw, __path, options)"));
             var handleNull = type.Identity is BoundTypeIdentity.BuiltIn { Name: "String" }
-                || type.Identity is BoundTypeIdentity.TypeParameter
-                || (type.Identity is BoundTypeIdentity.Declared
-                    && registry.Analysis.DeclarationOf(type)?.Declaration is UnionDecl { TypeCases.Count: 0 });
+                || IsInlineUnion(type, registry.Analysis);
             EmitConverterClass(
                 classes,
                 $"{name}{generic}",
@@ -168,16 +165,23 @@ internal static class WireFormWriter
         && fields.Any(field => registry.Bind(field.Type) is { } type
             && TakesConverter(field, type, registry.Analysis, timeOnly));
 
+    private static bool IsInlineUnion(BoundType type, ModuleAnalysis analysis) =>
+        type.Identity is BoundTypeIdentity.Declared
+        && analysis.DeclarationOf(type)?.Declaration is UnionDecl { TypeCases.Count: 0 };
+
     private static bool TakesConverter(FieldDecl field, BoundType type, ModuleAnalysis analysis, bool timeOnly, bool genericCase = false)
     {
         var reading = ReadingOf(type, analysis);
         var readsField = type.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
             && TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter(name, genericCase)
             && reading.ParserReads;
+        var readsUnion = reading.NeedsUnionConverter && reading.ParserReads;
         if (!timeOnly)
-            return readsField || reading.TakesFieldConverter;
+            return readsField || reading.TakesFieldConverter
+                || (readsUnion && BoundaryParserTypeAnalyzer.HasBoundaryParser(field.Type, analysis));
         return type.Identity is BoundTypeIdentity.TypeParameter
-            || ((reading.ReadsTime || (genericCase && readsField)) && BoundaryParserTypeAnalyzer.HasBoundaryParser(field.Type, analysis));
+            || ((reading.ReadsTime || (genericCase && (readsField || readsUnion)))
+                && BoundaryParserTypeAnalyzer.HasBoundaryParser(field.Type, analysis));
     }
 
     private static void EmitArgumentPassthrough(StringBuilder sb, string name)
@@ -187,7 +191,6 @@ internal static class WireFormWriter
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"internal sealed class {name}<__T0> : {EmittedFrameworkTypeNames.JsonConverterOf}<__T0>");
         sb.AppendLine("{");
-        sb.AppendLine("    public override bool HandleNull => true;");
         sb.AppendLine($"    public override __T0 Read(ref {EmittedFrameworkTypeNames.Utf8JsonReader} reader, {EmittedFrameworkTypeNames.Type} typeToConvert, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
         sb.AppendLine("    {");
         sb.AppendLine($"        using {EmittedTypeNames.TrulicJson}.CivilTimeOperation __civilTime = {EmittedTypeNames.ParseSupportClass}.BeginJsonOperation();");
@@ -257,7 +260,8 @@ internal static class WireFormWriter
     }
 
     private readonly record struct TypeReading(
-        bool NeedsBaseConverter, bool HoldsTime, bool ParserReads, bool ReachesOptionAlias = false)
+        bool NeedsBaseConverter, bool HoldsTime, bool ParserReads, bool ReachesOptionAlias = false,
+        bool NeedsUnionConverter = false)
     {
         public bool ReadsTime => HoldsTime && ParserReads;
 
@@ -288,7 +292,13 @@ internal static class WireFormWriter
         }
         var declaration = analysis.DeclarationOf(type);
         if (declaration?.Declaration is not TypeAliasDecl alias)
-            return ArgumentsOf(type, analysis, activeAliases, needsBase: false, reads: ParserEmitter.ParserDeclarationOf(type, analysis) is not null);
+        {
+            var needsUnion = declaration?.Declaration is UnionDecl { TypeCases.Count: 0 }
+                or UnionDecl { TypeParams.Count: > 0 };
+            return ArgumentsOf(type, analysis, activeAliases, needsBase: false,
+                reads: ParserEmitter.ParserDeclarationOf(type, analysis) is not null,
+                needsUnion: needsUnion);
+        }
         if (!activeAliases.Add(type.Identity))
             return new(NeedsBaseConverter: false, HoldsTime: false, ParserReads: true);
         try
@@ -307,7 +317,8 @@ internal static class WireFormWriter
     }
 
     private static TypeReading ArgumentsOf(
-        BoundType type, ModuleAnalysis analysis, HashSet<BoundTypeIdentity> activeAliases, bool needsBase, bool reads)
+        BoundType type, ModuleAnalysis analysis, HashSet<BoundTypeIdentity> activeAliases, bool needsBase, bool reads,
+        bool needsUnion = false)
     {
         var holds = false;
         var optionAlias = false;
@@ -318,8 +329,9 @@ internal static class WireFormWriter
             holds |= reading.HoldsTime;
             reads &= reading.ParserReads;
             optionAlias |= reading.ReachesOptionAlias;
+            needsUnion |= reading.NeedsUnionConverter;
         }
-        return new(needsBase, holds, reads, optionAlias);
+        return new(needsBase, holds, reads, optionAlias, needsUnion);
     }
 
     private static void EmitReadArgument(StringBuilder sb)

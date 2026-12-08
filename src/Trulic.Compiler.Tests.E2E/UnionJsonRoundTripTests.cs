@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -12,12 +13,13 @@ public class UnionJsonRoundTripTests
 {
     private static readonly Lazy<Assembly> Probe1588Fixture = new(() => TimeTextJsonBoundaryGridTests.Compile(Probe1588Module));
     private static readonly Lazy<Assembly> PositionsFixture = new(() => TimeTextJsonBoundaryGridTests.Compile(PositionsModule));
+    private static readonly Lazy<Assembly> ControlFixture = new(() => TimeTextJsonBoundaryGridTests.Compile(ControlModule));
     private static readonly JsonSerializerOptions Unescaped = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     [Fact]
     public void ProbeModules_PassSemanticAnalysis()
     {
-        foreach (var source in new[] { Probe1588Module, PositionsModule })
+        foreach (var source in new[] { Probe1588Module, PositionsModule, ControlModule })
         {
             var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
             var errors = analysis.Diagnostics
@@ -388,7 +390,6 @@ public class UnionJsonRoundTripTests
         var readBoxDir = JsonSerializer.Deserialize(boxDirJson, boxDir);
         Assert.NotNull(readBoxDir);
         Assert.Equal(boxDirJson, JsonSerializer.Serialize(readBoxDir, boxDir));
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"V":null}""", boxDir));
 
         var countsInt = PositionType("Counts`1").MakeGenericType(typeof(long));
         var boxCounts = boxDef.MakeGenericType(countsInt);
@@ -396,7 +397,6 @@ public class UnionJsonRoundTripTests
         var readBoxCounts = JsonSerializer.Deserialize(boxCountsJson, boxCounts);
         Assert.NotNull(readBoxCounts);
         Assert.Equal(boxCountsJson, JsonSerializer.Serialize(readBoxCounts, boxCounts));
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"V":null}""", boxCounts));
 
         var loadedInt = PositionType("Loaded`1").MakeGenericType(typeof(long));
         var boxLoaded = boxDef.MakeGenericType(loadedInt);
@@ -408,13 +408,11 @@ public class UnionJsonRoundTripTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"V":null}""", boxLoaded));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"V":{"case":"List<T>","value":["x"]}}""", boxLoaded));
 
-        // Generic union case passthrough field holding an inline union refuses null too.
         var countsOfDirItem = PositionType("Counts`1+Variants+Item").MakeGenericType(dirType);
         const string countsOfDirJson = """{"Count":3,"Value":{"$type":"North"}}""";
         var readCountsOfDir = JsonSerializer.Deserialize(countsOfDirJson, countsOfDirItem);
         Assert.NotNull(readCountsOfDir);
         Assert.Equal(countsOfDirJson, JsonSerializer.Serialize(readCountsOfDir, countsOfDirItem));
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"Count":3,"Value":null}""", countsOfDirItem));
     }
 
     [Fact]
@@ -503,6 +501,203 @@ public class UnionJsonRoundTripTests
             Assert.Equal(json, JsonSerializer.Serialize(read, taggedHolder, Unescaped));
             Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(invalidJson, taggedHolder));
         }
+    }
+
+    [Fact]
+    public void R1_HostPositionsAndOpaqueArguments_KeepBaseNullBehavior()
+    {
+        var dirType = PositionType("Dir");
+        var countsInt = PositionType("Counts`1").MakeGenericType(typeof(long));
+
+        // Root null read and write for non-generic and generic inline unions
+        Assert.Null(JsonSerializer.Deserialize("null", dirType));
+        Assert.Equal("null", JsonSerializer.Serialize((object?)null, dirType));
+        Assert.Null(JsonSerializer.Deserialize("null", countsInt));
+        Assert.Equal("null", JsonSerializer.Serialize((object?)null, countsInt));
+
+        // Nullable host DTO property read and write
+        foreach (var unionType in new[] { dirType, countsInt })
+        {
+            var dtoType = typeof(HostNullableDto<>).MakeGenericType(unionType);
+            var readDto = JsonSerializer.Deserialize("""{"Heading":null}""", dtoType);
+            Assert.NotNull(readDto);
+            Assert.Null(dtoType.GetProperty("Heading")!.GetValue(readDto));
+            var writtenDto = JsonSerializer.Serialize(Activator.CreateInstance(dtoType, [null]), dtoType);
+            Assert.Equal("""{"Heading":null}""", writtenDto);
+
+            // Host List element read and write
+            var listType = typeof(List<>).MakeGenericType(unionType);
+            var readList = (System.Collections.IList)JsonSerializer.Deserialize("[null]", listType)!;
+            Assert.Single(readList);
+            Assert.Null(readList[0]);
+            var hostList = (System.Collections.IList)Activator.CreateInstance(listType)!;
+            hostList.Add(null);
+            Assert.Equal("[null]", JsonSerializer.Serialize(hostList, listType));
+        }
+
+        // Open generic shape opaque field keeps base null behavior (Control.trulic)
+        var holderOfString = ControlFixture.Value.GetType("Probe.Control.Holder`1", throwOnError: true)!
+            .MakeGenericType(typeof(string));
+        var readHolder = JsonSerializer.Deserialize("""{"Item":null}""", holderOfString);
+        Assert.NotNull(readHolder);
+        Assert.Null(holderOfString.GetProperty("Item")!.GetValue(readHolder));
+        Assert.Equal("""{"Item":null}""", JsonSerializer.Serialize(readHolder, holderOfString));
+
+        // Generic union case passthrough keeps base null behavior without invoking host HandleNull converter
+        var wrapDirOfString = PositionType("GenericCaseHolder`1+Variants+WrapDir").MakeGenericType(typeof(string));
+        var hostOptions = new JsonSerializerOptions { Converters = { new HostNullMarkerConverter() } };
+        const string passthroughJson = """{"H":{"$type":"North"},"V":null}""";
+        var readPassthrough = JsonSerializer.Deserialize(passthroughJson, wrapDirOfString, hostOptions);
+        Assert.NotNull(readPassthrough);
+        Assert.Null(wrapDirOfString.GetProperty("V")!.GetValue(readPassthrough));
+        Assert.Equal(passthroughJson, JsonSerializer.Serialize(readPassthrough, wrapDirOfString, hostOptions));
+    }
+
+    [Fact]
+    public void R2_RecordTypeArgument_LoadedOfLine_RefusesInvalidRecordAtEveryC4Position()
+    {
+        var validLine = new Dictionary<string, object?> { ["Qty"] = 7L };
+        var missingQty = new Dictionary<string, object?>();
+        var loadValidList = new Dictionary<string, object?> { ["case"] = "List<T>", ["value"] = new object?[] { validLine } };
+        var loadMissingList = new Dictionary<string, object?> { ["case"] = "List<T>", ["value"] = new object?[] { missingQty } };
+        var loadValidLine = new Dictionary<string, object?> { ["case"] = "Line", ["value"] = new Dictionary<string, object?> { ["Qty"] = 9L } };
+
+        // Direct field: Hold: Loaded<Line>
+        var recordArg = PositionType("RecordArgument");
+        foreach (var (input, json) in new (Dictionary<string, object?> Input, string Json)[]
+        {
+            (new() { ["Hold"] = loadValidList }, """{"Hold":{"case":"List<T>","value":[{"Qty":7}]}}"""),
+            (new() { ["Hold"] = loadValidLine }, """{"Hold":{"case":"Line","value":{"Qty":9}}}"""),
+        })
+        {
+            var parsed = Parse(recordArg, input);
+            Assert.Equal(json, JsonSerializer.Serialize(parsed, recordArg, Unescaped));
+            var read = JsonSerializer.Deserialize(json, recordArg);
+            Assert.Equal(parsed, read);
+            Assert.Equal(json, JsonSerializer.Serialize(read, recordArg, Unescaped));
+        }
+        AssertParseFails(recordArg, new Dictionary<string, object?> { ["Hold"] = loadMissingList });
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"Hold":{"case":"List<T>","value":[{}]}}""", recordArg));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"Hold":null}""", recordArg));
+
+        // Direct field: Hold: Counts<Line> (generic inline union with record type argument)
+        var genericRecordLone = PositionType("GenericRecordLone");
+        var countsLineValid = new Dictionary<string, object?> { ["$type"] = "Item", ["Count"] = 3L, ["Value"] = validLine };
+        var countsLineMissing = new Dictionary<string, object?> { ["$type"] = "Item", ["Count"] = 3L, ["Value"] = missingQty };
+        var parsedCountsLine = Parse(genericRecordLone, new Dictionary<string, object?> { ["Hold"] = countsLineValid });
+        const string countsLineJson = """{"Hold":{"$type":"Item","Count":3,"Value":{"Qty":7}}}""";
+        Assert.Equal(countsLineJson, JsonSerializer.Serialize(parsedCountsLine, genericRecordLone));
+        Assert.Equal(parsedCountsLine, JsonSerializer.Deserialize(countsLineJson, genericRecordLone));
+        AssertParseFails(genericRecordLone, new Dictionary<string, object?> { ["Hold"] = countsLineMissing });
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"Hold":{"$type":"Item","Count":3,"Value":{}}}""", genericRecordLone));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"Hold":null}""", genericRecordLone));
+
+        // List element: Holds: List<Loaded<Line>>
+        var recordArgList = PositionType("RecordArgumentList");
+        var parsedList = Parse(recordArgList, new Dictionary<string, object?> { ["Holds"] = new object?[] { loadValidList } });
+        const string listJson = """{"Holds":[{"case":"List<T>","value":[{"Qty":7}]}]}""";
+        Assert.Equal(listJson, JsonSerializer.Serialize(parsedList, recordArgList, Unescaped));
+        Assert.Equal(parsedList, JsonSerializer.Deserialize(listJson, recordArgList));
+        AssertParseFails(recordArgList, new Dictionary<string, object?> { ["Holds"] = new object?[] { loadMissingList } });
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"Holds":[{"case":"List<T>","value":[{}]}]}""", recordArgList));
+
+        // Option: Hold: Option<Loaded<Line>>
+        var recordArgOpt = PositionType("RecordArgumentOption");
+        var parsedOpt = Parse(recordArgOpt, new Dictionary<string, object?> { ["Hold"] = loadValidList });
+        const string optJson = """{"Hold":{"case":"List<T>","value":[{"Qty":7}]}}""";
+        Assert.Equal(optJson, JsonSerializer.Serialize(parsedOpt, recordArgOpt, Unescaped));
+        Assert.Equal(parsedOpt, JsonSerializer.Deserialize(optJson, recordArgOpt));
+        Assert.Equal(Parse(recordArgOpt, new Dictionary<string, object?> { ["Hold"] = null }),
+            JsonSerializer.Deserialize("""{"Hold":null}""", recordArgOpt));
+        AssertParseFails(recordArgOpt, new Dictionary<string, object?> { ["Hold"] = loadMissingList });
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"Hold":{"case":"List<T>","value":[{}]}}""", recordArgOpt));
+
+        // Map value: Holds: Map<String, Loaded<Line>>
+        var recordArgMap = PositionType("RecordArgumentMap");
+        var parsedMap = Parse(recordArgMap, new Dictionary<string, object?>
+        {
+            ["Holds"] = new Dictionary<string, object?> { ["k"] = loadValidList },
+        });
+        const string mapJson = """{"Holds":{"k":{"case":"List<T>","value":[{"Qty":7}]}}}""";
+        Assert.Equal(mapJson, JsonSerializer.Serialize(parsedMap, recordArgMap, Unescaped));
+        Assert.Equal(parsedMap, JsonSerializer.Deserialize(mapJson, recordArgMap));
+        AssertParseFails(recordArgMap, new Dictionary<string, object?>
+        {
+            ["Holds"] = new Dictionary<string, object?> { ["k"] = loadMissingList },
+        });
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"Holds":{"k":{"case":"List<T>","value":[{}]}}}""", recordArgMap));
+
+        // Nested generic record argument: Hold: Box<Loaded<Line>>
+        var recordArgBox = PositionType("RecordArgumentBox");
+        var parsedBox = Parse(recordArgBox, new Dictionary<string, object?>
+        {
+            ["Hold"] = new Dictionary<string, object?> { ["V"] = loadValidList },
+        });
+        const string boxJson = """{"Hold":{"V":{"case":"List<T>","value":[{"Qty":7}]}}}""";
+        Assert.Equal(boxJson, JsonSerializer.Serialize(parsedBox, recordArgBox, Unescaped));
+        Assert.Equal(parsedBox, JsonSerializer.Deserialize(boxJson, recordArgBox));
+        AssertParseFails(recordArgBox, new Dictionary<string, object?>
+        {
+            ["Hold"] = new Dictionary<string, object?> { ["V"] = loadMissingList },
+        });
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"Hold":{"V":{"case":"List<T>","value":[{}]}}}""", recordArgBox));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"Hold":{"V":null}}""", recordArgBox));
+
+        // Union case positions: non-generic inline case, tagged case, concrete field holding GenericCaseHolder<Line>,
+        // and concrete Loaded<Line> field on a generic union case record
+        var recordArgCase = PositionType("RecordArgumentCase");
+        var parsedCase = Parse(recordArgCase, new Dictionary<string, object?> { ["$type"] = "Wrap", ["L"] = loadValidList });
+        const string caseJson = """{"$type":"Wrap","L":{"case":"List<T>","value":[{"Qty":7}]}}""";
+        Assert.Equal(caseJson, JsonSerializer.Serialize(parsedCase, recordArgCase, Unescaped));
+        Assert.Equal(parsedCase, JsonSerializer.Deserialize(caseJson, recordArgCase));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"$type":"Wrap","L":{"case":"List<T>","value":[{}]}}""", recordArgCase));
+
+        var recordArgTagged = PositionType("RecordArgumentTagged");
+        var parsedTagged = Parse(recordArgTagged, new Dictionary<string, object?> { ["case"] = "Loaded<Line>", ["value"] = loadValidList });
+        const string taggedJson = """{"case":"Loaded<Line>","value":{"case":"List<T>","value":[{"Qty":7}]}}""";
+        Assert.Equal(taggedJson, JsonSerializer.Serialize(parsedTagged, recordArgTagged, Unescaped));
+        Assert.Equal(parsedTagged, JsonSerializer.Deserialize(taggedJson, recordArgTagged));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"case":"Loaded<Line>","value":{"case":"List<T>","value":[{}]}}""", recordArgTagged));
+
+        var recordArgGenericCase = PositionType("RecordArgumentGenericCase");
+        var parsedGenericCase = Parse(recordArgGenericCase, new Dictionary<string, object?>
+        {
+            ["Hold"] = new Dictionary<string, object?> { ["$type"] = "WrapLoad", ["L"] = loadValidList },
+        });
+        const string genericCaseJson = """{"Hold":{"$type":"WrapLoad","L":{"case":"List<T>","value":[{"Qty":7}]}}}""";
+        Assert.Equal(genericCaseJson, JsonSerializer.Serialize(parsedGenericCase, recordArgGenericCase, Unescaped));
+        Assert.Equal(parsedGenericCase, JsonSerializer.Deserialize(genericCaseJson, recordArgGenericCase));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"Hold":{"$type":"WrapLoad","L":{"case":"List<T>","value":[{}]}}}""", recordArgGenericCase));
+
+        var concreteCaseWrap = PositionType("ConcreteRecordCase`1+Variants+Wrap").MakeGenericType(typeof(long));
+        const string concreteWrapJson = """{"L":{"case":"List<T>","value":[{"Qty":7}]},"V":1}""";
+        var readConcreteWrap = JsonSerializer.Deserialize(concreteWrapJson, concreteCaseWrap);
+        Assert.NotNull(readConcreteWrap);
+        Assert.Equal(concreteWrapJson, JsonSerializer.Serialize(readConcreteWrap, concreteCaseWrap, Unescaped));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"L":{"case":"List<T>","value":[{}]},"V":1}""", concreteCaseWrap));
+    }
+
+    private sealed record HostNullableDto<T>(T? Heading);
+
+    private sealed class HostNullMarkerConverter : JsonConverter<string?>
+    {
+        public override bool HandleNull => true;
+
+        public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.TokenType == JsonTokenType.Null ? "host-null" : reader.GetString();
+
+        public override void Write(Utf8JsonWriter writer, string? value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value ?? "host-null");
     }
 
     private static Type Probe1588Type(string name) =>
@@ -688,5 +883,55 @@ public class UnionJsonRoundTripTests
         }
 
         union TaggedHolder(Dir, Counts<Integer>, Loaded<Integer>)
+
+        shape RecordArgument {
+          Hold: Loaded<Line>
+        }
+
+        shape GenericRecordLone {
+          Hold: Counts<Line>
+        }
+
+        shape RecordArgumentList {
+          Holds: List<Loaded<Line>>
+        }
+
+        shape RecordArgumentOption {
+          Hold: Option<Loaded<Line>>
+        }
+
+        shape RecordArgumentMap {
+          Holds: Map<String, Loaded<Line>>
+        }
+
+        shape RecordArgumentBox {
+          Hold: Box<Loaded<Line>>
+        }
+
+        union RecordArgumentCase {
+          Wrap(L: Loaded<Line>)
+        }
+
+        union RecordArgumentTagged(Loaded<Line>)
+
+        shape RecordArgumentGenericCase {
+          Hold: GenericCaseHolder<Line>
+        }
+
+        union ConcreteRecordCase<T> {
+          Wrap(L: Loaded<Line>, V: T)
+        }
+        """;
+
+    private const string ControlModule = """
+        module Probe.Control
+
+        shape Simple {
+          Qty: Integer
+        }
+
+        shape Holder<T> {
+          Item: T
+        }
         """;
 }
