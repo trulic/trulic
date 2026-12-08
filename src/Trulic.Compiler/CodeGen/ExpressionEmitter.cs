@@ -2555,7 +2555,10 @@ public static partial class ExpressionEmitter
         var parts = count is { } prefix ? qualified.Parts.Take(prefix).ToList() : qualified.Parts;
         var variant = count is null
             ? analysis.Typed.SymbolOf(qualified) as Analysis.Binding.Symbol.Variant
-              ?? (analysis.Typed.PathPrefixCaseOf(qualified.Location) is { } split && split.Parts == qualified.Parts.Count
+              ?? (!qualified.Parts[0].StartsWith("global::", StringComparison.Ordinal)
+                  && analysis.Typed.PathPrefixCaseOf(qualified.Location) is { } split
+                  && split.Parts == qualified.Parts.Count
+                  && string.Equals(split.Case.Name, qualified.Parts[^1], StringComparison.Ordinal)
                   ? split.Case
                   : null)
             : prefixCase;

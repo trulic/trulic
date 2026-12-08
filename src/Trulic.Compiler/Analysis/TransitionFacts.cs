@@ -98,20 +98,42 @@ internal static class TransitionFacts
 
     internal static Func<string, IReadOnlyList<FieldDecl>?> RecordFieldsIn(ModuleDecl module, IEnumerable<ModuleDecl> modules)
     {
+        var byType = RecordFieldsByTypeIn(module, modules);
+        return name => byType(TypeRef.Simple(name));
+    }
+
+    internal static Func<TypeRef, IReadOnlyList<FieldDecl>?> RecordFieldsByTypeIn(ModuleDecl module, IEnumerable<ModuleDecl> modules)
+    {
         var lookup = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
         foreach (var m in modules.Prepend(module))
             if (!lookup.ContainsKey(m.Name)) lookup[m.Name] = m;
-        return name =>
+        return type =>
         {
-            var simple = name.Contains('.') ? name[(name.LastIndexOf('.') + 1)..] : name;
-            return VariantDomains.TypeDeclaringModule(module, simple, lookup)?.Declarations
-                .FirstOrDefault(d => VariantDomains.DeclaredTypeName(d) == simple) switch
+            var simple = type.Name.Contains('.') ? type.Name[(type.Name.LastIndexOf('.') + 1)..] : type.Name;
+            var decl = VariantDomains.TypeDeclaringModule(module, simple, lookup)?.Declarations
+                .FirstOrDefault(d => VariantDomains.DeclaredTypeName(d) == simple);
+            var (typeParams, fields) = decl switch
             {
-                ShapeDecl shape => shape.Fields,
-                EntityDecl entity => entity.Fields,
-                _ => null,
+                ShapeDecl shape => (shape.TypeParams, shape.Fields),
+                EntityDecl entity => (entity.TypeParams, entity.Fields),
+                _ => ((IReadOnlyList<string>?)null, (IReadOnlyList<FieldDecl>?)null),
             };
+            if (fields is null || typeParams is null || typeParams.Count == 0 || type.TypeArgs.Count != typeParams.Count)
+                return fields;
+            var subst = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+            for (var i = 0; i < typeParams.Count; i++)
+                subst[typeParams[i]] = type.TypeArgs[i];
+            return [.. fields.Select(f => f with { Type = SubstituteTypeRef(f.Type, subst) })];
         };
+    }
+
+    private static TypeRef SubstituteTypeRef(TypeRef type, IReadOnlyDictionary<string, TypeRef> subst)
+    {
+        if (type.TypeArgs.Count == 0 && subst.TryGetValue(type.Name, out var replacement))
+            return replacement;
+        if (type.TypeArgs.Count == 0)
+            return type;
+        return type with { TypeArgs = [.. type.TypeArgs.Select(arg => SubstituteTypeRef(arg, subst))] };
     }
 
     internal static bool HasSeed(TransitionsBlock block) =>

@@ -1156,9 +1156,11 @@ internal static class UfcsRewriter
                             _moduleAnalysis) == ColorColorCalls.StaticMember.None))
                 {
                     var prefix = qualifiedTarget.Parts.Take(qualifiedTarget.Parts.Count - 1).ToList();
+                    var qualifiedPrefix = new QualifiedIdentifierExpr(prefix, qualifiedTarget.Location);
                     AstNode receiver = !scope.ContainsKey(prefix[0])
-                                       && _moduleAnalysis?.ExampleRoot(prefix) is not null
-                        ? new QualifiedIdentifierExpr(prefix, qualifiedTarget.Location)
+                                       && (_moduleAnalysis?.ExampleRoot(prefix) is not null
+                                           || ResolveOwnedType(qualifiedPrefix, scope).Type is not null)
+                        ? qualifiedPrefix
                         : new IdentifierExpr(qualifiedTarget.Parts[0], qualifiedTarget.Location);
                     if (receiver is IdentifierExpr)
                     {
@@ -1282,8 +1284,10 @@ internal static class UfcsRewriter
                             : ResolveVariantDomain(_moduleAnalysis?.ResolveBaseType(successBound)))
                         ?? domain;
                     domain = handledErrors;
-                    if (SubjectAliasEntry(handling.Success).Entry is { Depth: > 0 } successAlias)
-                        handling = handling with { SuccessAliasHops = successAlias.Depth };
+                    var successAliasHops = (successBound is null ? null : _moduleAnalysis?.ResolveBaseType(successBound))?.AliasHops
+                        ?? SubjectAliasEntry(handling.Success).Entry?.Depth ?? 0;
+                    if (successAliasHops > 0)
+                        handling = handling with { SuccessAliasHops = successAliasHops };
                 }
                 var outerPatternValueNames = _patternValueNames;
                 var arms = match.Arms
@@ -1333,10 +1337,13 @@ internal static class UfcsRewriter
                     && arms.Any(arm => HoldsTheWholeValue(arm.Pattern));
                 if (bindsAlias)
                     arms = arms
-                        .Select(arm => HoldsTheWholeValue(arm.Pattern)
-                                       || Binding.ExpressionTypes.IsWildcard(arm.Pattern)
-                            ? arm
-                            : arm with { Pattern = ThroughAliasValue(arm.Pattern, subjectResolution!) })
+                        .Select(arm => arm.Pattern is BindingPattern { Case: ConstructExpr caseCtor } binding
+                                       && _moduleAnalysis?.Typed.ScalarPatternOf(caseCtor) is null
+                            ? arm with { Pattern = binding with { Case = ThroughAliasValue(caseCtor, subjectResolution!) } }
+                            : HoldsTheWholeValue(arm.Pattern)
+                              || Binding.ExpressionTypes.IsWildcard(arm.Pattern)
+                                ? arm
+                                : arm with { Pattern = ThroughAliasValue(arm.Pattern, subjectResolution!) })
                         .ToList();
                 var declaredSubject = subjectBoundType
                     ?? (subjectType is { } typedSubject ? _moduleAnalysis?.BindType(typedSubject) : null);
@@ -2643,6 +2650,7 @@ internal static class UfcsRewriter
 
     private static bool HoldsTheWholeValue(AstNode pattern) =>
         Binding.ExpressionTypes.TopBinder(pattern) is not null
+        || pattern is BindingPattern { Case: ConstructExpr }
         || pattern is BindingPattern { Case: var @case }
            && _moduleAnalysis?.Typed.ScalarPatternOf(@case) is not null;
 

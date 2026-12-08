@@ -776,7 +776,7 @@ public sealed partial class Parser
 
     private bool LooksLikeTypeCaseEnd() =>
         _armPatternDepth > 0
-        && Kind is TokenKind.Identifier or TokenKind.Arrow or TokenKind.When or TokenKind.Comma or TokenKind.RParen;
+        && Kind is TokenKind.Identifier or TokenKind.Arrow or TokenKind.When or TokenKind.Comma or TokenKind.RParen or TokenKind.LParen;
 
     private bool LooksLikeVariantAfterTypeArguments() => Kind == TokenKind.Dot && IsAnyName(Peek().Kind);
 
