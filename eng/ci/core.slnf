@@ -5,7 +5,8 @@
       "Trulic.Compiler.Tests\\Trulic.Compiler.Tests.csproj",
       "Trulic.Compiler.Tests.E2E\\Trulic.Compiler.Tests.E2E.csproj",
       "Trulic.Analyzers.Tests\\Trulic.Analyzers.Tests.csproj",
-      "Trulic.Testing\\Trulic.Testing.csproj"
+      "Trulic.Testing\\Trulic.Testing.csproj",
+      "Trulic.Cli\\Trulic.Cli.csproj"
     ]
   }
 }

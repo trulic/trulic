@@ -158,17 +158,19 @@ dotnet_diagnostic.CA2007.severity = none
 # Keep the fast, applicable Reliability and Security checks that sit outside
 # latest-recommended without pulling in the interprocedural data-flow rules
 # (CA2000, CA2100, CA3001-CA3012, CA5389, CA5390, CA5403) that dominate
-# compile time.
-dotnet_diagnostic.CA2002.severity = warning  # do not lock on objects with weak identity
-dotnet_diagnostic.CA2008.severity = warning  # do not create tasks without passing a TaskScheduler
-dotnet_diagnostic.CA2025.severity = warning  # do not pass disposables into unawaited tasks
-dotnet_diagnostic.CA5392.severity = warning  # use DefaultDllImportSearchPaths for P/Invokes
-dotnet_diagnostic.CA5394.severity = warning  # do not use insecure randomness
+# compile time: weak-identity locks (CA2002), TaskScheduler (CA2008),
+# disposables in unawaited tasks (CA2025), P/Invoke search paths (CA5392),
+# and insecure randomness (CA5394).
+dotnet_diagnostic.CA2002.severity = warning
+dotnet_diagnostic.CA2008.severity = warning
+dotnet_diagnostic.CA2025.severity = warning
+dotnet_diagnostic.CA5392.severity = warning
+dotnet_diagnostic.CA5394.severity = warning
 
 # Inapplicable data-flow rules still in latest-recommended: Trulic uses no
-# XSLT and no legacy binary/SOAP deserializers.
-dotnet_diagnostic.CA3076.severity = none     # insecure XSLT script execution
-dotnet_diagnostic.CA5360.severity = none     # dangerous methods in deserialization
+# XSLT (CA3076) and no legacy binary/SOAP deserializers (CA5360).
+dotnet_diagnostic.CA3076.severity = none
+dotnet_diagnostic.CA5360.severity = none
 
 # ---------------------------------------------------------------------------
 # Per-project analyzer suppressions (migrated from <NoWarn> in the .csproj

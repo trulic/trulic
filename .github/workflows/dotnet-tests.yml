@@ -156,7 +156,7 @@ jobs:
 
       - name: Build LSP and CLI tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet build eng/ci/tooling.slnf -c Release
+        run: dotnet build eng/ci/tooling.slnf -c Release -p:EnableNETAnalyzers=false
 
       - name: LSP Tests
         if: steps.changes.outputs.run == 'true'

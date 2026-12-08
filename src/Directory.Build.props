@@ -11,8 +11,8 @@
          producing warnings or errors. -->
     <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
     <!-- Run .NET analyzers on shipping/toolchain projects; test suites and
-         benchmarks stay on compiler warnings, nullable analysis, cref checks,
-         and xunit.analyzers. -->
+         benchmarks stay on compiler warnings, nullable analysis, and cref
+         checks (xunit.analyzers stays active in IDEs via Directory.Build.targets). -->
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <EnableNETAnalyzers Condition="'$(MSBuildProjectName)' == 'Trulic.Benchmarks' or $(MSBuildProjectName.EndsWith('.Tests')) or $(MSBuildProjectName.EndsWith('.Tests.E2E'))">false</EnableNETAnalyzers>
     <!-- Cite, do not restate (#813): a `see cref` is only a citation if it
