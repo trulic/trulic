@@ -772,30 +772,45 @@ public class UnionJsonRoundTripTests
             """{"First":{"$type":"North"},"Second":null}""", duo));
         Assert.Equal("$.Second", nullSecond.Path);
 
-        // Registered JsonConverter<Direction> preserves the field path and still refuses null.
-        var hostConverter = (JsonConverter)Activator.CreateInstance(
-            typeof(HostSingleTokenConverter<>).MakeGenericType(direction), "N", directionNorth)!;
-        var customOptions = new JsonSerializerOptions { Converters = { hostConverter } };
-        const string customDuoJson = """{"First":"N","Second":"N"}""";
-        var readCustomDuo = JsonSerializer.Deserialize(customDuoJson, duo, customOptions);
-        Assert.NotNull(readCustomDuo);
-        Assert.Equal(customDuoJson, JsonSerializer.Serialize(readCustomDuo, duo, customOptions));
-        var badCustomSecond = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
-            """{"First":"N","Second":"X"}""", duo, customOptions));
-        Assert.Equal("$.Second", badCustomSecond.Path);
-        var nullCustomFirst = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
-            """{"First":null,"Second":"N"}""", duo, customOptions));
-        Assert.Equal("$.First", nullCustomFirst.Path);
+        var directionSouth = Activator.CreateInstance(ControlRouteType("Direction+Variants+South"), 5L)!;
+        var duoWithSouthSecond = Activator.CreateInstance(duo, directionNorth, directionSouth)!;
 
-        // Registered JsonConverter<object> (non-JsonConverter<T>) matching Direction stays usable like the base.
-        var envelope = ControlRouteType("Envelope");
-        var boxedOptions = new JsonSerializerOptions { Converters = { new HostObjectTokenConverter(direction, "N", directionNorth) } };
-        const string customEnvelopeJson = """{"Heading":"N"}""";
-        var readBoxed = JsonSerializer.Deserialize(customEnvelopeJson, envelope, boxedOptions);
-        Assert.NotNull(readBoxed);
-        Assert.Equal(customEnvelopeJson, JsonSerializer.Serialize(readBoxed, envelope, boxedOptions));
-        var nullBoxed = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"Heading":null}""", envelope, boxedOptions));
-        Assert.Equal("$.Heading", nullBoxed.Path);
+        // Typed, factory, boxed JsonConverter<object>, and boxed factory converters all preserve field paths on read & write.
+        var typedConverter = (JsonConverter)Activator.CreateInstance(
+            typeof(HostSingleTokenConverter<>).MakeGenericType(direction), "N", directionNorth)!;
+        var hostConverters = new JsonConverter[]
+        {
+            typedConverter,
+            new HostConverterFactory(direction, () => (JsonConverter)Activator.CreateInstance(
+                typeof(HostSingleTokenConverter<>).MakeGenericType(direction), "N", directionNorth)!),
+            new HostObjectTokenConverter(direction, "N", directionNorth),
+            new HostConverterFactory(direction, () => new HostObjectTokenConverter(direction, "N", directionNorth)),
+        };
+
+        const string customDuoJson = """{"First":"N","Second":"N"}""";
+        foreach (var hostConverter in hostConverters)
+        {
+            var customOptions = new JsonSerializerOptions { Converters = { hostConverter } };
+            var readCustomDuo = JsonSerializer.Deserialize(customDuoJson, duo, customOptions);
+            Assert.NotNull(readCustomDuo);
+            Assert.Equal(customDuoJson, JsonSerializer.Serialize(readCustomDuo, duo, customOptions));
+
+            var badReadSecond = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+                """{"First":"N","Second":"X"}""", duo, customOptions));
+            Assert.Equal("$.Second", badReadSecond.Path);
+
+            var badWriteSecond = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(
+                duoWithSouthSecond, duo, customOptions));
+            Assert.Equal("$.Second", badWriteSecond.Path);
+
+            var nullTokenSecond = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+                """{"First":"N","Second":null}""", duo, customOptions));
+            Assert.Equal("$.Second", nullTokenSecond.Path);
+
+            var nullResultSecond = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+                """{"First":"N","Second":"null-result"}""", duo, customOptions));
+            Assert.Equal("$.Second", nullResultSecond.Path);
+        }
     }
 
     private static Type ControlRouteType(string name) =>
@@ -804,10 +819,19 @@ public class UnionJsonRoundTripTests
     private sealed class HostSingleTokenConverter<T>(string token, T instance) : JsonConverter<T>
     {
         public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            reader.GetString() == token ? instance : throw new JsonException("unexpected token");
+            reader.GetString() switch
+            {
+                var s when s == token => instance,
+                "null-result" => default!,
+                _ => throw new JsonException("unexpected token"),
+            };
 
-        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
+        {
+            if (!Equals(value, instance))
+                throw new JsonException("unexpected value");
             writer.WriteStringValue(token);
+        }
     }
 
     private sealed class HostObjectTokenConverter(Type targetType, string token, object instance) : JsonConverter<object>
@@ -815,10 +839,26 @@ public class UnionJsonRoundTripTests
         public override bool CanConvert(Type typeToConvert) => typeToConvert == targetType;
 
         public override object Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            reader.GetString() == token ? instance : throw new JsonException("unexpected token");
+            reader.GetString() switch
+            {
+                var s when s == token => instance,
+                "null-result" => null!,
+                _ => throw new JsonException("unexpected token"),
+            };
 
-        public override void Write(Utf8JsonWriter writer, object value, JsonSerializerOptions options) =>
+        public override void Write(Utf8JsonWriter writer, object value, JsonSerializerOptions options)
+        {
+            if (!Equals(value, instance))
+                throw new JsonException("unexpected value");
             writer.WriteStringValue(token);
+        }
+    }
+
+    private sealed class HostConverterFactory(Type targetType, Func<JsonConverter> create) : JsonConverterFactory
+    {
+        public override bool CanConvert(Type typeToConvert) => typeToConvert == targetType;
+
+        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) => create();
     }
 
     private sealed record HostNullableDto<T>(T? Heading);
