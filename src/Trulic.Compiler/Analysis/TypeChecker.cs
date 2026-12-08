@@ -885,14 +885,19 @@ public sealed partial class TypeChecker
     private void CheckFunction(FunctionDecl func)
     {
         // Param types and duplicate/capability parameter collisions
+        var emitsFacade = func.Kind != FunctionKind.Extern
+            && func.Visibility.EmitsPublic()
+            && _checkedModule is not null
+            && func.Params.Any(p => _checkedModule.Declarations.OfType<TypeAliasDecl>()
+                .Any(alias => string.Equals(alias.Name, p.Type.Name, StringComparison.Ordinal)));
         var seenParams = new HashSet<string>(StringComparer.Ordinal);
-        var seenFacadeParams = new HashSet<string>(StringComparer.Ordinal);
+        var seenFacadeParams = emitsFacade ? new HashSet<string>(StringComparer.Ordinal) : null;
         foreach (var param in func.Params)
         {
             CheckTypeRef(param.Type);
             var emitted = CommonEmitter.EscapeCSharpIdentifier(param.Name);
-            var facade = CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(param.Name));
-            if (!seenParams.Add(emitted) || !seenFacadeParams.Add(facade))
+            var facade = emitsFacade ? CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(param.Name)) : null;
+            if (!seenParams.Add(emitted) || seenFacadeParams is not null && !seenFacadeParams.Add(facade!))
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
@@ -904,7 +909,7 @@ public sealed partial class TypeChecker
                      && func.Capabilities.FirstOrDefault(cap =>
                          Capabilities.Declared.Contains(cap)
                          && (CommonEmitter.CapabilityReference(cap) == emitted
-                             || CommonEmitter.CapabilityReference(cap) == facade)) is { } capability)
+                             || facade is not null && CommonEmitter.CapabilityReference(cap) == facade)) is { } capability)
             {
                 var capParam = CommonEmitter.CapabilityReference(capability);
                 _diagnostics.Add(new Diagnostic(
