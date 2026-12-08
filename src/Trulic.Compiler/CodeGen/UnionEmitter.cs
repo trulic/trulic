@@ -50,7 +50,9 @@ public static class UnionEmitter
                 converterAttribute: typeWireForm?.Attribute)
                 + typeWireForm?.Class + converters.Classes;
         }
-        var wireForm = WireFormWriter.UnionConverter(decl, parserRegistry);
+        var wireForm = decl.TypeParams.Count == 0
+            ? WireFormWriter.UnionConverter(decl, parserRegistry)
+            : null;
         return EmitAbstractUnion(decl.Name, decl.TypeParams, variants, decl.Doc, isDomainEvent, parsers, docCrefs,
             declared, rechecked: ExpressionEmitter.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true,
             fieldAttributes: converters.Attributes, converterAttribute: wireForm?.Attribute) + wireForm?.Class + converters.Classes;

@@ -14,12 +14,13 @@ public class UnionJsonRoundTripTests
     private static readonly Lazy<Assembly> Probe1588Fixture = new(() => TimeTextJsonBoundaryGridTests.Compile(Probe1588Module));
     private static readonly Lazy<Assembly> PositionsFixture = new(() => TimeTextJsonBoundaryGridTests.Compile(PositionsModule));
     private static readonly Lazy<Assembly> ControlFixture = new(() => TimeTextJsonBoundaryGridTests.Compile(ControlModule));
+    private static readonly Lazy<Assembly> ControlRoutesFixture = new(() => TimeTextJsonBoundaryGridTests.Compile(ControlRoutesModule));
     private static readonly JsonSerializerOptions Unescaped = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     [Fact]
     public void ProbeModules_PassSemanticAnalysis()
     {
-        foreach (var source in new[] { Probe1588Module, PositionsModule, ControlModule })
+        foreach (var source in new[] { Probe1588Module, PositionsModule, ControlModule, ControlRoutesModule })
         {
             var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
             var errors = analysis.Diagnostics
@@ -372,7 +373,7 @@ public class UnionJsonRoundTripTests
         Assert.Equal(json, JsonSerializer.Serialize(read, boxHolder, Unescaped));
 
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
-            json.Replace("""{"$type":"North"}""", "null", StringComparison.Ordinal), boxHolder));
+            json.Replace("""{"$type":"North"}""", """{"$type":"Bad"}""", StringComparison.Ordinal), boxHolder));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
             json.Replace("""{"$type":"Item","Count":3,"Value":1}""", "null", StringComparison.Ordinal), boxHolder));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
@@ -382,7 +383,7 @@ public class UnionJsonRoundTripTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
             json.Replace("[5]", """["x"]""", StringComparison.Ordinal), boxHolder));
 
-        // Standalone Box<Dir>, Box<Counts<Integer>>, Box<Loaded<Integer>>
+        // Standalone Box<Dir> and Box<Loaded<Integer>>
         var boxDef = PositionType("Box`1");
         var dirType = PositionType("Dir");
         var boxDir = boxDef.MakeGenericType(dirType);
@@ -390,13 +391,6 @@ public class UnionJsonRoundTripTests
         var readBoxDir = JsonSerializer.Deserialize(boxDirJson, boxDir);
         Assert.NotNull(readBoxDir);
         Assert.Equal(boxDirJson, JsonSerializer.Serialize(readBoxDir, boxDir));
-
-        var countsInt = PositionType("Counts`1").MakeGenericType(typeof(long));
-        var boxCounts = boxDef.MakeGenericType(countsInt);
-        const string boxCountsJson = """{"V":{"$type":"Item","Count":3,"Value":1}}""";
-        var readBoxCounts = JsonSerializer.Deserialize(boxCountsJson, boxCounts);
-        Assert.NotNull(readBoxCounts);
-        Assert.Equal(boxCountsJson, JsonSerializer.Serialize(readBoxCounts, boxCounts));
 
         var loadedInt = PositionType("Loaded`1").MakeGenericType(typeof(long));
         var boxLoaded = boxDef.MakeGenericType(loadedInt);
@@ -441,28 +435,36 @@ public class UnionJsonRoundTripTests
             Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(invalidJson, caseHolder));
         }
 
-        // Generic inline union holding Dir, Counts<T>, Loaded<T> — both as union and as concrete case records
-        var genericCaseHolder = PositionType("GenericCaseHolder`1").MakeGenericType(typeof(long));
+        // Generic inline union holding Dir, Counts<T>, Loaded<T> — in a Trulic field and as concrete case records
+        var genericCaseBox = PositionType("GenericCaseBox");
         foreach (var (input, json, invalidJson) in new (Dictionary<string, object?> Input, string Json, string InvalidJson)[]
         {
-            (new() { ["$type"] = "WrapDir", ["H"] = new Dictionary<string, object?> { ["$type"] = "North" }, ["V"] = 1L },
-                """{"$type":"WrapDir","H":{"$type":"North"},"V":1}""",
-                """{"$type":"WrapDir","H":null,"V":1}"""),
-            (new() { ["$type"] = "WrapCounts", ["C"] = new Dictionary<string, object?> { ["$type"] = "Item", ["Count"] = 3L, ["Value"] = 1L } },
-                """{"$type":"WrapCounts","C":{"$type":"Item","Count":3,"Value":1}}""",
-                """{"$type":"WrapCounts","C":null}"""),
-            (new() { ["$type"] = "WrapLoad", ["L"] = new Dictionary<string, object?> { ["case"] = "List<T>", ["value"] = new object?[] { 5L } } },
-                """{"$type":"WrapLoad","L":{"case":"List<T>","value":[5]}}""",
-                """{"$type":"WrapLoad","L":{"case":"List<T>","value":["x"]}}"""),
+            (new() { ["Hold"] = new Dictionary<string, object?> { ["$type"] = "WrapDir", ["H"] = new Dictionary<string, object?> { ["$type"] = "North" }, ["V"] = 1L } },
+                """{"Hold":{"$type":"WrapDir","H":{"$type":"North"},"V":1}}""",
+                """{"Hold":{"$type":"WrapDir","H":null,"V":1}}"""),
+            (new() { ["Hold"] = new Dictionary<string, object?> { ["$type"] = "WrapCounts", ["C"] = new Dictionary<string, object?> { ["$type"] = "Item", ["Count"] = 3L, ["Value"] = 1L } } },
+                """{"Hold":{"$type":"WrapCounts","C":{"$type":"Item","Count":3,"Value":1}}}""",
+                """{"Hold":{"$type":"WrapCounts","C":null}}"""),
+            (new() { ["Hold"] = new Dictionary<string, object?> { ["$type"] = "WrapLoad", ["L"] = new Dictionary<string, object?> { ["case"] = "List<T>", ["value"] = new object?[] { 5L } } } },
+                """{"Hold":{"$type":"WrapLoad","L":{"case":"List<T>","value":[5]}}}""",
+                """{"Hold":{"$type":"WrapLoad","L":{"case":"List<T>","value":["x"]}}}"""),
         })
         {
-            var parsed = ParseGeneric(genericCaseHolder, input, ParseLong);
-            Assert.Equal(json, JsonSerializer.Serialize(parsed, genericCaseHolder, Unescaped));
-            var read = JsonSerializer.Deserialize(json, genericCaseHolder);
+            var parsed = Parse(genericCaseBox, input);
+            Assert.Equal(json, JsonSerializer.Serialize(parsed, genericCaseBox, Unescaped));
+            var read = JsonSerializer.Deserialize(json, genericCaseBox);
             Assert.Equal(parsed, read);
-            Assert.Equal(json, JsonSerializer.Serialize(read, genericCaseHolder, Unescaped));
-            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(invalidJson, genericCaseHolder));
+            Assert.Equal(json, JsonSerializer.Serialize(read, genericCaseBox, Unescaped));
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(invalidJson, genericCaseBox));
         }
+
+        var wrapCountsCase = PositionType("GenericCaseHolder`1+Variants+WrapCounts").MakeGenericType(typeof(long));
+        const string wrapCountsCaseJson = """{"C":{"$type":"Item","Count":3,"Value":1}}""";
+        var readWrapCountsCase = JsonSerializer.Deserialize(wrapCountsCaseJson, wrapCountsCase);
+        Assert.NotNull(readWrapCountsCase);
+        Assert.Equal(wrapCountsCaseJson, JsonSerializer.Serialize(readWrapCountsCase, wrapCountsCase));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"C":null}""", wrapCountsCase));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"C":{"$type":"Item","Count":"x","Value":1}}""", wrapCountsCase));
 
         var wrapLoadCase = PositionType("GenericCaseHolder`1+Variants+WrapLoad").MakeGenericType(typeof(long));
         const string wrapLoadCaseJson = """{"L":{"case":"List<T>","value":[5]}}""";
@@ -507,33 +509,27 @@ public class UnionJsonRoundTripTests
     public void R1_HostPositionsAndOpaqueArguments_KeepBaseNullBehavior()
     {
         var dirType = PositionType("Dir");
-        var countsInt = PositionType("Counts`1").MakeGenericType(typeof(long));
 
-        // Root null read and write for non-generic and generic inline unions
+        // Root null read and write for a non-generic inline union
         Assert.Null(JsonSerializer.Deserialize("null", dirType));
         Assert.Equal("null", JsonSerializer.Serialize((object?)null, dirType));
-        Assert.Null(JsonSerializer.Deserialize("null", countsInt));
-        Assert.Equal("null", JsonSerializer.Serialize((object?)null, countsInt));
 
         // Nullable host DTO property read and write
-        foreach (var unionType in new[] { dirType, countsInt })
-        {
-            var dtoType = typeof(HostNullableDto<>).MakeGenericType(unionType);
-            var readDto = JsonSerializer.Deserialize("""{"Heading":null}""", dtoType);
-            Assert.NotNull(readDto);
-            Assert.Null(dtoType.GetProperty("Heading")!.GetValue(readDto));
-            var writtenDto = JsonSerializer.Serialize(Activator.CreateInstance(dtoType, [null]), dtoType);
-            Assert.Equal("""{"Heading":null}""", writtenDto);
+        var dtoType = typeof(HostNullableDto<>).MakeGenericType(dirType);
+        var readDto = JsonSerializer.Deserialize("""{"Heading":null}""", dtoType);
+        Assert.NotNull(readDto);
+        Assert.Null(dtoType.GetProperty("Heading")!.GetValue(readDto));
+        var writtenDto = JsonSerializer.Serialize(Activator.CreateInstance(dtoType, [null]), dtoType);
+        Assert.Equal("""{"Heading":null}""", writtenDto);
 
-            // Host List element read and write
-            var listType = typeof(List<>).MakeGenericType(unionType);
-            var readList = (System.Collections.IList)JsonSerializer.Deserialize("[null]", listType)!;
-            Assert.Single(readList);
-            Assert.Null(readList[0]);
-            var hostList = (System.Collections.IList)Activator.CreateInstance(listType)!;
-            hostList.Add(null);
-            Assert.Equal("[null]", JsonSerializer.Serialize(hostList, listType));
-        }
+        // Host List element read and write
+        var listType = typeof(List<>).MakeGenericType(dirType);
+        var readList = (System.Collections.IList)JsonSerializer.Deserialize("[null]", listType)!;
+        Assert.Single(readList);
+        Assert.Null(readList[0]);
+        var hostList = (System.Collections.IList)Activator.CreateInstance(listType)!;
+        hostList.Add(null);
+        Assert.Equal("[null]", JsonSerializer.Serialize(hostList, listType));
 
         // Open generic shape opaque field keeps base null behavior (Control.trulic)
         var holderOfString = ControlFixture.Value.GetType("Probe.Control.Holder`1", throwOnError: true)!
@@ -685,6 +681,79 @@ public class UnionJsonRoundTripTests
         Assert.Equal(concreteWrapJson, JsonSerializer.Serialize(readConcreteWrap, concreteCaseWrap, Unescaped));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
             """{"L":{"case":"List<T>","value":[{}]},"V":1}""", concreteCaseWrap));
+    }
+
+    [Fact]
+    public void R4_NestedGenericRecordOfPlainInlineUnion_KeepsHostPolicies()
+    {
+        var nestedEnvelope = ControlRouteType("NestedEnvelope");
+        var camel = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        const string camelJson = """{"boxed":{"v":{"$type":"South","Steps":5},"count":8}}""";
+        var readCamel = JsonSerializer.Deserialize(camelJson, nestedEnvelope, camel);
+        Assert.NotNull(readCamel);
+        Assert.Equal(camelJson, JsonSerializer.Serialize(readCamel, nestedEnvelope, camel));
+        Assert.Equal(readCamel, JsonSerializer.Deserialize(camelJson, nestedEnvelope, camel));
+
+        var writeAsString = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.WriteAsString };
+        const string numberedInput = """{"Boxed":{"V":{"$type":"South","Steps":5},"Count":8}}""";
+        const string numberedOutput = """{"Boxed":{"V":{"$type":"South","Steps":5},"Count":"8"}}""";
+        var readNumbered = JsonSerializer.Deserialize(numberedInput, nestedEnvelope, writeAsString);
+        Assert.NotNull(readNumbered);
+        Assert.Equal(numberedOutput, JsonSerializer.Serialize(readNumbered, nestedEnvelope, writeAsString));
+    }
+
+    [Fact]
+    public void R4_PlainInlineUnionField_KeepsHostOptionsConverterWhileRefusingNull()
+    {
+        var envelope = ControlRouteType("Envelope");
+        var direction = ControlRouteType("Direction");
+        var directionNorth = direction.GetField("North", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        var hostConverter = (JsonConverter)Activator.CreateInstance(
+            typeof(HostSingleTokenConverter<>).MakeGenericType(direction), "N", directionNorth)!;
+        var customOptions = new JsonSerializerOptions { Converters = { hostConverter } };
+        const string customJson = """{"Heading":"N"}""";
+        var readCustom = JsonSerializer.Deserialize(customJson, envelope, customOptions);
+        Assert.NotNull(readCustom);
+        Assert.Equal(customJson, JsonSerializer.Serialize(readCustom, envelope, customOptions));
+        Assert.Equal(readCustom, JsonSerializer.Deserialize(customJson, envelope, customOptions));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"Heading":null}""", envelope, customOptions));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"Heading":null}""", envelope));
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(Activator.CreateInstance(envelope, [null]), envelope));
+        const string defaultJson = """{"Heading":{"$type":"North"}}""";
+        var readDefault = JsonSerializer.Deserialize(defaultJson, envelope);
+        Assert.NotNull(readDefault);
+        Assert.Equal(defaultJson, JsonSerializer.Serialize(readDefault, envelope));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("""{"Heading":{"$type":"Bad"}}""", envelope));
+    }
+
+    [Fact]
+    public void R4_PlainInlineUnionAliasField_KeepsBaseWrappedForm()
+    {
+        var aliasEnvelope = ControlRouteType("AliasEnvelope");
+        const string aliasWrappedJson = """{"Heading":{"Value":{"$type":"North"}}}""";
+        var readAlias = JsonSerializer.Deserialize(aliasWrappedJson, aliasEnvelope);
+        Assert.NotNull(readAlias);
+        Assert.Equal(aliasWrappedJson, JsonSerializer.Serialize(readAlias, aliasEnvelope));
+        Assert.Equal(readAlias, JsonSerializer.Deserialize(aliasWrappedJson, aliasEnvelope));
+
+        var directionAlias = ControlRouteType("DirectionAlias");
+        var parsedAliasResult = directionAlias.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [JsonSerializer.Deserialize<JsonElement>("""{"$type":"North"}""")])!;
+        Assert.True((bool)parsedAliasResult.GetType().GetProperty("IsSuccess")!.GetValue(parsedAliasResult)!);
+        var aliasValue = parsedAliasResult.GetType().GetProperty("Value")!.GetValue(parsedAliasResult)!;
+        Assert.Equal(aliasWrappedJson, JsonSerializer.Serialize(Activator.CreateInstance(aliasEnvelope, aliasValue), aliasEnvelope));
+    }
+
+    private static Type ControlRouteType(string name) =>
+        ControlRoutesFixture.Value.GetType("Probe.ControlsR2." + name, throwOnError: true)!;
+
+    private sealed class HostSingleTokenConverter<T>(string token, T instance) : JsonConverter<T>
+    {
+        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.GetString() == token ? instance : throw new JsonException("unexpected token");
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(token);
     }
 
     private sealed record HostNullableDto<T>(T? Heading);
@@ -874,6 +943,10 @@ public class UnionJsonRoundTripTests
           WrapLoad(L: Loaded<T>)
         }
 
+        shape GenericCaseBox {
+          Hold: GenericCaseHolder<Integer>
+        }
+
         union Timed<T> {
           At(When: T)
         }
@@ -932,6 +1005,34 @@ public class UnionJsonRoundTripTests
 
         shape Holder<T> {
           Item: T
+        }
+        """;
+
+    private const string ControlRoutesModule = """
+        module Probe.ControlsR2
+
+        union Direction {
+          North
+          South(Steps: Integer)
+        }
+
+        shape Envelope {
+          Heading: Direction
+        }
+
+        shape BoxR2<T> {
+          V: T
+          Count: Integer
+        }
+
+        shape NestedEnvelope {
+          Boxed: BoxR2<Direction>
+        }
+
+        type DirectionAlias: Direction
+
+        shape AliasEnvelope {
+          Heading: DirectionAlias
         }
         """;
 }

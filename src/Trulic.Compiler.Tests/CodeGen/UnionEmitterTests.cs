@@ -186,6 +186,10 @@ public class UnionEmitterTests
             shape Holder<T> {
               Item: T
             }
+
+            union UnusedInline<T> {
+              Item(Value: T)
+            }
             """);
         var actual = string.Join(
             "\n",
