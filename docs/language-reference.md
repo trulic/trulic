@@ -3512,9 +3512,14 @@ visible union that lists both types as cases.
 **Host form and wire form.** A non-generic union with only inline cases
 reads and writes its `$type` tag beside the payload fields. For example,
 `{"$type":"North"}` has no payload and `{"$type":"Ahead","Steps":3}` has
-one field. The host's `JsonSerializer` raises `JsonException` if
-`Parse` refuses the tag or payload. See §3.9.6 for required fields and
-`Option` fields of this union.
+one field. The host's `JsonSerializer` raises `JsonException` if `Parse`
+refuses the tag or payload. A required Trulic field whose declared type is
+an inline union refuses JSON `null` with `JsonException`; for a
+non-generic inline union, non-null values still delegate to the union's
+converter or a registered `JsonConverter<TUnion>`. An `Option` field of
+that union still reads absent or `null` as `None`, and host positions
+(root values, nullable host DTO properties, and host list elements) keep
+their host null rules.
 
 When a resolver sets `PolymorphismOptions` for the union, the serializer
 raises `InvalidOperationException`. To keep a custom wire form, remove that assignment.
@@ -3545,11 +3550,13 @@ holding a list is `{ "case": "List<T>", "value": [1, 2] }` and every
 instantiation reads the same tags (the host's default encoder writes `<`
 and `>` as `\u003C` and `\u003E`, which read the same). A generic union
 with type cases, as `Loaded<T>`, reads its tagged form through `Parse`
-with a parser for each type argument. At concrete arguments, the union
-also round-trips the tagged form through `JsonSerializer` (§3.9.6).
-A concrete case record can use `JsonSerializer` for its fields. A trait
-case has no JSON form of its own. Its parser takes a host value of the
-trait, and its writer writes the value as the host does.
+with a parser for each type argument, and round-trips the same tagged
+form through `JsonSerializer` at concrete arguments (directly and
+through `List`, `Option`, `Map`, a generic record argument, or a union
+case field). A concrete case record can use `JsonSerializer` for its
+fields (§3.9.6). A case whose type is a trait has no JSON form of its own:
+its parser takes only a host value of the trait, and its writer writes the
+value as the host does.
 
 A case's boundary parser follows the field rule (§3.9.5). In
 `union Loaded<T>(Pair<T>, Card)`, the parser for `Pair<T>` receives the
@@ -4793,15 +4800,14 @@ case also uses these forms and the map form below for `Option`, `List` and
 Trulic field whose declared type is an inline union refuses JSON `null`
 with `JsonException`; for a non-generic inline union, non-null values
 still delegate to the union's converter or a registered host converter,
-while an `Option` field still reads `null` as `None`. Root values, host
-DTO properties, and host list elements follow the host's null rules.
-A union with type cases round-trips its tagged form through
-`JsonSerializer` at concrete arguments. A Trulic field uses its declared
-type-argument parser for a generic union in a direct field, a `List`,
-`Option`, `Map`, a generic record argument, or a union case field. A
-generic inline union also round-trips through these Trulic positions.
-When `Parse` refuses a container or its element, the field converter
-raises `JsonException`.
+while an `Option` field still reads `null` as `None` and host positions
+keep their host null rules. A generic union with type cases round-trips
+its tagged form through `JsonSerializer` at concrete arguments, directly
+and inside `List`, `Option`, `Map`, a generic record argument, or a union
+case field, using each concrete Trulic field's declared type-argument
+parser; a generic inline union also round-trips through concrete Trulic
+fields and those Trulic container positions. When `Parse` refuses a
+container or its element, the field converter raises `JsonException`.
 
 For a direct `Integer` field, the CLR `long` type's `NumberHandling`
 setting takes precedence over the host options. For a `List<Integer>`
