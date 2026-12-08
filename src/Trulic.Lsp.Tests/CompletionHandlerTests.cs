@@ -718,6 +718,74 @@ public class CompletionHandlerTests
         Assert.Contains(completions, c => c.Label == "Blue" && c.Kind == CompKind.EnumMember);
     }
 
+    [Theory]
+    [InlineData("Zone", "Zone.Utc", "Utc:Field FixedOffset():Function Of():Function")]
+    [InlineData("CalendarDuration", "CalendarDuration.Days(1)",
+        "Of():Function Years():Function Months():Function Days():Function")]
+    public void Handle_AfterBuiltInOwnerDot_OffersExactlyItsConstructors(
+        string owner, string expression, string expected)
+    {
+        var source = $$"""
+            module Test.OwnerDot
+
+            pure Make(): {{owner}} {
+                return {{expression}};
+            }
+            """;
+
+        var completions = CompletionsAfter(source, $"return {owner}.");
+
+        Assert.Equal(
+            expected.Split(' '),
+            completions.Select(c => $"{c.Label}:{c.Kind}"));
+        Assert.All(completions, c => Assert.Equal(owner, c.Detail));
+    }
+
+    [Theory]
+    [InlineData("pure Make(Zone: String): String { return Zone.Text; }", "return Zone.", "Text")]
+    [InlineData("""
+        shape Site { Zone: Zone }
+        pure Make(site: Site): String { return site.Zone.Text; }
+        """, "site.Zone.", "Text")]
+    [InlineData("""
+        union Zone {
+            North
+            South
+        }
+        pure Make(): Zone { return Zone.North; }
+        """, "return Zone.", "North")]
+    public void Handle_AfterOwnerNameThatIsNotTheOwner_OffersNoConstructors(
+        string body, string prefix, string member)
+    {
+        var source = "module Test.OwnerShadow\n\n" + body + "\n";
+
+        var completions = CompletionsAfter(source, prefix);
+
+        Assert.DoesNotContain(completions, c => c.Label is "Utc" or "FixedOffset()" or "Of()");
+        Assert.Contains(completions, c => c.Label == member);
+    }
+
+    [Fact]
+    public void Handle_AfterOwnerNameBoundToTheOwnerType_OffersConstructorsAndMembers()
+    {
+        var source = "module Test.ColorColor\n\npure Make(Zone: Zone): String { return Zone.Text; }\n";
+
+        var completions = CompletionsAfter(source, "return Zone.");
+
+        Assert.Contains(completions, c => c.Label == "Utc" && c.Kind == CompKind.Field);
+        Assert.Contains(completions, c => c.Label == "Text");
+    }
+
+    private static IReadOnlyList<CompItem> CompletionsAfter(string source, string prefix)
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///owner.trulic", source);
+        var lines = source.Split('\n');
+        var line = Array.FindIndex(lines, l => l.Contains(prefix, StringComparison.Ordinal));
+        var column = lines[line].IndexOf(prefix, StringComparison.Ordinal) + prefix.Length + 1;
+        return CompletionProvider.GetCompletions(workspace, "file:///owner.trulic", line + 1, column);
+    }
+
     [Fact]
     public void Handle_NoTokens_ReturnsKeywords()
     {

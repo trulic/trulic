@@ -1536,8 +1536,9 @@ one sign before the `P`; per-component signs are `java.time.Period`'s
 extension. A span whose components agree renders the same text under both
 readings, so `P1Y2M3D` is portable and `P1M-1D` is not: an XML Schema or JSON
 Schema `duration`, or a Postgres `interval`, refuses it — and the mixed-sign
-span is the one this section holds up as the end-of-period idiom. Build the
-text you hand such a consumer from the components instead.
+span is the one this section holds up as the end-of-period idiom. A rule
+cannot read the components (below), so the host builds the text for such a
+consumer from the runtime value's `Months` and `Days`.
 
 The surface is closed on the `CalendarDuration.` spelling exactly as the
 `Zone.` one is: those four constructors plus `.Text`, and every other member
@@ -1547,7 +1548,9 @@ on the `Zone.` spelling.
 **A measured span cannot be taken apart on the supported surface.** `.Text` and
 `==` are the whole of what a span-typed value offers. `span.Months` and
 `span.Days` are `TRULIC2123`; the #798 probe pins that refusal. A component read
-on the `CalendarDuration.` path spelling remains `TRULIC2110`.
+on the `CalendarDuration.` path spelling remains `TRULIC2110`. A threshold needs
+no count: shift the start and compare, as in
+`start.plusClamping(CalendarDuration.Years(18)) <= asOf`.
 
 **MONTHS FIRST, THEN DAYS.** The order is observable, so it is stated. 31
 January plus one month less one day is 27 February in a common year under this
