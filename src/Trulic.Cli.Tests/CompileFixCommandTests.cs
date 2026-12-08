@@ -438,22 +438,33 @@ public sealed class CompileFixCommandTests : IDisposable
         Write("trulic.json", "{}");
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
         Assert.Equal(1, exit);
-        Assert.Equal(new[] {
-            "  ERR TRULIC3005 a.trulic(4,11): Item: the false side of check `value > 0` (line 4) is reached by no verify row. The inputs (value = -992) reach it: `trulic compile fix` adds the row `(-992) == ___`, and the expected value is yours to state",
-            "  ERR TRULIC3017 a.trulic(4,11): Indistinguishable mutation variant of 'M.Item': drop `value > 0` from its check — 1 oracle row(s) ran and passed. "
-                + "An input tells it apart (value = -6882980853002207233): add the row `(-6882980853002207233) rejects Bad` to a verify block of `Item`. "
-                + "Its expected side is read from the code, so check it against the rule first. If the rule should accept that input, delete the check instead.",
+        var lines = CliCommandHarness.DiagnosticsAndVerdict(output).ToArray();
+        Assert.Equal(4, lines.Length);
+        var untakenMatch = System.Text.RegularExpressions.Regex.Match(
+            lines[0],
+            @"^  ERR TRULIC3005 a\.trulic\(4,11\): Item: the false side of check `value > 0` \(line 4\) is reached by no verify row\. The inputs \(value = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
+        Assert.True(untakenMatch.Success, $"Unexpected diagnostic:\n{lines[0]}");
+        var untakenWitness = long.Parse(untakenMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(untakenWitness <= 0);
+        var dropMatch = System.Text.RegularExpressions.Regex.Match(
+            lines[1],
+            @"^  ERR TRULIC3017 a\.trulic\(4,11\): Indistinguishable mutation variant of 'M\.Item': drop `value > 0` from its check — 1 oracle row\(s\) ran and passed\. An input tells it apart \(value = (-?\d+)\): add the row `\(\1\)\s*rejects Bad` to a verify block of `Item`\. Its expected side is read from the code, so check it against the rule first\. If the rule should accept that input, delete the check instead\.$");
+        Assert.True(dropMatch.Success, $"Unexpected diagnostic:\n{lines[1]}");
+        Assert.True(long.Parse(dropMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) <= 0);
+        Assert.Equal(
             "  ERR TRULIC3017 a.trulic(4,11): Indistinguishable mutation variant of 'M.Item': `>` -> `>=` — 1 oracle row(s) ran and passed. "
                 + "An input tells it apart (value = 0): add the row `(0) rejects Bad` to a verify block of `Item`. "
                 + "Its expected side is read from the code, so check it against the rule first.",
-            "Build failed.",
-        }, CliCommandHarness.DiagnosticsAndVerdict(output));
+            lines[2]);
+        Assert.Equal("Build failed.", lines[3]);
         Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
-        Assert.Equal(source.Replace("        (1) == 1", "        (1) == 1\n        (-992) == ___", StringComparison.Ordinal).ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        var expectedRow = $"({untakenWitness}) == ___";
+        Assert.Equal(source.Replace("        (1) == 1", $"        (1) == 1\n        {expectedRow}", StringComparison.Ordinal).ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        var blankCol = "        ".Length + expectedRow.IndexOf("___", StringComparison.Ordinal) + 1;
         var (after, afterOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
         Assert.Equal(1, after);
         Assert.Equal(new[] {
-            "  ERR TRULIC2002 a.trulic(7,19): '___' is the blank of a suggested row: state the value this row expects",
+            $"  ERR TRULIC2002 a.trulic(7,{blankCol}): '___' is the blank of a suggested row: state the value this row expects",
             "Build aborted due to compilation errors.",
         }, CliCommandHarness.DiagnosticsAndVerdict(afterOutput));
     }
@@ -471,21 +482,18 @@ public sealed class CompileFixCommandTests : IDisposable
         var path = Write("a.trulic", source);
         Write("trulic.json", "{}");
         Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
-        Assert.Equal("""
-            module M
-
-            type Item: Integer
-                check value > 0 rejects Bad("positive")
-                verify "Item" {
-                    (-992) == ___
-                    (1) == ___
-                }
-
-            """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        var fixedText = File.ReadAllText(path).ReplaceLineEndings("\n");
+        var blockMatch = System.Text.RegularExpressions.Regex.Match(
+            fixedText,
+            "^module M\n\ntype Item: Integer\n    check value > 0 rejects Bad\\(\"positive\"\\)\n    verify \"Item\" \\{\n        \\((-?\\d+)\\) == ___\n        \\(1\\) == ___\n    \\}\n$");
+        Assert.True(blockMatch.Success, $"Unexpected fixed text:\n{fixedText}");
+        var falseWitness = long.Parse(blockMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(falseWitness <= 0);
+        var falseBlankCol = "        ".Length + $"({falseWitness}) == ___".IndexOf("___", StringComparison.Ordinal) + 1;
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
         Assert.Equal(1, exit);
         Assert.Equal(new[] {
-            "  ERR TRULIC2002 a.trulic(6,19): '___' is the blank of a suggested row: state the value this row expects",
+            $"  ERR TRULIC2002 a.trulic(6,{falseBlankCol}): '___' is the blank of a suggested row: state the value this row expects",
             "  ERR TRULIC2002 a.trulic(7,16): '___' is the blank of a suggested row: state the value this row expects",
             "Build aborted due to compilation errors.",
         }, CliCommandHarness.DiagnosticsAndVerdict(output));
@@ -985,23 +993,24 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(UntakenThen.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
         var (red, redOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
         Assert.Equal(1, red);
-        Assert.Equal(
-            [
-                "  ERR TRULIC3005 a.trulic(8,16): Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. "
-                    + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, "
-                    + "and the expected value is yours to state",
-                "Build failed.",
-            ],
-            CliCommandHarness.DiagnosticsAndVerdict(redOutput));
+        var redLines = CliCommandHarness.DiagnosticsAndVerdict(redOutput).ToArray();
+        Assert.Equal(2, redLines.Length);
+        var redMatch = System.Text.RegularExpressions.Regex.Match(
+            redLines[0],
+            @"^  ERR TRULIC3005 a\.trulic\(8,16\): Sign: then branch of `if \(n < 0\)` \(line 8\) is reached by no verify row\. The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected\s*value is yours to state$");
+        Assert.True(redMatch.Success, $"Unexpected diagnostic:\n{redLines[0]}");
+        var witness = long.Parse(redMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(witness < 0);
+        Assert.Equal("Build failed.", redLines[1]);
 
         Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
-        Assert.Equal("""
+        Assert.Equal($$"""
             module M
 
             pure Sign(n: Integer): Integer
                 verify "sign" {
                     (0) == 1
-                    (-1000) == ___
+                    ({{witness}}) == ___
                 }
             {
                 if (n < 0) {
@@ -1014,11 +1023,12 @@ public sealed class CompileFixCommandTests : IDisposable
             """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
         Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix("--check"));
         Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
+        var blankCol = "        ".Length + $"({witness}) == ___".IndexOf("___", StringComparison.Ordinal) + 1;
         var (compiled, compileOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
         Assert.Equal(1, compiled);
         Assert.Equal(
             [
-                "  ERR TRULIC2002 a.trulic(6,20): '___' is the blank of a suggested row: state the value this row expects",
+                $"  ERR TRULIC2002 a.trulic(6,{blankCol}): '___' is the blank of a suggested row: state the value this row expects",
                 "Build aborted due to compilation errors.",
             ],
             CliCommandHarness.DiagnosticsAndVerdict(compileOutput));
@@ -1052,9 +1062,14 @@ public sealed class CompileFixCommandTests : IDisposable
         Write("trulic.json", "{}");
 
         Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
-        Assert.Equal(UntakenThen.Replace("        (0) == 1\n", "        (0) == 1\n        (-1000) == ___\n", StringComparison.Ordinal)
+        var fixedText = File.ReadAllText(path).ReplaceLineEndings("\n");
+        var rowMatch = System.Text.RegularExpressions.Regex.Match(fixedText, @"        \((-?\d+)\) == ___");
+        Assert.True(rowMatch.Success, $"Expected a suggested row in:\n{fixedText}");
+        var witness = long.Parse(rowMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(witness < 0);
+        Assert.Equal(UntakenThen.Replace("        (0) == 1\n", $"        (0) == 1\n        ({witness}) == ___\n", StringComparison.Ordinal)
                 .ReplaceLineEndings("\n"),
-            File.ReadAllText(path).ReplaceLineEndings("\n"));
+            fixedText);
         Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
     }
 

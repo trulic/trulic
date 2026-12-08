@@ -1,5 +1,5 @@
 using System;
-using Microsoft.Z3;
+using Trulic.Verification.Smt.Ir;
 
 namespace Trulic.Verification.Smt;
 

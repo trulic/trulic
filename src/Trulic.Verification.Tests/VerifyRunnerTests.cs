@@ -622,13 +622,22 @@ public class VerifyRunnerTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.True(run.HasFailures);
-        Assert.Equal(new[]
-        {
+        var untaken = UntakenOutcomes(run).ToArray();
+        Assert.Equal(4, untaken.Length);
+        Assert.Equal(
             "(11,16) Classify: then branch of `if (n > 100)` (line 11) is reached by no verify row. The inputs (n = 101) reach it: `trulic compile fix` adds the row `(101) == ___`, and the expected value is yours to state",
+            untaken[0]);
+        Assert.Equal(
             "(12,16) Classify: then branch of `if (n > 50)` (line 12) is reached by no verify row. The inputs (n = 51) reach it: `trulic compile fix` adds the row `(51) == ___`, and the expected value is yours to state",
+            untaken[1]);
+        Assert.Equal(
             "(13,16) Classify: then branch of `if (n > 25)` (line 13) is reached by no verify row. The inputs (n = 26) reach it: `trulic compile fix` adds the row `(26) == ___`, and the expected value is yours to state",
-            "(14,3) Classify: the false side of `if (n > 0)` (line 14) is reached by no verify row. The inputs (n = -992) reach it: `trulic compile fix` adds the row `(-992) == ___`, and the expected value is yours to state",
-        }, UntakenOutcomes(run));
+            untaken[2]);
+        var falseMatch = System.Text.RegularExpressions.Regex.Match(
+            untaken[3],
+            @"^\(14,3\) Classify: the false side of `if \(n > 0\)` \(line 14\) is reached by no verify row\. The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
+        Assert.True(falseMatch.Success, $"Unexpected untaken outcome message: {untaken[3]}");
+        Assert.True(long.Parse(falseMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) <= 0);
     }
 
     [Fact]

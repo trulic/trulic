@@ -386,9 +386,12 @@ public sealed class OutcomeObligationTests : IDisposable
     {
         var run = Run(FailedRowSource);
 
-        Assert.Equal(
-            ["TRULIC3005 9:3 Sign: the false side of `if (n < 0)` (line 9) is reached by no verify row. The inputs (n = 8) reach it: `trulic compile fix` adds the row `(8) == ___`, and the expected value is yours to state"],
-            Errors(run));
+        var error = Assert.Single(Errors(run));
+        AssertIntWitnessOutcome(
+            error,
+            "TRULIC3005 9:3 Sign: the false side of `if (n < 0)` (line 9) is reached by no verify row. ",
+            "n",
+            v => v >= 0);
         var sign = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Failed.Sign");
         Assert.Equal(
             ["9:If#0 ByExample meets=False", "9:If#1 ByExample meets=True"],
@@ -593,13 +596,12 @@ public sealed class OutcomeObligationTests : IDisposable
             }
             """);
 
-        Assert.Equal(
-            [
-                "TRULIC3005 8:14 Clamp: then branch of `if (n < 0)` (line 8) is reached by no verify row. "
-                    + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, "
-                    + "and the expected value is yours to state",
-            ],
-            Errors(run));
+        var error = Assert.Single(Errors(run));
+        AssertIntWitnessOutcome(
+            error,
+            "TRULIC3005 8:14 Clamp: then branch of `if (n < 0)` (line 8) is reached by no verify row. ",
+            "n",
+            v => v < 0);
         Assert.Equal(
             [
                 "8:3:If#0 ByExample",
@@ -790,9 +792,12 @@ public sealed class OutcomeObligationTests : IDisposable
                 "Test.NestedInput.Clamp(0) caps=[] checks=0 body=True line=9 exit=Returned result=0 path=1:2 parent=2",
             ],
             run.Results.SelectMany(r => r.Calls!).Select(c => $"{c.Function}({string.Join(",", c.Arguments)}) caps=[{string.Join(",", c.Capabilities)}] checks={c.ChecksReached} body={c.BodyEntered} line={c.LastLine} exit={c.Exit} result={c.Result} path={c.PathFrom}:{c.PathTo} parent={c.Parent}").ToArray());
-        Assert.Equal(
-            ["TRULIC3005 6:14 Clamp: then branch of `if (n < 0)` (line 6) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state"],
-            Errors(run));
+        var error = Assert.Single(Errors(run));
+        AssertIntWitnessOutcome(
+            error,
+            "TRULIC3005 6:14 Clamp: then branch of `if (n < 0)` (line 6) is reached by no verify row. ",
+            "n",
+            v => v < 0);
     }
 
     [Fact]
@@ -861,19 +866,23 @@ public sealed class OutcomeObligationTests : IDisposable
             }
             """);
 
-        Assert.Equal(
-            [
-                "TRULIC3005 26:14 Pick: then branch of `if (n < 0)` (line 26) is reached by no verify row. "
-                    + "The inputs (n = -1) reach it: `trulic compile fix` adds the row `(-1) == ___`, "
-                    + "and the expected value is yours to state",
-                "TRULIC3005 37:14 Count: then branch of `if (n < 0)` (line 37) is reached by no verify row. "
-                    + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, "
-                    + "and the expected value is yours to state",
-                "TRULIC3005 48:14 Clamp: then branch of `if (n < 0)` (line 48) is reached by no verify row. "
-                    + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, "
-                    + "and the expected value is yours to state",
-            ],
-            Errors(run));
+        var errors = Errors(run);
+        Assert.Equal(3, errors.Length);
+        AssertIntWitnessOutcome(
+            errors[0],
+            "TRULIC3005 26:14 Pick: then branch of `if (n < 0)` (line 26) is reached by no verify row. ",
+            "n",
+            v => v < 0);
+        AssertIntWitnessOutcome(
+            errors[1],
+            "TRULIC3005 37:14 Count: then branch of `if (n < 0)` (line 37) is reached by no verify row. ",
+            "n",
+            v => v < 0);
+        AssertIntWitnessOutcome(
+            errors[2],
+            "TRULIC3005 48:14 Clamp: then branch of `if (n < 0)` (line 48) is reached by no verify row. ",
+            "n",
+            v => v < 0);
     }
 
     /// <summary>
@@ -1108,5 +1117,17 @@ public sealed class OutcomeObligationTests : IDisposable
                 "17:20:Guard#1 ByExample",
             ],
             Outcomes(run, "Test.Variants.Score"));
+    }
+
+    private static void AssertIntWitnessOutcome(string actual, string prefix, string paramName, Func<long, bool> predicate)
+    {
+        var escapedPrefix = System.Text.RegularExpressions.Regex.Escape(prefix);
+        var escapedParam = System.Text.RegularExpressions.Regex.Escape(paramName);
+        var match = System.Text.RegularExpressions.Regex.Match(
+            actual,
+            $@"^{escapedPrefix}The inputs \({escapedParam} = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
+        Assert.True(match.Success, $"Unexpected diagnostic:\n{actual}");
+        var value = long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(predicate(value), $"Witness {paramName} = {value} did not satisfy expected domain in:\n{actual}");
     }
 }

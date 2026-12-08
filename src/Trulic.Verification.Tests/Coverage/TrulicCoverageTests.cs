@@ -1193,6 +1193,28 @@ public class TrulicCoverageTests : IDisposable
             + "\nActual:\n" + string.Join("\n", actual));
     }
 
+    private static void AssertErrorsMatchUntakenOutcomes(VerifyRun run, params Action<string>[] assertions)
+    {
+        var actual = run.Diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}): {d.Message}").ToArray();
+        Assert.Equal(assertions.Length, actual.Length);
+        for (var i = 0; i < assertions.Length; i++)
+            assertions[i](actual[i]);
+    }
+
+    private static Action<string> IntWitnessOutcome(string prefix, string paramName, Func<long, bool> predicate) =>
+        actual =>
+        {
+            var escapedPrefix = System.Text.RegularExpressions.Regex.Escape(prefix);
+            var escapedParam = System.Text.RegularExpressions.Regex.Escape(paramName);
+            var match = System.Text.RegularExpressions.Regex.Match(
+                actual,
+                $@"^{escapedPrefix}The inputs \({escapedParam} = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
+            Assert.True(match.Success, $"Unexpected diagnostic:\n{actual}");
+            var value = long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(predicate(value), $"Witness {paramName} = {value} did not satisfy expected domain in:\n{actual}");
+        };
+
     [Fact]
     public void PartiallyVerifiedMatch_ReportsExactlyTheTakenArm()
     {
@@ -2572,11 +2594,11 @@ public class TrulicCoverageTests : IDisposable
               };
             }
             """);
-        AssertErrorsAreTheUntakenOutcomes(
+        AssertErrorsMatchUntakenOutcomes(
             run,
-            "TRULIC3005 (12,5): Inner: arm `_ => 0` (line 12) is reached by no verify row. The inputs (n = 47) reach it: `trulic compile fix` adds the row `(47) == ___`, and the expected value is yours to state",
-            "TRULIC3005 (23,5): Outer: arm `10 => 110` (line 23) is reached by no verify row. The inputs (n = 1) reach it: `trulic compile fix` adds the row `(1) == ___`, and the expected value is yours to state",
-            "TRULIC3005 (25,5): Outer: arm `_ => 100` (line 25) is reached by no verify row. The inputs (n = 687) reach it: `trulic compile fix` adds the row `(687) == ___`, and the expected value is yours to state");
+            IntWitnessOutcome("TRULIC3005 (12,5): Inner: arm `_ => 0` (line 12) is reached by no verify row. ", "n", v => v != 1 && v != 2),
+            actual => Assert.Equal("TRULIC3005 (23,5): Outer: arm `10 => 110` (line 23) is reached by no verify row. The inputs (n = 1) reach it: `trulic compile fix` adds the row `(1) == ___`, and the expected value is yours to state", actual),
+            IntWitnessOutcome("TRULIC3005 (25,5): Outer: arm `_ => 100` (line 25) is reached by no verify row. ", "n", v => v != 1 && v != 2));
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
 
@@ -2632,10 +2654,10 @@ public class TrulicCoverageTests : IDisposable
               };
             }
             """);
-        AssertErrorsAreTheUntakenOutcomes(
+        AssertErrorsMatchUntakenOutcomes(
             run,
-            "TRULIC3005 (8,3): Cap: the false side of `if (n > 10)` (line 8) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state",
-            "TRULIC3005 (23,5): Fee: table row `(_) => 12` (line 23) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
+            IntWitnessOutcome("TRULIC3005 (8,3): Cap: the false side of `if (n > 10)` (line 8) is reached by no verify row. ", "n", v => v <= 10),
+            actual => Assert.Equal("TRULIC3005 (23,5): Fee: table row `(_) => 12` (line 23) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested", actual));
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
 
@@ -2734,9 +2756,15 @@ public class TrulicCoverageTests : IDisposable
         // shadow the other, so a guard outcome could sit uncovered while the
         // line reported 100%.
         var run = RunSource("GuardNested.trulic", GuardWithNestedMatchSource);
-        AssertErrorsAreTheUntakenOutcomes(
+        AssertErrorsMatchUntakenOutcomes(
             run,
-            "TRULIC3005 (10,34): Pick: arm `1 => true` (line 10) is reached by no verify row. The inputs (n = -984, m = 1) reach it: `trulic compile fix` adds the row `(-984, 1) == ___`, and the expected value is yours to state");
+            actual =>
+            {
+                var match = System.Text.RegularExpressions.Regex.Match(
+                    actual,
+                    @"^TRULIC3005 \(10,34\): Pick: arm `1 => true` \(line 10\) is reached by no verify row\. The inputs \(n = (-?\d+), m = 1\) reach it: `trulic compile fix` adds the row `\(\1, 1\) == ___`, and the expected value is yours to state$");
+                Assert.True(match.Success, $"Unexpected diagnostic:\n{actual}");
+            });
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -3145,9 +3173,9 @@ public class TrulicCoverageTests : IDisposable
         // and line 10, where it threw, in the report, and not line 11, which
         // it never reached. Its outcome meets no obligation.
         var run = RunSource("Unverified.trulic", UnverifiedSource);
-        AssertErrorsAreTheUntakenOutcomes(
+        AssertErrorsMatchUntakenOutcomes(
             run,
-            "TRULIC3005 (9,14): Square: then branch of `if (n < 0)` (line 9) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state");
+            IntWitnessOutcome("TRULIC3005 (9,14): Square: then branch of `if (n < 0)` (line 9) is reached by no verify row. ", "n", v => v < 0));
         var crashed = Row(run, "Test.CoverageUnverified.Square", 6);
         Assert.Equal(VerificationState.Unverified, crashed.State);
         Assert.Equal(

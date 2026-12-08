@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
-using Microsoft.Z3;
+using Trulic.Verification.Smt.Ir;
+using Status = Microsoft.Z3.Status;
+using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
