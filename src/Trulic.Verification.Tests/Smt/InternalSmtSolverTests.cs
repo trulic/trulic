@@ -1,7 +1,12 @@
 using System;
+using System.IO;
+using System.Linq;
 using System.Numerics;
 using System.Threading;
 using Microsoft.Z3;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Verification;
 using Trulic.Verification.Smt;
 using Trulic.Verification.Smt.Internal;
 using Trulic.Verification.Smt.Ir;
@@ -418,5 +423,145 @@ public sealed class InternalSmtSolverTests
         Assert.Equal(BigRational.FromInt64(-1), BigRational.Create(-3, 2).CeilingRational());
         Assert.Equal(BigRational.FromInt64(1), BigRational.Create(3, 2).FloorRational());
         Assert.Equal(BigRational.FromInt64(2), BigRational.Create(3, 2).CeilingRational());
+    }
+
+    [Fact]
+    public void SolverBounds_ResolveSolverMode_MapsAllValuesAndRejectsUnknown()
+    {
+        Assert.Equal(InternalSolverMode.Default, SolverBounds.ResolveSolverMode(null));
+        Assert.Equal(InternalSolverMode.Default, SolverBounds.ResolveSolverMode(""));
+        Assert.Equal(InternalSolverMode.Default, SolverBounds.ResolveSolverMode("   "));
+        Assert.Equal(InternalSolverMode.Default, SolverBounds.ResolveSolverMode("auto"));
+        Assert.Equal(InternalSolverMode.Default, SolverBounds.ResolveSolverMode("default"));
+        Assert.Equal(InternalSolverMode.Default, SolverBounds.ResolveSolverMode("internal"));
+        Assert.Equal(InternalSolverMode.Z3Only, SolverBounds.ResolveSolverMode("z3"));
+        Assert.Equal(InternalSolverMode.Z3Only, SolverBounds.ResolveSolverMode(" Z3 "));
+        Assert.Equal(InternalSolverMode.CrossCheck, SolverBounds.ResolveSolverMode("cross-check"));
+        Assert.Equal(InternalSolverMode.CrossCheck, SolverBounds.ResolveSolverMode("CrossCheck"));
+
+        var error = Assert.Throws<InvalidOperationException>(() => SolverBounds.ResolveSolverMode("crosschek"));
+        Assert.Contains(SolverBounds.SolverModeVariable, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BoundedSolver_CompareCrossCheckStatus_MapsAllStatusPairs()
+    {
+        Assert.Equal(CrossCheckOutcome.Agreed, BoundedSolver.CompareCrossCheckStatus(Status.SATISFIABLE, Status.SATISFIABLE));
+        Assert.Equal(CrossCheckOutcome.Agreed, BoundedSolver.CompareCrossCheckStatus(Status.UNSATISFIABLE, Status.UNSATISFIABLE));
+        Assert.Equal(CrossCheckOutcome.Disagreed, BoundedSolver.CompareCrossCheckStatus(Status.SATISFIABLE, Status.UNSATISFIABLE));
+        Assert.Equal(CrossCheckOutcome.Disagreed, BoundedSolver.CompareCrossCheckStatus(Status.UNSATISFIABLE, Status.SATISFIABLE));
+        Assert.Equal(CrossCheckOutcome.Inconclusive, BoundedSolver.CompareCrossCheckStatus(Status.SATISFIABLE, Status.UNKNOWN));
+        Assert.Equal(CrossCheckOutcome.Inconclusive, BoundedSolver.CompareCrossCheckStatus(Status.UNSATISFIABLE, Status.UNKNOWN));
+    }
+
+    [Fact]
+    public void InternalSolver_CrossCheckMode_VerifiesFocusedCorpusAgainstZ3()
+    {
+        var source = """
+            module CrossCheck.Corpus
+
+            error DomainError {
+              OutOfRange
+            }
+
+            type NonNegative: Integer
+              check value >= 0 rejects DomainError.OutOfRange
+
+            type BoundedScore: Integer
+              check value >= 0 && value <= 100 rejects DomainError.OutOfRange
+
+            type UnitPrice: Decimal
+              check value >= 0.0 && value <= 1000.0 rejects DomainError.OutOfRange
+
+            shape Order {
+              Quantity: NonNegative
+              Score: BoundedScore
+              Price: UnitPrice
+            }
+
+            pure SafeAdjust(score: BoundedScore): BoundedScore
+              verify "concrete" {
+                (20) == 10
+              }
+            {
+              return if (score >= 10) { score - 10 } else { 0 };
+            }
+
+            pure UnsafeAdjust(score: BoundedScore): BoundedScore
+              verify "concrete" {
+                (20) == 10
+              }
+            {
+              return if (score >= 5) { score - 10 } else { 0 };
+            }
+
+            pure TierRate(o: Order): Integer
+              verify "concrete" {
+                (Order { Quantity: 10, Score: 90, Price: 12.50 }) == 3
+              }
+              verify "tier rate lower bound" forall (o) {
+                (o) >= 0
+              }
+              verify "tier rate upper bound" forall (o) {
+                (o) <= 3
+              }
+            {
+              return if (o.Score >= 80 && o.Quantity >= 10) { 3 }
+                else if (o.Score >= 50 && o.Quantity >= 5) { 2 }
+                else if (o.Score >= 20) { 1 }
+                else { 0 };
+            }
+
+            pure NonNegativeDiff(a: BoundedScore, b: BoundedScore): BoundedScore
+              verify "concrete" {
+                (10, 3) == 7
+              }
+              verify "difference is non-negative" forall (a, b) {
+                (a, b) >= 0
+              }
+            {
+              return if (a >= b) { a - b } else { b - a };
+            }
+            """;
+
+        var directory = Path.Combine(Path.GetTempPath(), "trulic-crosscheck-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var file = Path.Combine(directory, "Corpus.trulic");
+            File.WriteAllText(file, source.ReplaceLineEndings("\n"));
+
+            var agreedBefore = InternalSolverStats.CrossCheckAgreed;
+            var disagreedBefore = InternalSolverStats.CrossCheckDisagreed;
+
+            VerifyRun run;
+            using (SolverBounds.UseInternalSolverCrossCheckForTests())
+            {
+                run = VerifyRunner.RunFiles([file]);
+            }
+
+            Assert.NotEmpty(run.Modules);
+            var errors = SemanticAnalyzer.Analyze(run.Modules).Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code}: {d.Message}")
+                .ToList();
+            Assert.True(errors.Count == 0, "Fixture analysis errors:\n" + string.Join("\n", errors));
+
+            Assert.Equal(disagreedBefore, InternalSolverStats.CrossCheckDisagreed);
+            Assert.True(
+                InternalSolverStats.CrossCheckAgreed > agreedBefore,
+                "Expected the focused corpus to exercise and cross-check internal solver queries against Z3.");
+
+            Assert.Contains(run.Results, r => r.EntryName.Contains("SafeAdjust", StringComparison.Ordinal) && r.State == VerificationState.Verified);
+            Assert.Contains(run.Results, r => r.EntryName.Contains("NonNegativeDiff", StringComparison.Ordinal) && r.State == VerificationState.Verified);
+            Assert.Contains(run.Results, r => r.EntryName.Contains("TierRate", StringComparison.Ordinal) && r.State == VerificationState.Verified);
+
+            // UnsafeAdjust can land at -5 (when score = 5), so its alias landing MUST fail (SAT counterexample).
+            Assert.Contains(run.Results, r => r.EntryName.Contains("UnsafeAdjust", StringComparison.Ordinal) && r.State == VerificationState.Failed);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 }
