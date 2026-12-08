@@ -292,6 +292,7 @@ public static class CompletionProvider
     {
         // Find the identifier before the dot to determine the type
         Token? identBeforeDot = null;
+        Token? beforeIdent = null;
         Token? prevPrev = null;
         Token? prev = null;
 
@@ -303,6 +304,7 @@ public static class CompletionProvider
             if (token.Line > line || (token.Line == line && token.Column >= column))
                 break;
 
+            beforeIdent = prevPrev;
             prevPrev = prev;
             prev = token;
         }
@@ -363,6 +365,18 @@ public static class CompletionProvider
             ?? ReceiverTypeAt(module, analysis, identBeforeDot, line, column)
             ?? (receiverType is null ? null : analysis.BindType(receiverType));
         receiverType = receiverBoundType?.Type ?? receiverType;
+
+        // A binding typed as the owner itself (`Zone: Zone`) still reaches the constructors, as in BuiltInConstructorAnalyzer.
+        if (beforeIdent?.Kind != TokenKind.Dot
+            && BuiltInConstructors.Of(identBeforeDot.Value) is { } owner
+            && symbolTable.ResolveType(owner.Name)?.Declaration is null or BuiltInMarker
+            && (receiverType is null || receiverType.Name == owner.Name))
+        {
+            foreach (var constructor in owner.Constructors)
+                completions.Add(constructor.IsValue
+                    ? new CompletionItem(constructor.Name, CompletionItemKind.Field, owner.Name)
+                    : new CompletionItem(constructor.Name + "()", CompletionItemKind.Function, owner.Name));
+        }
 
         // Also check if it's a union (for variant access like Status.Draft)
         var typeEntry = typedReceiver is null ? symbolTable.ResolveType(identBeforeDot.Value) : null;
