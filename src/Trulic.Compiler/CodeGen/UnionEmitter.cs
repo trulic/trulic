@@ -38,21 +38,15 @@ public static class UnionEmitter
         var converters = WireFormWriter.RecordConverters(
             [decl.Name], decl.Name, decl.TypeParams, variants.Select(variant => (variant.Name, variant.Fields)), parserRegistry,
             unionCases: true);
-        if (decl.TypeCases.Count > 0)
+        var hasTypeCases = decl.TypeCases.Count > 0;
+        var isGeneric = decl.TypeParams.Count > 0;
+        var wireForm = hasTypeCases == isGeneric ? WireFormWriter.UnionConverter(decl, parserRegistry) : null;
+        if (hasTypeCases)
         {
-            var write = parserRegistry is not null && decl.TypeParams.Count == 0
-                ? WireFormWriter.EmitWrite(decl, parserRegistry)
-                : null;
-            var typeWireForm = decl.TypeParams.Count > 0
-                ? WireFormWriter.UnionConverter(decl, parserRegistry)
-                : null;
+            var write = parserRegistry is not null && !isGeneric ? WireFormWriter.EmitWrite(decl, parserRegistry) : null;
             return EmitTypeUnion(decl, isDomainEvent, parsers, write, docCrefs, isTrait ?? (_ => false), converters.Attributes,
-                converterAttribute: typeWireForm?.Attribute)
-                + typeWireForm?.Class + converters.Classes;
+                wireForm?.Attribute) + wireForm?.Class + converters.Classes;
         }
-        var wireForm = decl.TypeParams.Count == 0
-            ? WireFormWriter.UnionConverter(decl, parserRegistry)
-            : null;
         return EmitAbstractUnion(decl.Name, decl.TypeParams, variants, decl.Doc, isDomainEvent, parsers, docCrefs,
             declared, rechecked: ExpressionEmitter.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true,
             fieldAttributes: converters.Attributes, converterAttribute: wireForm?.Attribute) + wireForm?.Class + converters.Classes;
@@ -88,7 +82,7 @@ public static class UnionEmitter
         IReadOnlyDictionary<string, string>? docCrefs,
         Func<TypeRef, bool> isTrait,
         Func<string, string, string> fieldAttributes,
-        string? converterAttribute = null)
+        string? converterAttribute)
     {
         var name = decl.Name;
         var typeParams = decl.TypeParams.Count > 0 ? $"<{string.Join(", ", decl.TypeParams)}>" : "";
