@@ -41,8 +41,10 @@ checker call returns.
 
 Before the self-check, an inspection pass accepts only declarations,
 definitions, `assume`, `infer`, and `del` commands. It requires an empty inferred
-clause and matches every assumption to a typed Boolean part of the original
-query. For this match, it folds numeric constants exactly and keeps the SMT sort
+clause and at least one assumption from the original query. Each assumption
+must match a typed Boolean part of the query. The inspector also accepts a
+literal `(not false)` from Z3. It counts this assumption only if it matches the
+query. For each match, it folds numeric constants exactly and keeps the SMT sort
 of each folded subterm. The eligible forms are unary minus, addition,
 multiplication, binary subtraction, Real division by a nonzero constant, and
 conversions between Int and Real. It fails closed on unsupported transformations.

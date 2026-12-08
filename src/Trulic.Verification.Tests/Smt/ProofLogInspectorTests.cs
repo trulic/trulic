@@ -21,6 +21,30 @@ public sealed class ProofLogInspectorTests : IDisposable
     }
 
     [Theory]
+    [InlineData("(assume (> x 0))\n(assume (<= x 0))", nameof(ProofLogInspectionFailure.None), 2)]
+    [InlineData("", nameof(ProofLogInspectionFailure.MissingAssumption), 0)]
+    [InlineData("(assume (> x 1))\n(assume (<= x 0))", nameof(ProofLogInspectionFailure.ForeignAssumption), 2)]
+    public void Inspect_DoesNotCountNotFalseAsAQueryAssumption(
+        string assumptions, string failure, int count)
+    {
+        var result = Inspect(
+            """
+            (declare-const x Int)
+            (assert (> x 0))
+            (assert (<= x 0))
+            """,
+            $"""
+            (declare-const x Int)
+            (assume (not false))
+            {assumptions}
+            (declare-fun rup () Proof)
+            (infer rup)
+            """);
+
+        Assert.Equal(new ProofLogInspectionResult(Enum.Parse<ProofLogInspectionFailure>(failure), count, true), result);
+    }
+
+    [Theory]
     [InlineData("Int", "(- (- (- 7)))", "(- 7)")]
     [InlineData("Real", "(/ (- 10.0) (- 6.0))", "(/ 5.0 3.0)")]
     [InlineData("Real", "(to_real (- 7))", "(- 7.0)")]

@@ -55,10 +55,14 @@ internal static class ProofLogInspector
             var proofName = proof.ToString();
             if (proofName == "assumption")
             {
-                assumptionCount++;
                 var literals = clause.ToExprArray().Cast<BoolExpr>().ToArray();
                 var origin = literals.Length == 1 ? literals[0] : context.MkOr(literals);
-                hasForeignAssumption |= !allowedOrigins.Contains(FoldNumerals(origin, folded));
+                var matchesQuery = allowedOrigins.Contains(FoldNumerals(origin, folded));
+                if (!matchesQuery && origin.IsNot && origin.Args is [var operand] && operand.IsFalse)
+                    return;
+
+                assumptionCount++;
+                hasForeignAssumption |= !matchesQuery;
                 return;
             }
 
