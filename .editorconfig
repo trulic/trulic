@@ -150,11 +150,27 @@ dotnet_naming_style.camel_case.capitalization = camel_case
 # ---------------------------------------------------------------------------
 # Analyzer severities applied repo-wide
 # ---------------------------------------------------------------------------
-# CA2007 (ConfigureAwait on every await) is enabled by AnalysisLevelReliability
-# = latest-all, but adds no value here: the CLI/LSP/compiler run without a
-# synchronization context, so ConfigureAwait(false) is a no-op. Disable it
-# rather than litter the codebase.
+# CA2007 (ConfigureAwait on every await) is disabled because the CLI, LSP, and
+# compiler run without a synchronization context, so ConfigureAwait(false) is a
+# no-op.
 dotnet_diagnostic.CA2007.severity = none
+
+# Keep the fast, applicable Reliability and Security checks that sit outside
+# latest-recommended without pulling in the interprocedural data-flow rules
+# (CA2000, CA2100, CA3001-CA3012, CA5389, CA5390, CA5403) that dominate
+# compile time: weak-identity locks (CA2002), TaskScheduler (CA2008),
+# disposables in unawaited tasks (CA2025), P/Invoke search paths (CA5392),
+# and insecure randomness (CA5394).
+dotnet_diagnostic.CA2002.severity = warning
+dotnet_diagnostic.CA2008.severity = warning
+dotnet_diagnostic.CA2025.severity = warning
+dotnet_diagnostic.CA5392.severity = warning
+dotnet_diagnostic.CA5394.severity = warning
+
+# Inapplicable data-flow rules still in latest-recommended: Trulic uses no
+# XSLT (CA3076) and no legacy binary/SOAP deserializers (CA5360).
+dotnet_diagnostic.CA3076.severity = none
+dotnet_diagnostic.CA5360.severity = none
 
 # ---------------------------------------------------------------------------
 # Per-project analyzer suppressions (migrated from <NoWarn> in the .csproj
@@ -168,12 +184,10 @@ dotnet_diagnostic.CA1305.severity = none   # IFormatProvider
 dotnet_diagnostic.CA1310.severity = none   # StringComparison on culture-specific ops
 dotnet_diagnostic.CA1720.severity = none   # identifier contains type name
 
-# Compiler: no certificate or encryption API appears in it
-# (CompilerCryptographyScopeTests), so the two hard-coded-secret rules find
-# nothing, and their data-flow analysis was most of the project's compile time.
+# Compiler is synchronous (no async/Task methods), so CA2025 finds nothing
+# while running data-flow analysis on large binder/emitter methods.
 [src/Trulic.Compiler/**.cs]
-dotnet_diagnostic.CA5390.severity = none   # hard-coded encryption key
-dotnet_diagnostic.CA5403.severity = none   # hard-coded certificate
+dotnet_diagnostic.CA2025.severity = none
 
 # Runtime: Option and Result are domain types matching Trulic language
 # constructs; their names are deliberate.

@@ -1,0 +1,47 @@
+<Project>
+  <!-- Only apply to projects that inherited src/Directory.Build.props; isolated
+       adopter fixtures (Trulic.Testing.Probe, Adopter, Dogfood, Child) stop
+       props lookup with their own Directory.Build.props and stay untouched. -->
+
+  <!-- Skip MinVer subprocesses on internal projects that neither pack nor read
+       their own assembly version. Projects that read their own version (such as
+       Trulic.Verification) opt in via UseMinVer=true. -->
+  <PropertyGroup Condition="'$(_TrulicRepoBuildPropsLoaded)' == 'true' and '$(IsPackable)' == 'false' and '$(UseMinVer)' != 'true'">
+    <MinVerSkip>true</MinVerSkip>
+  </PropertyGroup>
+
+  <!-- Source Link and symbol packages apply only to published packages; skip
+       git repository queries and Source Link generation on internal and test
+       projects. -->
+  <PropertyGroup Condition="'$(_TrulicRepoBuildPropsLoaded)' == 'true' and '$(IsPackable)' == 'false'">
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
+    <PublishRepositoryUrl>false</PublishRepositoryUrl>
+    <EmbedUntrackedSources>false</EmbedUntrackedSources>
+    <IncludeSymbols>false</IncludeSymbols>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <!-- OmniSharp.Extensions.LanguageServer transitively pulls Visual Studio's
+       JoinableTaskFactory threading analyzers into Trulic.Lsp, Trulic.Cli, and
+       their test/benchmark suites. Trulic is not a Visual Studio extension, and
+       those analyzers burned ~24s CPU in Trulic.Lsp.Tests alone. -->
+  <Target Name="_TrulicDisableVsThreadingAnalyzers"
+          BeforeTargets="CoreCompile"
+          Condition="'$(_TrulicRepoBuildPropsLoaded)' == 'true'">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Filename)' == 'Microsoft.VisualStudio.Threading.Analyzers' or '%(Filename)' == 'Microsoft.VisualStudio.Threading.Analyzers.CSharp'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Skip xunit.analyzers during CLI builds on test projects; xUnit's ClassData
+       and SetEquality analyzers roughly double test-project compile time while
+       IDEs still run live analysis during design-time builds. -->
+  <Target Name="_TrulicDisableXunitAnalyzersInBuild"
+          BeforeTargets="CoreCompile"
+          Condition="'$(_TrulicRepoBuildPropsLoaded)' == 'true' and '$(IsTestProject)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Filename)' == 'xunit.analyzers'" />
+    </ItemGroup>
+  </Target>
+</Project>

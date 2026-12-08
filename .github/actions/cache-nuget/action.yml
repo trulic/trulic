@@ -1,0 +1,13 @@
+name: Cache NuGet packages
+description: Cache the global NuGet package directory keyed on runner OS and project dependency files.
+
+runs:
+  using: composite
+  steps:
+    - name: Cache ~/.nuget/packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ runner.os }}-${{ hashFiles('src/Directory.Packages.props', 'src/Directory.Build.props', 'src/Directory.Build.targets', 'src/**/*.csproj') }}
+        restore-keys: |
+          nuget-${{ runner.os }}-

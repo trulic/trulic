@@ -43,6 +43,8 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Cache Z3 package feed
         uses: ./.github/actions/cache-z3-feed
+      - name: Cache NuGet packages
+        uses: ./.github/actions/cache-nuget
       - name: Restore tools
         run: dotnet tool restore
       - name: Restore dependencies
@@ -128,6 +130,8 @@ jobs:
 
       - name: Cache Z3 package feed
         uses: ./.github/actions/cache-z3-feed
+      - name: Cache NuGet packages
+        uses: ./.github/actions/cache-nuget
 
       - name: Restore tools
         run: dotnet tool restore

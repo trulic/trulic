@@ -1,0 +1,10 @@
+{
+  "solution": {
+    "path": "../../src/Trulic.sln",
+    "projects": [
+      "Trulic.Compiler.Tests\\Trulic.Compiler.Tests.csproj",
+      "Trulic.Compiler.Tests.E2E\\Trulic.Compiler.Tests.E2E.csproj",
+      "Trulic.Cli.Tests\\Trulic.Cli.Tests.csproj"
+    ]
+  }
+}

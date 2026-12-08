@@ -21,6 +21,7 @@ DOGFOOD_FILES = {
     "trulic.json",
     "mutation-baseline.json",
     "src/Directory.Build.props",
+    "src/Directory.Build.targets",
     "src/Directory.Packages.props",
     "src/Z3Acquisition.targets",
     "global.json",

@@ -61,9 +61,9 @@ Read this before changing compiler semantics, language constructs, dogfooded mod
 
 ## Build configuration & analyzers
 
-- `EnableNETAnalyzers` + `AnalysisLevel=latest-recommended` is the baseline; the **Security** and **Reliability** categories are escalated to `latest-all` in `src/Directory.Build.props`. `TreatWarningsAsErrors` is on, so a new analyzer finding fails the build (NuGet audit codes NU1901–NU1904 are the deliberate exception — auditing runs but stays a warning).
+- `EnableNETAnalyzers` + `AnalysisLevel=latest-recommended` is the baseline for shipping and toolchain projects; test suites and benchmarks turn off `EnableNETAnalyzers` and skip `xunit.analyzers` during CLI builds (`src/Directory.Build.targets`, keeping live IDE analysis), staying on compiler warnings, nullable analysis, and `cref` checks. `src/Directory.Build.targets` also strips `Microsoft.VisualStudio.Threading.Analyzers` (pulled transitively by `OmniSharp.Extensions.LanguageServer`, inapplicable outside Visual Studio). The fast, applicable Reliability and Security rules outside `latest-recommended` (`CA2002`, `CA2008`, `CA2025`, `CA5392`, `CA5394`) are enabled explicitly in `.editorconfig` without pulling in interprocedural data-flow rules (`CA2000`, `CA2100`, `CA3001`–`CA3012`, `CA5389`, `CA5390`, `CA5403`). `EnforceCodeStyleInBuild` stays off because all `.editorconfig` style rules are `suggestion` for editors. `TreatWarningsAsErrors` is on, so a new analyzer finding fails the build (NuGet audit codes NU1901–NU1904 are the deliberate exception — auditing runs but stays a warning).
 - NuGet versions are centrally managed in `src/Directory.Packages.props` (`ManagePackageVersionsCentrally`); reference packages without a `Version` attribute. The SDK is pinned in `global.json`.
-- Published packages emit Source Link metadata + a `.snupkg` symbol package (configured once in `Directory.Build.props`).
+- Published packages (`IsPackable != false`) emit Source Link metadata + a `.snupkg` symbol package; internal and test projects skip Source Link queries and `MinVer` via `src/Directory.Build.targets` (`Trulic.Verification` opts into `MinVer` via `UseMinVer=true` for `TrulicVersion.Current`).
 
 ### Diagnostic codes
 
@@ -75,12 +75,12 @@ Read this before changing compiler semantics, language constructs, dogfooded mod
 ### Analyzer suppressions
 
 - Project-scoped suppressions live in `.editorconfig`, scoped by path, not in per-project `<NoWarn>`:
+  - Repo-wide: CA2007 (no synchronization context in the CLI/LSP/compiler), CA3076 (no XSLT), CA5360 (no binary/SOAP deserializers)
   - Runtime: CA1716, CA1715 — `Option` and `Result<T, E>` are intentional domain names matching Trulic language constructs
   - Compiler + LSP: CA1305, CA1310, CA1720 — code gen emits C# source text, not locale-sensitive user-facing strings
-  - Compiler only: CA5390, CA5403 — no encryption or certificate API appears in it (`CompilerCryptographyScopeTests`), and their data-flow analysis took most of its compile time
+  - Compiler only: CA2025 — synchronous assembly with no `async`/`Task` methods
   - Test/Benchmark projects: CA1707, CA1852, CA1861, CA1822, CA2000 — test naming, inline data, xUnit instance methods, and short-lived fixture disposables
   - Benchmarks only, on top of those: CA1859 — the harness measures through interfaces deliberately, which is exactly what that rule objects to
-  - Repo-wide: CA2007 (no synchronization context in the CLI/LSP/compiler)
-- Single-site exceptions are `[SuppressMessage]` attributes with a `Justification` at the code, so the rationale travels with it (e.g. CA5394 in the sampler, CA2000/CA2025 in the LSP scheduler/pool lifecycle code).
+- Single-site exceptions are `[SuppressMessage]` attributes with a `Justification` at the code, so the rationale travels with it (e.g. CA5394 in the sampler, CA2025 in the LSP scheduler lifecycle code).
 
 SDK and runtime upgrades must run the [numeric build/runtime matrix](../testing/numeric-runtime-upgrade.md), including older-target constant folding and observed runtime identity, before retargeting.

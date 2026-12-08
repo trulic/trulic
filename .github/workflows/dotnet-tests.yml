@@ -16,9 +16,13 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  core:
+  build:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.changes.outputs.run }}
+      docs: ${{ steps.changes.outputs.docs }}
+      dogfood: ${{ steps.changes.outputs.dogfood }}
 
     steps:
       - uses: actions/checkout@v4
@@ -41,52 +45,27 @@ jobs:
         run: python .github/ci/select-changes.py
 
       - name: Setup .NET 10
-        if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
+        if: steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
       - name: Cache Z3 package feed
-        if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
+        if: steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true'
         uses: ./.github/actions/cache-z3-feed
 
-      - name: Build core suites
-        if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
-        run: |
-          dotnet build src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release
-          dotnet build src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release
-          dotnet build src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj -c Release
-          dotnet build src/Trulic.Testing/Trulic.Testing.csproj -c Release
+      - name: Cache NuGet packages
+        if: steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true'
+        uses: ./.github/actions/cache-nuget
 
-      - name: Documentation checks
-        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
-        run: |
-          dotnet build src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release
-          dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release \
-            --filter 'FullyQualifiedName~Doc|FullyQualifiedName~Readme' \
-            -- RunConfiguration.TreatNoTestsAsError=true
-          dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release \
-            --filter 'FullyQualifiedName~DiagnosticCodeContractTests|FullyQualifiedName~StdlibPublicApiTests|FullyQualifiedName~DocSchemaTests' \
-            -- RunConfiguration.TreatNoTestsAsError=true
-          dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release \
-            --filter 'FullyQualifiedName~Trulic.Cli.Tests.ProofArtifactCommandTests.ProofCheckResultSchema_MatchesTheCompleteSerializedShape' \
-            -- RunConfiguration.TreatNoTestsAsError=true
-
-      - name: Unit Tests
+      - name: Build Linux suites
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release
+        run: dotnet build eng/ci/pr.slnf -c Release
 
-      - name: E2E Tests
-        if: steps.changes.outputs.run == 'true'
-        env:
-          TZ: UTC
-        run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release
-
-      - name: Host Analyzer Tests and package check
+      - name: Host analyzer package check
         if: steps.changes.outputs.run == 'true'
         run: |
           set -euo pipefail
-          dotnet test src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj --no-build -c Release
           dotnet pack src/Trulic.SourceGenerator/Trulic.SourceGenerator.csproj --no-build -c Release -o artifacts/pack
           package=$(ls artifacts/pack/Trulic.SourceGenerator.*.nupkg | head -1)
           echo "inspecting $package"
@@ -124,89 +103,148 @@ jobs:
             exit 1
           fi
 
-  tooling:
-    if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Select affected checks
-        id: changes
-        working-directory: ${{ github.workspace }}
-        env:
-          CI_LANE: net
-        run: python .github/ci/select-changes.py
-
-      - name: Setup .NET 10
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Cache Z3 package feed
-        if: steps.changes.outputs.run == 'true'
-        uses: ./.github/actions/cache-z3-feed
-
-      - name: Build LSP and CLI tests
+      - name: Pack build artifact
         if: steps.changes.outputs.run == 'true'
         run: |
-          dotnet build src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release
-          dotnet build src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release
+          set -euo pipefail
+          tar \
+            --exclude='*/runtimes/win-*' \
+            --exclude='*/runtimes/osx-*' \
+            --exclude='*/runtimes/linux-arm64' \
+            --exclude='*/libz3.dll' \
+            --exclude='*/publish' \
+            --exclude='src/Trulic.Testing.Probe/bin/Release' \
+            -cf - src/*/bin/Release \
+            | zstd -3 -T0 --long=27 -o /tmp/linux-build.tar.zst
+          ls -lh /tmp/linux-build.tar.zst
 
-      - name: LSP Tests
+      - name: Upload build artifact
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-build
+          path: /tmp/linux-build.tar.zst
+          retention-days: 1
+          compression-level: 0
 
-      - name: CLI Tests
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release
+      - name: Documentation checks
+        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
+        run: |
+          set -euo pipefail
+          dotnet build eng/ci/docs.slnf -c Release -p:EnableNETAnalyzers=false
+          dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release \
+            --filter 'FullyQualifiedName~Doc|FullyQualifiedName~Readme' \
+            -- RunConfiguration.TreatNoTestsAsError=true
+          dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release \
+            --filter 'FullyQualifiedName~DiagnosticCodeContractTests|FullyQualifiedName~StdlibPublicApiTests|FullyQualifiedName~DocSchemaTests' \
+            -- RunConfiguration.TreatNoTestsAsError=true
+          dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release \
+            --filter 'FullyQualifiedName~Trulic.Cli.Tests.ProofArtifactCommandTests.ProofCheckResultSchema_MatchesTheCompleteSerializedShape' \
+            -- RunConfiguration.TreatNoTestsAsError=true
 
-  verification:
-    if: github.event.pull_request.draft == false
+  unit-tests:
+    needs: [build]
+    if: needs.build.outputs.run == 'true'
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Select affected checks
-        id: changes
-        working-directory: ${{ github.workspace }}
-        env:
-          CI_LANE: net
-        run: python .github/ci/select-changes.py
-
-      - name: Setup .NET 10
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - uses: ./.github/actions/restore-linux-build
 
-      - name: Cache Z3 package feed
-        if: steps.changes.outputs.run == 'true'
-        uses: ./.github/actions/cache-z3-feed
+      - name: Unit Tests
+        run: dotnet test src/Trulic.Compiler.Tests/bin/Release/net10.0/Trulic.Compiler.Tests.dll
 
-      - name: Build CLI
-        if: steps.changes.outputs.run == 'true' && (github.event_name != 'pull_request' || steps.changes.outputs.dogfood == 'true')
-        run: dotnet build src/Trulic.Cli/Trulic.Cli.csproj -c Release
+      - name: Host Analyzer Tests
+        run: dotnet test src/Trulic.Analyzers.Tests/bin/Release/net10.0/Trulic.Analyzers.Tests.dll
+
+  e2e-tests:
+    needs: [build]
+    if: needs.build.outputs.run == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: ./.github/actions/restore-linux-build
+
+      - name: E2E Tests
+        env:
+          TZ: UTC
+        run: dotnet test src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.Compiler.Tests.E2E.dll
+
+  lsp-tests:
+    needs: [build]
+    if: needs.build.outputs.run == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: ./.github/actions/restore-linux-build
+
+      - name: LSP Tests
+        run: dotnet test src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Lsp.Tests.dll
+
+  cli-tests:
+    needs: [build]
+    if: needs.build.outputs.run == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: ./.github/actions/restore-linux-build
+
+      - name: CLI Tests
+        run: dotnet test src/Trulic.Cli.Tests/bin/Release/net10.0/Trulic.Cli.Tests.dll
+
+  verification-tests:
+    needs: [build]
+    if: needs.build.outputs.run == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: ./.github/actions/restore-linux-build
+
+      - name: Verification Tests
+        timeout-minutes: 15
+        run: dotnet test src/Trulic.Verification.Tests/bin/Release/net10.0/Trulic.Verification.Tests.dll --settings src/Trulic.Verification.Tests/Trulic.Verification.Tests.runsettings
+
+  dogfood:
+    needs: [build]
+    if: needs.build.outputs.run == 'true' && (github.event_name != 'pull_request' || needs.build.outputs.dogfood == 'true')
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: ./.github/actions/restore-linux-build
 
       - name: Fix and formatting gate
-        if: steps.changes.outputs.run == 'true' && (github.event_name != 'pull_request' || steps.changes.outputs.dogfood == 'true')
-        run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile fix --check
+        run: dotnet src/Trulic.Cli/bin/Release/net10.0/trulic.dll compile fix --check
 
       - name: Trulic dogfood gate
-        if: steps.changes.outputs.run == 'true' && (github.event_name != 'pull_request' || steps.changes.outputs.dogfood == 'true')
         run: |
           mkdir -p coverage
           rm -rf .trulic
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile --update-baseline --report cobertura=coverage/trulic.xml
+          dotnet src/Trulic.Cli/bin/Release/net10.0/trulic.dll compile --update-baseline --report cobertura=coverage/trulic.xml
 
       - name: Docs and baseline drift
-        if: steps.changes.outputs.run == 'true' && (github.event_name != 'pull_request' || steps.changes.outputs.dogfood == 'true')
         run: |
           git add --intent-to-add -- docs/generated mutation-baseline.json
           if ! git diff --exit-code -- docs/generated mutation-baseline.json; then
@@ -215,7 +253,6 @@ jobs:
           fi
 
       - name: Upload the source-level coverage report
-        if: steps.changes.outputs.run == 'true' && (github.event_name != 'pull_request' || steps.changes.outputs.dogfood == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: trulic-source-coverage
@@ -223,21 +260,11 @@ jobs:
           retention-days: 1
 
       - name: Upload the docs page
-        if: steps.changes.outputs.run == 'true' && (github.event_name != 'pull_request' || steps.changes.outputs.dogfood == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: trulic-docs
           path: docs/generated/index.html
           retention-days: 7
-
-      - name: Build Verification Tests
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet build src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release
-
-      - name: Verification Tests
-        if: steps.changes.outputs.run == 'true'
-        timeout-minutes: 15
-        run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release
 
   main-gates:
     if: github.event_name != 'pull_request'
@@ -265,11 +292,13 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
 
+      - name: Cache NuGet packages
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-nuget
+
       - name: Build Testing framework tests and Benchmarks
         if: steps.changes.outputs.run == 'true'
-        run: |
-          dotnet build src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj -c Release
-          dotnet build src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release
+        run: dotnet build eng/ci/main-gates.slnf -c Release -p:EnableNETAnalyzers=false
 
       - name: Testing framework Tests (dogfood gate)
         if: steps.changes.outputs.run == 'true'
@@ -305,28 +334,37 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
 
+      - name: Cache NuGet packages
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-nuget
+
+      - name: Build Windows test suites
+        if: steps.changes.outputs.run == 'true'
+        run: dotnet build eng/ci/windows-collation.slnf -c Release -p:EnableNETAnalyzers=false
+
       - name: Windows host ICU and diagram tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Compiler.Tests.Runtime.CollationTests|FullyQualifiedName~MermaidEmitterTests|FullyQualifiedName~SeededStartStateTests"
+        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release --filter "FullyQualifiedName~Trulic.Compiler.Tests.Runtime.CollationTests|FullyQualifiedName~MermaidEmitterTests|FullyQualifiedName~SeededStartStateTests"
 
       - name: Windows CLI tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release
+        run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release
 
       - name: Windows lifecycle acceptance tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release --filter "FullyQualifiedName~Governance_MermaidOutput_NotEmpty|FullyQualifiedName~LifecycleAcceptanceTests|FullyQualifiedName~TransitionHandlesExecutionTests"
+        run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release --filter "FullyQualifiedName~Governance_MermaidOutput_NotEmpty|FullyQualifiedName~LifecycleAcceptanceTests|FullyQualifiedName~TransitionHandlesExecutionTests"
 
       - name: Windows hover tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Lsp.Tests.HoverHandlerTests|FullyQualifiedName~Trulic.Lsp.Tests.WorkspaceRootTests|FullyQualifiedName~Trulic.Lsp.Tests.Verification.MutationStatusTests"
+        run: dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release --filter "FullyQualifiedName~Trulic.Lsp.Tests.HoverHandlerTests|FullyQualifiedName~Trulic.Lsp.Tests.WorkspaceRootTests|FullyQualifiedName~Trulic.Lsp.Tests.Verification.MutationStatusTests"
 
       - name: Counterexample culture and proof-log handle tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText|FullyQualifiedName~ProofLogInspectorTests.Inspect_LeavesNoInputHandleForAChildProcessToInherit"
+        run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release --filter "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText|FullyQualifiedName~ProofLogInspectorTests.Inspect_LeavesNoInputHandleForAChildProcessToInherit"
 
   timezone:
-    if: github.event_name != 'pull_request'
+    needs: [build]
+    if: github.event_name != 'pull_request' && needs.build.outputs.run == 'true'
     runs-on: ubuntu-latest
 
     strategy:
@@ -338,40 +376,35 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Select affected checks
-        id: changes
-        working-directory: ${{ github.workspace }}
-        env:
-          CI_LANE: net
-        run: python .github/ci/select-changes.py
-
-      - name: Setup .NET 10
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - uses: ./.github/actions/restore-linux-build
 
-      - name: Cache Z3 package feed
-        if: steps.changes.outputs.run == 'true'
-        uses: ./.github/actions/cache-z3-feed
-
-      - name: Build and run E2E Tests (TZ=${{ matrix.tz }})
-        if: steps.changes.outputs.run == 'true'
+      - name: E2E Tests (TZ=${{ matrix.tz }})
         env:
           TZ: ${{ matrix.tz }}
-        run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release
+        run: dotnet test src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.Compiler.Tests.E2E.dll
 
   test:
     if: ${{ !cancelled() && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
-    needs: [core, tooling, verification]
+    needs: [build, unit-tests, e2e-tests, lsp-tests, cli-tests, verification-tests, dogfood]
 
     steps:
       - name: Every job this one waits on must have succeeded
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        if: >-
+          needs.build.result != 'success' ||
+          contains(needs.*.result, 'failure') ||
+          contains(needs.*.result, 'cancelled') ||
+          (needs.build.outputs.run == 'true' && (
+            needs.unit-tests.result != 'success' ||
+            needs.e2e-tests.result != 'success' ||
+            needs.lsp-tests.result != 'success' ||
+            needs.cli-tests.result != 'success' ||
+            needs.verification-tests.result != 'success'
+          )) ||
+          (needs.build.outputs.run == 'true' && (github.event_name != 'pull_request' || needs.build.outputs.dogfood == 'true') && needs.dogfood.result != 'success')
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
