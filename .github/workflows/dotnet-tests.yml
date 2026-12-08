@@ -190,32 +190,23 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
 
-      - name: Cache .trulic mutation and proof results on PRs
-        if: github.event_name == 'pull_request' && steps.changes.outputs.dogfood == 'true'
-        uses: actions/cache@v4
-        with:
-          path: .trulic
-          key: trulic-cache-${{ runner.os }}-v2-${{ hashFiles('src/Trulic.Compiler/**/*.cs', 'src/Trulic.Verification/**/*.cs', 'src/Trulic.Verification/Purity/BannedSymbols.txt', 'src/Trulic.Verification.Execution/**/*.cs', 'src/Trulic.Runtime/**/*.cs', 'src/Directory.Build.props', 'src/Directory.Packages.props', 'src/Z3Acquisition.targets', 'global.json') }}-${{ hashFiles('trulic.json', 'mutation-baseline.json', '**/*.trulic', 'stdlib/**/*.impl.cs') }}
-          restore-keys: |
-            trulic-cache-${{ runner.os }}-v2-${{ hashFiles('src/Trulic.Compiler/**/*.cs', 'src/Trulic.Verification/**/*.cs', 'src/Trulic.Verification/Purity/BannedSymbols.txt', 'src/Trulic.Verification.Execution/**/*.cs', 'src/Trulic.Runtime/**/*.cs', 'src/Directory.Build.props', 'src/Directory.Packages.props', 'src/Z3Acquisition.targets', 'global.json') }}-
-            trulic-cache-${{ runner.os }}-v2-
-
       - name: Build CLI
-        if: github.event_name == 'pull_request' && steps.changes.outputs.dogfood == 'true'
+        if: steps.changes.outputs.run == 'true' && (github.event_name != 'pull_request' || steps.changes.outputs.dogfood == 'true')
         run: dotnet build src/Trulic.Cli/Trulic.Cli.csproj -c Release
 
       - name: Fix and formatting gate
-        if: github.event_name == 'pull_request' && steps.changes.outputs.dogfood == 'true'
+        if: steps.changes.outputs.run == 'true' && (github.event_name != 'pull_request' || steps.changes.outputs.dogfood == 'true')
         run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile fix --check
 
       - name: Trulic dogfood gate
-        if: github.event_name == 'pull_request' && steps.changes.outputs.dogfood == 'true'
+        if: steps.changes.outputs.run == 'true' && (github.event_name != 'pull_request' || steps.changes.outputs.dogfood == 'true')
         run: |
           mkdir -p coverage
+          rm -rf .trulic
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile --update-baseline --report cobertura=coverage/trulic.xml
 
       - name: Docs and baseline drift
-        if: github.event_name == 'pull_request' && steps.changes.outputs.dogfood == 'true'
+        if: steps.changes.outputs.run == 'true' && (github.event_name != 'pull_request' || steps.changes.outputs.dogfood == 'true')
         run: |
           git add --intent-to-add -- docs/generated mutation-baseline.json
           if ! git diff --exit-code -- docs/generated mutation-baseline.json; then
@@ -224,7 +215,7 @@ jobs:
           fi
 
       - name: Upload the source-level coverage report
-        if: github.event_name == 'pull_request' && steps.changes.outputs.dogfood == 'true'
+        if: steps.changes.outputs.run == 'true' && (github.event_name != 'pull_request' || steps.changes.outputs.dogfood == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: trulic-source-coverage
@@ -232,7 +223,7 @@ jobs:
           retention-days: 1
 
       - name: Upload the docs page
-        if: github.event_name == 'pull_request' && steps.changes.outputs.dogfood == 'true'
+        if: steps.changes.outputs.run == 'true' && (github.event_name != 'pull_request' || steps.changes.outputs.dogfood == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: trulic-docs
@@ -274,56 +265,11 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
 
-      - name: Build CLI, Testing framework tests, and Benchmarks
+      - name: Build Testing framework tests and Benchmarks
         if: steps.changes.outputs.run == 'true'
         run: |
-          dotnet build src/Trulic.Cli/Trulic.Cli.csproj -c Release
           dotnet build src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj -c Release
           dotnet build src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release
-
-      - name: Fix and formatting gate
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile fix --check
-
-      - name: Cold build (Trulic dogfood gate)
-        if: steps.changes.outputs.run == 'true'
-        run: |
-          mkdir -p coverage
-          rm -rf .trulic
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile --update-baseline --report cobertura=coverage/trulic.xml
-
-      - name: Docs and baseline drift
-        if: steps.changes.outputs.run == 'true'
-        run: |
-          git add --intent-to-add -- docs/generated mutation-baseline.json
-          if ! git diff --exit-code -- docs/generated mutation-baseline.json; then
-            echo "::error::The committed docs or mutation baseline differ from what this build wrote. Run \`trulic compile --update-baseline\` and commit docs/generated and mutation-baseline.json."
-            exit 1
-          fi
-
-      - name: Save .trulic cache for PRs
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/cache/save@v4
-        continue-on-error: true
-        with:
-          path: .trulic
-          key: trulic-cache-${{ runner.os }}-v2-${{ hashFiles('src/Trulic.Compiler/**/*.cs', 'src/Trulic.Verification/**/*.cs', 'src/Trulic.Verification/Purity/BannedSymbols.txt', 'src/Trulic.Verification.Execution/**/*.cs', 'src/Trulic.Runtime/**/*.cs', 'src/Directory.Build.props', 'src/Directory.Packages.props', 'src/Z3Acquisition.targets', 'global.json') }}-${{ hashFiles('trulic.json', 'mutation-baseline.json', '**/*.trulic', 'stdlib/**/*.impl.cs') }}
-
-      - name: Upload the source-level coverage report
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: trulic-source-coverage
-          path: coverage/trulic.xml
-          retention-days: 1
-
-      - name: Upload the docs page
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: trulic-docs
-          path: docs/generated/index.html
-          retention-days: 7
 
       - name: Testing framework Tests (dogfood gate)
         if: steps.changes.outputs.run == 'true'
