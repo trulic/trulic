@@ -1,7 +1,0 @@
-error[TRULIC2091]: function `Process` declares type parameters, but generic functions are not allowed
-  --> generic-function.trulic:3:13
-  |
-3 | pure Process<T>(x: T): T {
-  |             ^ type parameters are not allowed on a function
-  |
-help: type parameters are introduced only by `shape`, `union`, or `entity` declarations (§3.9.1, data-not-logic); a function signature may mention only concrete instantiations — write `Process(...)` over a concrete type such as `Page<Order>`

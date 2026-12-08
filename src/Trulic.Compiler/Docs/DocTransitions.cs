@@ -4,7 +4,6 @@ using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Docs;
 
-/// <summary>A <c>transitions</c> block: its state graph and what the page lists of it.</summary>
 public sealed record DocTransitionGraph(
     [property: DocOptional]
     [property: Description("The states the entry enters: the `init` state, or the targets of the creation arrows. Absent when the block has no entry or its states are not known here.")]
@@ -59,12 +58,9 @@ public sealed record DocTransitionGraph(
     [property: Description("Each arrow that fulfils a reference.")]
     IReadOnlyList<DocTransitionRequirement> Requirements)
 {
-    /// <summary>The <c>from</c> of an arrow that enters the block (an
-    /// <c>init</c> or creation arrow) rather than leaving a state.</summary>
     public const string Entry = Analysis.TransitionGraph.Entry;
 }
 
-/// <summary>A <c>handles</c> group: a union the block takes facts from.</summary>
 public sealed record DocHandlesGroup(
     [property: Description("The union, as written.")]
     string Union,
@@ -76,7 +72,6 @@ public sealed record DocHandlesGroup(
     [property: Description("The group's members in source order (#744), each fact with what it does, as the Markdown page's fact rows show them.")]
     IReadOnlyList<DocFact> Members);
 
-/// <summary>One fact of a <c>handles</c> group.</summary>
 public sealed record DocFact(
     [property: Description("The variant the member takes as its fact.")]
     string Name,
@@ -91,7 +86,6 @@ public sealed record DocFact(
     [property: Description("The fact's head as written.")]
     string Text);
 
-/// <summary>One arrow of a fact.</summary>
 public sealed record DocFactArrow(
     [property: Description("The states the arrow is taken from; `init` for an arrow from the seed.")]
     IReadOnlyList<string> From,
@@ -125,7 +119,6 @@ public sealed record DocFactArrow(
     [property: Description("The arrow as written, from the sources it is taken from.")]
     string Text);
 
-/// <summary>One command of a whole record.</summary>
 public sealed record DocCommand(
     [property: Description("The command's name.")]
     string Name,
@@ -142,7 +135,6 @@ public sealed record DocCommand(
     [property: Description("The rendered `rejects` value of the command's `otherwise`, taken when no guard of its chain holds. Omitted when it has none. A rejection that reads a value is followed by the declared error it rejects with (`Kind.Bad: Fault`).")]
     string? Otherwise);
 
-/// <summary>One arrow of a whole record's command.</summary>
 public sealed record DocCommandArrow(
     [property: Description("`_`, the record's one state.")]
     IReadOnlyList<string> From,
@@ -170,7 +162,6 @@ public sealed record DocCommandArrow(
     [property: Description("The arrow as written.")]
     string Text);
 
-/// <summary>One edge of the state graph.</summary>
 public sealed record DocTransitionEdge(
     [property: Description("The source state, or `init`.")]
     string From,
@@ -201,7 +192,6 @@ public sealed record DocTransitionEdge(
     [property: DocOptional]
     IReadOnlyList<string> Fulfills);
 
-/// <summary>The rejection a source takes when no guard of its chain holds.</summary>
 public sealed record DocOtherwise(
     [property: Description("A source the transition lists whose arrows all carry a `when` guard, or `init` for a guarded creation chain.")]
     string From,
@@ -210,7 +200,6 @@ public sealed record DocOtherwise(
     [property: Description("Rendered `otherwise rejects` value: what the transition rejects with when no guard of the chain holds. A rejection that reads a value is followed by the declared error it rejects with (`Kind.Bad: Fault`).")]
     string Rejects);
 
-/// <summary>A <c>never</c> claim.</summary>
 public sealed record DocNeverClaim(
     [property: Description("The source states, `init` first when the claim names it.")]
     IReadOnlyList<string> From,
@@ -221,10 +210,8 @@ public sealed record DocNeverClaim(
     [property: Description("Human-readable rationale from `because \"...\"`.")]
     string? Reason);
 
-/// <summary>A transition's doc comment.</summary>
 public sealed record DocTransitionNote(string Command, string Docs);
 
-/// <summary>Why a transition, an arrow or a fact's arrow is there.</summary>
 public sealed record DocTransitionRationale(
     [property: Description("The transition, or `Union.Fact` for a fact.")]
     string Command,
@@ -233,10 +220,8 @@ public sealed record DocTransitionRationale(
     string? Arrow,
     string Because);
 
-/// <summary>An arrow and the references it fulfils.</summary>
 public sealed record DocTransitionRequirement(string Command, string Arrow, IReadOnlyList<string> Fulfills);
 
-/// <summary>The coverage matrix of a <c>transitions</c> block: what each command does from each state.</summary>
 public sealed record DocTransitionCoverage(
     [property: Description("The block's commands, in order of first declaration.")]
     IReadOnlyList<string> Commands,
@@ -245,7 +230,6 @@ public sealed record DocTransitionCoverage(
     [property: Description("One cell per row and command the command takes part in, row by row.")]
     IReadOnlyList<DocCoverageCell> Cells);
 
-/// <summary>What one command does from one state.</summary>
 public sealed record DocCoverageCell(
     [property: Description("A state of the governed union, or `init`.")]
     string State,
@@ -263,7 +247,6 @@ public sealed record DocCoverageCell(
     [property: Description("True when the solver could not state the chain.")]
     bool Uncertified);
 
-/// <summary>One arrow of a coverage cell.</summary>
 public sealed record DocCoverageArrow(
     [property: Description("The state the arrow enters; the state itself for `=> unchanged`.")]
     string To,

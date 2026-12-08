@@ -5,28 +5,18 @@ namespace Trulic.Verification.Smt;
 
 public sealed partial class ConjectureSampler
 {
-    /// <summary>What one assignment does to a claim when run (#1049).</summary>
     internal enum ReplayKind
     {
-        /// <summary>A row fails, or the run reaches a defect.</summary>
         Falsified,
 
-        /// <summary>Every row that ran holds.</summary>
         Held,
 
-        /// <summary>The assignment fails the claim's domain: its <c>where</c>
-        /// clause, a binding's alias checks, or a record's checks.</summary>
         OutsideDomain,
 
-        /// <summary>Every row rejects the assignment, so no row ran.</summary>
         Unreached,
 
-        /// <summary>A landing throws: the landing gate (<c>TRULIC3020</c>),
-        /// not the claim, answers for it, so the run says nothing about Z3's
-        /// answer.</summary>
         LandingThrew,
 
-        /// <summary>The interpreter cannot run the claim on it.</summary>
         Unknown,
     }
 
@@ -37,12 +27,6 @@ public sealed partial class ConjectureSampler
         SubjectOutcome? Original = null,
         SubjectOutcome? Candidate = null);
 
-    /// <summary>
-    /// Runs one assignment of the claim's bindings through the interpreter the
-    /// sampler uses, judged by the same rule as a drawn sample
-    /// (<see cref="JudgeCase"/>). The cross-check replays Z3's counterexample
-    /// and Z3's domain input here.
-    /// </summary>
     internal static ReplayResult Replay(
         ForallBlock conjecture,
         FunctionDecl enclosingFunction,
@@ -77,8 +61,6 @@ public sealed partial class ConjectureSampler
         }
     }
 
-    /// <summary>What a judged case says about the replayed assignment
-    /// <paramref name="shown"/>.</summary>
     internal static ReplayResult ReplayOf(CaseVerdict verdict, string shown) => verdict.Kind switch
     {
         CaseKind.Held => new(ReplayKind.Held, shown),
@@ -93,9 +75,6 @@ public sealed partial class ConjectureSampler
                 OperationalReason(verdict.Escape)),
     };
 
-    /// <summary>Whether <paramref name="value"/> is one <paramref name="gen"/>
-    /// could have drawn: each field and item inside its own checks, and the
-    /// record inside its own.</summary>
     private static bool Admits(ValueGen gen, object value, Interpreter interpreter) => gen switch
     {
         ScalarGen scalar => scalar.AliasChecks.Count == 0 || interpreter.ChecksHold(scalar.AliasChecks, ValueEnv(value)),

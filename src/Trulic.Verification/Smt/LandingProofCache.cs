@@ -6,22 +6,6 @@ using Trulic.Compiler.Analysis;
 
 namespace Trulic.Verification.Smt;
 
-/// <summary>
-/// The landing proof gate's use of the per-function <see cref="ProofCache"/>
-/// (#751). A landing's answer is keyed on its root's transitive Logic Hash
-/// (which folds the function's callees and the types it names, so an edit to
-/// an alias check moves the key) combined with the landing's own node, alias
-/// and ordinal. Answers are stored under the pseudo-module
-/// <c>&lt;Module&gt;.landings</c>, so they never collide with the module's
-/// forall claims.
-/// <para>
-/// Lookups and key computation run while subjects are collected, on the
-/// coordinating thread. Discharges may run in parallel, so they only queue
-/// their answers; <see cref="Commit"/> writes the queue and prunes the keys
-/// no landing asked for, on the coordinating thread, because
-/// <see cref="ProofCache"/> is not thread-safe.
-/// </para>
-/// </summary>
 public sealed class LandingProofCache
 {
     private readonly ProofCache _cache;
@@ -38,8 +22,6 @@ public sealed class LandingProofCache
 
     private static string Store(string module) => $"{module}.landings";
 
-    /// <summary>The key of one landing, or null where the root has no Logic
-    /// Hash (so the answer is never cached).</summary>
     internal ulong? KeyFor(string module, string targetFqn, LandingProofGenerator.Owed landing)
     {
         if (!_targetHashes.TryGetValue(targetFqn, out var target))
@@ -56,7 +38,6 @@ public sealed class LandingProofCache
         return key;
     }
 
-    /// <summary>The cached answer for <paramref name="key"/>, or null.</summary>
     internal VerificationResult? TryGet(string module, ulong key)
     {
         lock (_gate)
@@ -77,8 +58,6 @@ public sealed class LandingProofCache
         }
     }
 
-    /// <summary>Queue an answer. A bounded or failed solver answer
-    /// (<c>Unverified</c>) is not stored: a retry may close it.</summary>
     internal void Put(string module, ulong key, VerificationResult result)
     {
         if (result.State is VerificationState.Unverified || result.Reason == VerificationFailureReason.OperationalResourceFailure)
@@ -86,9 +65,6 @@ public sealed class LandingProofCache
         _pending.Enqueue((module, key, result));
     }
 
-    /// <summary>Write the queued answers and prune each collected module's
-    /// entries to the landings it has now. Call on the coordinating thread
-    /// after discharge, then <see cref="ProofCache.Flush"/>.</summary>
     public void Commit()
     {
         lock (_gate)

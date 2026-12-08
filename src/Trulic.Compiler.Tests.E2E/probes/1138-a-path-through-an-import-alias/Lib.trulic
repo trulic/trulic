@@ -1,9 +1,0 @@
-module Probe.Lib
-
-shape Holder {
-  D: Date
-
-  example Sample {
-    D: Date("2026-01-31")
-  }
-}

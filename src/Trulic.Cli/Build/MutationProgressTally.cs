@@ -4,17 +4,9 @@ using ProgressTally = Trulic.Verification.MutationPolicy.ProgressTally;
 
 namespace Trulic.Cli.Build;
 
-/// <summary>One phase of a mutation run as the build has seen it so far.</summary>
 internal sealed record MutationPhaseProgress(
     MutationPhase Phase, int Items, int Cached, int Done, TimeSpan Elapsed, bool Finished);
 
-/// <summary>A consistent view of a mutation run's progress at one moment.</summary>
-/// <param name="Planned">The variants the run measures; null before the plan arrives.</param>
-/// <param name="Declarations">The declarations those variants edit.</param>
-/// <param name="Targets">Those declarations by module-qualified name, in run order.</param>
-/// <param name="Phases">The phases the run entered, in order. Every phase
-/// but the last is finished.</param>
-/// <param name="Elapsed">Time since the plan arrived.</param>
 internal sealed record MutationProgressSnapshot(
     int? Planned,
     int Declarations,
@@ -29,12 +21,6 @@ internal sealed record MutationProgressSnapshot(
     public MutationPhaseProgress? Current => Phases.Count == 0 ? null : Phases[^1];
 }
 
-/// <summary>
-/// The build's <see cref="IMutationProgress"/>: it only counts. The runner
-/// calls it from its worker threads, and one render loop reads
-/// <see cref="Snapshot"/> and <see cref="TakeSurvivors"/>, so no worker
-/// writes to the console.
-/// </summary>
 internal sealed class MutationProgressTally(TimeProvider time) : IMutationProgress
 {
     private readonly object _gate = new();
@@ -103,7 +89,6 @@ internal sealed class MutationProgressTally(TimeProvider time) : IMutationProgre
         }
     }
 
-    /// <summary>Ends the last phase, when the run returns or is cancelled.</summary>
     public void Finish()
     {
         var now = time.GetTimestamp();
@@ -127,7 +112,6 @@ internal sealed class MutationProgressTally(TimeProvider time) : IMutationProgre
         }
     }
 
-    /// <summary>The survivors assessed since the last call, in the order they arrived.</summary>
     public IReadOnlyList<MutationVariantResult> TakeSurvivors()
     {
         lock (_gate)
@@ -138,7 +122,6 @@ internal sealed class MutationProgressTally(TimeProvider time) : IMutationProgre
         }
     }
 
-    /// <summary>The declarations the workers spent the most time on, longest first.</summary>
     public IReadOnlyList<(string Target, TimeSpan Spent, int Variants)> Slowest(int count)
     {
         lock (_gate)

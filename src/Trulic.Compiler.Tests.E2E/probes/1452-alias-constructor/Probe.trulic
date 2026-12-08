@@ -1,6 +1,0 @@
-module Probe
-type UserId: Integer
-type OrderId: Integer
-pure F(o: OrderId): UserId
-verify "mixed" { (1) == 1 }
-{ return UserId(o); }

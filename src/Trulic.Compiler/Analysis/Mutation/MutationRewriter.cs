@@ -3,35 +3,8 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Mutation;
 
-/// <summary>
-/// Reference-identity node replacement for variant generation: rebuild a
-/// module with exactly one node — the mutation target — replaced, sharing
-/// every unchanged subtree with the original. Identity (not structural)
-/// matching is load-bearing: two structurally-equal expressions in one module
-/// are two distinct mutation sites, and replacing "all equal nodes" would fuse
-/// them into one variant. The TRULIC2067 repair
-/// (<see cref="VariantConstructionAnalyzer.Repairs"/>) types a module with
-/// one record literal in place of a positional call the same way.
-/// <para>
-/// The declaration-level walk descends exactly the positions
-/// <c>CodeRootEnumerator</c> enumerates roots at (function bodies and checks,
-/// shape / entity checks and transition arrows and facts, alias checks) — a
-/// mutation site can only come from there, so specification
-/// blocks, examples, and tag arguments are never rewritten.
-/// <c>MutationConvergenceTests</c> pins the declaration-kind agreement between
-/// the two, and the expression-level walk is registered with the binder walker
-/// convergence gate so a new child-bearing AST node kind fails the build until
-/// it has a case here.
-/// </para>
-/// </summary>
 internal static class MutationRewriter
 {
-    /// <summary>
-    /// The module with <paramref name="target"/> replaced by
-    /// <paramref name="replacement"/>, or null when the target sits in no
-    /// executable position of any declaration — a decline, never a silent
-    /// identity module.
-    /// </summary>
     public static ModuleDecl? ReplaceInModule(ModuleDecl module, AstNode target, AstNode replacement)
     {
         for (var i = 0; i < module.Declarations.Count; i++)
@@ -47,11 +20,6 @@ internal static class MutationRewriter
         return null;
     }
 
-    /// <summary>
-    /// The declaration with <paramref name="target"/> replaced in one of its
-    /// executable positions, or the declaration itself (reference-equal) when
-    /// the target is not under it.
-    /// </summary>
     private static AstNode ReplaceInDeclaration(AstNode decl, AstNode target, AstNode replacement)
     {
         switch (decl)
@@ -120,8 +88,6 @@ internal static class MutationRewriter
         var entries = ReplaceInEntries(transitions.Entries, target, replacement);
         if (!ReferenceEquals(entries, transitions.Entries))
             return transitions with { Entries = entries };
-        // A fact (#744) mutates like a transition: its arrows, guards,
-        // checks and `with` values.
         for (var g = 0; g < transitions.Handles.Count; g++)
         {
             var group = transitions.Handles[g];
@@ -218,15 +184,6 @@ internal static class MutationRewriter
         };
     }
 
-    /// <summary>
-    /// <paramref name="node"/> with the reference-identical
-    /// <paramref name="target"/> replaced by <paramref name="replacement"/>;
-    /// returns <paramref name="node"/> itself (reference-equal) when the target
-    /// is not under it. Descends every child position, including match-arm and
-    /// table-row PATTERNS: identity-targeted replacement cannot re-bind a name
-    /// the way a name-based rewrite could, and a comparison pattern
-    /// (<c>&gt;= 100</c>) is a legitimate mutation site.
-    /// </summary>
     public static AstNode Replace(AstNode node, AstNode target, AstNode replacement)
     {
         if (ReferenceEquals(node, target)) return replacement;

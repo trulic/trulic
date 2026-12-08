@@ -1,3 +1,0 @@
-status: clean
-issue: #839
-agreement-pin: a module-qualified owner and its bare spelling name one declaration and must classify the same

@@ -2,7 +2,6 @@ using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Lsp.Refactoring;
 
-/// <summary>Outcome of an extract refactor: either Edits or Refusal.</summary>
 public sealed record ExtractOutcome(
     IReadOnlyList<RangeEdit>? Edits,
     RenameRefusal? Refusal)
@@ -12,29 +11,9 @@ public sealed record ExtractOutcome(
     public static ExtractOutcome NotApplicable() => new(null, null);
 }
 
-/// <summary>
-/// Pure logic for the two extract refactors:
-/// <list type="bullet">
-/// <item><b>Extract Type</b> — turn a function check clause that constrains a
-/// single parameter into a named type alias, retype the parameter, and replace
-/// every structurally identical check in the module.</item>
-/// <item><b>Extract Function</b> — turn a selected expression into a named
-/// function whose kind (pure/contextual) is inferred from the selection's
-/// capability footprint.</item>
-/// </list>
-/// </summary>
 public static class ExtractEngine
 {
-    // -------------------------------------------------------------------------
-    // Extract Type
-    // -------------------------------------------------------------------------
 
-    /// <summary>
-    /// Extracts the check clause at the given position into a named type alias.
-    /// The check must constrain exactly one parameter; that parameter is retyped
-    /// to the alias and the check moves onto the alias (rewritten over `value`).
-    /// Every structurally identical check in the module is replaced the same way.
-    /// </summary>
     public static ExtractOutcome ExtractType(
         TrulicWorkspace workspace, string uri, int line, int column, string newTypeName)
     {
@@ -85,17 +64,8 @@ public static class ExtractEngine
 
         var baseTypeName = subjectParam.Type.Name;
 
-        // The canonical (alpha-normalized) check text: the subject name becomes
-        // `value`. A check clause can span several lines — chiefly a `because`
-        // rationale on the line after the condition — so the whole span is the
-        // unit, not just the first line. Taking only the first line dropped the
-        // rationale (silent loss, in a language whose selling point is
-        // executable rationale) and orphaned the `because` in the function
-        // header, breaking the parse (#505).
         var canonical = CanonicalCheckText(lines, check, subjectParam.Name);
 
-        // Module-wide matching: every check that normalizes to the same text
-        // over a parameter of the same base type
         var matches = new List<(FunctionDecl Function, CheckClause Check, ParamDecl Param)>();
         foreach (var declaration in module.Declarations.OfType<FunctionDecl>())
         {
@@ -113,9 +83,6 @@ public static class ExtractEngine
         // Build the edits
         var edits = new List<RangeEdit>();
 
-        // The alias goes before the first declaration that uses it. The check
-        // body is re-indented one level under the alias, preserving the
-        // relative nesting of a multi-line `because`.
         var insertLine = matches
             .Select(m => MoveEngine.GetDeclarationSpan(module, m.Function, lines).StartLine)
             .Min();
@@ -125,11 +92,6 @@ public static class ExtractEngine
 
         foreach (var (_, matchedCheck, matchedParam) in matches)
         {
-            // Retype the parameter. The replaced range ends at the type
-            // reference's recorded source END, not at Column + Name.Length: an
-            // AST name is the NFC-normalized token value (#579), so on a
-            // decomposed spelling Name.Length underruns the source and the
-            // leftover characters would re-attach to the new type name.
             var typeLoc = matchedParam.Type.Location;
             var typeEnd = matchedParam.Type.End is { } end && end.Line == typeLoc.Line
                 ? end.Column
@@ -140,8 +102,6 @@ public static class ExtractEngine
                 typeLoc.Line, typeEnd,
                 newTypeName));
 
-            // Remove the now-redundant check — the whole span, so a multi-line
-            // `because` doesn't survive as an orphan.
             var matchEndLine = matchedCheck.End?.Line ?? matchedCheck.Location.Line;
             edits.Add(new RangeEdit(
                 uri, matchedCheck.Location.Line, 1, matchEndLine + 1, 1, ""));
@@ -151,14 +111,6 @@ public static class ExtractEngine
             edits.OrderBy(e => e.StartLine).ThenBy(e => e.StartColumn).ToList(), null);
     }
 
-    /// <summary>
-    /// The alpha-normalized source text of a whole check clause: every line
-    /// from the <c>check</c> keyword through the clause's end (which includes a
-    /// <c>because</c> rationale on a following line), with the constrained
-    /// parameter renamed to <c>value</c> and the first line's indentation
-    /// stripped so structurally identical checks at different nesting depths
-    /// still compare equal. Newline-joined.
-    /// </summary>
     private static string CanonicalCheckText(string[] lines, CheckClause check, string subjectName)
     {
         var startLine = check.Location.Line;
@@ -179,12 +131,6 @@ public static class ExtractEngine
         return sb.ToString();
     }
 
-    /// <summary>
-    /// Removes up to <paramref name="count"/> leading whitespace characters,
-    /// preserving any deeper indentation (so a <c>because</c> line keeps its
-    /// extra indent relative to the <c>check</c> line). Falls back to a full
-    /// left-trim when the line is less indented than expected.
-    /// </summary>
     private static string StripIndent(string line, int count)
     {
         var take = Math.Min(count, line.Length);
@@ -193,7 +139,6 @@ public static class ExtractEngine
         return line.TrimStart();
     }
 
-    /// <summary>Indents every line of a block by one two-space level.</summary>
     private static string IndentBlock(string block) =>
         string.Join("\n", block.Split('\n').Select(l => "  " + l));
 
@@ -210,10 +155,6 @@ public static class ExtractEngine
         return null;
     }
 
-    /// <summary>
-    /// The single parameter a check clause constrains, or null when the
-    /// condition references zero or multiple parameters.
-    /// </summary>
     private static ParamDecl? SingleConstrainedParameter(FunctionDecl function, CheckClause check)
     {
         var referenced = new HashSet<string>();
@@ -223,15 +164,6 @@ public static class ExtractEngine
         return constrained.Count == 1 ? constrained[0] : null;
     }
 
-    // -------------------------------------------------------------------------
-    // Extract Function
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Extracts the selected expression into a named function and replaces the
-    /// selection with a call. Free variables become parameters; capabilities the
-    /// selection touches make the new function contextual.
-    /// </summary>
     public static ExtractOutcome ExtractFunction(
         TrulicWorkspace workspace, string uri,
         int startLine, int startColumn, int endLine, int endColumn,
@@ -302,9 +234,6 @@ public static class ExtractEngine
                 uri, startLine, startColumn));
         }
 
-        // Free variables: identifiers bound by the enclosing function, in AST
-        // traversal order (which follows source order). Text-based ordering
-        // (IndexOf) breaks when one name is a substring of another.
         var identifiers = new List<string>();
         CollectIdentifiers(expression, identifiers);
         var orderedDistinct = identifiers.Distinct().ToList();
@@ -316,8 +245,6 @@ public static class ExtractEngine
             .Where(name => site.Value.Binders.Contains(name) && !capabilities.Contains(name))
             .ToList();
 
-        // Refuse-when-unsafe: a free variable whose type cannot be determined
-        // would force a guessed parameter type and produce uncompilable code
         var untyped = freeVariables.FirstOrDefault(name => !paramTypes.TryGetValue(name, out var type) || type is null);
         if (untyped is not null)
         {
@@ -350,8 +277,6 @@ public static class ExtractEngine
             $"  return {selectedText};\n" +
             "}\n";
 
-        // Edits: replace the selection with a call, insert the function after
-        // the enclosing one
         var callText = $"{newFunctionName}({string.Join(", ", freeVariables)})";
         var (_, enclosingEnd) = MoveEngine.GetDeclarationSpan(module, enclosing, lines);
 
@@ -374,10 +299,6 @@ public static class ExtractEngine
         }
         return null;
     }
-
-    // -------------------------------------------------------------------------
-    // Shared helpers
-    // -------------------------------------------------------------------------
 
     private static void CollectIdentifiers(AstNode? node, ICollection<string> into)
     {
@@ -405,9 +326,6 @@ public static class ExtractEngine
                 break;
             }
 
-            // Word boundaries use the lexer's identifier-continue rule (#579):
-            // a combining mark continues an identifier, so `cafe` must NOT match
-            // inside the decomposed spelling of `café`.
             var beforeOk = found == 0 || !TrulicIdentifier.IsContinue(text[found - 1]);
             var afterIndex = found + word.Length;
             var afterOk = afterIndex >= text.Length || !TrulicIdentifier.IsContinue(text[afterIndex]);
@@ -423,8 +341,6 @@ public static class ExtractEngine
     private static string ExtractText(
         string[] lines, int startLine, int startColumn, int endLine, int endColumn)
     {
-        // Clients can send out-of-bounds coordinates (encoding mismatches,
-        // concurrent edits): clamp everything instead of throwing
         if (startLine < 1 || startLine > lines.Length || endLine < 1 || endLine > lines.Length)
             return "";
 

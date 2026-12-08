@@ -6,29 +6,14 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// The cases of a union in the order written (#1241, D8, D8a): the types its
-/// parentheses list, then its inline cases. A type case (<c>Card</c> in
-/// <c>union Payment(Card, Invoice)</c>) stands in the union's variant domain
-/// as a variant of its case name with no payload fields of its own, so
-/// exhaustiveness, reachability and the redundant-arm rule read it as they
-/// read a variant; the value it holds is a value of its type
-/// (<see cref="TypeOf"/>), and a pattern destructures it through that type's
-/// fields. The stand-in is one instance per declaration, so the type it
-/// holds is read off the instance rather than looked up by name.
-/// </summary>
 internal static class UnionCases
 {
     private static readonly ConditionalWeakTable<UnionDecl, IReadOnlyList<UnionVariant>> CasesOf = new();
     private static readonly ConditionalWeakTable<UnionVariant, TypeRef> TypeCases = new();
 
-    /// <summary>Every case of <paramref name="union"/>: a stand-in variant
-    /// for each type case, then the inline cases.</summary>
     public static IReadOnlyList<UnionVariant> Of(UnionDecl union) =>
         union.TypeCases.Count == 0 ? union.Variants : CasesOf.GetValue(union, Build);
 
-    /// <summary>The type a case holds, where <paramref name="variant"/> is
-    /// the stand-in of a type case; null for an inline case.</summary>
     public static TypeRef? TypeOf(UnionVariant variant) =>
         TypeCases.TryGetValue(variant, out var type) ? type : null;
 
@@ -45,12 +30,6 @@ internal static class UnionCases
         return cases;
     }
 
-    /// <summary>
-    /// The name a type case is matched and tagged by: the type as written,
-    /// less a module qualifier (<c>Lib.Card</c> is the case <c>Card</c>), with
-    /// its type arguments (<c>List&lt;Money&gt;</c>). A pattern names the case
-    /// by the same spelling, and the wire form's tag is this name.
-    /// </summary>
     public static string NameOf(TypeRef type)
     {
         var name = type.Name.Split('.')[^1];
@@ -59,14 +38,6 @@ internal static class UnionCases
             : $"{name}<{string.Join(", ", type.TypeArgs.Select(NameOf))}>";
     }
 
-    /// <summary>
-    /// Whether <paramref name="spelled"/>, a case name as a pattern writes it
-    /// (<see cref="NameOf"/>'s form), names the type case
-    /// <paramref name="declared"/> at some instantiation of the union's
-    /// <paramref name="typeParameters"/>: <c>List&lt;List&lt;Integer&gt;&gt;</c>
-    /// names <c>List&lt;List&lt;T&gt;&gt;</c> with <c>T</c> as <c>Integer</c>.
-    /// A parameter named twice stands for one type.
-    /// </summary>
     public static bool Spells(TypeRef declared, string spelled, IReadOnlyCollection<string> typeParameters)
     {
         var position = 0;

@@ -12,51 +12,20 @@ using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification;
 
-/// <summary>
-/// The dead-outcome rule (#1276, <see cref="DiagnosticCodes.UnreachableOutcome"/>):
-/// a decision outcome Z3 proves no legal input reaches is dead code, and the
-/// compiler reports it with a remove-it message instead of asking for a row
-/// no input can make. Shared by <c>trulic compile</c>, which skips the
-/// outcomes its rows took, and <c>trulic compile fix</c>, which removes the
-/// outcomes it can (DeadOutcomeRemoval).
-/// <para>One diagnostic per dead outcome whose enclosing outcome is live: the
-/// code inside a dead branch is dead because the branch is. A guard leaf
-/// whose arm is dead is the arm's finding. A match arm the pattern shadowing
-/// rules already drop from the emitted switch is theirs.</para>
-/// </summary>
 public static class DeadOutcomeRule
 {
     private static readonly IReadOnlySet<OutcomeKey> EmptyOutcomes = new HashSet<OutcomeKey>(0);
-    /// <summary>One reported dead outcome.</summary>
-    /// <param name="ModuleIndex">Index of the module in the run's module list.</param>
-    /// <param name="Function">The function, as written (pre-normalization), so its locations are the source's.</param>
-    /// <param name="Key">The dead outcome.</param>
-    /// <param name="Diagnostic">The TRULIC3022 diagnostic.</param>
     public sealed record Finding(int ModuleIndex, FunctionDecl Function, OutcomeKey Key, CompilerDiagnostic Diagnostic)
     {
-        /// <summary>
-        /// Where the dead code ends (end-exclusive, as
-        /// <see cref="AstNode.End"/>), from the diagnostic's location: the
-        /// branch body, the match arm, the guard condition, or for the code
-        /// after an <c>if</c> the rest of the block that holds it; a terminal
-        /// chain can instead name its redundant condition. The editor
-        /// greys that span. Null when no safe dead span exists.
-        /// </summary>
         public SourceLocation? End { get; init; }
 
         internal bool IsTransitionOwner { get; init; }
     }
 
-    /// <summary>
-    /// <see cref="Dead"/>: every outcome Z3 proved dead, by target
-    /// (<c>Module.Function</c>), nested ones included, for the coverage
-    /// report. <see cref="Findings"/>: the outcomes reported.
-    /// </summary>
     public sealed record Output(
         IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>> Dead,
         IReadOnlyList<Finding> Findings)
     {
-        /// <summary>Aborted outcome queries, with no credited dead outcomes.</summary>
         public IReadOnlyList<(int ModuleIndex, FunctionDecl Function, string Message)> OperationalLosses { get; init; } = [];
     }
 
@@ -69,13 +38,6 @@ public static class DeadOutcomeRule
             Claim: ModuleVcClaim.OutcomeReachability,
             Reason: VerificationFailureReason.OperationalResourceFailure)).ToArray();
 
-    /// <summary>
-    /// Asks every executable outcome owner in <paramref name="modules"/>, or only the
-    /// <paramref name="targets"/> (<c>Module.Function</c>) when given: the
-    /// editor asks the owners an edit changed, with the rest of the system
-    /// as context. Outcomes in <paramref name="reachable"/> (by target) are
-    /// known to be taken and are not asked.
-    /// </summary>
     public static Output Run(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? reachable = null,
@@ -85,8 +47,6 @@ public static class DeadOutcomeRule
     {
         ArgumentNullException.ThrowIfNull(modules);
         modules = TransitionDecoration.Expand(modules);
-        // A solver reads its cancellation from this scope, so without it a
-        // cancelled run waited out the query in flight (Copilot r4439292429).
         using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
         var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
@@ -102,17 +62,20 @@ public static class DeadOutcomeRule
                 && !TransitionOwners.Of(modules[i]).Any(AskedOwner))
                 continue;
             var normalized = ProofClaimKeys.Normalize(modules, i, calleeEmits);
-            var projections = TransitionOutcomeFunctions.Build(normalized, ModuleAnalysis.Build(normalized, modules), moduleLookup).ToList();
+            var normalizedAnalysis = ModuleAnalysis.Build(normalized, modules);
+            var projections = TransitionOutcomeFunctions.Build(normalized, normalizedAnalysis, moduleLookup).ToList();
+            ModuleAnalysis analysis;
             if (projections.Count > 0)
             {
                 normalized = normalized with { Declarations = [.. normalized.Declarations, .. projections.SelectMany(p => p.Dependencies.Append(p.Function))] };
                 var (scope, lookup) = UfcsRewriter.BuildSubstitutedScope(modules, i, normalized);
                 normalized = UfcsRewriter.RewriteModule(normalized, allModules: scope, moduleLookup: lookup, calleeEmits: calleeEmits);
+                analysis = ModuleAnalysis.Build(normalized, modules);
             }
-            var analysis = ModuleAnalysis.Build(normalized, modules);
-            // A finding names its function by name, so a name the module
-            // declares twice (a module mid-edit) names neither, and both are
-            // left out.
+            else
+            {
+                analysis = normalizedAnalysis;
+            }
             var written = CheckOwners.Functions(modules[i])
                 .GroupBy(f => CheckOwners.Target(modules[i], f), StringComparer.Ordinal)
                 .Where(g => g.Count() == 1 && g.Single() is { Body: not null } f && Asked(f))
@@ -120,12 +83,15 @@ public static class DeadOutcomeRule
             foreach (var fn in CheckOwners.Functions(normalized))
                 if (fn.Body is not null && written.TryGetValue(CheckOwners.Target(normalized, fn), out var original))
                     work.Add((i, original, fn, normalized, analysis, null));
-            var transitionSources = TransitionOutcomeFunctions.Build(modules[i], ModuleAnalysis.Build(modules[i], modules), moduleLookup)
-                .GroupBy(p => p.Owner.Target, StringComparer.Ordinal).Where(g => g.Count() == 1)
-                .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
-            foreach (var projection in projections)
-                if (AskedOwner(projection.Owner) && transitionSources.TryGetValue(projection.Owner.Target, out var original))
-                    work.Add((i, original.Function, normalized.Declarations.OfType<FunctionDecl>().Single(f => f.Name == projection.Function.Name), normalized, analysis, original));
+            if (projections.Count > 0)
+            {
+                var transitionSources = TransitionOutcomeFunctions.Build(modules[i], ModuleAnalysis.Build(modules[i], modules), moduleLookup)
+                    .GroupBy(p => p.Owner.Target, StringComparer.Ordinal).Where(g => g.Count() == 1)
+                    .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
+                foreach (var projection in projections)
+                    if (AskedOwner(projection.Owner) && transitionSources.TryGetValue(projection.Owner.Target, out var original))
+                        work.Add((i, original.Function, normalized.Declarations.OfType<FunctionDecl>().Single(f => f.Name == projection.Function.Name), normalized, analysis, original));
+            }
         }
 
         var answers = new IReadOnlyList<OutcomeReachability.DeadOutcome>[work.Count];
@@ -164,9 +130,6 @@ public static class DeadOutcomeRule
             var keys = answers[w].Select(d => d.Key).ToHashSet();
             dead[CheckOwners.Target(modules[module], written)] = keys;
             var sites = DecisionSites.Of(written);
-            // The arms the emitter keeps are a property of the normalized
-            // match, which carries the rewrite's coverage annotations; the
-            // written one, at the same location, does not.
             var emitted = DecisionSites.Of(normalized);
             foreach (var outcome in answers[w])
             {
@@ -208,24 +171,12 @@ public static class DeadOutcomeRule
         return Describe(projection.Function, sites, emitted, dead, outcome, analysis);
     }
 
-    /// <summary>
-    /// What a finding was computed from, in one number: the function's
-    /// structure and every location in it. The editor's quick fix checks it
-    /// against the document before it edits, so it never removes code from
-    /// a function that changed after Z3 answered.
-    /// </summary>
     public static ulong Fingerprint(FunctionDecl function)
     {
         ArgumentNullException.ThrowIfNull(function);
         return LogicHasher.Combine(LogicHasher.NodeHash(function), EvidenceLocationFingerprint.Of(function));
     }
 
-    /// <summary>
-    /// Whether the written <paramref name="block"/> exits as the emitter
-    /// lowers it: each match keeps the arms its normalized counterpart, at the
-    /// same location, keeps (<see cref="ExpressionEmitter.FallOff"/>).
-    /// A match with no counterpart reads the arms its text keeps.
-    /// </summary>
     private static bool Exits(Block block, DecisionSites emitted, ModuleAnalysis analysis) =>
         ExpressionEmitter.FallOff(block, analysis: null, match => emitted.Matches.TryGetValue(match.Location, out var normalized)
             ? [.. MatchArmSubsumption.LiveArms(normalized, analysis).Where(live => live.Index < match.Arms.Count)
@@ -279,8 +230,6 @@ public static class DeadOutcomeRule
             }
             case BranchSiteKind.Match when sites.Matches.TryGetValue(site, out var match):
             {
-                // An arm the emitter drops is the pattern rules' (TRULIC2049,
-                // TRULIC2086), not this rule's.
                 if (key.OutcomeId >= match.Arms.Count
                     || !emitted.Matches.TryGetValue(site, out var normalizedMatch)
                     || !MatchArmSubsumption.LiveArms(normalizedMatch, analysis).Any(a => a.Index == key.OutcomeId))
@@ -325,10 +274,6 @@ public static class DeadOutcomeRule
         }
     }
 
-    /// <summary>Where the block whose statements hold <paramref name="ifs"/>
-    /// closes: at its <c>}</c>, so the span holds the last statement's
-    /// <c>;</c>, which a statement's own end leaves out. Everything after a
-    /// dead fall-through of the <c>if</c> up to there is the dead code.</summary>
     private static SourceLocation? EndOfBlockHolding(AstNode? node, IfStatement ifs)
     {
         if (node is null) return null;
@@ -346,10 +291,6 @@ public static class DeadOutcomeRule
             Help = $"Z3 proves that no input of `{fn.Name}` reaches this code; a verify row cannot take it.",
         };
 
-    /// <summary>What Z3 used, from the unsat core: the conditions on the
-    /// path, the function's checks, the checks of the callees it called
-    /// before the outcome, the earlier rejections that did not fire, and the
-    /// aliases of its parameters.</summary>
     private static string Reason(OutcomeReachability.DeadOutcome outcome, string what)
     {
         var parts = new List<string>();

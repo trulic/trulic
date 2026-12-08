@@ -4,37 +4,15 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Contract verification obligations:
-/// - Every public function with a body must have at least 1 happy-path
-///   verification of its own (ObligationPolicy.JudgeOwnRows); whether every
-///   outcome of the body is taken is judged after the rows ran
-///   (OutcomeObligationRule, TRULIC3005)
-/// - Each rejection kind used in a reject statement must have a verification demonstrating it
-/// - Closed rejection set: reject statements can only use variants from the declared rejects type
-/// - Dead contract members: a declared rejection variant must be live
-/// - Transition and fact outcomes are judged after execution by OutcomeObligationRule.
-/// </summary>
 public sealed class ContractValidator
 {
     private readonly SymbolTable _symbols;
     private readonly List<Diagnostic> _diagnostics = new();
     internal Dictionary<Diagnostic, AstNode> DeferredRejectionDiagnostics { get; } = new();
 
-    /// <summary>
-    /// The civil conversions the module carries, from the owner of that
-    /// question (#797). A rejection an INTRINSIC produces owes a verify row
-    /// exactly as one a <c>reject</c> statement produces does — the obligation
-    /// is about what the function can return, not about which syntax produced
-    /// it — and reading the sites from
-    /// <see cref="TemporalRejectionSites"/> keeps this validator and the
-    /// rejection call graph from disagreeing about which programs have one.
-    /// </summary>
     private IReadOnlyDictionary<CallExpr, TemporalMembers.Member> _conversions =
         new Dictionary<CallExpr, TemporalMembers.Member>();
 
-    /// <summary>The module's analysis, which resolves a <c>rejects</c>
-    /// clause's channels and the landings a body makes (#751).</summary>
     private ModuleAnalysis? _analysis;
 
     public ContractValidator(SymbolTable symbols)
@@ -44,15 +22,16 @@ public sealed class ContractValidator
 
     public IReadOnlyList<Diagnostic> Validate(ModuleDecl module) => Validate(module, [module]);
 
-    /// <summary>
-    /// <paramref name="allModules"/> types the receiver of a civil conversion,
-    /// which decides whether a call site rejects at all.
-    /// </summary>
     public IReadOnlyList<Diagnostic> Validate(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
         => Validate(module, ModuleAnalysis.Build(module, allModules ?? [module]));
 
-    internal IReadOnlyList<Diagnostic> Validate(ModuleDecl module, ModuleAnalysis analysis)
+    internal IReadOnlyList<Diagnostic> Validate(
+        ModuleDecl module,
+        ModuleAnalysis analysis,
+        string? onlyFunctionName = null,
+        IReadOnlyList<VerifyBlock>? originalVerifyBlocks = null,
+        IReadOnlyList<ForallBlock>? originalForallBlocks = null)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (analysis is null) throw new ArgumentNullException(nameof(analysis));
@@ -60,6 +39,27 @@ public sealed class ContractValidator
         _conversions = TemporalRejectionSites.Collect(
             module, analysis).ByNode;
         _analysis = analysis;
+
+        if (onlyFunctionName is not null)
+        {
+            foreach (var decl in module.Declarations)
+            {
+                if (decl is FunctionDecl func && string.Equals(func.Name, onlyFunctionName, StringComparison.Ordinal))
+                {
+                    var target = originalVerifyBlocks is not null || originalForallBlocks is not null
+                        ? func with
+                        {
+                            VerifyBlocks = originalVerifyBlocks ?? func.VerifyBlocks,
+                            ForallBlocks = originalForallBlocks ?? func.ForallBlocks,
+                        }
+                        : func;
+                    ValidateFunction(target);
+                    ValidateFulfills(target);
+                    break;
+                }
+            }
+            return _diagnostics;
+        }
 
         foreach (var decl in module.Declarations)
         {
@@ -167,15 +167,6 @@ public sealed class ContractValidator
                 ValidateFactContract(declName, group, error);
     }
 
-    /// <summary>
-    /// A group of facts' channel (#744), held as a function's clause is: a
-    /// fact's check rejects a member of the group's error only (TRULIC3004;
-    /// another error's value reaches the host as the group's error type,
-    /// CS1503), and a member no fact's check rejects is a dead member
-    /// (TRULIC3003). A check that reads a value rejects with any member of
-    /// its error (<see cref="TransitionRejections.ErrorOf"/>), so it leaves
-    /// none dead.
-    /// </summary>
     private void ValidateFactContract(string declName, HandlesGroup group, VariantDomain error)
     {
         var analysis = _analysis!;
@@ -221,8 +212,6 @@ public sealed class ContractValidator
 
     private void ValidateFulfills(FunctionDecl func)
     {
-        // v0.4: fulfills on function without verify blocks. A `verify …
-        // forall` claim is a verify block as a row is (#1276).
         if (func.Fulfills.Count > 0 && func.VerifyBlocks.Count == 0 && func.ForallBlocks.Count == 0)
         {
             _diagnostics.Add(new Diagnostic(
@@ -233,16 +222,6 @@ public sealed class ContractValidator
         }
     }
 
-    /// <summary>
-    /// The obligation map of every function with a body in
-    /// <paramref name="module"/> (#204), counted exactly as the obligations
-    /// below judge them: happy-path rows of its own against the rows it owes
-    /// (<c>ObligationPolicy.OwnRowsOwed</c>), and the rejection kinds the function can produce against those a row
-    /// demonstrates. <paramref name="allModules"/> types the receiver of a
-    /// civil conversion, as for <see cref="Validate(ModuleDecl, IReadOnlyList{ModuleDecl})"/>.
-    /// The list holds one entry for each function with a body, in declaration
-    /// order, so two functions with one name (TRULIC2003) get one entry each.
-    /// </summary>
     public static IReadOnlyList<FunctionObligations> ObligationsOf(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
@@ -284,8 +263,6 @@ public sealed class ContractValidator
         }).ToList();
     }
 
-    /// <summary>The happy-path rows of a function's verify blocks, and the
-    /// rejection variants its rows demonstrate.</summary>
     private static (int HappyPaths, HashSet<string> Demonstrated) TallyRows(FunctionDecl func)
     {
         var happyPathCount = 0;
@@ -311,12 +288,6 @@ public sealed class ContractValidator
         return (happyPathCount, verifiedRejections);
     }
 
-    /// <summary>
-    /// The rejections a function can produce: reject statements in the body,
-    /// check clauses — `check ... rejects V` constructs V through the emitted
-    /// guard, so V is producible (and still owes a rejection verify row) — and
-    /// civil conversions no match handles.
-    /// </summary>
     private static List<RejectionUse> RejectionUsesOf(
         FunctionDecl func, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, ModuleAnalysis analysis)
     {
@@ -360,11 +331,6 @@ public sealed class ContractValidator
     {
         var (happyPathCount, verifiedRejections) = TallyRows(func);
 
-        // Obligation 1: a function with a body owes the happy-path rows of
-        // its own that ObligationPolicy.JudgeOwnRows judges (ADR-0018): one
-        // for a public function, none for a private one (#1278). Whether every
-        // outcome of the body is taken is judged after the rows ran
-        // (OutcomeObligationRule, TRULIC3005).
         if (func.Body is not null
             && ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(func.Visibility.IsImportable(), happyPathCount)
                 is ObligationPolicy.HappyPathObligation.Variants.MissingHappyPath)
@@ -395,8 +361,6 @@ public sealed class ContractValidator
         var rejectsTypeName = func.Rejects.Name;
         var channels = RejectionChannels.Of(func, _analysis!.RejectionDomains);
 
-        // The declared rejection variants of the whole error the clause names,
-        // as the clause resolves it (a qualifier may be the module's own name).
         var declaredVariants = channels.Entries is [{ Member: null, Group: { IsError: true } whole }]
             ? new HashSet<string>(whole.EffectiveVariants.Select(v => v.Name), StringComparer.Ordinal)
             : GetErrorVariants(rejectsTypeName);
@@ -467,17 +431,6 @@ public sealed class ContractValidator
         }
     }
 
-    /// <summary>
-    /// An extern's checks raise into the error its <c>Result&lt;T, E&gt;</c>
-    /// names, its one channel (language reference §4.2), so a member that
-    /// error does not carry breaks the closed set (TRULIC3004), bare or
-    /// qualified. That is the extern's only rejection obligation here: its host
-    /// may raise any member, so none is dead and none owes a row. A check on an
-    /// extern with a bare return is TRULIC2064's: whether the extern writes
-    /// its <c>Result</c> is read from the source form
-    /// (<see cref="ExternContracts.WritesResult"/>), since a bare return and
-    /// <c>Result&lt;T, ExternFault&gt;</c> reject with the same type.
-    /// </summary>
     private void ValidateExternChecks(FunctionDecl func)
     {
         if (func.Checks.Count == 0
@@ -490,16 +443,6 @@ public sealed class ContractValidator
             $"function '{func.Name}'", func.Location);
     }
 
-    /// <summary>
-    /// A <c>reject</c> in a function with no <c>rejects</c> clause has no
-    /// channel to carry a bare member (language reference §4.2), so a bare
-    /// name or a call to a member is TRULIC3004 at the head. A call to a
-    /// declaration the binder resolves (a function, or an alias's constructor)
-    /// is that call, and a name bound to a value is that value. Another
-    /// module's private owner is TRULIC2176 (<see cref="VisibilityAnalyzer"/>),
-    /// and so is a call that names only another module's private function, as
-    /// in a check.
-    /// </summary>
     private void ValidateClauseFreeRejects(FunctionDecl func)
     {
         if (func.Body is null || _analysis is not { } analysis)
@@ -535,10 +478,6 @@ public sealed class ContractValidator
         }
     }
 
-    /// <summary>The clause that carries the member <paramref name="judged"/>
-    /// names. Where only an owner the module's import list leaves out declares
-    /// it, that clause would not resolve (TRULIC2171), so the help names the
-    /// import to widen first.</summary>
     private static string ClauseHelp(HeadJudgment judged, string member, ModuleAnalysis analysis)
     {
         if (judged is { Verdict: HeadVerdict.Resolved, Kind: { Group: { IsError: true } or { IsAliasRejection: true } } owned })
@@ -551,12 +490,6 @@ public sealed class ContractValidator
         return "Declare a `rejects` clause that carries it.";
     }
 
-    /// <summary>
-    /// The rejection contract of a function whose clause lists channels
-    /// (#751), judged per kind: what the body raises (reject statements,
-    /// checks, civil conversions and landings), what its callees hand on,
-    /// what a row demonstrates, and each raise the clause does not carry.
-    /// </summary>
     private sealed record ChannelObligations(
         ChannelSet Channels,
         IReadOnlyList<RejectionKind> Raised,
@@ -566,11 +499,6 @@ public sealed class ContractValidator
         IReadOnlyList<(string Spelled, IReadOnlyList<RejectionKind> Candidates, SourceLocation At)> Ambiguous,
         IReadOnlyList<(RejectionForm Form, SourceLocation At)> UnknownOwners);
 
-    /// <summary>
-    /// The channel judgement. Unless <paramref name="includeSingleOwner"/> is
-    /// set, one whole error without landings takes the bare-member path.
-    /// An unresolved clause always declines.
-    /// </summary>
     private static ChannelObligations? ChannelObligationsOf(
         FunctionDecl func, ModuleAnalysis analysis,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, bool includeSingleOwner = false,
@@ -599,8 +527,6 @@ public sealed class ContractValidator
             if (!RejectionHeads.ReadsValue(result, analysis) && RejectionForms.Resolve(result) is { } form
                 && RejectionHeads.Judge(form, channels, analysis.RejectionScope) is { Verdict: HeadVerdict.Resolved, Kind: { } kind })
                 valueKinds.Add(kind);
-        // A whole-error clause names bare members; a clause listing channels or
-        // landings names their owners.
         if (!includeSingleOwner && !channels.ListsChannels && landed.Count == 0 && valueKinds.Count == 0)
             return null;
 
@@ -641,7 +567,8 @@ public sealed class ContractValidator
                 continue;
             var calleeIndex = ReferenceEquals(calleeModule, analysis.Module)
                 ? index
-                : VariantDomains.BuildIndex(calleeModule, analysis.VisibleModules.ToList());
+                : analysis.DomainsOfModule(calleeModule.Name)
+                    ?? VariantDomains.BuildIndex(calleeModule, analysis.VisibleModules.ToList());
             var calleeChannels = RejectionChannels.Of(callee, calleeIndex);
             var carried = calleeChannels.Kinds.Select(kind => channels.Kinds.FirstOrDefault(k => k.SameAs(kind)))
                 .OfType<RejectionKind>().ToList();
@@ -692,16 +619,11 @@ public sealed class ContractValidator
             .Select(group => group.First()).ToList();
     }
 
-    /// <summary>The kinds a call in <paramref name="function"/> hands on
-    /// unhandled from its callee, without the callee's host-entry-only
-    /// kinds, and without the calls in <paramref name="skipped"/>.</summary>
     internal static IReadOnlyList<RejectionKind> HandedOnRejections(
         FunctionDecl function, ModuleAnalysis analysis,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, HashSet<CallExpr> skipped) =>
         ChannelObligationsOf(function, analysis, conversions, includeSingleOwner: true, skippedCalls: skipped)?.HandedOn ?? [];
 
-    /// <summary>The module's temporal conversions by call, which
-    /// <see cref="HandedOnRejections"/> reads.</summary>
     internal static IReadOnlyDictionary<CallExpr, TemporalMembers.Member> TemporalConversions(ModuleAnalysis analysis) =>
         TemporalRejectionSites.Collect(analysis.Module, analysis).ByNode;
 
@@ -731,18 +653,10 @@ public sealed class ContractValidator
         return cache[function] = entry.Where(kind => !body.Any(bodyKind => bodyKind.SameAs(kind))).ToList();
     }
 
-    /// <summary>The judgment of a written rejection against a clause's
-    /// channels (<see cref="RejectionHeads"/>).</summary>
     private static HeadJudgment JudgeIn(
         ChannelSet channels, string variant, string? owner, RejectionScope scope) =>
         RejectionHeads.Judge(new RejectionForm(variant, owner, null, null), channels, scope);
 
-    /// <summary>
-    /// The rejection obligations over channels (#751): a raised kind owes a
-    /// row (TRULIC3002), a raise the clause does not carry breaks the closed
-    /// set (TRULIC3004), and a carried kind nothing raises or hands on is
-    /// dead (TRULIC3003), an alias's own rejection included.
-    /// </summary>
     private void ValidateChannels(FunctionDecl func, ChannelObligations judged)
     {
         var clause = judged.Channels.Spelling;
@@ -854,7 +768,6 @@ public sealed class ContractValidator
         return null;
     }
 
-    /// <summary>Get the set of variant names from an error declaration, or null if not found.</summary>
     private HashSet<string>? GetErrorVariants(string errorTypeName)
     {
         var entry = _symbols.ResolveType(errorTypeName);
@@ -865,8 +778,6 @@ public sealed class ContractValidator
                 errorDecl.Variants,
                 _symbols.InjectedErrors);
 
-        // A fixed built-in error union carries its variants in the runtime type
-        // that declares them, so there is no `ErrorDecl` to read (#797).
         if (VariantDomains.IsBuiltInErrorName(errorTypeName))
             return [.. VariantDomains.BuiltInErrorVariantNames(errorTypeName)];
 
@@ -880,11 +791,6 @@ public sealed class ContractValidator
         return null;
     }
 
-    /// <summary>
-    /// One rejection the code can produce: the bare variant name, the union it
-    /// was written against (<c>null</c> when written bare, e.g. an
-    /// <c>ExternFault</c> alias), and where it was written.
-    /// </summary>
     private readonly record struct RejectionUse(
         string Variant, string? Union, SourceLocation Location, RejectionKind? CarriedKind = null);
 
@@ -895,17 +801,6 @@ public sealed class ContractValidator
                 ? new RejectionUse(form.Variant, form.Owner, location)
                 : null;
 
-    /// <summary>
-    /// The closed set of one subject's channels: each rejection it raises is
-    /// judged by <see cref="RejectionHeads"/> on its RESOLVED owning
-    /// declaration, never on the bare variant name — two errors may each
-    /// declare <c>Boom</c>, and a name-only comparison lets <c>rejects E1</c>
-    /// accept <c>reject E2.Boom</c> and hands the emitter a value of the wrong
-    /// error type. One the channels do not carry is TRULIC3004: at the head,
-    /// naming both owners, for a member of another written owner; at the
-    /// subject for a bare name or an unknown member. A set that does not
-    /// resolve is already refused where it is written.
-    /// </summary>
     private void ValidateClosedRejectionSet(
         IReadOnlyList<RejectionUse> uses,
         ChannelSet? channels,
@@ -958,9 +853,5 @@ public sealed class ContractValidator
         }
     }
 
-    /// <summary>Extract a variant name from a reject/verify expression, through
-    /// <see cref="RejectionForms"/> — the owner the manifest emitter and the
-    /// rejection witness index read, so the count of what a module verifies and
-    /// the check the row emits name the same member.</summary>
     private static string? ExtractVariantName(AstNode node) => RejectionForms.VariantOf(node);
 }

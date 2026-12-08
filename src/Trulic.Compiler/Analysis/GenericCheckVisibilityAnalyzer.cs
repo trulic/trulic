@@ -6,52 +6,6 @@ using Trulic.Compiler.Formatting;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Enforces the parametricity rule for <c>check</c> clauses on generic
-/// <c>shape</c> / <c>entity</c> declarations (#399 case 1). A generic envelope
-/// is "data, not logic" (§3.9.1): a value whose declared type is one of the
-/// declaration's type parameters — a <em>bare</em> <c>T</c> — is <em>opaque</em>
-/// inside a check. Parametricity permits only type-agnostic operations on it:
-/// equality (<c>==</c> / <c>!=</c>, per §3.7.5) and passing it as an
-/// argument. Container operations such as <c>Items.Length</c> are unaffected
-/// because their receiver is <c>List&lt;T&gt;</c> / <c>Option&lt;T&gt;</c>, not a
-/// bare <c>T</c>, and their result is <c>T</c>-free.
-///
-/// <para>Any <em>type-specific</em> operation on a bare-<c>T</c> value assumes a
-/// capability <c>T</c> is not known to have and is rejected as
-/// <see cref="DiagnosticCodes.TypeParamCheckOperation"/> (TRULIC2089):</para>
-/// <list type="bullet">
-///   <item>ordering — <c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>, <c>&gt;=</c>;</item>
-///   <item>arithmetic — <c>+</c>, <c>-</c>, <c>*</c>, <c>/</c>, <c>%</c>;</item>
-///   <item>member access / method call on the value (<c>t.Field</c>, <c>t.foo()</c>);</item>
-///   <item>indexing (<c>t[i]</c>).</item>
-/// </list>
-///
-/// <para>So <c>Page&lt;T&gt;</c>'s <c>PageNumber &gt;= 1</c> and
-/// <c>Items.Length &lt;= PageSize</c> stay legal, while <c>Range&lt;T&gt;</c>'s
-/// <c>Start &lt;= End</c> (where <c>Start</c> / <c>End</c> are <c>T</c>) is
-/// rejected. This is the load-bearing rule that makes a generic envelope's
-/// verification obligation dischargeable <em>once per declaration</em> with
-/// <c>T</c> encoded as a single uninterpreted sort (#399 case 4): no check can
-/// observe <c>T</c>'s structure, so the proof is instantiation-independent.
-/// There is no constraint system (<c>T: Comparable</c>) in v1; loosening later
-/// is non-breaking.</para>
-///
-/// <para>This analyzer decides what ANALYSIS accepts, not what emits. C# gives
-/// an unconstrained type parameter no <c>==</c> of its own. So
-/// <c>ExpressionEmitter</c> routes equality through the runtime helper
-/// (#738).</para>
-///
-/// <para>Opaque-<c>T</c> tracking covers the two ways a bare-<c>T</c> value is
-/// named in a check: a field whose declared type is a bare type parameter
-/// (referenced bare, fields-as-locals), and a lambda parameter bound to the
-/// element of a <c>List&lt;T&gt;</c> / <c>Option&lt;T&gt;</c> field in a
-/// higher-order call (<c>Items.all(x =&gt; x &lt;= End)</c>). For ordering and
-/// arithmetic, an operand the binder types as a type parameter is opaque too,
-/// such as <c>kv.Value</c> over a <c>Map&lt;String, T&gt;</c> field
-/// (<see cref="BoundOpaque"/>). A <c>T</c> value reached by projecting through
-/// another generic shape's field is not tracked in v1.</para>
-/// </summary>
 public static class GenericCheckVisibilityAnalyzer
 {
     private static readonly HashSet<string> OrderingOperators =
@@ -85,14 +39,6 @@ public static class GenericCheckVisibilityAnalyzer
         return diagnostics;
     }
 
-    /// <summary>
-    /// The operands of an ordering or arithmetic operator in the declaration's
-    /// checks that the binder types as one of its type parameters, by span.
-    /// The names above track a bare-<c>T</c> field and the element of a
-    /// <c>List&lt;T&gt;</c> or <c>Option&lt;T&gt;</c> field. The binder also
-    /// types a field of a map entry (<c>kv.Value</c> over a
-    /// <c>Map&lt;String, T&gt;</c>), at any depth of callbacks (#1149).
-    /// </summary>
     private static Dictionary<(SourceLocation, SourceLocation?), string> BoundOpaque(
         ModuleDecl module, AstNode decl, string name, ModuleAnalysis? analysis)
     {
@@ -132,13 +78,7 @@ public static class GenericCheckVisibilityAnalyzer
     {
         var typeParamSet = new HashSet<string>(typeParams, System.StringComparer.Ordinal);
 
-        // Names bound to a bare-T value → the type-parameter name they carry.
-        // Fields whose declared type is a bare type parameter are referenced bare
-        // (fields-as-locals) inside a check.
         var opaque = new Dictionary<string, string>(System.StringComparer.Ordinal);
-        // Fields whose type is a single-arg container of a bare type parameter
-        // (List<T> / Option<T>) → that element type-parameter name: a higher-order
-        // lambda over one of these binds its parameter to a bare-T element.
         var elementContainers = new Dictionary<string, string>(System.StringComparer.Ordinal);
         foreach (var field in fields)
         {
@@ -166,13 +106,6 @@ public static class GenericCheckVisibilityAnalyzer
         IReadOnlyDictionary<(SourceLocation, SourceLocation?), string> BoundOpaque,
         List<Diagnostic> Diagnostics);
 
-    /// <summary>
-    /// Walk <paramref name="node"/> reporting every type-specific operation on an
-    /// opaque-<c>T</c> value. <paramref name="opaque"/> maps each name bound to a
-    /// bare-<c>T</c> value in the current scope (the declaration's bare-T fields,
-    /// extended inside a higher-order lambda by its element parameter) to the
-    /// type-parameter name it carries.
-    /// </summary>
     private static void Walk(AstNode? node, IReadOnlyDictionary<string, string> opaque, Context ctx)
     {
         if (node is null)
@@ -199,15 +132,6 @@ public static class GenericCheckVisibilityAnalyzer
                 Walk(idx.Index, opaque, ctx);
                 return;
 
-            // A method call `recv.method(args)`. When the receiver is an opaque-T
-            // value the call is a type-specific member operation. Two parse shapes
-            // reach here: a lowercase-headed receiver parses the target as a
-            // MemberAccessExpr, while a PascalCase field receiver (the common case,
-            // e.g. `Items.all(...)`) parses it as a qualified identifier. Both are
-            // handled — reporting a call on an opaque-T value and binding a
-            // higher-order lambda's parameter to the bare-T element when the
-            // receiver is a List<T>/Option<T> field — so the call and its target are
-            // not double-reported via the leaf arms below.
             case CallExpr { Target: MemberAccessExpr member } call:
                 if (OpaqueParam(member.Object, opaque) is { } callParam)
                     Report(ctx, node, $"member operation `.{member.MemberName}`", callParam);
@@ -227,19 +151,12 @@ public static class GenericCheckVisibilityAnalyzer
                 Walk(member.Object, opaque, ctx);
                 return;
 
-            // A dotted access whose head is a capitalized field parses as a
-            // qualified identifier (e.g. `Value.Field`), not a MemberAccessExpr.
-            // Projecting a member out of an opaque-T value is a type-specific
-            // operation just the same.
             case QualifiedIdentifierExpr qualified when qualified.Parts.Count >= 2
                     && opaque.TryGetValue(qualified.Parts[0], out var qualifiedParam):
                 Report(ctx, node, $"member access `.{qualified.Parts[1]}`", qualifiedParam);
                 return;
         }
 
-        // Equality (==, !=), logical connectives, and every other form are
-        // type-agnostic (or contain no opaque-T operand of their own); recurse so
-        // nested violations are still reported.
         foreach (var child in AstWalk.Children(node))
             Walk(child, opaque, ctx);
     }
@@ -253,13 +170,6 @@ public static class GenericCheckVisibilityAnalyzer
             Report(ctx, at, operation, param);
     }
 
-    /// <summary>
-    /// Walk a call's arguments, binding a higher-order lambda's parameter to the
-    /// bare-<c>T</c> element when the call's receiver is a <c>List&lt;T&gt;</c> /
-    /// <c>Option&lt;T&gt;</c> field (<c>Items.all(x =&gt; …)</c> — <c>x</c> is a
-    /// <c>T</c> element inside the lambda body). Non-lambda arguments and lambdas
-    /// over a non-element-container receiver are walked in the enclosing scope.
-    /// </summary>
     private static void WalkCallArguments(
         CallExpr call, string? receiverName, IReadOnlyDictionary<string, string> opaque, Context ctx)
     {
@@ -282,18 +192,12 @@ public static class GenericCheckVisibilityAnalyzer
         }
     }
 
-    /// <summary>The bare receiver name of a call target, or null when the receiver
-    /// is not a simple identifier.</summary>
     private static string? ReceiverName(AstNode receiver) =>
         receiver is IdentifierExpr id ? id.Name : null;
 
-    /// <summary>The type-parameter name an operand carries when it is a bare-T
-    /// value in scope, else null.</summary>
     private static string? OpaqueParam(AstNode node, IReadOnlyDictionary<string, string> opaque) =>
         node is IdentifierExpr id && opaque.TryGetValue(id.Name, out var param) ? param : null;
 
-    /// <summary>The type-parameter name the binder gives an operand, else
-    /// null (<see cref="BoundOpaque"/>).</summary>
     private static string? BoundParam(AstNode node, Context ctx) =>
         ctx.BoundOpaque.TryGetValue((node.Location, node.End), out var param) ? param : null;
 

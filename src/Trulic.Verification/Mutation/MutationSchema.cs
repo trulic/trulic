@@ -9,14 +9,6 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Trulic.Verification.Mutation;
 
-/// <summary>
-/// Mutant schemata over emitted C# (ADR-0037). A variant edits one Trulic
-/// declaration, so its emitted project differs from the baseline's in a few
-/// static methods. <see cref="Build"/> adds each such method to the baseline
-/// as a renamed copy, and the original method dispatches to the copy while
-/// <see cref="SwitchTypeName"/>'s <c>Active</c> names the variant on the
-/// current thread. One compilation then serves every spliced variant.
-/// </summary>
 internal static class MutationSchema
 {
     public const string SwitchTypeName = "TrulicMutationSchema.VariantSwitch";
@@ -35,13 +27,12 @@ internal static class MutationSchema
         }
         """;
 
-    /// <summary>One method a variant changes: its file, its key in that file, and its variant text.</summary>
+    private static readonly SyntaxTree SwitchTree = CSharpSyntaxTree.ParseText(SwitchSource, path: SwitchHintName);
+
     public sealed record Edit(string HintName, string MethodKey, MethodDeclarationSyntax VariantMethod);
 
-    /// <summary>Every method a variant changes.</summary>
     public sealed record Splice(IReadOnlyList<Edit> Edits);
 
-    /// <summary>Why <see cref="Find"/> refuses a variant; the variant then compiles on its own.</summary>
     public enum Refusal
     {
         None,
@@ -54,34 +45,73 @@ internal static class MutationSchema
         CopyNameInUse,
     }
 
-    /// <summary>The baseline's files, compared and parsed once for every variant.</summary>
     public sealed class Baseline
     {
         private readonly ConcurrentDictionary<int, (SyntaxNode Root, Dictionary<string, MethodDeclarationSyntax> Methods)> _parsed = new();
+        private readonly Dictionary<string, int> _indexByHint;
+        private readonly SyntaxTree[] _trees;
         private readonly SyntaxNode[] _roots;
-        private readonly string[] _comparable;
+        private readonly string?[] _comparable;
 
-        public Baseline(IReadOnlyList<(string HintName, string SourceText)> sources)
+        public Baseline(IReadOnlyList<(string HintName, string SourceText)> sources, bool computeStaticallyReached = true)
         {
             Sources = sources;
-            _comparable = sources.Select(s => Comparable(s.SourceText)).ToArray();
-            _roots = sources.Select(s => CSharpSyntaxTree.ParseText(s.SourceText).GetRoot()).ToArray();
-            StaticallyReached = NamesReachedFromStaticState(_roots);
+            _indexByHint = new Dictionary<string, int>(sources.Count, StringComparer.Ordinal);
+            _comparable = new string?[sources.Count];
+            _trees = new SyntaxTree[sources.Count];
+            _roots = new SyntaxNode[sources.Count];
+            for (var i = 0; i < sources.Count; i++)
+                _indexByHint.TryAdd(sources[i].HintName, i);
+            if (sources.Count >= 4)
+            {
+                System.Threading.Tasks.Parallel.For(0, sources.Count, i =>
+                {
+                    var tree = CSharpSyntaxTree.ParseText(sources[i].SourceText, path: sources[i].HintName);
+                    _trees[i] = tree;
+                    _roots[i] = tree.GetRoot();
+                });
+            }
+            else
+            {
+                for (var i = 0; i < sources.Count; i++)
+                {
+                    var tree = CSharpSyntaxTree.ParseText(sources[i].SourceText, path: sources[i].HintName);
+                    _trees[i] = tree;
+                    _roots[i] = tree.GetRoot();
+                }
+            }
+            StaticallyReached = computeStaticallyReached
+                ? NamesReachedFromStaticState(_roots)
+                : new HashSet<string>(StringComparer.Ordinal);
             UsesCopyNames = sources.Any(s => s.SourceText.Contains(CopyMarker, StringComparison.Ordinal));
         }
 
-        /// <summary>A baseline name already contains the copy marker, so a copy
-        /// could become an overload of an existing method.</summary>
+        public HashSet<string> StaticallyReachedForFiles(IReadOnlyList<int> fileIndices)
+        {
+            var roots = new SyntaxNode[fileIndices.Count];
+            for (var i = 0; i < fileIndices.Count; i++)
+                roots[i] = _roots[fileIndices[i]];
+            return NamesReachedFromStaticState(roots);
+        }
+
+        public bool TryGetFileIndex(string hintName, out int index) => _indexByHint.TryGetValue(hintName, out index);
+
         public bool UsesCopyNames { get; }
 
         public IReadOnlyList<(string HintName, string SourceText)> Sources { get; }
 
-        /// <summary>Simple names that static initialization can reach: from a
-        /// static initializer or static constructor, through every member of
-        /// that name, transitively.</summary>
         public IReadOnlySet<string> StaticallyReached { get; }
 
-        public string ComparableText(int index) => _comparable[index];
+        public string ComparableText(int index)
+        {
+            var cached = System.Threading.Volatile.Read(ref _comparable[index]);
+            if (cached is not null) return cached;
+            var computed = Comparable(Sources[index].SourceText);
+            System.Threading.Volatile.Write(ref _comparable[index], computed);
+            return computed;
+        }
+
+        public SyntaxTree Tree(int index) => _trees[index];
 
         public SyntaxNode Root(int index) => _roots[index];
 
@@ -93,16 +123,61 @@ internal static class MutationSchema
             });
     }
 
-    /// <summary>
-    /// The splice for a variant, or null with the refusal. A variant splices
-    /// when its files differ from the baseline only inside static methods that
-    /// can take a dispatcher.
-    /// </summary>
+    public static Splice? FindSingleFunction(
+        Baseline baselineFiles,
+        string @namespace,
+        string className,
+        string hintName,
+        string methodSource,
+        out bool handled,
+        IReadOnlySet<string>? staticallyReachedOverride = null)
+    {
+        handled = false;
+        if (baselineFiles.UsesCopyNames)
+        {
+            handled = true;
+            return null;
+        }
+        if (!baselineFiles.TryGetFileIndex(hintName, out var fileIndex))
+            return null;
+
+        var staticallyReached = staticallyReachedOverride ?? baselineFiles.StaticallyReached;
+        var (_, baseMethods) = baselineFiles.Parsed(fileIndex);
+        var wrapper = $"namespace {@namespace}\n{{\npublic static class {className}\n{{\n{methodSource}\n}}\n}}";
+        var variantMethods = Methods(CSharpSyntaxTree.ParseText(wrapper).GetRoot());
+        if (variantMethods.Count == 0)
+            return null;
+
+        var edits = new List<Edit>(variantMethods.Count);
+        foreach (var (key, varMethod) in variantMethods)
+        {
+            if (!baseMethods.TryGetValue(key, out var baseMethod))
+                return null;
+            if (string.Equals(baseMethod.ToString(), varMethod.ToString(), StringComparison.Ordinal))
+                continue;
+            if (!CanDispatch(baseMethod) || !CanDispatch(varMethod)
+                || staticallyReached.Contains(baseMethod.Identifier.ValueText))
+            {
+                handled = true;
+                return null;
+            }
+            edits.Add(new Edit(hintName, key, varMethod));
+        }
+
+        if (edits.Count == 0)
+            return null;
+
+        handled = true;
+        return new Splice(edits);
+    }
+
     public static Splice? Find(
         Baseline baselineFiles,
         IReadOnlyList<(string HintName, string SourceText)> variant,
-        out Refusal refusal)
+        out Refusal refusal,
+        IReadOnlySet<string>? staticallyReachedOverride = null)
     {
+        var staticallyReached = staticallyReachedOverride ?? baselineFiles.StaticallyReached;
         var baseline = baselineFiles.Sources;
         refusal = Refusal.None;
         if (baselineFiles.UsesCopyNames)
@@ -155,9 +230,7 @@ internal static class MutationSchema
                     refusal = Refusal.UnsupportedMethod;
                     return null;
                 }
-                // Static state is computed once per assembly, so it would keep the
-                // value of whichever variant first touched it.
-                if (baselineFiles.StaticallyReached.Contains(method.Identifier.ValueText))
+                if (staticallyReached.Contains(method.Identifier.ValueText))
                 {
                     refusal = Refusal.ReachedFromStaticState;
                     return null;
@@ -168,10 +241,6 @@ internal static class MutationSchema
         return new Splice(edits);
     }
 
-    /// <summary>
-    /// The baseline sources with every splice added under its variant id, plus
-    /// the switch type.
-    /// </summary>
     public static List<(string HintName, string SourceText)> Build(
         IReadOnlyList<(string HintName, string SourceText)> baseline,
         IReadOnlyList<(int Id, Splice Splice)> splices) =>
@@ -181,6 +250,49 @@ internal static class MutationSchema
         Baseline baselineFiles,
         IReadOnlyList<(int Id, Splice Splice)> splices) =>
         BuildCore(baselineFiles.Sources, baselineFiles, splices);
+
+    public static SyntaxTree[] BuildTrees(
+        Baseline baselineFiles,
+        IReadOnlyList<(int Id, Splice Splice)> splices) =>
+        BuildTreesSubset(baselineFiles, fileIndices: null, splices);
+
+    public static SyntaxTree[] BuildTreesSubset(
+        Baseline baselineFiles,
+        IReadOnlyList<int>? fileIndices,
+        IReadOnlyList<(int Id, Splice Splice)> splices)
+    {
+        if (splices.Any(s => s.Id <= 0))
+            throw new ArgumentException("A variant id must be positive; 0 selects the baseline.", nameof(splices));
+        var byFile = splices.SelectMany(s => s.Splice.Edits.Select(e => (s.Id, Edit: e)))
+            .GroupBy(s => s.Edit.HintName, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        var baseline = baselineFiles.Sources;
+        var count = fileIndices?.Count ?? baseline.Count;
+        var result = new SyntaxTree[count + 1];
+        for (var pos = 0; pos < count; pos++)
+        {
+            var i = fileIndices is null ? pos : fileIndices[pos];
+            var hint = baseline[i].HintName;
+            if (!byFile.TryGetValue(hint, out var fileEdits))
+            {
+                result[pos] = baselineFiles.Tree(i);
+                continue;
+            }
+            var (root, methods) = baselineFiles.Parsed(i);
+            var replacements = fileEdits
+                .GroupBy(s => s.Edit.MethodKey, StringComparer.Ordinal)
+                .ToDictionary(
+                    g => methods[g.Key],
+                    g => (MemberDeclarationSyntax[])[
+                        Dispatcher(methods[g.Key], g.Select(s => s.Id).ToList()),
+                        .. g.Select(s => Copy(s.Edit.VariantMethod, s.Id)),
+                    ]);
+            var rewritten = (CSharpSyntaxNode)new MethodSpliceRewriter(replacements).Visit(root)!;
+            result[pos] = CSharpSyntaxTree.Create(rewritten, path: hint);
+        }
+        result[count] = SwitchTree;
+        return result;
+    }
 
     private static List<(string HintName, string SourceText)> BuildCore(
         IReadOnlyList<(string HintName, string SourceText)> baseline,
@@ -281,9 +393,6 @@ internal static class MutationSchema
 
     private static HashSet<string> NamesReachedFromStaticState(IReadOnlyList<SyntaxNode> roots)
     {
-        // Every member body by simple name. A type name stands for what C# can
-        // run without naming it: constructors, operators, indexers, instance
-        // initializers and its base types.
         var bodies = new Dictionary<string, List<SyntaxNode>>(StringComparer.Ordinal);
         void Add(string name, SyntaxNode body)
         {
@@ -348,8 +457,6 @@ internal static class MutationSchema
         }
     }
 
-    // The verification manifest stores row lambdas that only the runner calls;
-    // any other lambda may run while the type initializes.
     private static IEnumerable<string> NamesIn(SyntaxNode body)
     {
         var deferred = body.Ancestors().OfType<ClassDeclarationSyntax>()
@@ -379,14 +486,19 @@ internal static class MutationSchema
             .WithBody(body.WithStatements(body.Statements.Insert(0, dispatch)));
     }
 
-    // A manifest stamps each row with its subject's Logic Hash, and a doc
-    // comment restates a check's source; no row reads either while it runs.
     private static readonly Regex LogicHashStamp = new(@"LogicHash: \d+UL,", RegexOptions.Compiled);
 
     private static readonly Regex DocCommentLine = new(@"^[ \t]*///.*$", RegexOptions.Compiled | RegexOptions.Multiline);
 
-    private static string Comparable(string text) =>
-        DocCommentLine.Replace(LogicHashStamp.Replace(text, "LogicHash: 0UL,"), "");
+    private static string Comparable(string text)
+    {
+        var normalized = text.Contains("LogicHash:", StringComparison.Ordinal)
+            ? LogicHashStamp.Replace(text, "LogicHash: 0UL,")
+            : text;
+        return normalized.Contains("///", StringComparison.Ordinal)
+            ? DocCommentLine.Replace(normalized, "")
+            : normalized;
+    }
 
     private static MethodDeclarationSyntax Copy(MethodDeclarationSyntax variant, int id) =>
         variant

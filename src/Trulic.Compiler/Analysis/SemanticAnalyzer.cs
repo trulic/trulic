@@ -5,46 +5,21 @@ using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>Result of semantic analysis.</summary>
-/// <param name="Modules">
-/// The analysed modules, with identities resolved (ADR-0014). In folder mode
-/// each <see cref="ModuleDecl.Name"/> is the derived FQN; in declared mode
-/// this is the input list unchanged. Emit and doc generation must consume this
-/// list, not the pre-analysis input, so they key on the same identity analysis
-/// used.
-/// </param>
 public record AnalysisResult(
     SymbolTable SymbolTable,
     IReadOnlyList<Diagnostic> Diagnostics,
     IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics,
     IReadOnlyList<ModuleDecl> Modules)
 {
-    /// <summary>The analysis of each rewritten module, the tree every
-    /// analyzer reads, with its typed table (<see cref="Binding.Typer"/>).</summary>
     internal ModuleAnalysisSet? Analyses { get; init; }
 
     internal IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? PreconditionRewrites { get; init; }
 }
 
-/// <summary>A semantic diagnostic with the module that produced it, when known.</summary>
 public record ModuleDiagnostic(string? ModuleName, Diagnostic Diagnostic);
 
-/// <summary>
-/// Orchestrator that builds symbol tables and runs all analysis passes.
-/// </summary>
 public sealed class SemanticAnalyzer
 {
-    /// <summary>
-    /// Run semantic analysis over one or more modules.
-    /// Returns the combined symbol table and diagnostics.
-    /// <paramref name="config"/> supplies project-wide settings the analysis
-    /// depends on: the <c>namespace_prefix</c> (#306) feeding the emit-namespace
-    /// collision check, and <c>module_names</c> (ADR-0014) governing identity
-    /// derivation. <paramref name="modulePaths"/> (positionally aligned with
-    /// <paramref name="modules"/>) and <paramref name="configDirectory"/> (the
-    /// directory holding <c>trulic.json</c>) are consumed only by folder-mode
-    /// derivation; both may be null in declared mode.
-    /// </summary>
     public static AnalysisResult Analyze(
         IReadOnlyList<ModuleDecl> modules,
         Config.TrulicProjectConfig? config = null,
@@ -54,6 +29,1224 @@ public sealed class SemanticAnalyzer
 
     internal static AnalysisResult AnalyzeWithoutPreconditionAdvice(IReadOnlyList<ModuleDecl> modules) =>
         AnalyzeCore(modules, null, null, null, preconditionAdvice: false);
+
+    internal static AnalysisResult AnalyzeForMutation(
+        IReadOnlyList<ModuleDecl> modules,
+        Config.TrulicProjectConfig? config,
+        IReadOnlyList<string>? modulePaths,
+        string? configDirectory) =>
+        AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: PreconditionAdviceCanReject(config));
+
+    private static bool PreconditionAdviceCanReject(Config.TrulicProjectConfig? config) =>
+        config is not null && (
+            (config.Diagnostics.TryGetValue(DiagnosticCodes.IfRejectShouldBePrecondition, out var s1) && s1 == Config.ConfigSeverityOverride.Error)
+            || (config.Diagnostics.TryGetValue(DiagnosticCodes.LetBoundIfRejectShouldBePrecondition, out var s2) && s2 == Config.ConfigSeverityOverride.Error)
+            || (config.Diagnostics.TryGetValue(DiagnosticCodes.CompoundIfRejectShouldBePrecondition, out var s3) && s3 == Config.ConfigSeverityOverride.Error)
+            || (config.Diagnostics.TryGetValue(DiagnosticCodes.IfRejectChainShouldBePreconditions, out var s4) && s4 == Config.ConfigSeverityOverride.Error));
+
+    internal sealed class ScopeMutationContext
+    {
+        internal bool CanUseFastPath { get; }
+        internal Config.TrulicProjectConfig? Config { get; }
+        internal ModuleDecl[] RawModules { get; }
+        internal ModuleDecl[] BaselineModules { get; }
+        internal Dictionary<string, SymbolTable> BaselineTables { get; }
+        internal HashSet<(string Module, string Name)> InjectedErrors { get; }
+        internal IReadOnlyDictionary<string, ModuleDecl> BaselineModuleLookup { get; }
+        internal IReadOnlyDictionary<(string Module, string Function), bool> BaselineCalleeEmits { get; }
+        internal CallGraph? BaselineCallGraph { get; }
+        internal HashSet<string> EventUnions { get; }
+        internal bool EventUnionsKnown { get; }
+        internal IReadOnlyList<string> GovernedUnions { get; }
+        internal bool[] ModuleCanReachEmit { get; }
+        internal CodeGen.EmitContext? EmitContext { get; }
+        private readonly ModuleAnalysis?[] _baselineAnalyses;
+        private readonly object?[] _visibleAliases;
+        private readonly object[] _moduleLocks;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(int ModuleIndex, int DeclIndex), System.Lazy<BaselineRewrittenEntry>> _baselineRewritten = new();
+
+        internal sealed record BaselineRewrittenEntry(
+            FunctionDecl RewrittenFunction,
+            ModuleAnalysis RewrittenAnalysis,
+            bool CodeGenPathSensitive);
+
+        internal ScopeMutationContext(
+            bool canUseFastPath,
+            Config.TrulicProjectConfig? config,
+            ModuleDecl[] rawModules,
+            ModuleDecl[] baselineModules,
+            Dictionary<string, SymbolTable> baselineTables,
+            HashSet<(string Module, string Name)> injectedErrors,
+            IReadOnlyDictionary<string, ModuleDecl> baselineModuleLookup,
+            IReadOnlyDictionary<(string Module, string Function), bool> baselineCalleeEmits,
+            CallGraph? baselineCallGraph,
+            HashSet<string> eventUnions,
+            bool eventUnionsKnown,
+            IReadOnlyList<string> governedUnions,
+            bool[] moduleCanReachEmit,
+            CodeGen.EmitContext? emitContext)
+        {
+            CanUseFastPath = canUseFastPath;
+            Config = config;
+            RawModules = rawModules;
+            BaselineModules = baselineModules;
+            BaselineTables = baselineTables;
+            InjectedErrors = injectedErrors;
+            BaselineModuleLookup = baselineModuleLookup;
+            BaselineCalleeEmits = baselineCalleeEmits;
+            BaselineCallGraph = baselineCallGraph;
+            EventUnions = eventUnions;
+            EventUnionsKnown = eventUnionsKnown;
+            GovernedUnions = governedUnions;
+            ModuleCanReachEmit = moduleCanReachEmit;
+            EmitContext = emitContext;
+            _baselineAnalyses = new ModuleAnalysis?[baselineModules.Length];
+            _visibleAliases = new object?[baselineModules.Length];
+            _moduleLocks = new object[baselineModules.Length];
+            for (var i = 0; i < _moduleLocks.Length; i++) _moduleLocks[i] = new object();
+        }
+
+        internal ModuleAnalysis GetBaselineAnalysis(int moduleIndex)
+        {
+            var existing = System.Threading.Volatile.Read(ref _baselineAnalyses[moduleIndex]);
+            if (existing is not null) return existing;
+            lock (_moduleLocks[moduleIndex])
+            {
+                existing = _baselineAnalyses[moduleIndex];
+                if (existing is not null) return existing;
+                var built = ModuleAnalysis.Build(BaselineModules[moduleIndex], BaselineModules);
+                System.Threading.Volatile.Write(ref _baselineAnalyses[moduleIndex], built);
+                return built;
+            }
+        }
+
+        internal NumericNarrowingAnalyzer.VisibleAliases GetVisibleAliases(int moduleIndex)
+        {
+            var existing = System.Threading.Volatile.Read(ref _visibleAliases[moduleIndex]);
+            if (existing is NumericNarrowingAnalyzer.VisibleAliases hit) return hit;
+            lock (_moduleLocks[moduleIndex])
+            {
+                existing = _visibleAliases[moduleIndex];
+                if (existing is NumericNarrowingAnalyzer.VisibleAliases hit2) return hit2;
+                var built = NumericNarrowingAnalyzer.VisibleAliases.For(BaselineModules[moduleIndex], BaselineModules);
+                System.Threading.Volatile.Write(ref _visibleAliases[moduleIndex], built);
+                return built;
+            }
+        }
+
+        internal BaselineRewrittenEntry GetBaselineRewritten(int moduleIndex, int declIndex)
+        {
+            var lazy = _baselineRewritten.GetOrAdd(
+                (moduleIndex, declIndex),
+                key => new System.Lazy<BaselineRewrittenEntry>(
+                    () => BuildBaselineRewritten(key.ModuleIndex, key.DeclIndex),
+                    System.Threading.LazyThreadSafetyMode.ExecutionAndPublication));
+            return lazy.Value;
+        }
+
+        private BaselineRewrittenEntry BuildBaselineRewritten(int moduleIndex, int declIndex)
+        {
+            var baseMod = BaselineModules[moduleIndex];
+            var baseAnalysis = GetBaselineAnalysis(moduleIndex);
+            var targetFn = ((FunctionDecl)baseMod.Declarations[declIndex]) with
+            {
+                VerifyBlocks = System.Array.Empty<VerifyBlock>(),
+                ForallBlocks = System.Array.Empty<ForallBlock>(),
+            };
+            var skelDecls = new AstNode[baseMod.Declarations.Count];
+            for (var d = 0; d < skelDecls.Length; d++)
+            {
+                skelDecls[d] = d == declIndex
+                    ? targetFn
+                    : StripDeclarationForFastAnalysis(baseMod.Declarations[d]);
+            }
+            var skelMod = baseMod with { Declarations = skelDecls };
+            var skelModules = (ModuleDecl[])BaselineModules.Clone();
+            skelModules[moduleIndex] = skelMod;
+            var skelLookup = new Dictionary<string, ModuleDecl>(BaselineModuleLookup.Count, System.StringComparer.Ordinal);
+            foreach (var kv in BaselineModuleLookup) skelLookup[kv.Key] = kv.Value;
+            skelLookup[skelMod.Name] = skelMod;
+            var skelTable = BaselineTables[skelMod.Name].CloneWithReplacedModuleFunctions(skelMod);
+
+            var pre = PreRewriteCache.ComputeUncached(
+                skelMod, skelModules, skelLookup, BaselineCalleeEmits, skelTable,
+                baseModuleAnalysis: baseAnalysis, replacedFunction: targetFn, paramsPermuted: false,
+                onlyDeclarationIndex: declIndex);
+            ModuleDecl rewrittenMod;
+            bool codeGenSensitive;
+            if (pre.FirstRewrittenWithSymbols is { } firstRewritten)
+            {
+                rewrittenMod = firstRewritten;
+                codeGenSensitive = pre.FirstRewrittenCodeGenPathSensitive;
+            }
+            else
+            {
+                var preAnalysis = baseAnalysis.WithRewrittenSingleFunction(skelMod, skelModules, targetFn, paramsPermuted: false);
+                rewrittenMod = UfcsRewriter.RewriteModuleWithAnalysis(
+                    skelMod, skelTable, allModules: skelModules, moduleLookup: skelLookup,
+                    calleeEmits: BaselineCalleeEmits,
+                    bareVariantValues: pre.BareVariants,
+                    bareConstructions: pre.BareConstructions,
+                    guardedPaths: pre.GuardedPaths,
+                    precomputedAnalysis: preAnalysis,
+                    onlyDeclarationIndex: declIndex);
+                codeGenSensitive = UfcsRewriter.LastRewriteWasCodeGenPathSensitive;
+            }
+            var rewrittenFn = (FunctionDecl)rewrittenMod.Declarations[declIndex];
+            var rewrittenModules = (ModuleDecl[])BaselineModules.Clone();
+            rewrittenModules[moduleIndex] = rewrittenMod;
+            var rewrittenAnalysis = baseAnalysis.WithRewrittenSingleFunction(
+                rewrittenMod, rewrittenModules, rewrittenFn, paramsPermuted: false);
+            _ = rewrittenAnalysis.Typed;
+
+            return new BaselineRewrittenEntry(rewrittenFn, rewrittenAnalysis, codeGenSensitive);
+        }
+    }
+
+    internal static ScopeMutationContext CreateScopeMutationContext(
+        IReadOnlyList<ModuleDecl> modules,
+        Config.TrulicProjectConfig? config,
+        IReadOnlyList<string>? modulePaths,
+        string? configDirectory)
+    {
+        var emptyTables = new Dictionary<string, SymbolTable>(0);
+        var emptyInjected = new HashSet<(string Module, string Name)>();
+        var emptyLookup = new Dictionary<string, ModuleDecl>(0, System.StringComparer.Ordinal);
+        var emptyCalleeEmits = new Dictionary<(string Module, string Function), bool>(0);
+        var emptyEvents = new HashSet<string>(System.StringComparer.Ordinal);
+        ScopeMutationContext Disabled() => new(false, config, System.Array.Empty<ModuleDecl>(),
+            System.Array.Empty<ModuleDecl>(), emptyTables, emptyInjected, emptyLookup, emptyCalleeEmits, null,
+            emptyEvents, true, System.Array.Empty<string>(), System.Array.Empty<bool>(), null);
+
+        if (PreconditionAdviceCanReject(config))
+            return Disabled();
+
+        var (resolvedModules, identityDiagnostics) =
+            ModuleIdentityResolver.Resolve(modules, modulePaths ?? System.Array.Empty<string>(), config, configDirectory);
+        if (identityDiagnostics.Count > 0 || resolvedModules.Count != modules.Count)
+            return Disabled();
+
+        var seenNames = new HashSet<string>(System.StringComparer.Ordinal);
+        var hasTransitions = false;
+        for (var i = 0; i < resolvedModules.Count; i++)
+        {
+            var m = resolvedModules[i];
+            if (!ReferenceEquals(m, modules[i]) || !seenNames.Add(m.Name))
+                return Disabled();
+            foreach (var d in m.Declarations)
+            {
+                if (d is ProjectionDecl or TagDecl)
+                    return Disabled();
+                if (d is ShapeDecl { Transitions: not null }
+                    || d is EntityDecl { Transitions: not null }
+                    || d is UnionDecl { Transitions: not null })
+                {
+                    hasTransitions = true;
+                }
+            }
+        }
+
+        var rawArray = new ModuleDecl[resolvedModules.Count];
+        for (var i = 0; i < resolvedModules.Count; i++)
+            rawArray[i] = resolvedModules[i];
+
+        IReadOnlyList<ModuleDecl> expandedModules = resolvedModules;
+        if (hasTransitions)
+        {
+            if (TransitionDecoration.Check(resolvedModules).Count > 0)
+                return Disabled();
+            expandedModules = TransitionDecoration.Expand(resolvedModules);
+            if (expandedModules.Count != resolvedModules.Count)
+                return Disabled();
+            for (var i = 0; i < expandedModules.Count; i++)
+            {
+                if (expandedModules[i].Declarations.Count != resolvedModules[i].Declarations.Count)
+                    return Disabled();
+            }
+        }
+
+        if (InlineRejectionClash.Spans(expandedModules).Count > 0)
+            return Disabled();
+
+        var baselineCalleeEmits = UfcsRewriter.BuildCalleeEmits(expandedModules);
+        var emittingModules = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var kv in baselineCalleeEmits)
+        {
+            if (kv.Value)
+                emittingModules.Add(kv.Key.Module);
+        }
+
+        var moduleCanReachEmit = new bool[expandedModules.Count];
+        if (emittingModules.Count > 0)
+        {
+            var changed = true;
+            while (changed)
+            {
+                changed = false;
+                for (var i = 0; i < expandedModules.Count; i++)
+                {
+                    if (moduleCanReachEmit[i]) continue;
+                    var mod = expandedModules[i];
+                    if (emittingModules.Contains(mod.Name)
+                        || mod.Imports.Any(imp => emittingModules.Contains(imp.ModulePath)))
+                    {
+                        moduleCanReachEmit[i] = true;
+                        emittingModules.Add(mod.Name);
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        var injectedErrors = ExternContracts.InjectedErrors(expandedModules);
+        var tables = new Dictionary<string, SymbolTable>(expandedModules.Count, System.StringComparer.Ordinal);
+        foreach (var module in expandedModules)
+        {
+            var table = new SymbolTable(module.Name);
+            table.ShareInjectedErrors(injectedErrors);
+            table.Register(module);
+            tables[module.Name] = table;
+        }
+        foreach (var module in expandedModules)
+        {
+            var table = tables[module.Name];
+            foreach (var import in module.Imports)
+            {
+                if (string.Equals(import.ModulePath, module.Name, System.StringComparison.Ordinal))
+                    continue;
+                if (tables.TryGetValue(import.ModulePath, out var sourceTable))
+                    table.ImportFrom(sourceTable, import);
+            }
+        }
+
+        var moduleLookup = UfcsRewriter.BuildModuleLookup(expandedModules);
+        var callGraph = CallGraph.Build(expandedModules);
+        var baselineArray = new ModuleDecl[expandedModules.Count];
+        for (var i = 0; i < expandedModules.Count; i++)
+            baselineArray[i] = expandedModules[i];
+
+        var governedUnions = hasTransitions
+            ? TransitionOwnership.Governors(baselineArray).Keys.ToList()
+            : (IReadOnlyList<string>)System.Array.Empty<string>();
+        var eventUnions = emptyEvents;
+        var eventUnionsKnown = true;
+        if (emittingModules.Count > 0)
+        {
+            var baselineRewritten = new ModuleDecl[baselineArray.Length];
+            for (var i = 0; i < baselineArray.Length; i++)
+                baselineRewritten[i] = UfcsRewriter.RewriteModule(
+                    baselineArray[i], tables[baselineArray[i].Name], allModules: baselineArray,
+                    moduleLookup: moduleLookup, calleeEmits: baselineCalleeEmits);
+            var baselineAnalysisSet = ModuleAnalysisSet.Build(baselineRewritten);
+            eventUnions = IntentInferrer.InferEventUnionNames(
+                baselineRewritten, baselineAnalysisSet.For, out eventUnionsKnown);
+        }
+
+        var emitContext = CodeGen.EmitContext.Build(baselineArray);
+        return new ScopeMutationContext(
+            true, config, rawArray, baselineArray, tables, injectedErrors, moduleLookup, baselineCalleeEmits,
+            callGraph, eventUnions, eventUnionsKnown, governedUnions, moduleCanReachEmit, emitContext);
+    }
+
+    internal static bool TryAnalyzeSingleFunctionMutation(
+        ScopeMutationContext context,
+        int changedModuleIndex,
+        ModuleDecl variantModule,
+        out IReadOnlyList<Diagnostic> diagnostics,
+        out ModuleAnalysisSet? precomputedAnalyses) =>
+        TryAnalyzeSingleFunctionMutation(
+            context, changedModuleIndex, variantModule,
+            out diagnostics, out precomputedAnalyses, out _, out _, out _);
+
+    internal static bool TryAnalyzeSingleFunctionMutation(
+        ScopeMutationContext context,
+        int changedModuleIndex,
+        ModuleDecl variantModule,
+        out IReadOnlyList<Diagnostic> diagnostics,
+        out ModuleAnalysisSet? precomputedAnalyses,
+        out PreRewriteResolutions? preResolutions,
+        out FunctionDecl? rewrittenFunction,
+        out ModuleAnalysis? rewrittenAnalysis) =>
+        TryAnalyzeSingleFunctionMutationCore(
+            context, changedModuleIndex, variantModule, allowMatchReduction: true,
+            out diagnostics, out precomputedAnalyses, out preResolutions, out rewrittenFunction, out rewrittenAnalysis);
+
+    private static bool TryAnalyzeSingleFunctionMutationCore(
+        ScopeMutationContext context,
+        int changedModuleIndex,
+        ModuleDecl variantModule,
+        bool allowMatchReduction,
+        out IReadOnlyList<Diagnostic> diagnostics,
+        out ModuleAnalysisSet? precomputedAnalyses,
+        out PreRewriteResolutions? preResolutions,
+        out FunctionDecl? rewrittenFunction,
+        out ModuleAnalysis? rewrittenAnalysis)
+    {
+        diagnostics = System.Array.Empty<Diagnostic>();
+        precomputedAnalyses = null;
+        preResolutions = null;
+        rewrittenFunction = null;
+        rewrittenAnalysis = null;
+        if (!context.CanUseFastPath
+            || (uint)changedModuleIndex >= (uint)context.BaselineModules.Length
+            || context.ModuleCanReachEmit[changedModuleIndex])
+            return false;
+
+        var rawMod = context.RawModules[changedModuleIndex];
+        var baseMod = context.BaselineModules[changedModuleIndex];
+        if (rawMod.IsExtern
+            || !string.Equals(rawMod.Name, variantModule.Name, System.StringComparison.Ordinal)
+            || rawMod.IsExtern != variantModule.IsExtern
+            || rawMod.Imports.Count != variantModule.Imports.Count
+            || rawMod.ImplPaths.Count != variantModule.ImplPaths.Count
+            || rawMod.Declarations.Count != variantModule.Declarations.Count)
+            return false;
+
+        for (var i = 0; i < rawMod.Imports.Count; i++)
+            if (!Equals(rawMod.Imports[i], variantModule.Imports[i])) return false;
+        for (var i = 0; i < rawMod.ImplPaths.Count; i++)
+            if (!string.Equals(rawMod.ImplPaths[i], variantModule.ImplPaths[i], System.StringComparison.Ordinal)) return false;
+
+        var changedDeclIdx = -1;
+        for (var d = 0; d < rawMod.Declarations.Count; d++)
+        {
+            if (ReferenceEquals(rawMod.Declarations[d], variantModule.Declarations[d]))
+                continue;
+            if (changedDeclIdx >= 0) return false;
+            changedDeclIdx = d;
+        }
+        if (changedDeclIdx < 0) return false;
+
+        if (rawMod.Declarations[changedDeclIdx] is not FunctionDecl baseFn
+            || variantModule.Declarations[changedDeclIdx] is not FunctionDecl varFn)
+            return false;
+
+        if (!string.Equals(baseFn.Name, varFn.Name, System.StringComparison.Ordinal)
+            || baseFn.Kind != varFn.Kind
+            || baseFn.Visibility != varFn.Visibility
+            || baseFn.IsCheckOwnerProjection != varFn.IsCheckOwnerProjection
+            || !Equals(baseFn.ReturnType, varFn.ReturnType)
+            || !Equals(baseFn.Rejects, varFn.Rejects)
+            || !baseFn.MoreRejects.SequenceEqual(varFn.MoreRejects)
+            || !ParamsAreSameTypePermutation(baseFn.Params, varFn.Params, out var paramsPermuted)
+            || !baseFn.Capabilities.SequenceEqual(varFn.Capabilities, System.StringComparer.Ordinal)
+            || !baseFn.ReturnTags.SequenceEqual(varFn.ReturnTags)
+            || !baseFn.Fulfills.SequenceEqual(varFn.Fulfills, System.StringComparer.Ordinal)
+            || !string.Equals(baseFn.Because, varFn.Because, System.StringComparison.Ordinal)
+            || !ReferenceEquals(baseFn.VerifyBlocks, varFn.VerifyBlocks)
+            || !ReferenceEquals(baseFn.ForallBlocks, varFn.ForallBlocks))
+            return false;
+
+        if (ContainsEmitStatementNode(varFn))
+            return false;
+
+        if (context.BaselineCallGraph!.IntroducesCycle(variantModule.Name, varFn))
+        {
+            diagnostics = [new Diagnostic(
+                DiagnosticCodes.RecursiveCallGraph,
+                $"Recursion detected in `{varFn.Name}`.",
+                DiagnosticSeverity.Error,
+                varFn.Location)];
+            return true;
+        }
+
+        // Keep verify blocks in the skeleton only when a clause-free function mutated its throwing checks.
+        var keepVerifyBlocks = varFn.Rejects is null && !ReferenceEquals(baseFn.Checks, varFn.Checks);
+        SingleArmMatchReduction matchReduction = default;
+        var useMatchReduction = allowMatchReduction
+            && !keepVerifyBlocks
+            && TryReduceSingleArmMatch(baseFn, varFn, paramsPermuted, context.Config, out matchReduction);
+        var analyzedVarFn = useMatchReduction ? matchReduction.ReducedFunction : varFn;
+
+        var skelDecls = new AstNode[baseMod.Declarations.Count];
+        for (var d = 0; d < skelDecls.Length; d++)
+        {
+            if (d == changedDeclIdx)
+            {
+                skelDecls[d] = analyzedVarFn with
+                {
+                    VerifyBlocks = keepVerifyBlocks ? varFn.VerifyBlocks : System.Array.Empty<VerifyBlock>(),
+                    ForallBlocks = System.Array.Empty<ForallBlock>(),
+                };
+            }
+            else
+            {
+                skelDecls[d] = StripDeclarationForFastAnalysis(baseMod.Declarations[d]);
+            }
+        }
+        var rawSkelMod = baseMod with { Declarations = skelDecls };
+        var skelModules = (ModuleDecl[])context.BaselineModules.Clone();
+        skelModules[changedModuleIndex] = rawSkelMod;
+
+        var diags = new List<Diagnostic>();
+        var deferredRejectionErrors = new List<(int Index, Diagnostic Report, AstNode Head)>();
+        var deferredRejectionHeads = new HashSet<SourceLocation>();
+
+        void AddDiagnostics(IEnumerable<Diagnostic> newDiagnostics, IReadOnlyDictionary<Diagnostic, AstNode>? deferred = null)
+        {
+            foreach (var diagnostic in newDiagnostics)
+            {
+                if (deferred is not null && deferred.TryGetValue(diagnostic, out var head))
+                {
+                    if (deferredRejectionHeads.Add(head.Location))
+                        deferredRejectionErrors.Add((diags.Count, diagnostic, head));
+                    continue;
+                }
+                diags.Add(diagnostic);
+            }
+        }
+
+        var onlyRawPreNorm = rawSkelMod with { Declarations = [rawSkelMod.Declarations[changedDeclIdx]] };
+        AddDiagnostics(SurfaceRulesAnalyzer.TableRowWidths(onlyRawPreNorm));
+        var (skelMod, retired) = RetiredFactBindings.Normalize(rawSkelMod, skelModules);
+        if (useMatchReduction && !ReferenceEquals(skelMod, rawSkelMod))
+        {
+            return TryAnalyzeSingleFunctionMutationCore(
+                context, changedModuleIndex, variantModule, allowMatchReduction: false,
+                out diagnostics, out precomputedAnalyses, out preResolutions, out rewrittenFunction, out rewrittenAnalysis);
+        }
+        AddDiagnostics(retired);
+        if (!ReferenceEquals(skelMod, rawSkelMod))
+            skelModules[changedModuleIndex] = skelMod;
+        var onlyRawMod = ReferenceEquals(skelMod, rawSkelMod)
+            ? onlyRawPreNorm
+            : skelMod with { Declarations = [skelMod.Declarations[changedDeclIdx]] };
+
+        var baseAnalysis = context.GetBaselineAnalysis(changedModuleIndex);
+        var skelVarFn = (FunctionDecl)skelMod.Declarations[changedDeclIdx];
+        var skelBaseAnalysis = baseAnalysis.WithRewrittenSingleFunction(skelMod, skelModules, skelVarFn, paramsPermuted);
+
+        AddDiagnostics(BytesConstructorAnalyzer.Analyze(onlyRawMod, skelModules, (_, _) => skelBaseAnalysis));
+        AddDiagnostics(BuiltInConstructorAnalyzer.Analyze(onlyRawMod, skelModules, skelBaseAnalysis));
+        AddDiagnostics(CheckLabelAnalyzer.Analyze(onlyRawMod));
+        AddDiagnostics(SurfaceRulesAnalyzer.ValueNameCases(onlyRawMod));
+
+        var skelTable = context.BaselineTables[skelMod.Name].CloneWithReplacedModuleFunctions(skelMod);
+
+        var skelTables = new Dictionary<string, SymbolTable>(context.BaselineTables.Count, System.StringComparer.Ordinal);
+        foreach (var kv in context.BaselineTables) skelTables[kv.Key] = kv.Value;
+        skelTables[skelMod.Name] = skelTable;
+
+        var skelLookup = new Dictionary<string, ModuleDecl>(context.BaselineModuleLookup.Count, System.StringComparer.Ordinal);
+        foreach (var kv in context.BaselineModuleLookup) skelLookup[kv.Key] = kv.Value;
+        skelLookup[skelMod.Name] = skelMod;
+
+        var pre = PreRewriteCache.ComputeUncached(
+            skelMod, skelModules, skelLookup, context.BaselineCalleeEmits, skelTable,
+            baseModuleAnalysis: baseAnalysis, replacedFunction: skelVarFn, paramsPermuted: paramsPermuted,
+            onlyDeclarationIndex: changedDeclIdx);
+        ModuleDecl rewrittenSkelMod;
+        bool codeGenPathSensitive;
+        if (pre.FirstRewrittenWithSymbols is { } firstRewritten)
+        {
+            rewrittenSkelMod = firstRewritten;
+            codeGenPathSensitive = pre.FirstRewrittenCodeGenPathSensitive;
+        }
+        else
+        {
+            rewrittenSkelMod = UfcsRewriter.RewriteModuleWithAnalysis(
+                skelMod, skelTable, allModules: skelModules, moduleLookup: skelLookup,
+                calleeEmits: context.BaselineCalleeEmits,
+                bareVariantValues: pre.BareVariants,
+                bareConstructions: pre.BareConstructions,
+                guardedPaths: pre.GuardedPaths,
+                precomputedAnalysis: skelBaseAnalysis,
+                onlyDeclarationIndex: changedDeclIdx);
+            codeGenPathSensitive = UfcsRewriter.LastRewriteWasCodeGenPathSensitive;
+        }
+        var onlyRewrittenMod = rewrittenSkelMod with { Declarations = [rewrittenSkelMod.Declarations[changedDeclIdx]] };
+
+        var skelRewrittenModules = (ModuleDecl[])context.BaselineModules.Clone();
+        skelRewrittenModules[changedModuleIndex] = rewrittenSkelMod;
+
+        var rewrittenVarFnForAnalysis = rewrittenSkelMod.Declarations[changedDeclIdx] as FunctionDecl;
+        var analysis = baseAnalysis.WithRewrittenSingleFunction(
+            rewrittenSkelMod, skelRewrittenModules, rewrittenVarFnForAnalysis, paramsPermuted);
+        var analysisSet = ModuleAnalysisSet.BuildSingle(skelRewrittenModules, rewrittenSkelMod, analysis, onlyRewrittenMod);
+
+        var slotOwner = NumericNarrowingAnalyzer.Analyze(
+            rewrittenSkelMod, skelTable, skelRewrittenModules, analysis,
+            onlyDeclarationIndex: changedDeclIdx,
+            precomputedVisibleAliases: context.GetVisibleAliases(changedModuleIndex));
+
+        var checker = new TypeChecker(skelTable, skelRewrittenModules, skelTables, analysis);
+        AddDiagnostics(checker.Check(rewrittenSkelMod, onlyDeclarationIndex: changedDeclIdx), checker.DeferredRejectionDiagnostics);
+
+        AddDiagnostics(SurfaceRulesAnalyzer.GenericTypeArgumentSpellings(onlyRewrittenMod, analysis));
+        AddDiagnostics(UndefinedReferenceAnalyzer.Analyze(
+            onlyRawMod, skelTable, skelModules, RejectionSites.HandlingFormsByLocation(onlyRewrittenMod),
+            precomputedAnalysis: skelBaseAnalysis, precomputedEmitContext: context.EmitContext));
+        AddDiagnostics(MemberCallAnalyzer.AnalyzeTemporalMembers(onlyRawMod, analysis));
+
+        var validator = new ContractValidator(skelTable);
+        AddDiagnostics(
+            validator.Validate(
+                rewrittenSkelMod, analysis,
+                onlyFunctionName: varFn.Name,
+                originalVerifyBlocks: varFn.VerifyBlocks,
+                originalForallBlocks: varFn.ForallBlocks),
+            validator.DeferredRejectionDiagnostics);
+
+        AddDiagnostics(LandingConstantJudge.Analyze(onlyRewrittenMod, analysis));
+
+        if (rewrittenSkelMod.Declarations[changedDeclIdx] is FunctionDecl rewrittenVarFn)
+            AddDiagnostics(TransitionAnalyzer.CheckTableExhaustiveness(rewrittenVarFn, analysis));
+
+        AddDiagnostics(TaintAnalyzer.AnalyzeWithOwner(onlyRewrittenMod, skelTable, skelTables, analysisSet));
+
+        AddDiagnostics(TransitionAnalyzer.CheckMatchExhaustiveness(onlyRewrittenMod, skelTable, skelRewrittenModules, analysis));
+        AddDiagnostics(ForeignVariantPatternAnalyzer.Analyze(onlyRewrittenMod, skelTable, skelRewrittenModules, analysis));
+        AddDiagnostics(SurfaceRulesAnalyzer.BinderSpellsCase(onlyRewrittenMod, analysis));
+        AddDiagnostics(TransitionAnalyzer.CheckTableCellTyping(onlyRewrittenMod, skelTable, skelRewrittenModules, analysis));
+        AddDiagnostics(TransitionAnalyzer.CheckGovernedFieldWrites(onlyRewrittenMod, skelTable, analysis));
+
+        AddDiagnostics(VariantConstructionAnalyzer.Analyze(onlyRawMod, analysis, skelModules));
+        AddDiagnostics(SurfaceRulesAnalyzer.EventValues(onlyRawMod, analysis, context.EventUnions, context.EventUnionsKnown));
+        if (keepVerifyBlocks)
+            AddDiagnostics(RejectionRowAnalyzer.Analyze(onlyRawMod, skelModules, analysis));
+
+        AddDiagnostics(SurfaceRulesAnalyzer.ExpressionPositionMatches(onlyRewrittenMod, analysis));
+        AddDiagnostics(FallOffAnalyzer.Analyze(onlyRewrittenMod, analysis));
+        AddDiagnostics(FieldNameAnalyzer.Analyze(onlyRewrittenMod, skelTable, analysis));
+        AddDiagnostics(DivisionGuardAnalyzer.Analyze(onlyRewrittenMod, analysis));
+        AddDiagnostics(OptionPresence.Analyze(onlyRewrittenMod, analysis));
+        AddDiagnostics(IntegerRangeAnalyzer.AnalyzeWithOwner(onlyRewrittenMod, analysisSet));
+        AddDiagnostics(MemberCallAnalyzer.AnalyzePostRewrite(onlyRewrittenMod, analysis));
+        AddDiagnostics(IntrinsicCallAnalyzer.Analyze(onlyRewrittenMod, analysis));
+
+        var refusedHeads = new HashSet<SourceLocation>();
+        var reportedMembers = new HashSet<SourceLocation>();
+        foreach (var d in diags)
+        {
+            if (d.Code == DiagnosticCodes.ForallParameterNotBound) refusedHeads.Add(d.Location);
+            else if (d.Code == DiagnosticCodes.UndeclaredMember) reportedMembers.Add(d.Location);
+        }
+        var typed = analysis.Typed;
+        AddDiagnostics(MemberSurfaceAnalyzer.Analyze(
+            onlyRewrittenMod, skelTable, skelRewrittenModules, analysis, refusedHeads,
+            receiver => typed.SymbolOf(receiver) is Symbol.ArmBinder binder && typed.FollowsARefusedPattern(binder.Binder)
+                || typed.SymbolOf(receiver) is Symbol.LambdaParam parameter && typed.TypeOf(receiver) is null
+                && typed.FollowsARefusedPattern(parameter.Lambda),
+            reportedMembers,
+            precomputedEmitContext: context.EmitContext));
+
+        AddDiagnostics(slotOwner.Diagnostics);
+        AddDiagnostics(GenericCheckVisibilityAnalyzer.Analyze(onlyRewrittenMod, analysis));
+        AddDiagnostics(GuardCapabilityAnalyzer.Analyze(onlyRewrittenMod));
+        AddDiagnostics(AliasMixingAnalyzer.Analyze(onlyRewrittenMod, skelTable, analysis));
+        AddDiagnostics(SurfaceRulesAnalyzer.ScalarLiteralSpellings(onlyRewrittenMod, analysis));
+        AddDiagnostics(OperatorAnalyzer.Analyze(onlyRewrittenMod, skelTable, analysis));
+        AddDiagnostics(ScalarEqualityAnalyzer.Analyze(onlyRewrittenMod, analysis));
+        AddDiagnostics(CallCapabilityAnalyzer.Analyze(onlyRewrittenMod, analysis));
+        AddDiagnostics(VisibilityAnalyzer.InconsistentVisibility(onlyRewrittenMod, analysis));
+
+        var refusedAt = new HashSet<SourceLocation>();
+        foreach (var d in diags)
+            if (d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.DeadContractMember)
+                refusedAt.Add(d.Location);
+        AddDiagnostics(VisibilityAnalyzer.PrivateReferences(onlyRewrittenMod, analysis, refusedAt));
+
+        var sourceErrors = new List<Diagnostic>();
+        foreach (var d in diags)
+            if (d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.DeadContractMember)
+                sourceErrors.Add(d);
+
+        var typingErrors = analysis.Typed.DiagnosticsBeside(sourceErrors, analysis).ToList();
+        var replacedJoins = new List<AstNode>();
+        if (deferredRejectionErrors.Count > 0)
+        {
+            for (var i = deferredRejectionErrors.Count - 1; i >= 0; i--)
+            {
+                var (index, report, head) = deferredRejectionErrors[i];
+                if (sourceErrors.Any(error => RejectionHeads.ContainsLocation(head, error.Location))
+                    || typingErrors.Any(error =>
+                        RejectionHeads.ContainsLocation(head, error.Diagnostic.Location)
+                        && (error.BranchJoin is not { } join || !ResultFlow.Reaches(head, join))))
+                    continue;
+                diags.Insert(index, report);
+                replacedJoins.Add(head);
+            }
+        }
+        foreach (var hole in typingErrors)
+            if (hole.BranchJoin is null || !replacedJoins.Any(head => ResultFlow.Reaches(head, hole.BranchJoin)))
+                diags.Add(hole.Diagnostic);
+        AddDiagnostics(slotOwner.AfterTyping);
+
+        if (context.Config?.Complexity?.Max is { } maximum
+            && !diags.Any(d => d.Severity == DiagnosticSeverity.Error && string.CompareOrdinal(d.Code, "TRULIC3000") < 0))
+        {
+            AddDiagnostics(SurfaceRulesAnalyzer.ComplexityCeiling(onlyRewrittenMod, maximum, analysis));
+        }
+
+        diagnostics = diags;
+        if (useMatchReduction && rewrittenVarFnForAnalysis is not null)
+        {
+            var baseEntry = context.GetBaselineRewritten(changedModuleIndex, changedDeclIdx);
+            var (fullFn, primaryOnlyNodes) = SpliceReducedDispatch(
+                baseEntry.RewrittenFunction,
+                rewrittenVarFnForAnalysis,
+                matchReduction);
+            var fullDecls = new AstNode[rewrittenSkelMod.Declarations.Count];
+            for (var d = 0; d < fullDecls.Length; d++)
+                fullDecls[d] = d == changedDeclIdx ? fullFn : rewrittenSkelMod.Declarations[d];
+            var fullRewrittenMod = rewrittenSkelMod with { Declarations = fullDecls };
+            var fullRewrittenModules = (ModuleDecl[])context.BaselineModules.Clone();
+            fullRewrittenModules[changedModuleIndex] = fullRewrittenMod;
+            var overlayTyped = TypedModule.CreateOverlay(
+                fullRewrittenMod, analysis.Typed, baseEntry.RewrittenAnalysis.Typed, primaryOnlyNodes);
+            var fullAnalysis = baseAnalysis.WithRewrittenSingleFunction(
+                fullRewrittenMod, fullRewrittenModules, fullFn, paramsPermuted: false, prebuiltTyped: overlayTyped);
+
+            precomputedAnalyses = ModuleAnalysisSet.BuildSingle(fullRewrittenModules, fullRewrittenMod, fullAnalysis);
+            if (!codeGenPathSensitive && !baseEntry.CodeGenPathSensitive)
+            {
+                rewrittenFunction = fullFn;
+                rewrittenAnalysis = fullAnalysis;
+            }
+            return true;
+        }
+
+        precomputedAnalyses = analysisSet;
+        if (!keepVerifyBlocks && ReferenceEquals(skelMod, rawSkelMod))
+        {
+            preResolutions = pre;
+            if (!codeGenPathSensitive && rewrittenVarFnForAnalysis is not null)
+            {
+                rewrittenFunction = rewrittenVarFnForAnalysis;
+                rewrittenAnalysis = analysis;
+            }
+        }
+        return true;
+    }
+
+    private readonly record struct SingleArmMatchReduction(
+        FunctionDecl ReducedFunction,
+        bool IsTable,
+        bool IsReturnStatement,
+        bool IsDeletion,
+        int TargetArmIndex,
+        int OriginalArmCount);
+
+    private static bool TryExtractSoleMatch(Block? body, out MatchExpr match, out bool isReturnStatement)
+    {
+        if (body is { Statements.Count: 1, TrailingExpr: null }
+            && body.Statements[0] is ReturnStatement { Value: MatchExpr retMatch })
+        {
+            match = retMatch;
+            isReturnStatement = true;
+            return true;
+        }
+        if (body is { Statements.Count: 0, TrailingExpr: MatchExpr trailMatch })
+        {
+            match = trailMatch;
+            isReturnStatement = false;
+            return true;
+        }
+        match = null!;
+        isReturnStatement = false;
+        return false;
+    }
+
+    private static bool TryExtractSoleTable(Block? body, out TableExpr table, out bool isReturnStatement)
+    {
+        if (body is { Statements.Count: 1, TrailingExpr: null }
+            && body.Statements[0] is ReturnStatement { Value: TableExpr retTable })
+        {
+            table = retTable;
+            isReturnStatement = true;
+            return true;
+        }
+        if (body is { Statements.Count: 0, TrailingExpr: TableExpr trailTable })
+        {
+            table = trailTable;
+            isReturnStatement = false;
+            return true;
+        }
+        table = null!;
+        isReturnStatement = false;
+        return false;
+    }
+
+    private static bool IsSimpleLiteralOrUnitPattern(AstNode pattern) =>
+        pattern is LiteralExpr { Kind: LiteralKind.String or LiteralKind.Integer or LiteralKind.Decimal or LiteralKind.Boolean or LiteralKind.HexByte }
+            or QualifiedIdentifierExpr;
+
+    private static bool IsSimpleTableCellPattern(AstNode pattern) =>
+        IsSimpleLiteralOrUnitPattern(pattern) || ExpressionTypes.IsWildcard(pattern);
+
+    private static bool IsConcreteJoinAnchor(AstNode body) =>
+        body is not LiteralExpr { Kind: LiteralKind.None }
+            && body is not ListExpr { Elements.Count: 0 }
+            && body is not RejectStatement
+            && body is not IdentifierExpr { Name: "None" };
+
+    // When a mutation edits or deletes one simple arm/row of a large wildcard-terminated dispatch
+    // match or decision table, semantic checks depend only on that branch and the wildcard anchor.
+    private static bool TryReduceSingleArmMatch(
+        FunctionDecl baseFn,
+        FunctionDecl varFn,
+        bool paramsPermuted,
+        Config.TrulicProjectConfig? config,
+        out SingleArmMatchReduction reduction)
+    {
+        reduction = default;
+        if (paramsPermuted
+            || config?.Complexity?.Max is not null
+            || baseFn.Rejects is not null
+            || baseFn.MoreRejects.Count > 0
+            || baseFn.Checks.Count > 0
+            || varFn.Checks.Count > 0
+            || baseFn.ReturnTags.Count > 0)
+        {
+            return false;
+        }
+        for (var p = 0; p < baseFn.Params.Count; p++)
+            if (baseFn.Params[p].Tags.Count > 0) return false;
+
+        if (TryExtractSoleMatch(baseFn.Body, out var baseMatch, out var baseIsReturn)
+            && TryExtractSoleMatch(varFn.Body, out var varMatch, out var varIsReturn)
+            && baseIsReturn == varIsReturn)
+        {
+            return TryReduceMatch(baseMatch, varMatch, varFn, baseIsReturn, out reduction);
+        }
+
+        if (TryExtractSoleTable(baseFn.Body, out var baseTable, out var baseTableIsReturn)
+            && TryExtractSoleTable(varFn.Body, out var varTable, out var varTableIsReturn)
+            && baseTableIsReturn == varTableIsReturn)
+        {
+            return TryReduceTable(baseTable, varTable, varFn, baseTableIsReturn, out reduction);
+        }
+
+        return false;
+    }
+
+    private static bool TryReduceMatch(
+        MatchExpr baseMatch,
+        MatchExpr varMatch,
+        FunctionDecl varFn,
+        bool isReturnStatement,
+        out SingleArmMatchReduction reduction)
+    {
+        reduction = default;
+        if (baseMatch.Handling is not null
+            || varMatch.Handling is not null
+            || !ReferenceEquals(baseMatch.Subject, varMatch.Subject)
+            || baseMatch.Subject is not IdentifierExpr subjectId
+            || baseMatch.Arms.Count < 4)
+        {
+            return false;
+        }
+
+        var baseLast = baseMatch.Arms[baseMatch.Arms.Count - 1];
+        var varLast = varMatch.Arms[varMatch.Arms.Count - 1];
+        if (baseLast.Guard is not null
+            || varLast.Guard is not null
+            || baseLast.Pattern is not IdentifierExpr { Name: "_" }
+            || varLast.Pattern is not IdentifierExpr { Name: "_" }
+            || !IsConcreteJoinAnchor(varLast.Body))
+        {
+            return false;
+        }
+
+        MatchArm[] reducedArms;
+        bool isDeletion;
+        int targetIndex;
+
+        if (varMatch.Arms.Count == baseMatch.Arms.Count)
+        {
+            targetIndex = -1;
+            for (var i = 0; i < baseMatch.Arms.Count; i++)
+            {
+                if (ReferenceEquals(baseMatch.Arms[i], varMatch.Arms[i])) continue;
+                if (targetIndex >= 0) return false;
+                targetIndex = i;
+            }
+            if (targetIndex < 0) return false;
+
+            var baseArm = baseMatch.Arms[targetIndex];
+            var varArm = varMatch.Arms[targetIndex];
+            if (!ReferenceEquals(baseArm.Pattern, varArm.Pattern)
+                || !ReferenceEquals(baseArm.Guard, varArm.Guard)
+                || varArm.Guard is not null
+                || FreeIdentifiers.ReferencesName(varArm.Body, subjectId.Name))
+            {
+                return false;
+            }
+
+            if (targetIndex < baseMatch.Arms.Count - 1)
+            {
+                if (!IsSimpleLiteralOrUnitPattern(varArm.Pattern)) return false;
+                reducedArms = [varArm, varLast];
+            }
+            else
+            {
+                var firstArm = varMatch.Arms[0];
+                if (firstArm.Guard is not null || !IsSimpleLiteralOrUnitPattern(firstArm.Pattern)) return false;
+                reducedArms = [firstArm, varArm];
+            }
+            isDeletion = false;
+        }
+        else if (varMatch.Arms.Count == baseMatch.Arms.Count - 1)
+        {
+            if (!ReferenceEquals(baseLast, varLast)) return false;
+            targetIndex = -1;
+            var bi = 0;
+            var vi = 0;
+            while (bi < baseMatch.Arms.Count && vi < varMatch.Arms.Count)
+            {
+                if (ReferenceEquals(baseMatch.Arms[bi], varMatch.Arms[vi]))
+                {
+                    bi++;
+                    vi++;
+                }
+                else if (targetIndex < 0)
+                {
+                    targetIndex = bi;
+                    bi++;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+            if (targetIndex < 0 || targetIndex >= baseMatch.Arms.Count - 1) return false;
+
+            var deletedArm = baseMatch.Arms[targetIndex];
+            if (deletedArm.Guard is not null || !IsSimpleLiteralOrUnitPattern(deletedArm.Pattern)) return false;
+            var firstArm = varMatch.Arms[0];
+            if (firstArm.Guard is not null || !IsSimpleLiteralOrUnitPattern(firstArm.Pattern)) return false;
+            for (var i = targetIndex; i < varMatch.Arms.Count; i++)
+                if (FreeIdentifiers.ReferencesName(varMatch.Arms[i].Body, subjectId.Name)) return false;
+
+            reducedArms = [firstArm, varLast];
+            isDeletion = true;
+        }
+        else
+        {
+            return false;
+        }
+
+        var reducedMatch = varMatch with { Arms = reducedArms };
+        var reducedBody = isReturnStatement
+            ? varFn.Body! with { Statements = [((ReturnStatement)varFn.Body!.Statements[0]) with { Value = reducedMatch }] }
+            : varFn.Body! with { TrailingExpr = reducedMatch };
+        reduction = new SingleArmMatchReduction(
+            varFn with { Body = reducedBody },
+            IsTable: false,
+            isReturnStatement,
+            isDeletion,
+            targetIndex,
+            baseMatch.Arms.Count);
+        return true;
+    }
+
+    private static bool TryReduceTable(
+        TableExpr baseTable,
+        TableExpr varTable,
+        FunctionDecl varFn,
+        bool isReturnStatement,
+        out SingleArmMatchReduction reduction)
+    {
+        reduction = default;
+        if (baseTable.InputVars.Count == 0
+            || baseTable.InputVars.Count != varTable.InputVars.Count
+            || baseTable.Rows.Count < 4)
+        {
+            return false;
+        }
+        var inputNames = new string[baseTable.InputVars.Count];
+        for (var c = 0; c < baseTable.InputVars.Count; c++)
+        {
+            if (!ReferenceEquals(baseTable.InputVars[c], varTable.InputVars[c])
+                || baseTable.InputVars[c] is not IdentifierExpr id)
+            {
+                return false;
+            }
+            inputNames[c] = id.Name;
+        }
+
+        var baseLast = baseTable.Rows[baseTable.Rows.Count - 1];
+        var varLast = varTable.Rows[varTable.Rows.Count - 1];
+        if (baseLast.Patterns.Count != inputNames.Length
+            || varLast.Patterns.Count != inputNames.Length
+            || !IsConcreteJoinAnchor(varLast.Result))
+        {
+            return false;
+        }
+        for (var c = 0; c < inputNames.Length; c++)
+        {
+            if (!ExpressionTypes.IsWildcard(baseLast.Patterns[c])
+                || !ExpressionTypes.IsWildcard(varLast.Patterns[c]))
+            {
+                return false;
+            }
+        }
+
+        bool ReferencesAnyInput(AstNode node)
+        {
+            for (var c = 0; c < inputNames.Length; c++)
+                if (FreeIdentifiers.ReferencesName(node, inputNames[c])) return true;
+            return false;
+        }
+
+        bool AllSimpleCells(TableRow row)
+        {
+            if (row.Patterns.Count != inputNames.Length) return false;
+            for (var c = 0; c < row.Patterns.Count; c++)
+                if (!IsSimpleTableCellPattern(row.Patterns[c])) return false;
+            return true;
+        }
+
+        TableRow[] reducedRows;
+        bool isDeletion;
+        int targetIndex;
+
+        if (varTable.Rows.Count == baseTable.Rows.Count)
+        {
+            targetIndex = -1;
+            for (var i = 0; i < baseTable.Rows.Count; i++)
+            {
+                if (ReferenceEquals(baseTable.Rows[i], varTable.Rows[i])) continue;
+                if (targetIndex >= 0) return false;
+                targetIndex = i;
+            }
+            if (targetIndex < 0) return false;
+
+            var baseRow = baseTable.Rows[targetIndex];
+            var varRow = varTable.Rows[targetIndex];
+            if (baseRow.Patterns.Count != varRow.Patterns.Count || varRow.Patterns.Count != inputNames.Length)
+                return false;
+            for (var c = 0; c < varRow.Patterns.Count; c++)
+                if (!ReferenceEquals(baseRow.Patterns[c], varRow.Patterns[c])) return false;
+            if (ReferencesAnyInput(varRow.Result)) return false;
+
+            if (targetIndex < baseTable.Rows.Count - 1)
+            {
+                if (!AllSimpleCells(varRow)) return false;
+                reducedRows = [varRow, varLast];
+            }
+            else
+            {
+                var firstRow = varTable.Rows[0];
+                if (!AllSimpleCells(firstRow)) return false;
+                reducedRows = [firstRow, varRow];
+            }
+            isDeletion = false;
+        }
+        else if (varTable.Rows.Count == baseTable.Rows.Count - 1)
+        {
+            if (!ReferenceEquals(baseLast, varLast)) return false;
+            targetIndex = -1;
+            var bi = 0;
+            var vi = 0;
+            while (bi < baseTable.Rows.Count && vi < varTable.Rows.Count)
+            {
+                if (ReferenceEquals(baseTable.Rows[bi], varTable.Rows[vi]))
+                {
+                    bi++;
+                    vi++;
+                }
+                else if (targetIndex < 0)
+                {
+                    targetIndex = bi;
+                    bi++;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+            if (targetIndex < 0 || targetIndex >= baseTable.Rows.Count - 1) return false;
+
+            var deletedRow = baseTable.Rows[targetIndex];
+            if (!AllSimpleCells(deletedRow)) return false;
+            var firstRow = varTable.Rows[0];
+            if (!AllSimpleCells(firstRow)) return false;
+            for (var i = targetIndex; i < varTable.Rows.Count; i++)
+                if (ReferencesAnyInput(varTable.Rows[i].Result)) return false;
+
+            reducedRows = [firstRow, varLast];
+            isDeletion = true;
+        }
+        else
+        {
+            return false;
+        }
+
+        var reducedTable = varTable with { Rows = reducedRows };
+        var reducedBody = isReturnStatement
+            ? varFn.Body! with { Statements = [((ReturnStatement)varFn.Body!.Statements[0]) with { Value = reducedTable }] }
+            : varFn.Body! with { TrailingExpr = reducedTable };
+        reduction = new SingleArmMatchReduction(
+            varFn with { Body = reducedBody },
+            IsTable: true,
+            isReturnStatement,
+            isDeletion,
+            targetIndex,
+            baseTable.Rows.Count);
+        return true;
+    }
+
+    private static (FunctionDecl FullFunction, HashSet<AstNode>? PrimaryOnlyNodes) SpliceReducedDispatch(
+        FunctionDecl baseRewrittenFn,
+        FunctionDecl reducedRewrittenFn,
+        SingleArmMatchReduction reduction)
+    {
+        if (reduction.IsTable)
+        {
+            TryExtractSoleTable(baseRewrittenFn.Body, out var baseTable, out _);
+            TryExtractSoleTable(reducedRewrittenFn.Body, out var reducedTable, out _);
+
+            TableRow[] fullRows;
+            HashSet<AstNode>? primaryOnlyNodes = null;
+            if (reduction.IsDeletion)
+            {
+                fullRows = new TableRow[baseTable.Rows.Count - 1];
+                var dst = 0;
+                for (var i = 0; i < baseTable.Rows.Count; i++)
+                {
+                    if (i == reduction.TargetArmIndex) continue;
+                    fullRows[dst++] = baseTable.Rows[i];
+                }
+            }
+            else
+            {
+                fullRows = new TableRow[baseTable.Rows.Count];
+                for (var i = 0; i < baseTable.Rows.Count; i++)
+                    fullRows[i] = baseTable.Rows[i];
+                var updatedRow = reduction.TargetArmIndex == baseTable.Rows.Count - 1
+                    ? reducedTable.Rows[1]
+                    : reducedTable.Rows[0];
+                fullRows[reduction.TargetArmIndex] = updatedRow;
+                primaryOnlyNodes = new HashSet<AstNode>(AstRefComparer.Instance);
+                CollectSubtreeNodes(updatedRow, primaryOnlyNodes);
+            }
+
+            var fullTable = baseTable with { Rows = fullRows };
+            var fullBody = reduction.IsReturnStatement
+                ? baseRewrittenFn.Body! with { Statements = [((ReturnStatement)baseRewrittenFn.Body!.Statements[0]) with { Value = fullTable }] }
+                : baseRewrittenFn.Body! with { TrailingExpr = fullTable };
+            return (baseRewrittenFn with { Body = fullBody }, primaryOnlyNodes);
+        }
+
+        TryExtractSoleMatch(baseRewrittenFn.Body, out var baseMatch, out _);
+        TryExtractSoleMatch(reducedRewrittenFn.Body, out var reducedMatch, out _);
+
+        MatchArm[] fullArms;
+        HashSet<AstNode>? matchPrimaryOnlyNodes = null;
+        if (reduction.IsDeletion)
+        {
+            fullArms = new MatchArm[baseMatch.Arms.Count - 1];
+            var dst = 0;
+            for (var i = 0; i < baseMatch.Arms.Count; i++)
+            {
+                if (i == reduction.TargetArmIndex) continue;
+                fullArms[dst++] = baseMatch.Arms[i];
+            }
+        }
+        else
+        {
+            fullArms = new MatchArm[baseMatch.Arms.Count];
+            for (var i = 0; i < baseMatch.Arms.Count; i++)
+                fullArms[i] = baseMatch.Arms[i];
+            var updatedArm = reduction.TargetArmIndex == baseMatch.Arms.Count - 1
+                ? reducedMatch.Arms[1]
+                : reducedMatch.Arms[0];
+            fullArms[reduction.TargetArmIndex] = updatedArm;
+            matchPrimaryOnlyNodes = new HashSet<AstNode>(AstRefComparer.Instance);
+            CollectSubtreeNodes(updatedArm, matchPrimaryOnlyNodes);
+        }
+
+        var fullMatch = baseMatch with { Arms = fullArms };
+        var fullMatchBody = reduction.IsReturnStatement
+            ? baseRewrittenFn.Body! with { Statements = [((ReturnStatement)baseRewrittenFn.Body!.Statements[0]) with { Value = fullMatch }] }
+            : baseRewrittenFn.Body! with { TrailingExpr = fullMatch };
+        return (baseRewrittenFn with { Body = fullMatchBody }, matchPrimaryOnlyNodes);
+    }
+
+    private static void CollectSubtreeNodes(AstNode node, HashSet<AstNode> into)
+    {
+        into.Add(node);
+        foreach (var child in AstWalk.Children(node))
+            CollectSubtreeNodes(child, into);
+    }
+
+    private sealed class AstRefComparer : IEqualityComparer<AstNode>
+    {
+        public static readonly AstRefComparer Instance = new();
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
+    internal static bool ParamsAreSameTypePermutation(
+        IReadOnlyList<ParamDecl> a, IReadOnlyList<ParamDecl> b, out bool permuted)
+    {
+        permuted = false;
+        if (a.Count != b.Count) return false;
+        var exact = true;
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (!Equals(a[i], b[i]))
+            {
+                exact = false;
+                break;
+            }
+        }
+        if (exact) return true;
+        permuted = true;
+
+        var byName = new Dictionary<string, ParamDecl>(a.Count, System.StringComparer.Ordinal);
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (!Equals(a[i].Type, b[i].Type) || !a[i].Tags.SequenceEqual(b[i].Tags))
+                return false;
+            byName[a[i].Name] = a[i];
+        }
+        for (var i = 0; i < b.Count; i++)
+        {
+            if (!byName.TryGetValue(b[i].Name, out var orig)
+                || !Equals(orig.Type, b[i].Type)
+                || !orig.Tags.SequenceEqual(b[i].Tags))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool ContainsEmitStatementNode(AstNode node)
+    {
+        if (node is EmitStatement) return true;
+        foreach (var child in AstWalk.Children(node))
+            if (ContainsEmitStatementNode(child)) return true;
+        return false;
+    }
+
+    private static AstNode StripDeclarationForFastAnalysis(AstNode decl) => decl switch
+    {
+        FunctionDecl fn => fn with
+        {
+            Body = null,
+            Checks = System.Array.Empty<CheckClause>(),
+            VerifyBlocks = System.Array.Empty<VerifyBlock>(),
+            ForallBlocks = System.Array.Empty<ForallBlock>(),
+        },
+        TypeAliasDecl alias => alias with
+        {
+            VerifyBlocks = System.Array.Empty<VerifyBlock>(),
+        },
+        ShapeDecl { Transitions: { } t } s when t.VerifyBlocks.Count > 0 || t.ForallBlocks.Count > 0 => s with
+        {
+            Transitions = t with { VerifyBlocks = System.Array.Empty<VerifyBlock>(), ForallBlocks = System.Array.Empty<ForallBlock>() },
+        },
+        EntityDecl { Transitions: { } t } e when t.VerifyBlocks.Count > 0 || t.ForallBlocks.Count > 0 => e with
+        {
+            Transitions = t with { VerifyBlocks = System.Array.Empty<VerifyBlock>(), ForallBlocks = System.Array.Empty<ForallBlock>() },
+        },
+        UnionDecl { Transitions: { } t } u when t.VerifyBlocks.Count > 0 || t.ForallBlocks.Count > 0 => u with
+        {
+            Transitions = t with { VerifyBlocks = System.Array.Empty<VerifyBlock>(), ForallBlocks = System.Array.Empty<ForallBlock>() },
+        },
+        _ => decl,
+    };
 
     private static AnalysisResult AnalyzeCore(
         IReadOnlyList<ModuleDecl> modules, Config.TrulicProjectConfig? config,
@@ -80,24 +1273,14 @@ public sealed class SemanticAnalyzer
             }
         }
 
-        // Phase -1: resolve module identities before any pass keys on a name
-        // (ADR-0014). In declared mode this is a pass-through; in folder mode it
-        // rewrites each module's Name to its derived FQN, so TRULIC2060, import
-        // resolution, the emit namespace base, and doc identity all operate on
-        // the derived name with no special cases. Derivation is a pure function
-        // of (mode × source tree), independent of module order (#469).
         var (resolvedModules, identityDiagnostics) =
             ModuleIdentityResolver.Resolve(modules, modulePaths ?? System.Array.Empty<string>(), config, configDirectory);
         modules = resolvedModules;
         moduleDiagnostics.AddRange(identityDiagnostics);
 
         foreach (var module in modules)
-            AddModuleDiagnostics(module.Name, TableRowWidthAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.TableRowWidths(module));
 
-        // Phase -0.6: `projection` is retired (#744, D4 A): a read model is a
-        // shape's `transitions` block that `handles` its union. Each
-        // declaration is TRULIC2160, and no later pass reads it: the parser
-        // keeps the declaration for this diagnostic.
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, module.Declarations.OfType<ProjectionDecl>()
                 .Select(projection => TransitionAnalyzer.RetiredProjection(projection, module)));
@@ -105,11 +1288,6 @@ public sealed class SemanticAnalyzer
             ? module with { Declarations = [.. module.Declarations.Where(d => d is not ProjectionDecl)] }
             : module)];
 
-        // Phase -0.55: a fact's head is a pattern (#744, #1241 D16), and a
-        // head in the retired spelling, `Captured(c)` for the whole value
-        // where a pattern binds otherwise, is TRULIC2160. Every later pass
-        // reads it as the binding it meant, `Captured c`, so nothing else is
-        // reported for it.
         var written = modules;
         modules = [.. written.Select(module =>
         {
@@ -118,70 +1296,33 @@ public sealed class SemanticAnalyzer
             return normalized;
         })];
 
-        // Phase -0.5: a union's graph is declared once (#744, Q5). A shape's
-        // or an entity's block over a union that declares its own adds
-        // clauses only; what it may not hold is reported on the blocks as
-        // written, and every later pass reads the field machine the union's
-        // graph and those clauses make.
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckWrittenParameters(module));
         moduleDiagnostics.AddRange(TransitionDecoration.Check(modules));
         modules = TransitionDecoration.Expand(modules);
 
-        // Phase 0: ADR-0001 — extern declarations are only legal inside an
-        // 'extern module', and an extern module may contain only extern
-        // declarations plus their supporting error and union types.
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, ExternModuleAnalyzer.Analyze(module));
 
-        // Phase 0.1: validate Bytes compile-time constructors (TRULIC2042).
-        // Runs on the original AST — these are literal forms, independent of
-        // UFCS lowering.
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, BytesConstructorAnalyzer.Analyze(module, modules));
 
-        // Phase 0.1b: close the built-in constructor surfaces (TRULIC2110,
-        // ADR-0029). A built-in type name is one nothing else reports a member
-        // of, so `Zone.Named` and `CalendarDuration.OfMonths` would otherwise
-        // reach the emitter. `Zone.Of` also takes a string literal, and the
-        // bundled release answers whether that text names a zone — so a
-        // misspelt zone fails the build rather than throwing from a rule that
-        // passed every gate.
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, BuiltInConstructorAnalyzer.Analyze(module, modules));
 
-        // Phase 0.2: reserve the variant name 'Variants' (TRULIC2058). Codegen
-        // nests each variant's backing record in a 'Variants' holder, so a
-        // user variant of that name would collide in the generated C#.
         var governedUnions = TransitionOwnership.Governors(modules).Keys.ToList();
         foreach (var module in modules)
-            AddModuleDiagnostics(module.Name, ReservedVariantNameAnalyzer.Analyze(module, governedUnions));
+            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.ReservedVariantNames(module, governedUnions));
 
-        // Phase 0.25: validate optional check-clause labels (#210, TRULIC2074/
-        // TRULIC2075) — uniqueness within the containing declaration and label
-        // format. Runs on the original AST: labels are surface syntax, unaffected
-        // by UFCS lowering, and omitting a label is never a diagnostic.
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, CheckLabelAnalyzer.Analyze(module));
 
-        // Phase 0.26: every verify label names its own entry (#922,
-        // TRULIC2156): no label twice on one declaration, and no two labels
-        // that the entry naming collapses to one name.
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, VerifyLabelAnalyzer.Analyze(module));
 
-        // Phase 0.27: a value name starts lowercase (#1241, D16,
-        // TRULIC2165). Surface syntax, so it runs on the original AST, and the
-        // reads keep resolving, so a PascalCase parameter is one error.
         foreach (var module in modules)
-            AddModuleDiagnostics(module.Name, ValueNameCaseAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.ValueNameCases(module));
 
-        // Phase 0.3: reject duplicate module names (TRULIC2060). Module name is
-        // the identity every later pass keys on — the symbol-table map, import
-        // resolution, and the emit namespace — so two modules sharing a name
-        // silently shadow one another (the table map below is last-wins) and
-        // their diagnostics misroute. Flag every colliding declaration so both
-        // files point the author at the clash.
         var nameCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
         foreach (var module in modules)
             nameCounts[module.Name] = nameCounts.TryGetValue(module.Name, out var c) ? c + 1 : 1;
@@ -217,9 +1358,6 @@ public sealed class SemanticAnalyzer
 
             foreach (var import in module.Imports)
             {
-                // Self-import is an import cycle (TRULIC2081, below); the
-                // ImportGraphAnalyzer owns it. Skip the self-registration here so
-                // it doesn't also spew a duplicate-declaration per own type.
                 if (string.Equals(import.ModulePath, module.Name, System.StringComparison.Ordinal))
                     continue;
 
@@ -229,10 +1367,6 @@ public sealed class SemanticAnalyzer
                 }
                 else
                 {
-                    // Moved-module hint (ADR-0014): an unresolved import whose
-                    // leaf and requested names match an existing module usually
-                    // means the module moved (folder-derived rename, or a manual
-                    // move outside the editor). Point at the likely new path.
                     var diag = new Diagnostic(
                         DiagnosticCodes.UnresolvedImport,
                         $"Module '{import.ModulePath}' not found",
@@ -254,96 +1388,40 @@ public sealed class SemanticAnalyzer
                 AddModuleDiagnostics(module.Name, [table.Diagnostics[i]]);
         }
 
-        // Phase 2.05: the module import graph must be acyclic (#401,
-        // TRULIC2081). Runs after import resolution so the graph reflects the
-        // resolved module identities; an import of an unknown module is left to
-        // TRULIC2009 and contributes no edge.
         moduleDiagnostics.AddRange(ImportGraphAnalyzer.Analyze(modules));
 
-        // Phase 2.1: examples-tier boundary (#277, TRULIC2051). A module
-        // outside the Examples.* namespace may not import from it — examples
-        // are teaching artifacts, not a dependency surface.
         moduleDiagnostics.AddRange(ExamplesImportAnalyzer.Analyze(modules));
 
-        // Phase 2.5: recursion detection on the original AST so the call
-        // targets are still bare IdentifierExpr / QualifiedIdentifierExpr
-        // before UFCS rewrites them into static method calls.
         moduleDiagnostics.AddRange(RecursionAnalyzer.Analyze(modules));
 
-        // Phase 2.6: cross-module type-name collisions within a shared
-        // resolved emit namespace (#306, TRULIC2045). Runs on the original
-        // AST — collision identity is declaration-level, not body-level.
         moduleDiagnostics.AddRange(EmitNamespaceCollisionAnalyzer.Analyze(modules, config));
 
-        // Phase 2.7: field types whose boundary parser can't be generated
-        // (non-composable generic instantiation, TRULIC2052) — fail in Trulic
-        // rather than as a downstream C# #error from the emitter.
         moduleDiagnostics.AddRange(BoundaryParserTypeAnalyzer.Analyze(modules));
 
-        // The module set goes in alongside the symbol table. The rewrite
-        // records each match subject's resolved type, and
-        // `MatchArmSubsumption.ClosingArmIndex` reads it — so without the set,
-        // a subject typed by an IMPORTED alias over Boolean stays unresolved
-        // and the analyzers read arms codegen removes. Every
-        // index the rewrite builds from it — the alias scope, the field map and
-        // the variant domains — is built from this same set on both paths
-        // (#622), so the analyzers and the emitters read one rewritten program.
-        // The lookup is precomputed rather than rebuilt per module: without it
-        // `RewriteModule` calls `BuildModuleLookup` once for each, which is
-        // O(n^2) over the module set. Same
-        // function over the same list, so it is the identical map.
         var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
-        // Once per project, not once per module: this is a WHOLE-PROJECT
-        // inference, and running it per rewrite is quadratic in the module
-        // count.
         var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
-        // A bare variant value takes its union from its slot (#1116). The
-        // resolution runs the type checker's slot walk over a first rewrite, and
-        // this rewrite writes each resolved union in, so the phases below read a
-        // bare variant exactly as its qualified spelling.
-        // A `{ Field: … }` takes its shape from its slot the same way (#1241,
-        // D14).
         var rewrittenArray = new ModuleDecl[modules.Count];
+        void RewriteOne(int i)
+        {
+            var m = modules[i];
+            var table = tables[m.Name];
+            var pre = PreRewriteCache.Resolve(m, modules, moduleLookup, calleeEmits, table);
+            rewrittenArray[i] = pre.FirstRewrittenWithSymbols
+                ?? UfcsRewriter.RewriteModule(
+                    m, table, allModules: modules, moduleLookup: moduleLookup,
+                    calleeEmits: calleeEmits,
+                    bareVariantValues: pre.BareVariants,
+                    bareConstructions: pre.BareConstructions,
+                    guardedPaths: pre.GuardedPaths);
+        }
         if (modules.Count >= 4)
-        {
-            System.Threading.Tasks.Parallel.For(0, modules.Count, i =>
-            {
-                var m = modules[i];
-                var pre = PreRewriteCache.Resolve(m, modules, moduleLookup, calleeEmits);
-                rewrittenArray[i] = UfcsRewriter.RewriteModule(
-                    m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup,
-                    calleeEmits: calleeEmits,
-                    bareVariantValues: pre.BareVariants,
-                    bareConstructions: pre.BareConstructions,
-                    guardedPaths: pre.GuardedPaths);
-            });
-        }
+            System.Threading.Tasks.Parallel.For(0, modules.Count, RewriteOne);
         else
-        {
             for (var i = 0; i < modules.Count; i++)
-            {
-                var m = modules[i];
-                var pre = PreRewriteCache.Resolve(m, modules, moduleLookup, calleeEmits);
-                rewrittenArray[i] = UfcsRewriter.RewriteModule(
-                    m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup,
-                    calleeEmits: calleeEmits,
-                    bareVariantValues: pre.BareVariants,
-                    bareConstructions: pre.BareConstructions,
-                    guardedPaths: pre.GuardedPaths);
-            }
-        }
+                RewriteOne(i);
         var rewrittenModules = new List<ModuleDecl>(rewrittenArray);
-        // One full analysis owner for this run. Every post-rewrite phase reads
-        // the same instance for a module. The original-root temporal pass uses
-        // the corresponding rewritten instance; the constructor and undefined-
-        // reference passes use the lower tier. ModuleAnalysisSetTests and
-        // BinderTierIndependenceTests hold those contracts.
         var analyses = ModuleAnalysisSet.Build(rewrittenModules);
 
-        // The slot owner runs first, because it publishes the slot each
-        // targeted `fold` accumulates at, and the binder gives every later
-        // analyzer that accumulator (#1217). Its diagnostics are reported at
-        // Phase 18.
         var slotOwnerArray = new (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> AfterTyping)[rewrittenModules.Count];
         if (rewrittenModules.Count >= 4)
         {
@@ -364,22 +1442,17 @@ public sealed class SemanticAnalyzer
             }
         }
 
-        // Phase 2.9: an alias chain must end (#968, TRULIC2127). The emitters
-        // and later phases assume it does.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
-                AliasCycleAnalyzer.Analyze(module, analyses.For(module)));
+                SurfaceRulesAnalyzer.AliasCycles(module, analyses.For(module)));
 
-        // Phase 2.10: an emitted value type cannot contain itself through
-        // alias, Option, or Result storage (#1076, TRULIC2129).
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
-                RecursiveValueLayoutAnalyzer.Analyze(module, analyses.For(module)));
+                SurfaceRulesAnalyzer.RecursiveValueLayouts(module, analyses.For(module)));
 
-        // Phase 2.11: recursive generic growth (TRULIC2193).
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
-                RecursiveGenericGrowthAnalyzer.Analyze(module, analyses.For(module)));
+                SurfaceRulesAnalyzer.RecursiveGenericGrowth(module, analyses.For(module)));
 
         // Phase 3: type checking
         if (rewrittenModules.Count >= 4)
@@ -405,17 +1478,10 @@ public sealed class SemanticAnalyzer
             }
         }
 
-        // Phase 3.1: an example of a generic shape or entity spells its type
-        // arguments (#700, TRULIC2145), and a construction names no alias
-        // (TRULIC2148).
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
-                GenericTypeArgumentSpellingAnalyzer.Analyze(module, analyses.For(module)));
+                SurfaceRulesAnalyzer.GenericTypeArgumentSpellings(module, analyses.For(module)));
 
-        // Phase 3.5: undefined function/value references (#391, TRULIC2002).
-        // Runs on the original AST — the user's surface syntax — because UFCS
-        // lowering rewrites member calls into static calls and would shift
-        // diagnostics off the names the author actually wrote.
         for (var moduleIndex = 0; moduleIndex < modules.Count; moduleIndex++)
         {
             var module = modules[moduleIndex];
@@ -423,11 +1489,7 @@ public sealed class SemanticAnalyzer
                 module.Name, UndefinedReferenceAnalyzer.Analyze(
                     module, tables[module.Name], modules,
                     RejectionSites.HandlingFormsByLocation(rewrittenModules[moduleIndex])));
-            // `in` is a reserved member-call name, so every receiver reaches
-            // the emitter and only an `Instant` has a projection to lower
-            // (TRULIC2111, ADR-0029). Runs on the original AST for the reason
-            // above.
-            AddModuleDiagnostics(module.Name, TemporalMemberAnalyzer.Analyze(
+            AddModuleDiagnostics(module.Name, MemberCallAnalyzer.AnalyzeTemporalMembers(
                 module, analyses.For(rewrittenModules[moduleIndex])));
         }
 
@@ -438,23 +1500,14 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, validator.Validate(module, analyses.For(module)), validator.DeferredRejectionDiagnostics);
         }
 
-        // Phase 4.1: a numeric constant that fails its alias's check fails on
-        // every path (#751, TRULIC2173). Judged here, without Z3, so the build
-        // and the editor report it.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, LandingConstantJudge.Analyze(module, analyses.For(module)));
 
-        // Phase 5: transition exhaustiveness. A target that enters a type case
-        // is a value, and the typed table reads which case (#744 with #1241,
-        // D8), read as Phase 7 reads it.
         var enteredReaders = rewrittenModules.Select(module => TransitionTargets.EnteredBy(analyses.For(module))).ToList();
         foreach (var (module, index) in rewrittenModules.Select((module, index) => (module, index)))
         {
             var table = tables[module.Name];
             var entered = TransitionTargets.EnteredByAny(enteredReaders[index], enteredReaders);
-            // A target's call is a function's as the typed table resolved its
-            // head (Codex 4408041126); an inherited arrow's target is checked
-            // in its union's module.
             var analysis = analyses.For(module);
             var calls = TransitionTargets.CallsBy(analysis);
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
@@ -474,12 +1527,6 @@ public sealed class SemanticAnalyzer
             }
         }
 
-        // Phase 6: decision table exhaustiveness and reachability. #498: this
-        // reaches every position codegen lowers a table from — function bodies
-        // and their check clauses, and declaration-level check expressions —
-        // not just top-level function bodies, so a shadowed or non-exhaustive
-        // table nested in a match arm, if-expression, or shape/entity check is
-        // diagnosed.
         foreach (var module in rewrittenModules)
         {
             var tableAnalysis = analyses.For(module);
@@ -491,12 +1538,6 @@ public sealed class SemanticAnalyzer
                 AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(entity.Checks, tableAnalysis));
         }
 
-        // Phase 7: transition graph analysis (v0.4)
-        // A target that enters a type case is a value of its type, and the
-        // typed table reads which case (#744 with #1241, D8). An arrow a
-        // decorating block inherits from a union of another module is typed
-        // in that module's table, so its target is read there too, as
-        // TransitionTargets.Annotate reads it.
         foreach (var (module, index) in rewrittenModules.Select((module, index) => (module, index)))
         {
             var table = tables[module.Name];
@@ -523,59 +1564,25 @@ public sealed class SemanticAnalyzer
                 module, table, tables, analyses));
         }
 
-        // Phase 10: match expression exhaustiveness. Like phase 6 this
-        // reaches function bodies and their check clauses, and shape/entity
-        // check expressions, so a
-        // non-exhaustive match in any of those positions gets TRULIC2030.
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
-            // Driven by ExpressionRootEnumerator.EmittedRoots so refined-alias
-            // checks, transition-arrow checks / payloads / with-updates, verify
-            // rows, example values and tag arguments are walked too; a guarded
-            // closing arm in one of those positions would otherwise ship
-            // undiagnosed and throw at runtime (#600).
-            // #603: the analysis set is passed so a subject typed across the
-            // import boundary (a call to an imported function, a field of an
-            // imported shape) resolves rather than declining — and so the alias
-            // walk (#592) can continue each hop in the module that declared it.
-            // The REWRITTEN set, so the module being walked and its entry in the
-            // lookup are the same tree.
             AddModuleDiagnostics(
                 module.Name,
                 TransitionAnalyzer.CheckMatchExhaustiveness(
                     module, table, rewrittenModules, analyses.For(module)));
-            // #597: a match arm / table row pattern naming a variant of some
-            // OTHER union than the subject's. Same roots, same positively-typed
-            // subject discipline — but a hard error, because the branch is dead
-            // and the verification tier would otherwise discharge it vacuously.
             AddModuleDiagnostics(
                 module.Name,
                 ForeignVariantPatternAnalyzer.Analyze(
                     module, table, rewrittenModules, analyses.For(module)));
-            // #1364: a lowercase name in a pattern that spells a case of its
-            // position binds every value; warn at the name.
             AddModuleDiagnostics(
-                module.Name, BinderSpellsCaseAnalyzer.Analyze(module, analyses.For(module)));
-            // #678: the same literal-typing rule (TRULIC2101) over decision-table
-            // input cells. A cell lowers to a constant or relational pattern
-            // exactly as a match arm does, so it needs the same check against the
-            // type of what it matches — its column.
+                module.Name, SurfaceRulesAnalyzer.BinderSpellsCase(module, analyses.For(module)));
             AddModuleDiagnostics(
                 module.Name,
                 TransitionAnalyzer.CheckTableCellTyping(
                     module, table, rewrittenModules, analyses.For(module)));
         }
 
-        // Phase 10b: `with` writes to transitions-governed fields (#365,
-        // TRULIC2092). A plain `with { Status: … }` — or a deep-path
-        // `with { Items[0].Status: … }` — bypasses the transition graph, so a
-        // edge a `never` claim rules out would be trivially re-enterable. Runs over the same
-        // positions as phase 10. An arrow's own FieldAssignment updates are the
-        // sanctioned path and are not flagged, but the EXPRESSIONS inside an
-        // arrow (check conditions, payloads, with-update values) are walked so
-        // a nested `with` writing another declaration's governed field is still
-        // caught. Construction is exempt (initial state, not an edge).
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
@@ -590,14 +1597,9 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, EntityIdentityAnalyzer.Analyze(module, out _));
         }
 
-        // Phase 11b: a union of types lists cases one value cannot fill alike
-        // (#1241, D8b, TRULIC2166, TRULIC2167). It reads the conversion
-        // lattice, so it runs once the typing pass has its analysis.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, TypeUnionAnalyzer.Analyze(module, analyses.For(module)));
 
-        // Phase 11c: a declaration named after a member of the C# type it
-        // emits as, or a field named after its own type (#1241, TRULIC2169).
         foreach (var module in rewrittenModules)
         {
             var analysis = analyses.For(module);
@@ -606,154 +1608,67 @@ public sealed class SemanticAnalyzer
                 HostMemberNameAnalyzer.Analyze(module, governedUnions, check => RejectionForms.DeclaredOwner(check, analysis)));
         }
 
-        // Phase 12: property-based verification — validate forall
-        // bindings resolve to a parameter or carry an explicit type annotation
-        // (#200, TRULIC3009).
         foreach (var module in rewrittenModules)
         {
             var typed = analyses.For(module).Typed;
-            AddModuleDiagnostics(module.Name, PropertyVerificationAnalyzer.Analyze(
+            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.ForallBindings(
                 module, binding => typed.TypeOf(binding) is not null || typed.UsedAtTwoTypes(binding)));
         }
 
-        // Phase 12b: verify-surface grammar (ADR-0012 / ADR-0013). Named-record
-        // construction required for variants at arity ≥ 2 (TRULIC2067), and the
-        // colon binder required for single-field `is { … }` expectations
-        // (TRULIC2068). Runs on the original AST so positions match the source
-        // analysis reports as errors.
-        // The rewritten tree of an original module, whose analysis holds the
-        // typed table this phase reads by place.
         ModuleDecl RewrittenOf(ModuleDecl original)
         {
             for (var i = 0; i < modules.Count; i++)
                 if (ReferenceEquals(modules[i], original)) return rewrittenModules[i];
             return original;
         }
-        // The event unions of the whole program, as codegen and the manifest
-        // read them, from this run's tables (#1374).
         var eventUnions = IntentInferrer.InferEventUnionNames(rewrittenModules, analyses.For, out var eventUnionsKnown);
         foreach (var module in modules)
         {
             var rewrittenAnalysis = analyses.For(RewrittenOf(module));
             AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, rewrittenAnalysis, modules));
-            AddModuleDiagnostics(module.Name, EventValueAnalyzer.Analyze(
+            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.EventValues(
                 module, rewrittenAnalysis, eventUnions, eventUnionsKnown));
-            // The PROJECT set, for the reason `RejectionRowAnalyzer.Analyze`
-            // states; probes/989-injected-member-named-in-its-declaring-module
-            // holds it.
             AddModuleDiagnostics(module.Name, RejectionRowAnalyzer.Analyze(module, modules, rewrittenAnalysis));
-            AddModuleDiagnostics(module.Name, VerifyExpectationAnalyzer.Analyze(module));
-            AddModuleDiagnostics(module.Name, SubjectKeywordAnalyzer.Analyze(module));
-            AddModuleDiagnostics(module.Name, VerifyRowLabelAnalyzer.Analyze(
+            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.VerifyExpectations(module));
+            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.SubjectKeywords(module));
+            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.VerifyRowLabels(
                 module, rewrittenAnalysis.Typed));
         }
 
-        // Phase 14: reject matches used in expression position with a
-        // non-expression (block / statement) arm body — code generation cannot
-        // lower them, so fail with a located diagnostic rather than a codegen
-        // throw (#340, TRULIC2050). Runs on the rewritten AST that codegen sees.
         foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, ExpressionPositionMatchAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.ExpressionPositionMatches(module, analyses.For(module)));
 
-        // Phase 14b: a function body with a path that ends without a value
-        // (#1355). Runs on the rewritten AST, whose match arms the emitter
-        // lowers, so the rule sees the live arms the host sees.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, FallOffAnalyzer.Analyze(module, analyses.For(module)));
 
-        // Phase 14b: a field name set twice in one list of assignments, or
-        // one the record does not declare (#1353, TRULIC2036, TRULIC2010).
-        // The rewritten tree is the one whose typed table gives each list its
-        // record, and the one codegen lowers.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, FieldNameAnalyzer.Analyze(
                 module, tables[module.Name], analyses.For(module)));
 
-        // Phase 15: every divisor must be provably non-zero (#355). `/` is total
-        // in codegen; the author guards the divisor (check / if / early-return)
-        // and the rejection carries their chosen error. Runs on the rewritten
-        // AST that codegen sees, so guard conditions match the emitted divisions.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 DivisionGuardAnalyzer.Analyze(module, analyses.For(module)));
 
-        // An `Option` read as its payload needs a guard the same walk proves
-        // (#1360).
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, OptionPresence.Analyze(module, analyses.For(module)));
 
-        // Phase 16: integer-literal ranges in emitted comparisons (#372,
-        // #1172). Refuse a literal the host integer cannot represent. Retain
-        // the advisory diagnostic for a dead bounded-integer check.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 IntegerRangeAnalyzer.AnalyzeWithOwner(module, analyses));
 
-        // Phase 17: an ordering operator written as a verify ROW,
-        // with or without forall (#404, #908). A row states a comparison without
-        // writing one — its operator lives in the expectation — so the two
-        // rules that own the operator tables never see it. This phase lowers
-        // each row to the comparison it states and hands that to them, so a row
-        // and its `where` twin report one diagnostic. It raises none of its own.
-        //
         foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name,
-                ComparisonOperatorAnalyzer.Analyze(module, analyses.For(module)));
+        {
+            var analysis = analyses.For(module);
+            AddModuleDiagnostics(module.Name, MemberCallAnalyzer.AnalyzePostRewrite(module, analysis));
+            AddModuleDiagnostics(module.Name, IntrinsicCallAnalyzer.Analyze(module, analysis));
+        }
 
-        foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name,
-                OrderabilityAnalyzer.Analyze(module, analyses.For(module)));
-
-        // Phase 17b: an intrinsic member a `Bytes` receiver does not carry
-        // (TRULIC2118). `BytesMembers` owns the table both this rule and the
-        // emitter read, so a byte string's refusal and its lowering come from
-        // one place. Runs on the rewritten AST, which is the text codegen
-        // lowers.
-        foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name,
-                BytesReceiverAnalyzer.Analyze(module, analyses.For(module)));
-
-        // Phase 17c: an intrinsic member the receiver's TYPE does not carry
-        // (TRULIC2122, #810). `IntrinsicReceivers` owns the receiver axis and
-        // subtracts the receivers and spellings the two rules above own.
-        foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name,
-                IntrinsicReceiverAnalyzer.Analyze(module, analyses.For(module)));
-
-        // Phase 17d: an intrinsic call whose receiver SHAPE, arity, argument
-        // type or call form the contract table refuses (TRULIC2120). A member
-        // the receiver's kind does not carry stays TRULIC2122's.
-        foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name,
-                IntrinsicCallAnalyzer.Analyze(module, analyses.For(module)));
-
-        // Phase 17d1: advisory collection spellings (#745). Typed: a
-        // suggestion fires only where `filter` resolved to the intrinsic on
-        // a List or a Map receiver, on the code roots this analysis was
-        // built over.
-        foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name,
-                CollectionSpellingAnalyzer.Analyze(module, analyses.For(module)));
-
-        // Phase 17d2: a call to a declared function with another argument
-        // count (TRULIC2128, #1036). The rewritten program is the one codegen
-        // lowers, so a call written on a receiver counts its receiver.
-        foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name,
-                CallArityAnalyzer.Analyze(module, analyses.For(module)));
-
-        // Phase 17e: close value-member access to the language surface (#739).
-        // The binder supplies every root, scope and receiver type. The intrinsic
-        // analyzers above retain their more specific diagnostics.
         foreach (var module in rewrittenModules)
         {
             var refusedHeads = new HashSet<SourceLocation>(moduleDiagnostics
                 .Where(d => d.ModuleName == module.Name
                     && d.Diagnostic.Code == DiagnosticCodes.ForallParameterNotBound)
                 .Select(d => d.Diagnostic.Location));
-            // A name a refused pattern leaves unread (§3.5.3) has no type to
-            // read a member of: the typed table answers, and the refusal is
-            // the one mistake.
             var typed = analyses.For(module).Typed;
             var reportedMembers = new HashSet<SourceLocation>(moduleDiagnostics
                 .Where(d => d.ModuleName == module.Name && d.Diagnostic.Code == DiagnosticCodes.UndeclaredMember)
@@ -770,116 +1685,32 @@ public sealed class SemanticAnalyzer
         for (var moduleIndex = 0; moduleIndex < rewrittenModules.Count; moduleIndex++)
             AddModuleDiagnostics(rewrittenModules[moduleIndex].Name, slotOwnerArray[moduleIndex].Diagnostics);
 
-        // Phase 19: forbid `==` / `!=` on a trait-typed operand (#397 case 4).
-        // Traits lower to bare interfaces with no declared equality, so the
-        // comparison would silently degrade to reference equality — a third
-        // equality the author never declared. Surfaced as a located TRULIC2079
-        // (the #404 fail-closed pattern) rather than shipping the surprise. Runs
-        // on the rewritten AST with the module's symbol table so operand types
-        // resolve as codegen sees them.
-        foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, TraitEqualityAnalyzer.Analyze(
-                module, tables[module.Name], analyses.For(module)));
-
-        // Phase 20: enforce type-parameter parametricity in generic shape/entity
-        // checks (#399 case 1). A value whose declared type is one of the
-        // declaration's type parameters is opaque in a check: ordering,
-        // arithmetic, member access, and indexing on it are TRULIC2089. This is
-        // the load-bearing rule that lets a generic envelope's check discharge its
-        // verification obligation once per declaration (case 4) with T encoded as
-        // one uninterpreted sort. Runs on the rewritten AST that codegen and
-        // verification see, matching the other check-analyzing phases.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, GenericCheckVisibilityAnalyzer.Analyze(module, analyses.For(module)));
 
-        // Phase 21: forbid capability access (`Moment`, `CauseId`) inside a
-        // `match` arm's `when` guard (#377, TRULIC2085). The ratified ordered
-        // first-match semantics make arm order a specification detail, which is
-        // sound only while guards are pure functions of already-bound values; a
-        // capability read inside a guard would make arm order observable. Bind
-        // the capability in a `let` before the match. Runs on the rewritten AST so
-        // guards are analyzed exactly as codegen lowers them.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, GuardCapabilityAnalyzer.Analyze(module));
 
-        // Phase 22: nominal isolation of constrained aliases (#374,
-        // TRULIC2093/2094). `==`/`!=` mixing two distinct aliases or an alias
-        // with its own base, and DIRECT-call arguments passing one alias where
-        // a distinct alias is declared, are refused per the §3.3.1 coercion
-        // lattice; alias→base widening stays implicit. Runs on the rewritten
-        // AST that codegen sees, consuming the binder (CodeRootEnumerator /
-        // BoundSites / ExpressionTypes / ModuleAnalysis) for scope and typing.
-        // A member-call whose alias-typed receiver mismatches the callee's
-        // first parameter is NOT argument-checked: UfcsRewriter refuses to
-        // lower it (the receiver type must match params[0]), so it fails
-        // closed at generated-code compile rather than silently coercing.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 AliasMixingAnalyzer.Analyze(module, tables[module.Name], analyses.For(module)));
 
-        // Phase 23: no implicit rendering (#724, TRULIC2106). `String + T`
-        // emits `checked(a + b)`, which C# resolves to the host's `ToString()`
-        // under the ambient culture — a format the domain never chose, and a
-        // machine-dependent answer out of a `pure` function. Runs on the
-        // rewritten AST that codegen sees, over EVERY expression the module
-        // carries (verify rows and example values lower through the same
-        // ExpressionEmitter as a function body).
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
-                ImplicitRenderingAnalyzer.Analyze(module, analyses.For(module)));
+                SurfaceRulesAnalyzer.ScalarLiteralSpellings(module, analyses.For(module)));
 
-        // Phase 24: literal spellings (ADR-0029). `Instant("…")` and its
-        // siblings carry a text. That text answers to the same accepted set as
-        // a literal in a declared position. Runs on the rewritten AST for the
-        // same reason phase 23 does: the spelling lowers wherever an expression
-        // lowers.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
-                ScalarLiteralSpellingAnalyzer.Analyze(module, analyses.For(module)));
+                OperatorAnalyzer.Analyze(module, tables[module.Name], analyses.For(module)));
 
-        // Phase 25: temporal arithmetic (#675, #793, TRULIC2107).
-        // `ExpressionTypes.ClassifyTemporalArithmetic` owns which combinations
-        // over a temporal operand are defined. The rest either compile through
-        // an implicit host conversion the domain never stated, or reach the
-        // author as a raw CS0019 or CS0023. Runs after phase 23, so
-        // `String + Duration` keeps ONE cause.
-        foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name,
-                TemporalArithmeticAnalyzer.Analyze(module, analyses.For(module)));
-
-        // Phase 26: mismatched scalar equality (#789, TRULIC2116).
-        // See ScalarEqualityAnalyzer / ConversionLattice.EqualityAccepts.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 ScalarEqualityAnalyzer.Analyze(module, analyses.For(module)));
 
-        // Phase 27: the rest of the scalar arithmetic table (#882,
-        // TRULIC2117). `ExpressionTypes.ClassifyScalarArithmetic` owns which
-        // operators the non-temporal governed names define. The rest reached
-        // the host as CS0019 or CS0030 naming a C# type, or — `Uuid < Uuid` —
-        // compiled into an ordering the language never defined. Runs after
-        // phases 23, 25 and 26, and its table declines each of their pairs, so
-        // one fault keeps one cause.
-        foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name,
-                ScalarArithmeticAnalyzer.Analyze(module, analyses.For(module)));
-
-        // Phase 28: a call whose contextual callee needs a capability the
-        // calling function does not hold (#655 last paragraph, #657,
-        // TRULIC2119). `FunctionEmitter` appends one required parameter per
-        // declared capability, and only the caller's own `using [...]` list can
-        // fill them, so the emitted call reached Roslyn as CS7036 with
-        // analysis clean. Runs on the rewritten AST that codegen sees:
-        // the UFCS lowering moves a primitive-receiver call between spellings,
-        // and the rule must read the one the emitter lowers.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 CallCapabilityAnalyzer.Analyze(module, analyses.For(module)));
 
-        // Phase 29: the `private` modifier (#1247). A declaration other modules
-        // reach names no private type (TRULIC2177), and no name here resolves
-        // to another module's private declaration where no rule has refused
-        // it yet (TRULIC2176).
         foreach (var module in rewrittenModules)
         {
             var analysis = analyses.For(module);
@@ -891,10 +1722,6 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, VisibilityAnalyzer.PrivateReferences(module, analysis, refusedAt));
         }
 
-        // The typing pass builds each module's table once (#1241) and every
-        // phase reads it. Its errors stand at the holes, except in a root
-        // where another rule has already reported the cause. A dead member
-        // does not explain why a rejection payload has no type.
         var sourceErrors = moduleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error
             && d.Diagnostic.Code != DiagnosticCodes.DeadContractMember)
             .ToLookup(d => d.ModuleName, d => d.Diagnostic);
@@ -909,8 +1736,6 @@ public sealed class SemanticAnalyzer
                 .Select(hole => (module.Name, hole.Diagnostic, hole.BranchJoin)));
         }
 
-        // A join on the path to a rejection result yields to the channel error.
-        // Errors in other positions, such as a condition, can still explain the failure.
         var replacedJoins = new List<AstNode>();
         if (deferredRejectionErrors.Count > 0)
         {
@@ -930,15 +1755,9 @@ public sealed class SemanticAnalyzer
         foreach (var (moduleName, diagnostic, branchJoin) in typingErrors)
             if (branchJoin is null || !replacedJoins.Any(head => ResultFlow.Reaches(head, branchJoin)))
                 AddModuleDiagnostics(moduleName, [diagnostic]);
-        // A generic case payload literal's range error explains no typing
-        // error, so it joins after the typing pass's errors are chosen.
         for (var moduleIndex = 0; moduleIndex < rewrittenModules.Count; moduleIndex++)
             AddModuleDiagnostics(rewrittenModules[moduleIndex].Name, slotOwnerArray[moduleIndex].AfterTyping);
 
-        // A decorating block's clause stands on every arrow and overload of
-        // its transition (#744, Q5), each a copy at the clause's position, so
-        // a pass that reads every arrow reports one fault once per copy. The
-        // clause is written once: so is what is reported at it.
         var copied = TransitionDecoration.CopiedClauseSpans(modules);
         if (copied.Count > 0)
         {
@@ -949,10 +1768,6 @@ public sealed class SemanticAnalyzer
                 .ToList();
         }
 
-        // An inline rejection named like a function the module calls bare
-        // reads as a call to it (review N7): the clash (TRULIC2003) is the
-        // fault, and what a pass that types the call reports in the
-        // rejection is that clash read again.
         var clashes = InlineRejectionClash.Spans(modules);
         if (clashes.Count > 0)
         {
@@ -963,25 +1778,20 @@ public sealed class SemanticAnalyzer
                 .ToList();
         }
 
-        // Return the symbol table for the first module in input order, or
-        // an empty one when there are no modules to analyze (callers like
-        // VerifyRunner pass empty lists when the input directory has no
-        // .trulic files).
         var primaryTable = modules.Count > 0
             ? tables[modules[0].Name]
             : new SymbolTable("");
-        // An arrow whose target is a value of a type case's type carries the
-        // case it enters, read off the typed table, for every reader after
-        // analysis: the emitter, the docs, the diagram and the editor
-        // (#744 with #1241, D8).
         var annotated = TransitionTargets.Annotate(modules, rewrittenModules, analyses);
+        if (!ReferenceEquals(annotated, modules))
+            for (var i = 0; i < annotated.Count; i++)
+                PreRewriteCache.CarryOver(modules[i], modules, annotated[i], annotated);
         if (config?.Complexity?.Max is { } maximum)
             for (var i = 0; i < annotated.Count; i++)
             {
                 var module = annotated[i];
                 if (!moduleDiagnostics.Any(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error
                     && string.CompareOrdinal(d.Diagnostic.Code, "TRULIC3000") < 0))
-                    AddModuleDiagnostics(module.Name, ComplexityCeilingAnalyzer.Analyze(
+                    AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.ComplexityCeiling(
                         rewrittenModules[i], maximum, analyses.For(rewrittenModules[i])));
             }
         // Advice reads final refusals and renders the author's syntax before UFCS rewriting.
@@ -1012,13 +1822,6 @@ public sealed class SemanticAnalyzer
             moduleDiagnostics, annotated) { Analyses = analyses, PreconditionRewrites = preconditionRewrites };
     }
 
-    /// <summary>
-    /// Best-effort "did it move?" match for an unresolved import (ADR-0014): an
-    /// existing module whose leaf (last dotted segment) equals the import's leaf
-    /// and which declares every explicitly-imported name. Returns the derived
-    /// FQN of the match, or null. Candidates are ordered by name so the result
-    /// is independent of module-processing order (#469).
-    /// </summary>
     private static string? FindMovedModule(
         Ast.ImportDecl import,
         IReadOnlyList<ModuleDecl> modules,
@@ -1034,9 +1837,6 @@ public sealed class SemanticAnalyzer
             if (!string.Equals(module.Name.Split('.')[^1], leaf, System.StringComparison.Ordinal))
                 continue;
 
-            // Declaration-shape match: the candidate must own every name the
-            // import explicitly requests (a wildcard import matches on leaf
-            // alone).
             if (import.TypeList.Count > 0 && tables.TryGetValue(module.Name, out var table))
             {
                 var declaresAll = import.TypeList.All(n =>

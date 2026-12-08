@@ -1,6 +1,0 @@
-module A.Lib
-
-// NOT imported by C.App. Two links deep, so the project-wide index answers an
-// unwrap depth of 2 for a consumer whose `Amount` needs 1.
-type Cents: Integer
-type Amount: Cents

@@ -1,17 +1,7 @@
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Shared normalization for <c>///</c> doc-comment text. Used by both the
-/// JSON and Markdown documentation emitters so their output stays in lockstep.
-/// </summary>
 internal static class DocCommentNormalizer
 {
-    /// <summary>
-    /// Normalizes a multi-line doc comment into a single cleaned string:
-    /// CRLF converted to LF, common leading-whitespace prefix removed from
-    /// every line (preserving relative indentation), and leading/trailing
-    /// blank lines trimmed.
-    /// </summary>
     public static string Normalize(string text)
     {
         var lines = text.Replace("\r\n", "\n").Split('\n');

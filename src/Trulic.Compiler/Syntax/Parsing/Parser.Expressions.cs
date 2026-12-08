@@ -4,17 +4,9 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Syntax.Parsing;
 
-/// <summary>
-/// Expression productions: literals, identifiers, operators with precedence,
-/// calls, member access, indexing, constructors, match, table, if, with,
-/// lambdas, and rounding.
-/// </summary>
 public sealed partial class Parser
 {
-    // Precedence (lowest to highest):
-    // with-suffix -> || -> && -> ==, != -> <, >, <=, >= -> +, - -> *, / (rounded) -> unary -> postfix -> atom
 
-    /// <summary>Top-level expression entry point.</summary>
     internal AstNode ParseExpr()
     {
         var expr = ParseLogicalOr();
@@ -39,10 +31,6 @@ public sealed partial class Parser
         ExpectMemberListClose(TokenKind.RBrace, "to close the `with` update block", "`with` fields");
         return fields;
     }
-
-    // -------------------------------------------------------------------------
-    // Binary operator levels
-    // -------------------------------------------------------------------------
 
     private AstNode ParseLogicalOr()
     {
@@ -120,11 +108,6 @@ public sealed partial class Parser
         return left;
     }
 
-    /// <summary>
-    /// A <c>rounded</c> term written as an operand of <c>+</c> or <c>-</c>.
-    /// It binds at the <c>*</c> <c>/</c> level, so <c>a + b rounded …</c>
-    /// rounds only <c>b</c>; a reader cannot tell which part the author meant.
-    /// </summary>
     private ParseFailureException AmbiguousRoundedOperand(Token rounded, Token op, string help) =>
         Error(
             $"a `rounded` term cannot be an operand of `{op.Value}`; parenthesise the part you round",
@@ -132,13 +115,6 @@ public sealed partial class Parser
             help: help,
             code: DiagnosticCodes.AmbiguousRoundedOperand);
 
-    /// <summary>
-    /// A multiplicative term with an optional rounding suffix:
-    /// <c>term rounded &lt;Mode&gt; to &lt;places&gt;</c> (scale) or
-    /// <c>term rounded &lt;Mode&gt; by &lt;increment&gt;</c> (nearest multiple).
-    /// <paramref name="roundedToken"/> is the <c>rounded</c> token when the
-    /// suffix is present, so the caller can refuse it beside <c>+</c> or <c>-</c>.
-    /// </summary>
     private AstNode ParseMulDivRounded(out Token? roundedToken)
     {
         roundedToken = null;
@@ -206,11 +182,6 @@ public sealed partial class Parser
             help: "valid modes are Ceiling, Floor, HalfUp, HalfDown, HalfEven, Truncate, and Away");
     }
 
-    /// <summary>
-    /// Parses the increment after <c>by</c> in <c>rounded &lt;Mode&gt; by
-    /// &lt;increment&gt;</c>: a positive numeric literal (the grid the result
-    /// snaps to, e.g. <c>0.05</c> for the nearest nickel).
-    /// </summary>
     private LiteralExpr ParseRoundingIncrement()
     {
         var loc = Loc;
@@ -218,10 +189,6 @@ public sealed partial class Parser
         {
             var kind = Kind == TokenKind.DecimalLiteral ? LiteralKind.Decimal : LiteralKind.Integer;
             var tok = Advance();
-            // The increment is the grid to round to; a non-positive grid is
-            // meaningless and the runtime helper rejects it. The literal is
-            // known at parse time (the lexer strips any sign), so fail here
-            // rather than deferring to a runtime throw.
             if (Trulic.Runtime.Rational.ParseExact(tok.Value).Numerator.Sign <= 0)
             {
                 throw Error(
@@ -250,10 +217,6 @@ public sealed partial class Parser
         }
         return left;
     }
-
-    // -------------------------------------------------------------------------
-    // Unary and postfix
-    // -------------------------------------------------------------------------
 
     private AstNode ParseUnaryOrPostfix()
     {
@@ -285,12 +248,6 @@ public sealed partial class Parser
 
     private AstNode ParsePostfixExpr() => ParsePostfixSuffixes(ParseAtom());
 
-    /// <summary>
-    /// The postfix suffixes — <c>.member</c>, <c>[index]</c>, <c>(args)</c> —
-    /// over <paramref name="expr"/>. The atom is a parameter because two
-    /// productions admit different atoms and the same suffixes:
-    /// <see cref="ParseAtom"/> and <see cref="ParsePrimaryAtom"/>.
-    /// </summary>
     private AstNode ParsePostfixSuffixes(AstNode expr)
     {
         while (true)
@@ -324,17 +281,6 @@ public sealed partial class Parser
         return expr;
     }
 
-    /// <summary>
-    /// Keyword tokens that may appear as intrinsic method names after a dot
-    /// (<c>.map()</c>, <c>.some()</c>, <c>.exists()</c>, <c>.forall()</c>,
-    /// <c>.in()</c>) — accepted only with a lowercase lexeme.
-    /// <para>
-    /// <c>in</c> joins the list for <c>at.in(zone)</c>, the projection from the
-    /// timeline to a civil label (ADR-0029). No parser rule reads
-    /// <see cref="TokenKind.In"/> anywhere else, so the lexeme is free in this
-    /// position.
-    /// </para>
-    /// </summary>
     private string ParseMemberName()
     {
         if (IsAnyName(Kind))
@@ -352,25 +298,12 @@ public sealed partial class Parser
             expected: ["Identifier"]);
     }
 
-    /// <summary>
-    /// The keyword token kinds a member position accepts. Published so the LSP
-    /// colours exactly these as members rather than as keywords, instead of
-    /// carrying a second list that drifts from this one.
-    /// </summary>
     public static readonly IReadOnlyCollection<TokenKind> KeywordMemberNames =
         new HashSet<TokenKind>
         {
             TokenKind.Map, TokenKind.Some, TokenKind.Exists, TokenKind.Forall, TokenKind.In,
         };
 
-    // -------------------------------------------------------------------------
-    // Call arguments and lambdas
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// A call argument: lambda (<c>x =&gt; expr</c>) when the next two tokens are a
-    /// name (or <c>_</c>) followed by <c>=&gt;</c>, otherwise a regular expression.
-    /// </summary>
     private AstNode ParseCallArg()
     {
         if ((IsAnyName(Kind) || Kind == TokenKind.Underscore) && Peek().Kind == TokenKind.Arrow)
@@ -384,10 +317,6 @@ public sealed partial class Parser
 
         return ParseExpr();
     }
-
-    // -------------------------------------------------------------------------
-    // Atoms
-    // -------------------------------------------------------------------------
 
     private AstNode ParseAtom()
     {
@@ -413,8 +342,6 @@ public sealed partial class Parser
                 Advance();
                 return ArmBinding(Spanned(new NoneExpr(loc)));
 
-            // `Some s`, `Some =>`: the case without its payload, which
-            // matches any value inside (#1241, D16).
             case TokenKind.Some when _armPatternDepth > 0 && Peek().Kind != TokenKind.LParen:
                 Advance();
                 return ArmBinding(Spanned(new SomeExpr(new IdentifierExpr("_", loc) { End = new SourceLocation(loc.Line, loc.Column + 4) }, loc) { NoPayload = true }));
@@ -439,9 +366,6 @@ public sealed partial class Parser
             case TokenKind.LessEqual:
             case TokenKind.GreaterThan:
             case TokenKind.LessThan:
-                // A leading comparison operator is a comparison pattern
-                // (`>= 5` ≡ `_ >= 5`) only in pattern positions; anywhere else
-                // it is a missing left-hand operand (#483).
                 if (_patternContextDepth > 0)
                     return ParseComparisonPattern();
                 if (_bindingPatternRole is { } role)
@@ -461,10 +385,6 @@ public sealed partial class Parser
             case TokenKind.LBracket:
                 return ParseListLiteral();
 
-            // `{ Amount: 10 }`: a construction of the shape its slot states
-            // (#1241, D14), or in an arm pattern a destructure of the
-            // subject's own shape (D16). Not in an `is { … }` item, which
-            // reads its own braces.
             case TokenKind.LBrace when (_patternContextDepth == 0 || _armPatternDepth > 0) && LooksLikeBareConstruction():
                 return ParseBareConstruction();
 
@@ -480,9 +400,6 @@ public sealed partial class Parser
                 return Spanned(new IdentifierExpr(Advance().Value, loc));
 
             case TokenKind.It:
-                // The verify subject keyword (ADR-0012). The
-                // postfix chain turns a following `(args)` into an application
-                // `it(args)` = CallExpr(ItExpr, args).
                 Advance();
                 return Spanned(new ItExpr(loc));
 
@@ -497,7 +414,6 @@ public sealed partial class Parser
         }
     }
 
-    /// <summary>Targeted help for tokens commonly misplaced in expression position.</summary>
     private static string? ExpressionHelpFor(Token found) => found.Kind switch
     {
         TokenKind.Check =>
@@ -521,13 +437,6 @@ public sealed partial class Parser
         return Spanned(new SomeExpr(value, loc));
     }
 
-    /// <summary>
-    /// In an arm pattern, a case followed by a lowercase name binds the value
-    /// the case matches: <c>Gone a</c>, <c>Card c</c>, <c>Some s</c>
-    /// (#1241, D16). A payload may follow the name, as the grammar
-    /// <c>Case [name] [payload]</c> writes it: <c>Card c { Number: n }</c>.
-    /// Anywhere else, or with no name after it, the case is returned as is.
-    /// </summary>
     private AstNode ArmBinding(AstNode head)
     {
         if (_armPatternDepth == 0 || Kind != TokenKind.Identifier || !IsCaseHead(head))
@@ -569,25 +478,14 @@ public sealed partial class Parser
         return new BindingPattern(matched, binder, head.Location) { End = PrevEnd };
     }
 
-    /// <summary>
-    /// A lowercase name at the top of an arm or a table cell binds the whole
-    /// value (#1241, D16). It is read as the wildcard case with that name, so
-    /// a name at the top of a pattern is always a case and every binding at
-    /// the top is a <see cref="BindingPattern"/>.
-    /// </summary>
     private static AstNode TopBinding(AstNode pattern) =>
         pattern is IdentifierExpr { Name: not "_" } name && !char.IsUpper(name.Name[0])
-            // The wildcard is written nowhere: it spans no text, so no table
-            // keyed by place confuses it with the name.
             ? new BindingPattern(new IdentifierExpr("_", name.Location) { End = name.Location }, name, name.Location)
             {
                 End = name.End,
             }
             : pattern;
 
-    /// <summary>Whether <paramref name="head"/> is a case a name may follow:
-    /// a PascalCase name, a qualified name, a type case, <c>Some</c>,
-    /// <c>None</c>, or one of them with a payload.</summary>
     private static bool IsCaseHead(AstNode head) => head switch
     {
         IdentifierExpr id => id.Name.Length > 0 && char.IsUpper(id.Name[0]),
@@ -597,20 +495,10 @@ public sealed partial class Parser
         _ => false,
     };
 
-    /// <summary>
-    /// A leading-operator comparison pattern (<c>&gt;= 100.00</c>,
-    /// <c>&gt; limits.Heavy</c>), read as <c>_ &lt;op&gt; &lt;operand&gt;</c>.
-    /// The operand consumes its own postfix suffixes, which the caller's loop
-    /// would otherwise read as suffixes of the COMPARISON. The atom stays
-    /// <see cref="ParsePrimaryAtom"/>, so the heads the operand admits are the
-    /// narrower set. <c>ComparisonPatternOperandTests</c> holds both halves.
-    /// </summary>
     private BinaryExpr ParseComparisonPattern()
     {
         var loc = Loc;
         var op = Advance();
-        // The operand is a value, not a pattern: the D16 arm forms do not
-        // apply inside it.
         var armDepth = _armPatternDepth;
         _armPatternDepth = 0;
         try
@@ -624,10 +512,6 @@ public sealed partial class Parser
         }
     }
 
-    /// <summary>
-    /// A primary atom (no compound expressions): the head of a comparison
-    /// pattern's operand (<c>&gt;= 100.00</c>), and a map entry's key.
-    /// </summary>
     private AstNode ParsePrimaryAtom()
     {
         var loc = Loc;
@@ -657,8 +541,6 @@ public sealed partial class Parser
             case TokenKind.Identifier:
                 return Spanned(new IdentifierExpr(Advance().Value, loc));
             case TokenKind.It:
-                // The subject keyword is a value as it is in an expression; the
-                // pattern typer refuses it as no constant (TRULIC2158).
                 Advance();
                 return Spanned(new ItExpr(loc));
             default:
@@ -680,27 +562,13 @@ public sealed partial class Parser
         return Spanned(new ListExpr(elements, loc));
     }
 
-    // -------------------------------------------------------------------------
-    // Type-identifier expressions: qualified names, constructors, calls
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Parses an expression starting with a type name: a (possibly dotted)
-    /// qualified identifier, optionally with generic arguments, optionally
-    /// followed by a constructor block <c>{ Field: value }</c> or a call
-    /// <c>(args)</c>.
-    /// </summary>
     private AstNode ParseTypeIdentExpr()
     {
-        // Callers dispatch on IsTypeNameStart, so the leading token is always
-        // a valid type name.
         var loc = Loc;
         var firstName = Advance();
         var parts = new List<string> { firstName.Value };
         var spans = new List<NameSpan> { SpanOf(firstName) };
 
-        // Dotted segments — only consume the dot when a plain name follows, so
-        // intrinsic member calls (`.map(...)`) are left for the postfix chain.
         while (Kind == TokenKind.Dot && IsAnyName(Peek().Kind))
         {
             Advance();
@@ -709,18 +577,8 @@ public sealed partial class Parser
             spans.Add(SpanOf(part));
         }
 
-        // End of the (dotted) name itself, before any generic args — the tight
-        // span for the identifier/qualified-name node used as a value or call target.
         var nameEnd = PrevEnd;
 
-        // Generic arguments are ambiguous with less-than; resolved speculatively.
-        // In expression position generic arguments are only meaningful in front
-        // of a constructor block (`Type<Arg> { ... }`). Without a following `{`
-        // the `<` is a comparison operator, so commit the speculation only when
-        // a constructor block follows — otherwise rewind and let the comparison
-        // parser handle `<` (mirrors C# spec §6.2.5). This keeps shapes like
-        // `A < B, C > x` and `Max2(Total < Cap, Reserve > D)` parsing as
-        // comparisons instead of being misread as generics (#512).
         IReadOnlyList<TypeRef> typeArgs = Array.Empty<TypeRef>();
         var isMapConstructor = parts.Count == 1 && parts[0] == "Map";
         if (Kind == TokenKind.LessThan)
@@ -737,14 +595,10 @@ public sealed partial class Parser
                 typeArgs = speculated;
         }
 
-        // A type case with type arguments in an arm pattern:
-        // `List<Money> xs =>` (#1241, D8b).
         if (typeArgs.Count > 0 && LooksLikeTypeCaseEnd())
             return new TypeCasePattern(
                 new TypeRef(string.Join(".", parts), typeArgs, loc) { End = PrevEnd }, loc) { End = PrevEnd };
 
-        // A variant of a generic union with its type arguments written on the
-        // union: `Box<Integer>.Empty`, `Box<Integer>.Full(1)` (#1241, D2).
         if (typeArgs.Count > 0 && LooksLikeVariantAfterTypeArguments())
         {
             Advance(); // .
@@ -764,15 +618,8 @@ public sealed partial class Parser
             return Spanned(new CallExpr(variant, variantArgs, loc));
         }
 
-        // The type reference ends here — at the last name part or the closing `>`
-        // of the generic args — before any constructor/call suffix. Capture it so
-        // the TypeRef carries its own tight span rather than the constructor's.
         var typeEnd = PrevEnd;
 
-        // Constructor suffix: [newlines] { [newlines] Field: value, ... }. When
-        // generic args were committed above, a constructor block is guaranteed to
-        // follow (the speculation required it), so this also handles the
-        // generic-constructor case `Type<Arg> { ... }`.
         var isMapLiteral = isMapConstructor && typeArgs.Count > 0;
         if (LooksLikeConstructorBlock(isMapLiteral))
         {
@@ -796,8 +643,6 @@ public sealed partial class Parser
             Advance();
             var args = ParseCommaSep(ParseCallArg, TokenKind.RParen);
             Expect(TokenKind.RParen, "to close the argument list");
-            // The callee spans just the name (ending before `(` / any generic args),
-            // not the whole call that `Spanned` would give it.
             var callee = MakeQualifiedOrIdent(parts, spans, loc) with { End = nameEnd };
             return Spanned(new CallExpr(callee, args, loc));
         }
@@ -805,9 +650,6 @@ public sealed partial class Parser
         return MakeQualifiedOrIdent(parts, spans, loc) with { End = nameEnd };
     }
 
-    /// <summary>Whether the <c>{</c> at the cursor opens a construction that
-    /// names no type: a dotted field path ending in <c>:</c> follows it. No
-    /// block statement starts that way.</summary>
     private bool LooksLikeBareConstruction()
     {
         var i = _pos + 1;
@@ -845,13 +687,6 @@ public sealed partial class Parser
                 : ParseFieldAssignmentInternal(allowMapEntry: true),
             TokenKind.RBrace, out trailingComma);
 
-        // A block is a map literal or a constructor, never both. Mixing them
-        // has no meaning — a map has no field named `B`, and a shape has no
-        // key `"a"` — and left to reach codegen the mix crashed the compiler
-        // outright, because the emitter took the map path from the FIRST entry
-        // and then read a null key off a named field. Rejected here, where the
-        // shape of the block is still visible, rather than by a diagnostic that
-        // would have to re-derive it.
         var entries = 0;
         for (var i = 0; i < fields.Count; i++)
             if (fields[i].IsMapEntry) entries++;
@@ -867,10 +702,6 @@ public sealed partial class Parser
                     + $"`Type {{ {string.Join(".", offender.Path)}: value }}` — not both in one block");
         }
 
-        // A record pattern reads the field at the end of a path through the
-        // destructures it abbreviates, so every reader of a pattern reads one
-        // form. An `is { … }` item's value is a construction, where a path is
-        // no field (TRULIC2010).
         written = null;
         if (_armPatternDepth > 0 && _patternContextDepth > 0 && fields.Exists(field => field.Path.Count > 1))
         {
@@ -880,12 +711,6 @@ public sealed partial class Parser
         return fields;
     }
 
-    /// <summary>
-    /// The fields of a record pattern with each path read as the destructure
-    /// it abbreviates: <c>In.A: 3, In.B: 2</c> is <c>In: { A: 3, B: 2 }</c>.
-    /// Paths that share a head share one destructure; a field written whole
-    /// beside them stays a field of its own.
-    /// </summary>
     private static List<FieldAssignment> ThroughPaths(List<FieldAssignment> fields)
     {
         var result = new List<FieldAssignment>();
@@ -908,9 +733,6 @@ public sealed partial class Parser
                     End = other.End,
                 })
                 .ToList();
-            // Paths that share a head may stand apart, with other fields
-            // between them, so the destructure they share spans no source:
-            // a position lookup passes through it to the tails.
             var end = tails.Count == 1 ? tails[0].End : null;
             var brace = field.PartSpans![0].End;
             var destructure = new ConstructExpr(new TypeRef("", [], brace) { End = brace }, ThroughPaths(tails), brace)
@@ -937,13 +759,6 @@ public sealed partial class Parser
         return Spanned(new FieldAssignment([], value, loc) { Key = key });
     }
 
-    /// <summary>
-    /// Closes a comma-separated braced member list. When another member plainly
-    /// follows without a separator (a name where the closing brace was
-    /// expected), reports the missing comma instead of the bare
-    /// <c>expected `}`</c> — these blocks require commas, unlike newline-separated
-    /// shape bodies (#483).
-    /// </summary>
     private void ExpectMemberListClose(TokenKind closing, string closeContext, string itemNoun)
     {
         if (Kind != closing && IsAnyName(Kind))
@@ -959,22 +774,12 @@ public sealed partial class Parser
         Expect(closing, closeContext);
     }
 
-    /// <summary>Whether, in an arm pattern, what follows the closing
-    /// <c>&gt;</c> of type arguments ends a type case: a binding name, the
-    /// arm's arrow or guard, or the end of a table cell.</summary>
     private bool LooksLikeTypeCaseEnd() =>
         _armPatternDepth > 0
         && Kind is TokenKind.Identifier or TokenKind.Arrow or TokenKind.When or TokenKind.Comma or TokenKind.RParen;
 
-    /// <summary>Whether a <c>.</c> and a name follow the closing <c>&gt;</c>
-    /// of type arguments: the variant of a generic union.</summary>
     private bool LooksLikeVariantAfterTypeArguments() => Kind == TokenKind.Dot && IsAnyName(Peek().Kind);
 
-    /// <summary>
-    /// Lookahead deciding whether a <c>{</c> (possibly after newlines) opens a
-    /// constructor block: the brace must be followed by <c>}</c> (empty
-    /// constructor) or a dotted field path ending in <c>:</c>.
-    /// </summary>
     private bool LooksLikeConstructorBlock(bool isMapConstructor = false)
     {
         var i = _pos;
@@ -990,11 +795,6 @@ public sealed partial class Parser
         if (isMapConstructor)
             return true;
 
-        // Map entry: <literal> : — the map-literal spelling (#729). A literal
-        // cannot start a block statement, so committing here costs no other
-        // parse. Only a literal key is recognised: an arbitrary expression key
-        // would need unbounded lookahead to tell `{ a: 1 }` (a field) from
-        // `{ a: 1 }` (a key named `a`), and the field reading is the older one.
         if (IsMapEntryKey(TokenAt(i).Kind))
             return TokenAt(i + 1).Kind == TokenKind.Colon;
 
@@ -1007,8 +807,6 @@ public sealed partial class Parser
         return TokenAt(i).Kind == TokenKind.Colon;
     }
 
-    /// <summary>The literal kinds a map key may be written as. Deliberately
-    /// narrow: a key is a value, and these are the values a literal spells.</summary>
     private static bool IsMapEntryKey(TokenKind kind) =>
         kind is TokenKind.StringLiteral or TokenKind.IntegerLiteral
             or TokenKind.DecimalLiteral or TokenKind.HexLiteral;
@@ -1021,12 +819,9 @@ public sealed partial class Parser
             ? new IdentifierExpr(parts[0], loc)
             : new QualifiedIdentifierExpr(parts, loc) { PartSpans = spans };
 
-    /// <summary>Where <paramref name="token"/> is written, from its own span:
-    /// a name's value is NFC, so its length is not its width.</summary>
     private static NameSpan SpanOf(Token token) =>
         new(new SourceLocation(token.Line, token.Column), new SourceLocation(token.EndLine, token.EndColumn));
 
-    /// <summary>Speculative production for generic args in expression position.</summary>
     private List<TypeRef> ParseGenericArgList()
     {
         Expect(TokenKind.LessThan, "to open the generic argument list");
@@ -1034,10 +829,6 @@ public sealed partial class Parser
         Expect(TokenKind.GreaterThan, "to close the generic argument list");
         return args;
     }
-
-    // -------------------------------------------------------------------------
-    // If expression: if (cond) { expr } else { expr }
-    // -------------------------------------------------------------------------
 
     private IfExpr ParseIfExpr()
     {
@@ -1071,10 +862,6 @@ public sealed partial class Parser
 
         return Spanned(new IfExpr(condition, thenBody, elseBody, loc));
     }
-
-    // -------------------------------------------------------------------------
-    // Match expression
-    // -------------------------------------------------------------------------
 
     private MatchExpr ParseMatchExpr()
     {
@@ -1128,10 +915,6 @@ public sealed partial class Parser
         return Spanned(new MatchArm(pattern, guard, body, loc));
     }
 
-    /// <summary>
-    /// A match arm body: a block, or a statement (let/return/reject/emit/if),
-    /// or a plain expression wrapped as an expression statement.
-    /// </summary>
     private AstNode ParseMatchArmBody()
     {
         if (Kind == TokenKind.LBrace && !LooksLikeBareConstruction())
@@ -1139,10 +922,6 @@ public sealed partial class Parser
 
         return ParseStandaloneStatement();
     }
-
-    // -------------------------------------------------------------------------
-    // Table expression
-    // -------------------------------------------------------------------------
 
     private TableExpr ParseTableExpr()
     {
@@ -1154,8 +933,6 @@ public sealed partial class Parser
         var inputs = new List<AstNode>();
         if (Kind == TokenKind.Identifier)
         {
-            // Each input's span is the identifier token itself, not `loc` (which
-            // points at the `table` keyword); `Spanned` then fixes the end.
             var first = Advance();
             inputs.Add(Spanned(new IdentifierExpr(first.Value, new SourceLocation(first.Line, first.Column))));
             while (Kind == TokenKind.Comma)
@@ -1207,27 +984,13 @@ public sealed partial class Parser
         return Spanned(new TableRow(patterns, result, loc));
     }
 
-    // -------------------------------------------------------------------------
-    // Field assignments
-    // -------------------------------------------------------------------------
-
-    /// <summary>Parses <c>Path.To.Field: expr</c>.</summary>
     internal FieldAssignment ParseFieldAssignmentInternal() =>
         ParseFieldAssignmentInternal(allowMapEntry: false);
 
-    /// <param name="allowMapEntry">
-    /// Whether a literal-keyed entry is legal here. True only inside a
-    /// constructor block, which is where a map literal is written. A `with`
-    /// block updates NAMED fields, so a literal there stays the error it was
-    /// (<c>WithBlock_FieldNameNotAName_Fails</c>).
-    /// </param>
     private FieldAssignment ParseFieldAssignmentInternal(bool allowMapEntry)
     {
         var loc = Loc;
 
-        // Map entry: <literal> : <expr>. The key is parsed as a primary rather
-        // than a full expression, so a `:` cannot be swallowed by an operator
-        // and the entry boundary stays where the reader sees it (#729).
         if (allowMapEntry && IsMapEntryKey(Kind))
         {
             var key = ParsePrimaryAtom();
@@ -1242,10 +1005,6 @@ public sealed partial class Parser
         return Spanned(new FieldAssignment(path, value, loc) { PartSpans = spans });
     }
 
-    /// <summary>
-    /// Parses a with-block entry: either an indexed field assignment
-    /// (<c>Items[0].Qty: expr</c>) or a regular field assignment.
-    /// </summary>
     private AstNode ParseFieldAssignmentOrIndexed()
     {
         // Indexed form: the first segment must carry an index.
@@ -1273,8 +1032,6 @@ public sealed partial class Parser
 
     private PathSegment ParsePathSegment()
     {
-        // The dispatch in ParseFieldAssignmentOrIndexed guarantees the first
-        // segment's name and `[`; later segments dispatch on the dot.
         var loc = Loc;
         if (!IsAnyName(Kind))
         {
@@ -1297,7 +1054,6 @@ public sealed partial class Parser
 
     private List<string> ParseDottedNamePath() => ParseDottedNamePath(out _);
 
-    /// <param name="spans">Where each name is written.</param>
     private List<string> ParseDottedNamePath(out List<NameSpan> spans)
     {
         var parts = new List<string>();
@@ -1330,14 +1086,6 @@ public sealed partial class Parser
         return parts;
     }
 
-    // -------------------------------------------------------------------------
-    // Comma-separated lists
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Parses a comma-separated list (zero or more items) up to the closing
-    /// token. Commas may have newlines around them. No trailing comma.
-    /// </summary>
     private List<T> ParseCommaSep<T>(Func<T> parseItem, TokenKind closing)
     {
         var items = new List<T>();
@@ -1352,18 +1100,9 @@ public sealed partial class Parser
         return items;
     }
 
-    /// <summary>
-    /// Parses a comma-separated list (zero or more items) allowing a trailing
-    /// comma before the closing token.
-    /// </summary>
     private List<T> ParseCommaSepTrailing<T>(Func<T> parseItem, TokenKind closing) =>
         ParseCommaSepTrailing(parseItem, closing, out _);
 
-    /// <summary>
-    /// As <see cref="ParseCommaSepTrailing{T}(Func{T}, TokenKind)"/>, additionally
-    /// reporting whether a trailing comma preceded the closing token. The
-    /// formatter consumes this as its multi-line escape hatch (#216).
-    /// </summary>
     private List<T> ParseCommaSepTrailing<T>(Func<T> parseItem, TokenKind closing, out bool trailingComma)
     {
         trailingComma = false;
@@ -1386,10 +1125,6 @@ public sealed partial class Parser
         return items;
     }
 
-    /// <summary>
-    /// Consumes a list separator comma, with optional newlines on either side.
-    /// Restores the position (leaving newlines unconsumed) when no comma follows.
-    /// </summary>
     private bool TryConsumeListComma()
     {
         if (Kind == TokenKind.Comma)

@@ -1,5 +1,0 @@
-error[TRULIC2003]: Duplicate type declaration 'Order'
-  --> semantic-duplicate-declaration.trulic:7:1
-  |
-7 | shape Order {
-  | ^

@@ -1,28 +1,18 @@
 namespace Trulic.Compiler.Syntax.Parsing;
 
-/// <summary>
-/// Suggestion catalog for parser diagnostics (#263): keyword spell-checking
-/// via Damerau-Levenshtein distance over the language's keyword sets.
-/// </summary>
 internal static class Suggestions
 {
-    /// <summary>Keywords that can start a top-level declaration.</summary>
     internal static readonly string[] DeclarationKeywords =
     [
         "type", "shape", "entity", "union", "enum", "trait", "error",
         "pure", "contextual", "extern", "public", "private", "tag",
     ];
 
-    /// <summary>Keywords that can start a statement inside a function body.</summary>
     internal static readonly string[] StatementKeywords =
     [
         "let", "return", "reject", "emit", "if", "match", "table",
     ];
 
-    /// <summary>
-    /// Returns the closest keyword within edit distance 2 of <paramref name="word"/>,
-    /// or null when nothing is close enough to be a plausible typo.
-    /// </summary>
     public static string? ClosestKeyword(string word, IReadOnlyList<string> candidates)
     {
         if (string.IsNullOrEmpty(word))
@@ -45,10 +35,6 @@ internal static class Suggestions
         return bestDistance <= threshold ? best : null;
     }
 
-    /// <summary>
-    /// Damerau-Levenshtein edit distance (insertions, deletions, substitutions,
-    /// and adjacent transpositions), case-insensitive.
-    /// </summary>
     public static int DamerauLevenshtein(string a, string b)
     {
         if (a.Length == 0) return b.Length;

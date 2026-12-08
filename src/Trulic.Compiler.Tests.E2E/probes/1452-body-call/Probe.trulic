@@ -1,9 +1,0 @@
-module P
-type UserId: Integer
-type OrderId: Integer
-pure Count(xs: List<UserId>): Integer
-verify "c" { ([1]) == 1 }
-{ return xs.Length; }
-pure Via(os: List<OrderId>): Integer
-verify "v" { ([1]) == 1 }
-{ return Count(os); }

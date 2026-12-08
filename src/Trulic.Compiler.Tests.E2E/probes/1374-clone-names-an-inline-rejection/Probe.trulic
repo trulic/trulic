@@ -1,8 +1,0 @@
-module Probe.CloneRejection
-
-// An inline rejection is a static member of the record its shape emits as,
-// so `rejects Clone` met CS8859 in the host. It is refused at the check.
-shape Account {
-  Balance: Integer
-  check Balance >= 0 rejects Clone
-}

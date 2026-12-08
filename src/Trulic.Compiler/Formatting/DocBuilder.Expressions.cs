@@ -7,9 +7,6 @@ namespace Trulic.Compiler.Formatting;
 
 internal sealed partial class DocBuilder
 {
-    // -------------------------------------------------------------------------
-    // Blocks and statements
-    // -------------------------------------------------------------------------
 
     private Doc BuildBlock(Block block)
     {
@@ -59,10 +56,6 @@ internal sealed partial class DocBuilder
         return doc;
     }
 
-    // -------------------------------------------------------------------------
-    // Expressions
-    // -------------------------------------------------------------------------
-
     private Doc Expr(AstNode node) => node switch
     {
         LiteralExpr l => T(Literal(l)),
@@ -92,8 +85,6 @@ internal sealed partial class DocBuilder
         _ => T($"/* unsupported expr: {node.GetType().Name} */"),
     };
 
-    /// <summary>A case that binds, in the grammar's order
-    /// <c>Case name payload</c> (#1241, D16).</summary>
     private Doc BindingPatternDoc(BindingPattern binding) => binding.Case switch
     {
         IdentifierExpr { Name: "_" } => T(binding.Name.Name),
@@ -134,9 +125,6 @@ internal sealed partial class DocBuilder
     private Doc BuildList(ListExpr list)
     {
         var items = list.Elements.Select(Expr).ToList();
-        // Only event/emit lists (parsed with a trailing-comma grammar) may break
-        // across lines; a plain list literal's grammar has no newline tolerance,
-        // so it stays inline.
         if (list.TrailingComma)
             return DelimitedList("[", "]", items, forceBreak: true, spaceWhenInline: false);
         if (items.Count == 0)
@@ -180,10 +168,6 @@ internal sealed partial class DocBuilder
         return Doc.Concat(head, T(" => "), Expr(row.Result));
     }
 
-    /// <summary>Renders a pattern shared by <c>table</c> rows and <c>match</c>
-    /// arms (#289). A comparison pattern (<c>&gt;= 100.00</c>) parses to a binary
-    /// with a synthetic <c>_</c> left operand; render it without the placeholder
-    /// so <c>&gt;= 100.00</c> round-trips rather than leaking as <c>_ &gt;= 100.00</c>.</summary>
     private Doc BuildPattern(AstNode pattern)
     {
         if (ComparisonPatterns.AsLeadingOperatorPattern(pattern) is { } leading)
@@ -201,20 +185,8 @@ internal sealed partial class DocBuilder
         }
     }
 
-    /// <summary>How many patterns the printer is inside. Only there is a
-    /// relational binary over <c>_</c> the parser's comparison pattern.</summary>
     private int _patternDepth;
 
-    /// <summary>
-    /// A comparison pattern's operand that needs parentheses.
-    /// <c>ParseComparisonPattern</c> reads a postfix chain over the atoms
-    /// <c>ParsePrimaryAtom</c> admits, which is tighter than every level
-    /// <see cref="Prec"/> names, so a chain is spellable exactly when its own
-    /// HEAD is. A head the printer already wraps needs nothing here:
-    /// <c>(1 + 2).Length</c> carries the pair <c>ParsePrimaryAtom</c> reads as
-    /// its atom. <c>ComparisonPatternOperandTests</c> crosses head kind against
-    /// chain kind; the parenthesis grid crosses each shape and atom.
-    /// </summary>
     private static bool NeedsParenthesesAsComparisonOperand(AstNode operand) => operand switch
     {
         MemberAccessExpr m =>
@@ -235,17 +207,11 @@ internal sealed partial class DocBuilder
         _ => true,
     };
 
-    /// <summary>A constructor field, or a map entry whose key is an expression
-    /// rather than a name (#729). Without the key branch the entry printed as
-    /// <c>{ : 2 }</c> — a format that silently deletes the key.</summary>
     private Doc BuildFieldAssignment(FieldAssignment fa) =>
         fa.Key is { } key
             ? Doc.Concat(Expr(key), T(": "), Expr(fa.Value))
             : Doc.Concat(T(string.Join(".", fa.Path) + ": "), Expr(fa.Value));
 
-    /// <summary>A deep-path assignment whose segments may carry an indexer,
-    /// e.g. <c>Items[0].Qty: value</c> (v0.3). Segments join with <c>.</c> and
-    /// an index renders as <c>[expr]</c> directly after its field name.</summary>
     private Doc BuildIndexedFieldAssignment(IndexedFieldAssignment fa)
     {
         var segments = new List<Doc>(fa.Segments.Count);
@@ -259,15 +225,6 @@ internal sealed partial class DocBuilder
         return Doc.Concat(Doc.Join(T("."), segments), T(": "), Expr(fa.Value));
     }
 
-    // -------------------------------------------------------------------------
-    // List / brace helpers
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// A call argument list. The call grammar has no newline tolerance inside
-    /// the parentheses. Arguments thus always render inline. A long call
-    /// overflows the line width, and does not produce unparseable output.
-    /// </summary>
     private Doc ArgList(IReadOnlyList<AstNode> args)
     {
         if (args.Count == 0)
@@ -279,11 +236,6 @@ internal sealed partial class DocBuilder
     private static Doc BraceFields(IReadOnlyList<Doc> items, bool forceBreak) =>
         DelimitedList("{", "}", items, forceBreak, spaceWhenInline: true);
 
-    /// <summary>
-    /// A delimited comma list. With <paramref name="forceBreak"/> (a source
-    /// trailing comma) it always breaks one-per-line with a trailing comma;
-    /// otherwise it groups, staying inline when it fits.
-    /// </summary>
     private static Doc DelimitedList(string open, string close, IReadOnlyList<Doc> items, bool forceBreak, bool spaceWhenInline)
     {
         if (items.Count == 0)
@@ -308,57 +260,20 @@ internal sealed partial class DocBuilder
         return Doc.Group(inner);
     }
 
-    // -------------------------------------------------------------------------
-    // Precedence (mirrors the parser's operator chain)
-    // -------------------------------------------------------------------------
-
     private Doc ParenIf(AstNode node, bool parenthesize) =>
         parenthesize ? Doc.Concat(T("("), Expr(node), T(")")) : Expr(node);
 
-    /// <summary>The level <c>ParseAddSub</c> reads. A colon-bound comparison in
-    /// a <c>verify</c> expectation reads its operand there.</summary>
     private const int AdditiveLevel = 5;
 
-    /// <summary>The level <c>ParseLogicalOr</c> reads, which is the level a
-    /// <c>with</c> base holds. Only a <c>with</c> and a lambda sit below it.</summary>
     private const int LogicalOrLevel = 1;
 
-    /// <summary>
-    /// The level of a postfix target. Four positions hold one: a call target, a
-    /// member-access object, an index collection, and a UNARY operand. The
-    /// parser reads a unary operand with <c>ParsePostfixExpr</c>, not with
-    /// <c>ParseUnaryOrPostfix</c>. Unary thus does not nest. The parentheses of
-    /// <c>-(-a)</c> carry the program.
-    /// </summary>
     private const int PostfixLevel = 100;
 
-    /// <summary>
-    /// A postfix target that needs parentheses. The grammar level answers most
-    /// of it. <see cref="IsBlockBodied"/> answers the rest. The call target is
-    /// the one postfix position that does not ask.
-    /// </summary>
     private static bool NeedsParenthesesAsPostfixTarget(AstNode node) =>
         Prec(node) < PostfixLevel || IsBlockBodied(node);
 
-    /// <summary>
-    /// An atom whose body is a brace block: <c>if</c>, <c>match</c> and
-    /// <c>table</c>. The grammar reads one bare in every operand position. These
-    /// parentheses are thus a LAYOUT rule, not a precedence one. They keep the
-    /// operator visible next to the closing brace. The grid pins each position,
-    /// the call target included, where the printer writes none.
-    /// </summary>
     private static bool IsBlockBodied(AstNode node) => node is IfExpr or MatchExpr or TableExpr;
 
-    /// <summary>
-    /// A node that prints as a bare name path. <c>ParseAtom</c> reads a type
-    /// name and every dotted segment after it as ONE qualified name. A member
-    /// access over such a path thus has exactly one spelling: <c>(S.X).A</c>.
-    /// Without the parentheses the text re-parses to a
-    /// <see cref="QualifiedIdentifierExpr"/>. That is a different node kind, and
-    /// a different Logic Hash. The token kinds below mirror the parser's
-    /// <c>IsTypeNameStart</c>. The grid's atom axis crosses one spelling of each
-    /// token kind, so a kind added there fails the gate.
-    /// </summary>
     private static bool AbsorbsAFollowingDot(AstNode node) => node switch
     {
         QualifiedIdentifierExpr => true,
@@ -366,24 +281,12 @@ internal sealed partial class DocBuilder
         _ => false,
     };
 
-    /// <summary>
-    /// A name the parser reads as the head of a qualified name. A lower-case or
-    /// <c>_</c> initial answers NO without the lexer: no type name and no
-    /// type-name keyword starts that way. A caseless or titlecase initial is
-    /// neither lower-case nor <c>_</c>, so the lexer answers for it.
-    /// </summary>
     private static bool StartsAQualifiedName(string name) =>
         name.Length > 0
         && !char.IsLower(name[0]) && name[0] != '_'
         && FirstTokenKind(name) is TokenKind.TypeIdentifier or TokenKind.Option
             or TokenKind.Result or TokenKind.List or TokenKind.Map;
 
-    /// <summary>
-    /// A name <c>ParsePrimaryAtom</c> reads whole: a plain identifier, or a type
-    /// name. It asks the lexer for both. A lower-case initial does NOT decide
-    /// this one: every lower-case keyword also starts that way. And <c>_</c> is
-    /// its own token kind, which <c>ParsePrimaryAtom</c> has no case for.
-    /// </summary>
     private static bool ReadsAsAPlainOrTypeName(string name) =>
         FirstTokenKind(name) is TokenKind.Identifier or TokenKind.TypeIdentifier
             or TokenKind.Option or TokenKind.Result or TokenKind.List or TokenKind.Map;
@@ -396,37 +299,15 @@ internal sealed partial class DocBuilder
             : TokenKind.Eof;
     }
 
-    /// <summary>
-    /// The grammar level that produces a node, thus the tightest position that
-    /// holds it without parentheses. A level BELOW the true one is safe: it
-    /// keeps parentheses that the grammar does not need. A level above it drops
-    /// parentheses the grammar does need.
-    /// <c>FormatterPrecedenceGridTests</c> crosses each named shape with each
-    /// position, itself included.
-    /// </summary>
     internal static int Prec(AstNode node) => node switch
     {
         BinaryExpr b => OpPrec(b.Operator),
         UnaryExpr => 7,
-        // `rounded` is a suffix the parser reads one level ABOVE `*` and `/`
-        // (ParseMulDivRounded). A rounded term is thus legal unparenthesized
-        // where an additive operand is, except beside `+` and `-` themselves
-        // (TRULIC1012, IsAdditiveRoundedOperand).
-        // FormatterPrecedenceGridTests
-        //   .ParenthesisGrid_MatchesGolden_AndEveryCellReParsesToTheSameTree
-        // pins each position.
         RoundedExpr => 5,
-        // `ParseExpr` reads the base of a `with` with `ParseLogicalOr`, and then
-        // accepts ONE `with` suffix. A lambda is not in the chain at all:
-        // `ParseCallArg` builds one. An `if`, `match` or `table` is an ATOM.
         WithExpr or LambdaExpr => 0,
         _ => PostfixLevel,
     };
 
-    /// <summary>
-    /// A <c>rounded</c> term beside <c>+</c> or <c>-</c> parses only inside
-    /// parentheses (TRULIC1012), though its level admits it there.
-    /// </summary>
     private static bool IsAdditiveRoundedOperand(BinaryExpr parent, AstNode operand) =>
         operand is RoundedExpr && parent.Operator is "+" or "-";
 

@@ -5,17 +5,8 @@ using Trulic.Compiler.Docs;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Collects a module's trust entries. The extern and capability-default
-/// entries follow from the source alone; the claim and mutation entries come
-/// from a build, which passes them in.
-/// </summary>
 public static class TrustReport
 {
-    /// <summary>
-    /// The trust entries of <paramref name="module"/>, ordered by kind, then
-    /// declaration, then subject, so the same source renders the same report.
-    /// </summary>
     public static IReadOnlyList<TrustEntry> For(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl> visibleModules,
@@ -46,12 +37,6 @@ public static class TrustReport
             .ToList();
     }
 
-    /// <summary>
-    /// One entry per verify block of <paramref name="function"/> in which some
-    /// row, in its leading inputs or in a subject application, leaves a
-    /// declared capability to the canonical default the run context supplies
-    /// (ADR-0002), naming those capabilities.
-    /// </summary>
     private static IEnumerable<TrustEntry> ContextualDefaults(FunctionDecl function, TypedModule typed)
     {
         foreach (var block in function.VerifyBlocks)

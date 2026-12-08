@@ -8,198 +8,26 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal static class __TrulicParseSupport
 {
-    internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;
-    internal static string Index(string path, int i) => path + "[" + i.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + "]";
-    internal static string Key(string path, string key) => path + "[\"" + key.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"]";
-
-    internal static global::Trulic.Runtime.ParseError Redact(global::Trulic.Runtime.ParseError e) => new global::Trulic.Runtime.ParseError(e.Path, e.Code);
-
-    internal static global::System.Collections.Generic.IReadOnlyDictionary<string, string> MetaActual(object? raw) =>
-        new global::System.Collections.Generic.Dictionary<string, string>
-        {
-            // Convert.ToString returns "" (not null) for a null input, so guard it explicitly.
-            ["actual"] = raw is null ? "null" : (global::System.Convert.ToString(raw, global::System.Globalization.CultureInfo.InvariantCulture) ?? "null"),
-        };
-
-    // A map key that is a shape or a union is the JSON text of its
-    // value; a text that is no JSON stays a string, which its parser
-    // refuses as InvalidFormat.
-    internal static object? KeyValue(string key) =>
-        Unwrap(global::Trulic.Runtime.Draft.ReadKey(key, static (string text) =>
-        {
-            try
-            {
-                using (global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.Parse(text))
-                    return document.RootElement.Clone();
-            }
-            catch (global::System.Text.Json.JsonException)
-            {
-                return text;
-            }
-        }));
-
-    private static global::System.Text.Json.JsonElement ReadJson(object raw) =>
-        global::Trulic.Runtime.Draft.Retain<global::System.Text.Json.JsonElement>((global::System.Text.Json.JsonElement)raw,
-            static (global::System.Text.Json.JsonElement value) => value.ValueKind == global::System.Text.Json.JsonValueKind.Undefined ? value : value.Clone());
-
-    internal static bool IsNull(object? raw) => raw is null || (raw is global::System.Text.Json.JsonElement
-        && ReadJson(raw).ValueKind is global::System.Text.Json.JsonValueKind.Null or global::System.Text.Json.JsonValueKind.Undefined);
-
-    internal static bool AsMap(object? raw, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)
-    {
-        if (raw is global::System.Collections.Generic.IReadOnlyDictionary<string, object?> ro) { map = ro; return true; }
-        if (raw is global::System.Collections.Generic.IDictionary<string, object?> d)
-        {
-            global::System.Collections.Generic.Dictionary<string, object?> copy = new global::System.Collections.Generic.Dictionary<string, object?>();
-            foreach (global::System.Collections.Generic.KeyValuePair<string, object?> kv in d) copy[kv.Key] = kv.Value;
-            map = copy; return true;
-        }
-        // Value-type dictionaries (e.g. Dictionary<string, int>, Hashtable,
-        // form collections) satisfy neither generic interface above because
-        // IReadOnlyDictionary<,> is covariant only over reference types.
-        if (raw is global::System.Collections.IDictionary ng)
-        {
-            global::System.Collections.Generic.Dictionary<string, object?> copy = new global::System.Collections.Generic.Dictionary<string, object?>();
-            foreach (global::System.Collections.DictionaryEntry kv in ng)
-                if (kv.Key is string sk) copy[sk] = kv.Value;
-            map = copy; return true;
-        }
-        // global::System.Text.Json object: project its properties into a boxed map.
-        if (raw is global::System.Text.Json.JsonElement && ReadJson(raw) is { ValueKind: global::System.Text.Json.JsonValueKind.Object } jo)
-        {
-            global::System.Collections.Generic.Dictionary<string, object?> copy = new global::System.Collections.Generic.Dictionary<string, object?>();
-            foreach (global::System.Text.Json.JsonProperty prop in jo.EnumerateObject()) copy[prop.Name] = Unwrap(prop.Value);
-            map = copy; return true;
-        }
-        map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty; return false;
-    }
-
-    // Normalizes a global::System.Text.Json scalar to a boxed CLR primitive (or
-    // null), so the Try* coercions and null checks see the same shapes a
-    // Newtonsoft/form/CSV host produces. Objects and arrays pass through
-    // as JsonElement for AsMap/AsList to recurse into.
-    internal static object? Unwrap(object? raw)
-    {
-        if (raw is not global::System.Text.Json.JsonElement) return raw;
-        global::System.Text.Json.JsonElement je = ReadJson(raw);
-        switch (je.ValueKind)
-        {
-            case global::System.Text.Json.JsonValueKind.String: return je.GetString();
-            case global::System.Text.Json.JsonValueKind.True: return true;
-            case global::System.Text.Json.JsonValueKind.False: return false;
-            case global::System.Text.Json.JsonValueKind.Null:
-            case global::System.Text.Json.JsonValueKind.Undefined: return null;
-            case global::System.Text.Json.JsonValueKind.Number:
-                return je;
-            default: return je;
-        }
-    }
-
-    internal static bool AsList(object? raw, out global::System.Collections.Generic.IReadOnlyList<object?> list)
-    {
-        if (raw is global::System.Collections.Generic.IReadOnlyList<object?> rl) { list = rl; return true; }
-        // global::System.Text.Json array: project its elements (scalars boxed).
-        if (raw is global::System.Text.Json.JsonElement)
-        {
-            global::System.Text.Json.JsonElement je = ReadJson(raw);
-            if (je.ValueKind != global::System.Text.Json.JsonValueKind.Array) { list = global::System.Array.Empty<object?>(); return false; }
-            global::System.Collections.Generic.List<object?> jl = new global::System.Collections.Generic.List<object?>();
-            foreach (global::System.Text.Json.JsonElement __el in je.EnumerateArray()) jl.Add(Unwrap(__el));
-            list = jl; return true;
-        }
-        // A string is IEnumerable<char>, a dictionary is IEnumerable of
-        // entries, and byte[] is IEnumerable<byte>; none of these is a list.
-        if (raw is string || raw is global::System.Collections.IDictionary || raw is byte[]) { list = global::System.Array.Empty<object?>(); return false; }
-        if (raw is global::System.Collections.IEnumerable e)
-        {
-            list = global::Trulic.Runtime.Draft.Read<global::System.Collections.Generic.List<object?>>(e, static (object input) =>
-            {
-                global::System.Collections.Generic.List<object?> items = new global::System.Collections.Generic.List<object?>();
-                foreach (object? item in (global::System.Collections.IEnumerable)input) items.Add(item);
-                return items;
-            });
-            return true;
-        }
-        list = global::System.Array.Empty<object?>(); return false;
-    }
-
-    // NFC-normalize at the ingest boundary (#375): one visual string,
-    // one value, so checks and equality are independent of the caller's
-    // encoding form. Ill-formed UTF-16 (a lone surrogate) cannot be
-    // normalized and is InvalidFormat, never an unnormalized admit.
-    internal static bool TryString(object? raw, out string value)
-    {
-        if (Unwrap(raw) is string s && global::Trulic.Runtime.TrulicString.TryNfc(s, out string normalized)) { value = normalized; return true; }
-        value = ""; return false;
-    }
-
-    internal static bool TryLong(object? raw, out long value)
-    {
-        raw = Unwrap(raw);
-        switch (raw)
-        {
-            case long l: value = l; return true;
-            case int i: value = i; return true;
-            case short sh: value = sh; return true;
-            case byte b: value = b; return true;
-            case sbyte sb: value = sb; return true;
-            case ushort us: value = us; return true;
-            case uint ui: value = ui; return true;
-            case ulong ul when ul <= long.MaxValue: value = (long)ul; return true;
-            case decimal d when d >= long.MinValue && d <= long.MaxValue && decimal.Truncate(d) == d: value = (long)d; return true;
-            case global::System.Text.Json.JsonElement number when number.ValueKind == global::System.Text.Json.JsonValueKind.Number:
-                if (TryRational(number, out global::Trulic.Runtime.Rational rational))
-                {
-                    try { value = rational.ToIntegerExact(); return true; }
-                    catch (global::System.InvalidOperationException) { }
-                    catch (global::System.OverflowException) { }
-                }
-                break;
-        }
-        if (raw is string s && long.TryParse(s, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out long p)) { value = p; return true; }
-        value = 0; return false;
-    }
-
-    internal static bool TryRational(object? raw, out global::Trulic.Runtime.Rational value) =>
-        global::Trulic.Runtime.TrulicJson.TryRational(Unwrap(raw), out value);
-
-    internal static bool TryDecimal(object? raw, out decimal value) =>
-        global::Trulic.Runtime.TrulicJson.TryDecimal(Unwrap(raw), out value);
-
-    internal static bool TryBool(object? raw, out bool value)
-    {
-        raw = Unwrap(raw);
-        if (raw is bool b) { value = b; return true; }
-        if (raw is string s && bool.TryParse(s, out bool p)) { value = p; return true; }
-        value = false; return false;
-    }
-
-    // global::System.TimeSpan exists on netstandard2.0, unlike DateOnly and
-    // TimeOnly, so this helper needs no conditional splice. The accepted
-    // texts come from Trulic.Runtime, not from a set rendered here. The
-    // compiler's literal rule calls the same method, so a text this
-    // refuses cannot compile as a literal.
-    internal static bool TryDuration(object? raw, out global::System.TimeSpan value)
-    {
-        raw = Unwrap(raw);
-        if (raw is global::System.TimeSpan t) { value = t; return true; }
-        if (raw is string s) return global::Trulic.Runtime.TrulicDuration.TryParse(s, out value);
-        value = default; return false;
-    }
-
-    internal static bool TryGuid(object? raw, out global::System.Guid value)
-    {
-        raw = Unwrap(raw);
-        if (raw is global::System.Guid g) { value = g; return true; }
-        if (raw is string s && global::System.Guid.TryParse(s, out global::System.Guid p)) { value = p; return true; }
-        value = default; return false;
-    }
-
-    internal static bool TryDateTimeOffset(object? raw, out global::System.DateTimeOffset value, out string code) =>
-        global::Trulic.Runtime.TrulicJson.TryInstant(Unwrap(raw), out value, out code);
-
-    internal static bool TryDateTime(object? raw, out global::System.DateTime value) =>
-        global::Trulic.Runtime.TrulicJson.TryLocalDateTime(Unwrap(raw), out value);
+    internal static string Combine(string path, string seg) => global::Trulic.Runtime.TrulicParseSupport.Combine(path, seg);
+    internal static string Index(string path, int i) => global::Trulic.Runtime.TrulicParseSupport.Index(path, i);
+    internal static string Key(string path, string key) => global::Trulic.Runtime.TrulicParseSupport.Key(path, key);
+    internal static global::Trulic.Runtime.ParseError Redact(global::Trulic.Runtime.ParseError e) => global::Trulic.Runtime.TrulicParseSupport.Redact(e);
+    internal static global::System.Collections.Generic.IReadOnlyDictionary<string, string> MetaActual(object? raw) => global::Trulic.Runtime.TrulicParseSupport.MetaActual(raw);
+    internal static object? KeyValue(string key) => global::Trulic.Runtime.TrulicParseSupport.KeyValue(key);
+    internal static bool IsNull(object? raw) => global::Trulic.Runtime.TrulicParseSupport.IsNull(raw);
+    internal static bool AsMap(object? raw, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map) => global::Trulic.Runtime.TrulicParseSupport.AsMap(raw, out map);
+    internal static object? Unwrap(object? raw) => global::Trulic.Runtime.TrulicParseSupport.Unwrap(raw);
+    internal static bool AsList(object? raw, out global::System.Collections.Generic.IReadOnlyList<object?> list) => global::Trulic.Runtime.TrulicParseSupport.AsList(raw, out list);
+    internal static bool TryString(object? raw, out string value) => global::Trulic.Runtime.TrulicParseSupport.TryString(raw, out value);
+    internal static bool TryLong(object? raw, out long value) => global::Trulic.Runtime.TrulicParseSupport.TryLong(raw, out value);
+    internal static bool TryRational(object? raw, out global::Trulic.Runtime.Rational value) => global::Trulic.Runtime.TrulicParseSupport.TryRational(raw, out value);
+    internal static bool TryDecimal(object? raw, out decimal value) => global::Trulic.Runtime.TrulicParseSupport.TryDecimal(raw, out value);
+    internal static bool TryBool(object? raw, out bool value) => global::Trulic.Runtime.TrulicParseSupport.TryBool(raw, out value);
+    internal static bool TryDuration(object? raw, out global::System.TimeSpan value) => global::Trulic.Runtime.TrulicParseSupport.TryDuration(raw, out value);
+    internal static bool TryGuid(object? raw, out global::System.Guid value) => global::Trulic.Runtime.TrulicParseSupport.TryGuid(raw, out value);
+    internal static bool TryDateTimeOffset(object? raw, out global::System.DateTimeOffset value, out string code) => global::Trulic.Runtime.TrulicParseSupport.TryDateTimeOffset(raw, out value, out code);
+    internal static bool TryDateTime(object? raw, out global::System.DateTime value) => global::Trulic.Runtime.TrulicParseSupport.TryDateTime(raw, out value);
+    internal static bool TryBytes(object? raw, out global::Trulic.Runtime.TrulicBytes value) => global::Trulic.Runtime.TrulicParseSupport.TryBytes(raw, out value);
     private const bool ReadCivilTime =
 #if NET6_0_OR_GREATER
         true;
@@ -239,16 +67,4 @@ internal static class __TrulicParseSupport
         value = default; return false;
     }
 #endif
-    internal static bool TryBytes(object? raw, out global::Trulic.Runtime.TrulicBytes value)
-    {
-        raw = Unwrap(raw);
-        if (raw is global::Trulic.Runtime.TrulicBytes tb) { value = tb; return true; }
-        if (raw is byte[] b) { value = global::Trulic.Runtime.TrulicBytes.From(b); return true; }
-        if (raw is string s)
-        {
-            try { value = global::Trulic.Runtime.TrulicBytes.From(global::System.Convert.FromBase64String(s)); return true; }
-            catch (global::System.FormatException) { }
-        }
-        value = global::Trulic.Runtime.TrulicBytes.Empty; return false;
-    }
 }

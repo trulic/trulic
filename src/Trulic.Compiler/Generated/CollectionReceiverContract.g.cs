@@ -74,46 +74,7 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
-        {
-            (Variants.ListReceiver left, Variants.ListReceiver right) => CompareVariant0(left, right),
-            (Variants.MapReceiver left, Variants.MapReceiver right) => CompareVariant1(left, right),
-            (Variants.StringReceiver left, Variants.StringReceiver right) => CompareVariant2(left, right),
-            (Variants.ListOrMapReceiver left, Variants.ListOrMapReceiver right) => CompareVariant3(left, right),
-            (Variants.ListOrStringReceiver left, Variants.ListOrStringReceiver right) => CompareVariant4(left, right),
-            (Variants.SequenceReceiver left, Variants.SequenceReceiver right) => CompareVariant5(left, right),
-            _ => 0
-        };
-
-        static int CompareVariant0(Variants.ListReceiver left, Variants.ListReceiver right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.MapReceiver left, Variants.MapReceiver right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.StringReceiver left, Variants.StringReceiver right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant3(Variants.ListOrMapReceiver left, Variants.ListOrMapReceiver right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant4(Variants.ListOrStringReceiver left, Variants.ListOrStringReceiver right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant5(Variants.SequenceReceiver left, Variants.SequenceReceiver right)
-        {
-            return 0;
-        }
+        return 0;
     }
 
     public static readonly CollectionReceiverContract ListReceiver = new Variants.ListReceiver();

@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected `module` at the top of the file, found `shape`
-  --> missing-module-header.trulic:1:1
-  |
-1 | shape Order {
-  | ^^^^^ expected `module <Name>` here
-  |
-help: every Trulic file starts with a module header: `module <Name>`

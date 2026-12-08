@@ -22,40 +22,23 @@ public static class IntegerRangePolicyFunctions
     public static RangeJudgment Judge(bool outsideHostRange, bool deadBoundary)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntegerRangePolicy.Judge", 0, new object?[] { outsideHostRange, deadBoundary }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 26 "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic"
+        bool @__trulic_match_column0 = outsideHostRange;
+        bool @__trulic_match_column1 = deadBoundary;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "outsideHostRange", outsideHostRange);
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "deadBoundary", deadBoundary);
-            #line default
-            __line = 26;
-            #line 26 "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic"
-            bool @__trulic_match_column0 = outsideHostRange;
-            bool @__trulic_match_column1 = deadBoundary;
-            {
-                if (@__trulic_match_column0 is true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<RangeJudgment>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 0) ? RangeJudgment.Unrepresentable : default!));
-            }
-            {
-                if (@__trulic_match_column0 is false && @__trulic_match_column1 is true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<RangeJudgment>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 1) ? RangeJudgment.DeadBoundary : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<RangeJudgment>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 2) ? RangeJudgment.Accepted : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_column0 is true)
+                return RangeJudgment.Unrepresentable;
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_column0 is false && @__trulic_match_column1 is true)
+                return RangeJudgment.DeadBoundary;
         }
+        {
+            if (true)
+                return RangeJudgment.Accepted;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
 }

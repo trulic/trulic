@@ -1,7 +1,0 @@
-module M
-
-shape S {
-    // leading comment on the field
-    A: Integer  // trailing comment
-    B: Integer
-}

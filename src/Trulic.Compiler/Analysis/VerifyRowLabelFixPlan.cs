@@ -6,8 +6,6 @@ using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>The labels a row advisory adds, taken from the typing pass's
-/// parameter-or-capability identity for each written input.</summary>
 internal static class VerifyRowLabelFixPlan
 {
     internal sealed record Edit(AstNode Input, string Label)

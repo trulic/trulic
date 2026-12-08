@@ -1,6 +1,5 @@
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>Framework types and members that generated C# names directly.</summary>
 internal static class EmittedFrameworkTypeNames
 {
     internal const string Activator = "global::System.Activator";

@@ -3,36 +3,8 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Immediate AST children of a node — the traversal surface analyzers recurse
-/// over to find nested expressions/statements without each re-deriving the
-/// child shape of every node kind. Shared by <see cref="CallGraph"/>'s
-/// construction-edge walk and <see cref="IntegerRangeAnalyzer"/>'s
-/// comparison walk so a new expression form is covered by both once it is
-/// added here.
-/// </summary>
 internal static class AstWalk
 {
-    /// <summary>
-    /// <see cref="Children"/> minus the PATTERN positions — the children a
-    /// consumer that reasons about <em>evaluated</em> code should descend into.
-    /// <para>
-    /// A pattern is syntactically an expression and semantically a binder:
-    /// `Ready(v) =&gt;` parses as a <see cref="CallExpr"/> over
-    /// <c>IdentifierExpr("Ready")</c>, identical to a call. A call-graph walk
-    /// that descends into it reports an edge to whatever function shares the
-    /// variant's name, which is the round-23 defect (an unrelated emitting
-    /// `Ready` changing an unrelated function's emitted signature) arriving
-    /// through the traversal rather than through the classifier.
-    /// </para>
-    /// <para>
-    /// Only <see cref="MatchExpr"/> and <see cref="TableExpr"/> hold pattern
-    /// edges; every other node falls through to <see cref="Children"/>, so a
-    /// new node kind is inherited here the moment it is added there. The
-    /// AST-derived half of that claim is gated by
-    /// <c>BindingWalkConvergenceTests.EveryPatternEdge_IsExcludedFromTheEvaluatedWalk</c>.
-    /// </para>
-    /// </summary>
     public static IEnumerable<AstNode> EvaluatedChildren(AstNode node)
     {
         switch (node)
@@ -55,22 +27,6 @@ internal static class AstWalk
         }
     }
 
-    /// <summary>
-    /// <see cref="EvaluatedChildren"/>, each edge flagged CONDITIONAL when the
-    /// child is evaluated only on some paths: an if-expression branch, a
-    /// match-expression arm body or guard, the right operand of
-    /// <c>&amp;&amp;</c> / <c>||</c>, a lambda body, a decision-table row.
-    /// <para>
-    /// The one list of such positions (#694). The call-site lowering
-    /// (<c>ExpressionEmitter.EmitHoistPrelude</c>) hoists an effectful call
-    /// ahead of its statement only from an unconditional edge, and
-    /// <see cref="TypeChecker"/> refuses one under a conditional edge
-    /// (<see cref="Diagnostics.DiagnosticCodes.EffectfulCallInConditionalPosition"/>),
-    /// so the two cannot disagree about a position. The statement forms of
-    /// <c>if</c> and <c>match</c> are not here: their blocks are statement
-    /// contexts of their own.
-    /// </para>
-    /// </summary>
     public static IEnumerable<(AstNode Child, bool Conditional)> ConditionalEdges(AstNode node)
     {
         switch (node)
@@ -106,15 +62,6 @@ internal static class AstWalk
         }
     }
 
-    /// <summary>
-    /// The complement of <see cref="EvaluatedChildren"/>: the PATTERN edges,
-    /// and nothing else. Together the two partition <see cref="Children"/>.
-    /// <para>
-    /// A consumer that must answer for a pattern position asks here rather
-    /// than re-deriving which node kinds carry one — the same two, gated by
-    /// <c>BindingWalkConvergenceTests.EveryPatternEdge_IsExcludedFromTheEvaluatedWalk</c>.
-    /// </para>
-    /// </summary>
     public static IEnumerable<AstNode> PatternChildren(AstNode node)
     {
         switch (node)
@@ -169,14 +116,6 @@ internal static class AstWalk
                 yield return binding.Case;
                 yield return binding.Name;
                 break;
-            // The `by <increment>` grid is a child like any other. Today
-            // `ParseRoundingIncrement` admits only a numeric literal, so
-            // descending finds nothing — but the walkers own the SHAPE of the
-            // node, not the parser's current restriction on it, and the two
-            // rewriting walkers (SelfFieldNormalizer, MatchBindingShadowRenamer)
-            // already descend here. Omitting it made this the one edge an
-            // emitter lowers (`ExpressionEmitter.EmitRounded` calls
-            // `Emit(rounded.Increment)`) that no binder walk reached.
             case RoundedExpr rounded:
                 yield return rounded.Operand;
                 if (rounded.Increment is not null) yield return rounded.Increment;
@@ -186,9 +125,6 @@ internal static class AstWalk
                 foreach (var a in with.Assignments) yield return a;
                 break;
             case FieldAssignment field:
-                // A map entry's key is lowered, so it is a child. Without
-                // this edge every binder and the emits walk are blind to it
-                // (#729). The parser admits four literal kinds there.
                 if (field.Key is not null) yield return field.Key;
                 yield return field.Value;
                 break;

@@ -1,3 +1,0 @@
-status: clean
-issue: #839
-agreement-pin: a consumer's own same-named alias must not change what a library's field slot means

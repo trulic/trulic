@@ -1,8 +1,0 @@
-module Probe.GroupedVariants
-union Status {
-  Draft
-  Paid
-}
-pure Pick(left: Status, right: Status): Status
-  verify "row" { (((Draft)), ((Paid))) == Draft }
-{ return left; }

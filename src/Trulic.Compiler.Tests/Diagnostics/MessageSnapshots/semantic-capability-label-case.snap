@@ -1,7 +1,0 @@
-error[TRULIC2178]: Capability label 'moment' does not match the declared spelling 'Moment'
-  --> semantic-row-labels.trulic:5:54
-  |
-5 | ...1-01T00:00:00Z", "2026-01-02T00:00:00Z", moment: "2026-01-01T12:00:00Z") == true
-  |                                             ^^^^^^ write `Moment`
-  |
-help: replace `moment` with `Moment`

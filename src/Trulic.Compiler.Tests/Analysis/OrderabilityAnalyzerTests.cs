@@ -10,8 +10,8 @@ public sealed class OrderabilityAnalyzerTests
     private static List<Diagnostic> Analyze(params string[] sources)
     {
         var modules = sources.Select(TrulicParser.Parse).ToList();
-        return modules.SelectMany(module => OrderabilityAnalyzer.Analyze(
-            module, ModuleAnalysis.Build(module, modules))).ToList();
+        return modules.SelectMany(module => OperatorAnalyzer.Analyze(
+            module, null, ModuleAnalysis.Build(module, modules))).ToList();
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public sealed class OrderabilityAnalyzerTests
             { return value; }
             """;
         var module = TrulicParser.Parse(source);
-        var diagnostics = ComparisonOperatorAnalyzer.Analyze(module, [module]);
+        var diagnostics = OperatorAnalyzer.Analyze(module, null, ModuleAnalysis.Build(module, [module]));
 
         var diagnostic = Assert.Single(diagnostics,
             d => d.Code == DiagnosticCodes.NonScalarRelationalOperand);

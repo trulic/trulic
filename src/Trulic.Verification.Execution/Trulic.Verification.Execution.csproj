@@ -8,6 +8,7 @@
     <PackageId>Trulic.Verification.Execution</PackageId>
     <Description>Solver-free execution core for Trulic verify assertions (ADR-0023) — manifest discovery, the in-process executor, and the four-state outcome model. Carries neither Z3 nor Roslyn, so a consumer that only runs verify rows does not pay for the solver.</Description>
     <PackageTags>trulic;dsl;domain;verification;runtime</PackageTags>
+    <TrulicProductionEmit>true</TrulicProductionEmit>
   </PropertyGroup>
   <ItemGroup>
     <!-- OutputItemType=Analyzer additionally loads Trulic.Runtime into the

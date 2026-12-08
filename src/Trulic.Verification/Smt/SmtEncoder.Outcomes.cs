@@ -18,14 +18,6 @@ internal sealed partial class SmtEncoder
         int ObligationStart,
         int ObligationEnd);
 
-    /// <summary>
-    /// One decision outcome of the function's body as the encoder entered it
-    /// for one call: the call (<see cref="Row"/>), the path guards that reach
-    /// the outcome, each with the lines it states, and the facts the code
-    /// before it establishes (an inlined callee's <c>check</c> held, an earlier
-    /// rejection did not fire). <see cref="Parent"/> is the innermost outcome
-    /// that encloses it, null at the top of the body.
-    /// </summary>
     internal sealed record OutcomeReach(
         OutcomeKey Key,
         int Row,
@@ -33,58 +25,21 @@ internal sealed partial class SmtEncoder
         IReadOnlyList<OutcomeFact> Facts,
         OutcomeKey? Parent)
     {
-        /// <summary>
-        /// That the <c>+ - *</c> the call evaluated before the outcome (its
-        /// checks, and the body up to it) stayed in its runtime range, each
-        /// under its own path guard: an input it overflows on throws before
-        /// the outcome. The row suggestion asks for inputs that keep them
-        /// (Copilot r4441051952); the other questions read the path as the
-        /// proof does, which proves overflow apart.
-        /// </summary>
         public IReadOnlyList<BoolExpr> InRange { get; init; } = [];
         public IReadOnlyList<(BoolExpr Term, int Line)>? Checks { get; init; }
     }
 
-    /// <summary>
-    /// One fact the code before an outcome establishes, with what states it:
-    /// a callee's <c>check</c> held (<see cref="Callee"/> names the callee and
-    /// <see cref="Line"/> is the check's line), or an earlier rejection did not
-    /// fire (<see cref="IsRejection"/>; <see cref="Callee"/> is the inlined
-    /// callee the rejection is in, null in the function itself, and
-    /// <see cref="Line"/> is the rejection's line).
-    /// </summary>
     internal sealed record OutcomeFact(BoolExpr Term, string? Callee, int Line, bool IsRejection = false);
 
-    /// <summary>
-    /// What <see cref="EncodeOutcomes"/> encoded. <see cref="Domain"/> holds
-    /// for every input the question ranges over (the values its slot holds,
-    /// and a claim's <c>where</c>); each alias in
-    /// <see cref="Aliases"/> constrains an input of that type. A call reaches
-    /// the body when its <see cref="RowChecks"/> all hold; a call whose checks
-    /// did not encode has none, and reaches nothing this encoding states.
-    /// When the encoder stops inside the body, the outcomes it entered before
-    /// stopping are still exact, and the ones after it are not listed.
-    /// </summary>
     internal sealed record OutcomeEncoding(
         IReadOnlyList<BoolExpr> Domain,
         IReadOnlyList<(BoolExpr Term, string TypeName)> Aliases,
         IReadOnlyList<IReadOnlyList<(BoolExpr Term, int Line)>?> RowChecks,
         IReadOnlyList<OutcomeReach> Outcomes)
     {
-        /// <summary>Each input the question ranges over, by name, as the
-        /// constant a model gives a value: the row suggestion reads them
-        /// (#1276 Q2).</summary>
         public IReadOnlyList<(string Name, Expr Constant)> Inputs { get; init; } = [];
     }
 
-    /// <summary>
-    /// Encodes the function's body once per call and records, for every
-    /// decision outcome the body enters, the condition under which a call
-    /// reaches it. With <paramref name="claim"/>, the calls are the claim's
-    /// rows over its bindings, its <c>where</c> and their aliases (a proof's
-    /// domain); without, there is one call over every legal value of the
-    /// parameters. Returns null when the domain itself does not encode.
-    /// </summary>
     internal OutcomeEncoding? EncodeOutcomes(ForallBlock? claim, bool boundaryParser = false)
     {
         _calleeCheckAssumptions.Clear();
@@ -125,17 +80,10 @@ internal sealed partial class SmtEncoder
                 var checks = new List<BoolExpr>();
                 var aliasObligations = _exprEncoder.OverflowObligations.Count;
                 AssumeChecks(_analysis.AliasChecksOf(type), aliasEnv, checks);
-                // An alias check's arithmetic stays in range for every value
-                // of the alias, as the proof assumes: one it overflows on
-                // never passes the check. It is the alias's, so a dead
-                // outcome's reason names the alias.
                 for (var i = aliasObligations; i < _exprEncoder.OverflowObligations.Count; i++)
                     checks.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
                 _exprEncoder.DropObligationsSince(aliasObligations);
                 aliases.AddRange(checks.Select(c => (c, type.Name)));
-                // A shape or an entity is valid by construction (§3.6): every
-                // value of one a run holds passed its checks when it was
-                // built. The proof may range over more; credit may not.
                 if (_analysis.IsAmbiguousAggregate(type.Name))
                     throw new EncoderUnknownException($"`{type.Name}` names two records");
                 var recordChecks = new List<RecordCheckAssumption>();
@@ -148,11 +96,6 @@ internal sealed partial class SmtEncoder
                     includeNested: true,
                     tolerateUnknownChecks: false);
                 aliases.AddRange(recordChecks.Select(check => (check.Term, check.TypeName)));
-                // A union input is one of its variants and not two of them,
-                // as the proof asserts of it (UnionInputs).
-                // The variants are read by the union's name here, as the
-                // encoder reads the body's matches; an alias chain whose
-                // names bind other declarations here would name another union.
                 var union = _analysis.BaseTypeName(type);
                 if (_analysis.EffectiveVariantsOf(union) is { Count: > 0 } variants)
                 {
@@ -162,23 +105,11 @@ internal sealed partial class SmtEncoder
                 }
             }
             domain.AddRange(_representableInputBounds);
-            // An input is a value its slot holds: an `Integer` is a 64-bit
-            // value, which the proof's defect side assumes of every input.
-            // Over unbounded integers a condition no such value passes would
-            // read as reachable, and a claim would be credited with it.
             domain.AddRange(_inputWidthBounds);
             if (claim?.Where is { } where)
                 domain.Add(Encode(where, env) as BoolExpr
                     ?? throw new EncoderUnknownException("`where` clause did not encode as Boolean"));
-            // A callee the `where` or an alias check calls holds its checks
-            // for every input of the domain: the proof assumes them, and an
-            // input one rejects is outside the claim. A row's own callee
-            // checks are its outcomes' facts, past each row's mark.
             domain.AddRange(_calleeCheckAssumptions);
-            // So does the arithmetic of the `where`: an input on which the
-            // antecedent overflows is outside the domain, as the proof
-            // assumes it (AssumeAntecedentObligations), so no model of it
-            // credits or reaches an outcome.
             AssumeAntecedentObligations(0, domain);
         }
         catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException)
@@ -255,8 +186,6 @@ internal sealed partial class SmtEncoder
                             _rejectionArmLines![i].Callee,
                             _rejectionArmLines[i].Line,
                             IsRejection: true));
-                    // A Decimal result's exactness is no overflow, and is
-                    // never assumed (SmtExprEncoder.InRange).
                     var inRange = _exprEncoder.OverflowObligations
                         .Select(_exprEncoder.InRange)
                         .ToList();
@@ -295,8 +224,6 @@ internal sealed partial class SmtEncoder
             }
             catch (Exception e) when (e is not EncoderResourceException && (e is EncoderUnknownException or Z3Exception))
             {
-                // The body stopped encoding here; the outcomes entered so far
-                // stand, and the rest are not listed.
             }
             finally
             {
@@ -308,34 +235,12 @@ internal sealed partial class SmtEncoder
             }
         }
 
-        // A record's checks stated where a field holding it is read are the
-        // record's, so a dead outcome's reason names the record they belong to.
         var recordAxioms = _exprEncoder.RecordAxioms.Select(r => r.Term.Id).ToHashSet();
         domain.AddRange(_exprEncoder.DomainAxioms.Where(term => !recordAxioms.Contains(term.Id)));
         aliases.AddRange(_exprEncoder.RecordAxioms);
         return new OutcomeEncoding(domain, aliases, rowChecks, outcomes) { Inputs = constants };
     }
 
-    /// <summary>
-    /// Adds to <paramref name="aliases"/> the <c>check</c> clauses of the
-    /// shape or entity <paramref name="type"/> is, read of
-    /// <paramref name="receiver"/>: a bare name in one is the value's field,
-    /// as <see cref="InvariantPreservationGenerator"/> reads it. A field that
-    /// is itself a record adds its own checks. A domain caller assumes the
-    /// arithmetic range of a built value's checks; a row-landing caller keeps
-    /// each range obligation for defect discharge under earlier checks.
-    /// <para>
-    /// Every type is the bound one (#1241): an alias reads as the record it
-    /// names, and a field's type is the one the record's own module names
-    /// (<see cref="ModuleAnalysis.MemberTypeOf"/>), so a declaration this
-    /// module gives the same name is never read in its place. A type that
-    /// does not bind, a record whose checks read a name of another module
-    /// (a call, a constant, a variant), and a nesting deeper than three
-    /// records stop the encoding. A caller that only re-states a row landing
-    /// can tolerate a check that does not encode; a witness-domain caller
-    /// cannot credit outcomes over that unknown domain.
-    /// </para>
-    /// </summary>
     private void AssumeRecordChecks(
         AstNode receiver, BoundType? type, Environment env,
         List<RecordCheckAssumption> aliases, int depth, bool includeNested,
@@ -354,8 +259,6 @@ internal sealed partial class SmtEncoder
         if (name is null || fields is null || checks is null) return;
         if (depth > 2)
             throw new EncoderUnknownException($"`{name}` is nested deeper than this domain reads");
-        // This encoder reads names in this module's scope; a field name means
-        // the same in every module, any other name may not.
         if (!ReferenceEquals(declared.Module, _analysis.Module)
             && checks.Any(check => ReadsBeyond(check.Condition, fields)))
             throw new EncoderUnknownException($"the checks of `{name}` read names of `{declared.Module.Name}`");
@@ -378,13 +281,9 @@ internal sealed partial class SmtEncoder
             }
             catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException)
             {
-                // A strict caller stops if a check reads this field. A row
-                // landing caller drops only that check's unavailable fact.
             }
             finally
             {
-                // Reading a field is not a claim. Preserve only the nested
-                // record's check obligations, which precede this mark.
                 _exprEncoder.DropObligationsSince(fieldMark);
             }
         }
@@ -435,9 +334,6 @@ internal sealed partial class SmtEncoder
     private static bool ReadsBeyond(AstNode condition, IReadOnlyList<FieldDecl> fields) =>
         ModuleAnalysis.ReadsBeyond(condition, [.. fields.Select(f => f.Name)]);
 
-    /// <summary>That <paramref name="subject"/>, a value of
-    /// <paramref name="union"/>, is its variant <paramref name="variant"/>:
-    /// the recogniser a match arm reads.</summary>
     internal BoolExpr Recognises(Expr subject, string union, string variant) =>
         (BoolExpr)_ctx.MkApp(_exprEncoder.RecogniserFor(subject, union, variant), subject);
 

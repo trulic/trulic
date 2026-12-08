@@ -1,7 +1,0 @@
-module Test.Lib
-
-pure MakeWrong(a: Integer, b: Integer): Integer
-  verify "sum" { (1, 2) == 3 }
-{
-  return a + b;
-}

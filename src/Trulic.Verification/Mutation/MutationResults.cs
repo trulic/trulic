@@ -10,7 +10,6 @@ using Trulic.Compiler.Docs;
 
 namespace Trulic.Verification.Mutation;
 
-/// <summary>The editor projection of the persisted mutation evidence.</summary>
 internal static class MutationResults
 {
     public const string SchemaVersion = "3";

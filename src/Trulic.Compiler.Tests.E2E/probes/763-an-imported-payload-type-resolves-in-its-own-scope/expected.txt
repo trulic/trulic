@@ -1,3 +1,0 @@
-status: clean
-issue: #763
-agreement-pin: a consumer's own same-named alias must not change what a library's payload slot means

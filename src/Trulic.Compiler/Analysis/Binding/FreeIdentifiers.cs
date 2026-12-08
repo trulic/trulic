@@ -4,24 +4,8 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
-/// <summary>
-/// The free identifier names an expression references — a bare identifier, or
-/// the HEAD of a qualified / member path (<c>order</c> in <c>order.Amount</c>).
-/// One shared, deliberately OVER-APPROXIMATE walk that replaces the per-consumer
-/// hand-rolled walkers (<c>GuardReferencesName</c> / <c>ReferencesAnyColumn</c> /
-/// <c>TouchesStringColumn</c> / <c>CollectFreeIdentifiers</c>): it traverses
-/// every child via <see cref="AstWalk.Children"/> — so a node kind added to the
-/// shared traversal is covered here automatically — and ignores binder
-/// shadowing (a lambda parameter or arm binder re-using an outer name still
-/// counts as a reference). Over-approximation is sound for every consumer:
-/// shadow-dropping drops MORE guards (conservative — never a false narrowing),
-/// binding-relevance mints MORE consts and asserts MORE inherited checks (at
-/// worst an honest Refuse, never a silent pass), and string-column gating
-/// refuses MORE (honest).
-/// </summary>
 internal static class FreeIdentifiers
 {
-    /// <summary>Collect every referenced head name into <paramref name="into"/>.</summary>
     public static void CollectHeads(AstNode? node, ISet<string> into)
     {
         if (node is null) return;
@@ -38,22 +22,6 @@ internal static class FreeIdentifiers
             CollectHeads(child, into);
     }
 
-    /// <summary>
-    /// <see cref="CollectHeads"/> restricted to names the node EVALUATES:
-    /// the same walk over <see cref="AstWalk.EvaluatedChildren"/>, so
-    /// <c>match</c> arm patterns and <c>table</c> row patterns are excluded.
-    /// <para>
-    /// A pattern is a binder, not a read. <c>Active(Level) =&gt; true</c>
-    /// mentions <c>Level</c> but evaluates nothing named <c>Level</c>, so a
-    /// consumer asking "which values does this expression read" must not see
-    /// it. Ask this — not <see cref="CollectHeads"/> — whenever the answer
-    /// feeds a decision about the emitted code's DATA DEPENDENCIES (where a
-    /// value must already be in scope, which locals to gate on); ask
-    /// <see cref="CollectHeads"/> when the question is the over-approximate
-    /// "is this name mentioned anywhere", where counting a binder is the
-    /// conservative side.
-    /// </para>
-    /// </summary>
     public static void CollectEvaluatedHeads(AstNode? node, ISet<string> into)
     {
         if (node is null) return;
@@ -70,25 +38,9 @@ internal static class FreeIdentifiers
             CollectEvaluatedHeads(child, into);
     }
 
-    /// <summary>Whether the node references <paramref name="name"/>.</summary>
     public static bool ReferencesName(AstNode? node, string name) =>
         ReferencesAny(node, n => string.Equals(n, name, StringComparison.Ordinal));
 
-    /// <summary>
-    /// Whether <paramref name="node"/> references <paramref name="name"/> anywhere
-    /// OUTSIDE the subtree rooted at <paramref name="excluded"/> (compared by
-    /// reference, so the excluded node must be one the walk actually reaches).
-    /// <para>
-    /// This is the query a consumer needs to ask "could something I cannot see
-    /// have narrowed this value?" — <see cref="BoundSites"/> records the
-    /// narrowing it can attribute: an enclosing branch, arm or row, and since
-    /// #751 an early-exit guard clause (<c>if (n &lt;= 5) { return … }</c>).
-    /// Other flow-sensitive narrowing carries no recorded guard, and a
-    /// consumer that answers over such a value without seeing the narrowing
-    /// reasons over a domain wider than the real one. Over-approximate on
-    /// purpose: any mention counts, narrowing or not.
-    /// </para>
-    /// </summary>
     public static bool ReferencesNameOutside(AstNode? node, AstNode excluded, string name)
     {
         if (node is null || ReferenceEquals(node, excluded)) return false;
@@ -104,8 +56,6 @@ internal static class FreeIdentifiers
         return false;
     }
 
-    /// <summary>Whether any referenced head name satisfies
-    /// <paramref name="predicate"/> (short-circuits).</summary>
     public static bool ReferencesAny(AstNode? node, Func<string, bool> predicate)
     {
         if (node is null) return false;

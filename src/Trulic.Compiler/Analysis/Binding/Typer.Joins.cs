@@ -5,60 +5,25 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
-/// <summary>Whether the results of a branch no slot types join, and at what
-/// type (#1216), as the typing pass records it
-/// (<see cref="TypedModule.JoinAt"/>): <see cref="Agrees"/> when they do, with
-/// <see cref="Type"/> the type the emitter lands every result at, or null
-/// where the host joins them itself (one type, or plain numbers).
-/// <see cref="Unknown"/> when a result types as nothing and is no builder, so
-/// nothing here judges it.</summary>
 internal sealed record BranchJoin(
     bool Agrees, BoundType? Type, bool Unknown, IReadOnlyList<(AstNode Leaf, BoundType Type)> Results)
 {
     public bool RefusedSiblings { get; init; }
 
-    /// <summary>The traits every result declares, where the results do not
-    /// join: two or more, and nothing picks one.</summary>
     public IReadOnlyList<BoundType> Traits { get; init; } = [];
 
-    /// <summary>The unions whose type cases hold every result, where the
-    /// results do not join because a trait or another union holds them
-    /// too (#1241, D4).</summary>
     public IReadOnlyList<BoundType> Unions { get; init; } = [];
 }
 
-/// <summary>A branch whose result <paramref name="Result"/> has no common
-/// type with an earlier result of type <paramref name="Earlier"/>, as the
-/// typing pass records it (<see cref="TypedModule.DisagreementsBelow"/>).</summary>
 internal sealed record BranchDisagreement(
     AstNode Branch, AstNode Result, BoundType Earlier, BoundType Other, ConversionLattice.Mismatch? Mismatch,
     string? BuiltInReason = null)
 {
-    /// <summary>The traits both results declare, when two or more do and so
-    /// none is the join (#1241, D4).</summary>
     public IReadOnlyList<BoundType> Traits { get; init; } = [];
 
-    /// <summary>The unions whose type cases hold both results, when they and
-    /// the shared traits are two or more candidates and so none is the join
-    /// (#1241, D4).</summary>
     public IReadOnlyList<BoundType> Unions { get; init; } = [];
 }
 
-/// <summary>
-/// The join of the results of a branch that no slot types (#1216, #1241 AC4).
-/// A slot gives each result of an <c>if</c>, <c>match</c> or <c>table</c> its
-/// type, so the emitter lands each one there; where nothing does, the host
-/// reads the branch's type from its results alone, and two results of
-/// different declarations, or of two instantiations of one generic shape or
-/// entity, have none (CS0173, CS8506). The typing pass judges the whole set as
-/// a value at a slot is judged (<see cref="ConversionLattice.Judge"/>): the
-/// results agree when one of them is a type every result fills, so two shapes
-/// beside a trait result they declare agree, and an alias and its base, the
-/// variants of one union, <c>None</c> beside <c>Some(x)</c>, an empty list
-/// beside a full one and two numeric types agree. It records the join, and
-/// where there is none the first result that disagrees, so the rule that
-/// refuses it and the emitter that lands each result read one answer.
-/// </summary>
 internal sealed partial class Typer
 {
     private static (AstNode Earlier, AstNode Other, ConversionLattice.SiblingPair Pair)? SiblingJoin(
@@ -76,14 +41,6 @@ internal sealed partial class Typer
             + "widen each source with a base-annotated `let` before joining them";
     }
 
-    /// <summary>
-    /// Whether the results of <paramref name="branch"/> join, and at what
-    /// type: the one type a candidate is, among the results' own common type
-    /// (<see cref="ExpressionTypes.CommonType"/>), each result's type and each
-    /// read through its aliases, that every result fills (<see cref="Fills"/>)
-    /// and lands at, layer by layer (<see cref="Lands"/>). Plain built-in
-    /// numbers are joined by the host as whole values.
-    /// </summary>
     private static BranchJoin Join(AstNode branch, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis)
     {
         var leaves = ResultFlow.Leaves(branch).Select(Unwrap).ToList();
@@ -100,9 +57,6 @@ internal sealed partial class Typer
             }
             if (leaf is ListExpr or SomeExpr || IsNone(leaf))
             {
-                // A builder that types as nothing on its own, as `Some(1)`
-                // or `[]`, lands at the others' type; a `Some` of a payload
-                // that types takes part as an option of it.
                 needsSlot = true;
                 if (BuilderType(leaf, typeOf, analysis, 0) is { } built)
                 {
@@ -124,19 +78,10 @@ internal sealed partial class Typer
         var candidates = new List<BoundType>();
         if (ExpressionTypes.CommonType(typed, analysis) is { } common)
             candidates.Add(common);
-        // An alias and its base join at the base (§3.7.5), so the bases are
-        // tried before the results' own types.
         candidates.AddRange(typed.Select(type => ExpressionTypes.UnaliasedType(type, analysis)).OfType<BoundType>());
         candidates.AddRange(typed);
-        // Containers whose numbers widen in different directions join at
-        // the wider number at each layer: a `Map<Integer, Decimal>` beside
-        // a `Map<Decimal, Integer>` at `Map<Decimal, Decimal>`.
         if (LayerJoin(typed, analysis) is { } layered)
             candidates.Add(layered);
-        // Shapes and entities with no common type join at the one trait they
-        // all declare, or at the one union that lists each of their types as
-        // a case (#1241, D4), after every type above. A trait and a union,
-        // or two of either, leave nothing to pick.
         var traits = SharedTraits(typed, analysis);
         var unions = UnionsListing(typed, analysis);
         if (ConversionLattice.JoinPicksOne(traits.Count + unions.Count))
@@ -156,11 +101,6 @@ internal sealed partial class Typer
         return new BranchJoin(false, null, unknown, read) { Traits = traits, Unions = unions };
     }
 
-    /// <summary>The first result of <paramref name="branch"/> that disagrees
-    /// with an earlier one, where its results do not join; null where they
-    /// do. Each result below the branch, through nested branches and the
-    /// builders below them, is read as the value it is inside the containers
-    /// it sits in below the branch.</summary>
     private static BranchDisagreement? Disagreement(
         AstNode branch, BranchJoin join, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis)
     {
@@ -171,8 +111,6 @@ internal sealed partial class Typer
         {
             var node = Unwrap(result.Node);
             var type = typeOf(node);
-            // A `Some` that types as nothing on its own, as `Some(1)`, is an
-            // option of its payload's type when that types.
             if (type is null && node is SomeExpr { Value: var payload } && typeOf(payload) is { } held)
                 type = analysis.BuiltInType("Option", [held], held.Type.Location);
             if (type is not null)
@@ -191,9 +129,6 @@ internal sealed partial class Typer
                     Unions = join.Traits.Count + join.Unions.Count > 1 ? join.Unions : [],
                 };
             }
-            // A list or an option of a shape beside one of a trait it
-            // declares: the declarations agree, but the host converts no
-            // container to one of another element.
             if (Enumerable.Range(0, i)
                     .Where(j => !Fills(landed[i], landed[j], analysis) && !Fills(landed[j], landed[i], analysis))
                     .Select(j => (Earlier: landed[j], Mismatch: ElementMismatch(landed[j], landed[i], analysis)))
@@ -202,10 +137,6 @@ internal sealed partial class Typer
                 return new BranchDisagreement(branch, group[i].Node, inside.Earlier, landed[i], element);
             }
         }
-        // Built-in types, or containers, that land at no one type: the first
-        // pair neither of which lands at the other, else the first result that
-        // differs from the first. An empty list among the results is
-        // TRULIC2121's, which names what it lacks.
         if (ResultFlow.Leaves(branch).Any(leaf => Unwrap(leaf) is ListExpr { Elements.Count: 0 }))
             return null;
         for (var i = 1; i < landed.Count; i++)
@@ -216,8 +147,6 @@ internal sealed partial class Typer
                     return new BranchDisagreement(branch, group[i].Node, landed[j], landed[i], null,
                         BuiltInReason(landed[j], landed[i], analysis));
                 }
-        // Else the first result, as the join read it, that differs from the
-        // first: a builder that types only by its syntax among them.
         for (var i = 1; i < join.Results.Count; i++)
         {
             var (first, other) = (join.Results[0].Type, join.Results[i].Type);
@@ -228,9 +157,6 @@ internal sealed partial class Typer
         return null;
     }
 
-    /// <summary>The traits every result's shape or entity declares, in the
-    /// order the first declares them. Empty when a result is no shape or
-    /// entity.</summary>
     private static List<BoundType> SharedTraits(IReadOnlyList<BoundType> types, ModuleAnalysis analysis)
     {
         List<BoundType>? shared = null;
@@ -254,10 +180,6 @@ internal sealed partial class Typer
         return shared ?? [];
     }
 
-    /// <summary>The visible unions that list the type of every result as a
-    /// case of its own (#1241, D4): <c>union Pay(Card, Invoice)</c> for a
-    /// <c>Card</c> and an <c>Invoice</c>. A generic union is none: nothing
-    /// here gives its type arguments.</summary>
     private static List<BoundType> UnionsListing(IReadOnlyList<BoundType> types, ModuleAnalysis analysis)
     {
         var unions = new List<BoundType>();
@@ -276,10 +198,6 @@ internal sealed partial class Typer
         return unions;
     }
 
-    /// <summary>The type a builder that types as nothing on its own gives,
-    /// read from its syntax the same way wherever it is asked: a literal's
-    /// own type, a <c>Some</c> as an option of its payload's, and a list
-    /// literal as a list of its first element that types.</summary>
     private static BoundType? BuilderType(AstNode result, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis, int depth)
     {
         var node = Unwrap(result);
@@ -302,28 +220,6 @@ internal sealed partial class Typer
 
     private static AstNode Unwrap(AstNode node) => node is ExprStatement { Expression: var inner } ? inner : node;
 
-    /// <summary>
-    /// The type each of <paramref name="results"/> takes part in the join of
-    /// a merge with no slot as (§3.3.1, #1473), where one of them is a
-    /// construction refused for a sibling pair (<see cref="TypedModule.RefusedInstance"/>),
-    /// or a list or a <c>Some</c> of one: that construction joins at the
-    /// instance its own fields agree on, and a parameter with a sibling pair
-    /// matches any type, so it takes the argument of the first other result
-    /// that agrees with that instance everywhere else, and else its first
-    /// evidence. Inside a list or a <c>Some</c> result, the other results'
-    /// element or payload types count as such results too
-    /// (passed down as peers), so the parameter matches any type at every
-    /// depth. Every other result is its own type, except an open one: a
-    /// <c>[]</c>, a <c>None</c>, or a result whose type is still open
-    /// (<c>List&lt;Quad&gt;</c>, read from refused syntax). It takes the
-    /// others' type where all of them that have one agree, and else none.
-    /// Null where no result holds such a construction.
-    /// </summary>
-    /// <remarks>An open result that takes no type is in the answer as null,
-    /// and so is a list, a <c>Some</c> or a branch whose own join is refused
-    /// (<c>[R, RF]</c>): it gives the join no type, as in the control, and
-    /// the others type it. Any other result with no type is left out, so its
-    /// own reading stands.</remarks>
     internal static Dictionary<AstNode, BoundType?>? JoinTypes(
         IEnumerable<AstNode> results, Func<AstNode, BoundType?> typeOf, TypedModule typed, ModuleAnalysis analysis)
     {
@@ -355,8 +251,6 @@ internal sealed partial class Typer
         var refusedWithin = parts.Where(part => types[part] is null
             && (part is ListExpr or SomeExpr || part is ConstructExpr map && Walker.OpenMap(map) || ResultFlow.Branches(part))
             && HoldsARefusal(part, typeOf, typed)).ToList();
-        // An open result lands at the others' type, not at one read from a
-        // refused construction's syntax, where the others agree on one.
         var others = parts.Where(part => !openParts.Contains(part) && types[part] is not null).Select(part => types[part]!).ToList();
         var landing = others is [var first, ..] && others.All(other => ModuleAnalysis.SameType(other, first)) ? first : null;
         foreach (var part in openParts)
@@ -365,8 +259,6 @@ internal sealed partial class Typer
         return types;
     }
 
-    /// <summary>Whether <paramref name="type"/> holds a generic declaration
-    /// with no type arguments (<c>Quad</c> in <c>List&lt;Quad&gt;</c>).</summary>
     private static bool OpenWithin(BoundType type, ModuleAnalysis analysis) =>
         type.TypeArguments.Count == 0
             ? analysis.GenericUnionOf(type) is not null
@@ -374,14 +266,8 @@ internal sealed partial class Typer
                  && analysis.DeclarationOf(resolved) is { Arity: > 0, Declaration: Ast.ShapeDecl or Ast.EntityDecl }
             : type.TypeArguments.Any(argument => OpenWithin(argument, analysis));
 
-    /// <summary>Whether <paramref name="part"/> is an empty result: a
-    /// <c>[]</c>, a <c>None</c>, or a list of them (<c>[[]]</c>).</summary>
     private static bool Empty(AstNode part) => part is ListExpr list ? list.Elements.All(element => Empty(Unwrap(element))) : IsNone(part);
 
-    /// <summary>Whether <paramref name="node"/> is a refused construction
-    /// with no type, or a list, a <c>Some</c>, a branch or an open map
-    /// literal that holds one, whose type the syntax or its parts alone give
-    /// at most (<c>List&lt;Quad&gt;</c>).</summary>
     private static bool HoldsARefusal(AstNode node, Func<AstNode, BoundType?> typeOf, TypedModule typed) =>
         node switch
         {
@@ -431,8 +317,6 @@ internal sealed partial class Typer
             : null;
     }
 
-    /// <summary>The results of a branch, one level down: a nested branch is
-    /// one result, and joins through its own results.</summary>
     internal static IEnumerable<AstNode> BranchResults(AstNode branch) => Unwrap(branch) switch
     {
         IfExpr conditional => [Unwrap(conditional.ThenBranch), Unwrap(conditional.ElseBranch)],
@@ -442,16 +326,12 @@ internal sealed partial class Typer
         _ => [],
     };
 
-    /// <summary>The one type all of <paramref name="parts"/> join at, or null
-    /// where one has none or two disagree: that join is refused.</summary>
     private static BoundType? Agreed(Dictionary<AstNode, BoundType?>? parts) =>
         parts is { Count: > 0 } && parts.Values.First() is { } first
         && parts.Values.All(other => other is not null && ModuleAnalysis.SameType(other, first))
             ? first
             : null;
 
-    /// <summary>The element or payload types of the <paramref name="holder"/>
-    /// types among <paramref name="peers"/>.</summary>
     private static List<BoundType> Inner(IReadOnlyList<BoundType> peers, string holder) =>
         [.. peers.Where(peer => peer.Identity is BoundTypeIdentity.BuiltIn { Name: var name } && name == holder
                 && peer.TypeArguments.Count == 1)
@@ -460,25 +340,10 @@ internal sealed partial class Typer
     private static bool IsNone(AstNode node) =>
         node is NoneExpr or IdentifierExpr { Name: "None" } or LiteralExpr { Kind: LiteralKind.None };
 
-    /// <summary>Results the host joins as whole values with no slot: plain
-    /// built-in numbers. A <c>LocalDateTime</c> beside an <c>Instant</c> is
-    /// not one: the conversion lattice has no step between them (§3.15.1),
-    /// and the host's would read the machine's zone (#835).</summary>
     private static bool HostJoins(IReadOnlyList<BoundType> types) =>
         types.All(type => type is { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 }
                           && ConversionLattice.IsNumeric(name));
 
-    /// <summary>
-    /// Whether a result lands at <paramref name="join"/> as the emitter lands
-    /// it there: a branch through each of its results; a <c>Some</c>, a list
-    /// literal, a <c>List.Repeat</c> or an added item through each part, at
-    /// the element, and a map literal through each key and value (a builder
-    /// lands its parts, so a stored part starts its own layers there);
-    /// <c>None</c> at any option; a whole-number constant at a number it
-    /// fits, a fractional one at <c>Decimal</c>; and any other value as it is
-    /// stored (<see cref="ConversionLattice.StoredLands"/>). A part that types
-    /// as nothing is not judged here.
-    /// </summary>
     private static bool Lands(AstNode result, BoundType join, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis, int depth)
     {
         var node = Unwrap(result);
@@ -517,10 +382,6 @@ internal sealed partial class Typer
         return typeOf(node) is not { } type || ConversionLattice.StoredLands(type, join, analysis);
     }
 
-    /// <summary>The stored containers' join taken layer by layer, each
-    /// layer at the wider number (<see cref="ConversionLattice.ComparisonJoin"/>);
-    /// null where a result is no stored container or a layer has no
-    /// join.</summary>
     private static BoundType? LayerJoin(IReadOnlyList<BoundType> types, ModuleAnalysis analysis)
     {
         BoundType? joined = null;
@@ -545,8 +406,6 @@ internal sealed partial class Typer
     private static string? ContainerName(BoundType type) =>
         type.Identity is BoundTypeIdentity.BuiltIn { Name: var name } ? name : null;
 
-    /// <summary>Why two built-in results have no common type, naming the
-    /// layer where they part; null where either holds a declaration there.</summary>
     private static string? BuiltInReason(BoundType earlier, BoundType other, ModuleAnalysis analysis)
     {
         if (ExpressionTypes.UnaliasedType(earlier, analysis) is not { } left
@@ -557,8 +416,6 @@ internal sealed partial class Typer
         while (ConversionLattice.IsStoredContainer(left) && ConversionLattice.IsStoredContainer(right)
                && string.Equals(ContainerName(left), ContainerName(right), StringComparison.Ordinal))
         {
-            // A map parts at its key where the keys have no join, else at
-            // its value.
             var at = left.TypeArguments.Count == 2
                 && ConversionLattice.ComparisonJoin(left.TypeArguments[0], right.TypeArguments[0], analysis) is null ? 0
                 : left.TypeArguments.Count - 1;
@@ -566,8 +423,6 @@ internal sealed partial class Typer
         }
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
         var numbers = ConversionLattice.IsNumeric(left.Type.Name) && ConversionLattice.IsNumeric(right.Type.Name);
-        // Two numbers as whole values are refused only where an alias keeps
-        // them apart: it lands at its own base, and widens only at a slot.
         if (numbers && (Aliased(earlier, analysis) ?? Aliased(other, analysis)) is { } alias)
             return $"`{alias.Type.Format()}` lands only at its base `{ExpressionTypes.UnaliasedType(alias, analysis)!.Type.Format()}` where no slot widens it";
         if ((left.Type.Name, right.Type.Name) is ("LocalDateTime", "Instant") or ("Instant", "LocalDateTime"))
@@ -581,12 +436,6 @@ internal sealed partial class Typer
             ? type
             : null;
 
-    /// <summary>Whether a result of type <paramref name="type"/> lands at
-    /// <paramref name="candidate"/>: the declarations agree
-    /// (<see cref="ConversionLattice.Judge"/>), and a trait is one the
-    /// result's declaration declares. Inside a <c>List</c>, an
-    /// <c>Option</c> or a <c>Map</c> a trait is filled only by itself, since the host converts
-    /// no container to one of another element.</summary>
     private static bool Fills(BoundType type, BoundType candidate, ModuleAnalysis analysis)
     {
         if (ConversionLattice.Judge(type, candidate, analysis) is not null)
@@ -600,10 +449,6 @@ internal sealed partial class Typer
             || ModuleAnalysis.SameType(Innermost(typeElement, analysis), Innermost(candidateElement, analysis));
     }
 
-    /// <summary>The element of a <c>List</c>, the payload of an
-    /// <c>Option</c> or the value of a <c>Map</c>, through aliases; null for
-    /// any other type. A map's key holds no trait and no container
-    /// (TRULIC2125), so its value is the layer a trait can be in.</summary>
     private static BoundType? Element(BoundType type, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(type)?.Base switch
         {
@@ -612,10 +457,6 @@ internal sealed partial class Typer
             _ => null,
         };
 
-    /// <summary>The type inside every <c>Option</c>, <c>List</c> and
-    /// <c>Map</c> value layer, through aliases. An alias that names itself through a container
-    /// (<c>type A: List&lt;A&gt;</c>) has no innermost type, so the walk
-    /// stops at the layer it repeats and gives that layer.</summary>
     private static BoundType Innermost(BoundType type, ModuleAnalysis analysis)
     {
         var seen = new List<BoundType>();
@@ -629,9 +470,6 @@ internal sealed partial class Typer
         return analysis.ResolveBaseType(type)?.Base ?? type;
     }
 
-    /// <summary>The two declarations inside the containers of two results
-    /// that do not fill each other, as a mismatch of declarations; null when
-    /// either holds no declaration.</summary>
     private static ConversionLattice.Mismatch? ElementMismatch(BoundType earlier, BoundType other, ModuleAnalysis analysis) =>
         analysis.DeclarationOf(Innermost(earlier, analysis)) is { } earlierDeclaration
         && analysis.DeclarationOf(Innermost(other, analysis)) is { } otherDeclaration
@@ -639,8 +477,6 @@ internal sealed partial class Typer
             ? new ConversionLattice.Mismatch(ConversionLattice.Misfit.Declaration, earlierDeclaration, otherDeclaration)
             : null;
 
-    /// <summary>Why two results have no common type: neither fills the
-    /// other's type. Null where either does.</summary>
     private static ConversionLattice.Mismatch? Clash(BoundType earlier, BoundType other, ModuleAnalysis analysis) =>
         ConversionLattice.Judge(earlier, other, analysis) is { } mismatch
         && ConversionLattice.Judge(other, earlier, analysis) is not null

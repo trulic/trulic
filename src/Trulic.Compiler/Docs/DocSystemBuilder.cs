@@ -7,62 +7,31 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Docs;
 
-/// <summary>What a build measured for the docs. Each part is null when the build did not measure it.</summary>
 public sealed record DocRunFacts
 {
-    /// <summary>What the build's run answered for each claim; null when the build ran no claims.</summary>
     public DocClaimRun? Claims { get; init; }
 
-    /// <summary>The module rollup: the badge of each module that declares a claim (#407, #787).</summary>
     public IReadOnlyDictionary<string, DocModuleBadge>? ModuleBadges { get; init; }
 
-    /// <summary>The trust entries only a build knows.</summary>
     public IReadOnlyList<ModuleTrustEntry>? BuildTrust { get; init; }
 
-    /// <summary>The callers' rows that took each function's outcomes, keyed by <c>Module.Function</c>.</summary>
     public IReadOnlyDictionary<string, DocCallerCredit>? CallerCredit { get; init; }
 
-    /// <summary>The measured lines and outcomes of each outcome owner.</summary>
     public IReadOnlyDictionary<string, DocOwnerFigures>? OwnerFigures { get; init; }
 
-    /// <summary>The measured coverage and mutation evidence.</summary>
     public DocEvidenceReport? Evidence { get; init; }
 }
 
-/// <summary>
-/// What a run answered for the claims of a system, keyed by
-/// <see cref="DocVerificationStatus.KeyFor"/>. A claim the run declares and
-/// <see cref="Results"/> does not hold got no result.
-/// </summary>
-/// <param name="Results">The result of each answered claim under its <see cref="DocVerificationStatus.Verify"/> or <see cref="DocVerificationStatus.Forall"/> key.</param>
-/// <param name="UncertifiedArrows">The arrows whose chain the solver could not state (#744), each under its <see cref="DocVerificationStatus.Arrow"/> key.</param>
 public sealed record DocClaimRun(
     IReadOnlyDictionary<string, ClaimResult> Results,
     IReadOnlyCollection<string> UncertifiedArrows);
 
-/// <summary>A diagnostic the docs found in a module's source.</summary>
 public sealed record DocDiagnostic(string Module, Diagnostic Diagnostic);
 
-/// <summary>The doc model of a system, and the diagnostics building it found.</summary>
 public sealed record DocBuild(DocSystem System, IReadOnlyList<DocDiagnostic> Diagnostics);
 
-/// <summary>
-/// Builds the <see cref="DocSystem"/> of a system from its modules, once per
-/// build (#1381). It owns every fact a docs format shows: the badges,
-/// redaction (ADR-0017), trust entries, obligations, evidence and transition
-/// graphs, so each format renders the model and no format reads the AST.
-/// It also reports what the docs find wrong in the source: an unknown
-/// tracker prefix (<see cref="DiagnosticCodes.FulfillsUnknownTracker"/>) and a transition state that is not a case of
-/// the governed union.
-/// </summary>
 public static partial class DocSystemBuilder
 {
-    /// <summary>Builds the model of <paramref name="modules"/>.</summary>
-    /// <param name="modules">Every module of the system.</param>
-    /// <param name="analysis">The analysis, which gives each row and example value its type and each outcome
-    /// owner its complexity; null renders no types, and the build analyzes the modules for the complexities.</param>
-    /// <param name="config">The system's <c>trulic.json</c>, for the namespace prefix and the trackers.</param>
-    /// <param name="run">What the build measured; null for a build that ran no claims.</param>
     public static DocBuild Build(
         IReadOnlyList<ModuleDecl> modules,
         AnalysisResult? analysis = null,
@@ -70,8 +39,6 @@ public static partial class DocSystemBuilder
         DocRunFacts? run = null) =>
         Build(modules, analysis is null ? DocInferredTypes.None : DocInferredTypes.From(analysis), analysis, config, run);
 
-    /// <summary>Builds the model with the types <paramref name="inferred"/> gives each row and example value.
-    /// The modules are analyzed for each outcome owner's complexity.</summary>
     internal static DocBuild Build(
         IReadOnlyList<ModuleDecl> modules,
         DocInferredTypes inferred,
@@ -90,8 +57,6 @@ public static partial class DocSystemBuilder
         var context = new Context(modules, inferred,
             DocOutcomeOwners.Complexities(analysis ?? SemanticAnalyzer.Analyze(modules, config)),
             config ?? TrulicProjectConfig.Empty, run ?? new DocRunFacts());
-        // ADR-0017, review N20: a row's literal reads its tagged fields as the
-        // placeholder, in every section that writes a row.
         using var taggedFields = DocTaggedFields.Use(DocTaggedFields.Of(modules, context.RedactingTagNames));
         using var rejections = DocRejections.Use(inferred.RejectionErrors(modules));
 
@@ -116,36 +81,28 @@ public static partial class DocSystemBuilder
         return new DocBuild(system, diagnostics);
     }
 
-    /// <summary>What every module of one build shares.</summary>
     private sealed class Context(
         IReadOnlyList<ModuleDecl> modules, DocInferredTypes inferred, IReadOnlyDictionary<string, int> complexities,
         TrulicProjectConfig config, DocRunFacts run)
     {
         public IReadOnlyList<ModuleDecl> Modules { get; } = modules;
 
-        /// <summary>Each outcome owner's complexity, measured on the rewritten tree (<see cref="DocOutcomeOwners.Complexities"/>).</summary>
         public IReadOnlyDictionary<string, int> Complexities { get; } = complexities;
         public TrulicProjectConfig Config { get; } = config;
         public DocRunFacts Run { get; } = run;
         public DocInferredTypes Inferred { get; } = inferred;
 
-        /// <summary>Cross-module extern reach, computed once (#280).</summary>
         public ExternTaintAnalyzer ExternTaint { get; } = ExternTaintAnalyzer.Analyze(modules);
 
-        /// <summary>The variants code generation adds to an error an extern rejects with (#380).</summary>
         public HashSet<(string Module, string Name)> Injected { get; } = ExternContracts.InjectedErrors(modules);
 
-        /// <summary>Tags whose values never reach a page (#406, ADR-0017), across the whole system.</summary>
         public HashSet<string> RedactingTagNames { get; } = DocRedaction.CollectRedactingTagNames(modules);
 
-        /// <summary>The names of the functions whose return carries a redacting tag, across the whole system.</summary>
         public HashSet<string> RedactingFunctions { get; } = RedactingReturns(modules, DocRedaction.CollectRedactingTagNames(modules));
 
-        /// <summary>A field machine's states resolve through the module's imports, as the generated <c>IsTerminal</c> resolves them.</summary>
         public IReadOnlyDictionary<string, ModuleDecl> ModuleLookup { get; } = CSharpEmitter.BuildModuleLookup(modules);
     }
 
-    /// <summary>What the declarations of one module share.</summary>
     private sealed class ModuleScope(Context context, ModuleDecl module, ModuleAnalysis analysis)
     {
         public Context Context { get; } = context;
@@ -153,7 +110,6 @@ public static partial class DocSystemBuilder
         public ModuleAnalysis Analysis { get; } = analysis;
         public string Name => Module.Name;
 
-        /// <summary>The diagnostics of each declaration, gathered while it is built.</summary>
         public Dictionary<AstNode, List<Diagnostic>> Diagnostics { get; } = new(ByReference.Instance);
 
         public List<Diagnostic> DiagnosticsOf(AstNode declaration)
@@ -167,12 +123,8 @@ public static partial class DocSystemBuilder
 
         public string? InferredOf(AstNode value) => Context.Inferred.InferredOf(Name, value);
 
-        /// <summary>The status-map key's owner for a claim on a declaration: the
-        /// verification driver files those rows under <c>Module.Decl</c>.</summary>
         public string TargetOf(string declaration) => Name.Length == 0 ? declaration : Name + "." + declaration;
 
-        /// <summary>The arguments of <paramref name="call"/> the docs hide
-        /// (<see cref="DocRowDisclosure.ProtectedArguments"/>).</summary>
         public List<int>? ProtectedArguments(CallExpr call) =>
             DocRowDisclosure.ProtectedArguments(call, Analysis, Context.RedactingTagNames);
     }
@@ -231,8 +183,6 @@ public static partial class DocSystemBuilder
             run.ModuleBadges is null ? null
                 : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims);
 
-        // The diagnostics in the order the module's page shows its
-        // declarations: the public ones kind by kind, then the private ones.
         foreach (var isPrivate in new[] { false, true })
             foreach (var kind in isPrivate ? PageKinds : PublicPageKinds)
                 foreach (var declaration in declarations.Where(d => d.GetType() == kind
@@ -243,8 +193,6 @@ public static partial class DocSystemBuilder
         return built;
     }
 
-    /// <summary>Compares declarations by reference: two records that read the
-    /// same are still two declarations.</summary>
     private sealed class ByReference : IEqualityComparer<AstNode>
     {
         public static readonly ByReference Instance = new();
@@ -252,15 +200,12 @@ public static partial class DocSystemBuilder
         public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
-    /// <summary>The declaration kinds in the order a module page lists its private ones.</summary>
     private static readonly Type[] PageKinds =
     [
         typeof(TypeAliasDecl), typeof(TraitDecl), typeof(UnionDecl), typeof(EnumDecl),
         typeof(ErrorDecl), typeof(ShapeDecl), typeof(EntityDecl), typeof(FunctionDecl),
     ];
 
-    /// <summary>The declaration kinds in the order a module page lists its
-    /// public ones: the functions first, whose rules the declarations support (#1384).</summary>
     private static readonly Type[] PublicPageKinds = [typeof(FunctionDecl), .. PageKinds.Where(kind => kind != typeof(FunctionDecl))];
 
     private static DocOutcomeOwnerKind OwnerKind(string kind) => kind switch
@@ -280,7 +225,6 @@ public static partial class DocSystemBuilder
         _ => throw new ArgumentOutOfRangeException(nameof(visibility), visibility, "not a visibility"),
     };
 
-    /// <summary>A doc comment as the docs show it, or null when there is none or it holds no text.</summary>
     private static string? Docs(DocComment? doc)
     {
         if (doc is null) return null;
@@ -288,8 +232,6 @@ public static partial class DocSystemBuilder
         return cleaned.Length == 0 ? null : cleaned;
     }
 
-    /// <summary>A tag as applied, its arguments at tagged fields of the tag
-    /// read as the placeholder (ADR-0017).</summary>
     private static DocTagUse TagUse(TagApplication tag) =>
         new(tag.Name, TrulicExpressionFormatter.FormatTag(DocTaggedFields.Current?.Redact(tag) ?? tag));
 
@@ -348,8 +290,6 @@ public static partial class DocSystemBuilder
         new(en.Name, VisibilityOf(en.Visibility), Docs(en.Doc),
             [.. en.EffectiveDiscriminants().Select(pair => new DocEnumMember(pair.Member.Name, Docs(pair.Member.Doc), pair.Value, pair.Member.Alias))]);
 
-    /// <summary>An error with its effective variants (#380): the declared ones
-    /// and those code generation adds, marked, so the docs match the emitted type.</summary>
     private static DocError Error(ModuleScope scope, ErrorDecl error)
     {
         var declared = new HashSet<string>(error.Variants.Select(v => v.Name), StringComparer.Ordinal);
@@ -402,15 +342,11 @@ public static partial class DocSystemBuilder
             coverage);
     }
 
-    /// <summary>A shape's or an entity's block, over the union its field
-    /// names, resolved through the module's imports.</summary>
     private static (DocTransitionGraph?, DocTransitionCoverage?) HostTransitions(
         ModuleScope scope, AstNode host, TransitionsBlock transitions, IReadOnlyList<FieldDecl> fields, string anchorBase, string name)
     {
         var lookup = scope.Context.ModuleLookup;
         var statusUnion = TransitionEmitter.GovernedUnion(fields, transitions, scope.Module, lookup)
-            // The union is out of reach (an unreferenced module): a block with
-            // no states, which validates nothing.
             ?? new UnionDecl("__unknown__", Array.Empty<string>(), Array.Empty<UnionVariant>(), null, transitions.Location);
         return Transitions(scope, host, transitions, statusUnion, anchorBase, scope.TargetOf(name),
             TransitionCoverage.UnionOwner(statusUnion, scope.Module, lookup));
@@ -421,8 +357,6 @@ public static partial class DocSystemBuilder
             block.TraitName,
             [.. block.Mappings.Select(m => new DocTraitMapping(m.TraitField, string.Join(".", m.SourcePath)))]))];
 
-    /// <summary>An example with its assignments. A value at a field that
-    /// carries a redacting tag is left out and marked (#406, ADR-0017).</summary>
     private static DocExample Example(ModuleScope scope, ExampleBlock example, IReadOnlyList<FieldDecl> fields)
     {
         var redacting = scope.Context.RedactingTagNames;
@@ -432,8 +366,6 @@ public static partial class DocSystemBuilder
             var path = string.Join(".", assignment.Path);
             return field is not null && DocRedaction.ShouldRedact(field.Tags, redacting)
                 ? new DocExampleAssignment(path, new DocValue.Redacted(), null)
-                // A record the value builds reads its own tagged fields as
-                // the placeholder (review N20), as a row's literal does.
                 : new DocExampleAssignment(path,
                     Value(scope, DocTaggedFields.Current?.Redact(assignment.Value) ?? assignment.Value),
                     scope.InferredOf(assignment.Value));
@@ -450,15 +382,11 @@ public static partial class DocSystemBuilder
             assertion => DocRowDisclosure.RedactedInputs(function, scope.Context.RedactingTagNames, assertion, scope.Analysis.Typed.RowSlotOf),
             DocRowDisclosure.RedactsResult(function, scope.Context.RedactingTagNames));
 
-        // #751: `rejects A | B` is a set of channels. An extern's effective
-        // clause holds the one channel it injects too.
         var effectiveRejects = ExternContracts.GetEffectiveRejects(function);
         var channels = effectiveRejects is null ? []
             : function.Kind == FunctionKind.Extern ? [effectiveRejects.Format()]
             : function.RejectsChannels.Select(c => c.Format()).ToList();
 
-        // Every reference the function and its claims fulfil, so one sweep
-        // finds every claim it owns; each block keeps its own too.
         var fulfills = function.Fulfills
             .Concat(function.VerifyBlocks.SelectMany(v => v.Fulfills))
             .Concat(function.ForallBlocks.SelectMany(p => p.Fulfills))
@@ -528,9 +456,6 @@ public static partial class DocSystemBuilder
             anchor.Transition,
             AnchorResult(anchor, built)))]);
 
-    /// <summary>The result of the verify block a verification anchor names,
-    /// read from the block the module already built; null for any other
-    /// anchor.</summary>
     private static ClaimResult? AnchorResult(GovernanceViews.Anchor anchor, IReadOnlyList<DocModule> built)
     {
         if (anchor.Verification is not { } block)
@@ -570,19 +495,11 @@ public static partial class DocSystemBuilder
                 site.Field))],
             entry.PropagatesThrough.ToList());
 
-    /// <summary>
-    /// Reports each reference of <paramref name="ids"/> that looks like a
-    /// tracker identifier (<c>PREFIX-digits</c>) whose prefix no tracker of
-    /// <c>trulic.json</c> names (<see cref="DiagnosticCodes.FulfillsUnknownTracker"/>). A reference a template
-    /// substitutes, and one that names no tracker, needs nothing.
-    /// </summary>
     private static void CheckTrackers(Context context, IEnumerable<string> ids, SourceLocation location, List<Diagnostic> diagnostics)
     {
         var trackers = context.Config.Trackers;
         foreach (var id in ids)
         {
-            // Compare by content: Regex.Replace returns a fresh string whenever
-            // its evaluator runs, matched or not.
             if (!string.Equals(TrackerLinkSubstitution.Apply(id, trackers), id, StringComparison.Ordinal))
                 continue;
             if (TrackerLinkSubstitution.LooksLikeTrackerRef(id, out var prefix) && !trackers.ContainsKey(prefix!))

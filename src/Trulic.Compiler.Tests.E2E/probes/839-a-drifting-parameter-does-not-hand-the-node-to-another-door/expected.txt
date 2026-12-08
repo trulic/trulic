@@ -1,3 +1,0 @@
-status: clean
-issue: #839
-agreement-pin: a consumer's own same-named alias must not move a qualified spelling from the call door to the payload door

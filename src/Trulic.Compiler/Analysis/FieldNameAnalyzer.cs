@@ -6,29 +6,6 @@ using Trulic.Compiler.Syntax.Parsing;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// The two rules for a field name written in a list of assignments (#1353):
-/// a list that sets one field twice is
-/// <see cref="DiagnosticCodes.DuplicateFieldName"/>, at the second
-/// assignment, and a name the record does not declare is
-/// <see cref="DiagnosticCodes.InvalidFieldAccess"/>, at the name, with the
-/// declared fields. Before this rule each position checked its names alone or
-/// not at all, and an unchecked one reached the host compiler as a duplicate
-/// initializer or a missing member.
-/// <para>
-/// Every list is found by <see cref="Lists"/>: a construction (a value or a
-/// pattern), a <c>with</c>, an <c>is { … }</c> expectation, an
-/// <c>example</c>, the <c>init { … }</c> of a transitions block, a transition
-/// arrow's or a fact's <c>with</c> update, and a tag's arguments. The repeat
-/// rule reads all of them. The unknown rule reads the positions where no other
-/// rule names an unknown field: a variant payload is
-/// <see cref="DiagnosticCodes.InvalidVariantConstructionField"/>'s, a
-/// pattern's is the pattern rules', and an <c>example</c> and an <c>init</c>
-/// check their names where they check the missing ones. A path in a list that
-/// builds a record is <see cref="DiagnosticCodes.InvalidFieldAccess"/> too, at
-/// the path, where its head names a field (<see cref="FieldList.Builds"/>).
-/// </para>
-/// </summary>
 internal static class FieldNameAnalyzer
 {
     public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, SymbolTable table, ModuleAnalysis analysis)
@@ -50,41 +27,15 @@ internal static class FieldNameAnalyzer
         }
     }
 
-    /// <summary>One list of assignments: what the messages call it, its
-    /// names, whether a name may also set a field of a field another name
-    /// sets whole, and whether it reads its names (an <c>is { … }</c>)
-    /// rather than setting them.</summary>
-    /// <param name="Builds">Whether the list builds its record from its
-    /// names, so each name sets one field whole: a shape's or an entity's
-    /// construction, an <c>example</c>, an <c>init { … }</c> and a tag's
-    /// arguments, and a variant's or an error's payload where it is built
-    /// (<see cref="Case"/>). Only a <c>with</c> has a base a path can
-    /// rebuild.</param>
-    /// <param name="Heads">The fields of the record an <c>example</c> or an
-    /// <c>init</c> builds, whose names this rule does not judge
-    /// (<see cref="Written.Owner"/> is null there).</param>
-    /// <param name="Case">The case a payload builds
-    /// (<see cref="VariantConstructionAnalyzer.PayloadCases"/>). Its names are
-    /// <see cref="DiagnosticCodes.InvalidVariantConstructionField"/>'s, so
-    /// only a path through a field it declares is judged here.</param>
     private sealed record FieldList(
         string Where, IReadOnlyList<Written> Names, bool Paths, bool Reads = false,
         bool Builds = false, IReadOnlyList<FieldDecl>? Heads = null, BoundType? Case = null);
 
-    /// <summary>One name of a list: the node that writes it, its path, and
-    /// the record whose field its first segment names, or null where the
-    /// unknown rule leaves the position to another rule.</summary>
     private sealed record Written(AstNode Node, IReadOnlyList<Segment> Path, Owner? Owner, bool Condition = false);
 
     private sealed record Segment(string Name, AstNode? Index);
 
-    /// <summary>The record a name is a field of: a type the analysis bound,
-    /// or, for a tag's argument, the tag's own fields.</summary>
     private sealed record Owner(BoundType? Type, string? Name = null, IReadOnlyList<string>? Fields = null);
-
-    // -----------------------------------------------------------------------
-    // The lists
-    // -----------------------------------------------------------------------
 
     private static IEnumerable<FieldList> Lists(ModuleDecl module, SymbolTable table, ModuleAnalysis analysis)
     {
@@ -92,9 +43,6 @@ internal static class FieldNameAnalyzer
         var cases = VariantConstructionAnalyzer.PayloadCases.For(analysis);
         var visited = new HashSet<AstNode>(ByReference.Instance);
         var patterns = new HashSet<AstNode>(ByReference.Instance);
-        // The payload of a `rejects` or `emits` expectation names what a
-        // row expects; it builds nothing. The declarations fill this before
-        // the expressions are read.
         var expectations = new HashSet<AstNode>(ByReference.Instance);
 
         IEnumerable<FieldList> ExpressionLists(AstNode node, bool inPattern)
@@ -102,8 +50,6 @@ internal static class FieldNameAnalyzer
             if (!visited.Add(node)) yield break;
             switch (node)
             {
-                // A path's destructure is judged as the path the pattern
-                // writes (ConstructExpr.WrittenAssignments).
                 case ConstructExpr { FromPath: true }:
                     break;
                 case ConstructExpr construct:
@@ -148,9 +94,6 @@ internal static class FieldNameAnalyzer
                 yield return new FieldList(
                     $"example '{example.Name}'", [.. example.Assignments.Select(a => Name(a, null))], Paths: true,
                     Builds: true, Heads: fields);
-            // Every place a tag is written: on the declaration, its fields
-            // and payload fields, a function's parameters and return, a
-            // transition's parameters, and a `tagged [ … ]` expectation.
             var tags = new List<TagApplication>(declaration switch
             {
                 ShapeDecl shape => shape.Tags,
@@ -216,9 +159,6 @@ internal static class FieldNameAnalyzer
                 yield return list;
     }
 
-    /// <summary>The record a construction builds, where its names are this
-    /// rule's to judge: a shape or an entity named as itself. A variant's
-    /// payload and an alias are other rules'.</summary>
     private static BoundType? RecordOf(ConstructExpr construct, TypedModule typed, ModuleAnalysis analysis) =>
         (typed.TypeOf(construct.Type) ?? analysis.ConstructType(construct.Type)) is var type && analysis.IsRecord(type)
             ? type
@@ -235,10 +175,6 @@ internal static class FieldNameAnalyzer
         _ => null,
     };
 
-    /// <summary>The field an <c>is { … }</c> item names: a value's
-    /// (<c>Qty: 1</c>), whose owner the typing pass recorded, or a chain's
-    /// (<c>Qty: &gt; 0</c>), whose names the comparison rules judge. A
-    /// nested block and a bare predicate name no one field.</summary>
     private static Written? Expectation(VerifyPatternItem item, TypedModule typed)
     {
         if (item.Field is { } field)
@@ -248,8 +184,6 @@ internal static class FieldNameAnalyzer
             : null;
     }
 
-    /// <summary>The argument lists of tags. Each names the fields the tag
-    /// declares.</summary>
     private static IEnumerable<FieldList> TagLists(IReadOnlyList<TagApplication> tags, SymbolTable table)
     {
         foreach (var tag in tags)
@@ -262,20 +196,6 @@ internal static class FieldNameAnalyzer
         }
     }
 
-    // -----------------------------------------------------------------------
-    // A field set twice
-    // -----------------------------------------------------------------------
-
-    /// <summary>
-    /// The names of <paramref name="list"/> that set a field an earlier name
-    /// sets. Where the list holds paths (<see cref="FieldList.Paths"/>), a
-    /// path that runs through a field or an element an earlier name sets
-    /// whole sets it twice too (<c>In: …, In.A: …</c>,
-    /// <c>Lines: …, Lines[0]: …</c>); two paths that only share a prefix
-    /// (<c>In.A: …, In.B: …</c>) set different fields. An <c>is { … }</c>
-    /// states one condition per field, so there a repeat is the same field
-    /// named again.
-    /// </summary>
     private static IEnumerable<Diagnostic> Repeats(FieldList list)
     {
         // A path in a list that builds is refused on its own (PathInBuild).
@@ -318,14 +238,6 @@ internal static class FieldNameAnalyzer
         };
     }
 
-    /// <summary>
-    /// Whether two paths set one value: null when they set different ones,
-    /// else the path set whole (<c>Outer</c>) and the path through it
-    /// (<c>Inner</c>), the same list when both set the same value.
-    /// <c>Lines[0]</c> and <c>Lines[1]</c> are two elements; <c>Lines</c> is
-    /// the whole list that <c>Lines[0]</c> runs through. An index the rule
-    /// cannot read as one value is no repeat it can show.
-    /// </summary>
     private static (IReadOnlyList<Segment> Outer, IReadOnlyList<Segment> Inner)? Overlap(
         IReadOnlyList<Segment> a, IReadOnlyList<Segment> b)
     {
@@ -338,8 +250,6 @@ internal static class FieldNameAnalyzer
                 continue;
             if (i < shorter.Count - 1)
                 return null;
-            // The last segment of the shorter path: a field without an index
-            // is the whole value the other path indexes into.
             if (shorter[i].Index is null)
                 return (shorter, longer);
             if (longer[i].Index is null && shorter.Count == longer.Count)
@@ -349,12 +259,6 @@ internal static class FieldNameAnalyzer
         return shorter.Count == longer.Count ? (a, a) : (shorter, longer);
     }
 
-    /// <summary>
-    /// Whether two indexes are one index: both absent, or one expression
-    /// written the same way. A node the switch does not read (an <c>if</c>, a
-    /// call) answers "different". The emitter rebuilds the paths under one
-    /// such index as one item (<c>ExpressionEmitter.ByItem</c>).
-    /// </summary>
     internal static bool SameIndex(AstNode? a, AstNode? b) => (a, b) switch
     {
         (null, null) => true,
@@ -376,16 +280,6 @@ internal static class FieldNameAnalyzer
 
     private static string Capitalized(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 
-    /// <summary>
-    /// A path in a list that builds its record (<see cref="FieldList.Builds"/>):
-    /// nothing holds the other fields of the record the path runs through. It
-    /// is judged only where its head names a field of that record, whatever the
-    /// tail names; a head the record does not declare is the unknown name, which
-    /// this rule names where it knows the record and the list's own rule names
-    /// elsewhere. The help writes the short form that sets a record head whole
-    /// (§3.15.11), the head set whole as its value for any other type, or, for
-    /// a tag, the one field the argument names.
-    /// </summary>
     private static Diagnostic? PathInBuild(FieldList list, Written name, ModuleAnalysis analysis)
     {
         if (name.Owner is { } owner && Unknown(name, owner, reads: false, analysis, headOnly: true) is { } unknown)
@@ -419,22 +313,6 @@ internal static class FieldNameAnalyzer
         };
     }
 
-    // -----------------------------------------------------------------------
-    // A field the record does not declare
-    // -----------------------------------------------------------------------
-
-    /// <summary>
-    /// The first segment of <paramref name="name"/> that names no field of
-    /// the record before it. Each step reads the field's type
-    /// (<see cref="ModuleAnalysis.MemberTypeOf"/>, then the element of a list
-    /// or the value of a map an index reads, through its aliases). A step over
-    /// a built-in value, such as a list, has no fields: a list that reads its
-    /// paths (<paramref name="reads"/>, an <c>is { … }</c>) reads a member the
-    /// binder types there (<c>Lines.Length</c>), and a list that sets its paths
-    /// sets nothing there. A step over a type parameter stops the walk quietly.
-    /// <paramref name="headOnly"/> judges the first segment alone, for a path
-    /// in a list that builds (<see cref="PathInBuild(FieldList, Written, ModuleAnalysis)"/>).
-    /// </summary>
     private static Diagnostic? Unknown(Written name, Owner owner, bool reads, ModuleAnalysis analysis, bool headOnly = false)
     {
         var type = owner.Type;
@@ -458,8 +336,6 @@ internal static class FieldNameAnalyzer
                     type = segment.Index is null ? held : ItemOf(held, analysis);
                     continue;
                 }
-                // A `with` over a built-in value itself is the type checker's
-                // TRULIC2010 ("has no fields to set").
                 if (BuiltInOf(type, analysis) is not { } builtIn || i == 0 && !reads) return null;
                 if (reads && ScalarMemberPatterns.MemberTypeOf(type!, segment.Name, name.Node.Location, analysis) is { } member)
                 {
@@ -470,9 +346,6 @@ internal static class FieldNameAnalyzer
             }
             if (!fields.Contains(segment.Name, StringComparer.Ordinal))
             {
-                // An `is { … }` reads `Text` on a case's payload or a tag's
-                // fields (#1249). A shape, an entity or a trait has no
-                // implicit `Text` (#1353): its rendering is never what a row means.
                 var record = (i > 0 || owner.Fields is null) && type is not null && analysis.UnionOfCase(type) is null;
                 if (reads && !record && IntrinsicMemberCalls.UniversalProjection(segment.Name))
                     return null;
@@ -484,8 +357,6 @@ internal static class FieldNameAnalyzer
                     DiagnosticSeverity.Error,
                     name.Node.Location)
                 {
-                    // `self.Note` reads the receiver; a list of assignments
-                    // names the field itself (probes/994-transition-self-path-with-update).
                     Help = i == 0 && segment.Name == "self" && name.Path.Count > 1
                         ? $"a list of fields names the field itself: write `{Spelled(name.Path.Skip(1))}: …` without `self.`"
                         : closest is null
@@ -501,10 +372,6 @@ internal static class FieldNameAnalyzer
         return null;
     }
 
-    /// <summary>The cases of the union, error or enum that <paramref name="type"/>
-    /// names whole, through its aliases; null for any other type. Such a value
-    /// has no member of its own: a case's field is read off the case, as in a
-    /// body (TRULIC2123).</summary>
     private static IReadOnlyList<UnionVariant>? WholeCases(BoundType type, ModuleAnalysis analysis) =>
         analysis.UnionOfCase(type) is null && analysis.ResolveBaseType(type) is { } resolved
             ? analysis.DeclarationOf(resolved.Base)?.Declaration switch
@@ -516,8 +383,6 @@ internal static class FieldNameAnalyzer
             }
             : null;
 
-    /// <summary>The refusal of segment <paramref name="at"/>, read off a whole
-    /// union, error or enum value. The help names the cases that declare it.</summary>
     private static Diagnostic NoCaseMember(Written name, int at, BoundType type, IReadOnlyList<UnionVariant> cases)
     {
         var segment = name.Path[at];
@@ -538,9 +403,6 @@ internal static class FieldNameAnalyzer
         };
     }
 
-    /// <summary>The item an index reads from <paramref name="collection"/>:
-    /// a list's element or a map's value, through the aliases of the
-    /// collection. Null for any other type.</summary>
     private static BoundType? ItemOf(BoundType? collection, ModuleAnalysis analysis) =>
         collection is null ? null : analysis.ResolveBaseType(collection)?.Base switch
         {
@@ -549,8 +411,6 @@ internal static class FieldNameAnalyzer
             _ => null,
         };
 
-    /// <summary>The built-in type a value of <paramref name="type"/> is,
-    /// through its aliases, or null for a declaration or a type parameter.</summary>
     private static BoundType? BuiltInOf(BoundType? type, ModuleAnalysis analysis) =>
         type is not null
         && analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.BuiltIn } builtIn
@@ -558,12 +418,6 @@ internal static class FieldNameAnalyzer
             ? builtIn
             : null;
 
-    /// <summary>
-    /// The refusal of segment <paramref name="at"/>, which steps into a
-    /// built-in value: one the binder types no member of that name on, in a
-    /// list that reads its paths, and any name in a list that sets them,
-    /// since a built-in value has no fields to set.
-    /// </summary>
     private static Diagnostic NoMember(
         Written name, int at, BoundType type, BoundType builtIn, bool reads, ModuleAnalysis analysis)
     {
@@ -592,9 +446,6 @@ internal static class FieldNameAnalyzer
         };
     }
 
-    /// <summary>The fields a value of <paramref name="type"/> has: a shape's
-    /// or an entity's, or a case's payload. Null for any other type, whose
-    /// members are not this rule's to list.</summary>
     private static IReadOnlyList<string>? FieldsOf(BoundType type, ModuleAnalysis analysis)
     {
         if (analysis.UnionOfCase(type) is { } union)

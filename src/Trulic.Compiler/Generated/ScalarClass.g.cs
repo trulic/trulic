@@ -80,46 +80,7 @@ public abstract record ScalarClass : global::System.IComparable<ScalarClass>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
-        {
-            (Variants.Bool left, Variants.Bool right) => CompareVariant0(left, right),
-            (Variants.Integral left, Variants.Integral right) => CompareVariant1(left, right),
-            (Variants.Fractional left, Variants.Fractional right) => CompareVariant2(left, right),
-            (Variants.Text left, Variants.Text right) => CompareVariant3(left, right),
-            (Variants.Opaque left, Variants.Opaque right) => CompareVariant4(left, right),
-            (Variants.Unclassified left, Variants.Unclassified right) => CompareVariant5(left, right),
-            _ => 0
-        };
-
-        static int CompareVariant0(Variants.Bool left, Variants.Bool right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.Integral left, Variants.Integral right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.Fractional left, Variants.Fractional right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant3(Variants.Text left, Variants.Text right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant4(Variants.Opaque left, Variants.Opaque right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant5(Variants.Unclassified left, Variants.Unclassified right)
-        {
-            return 0;
-        }
+        return 0;
     }
 
     public static readonly ScalarClass Bool = new Variants.Bool();

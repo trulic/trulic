@@ -1,3 +1,0 @@
-status: clean
-issue: #839
-agreement-pin: a module segment that matches a local union's name must not change which declaration the spelling names

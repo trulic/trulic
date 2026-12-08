@@ -1,5 +1,0 @@
-module Links.Use
-import Links.Left
-import Links.Right
-type Wrapper: Item
-union Envelope { Added(Value: Item) }

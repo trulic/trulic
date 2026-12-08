@@ -3,37 +3,15 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// The modules that would supply a name this module uses but neither declares
-/// nor imports (#1365): every other module of the system that declares it
-/// where another module may import it. A name one module declares gets that
-/// module and the import that brings it in, which <c>trulic compile fix</c>
-/// and the editor's quick fix write (<see cref="MissingImport"/>); a name
-/// several declare lists them. The edit-distance suggestion is offered only
-/// where no module declares the name.
-/// </summary>
 internal static class ImportSuggestions
 {
-    /// <summary>The namespace a written name is looked up in.</summary>
     internal enum NameKind
     {
-        /// <summary>A type position, a construction, or the head of a dotted name.</summary>
         Type,
 
-        /// <summary>A call target.</summary>
         Function,
     }
 
-    /// <summary>
-    /// The modules, other than <paramref name="module"/>, that declare
-    /// <paramref name="name"/> in <paramref name="kind"/>'s namespace and let
-    /// another module import it, each in ordinal order. A module this one
-    /// imports without a list is left out: it already brings every importable
-    /// name, so a name it declares that still resolves to nothing is refused
-    /// for another reason. A module that imports this one, directly or through
-    /// others, is <c>Cyclic</c>: importing it back is a cycle (TRULIC2081), so
-    /// it is named but never offered.
-    /// </summary>
     private static (IReadOnlyList<string> Importable, IReadOnlyList<string> Cyclic) Declarers(
         ModuleDecl module, IEnumerable<ModuleDecl> system, string name, NameKind kind)
     {
@@ -54,8 +32,6 @@ internal static class ImportSuggestions
             declaring.Where(other => other.Cyclic).Select(other => other.Name).ToList());
     }
 
-    /// <summary>Whether <paramref name="from"/> imports the module named
-    /// <paramref name="target"/>, directly or through the modules it imports.</summary>
     private static bool Reaches(ModuleDecl from, string target, IReadOnlyList<ModuleDecl> system)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal) { from.Name };
@@ -72,12 +48,6 @@ internal static class ImportSuggestions
         return false;
     }
 
-    /// <summary>
-    /// The undefined-name diagnostic for <paramref name="name"/> when another
-    /// module declares it, or null when none does. <paramref name="subject"/>
-    /// opens the message (<c>Type 'Line'</c>, <c>Qualified name
-    /// 'Color.Red'</c>); the message keeps the code its rule reports.
-    /// </summary>
     internal static Diagnostic? Undefined(
         string code, string subject, string name, NameKind kind,
         ModuleDecl module, IEnumerable<ModuleDecl> system, SourceLocation at)
@@ -99,11 +69,6 @@ internal static class ImportSuggestions
         };
     }
 
-    /// <summary>Whether <paramref name="name"/> written in <paramref name="module"/>
-    /// names nothing there but a declaration of another module that it does
-    /// not import (<see cref="Declarers"/>). The rule that reports
-    /// the name owns the one diagnostic; a rule whose finding only follows
-    /// from the missing type stays silent.</summary>
     internal static bool IsUnimported(
         string name, ModuleDecl module, SymbolTable symbols, IEnumerable<ModuleDecl> system,
         NameKind kind = NameKind.Type) =>
@@ -112,31 +77,16 @@ internal static class ImportSuggestions
             : symbols.ResolveFunction(name) is null)
         && AnyDeclares(module, system, name, kind);
 
-    /// <summary>As <see cref="IsUnimported(string, ModuleDecl, SymbolTable, IEnumerable{ModuleDecl}, NameKind)"/>
-    /// for a type name, read through the module's analysis where no symbol
-    /// table is at hand (the typer).</summary>
     internal static bool IsUnimported(string name, ModuleAnalysis analysis) =>
         analysis.BindTypeName(name) is null
         && AnyDeclares(analysis.Module, analysis.BuiltOver, name, NameKind.Type);
 
-    /// <summary>Whether another module declares <paramref name="name"/>,
-    /// importable or cyclic (<see cref="Declarers"/>), so that
-    /// <see cref="Undefined"/> reports it.</summary>
     private static bool AnyDeclares(ModuleDecl module, IEnumerable<ModuleDecl> system, string name, NameKind kind)
     {
         var (importable, cyclic) = Declarers(module, system, name, kind);
         return importable.Count > 0 || cyclic.Count > 0;
     }
 
-    /// <summary>
-    /// The refusal of a case pattern (<c>Color.Red =></c>) whose head names
-    /// nothing in this module but a type another module declares, or null.
-    /// Only an arm whose subject's type is unknown gets it: over a known
-    /// subject the arm resolves through the subject's union, and an import
-    /// would not fix one it does not (§3.5.1). The head must name no import
-    /// qualifier or imported module path, no function or case of this module
-    /// or of a module it imports, and no value (<paramref name="namesAValue"/>).
-    /// </summary>
     internal static string? UnimportedPatternHead(
         QualifiedIdentifierExpr pattern, bool subjectKnown, bool namesAValue, ModuleAnalysis analysis)
     {

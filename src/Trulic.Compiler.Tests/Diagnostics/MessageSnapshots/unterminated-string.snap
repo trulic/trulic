@@ -1,7 +1,0 @@
-error[TRULIC1002]: Unterminated string literal
-  --> unterminated-string.trulic:5:10
-  |
-5 |   return "hello;
-  |          ^ string opened here is never closed
-  |
-help: close the string with `"`; a newline ends it — use `\n` for a line break

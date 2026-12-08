@@ -1,9 +1,0 @@
-module Probe.CaseParse
-
-// A case without a payload is a static member of its union's record, beside
-// the boundary parser `Parse` (CS0102). With a payload it is a factory method,
-// an overload, and stays legal.
-union Mark {
-  Parse
-  Plain
-}

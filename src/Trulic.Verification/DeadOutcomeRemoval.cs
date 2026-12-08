@@ -11,53 +11,10 @@ using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification;
 
-/// <summary>
-/// The <c>compile fix</c> rewrite for a dead outcome
-/// (<see cref="DiagnosticCodes.UnreachableOutcome"/>, #1276): the outcome
-/// <see cref="DeadOutcomeRule"/> reports is removed where the result still
-/// compiles.
-/// <list type="bullet">
-/// <item>An <c>if</c> that ends its block, with one side dead, becomes its
-/// live side's statements. Both nested and short <c>else if</c> chains retain
-/// their spelling when the live side is another link. A final short link
-/// becomes <c>else { … }</c> when its live side is a block.</item>
-/// <item>Elsewhere a dead <c>else</c> is dropped, and a dead <c>then</c> of an
-/// <c>if</c> without an <c>else</c> takes the whole statement.</item>
-/// <item>A dead match arm is dropped.</item>
-/// </list>
-/// <para>A removal never changes what the function does. A dead outcome is
-/// dead for the inputs that get past its condition, so a removal that drops
-/// the condition with it (the <c>if</c> that becomes its live side, the
-/// statement a dead <c>then</c> takes, a dead arm's guard) is made only when
-/// the condition cannot throw or reject (<see cref="CannotFail"/>): a call can
-/// reject, and arithmetic can overflow or divide by zero, so dropping either
-/// would drop a rejection or a defect. Such an outcome keeps its diagnostic
-/// without a fix.</para>
-/// <para>A system with an analysis error is left as written. Each removal is
-/// checked: the system is analyzed again with it, and a removal that adds an
-/// error (a match left without its catch-all, a body
-/// left without a return) is not applied, so the diagnostic stays without a
-/// fix. Any other dead outcome (a side of an <c>if</c> expression, a guard
-/// leaf, the code after an <c>if</c>) is the author's to remove.</para>
-/// <para>A project that lowers <see cref="DiagnosticCodes.UnreachableOutcome"/>
-/// in <c>trulic.json</c> keeps its dead outcomes on purpose, so nothing is
-/// removed (<see cref="Removes"/>).</para>
-/// <para><see cref="Plan"/> is the one removal both surfaces apply: this
-/// rewrite, and the editor's quick fix, which checks its result with
-/// <see cref="KeepsAnalysis"/>.</para>
-/// </summary>
 public static class DeadOutcomeRemoval
 {
-    /// <summary>The outcome of one source: the rewritten text, or the input
-    /// unchanged when nothing applied.</summary>
     public sealed record RewriteResult(string Output, int Applied);
 
-    /// <summary>
-    /// The rewrite over a whole system, one result per source in order.
-    /// <paramref name="config"/>, <paramref name="paths"/> and
-    /// <paramref name="configDirectory"/> are the analysis inputs a system
-    /// build passes.
-    /// </summary>
     public static IReadOnlyList<RewriteResult> Rewrite(
         IReadOnlyList<string> sources,
         Compiler.Config.TrulicProjectConfig? config,
@@ -66,12 +23,6 @@ public static class DeadOutcomeRemoval
         CancellationToken cancellationToken = default) =>
         Rewrite(sources, config, paths, configDirectory, cancellationToken, out _);
 
-    /// <summary>
-    /// <see cref="Rewrite(IReadOnlyList{string}, Compiler.Config.TrulicProjectConfig?, IReadOnlyList{string}?, string?, CancellationToken)"/>,
-    /// also saying how many times it ran <see cref="DeadOutcomeRule"/>, the
-    /// rewrite's cost: one run for each pass, the last finding nothing left
-    /// to remove.
-    /// </summary>
     internal static IReadOnlyList<RewriteResult> Rewrite(
         IReadOnlyList<string> sources,
         Compiler.Config.TrulicProjectConfig? config,
@@ -88,24 +39,8 @@ public static class DeadOutcomeRemoval
         var applied = new int[sources.Count];
         // A removal that did not compile is not tried again on a later pass.
         var refused = new HashSet<(int Source, string Text)>();
-        // One run of the rule answers for every outcome of the system, and a
-        // removal never makes a dead outcome live, so a pass removes all it
-        // can before it asks again: asking after each removal made a file of
-        // n dead outcomes n runs of the rule. A pass takes a source's
-        // outcomes from the last decision site to the first, and plans each
-        // over the source as the removals before it left it: a removal
-        // starts at or after its own site, so every site still to come keeps
-        // its line and column, and an outcome that holds an earlier removal
-        // (a dead else around a lifted inner one) is planned over what that
-        // removal left. The rewrite runs passes until none applies. Every
-        // applied removal makes its source shorter, so the passes end: a cap
-        // left the outcomes past it in a file `compile fix` reported fixed,
-        // and the next `fix --check` failed (Copilot r4441173374).
         while (true)
         {
-            // A system that does not analyze is not rewritten: the rule's
-            // answer can rest on a declaration the author has not settled (a
-            // name declared twice), and the editor asks only a clean stage.
             if (Analyze(current, config, paths, configDirectory) is not { } baseline
                 || baseline.Errors > 0)
                 break;
@@ -116,17 +51,12 @@ public static class DeadOutcomeRemoval
             {
                 var index = group.Key;
                 if (index >= current.Count) continue;
-                // The module as the last removal applied left it; null while
-                // the pass's own analysis still holds.
                 ModuleDecl? module = null;
                 foreach (var finding in group
                     .OrderByDescending(f => f.Key.Line)
                     .ThenByDescending(f => f.Key.Column)
                     .ThenByDescending(f => f.Key.OutcomeId))
                 {
-                    // The rule names a function only when its module declares
-                    // it once, and a removal edits inside a body, so the name
-                    // still finds it.
                     var function = module is null
                         ? finding.Function
                         : CheckOwners.Functions(module)
@@ -152,13 +82,6 @@ public static class DeadOutcomeRemoval
         return [.. current.Select((output, i) => new RewriteResult(applied[i] == 0 ? sources[i] : output, applied[i]))];
     }
 
-    /// <summary>
-    /// Whether a dead outcome is removed under <paramref name="config"/>: only
-    /// while <see cref="DiagnosticCodes.UnreachableOutcome"/> stays an error.
-    /// A project that lowers it or turns it off keeps the outcome, so
-    /// <c>compile fix</c> and the editor's quick fix leave it alone and
-    /// <c>compile fix --check</c> passes on what <c>compile</c> passes.
-    /// </summary>
     public static bool Removes(Compiler.Config.TrulicProjectConfig? config)
     {
         if (config is null) return true;
@@ -189,26 +112,10 @@ public static class DeadOutcomeRemoval
         return new Analyzed(analysis, RejectedFor(analysis.Diagnostics, config));
     }
 
-    /// <summary>
-    /// The diagnostics of <paramref name="diagnostics"/> the build rejects a
-    /// program for, as <c>trulic compile</c> counts them
-    /// (<see cref="Internal.VerificationPipeline.TheBuildRejects(Diagnostic, Compiler.Config.TrulicProjectConfig?)"/>):
-    /// an error the system lowers does not leave the system "with an analysis
-    /// error" (#1276), and a warning it raises to an error does (pass 8, N17).
-    /// Read raw, a lowered TRULIC3001 kept every dead outcome, so
-    /// <c>compile fix --check</c> passed where <c>compile</c> failed.
-    /// </summary>
     private static int RejectedFor(
         IReadOnlyList<Diagnostic> diagnostics, Compiler.Config.TrulicProjectConfig? config) =>
         diagnostics.Count(d => Internal.VerificationPipeline.TheBuildRejects(d, config));
 
-    /// <summary>
-    /// Whether <paramref name="after"/>, in place of <paramref name="before"/>
-    /// among <paramref name="others"/>, analyzes with no error where
-    /// <paramref name="before"/> did: the check a removal passes before it is
-    /// applied. A system that does not analyze is not rewritten, as
-    /// <see cref="Rewrite"/> leaves it.
-    /// </summary>
     public static bool KeepsAnalysis(
         string before,
         string after,
@@ -228,13 +135,8 @@ public static class DeadOutcomeRemoval
         return Errors(before) == 0 && Errors(after) == 0;
     }
 
-    /// <summary>A replacement of the text from <c>Start</c> to <c>End</c>
-    /// (exclusive) with <c>Text</c>: one removal of a dead outcome.</summary>
     public sealed record Removal(SourceLocation Start, SourceLocation End, string Text);
 
-    /// <summary>The removal of <paramref name="finding"/>'s outcome from
-    /// <paramref name="source"/>, the text its function was parsed from, or
-    /// null when it has none.</summary>
     public static Removal? Plan(string source, DeadOutcomeRule.Finding finding)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -260,15 +162,6 @@ public static class DeadOutcomeRemoval
                 var live = key.OutcomeId == 1 ? ifs.ElseBlock : ifs.ThenBlock;
                 if (key.OutcomeId == 0 && ifs.ElseBlock is null) return null; // the code after the `if`
                 if (ifs.End is not { } ifEnd) return null;
-                // An `if` that ends its block is replaced by its live side's
-                // statements: `else { if (c) { A } else { B } }` with B dead
-                // reads `else { A }`, so the last `else if` becomes `else`. A
-                // dropped `else` there would leave the block's end reachable
-                // where it was not, and a body that must return would not.
-                // Both of these drop the condition, so they need one that
-                // cannot fail; an `if` that ends its block and has a condition
-                // that can is left whole, since dropping its `else` alone
-                // would leave the block's end reachable.
                 var conditionStays = !CannotFail(ifs.Condition);
                 if (live is not null && EndsItsBlock(fn.Body!, ifs))
                     return !conditionStays && Inside(live) is var (from, to)
@@ -346,13 +239,6 @@ public static class DeadOutcomeRemoval
         return (new SourceLocation(tokens[first].Line, tokens[first].Column), new SourceLocation(tokens[last].EndLine, tokens[last].EndColumn));
     }
 
-    /// <summary>
-    /// Whether evaluating <paramref name="condition"/> can neither throw nor
-    /// reject: comparisons and Boolean operators over names, literals and
-    /// negated literals. A call can reject (a callee's <c>check</c>), and
-    /// arithmetic can overflow or divide by zero, so a condition that holds
-    /// either is not one a removal may drop.
-    /// </summary>
     internal static bool CannotFail(AstNode condition) => condition switch
     {
         LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr => true,
@@ -363,11 +249,6 @@ public static class DeadOutcomeRemoval
         _ => false,
     };
 
-    /// <summary>
-    /// The live side's statements, moved out to the <c>if</c>'s own indent:
-    /// every line after the first loses the columns its block indented it by,
-    /// so the editor's edit reads as <c>trulic compile fix</c> formats it.
-    /// </summary>
     private static string Dedent(string text, Block live, IfStatement ifs)
     {
         var first = live.Statements.Count > 0 ? live.Statements[0].Location
@@ -383,7 +264,6 @@ public static class DeadOutcomeRemoval
         return string.Join('\n', lines);
     }
 
-    /// <summary>The block's contents, excluding any written braces, as a span.</summary>
     private static (SourceLocation From, SourceLocation To)? Inside(Block block) =>
         block.IsElseIf ? (block.Location, block.End!)
         : block.End is { } end && end.Column > 1
@@ -394,8 +274,6 @@ public static class DeadOutcomeRemoval
         node is Block { IsElseIf: true, Statements: [var inner] } && ReferenceEquals(inner, ifs)
         || AstWalk.Children(node).Any(child => IsShortLink(child, ifs));
 
-    /// <summary>Whether <paramref name="ifs"/> is the last statement of the
-    /// block that holds it, with no trailing expression after it.</summary>
     private static bool EndsItsBlock(AstNode node, IfStatement ifs)
     {
         if (node is Block { TrailingExpr: null, Statements: [.., var last] } && ReferenceEquals(last, ifs))
@@ -422,7 +300,6 @@ public static class DeadOutcomeRemoval
         return end > start ? source[start..end] : "";
     }
 
-    /// <summary><paramref name="source"/> with <paramref name="edit"/> applied.</summary>
     public static string Apply(string source, Removal edit)
     {
         ArgumentNullException.ThrowIfNull(source);

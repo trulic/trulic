@@ -2,23 +2,9 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Syntax.Parsing;
 
-/// <summary>
-/// Statement productions: let, return, reject, emit, if statements, expression
-/// statements, and braced blocks with statement-level error recovery.
-/// </summary>
 public sealed partial class Parser
 {
-    // -------------------------------------------------------------------------
-    // Blocks
-    // -------------------------------------------------------------------------
 
-    /// <summary>
-    /// Parses <c>{ statement; ... }</c>. Statements other than <c>if</c> are
-    /// <c>;</c>-terminated; newlines are insignificant. The last expression
-    /// statement becomes the block's trailing (implicit return) expression.
-    /// Recovers at statement boundaries so one broken statement doesn't hide
-    /// errors in the rest of the block.
-    /// </summary>
     internal Block ParseBlockInternal()
     {
         var loc = Loc;
@@ -35,12 +21,6 @@ public sealed partial class Parser
             }
             catch (ParseFailureException)
             {
-                // Under active speculation, statement-level recovery would drop
-                // the broken statement while diagnostics are suppressed, letting
-                // a speculative parse "succeed" with silently altered semantics
-                // (#461). Let the failure unwind to the speculation boundary so
-                // the caller rewinds and re-parses non-speculatively, surfacing
-                // the real diagnostic instead of deleting a statement.
                 if (_speculationDepth > 0)
                     throw;
                 SyncToStatement();
@@ -65,22 +45,12 @@ public sealed partial class Parser
         return new Block(statements, null, loc);
     }
 
-    /// <summary>
-    /// One item inside a block: an if statement (block-terminated, no semicolon)
-    /// or a semicolon-terminated simple statement.
-    /// </summary>
     private AstNode ParseBlockItem()
     {
         SkipNewlines();
 
         if (Kind == TokenKind.If)
         {
-            // An `if` in statement position is ambiguous: an if-statement
-            // (blocks of `;`-terminated statements, no semicolon after) or an
-            // if-expression (single expressions, mandatory else) used as an
-            // expression statement (which may carry a postfix/binary
-            // continuation, e.g. `if (c) {1} else {2} + 3`). Prefer the
-            // statement form; fall back to the expression-statement form.
             var ifStatement = Speculate<AstNode>(() => ParseIfStatement());
             if (ifStatement is not null)
                 return ifStatement;
@@ -89,17 +59,12 @@ public sealed partial class Parser
             if (exprStatement is not null)
                 return exprStatement;
 
-            // Neither interpretation parsed. Re-run the if-statement form
-            // non-speculatively so its diagnostic (e.g. a missing `;` inside the
-            // block) is surfaced, rather than the expression path's less-apt
-            // "expected an expression" (#461).
             return ParseIfStatement();
         }
 
         return ParseSimpleStatementWithTerminator();
     }
 
-    /// <summary>Parses a simple statement and consumes its terminating <c>;</c>.</summary>
     private AstNode ParseSimpleStatementWithTerminator()
     {
         var statement = ParseSimpleStatement();
@@ -120,14 +85,6 @@ public sealed partial class Parser
         _ => "after the expression",
     };
 
-    // -------------------------------------------------------------------------
-    // Statements
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// A statement without its terminating semicolon: let, return, reject,
-    /// emit, or an expression statement.
-    /// </summary>
     private AstNode ParseSimpleStatement()
     {
         switch (Kind)
@@ -145,20 +102,10 @@ public sealed partial class Parser
         }
     }
 
-    /// <summary>
-    /// A standalone statement (match-arm bodies, test entry point): like
-    /// <see cref="ParseSimpleStatement"/> but also allowing if statements,
-    /// with no semicolon requirement.
-    /// </summary>
     internal AstNode ParseStandaloneStatement()
     {
         if (Kind == TokenKind.If)
         {
-            // Same ambiguity as in ParseBlockItem: prefer the if-statement
-            // interpretation, fall back to an if-expression statement, and if
-            // neither parses re-run the if-statement form non-speculatively so
-            // its diagnostic is reported instead of a statement being dropped
-            // under speculation (#461).
             var ifStatement = Speculate<AstNode>(() => ParseIfStatement());
             if (ifStatement is not null)
                 return ifStatement;
@@ -226,10 +173,6 @@ public sealed partial class Parser
         return Spanned(new ExprStatement(expression, loc));
     }
 
-    // -------------------------------------------------------------------------
-    // If statement: if (condition) { ... } [else { ... } | else if ...]
-    // -------------------------------------------------------------------------
-
     private void ExpectElseBranch()
     {
         if (Kind is not (TokenKind.LBrace or TokenKind.If))
@@ -251,8 +194,6 @@ public sealed partial class Parser
 
         var thenBlock = ParseBlockInternal();
 
-        // Optional else: newlines before `else` belong to it only when `else`
-        // actually follows.
         Block? elseBlock = null;
         var saved = _pos;
         SkipNewlines();

@@ -3,19 +3,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
-/// <summary>
-/// The list type of an equality between two lists of constants, as in
-/// <c>[None] == [Some(1)]</c> (#1145). A declared operand gives the type
-/// instead, so the caller asks this only when both operands hold constants.
-/// The element types of both sides join; a hole no element fills (<c>[]</c>,
-/// the payload of <c>None</c>) takes <c>Integer</c>. So
-/// <c>[None] == [Some(1)]</c> compares as
-/// <c>List&lt;Option&lt;Integer&gt;&gt;</c> and <c>[] == []</c> as
-/// <c>List&lt;Integer&gt;</c>. Numeric elements meet at their exact scalar
-/// join. A branch of an <c>if</c> or an arm of a
-/// <c>match</c> joins with the others. Language reference §3.7.5 states the
-/// rule.
-/// </summary>
 internal static class ConstantListJoin
 {
     private abstract record Shape;
@@ -24,17 +11,10 @@ internal static class ConstantListJoin
 
     private sealed record Known(BoundType Type) : Shape;
 
-    /// <summary>A built-in <c>List</c> or <c>Option</c> over one argument.</summary>
     private sealed record Wrap(string Name, Shape Argument) : Shape;
 
     private const string DefaultElement = "Integer";
 
-    /// <summary>
-    /// The joined list type of <paramref name="left"/> and
-    /// <paramref name="right"/>, or null when a side is no list or the
-    /// element types do not join. <paramref name="typeOf"/> gives the type the
-    /// binder gave a node, or null.
-    /// </summary>
     public static BoundType? Join(
         AstNode left, AstNode right, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis)
     {

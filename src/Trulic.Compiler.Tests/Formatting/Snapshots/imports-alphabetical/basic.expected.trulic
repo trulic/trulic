@@ -1,5 +1,0 @@
-module M
-
-import A.One { Abc, Zed }
-import B.Two
-import C.Three

@@ -1,2 +1,0 @@
-status: clean
-issue: #707

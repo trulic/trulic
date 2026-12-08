@@ -8,25 +8,10 @@ using Policy = Trulic.Lsp.MutationFeedbackPolicy;
 
 namespace Trulic.Lsp.Verification;
 
-/// <summary>
-/// What the last <c>trulic compile</c> measured about a declaration's
-/// mutants (#922), read from <c>.trulic/mutation-results.json</c> under the
-/// workspace root, and combined on hover with live rows-only editor mutation
-/// evidence (#1463) through <c>MutationFeedbackPolicy.ResolveFeedback</c>. A
-/// stored build result counts only while its Logic Hash and rows hash match
-/// the declaration as the editor has it now (and has not been superseded by a
-/// host C# or config change). The TRULIC3017 diagnostics and the quick fix on
-/// them read only the build's results file.
-/// </summary>
 internal static class MutationStatus
 {
-    /// <summary>The current hashes of one analyzed module list. A reanalysis
-    /// makes a new list, so a cached entry never outlives the text it hashed.</summary>
     private static readonly ConditionalWeakTable<IReadOnlyList<ModuleDecl>, IReadOnlyDictionary<string, MutationRatchet.Entry>> Hashes = new();
 
-    /// <summary>Where each variant of a module of one analyzed module list
-    /// starts now, by its identity within its declaration, generated on first
-    /// use per module.</summary>
     private static readonly ConditionalWeakTable<IReadOnlyList<ModuleDecl>, ConcurrentDictionary<string, IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), (SourceLocation Location, MutationSubjectKind SubjectKind)>>> Sites = new();
 
     private sealed record ReadFile(string Path, System.DateTime Written, long Length, IReadOnlyDictionary<string, MutationResults.Declaration> Results);
@@ -34,8 +19,6 @@ internal static class MutationStatus
     // A reference, so a request on another thread sees one whole read or the next.
     private static ReadFile? _lastRead;
 
-    /// <summary>The results file under <paramref name="root"/>, read again
-    /// only when it changed: the code action handler asks once per function.</summary>
     private static IReadOnlyDictionary<string, MutationResults.Declaration> Results(string root)
     {
         var path = Path.Combine(root, MutationResults.RelativePath);
@@ -46,22 +29,14 @@ internal static class MutationStatus
             return last.Results;
         if (!MutationResults.TryRead(root, out var results))
             return new Dictionary<string, MutationResults.Declaration>();
-        // The stamp is taken again after the read: a build that rewrote the
-        // file meanwhile leaves it unequal, and the read is not kept, so the
-        // next request reads the new file instead of keeping a torn one.
         var after = new FileInfo(path);
         if (after.Exists && after.LastWriteTimeUtc == before.LastWriteTimeUtc && after.Length == before.Length)
             _lastRead = new ReadFile(path, after.LastWriteTimeUtc, after.Length, results);
         return results;
     }
 
-    /// <summary>A stored result, and whether the declaration still has the
-    /// hashes it was measured at.</summary>
     internal sealed record Measured(MutationResults.Declaration Result, bool Current);
 
-    /// <summary>The last-write timestamp and byte length of
-    /// <c>.trulic/mutation-results.json</c> under <paramref name="rootPath"/>,
-    /// or null when the file does not exist.</summary>
     internal static (System.DateTime WrittenUtc, long Length)? BuildResultsFileStamp(string? rootPath)
     {
         if (string.IsNullOrEmpty(rootPath)) return null;
@@ -69,8 +44,6 @@ internal static class MutationStatus
         return info.Exists ? (info.LastWriteTimeUtc, info.Length) : null;
     }
 
-    /// <summary>The stored result of <paramref name="moduleName"/>.<paramref name="declarationName"/>,
-    /// or null when there is no root, no results file, or no result for it.</summary>
     public static Measured? Find(TrulicWorkspace workspace, string moduleName, string declarationName)
     {
         ArgumentNullException.ThrowIfNull(workspace);
@@ -86,18 +59,8 @@ internal static class MutationStatus
         return new Measured(result, isCurrent);
     }
 
-    /// <summary>A survivor's TRULIC3017 as the last build reported it, placed
-    /// in the document as it is now.</summary>
     internal sealed record Placed(string Target, MutationSubjectKind SubjectKind, MutationResults.Survivor Survivor, Diagnostic Diagnostic);
 
-    /// <summary>
-    /// The TRULIC3017 the last build reported for each survivor in the
-    /// document at <paramref name="uri"/>, at the severity the build gave it,
-    /// while its declaration has the hashes it was measured at. A survivor
-    /// the build reported nothing for has none. The hashes
-    /// do not cover positions or comments, so each is placed where the
-    /// variant with its identity starts in the text as it is now.
-    /// </summary>
     public static IReadOnlyList<Placed> Survivors(TrulicWorkspace workspace, string uri)
     {
         ArgumentNullException.ThrowIfNull(workspace);
@@ -135,8 +98,6 @@ internal static class MutationStatus
         return placed;
     }
 
-    /// <summary>Where each variant of <paramref name="moduleName"/> starts in
-    /// <paramref name="modules"/>, by the identity the build stored it under.</summary>
     private static IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), (SourceLocation Location, MutationSubjectKind SubjectKind)> SitesOf(
         IReadOnlyList<ModuleDecl> modules, string moduleName) =>
         Sites.GetValue(modules, _ => new(StringComparer.Ordinal)).GetOrAdd(moduleName, name =>
@@ -150,22 +111,12 @@ internal static class MutationStatus
                 v => (v.Location, v.SubjectKind));
         });
 
-    /// <summary>The Logic Hash and rows hash the build would store for
-    /// <paramref name="target"/> in these modules, or null when it hashes no
-    /// such declaration.</summary>
     internal static (string Logic, string Rows)? CurrentHashes(IReadOnlyList<ModuleDecl> modules, string target) =>
         CurrentHashes(modules).TryGetValue(target, out var entry) ? (entry.Logic, entry.Rows) : null;
 
-    /// <summary>The hashes the build would store for these modules, cached by
-    /// analyzed module list identity.</summary>
     internal static IReadOnlyDictionary<string, MutationRatchet.Entry> CurrentHashes(IReadOnlyList<ModuleDecl> modules) =>
         Hashes.GetValue(modules, m => MutationRatchet.Current(m));
 
-    /// <summary>
-    /// The hover mutation status combining build evidence, running build
-    /// progress, and optional live editor evidence through the dogfooded
-    /// <c>MutationFeedbackPolicy.ResolveFeedback</c> policy.
-    /// </summary>
     public static string? Describe(Measured? measured, bool measuringNow = false) =>
         Describe(measured, measuringNow, live: null);
 

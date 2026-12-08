@@ -6,32 +6,18 @@ using Trulic.Compiler.Formatting;
 
 namespace Trulic.Compiler.Config;
 
-/// <summary>
-/// Loads <c>trulic.json</c> by walking up from a starting path.
-/// Returns the parsed config and any diagnostics produced during loading.
-/// </summary>
 public static class TrulicProjectConfigLoader
 {
     public const string FileName = "trulic.json";
 
     private static readonly SourceLocation FileLocation = new(0, 0);
 
-    /// <summary>
-    /// TRULIC4011, which the source generator reports when a project builds
-    /// <c>.trulic</c> files and no <c>trulic.json</c> reached it.
-    /// </summary>
     public static Diagnostic NoProjectConfigForGenerator() => new Diagnostic(
         DiagnosticCodes.GeneratorNoProjectConfig,
         "No trulic.json was found above this project, up to the folder that holds .git, so the Trulic sources build with the default settings. Run 'trulic init' to create one, or add TRULIC4011 to NoWarn.",
         DiagnosticSeverity.Warning,
         FileLocation);
 
-    /// <summary>
-    /// Walk up from <paramref name="startPath"/> (a file or directory) until
-    /// a <c>trulic.json</c> is found or the git repo root / filesystem root
-    /// is reached. Returns <see cref="TrulicProjectConfig.Empty"/> when no
-    /// file is found.
-    /// </summary>
     public static (TrulicProjectConfig Config, IReadOnlyList<Diagnostic> Diagnostics)
         Discover(string startPath)
     {
@@ -39,26 +25,11 @@ public static class TrulicProjectConfigLoader
         return candidate is null ? (TrulicProjectConfig.Empty, []) : Load(candidate);
     }
 
-    /// <summary>
-    /// Walk up from <paramref name="startPath"/> (a file or directory) and
-    /// return the path of the nearest <c>trulic.json</c>, or null when none is
-    /// found before the git repo root / filesystem root. The path lets callers
-    /// that must reload or surface config on the exact file (chiefly the LSP,
-    /// which watches it) locate it without re-implementing the walk.
-    /// </summary>
     public static string? FindConfigFile(string startPath)
     {
-        // Guard an empty/null start: Path.GetFullPath would throw on it, and
-        // "no start path" simply means "no config discoverable".
         if (string.IsNullOrEmpty(startPath))
             return null;
 
-        // Normalize to an absolute path first. A relative start (e.g. `.`)
-        // otherwise breaks the walk-up: Path.GetDirectoryName(".") is "" then
-        // null, so discovery never leaves the input directory and a parent
-        // trulic.json is silently missed. GetFullPath anchors the walk on the
-        // current directory so relative and absolute inputs discover the same
-        // config (#479).
         var fullPath = Path.GetFullPath(startPath);
         var dir = File.Exists(fullPath)
             ? Path.GetDirectoryName(fullPath)
@@ -70,9 +41,6 @@ public static class TrulicProjectConfigLoader
             if (File.Exists(candidate))
                 return candidate;
 
-            // Stop at the top of the checkout so we don't accidentally pick up
-            // a trulic.json from an unrelated parent project. A worktree or a
-            // submodule has a .git file there in place of the folder.
             var git = Path.Combine(dir, ".git");
             if (Directory.Exists(git) || File.Exists(git))
                 break;
@@ -83,10 +51,6 @@ public static class TrulicProjectConfigLoader
         return null;
     }
 
-    /// <summary>
-    /// Load and parse a <c>trulic.json</c> at the given <paramref name="configPath"/>.
-    /// All structural errors are returned as diagnostics rather than exceptions.
-    /// </summary>
     public static (TrulicProjectConfig Config, IReadOnlyList<Diagnostic> Diagnostics)
         Load(string configPath)
     {
@@ -110,13 +74,6 @@ public static class TrulicProjectConfigLoader
         return Parse(json, configPath);
     }
 
-    /// <summary>
-    /// Parse <c>trulic.json</c> content already in memory.
-    /// <paramref name="sourceName"/> names the origin (a file path or hint
-    /// name) in diagnostics. This is the entry point for hosts that cannot
-    /// touch the filesystem — chiefly the source generator, which receives
-    /// the file through Roslyn's <c>AdditionalFiles</c>.
-    /// </summary>
     public static (TrulicProjectConfig Config, IReadOnlyList<Diagnostic> Diagnostics)
         Parse(string json, string sourceName)
     {
@@ -244,8 +201,6 @@ public static class TrulicProjectConfigLoader
             Docs = docs ?? DocsConfig.Default,
         };
 
-        // Raised after the loop, so the `diagnostics` map applies wherever it
-        // stands in the file.
         if (docs is not null && !docs.Renders(DocsConfig.Markdown) && !docs.Renders(DocsConfig.Html))
         {
             var noIndex = new Diagnostic(
@@ -260,12 +215,6 @@ public static class TrulicProjectConfigLoader
         return config;
     }
 
-    /// <summary>
-    /// Parses <c>docs</c> (#922): an object whose <c>formats</c> is an array of
-    /// <see cref="DocsConfig.AllFormats"/> values. An absent or empty list is
-    /// <see cref="DocsConfig.Default"/>. Anything else is an error, because a
-    /// misspelled format would silently drop docs the project expects.
-    /// </summary>
     private static DocsConfig? ParseDocs(JsonElement element, string configPath, List<Diagnostic> diagnostics)
     {
         if (element.ValueKind != JsonValueKind.Object)
@@ -323,11 +272,6 @@ public static class TrulicProjectConfigLoader
         return formats is null || formats.Count == 0 ? null : new DocsConfig(formats);
     }
 
-    /// <summary>
-    /// Parses <c>exclude</c> (#922): an array of <see cref="SourceGlob"/>
-    /// strings. A malformed list or glob is a hard error (TRULIC4010), because
-    /// a source set built without it would hold the files it was meant to drop.
-    /// </summary>
     private static List<SourceGlob> ParseExclude(
         JsonElement element,
         string configPath,
@@ -364,15 +308,6 @@ public static class TrulicProjectConfigLoader
         return globs;
     }
 
-    /// <summary>
-    /// Parses the <c>module_names</c> section (ADR-0014). <c>mode</c> is
-    /// required and must be <c>"declared"</c> or <c>"folders"</c>. <c>root</c>
-    /// and <c>prefix</c> are optional strings (<c>prefix</c> must be a valid
-    /// dotted identifier). Because the section selects how module identity is
-    /// formed, any malformation is a hard error (TRULIC4009) — the section
-    /// yields null (declared behavior) so the rest of the config still loads,
-    /// but the error gates the build.
-    /// </summary>
     private static ModuleNamesConfig? ParseModuleNames(
         JsonElement element,
         string configPath,
@@ -457,13 +392,6 @@ public static class TrulicProjectConfigLoader
         return new ModuleNamesConfig(mode.Value, root, prefix);
     }
 
-    /// <summary>
-    /// Parses the <c>formatting</c> section (#217): the two knobs
-    /// <c>lineWidth</c> (positive int, default 100) and <c>indentStyle</c>
-    /// (one of <c>Tab</c> / <c>Spaces2</c> / <c>Spaces4</c>, default
-    /// <c>Spaces4</c>). An invalid value produces a diagnostic and that field
-    /// falls back to its default; the section as a whole still loads.
-    /// </summary>
     private static FormattingOptions ParseFormatting(
         JsonElement element,
         string configPath,
@@ -529,13 +457,6 @@ public static class TrulicProjectConfigLoader
         return new FormattingOptions(lineWidth, indentStyle);
     }
 
-    /// <summary>
-    /// Parses and validates <c>namespace_prefix</c> (#306, ADR-0006): a dotted
-    /// identifier whose segments each match <c>[A-Za-z_][A-Za-z0-9_]*</c>.
-    /// A malformed prefix is dropped (returns null) with a
-    /// <see cref="DiagnosticCodes.ConfigInvalidNamespacePrefix"/> error so the
-    /// rest of the config still loads.
-    /// </summary>
     private static string? ParseNamespacePrefix(
         JsonElement element,
         string configPath,
@@ -566,10 +487,6 @@ public static class TrulicProjectConfigLoader
         return prefix;
     }
 
-    /// <summary>
-    /// True when <paramref name="prefix"/> is one or more identifier segments
-    /// (<c>[A-Za-z_][A-Za-z0-9_]*</c>) joined by single dots.
-    /// </summary>
     private static bool IsValidNamespacePrefix(string prefix)
     {
         if (string.IsNullOrEmpty(prefix))
@@ -737,12 +654,6 @@ public static class TrulicProjectConfigLoader
         return new VerifyConfig(maxParallelSmt, collectProofEvidence, failOn);
     }
 
-    /// <summary>
-    /// <c>verify.failOn</c>: an array of state names from
-    /// <see cref="VerifyConfig.FailOnStates"/>. The list replaces the default
-    /// set, so <c>[]</c> fails on no state. Anything else is an error, because a
-    /// misspelled state would otherwise drop out of the gate unnoticed.
-    /// </summary>
     private static List<string>? ParseFailOn(JsonElement value, string configPath, List<Diagnostic> diagnostics)
     {
         var valid = string.Join(", ", VerifyConfig.FailOnStates.Select(s => $"\"{s}\""));
@@ -790,9 +701,6 @@ public static class TrulicProjectConfigLoader
             return null;
         }
 
-        // Informational field pre-1.0: the compiler reads it but does not gate
-        // compilation on it. Future tooling may use this for compatibility
-        // diagnostics or migrations.
         return element.GetString();
     }
 
@@ -907,10 +815,6 @@ public static class TrulicProjectConfigLoader
         }
     }
 
-    /// <summary>
-    /// Apply severity overrides from <paramref name="config"/> to a list of diagnostics.
-    /// Diagnostics overridden to <see cref="ConfigSeverityOverride.None"/> are removed.
-    /// </summary>
     public static IReadOnlyList<Diagnostic> ApplyOverrides(
         IReadOnlyList<Diagnostic> diagnostics,
         TrulicProjectConfig config)
@@ -925,12 +829,6 @@ public static class TrulicProjectConfigLoader
         return result;
     }
 
-    /// <summary>
-    /// Module-attributed overload of <see cref="ApplyOverrides(IReadOnlyList{Diagnostic}, TrulicProjectConfig)"/>:
-    /// applies the same severity overrides while preserving each diagnostic's
-    /// owning module, so multi-file consumers can still route the surviving
-    /// diagnostics to the correct source file.
-    /// </summary>
     public static IReadOnlyList<Analysis.ModuleDiagnostic> ApplyOverrides(
         IReadOnlyList<Analysis.ModuleDiagnostic> diagnostics,
         TrulicProjectConfig config)
@@ -945,19 +843,6 @@ public static class TrulicProjectConfigLoader
         return result;
     }
 
-    /// <summary>
-    /// Applies any configured severity override to <paramref name="diagnostic"/>.
-    /// Returns false when the diagnostic is overridden to
-    /// <see cref="ConfigSeverityOverride.None"/> (i.e. should be dropped);
-    /// otherwise sets <paramref name="result"/> to the diagnostic with its
-    /// (possibly adjusted) severity. Public because every override consumer —
-    /// the CLI, the source generator — must apply the same
-    /// <c>ConfigSeverityPolicy</c> decision rather than keep its own copy (#234).
-    /// A locked code (<c>ConfigSeverityPolicy.IsOverridable</c> false) keeps
-    /// its severity whatever <paramref name="config"/> says: the loader
-    /// refuses such an override with TRULIC4006, and a config built in code
-    /// that holds one is refused here too (#1276 pass 9, N23).
-    /// </summary>
     public static bool TryApplyOverride(
         Diagnostic diagnostic, TrulicProjectConfig config, out Diagnostic result)
     {
@@ -979,12 +864,6 @@ public static class TrulicProjectConfigLoader
         return true;
     }
 
-    // -------------------------------------------------------------------------
-    // Thin adapters onto the policy compiled from ConfigSeverityPolicy.trulic
-    // (the checked-in bootstrap snapshot under Generated/, ADR-0018). The
-    // decisions live in the Trulic module; these methods translate vocabulary.
-    // -------------------------------------------------------------------------
-
     private static bool TryParseSeverity(string value, out ConfigSeverityOverride result)
     {
         if (ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken(value)
@@ -997,12 +876,6 @@ public static class TrulicProjectConfigLoader
         return false;
     }
 
-    /// <summary>
-    /// Which codes accept a trulic.json override is decided by
-    /// <c>ConfigSeverityPolicy.IsOverridable</c> over the code's thousands
-    /// band (with the documented TRULIC2051 / TRULIC3011 exceptions); this
-    /// adapter only extracts the band digit from the code string.
-    /// </summary>
     private static bool IsOverridable(string code)
     {
         var band = code.StartsWith("TRULIC", StringComparison.Ordinal)

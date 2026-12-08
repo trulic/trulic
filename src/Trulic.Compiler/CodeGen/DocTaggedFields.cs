@@ -4,20 +4,6 @@ using Trulic.Compiler.Analysis.Mutation;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// The fields that carry a redacting tag across the visible modules (ADR-0017,
-/// review N20): a value written at such a field in a verify row's literal
-/// never reaches a doc page. A row's input or expected value is redacted
-/// field by field, by the field's name: <c>User { Pin: 987654, N: 20 }</c>
-/// reads <c>User { Pin: [redacted], N: 20 }</c> when <c>Pin</c> carries
-/// <c>@Secret</c>, and a variant built by position (<c>Card(4111)</c>) reads
-/// <c>Card([redacted])</c> at its tagged field. A name is read whatever type
-/// declares it, which can only redact more.
-/// <para>A page writes rows from several sections, so the emitters set the
-/// fields for the module they render (<see cref="Use"/>) rather than thread
-/// them through every section; outside such a scope nothing is redacted by
-/// field.</para>
-/// </summary>
 internal sealed class DocTaggedFields
 {
     [ThreadStatic] private static DocTaggedFields? _current;
@@ -27,8 +13,6 @@ internal sealed class DocTaggedFields
 
     private DocTaggedFields() { }
 
-    /// <summary>The fields of <paramref name="modules"/> that carry one of
-    /// <paramref name="redacting"/>.</summary>
     public static DocTaggedFields Of(IReadOnlyList<ModuleDecl> modules, IReadOnlyCollection<string> redacting)
     {
         var fields = new DocTaggedFields();
@@ -74,22 +58,10 @@ internal sealed class DocTaggedFields
         }
     }
 
-    /// <summary>Whether a field named <paramref name="name"/> carries a
-    /// redacting tag on some type.</summary>
     public bool Contains(string name) => _names.Contains(name);
 
-    /// <summary>The positions of <paramref name="variant"/>'s fields that
-    /// carry a redacting tag, or null when none does.</summary>
     public HashSet<int>? PositionsOf(string variant) => _positions.TryGetValue(variant, out var at) ? at : null;
 
-    /// <summary>Whether <paramref name="rendered"/>, a value as a run renders
-    /// it, may show a tagged field: a shape's member as <c>Name = value</c>
-    /// (<c>User { Pin = 987654, N = 20 }</c>), a variant's field by name as
-    /// <c>Name: value</c> (<c>Both { Pin: 987654, N: 2 }</c>), or any variant
-    /// with a tagged field written by position or by name (<c>Card(987654)</c>,
-    /// <c>Credential.Card(…)</c>, §3.1.2). A string can hold any text, so a
-    /// reader redacts such a rendering whole rather than look for where the
-    /// field ends; a rendering that only looks like one is redacted too.</summary>
     public bool Renders(string rendered)
     {
         foreach (var name in _names)
@@ -105,15 +77,10 @@ internal sealed class DocTaggedFields
         return false;
     }
 
-    /// <summary>Whether no field carries a redacting tag.</summary>
     public bool IsEmpty => _names.Count == 0;
 
-    /// <summary>The fields the current emitter scope redacts, or null outside
-    /// one.</summary>
     public static DocTaggedFields? Current => _current;
 
-    /// <summary>Sets <paramref name="fields"/> for the emission the returned
-    /// scope covers.</summary>
     public static IDisposable Use(DocTaggedFields fields)
     {
         var previous = _current;
@@ -126,10 +93,6 @@ internal sealed class DocTaggedFields
         public void Dispose() => _current = previous;
     }
 
-    /// <summary><paramref name="assertion"/> with every value written at a
-    /// tagged field read as <see cref="DocRedaction.Placeholder"/>, and each
-    /// argument <paramref name="protectedArguments"/> names
-    /// (<see cref="Redact(AstNode, Func{CallExpr, IReadOnlyCollection{int}?}?)"/>).</summary>
     public VerifyAssertion Redact(VerifyAssertion assertion, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null)
     {
         if (IsEmpty && protectedArguments is null) return assertion;
@@ -151,12 +114,6 @@ internal sealed class DocTaggedFields
         };
     }
 
-    /// <summary><paramref name="node"/> with every value written at a tagged
-    /// field read as <see cref="DocRedaction.Placeholder"/>, and, when
-    /// <paramref name="protectedArguments"/> answers for a call, each argument
-    /// it names, and the receiver for <see cref="DocRowDisclosure.Receiver"/>:
-    /// those bound to a parameter that carries a redacting tag
-    /// (<see cref="DocRowDisclosure.ProtectedArguments"/>, #1384).</summary>
     public AstNode Redact(AstNode node, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null)
     {
         if (IsEmpty && protectedArguments is null) return node;
@@ -193,16 +150,11 @@ internal sealed class DocTaggedFields
         return node;
     }
 
-    /// <summary><paramref name="tag"/> with every argument written at a
-    /// tagged field of the tag read as <see cref="DocRedaction.Placeholder"/>.</summary>
     public TagApplication Redact(TagApplication tag) =>
         IsEmpty ? tag : tag with { Args = [.. tag.Args.Select(RedactField)] };
 
     private FieldAssignment RedactField(FieldAssignment field) => (FieldAssignment)Redact(field);
 
-    /// <summary>The arguments of <paramref name="call"/> the docs hide: those
-    /// at a tagged field of the variant it builds, written by position, and
-    /// those <paramref name="protectedArguments"/> names.</summary>
     private HashSet<int>? Hidden(CallExpr call, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments)
     {
         HashSet<int>? hidden = null;

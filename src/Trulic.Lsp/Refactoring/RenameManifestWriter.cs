@@ -3,13 +3,6 @@ using System.Text.Json;
 
 namespace Trulic.Lsp.Refactoring;
 
-/// <summary>
-/// Appends applied renames to the cumulative manifest at
-/// <c>&lt;workspace root&gt;/.trulic/renames.json</c>. The manifest is consumed
-/// by external tooling (e.g. future cross-language host migration) to replay
-/// renames against artifacts the LSP cannot rewrite itself.
-/// Schema: docs/spec/rename-manifest.schema.json.
-/// </summary>
 public static class RenameManifestWriter
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -19,10 +12,6 @@ public static class RenameManifestWriter
         PropertyNameCaseInsensitive = true,
     };
 
-    /// <summary>
-    /// Appends a successful rename to the manifest. No-ops when the workspace
-    /// has no root, the rename was refused, or it produced no edits.
-    /// </summary>
     public static void Append(string? rootPath, RenameOutcome outcome)
     {
         if (rootPath is null ||
@@ -58,9 +47,6 @@ public static class RenameManifestWriter
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // The manifest is best-effort bookkeeping: a locked or read-only
-            // .trulic directory must never fail the rename that already
-            // succeeded in the editor.
         }
     }
 
@@ -76,8 +62,6 @@ public static class RenameManifestWriter
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            // A corrupt or unreadable manifest must not block the rename
-            // itself; start fresh.
             return [];
         }
     }

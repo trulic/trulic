@@ -3,19 +3,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
-/// <summary>
-/// Rewrite a transition arrow check / payload expression's
-/// <c>self.&lt;field&gt;</c> references (the <c>UfcsRewriter</c>'s code-gen
-/// vocabulary) back to the bare field name the transition root scope uses, so
-/// an arrow <c>check self.Balance &gt;= 0</c> narrows a binding named
-/// <c>Balance</c>. The rewriter wraps ONLY field references as
-/// <c>self.&lt;field&gt;</c>, so any <c>self.X</c> is a field — strip it
-/// unconditionally. Callers must gate on <c>self</c> NOT being a real in-scope
-/// binding (a genuine <c>self: Order</c> parameter keeps its accesses intact).
-/// Structure-preserving on every expression and statement form — an
-/// under-covered node would silently drop a narrowing guard (a dead row then
-/// reads reachable), so the traversal is pinned by the walker convergence gate.
-/// </summary>
 internal static class SelfFieldNormalizer
 {
     public static AstNode Normalize(AstNode node)
@@ -57,8 +44,6 @@ internal static class SelfFieldNormalizer
             case SomeExpr se:
                 return se with { Value = Normalize(se.Value) };
             case BindingPattern bp:
-                // Only reached inside a pattern, which MatchExpr skips; the
-                // name is a binder and stays as written.
                 return bp with { Case = Normalize(bp.Case) };
             case ListExpr le:
                 return le with { Elements = NormalizeList(le.Elements) };
@@ -82,14 +67,6 @@ internal static class SelfFieldNormalizer
             }
             case MatchExpr me:
             {
-                // Arm PATTERNS are deliberately NOT normalized (same for table
-                // row patterns below). A pattern position is a BINDER position:
-                // rewriting `self.X` to the bare `X` there would turn a
-                // non-binder member access into what reads as a fresh payload
-                // binder named `X`, silently changing which names an arm binds.
-                // The conservative skip is safe: a pattern operand the encoder
-                // can't resolve is encoded against an EMPTY environment and
-                // throws → the consumer REFUSES honestly, never a silent pass.
                 var arms = new List<MatchArm>(me.Arms.Count);
                 foreach (var arm in me.Arms)
                     arms.Add(arm with

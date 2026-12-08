@@ -62,34 +62,7 @@ public abstract record CaseOwner : global::System.IComparable<CaseOwner>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
-        {
-            (Variants.Variant left, Variants.Variant right) => CompareVariant0(left, right),
-            (Variants.Member left, Variants.Member right) => CompareVariant1(left, right),
-            (Variants.TypeCase left, Variants.TypeCase right) => CompareVariant2(left, right),
-            (Variants.Kind left, Variants.Kind right) => CompareVariant3(left, right),
-            _ => 0
-        };
-
-        static int CompareVariant0(Variants.Variant left, Variants.Variant right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.Member left, Variants.Member right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.TypeCase left, Variants.TypeCase right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant3(Variants.Kind left, Variants.Kind right)
-        {
-            return 0;
-        }
+        return 0;
     }
 
     public static readonly CaseOwner Variant = new Variants.Variant();

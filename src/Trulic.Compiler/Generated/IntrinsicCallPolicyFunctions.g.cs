@@ -18,221 +18,191 @@ public static class IntrinsicCallPolicyFunctions
     public static SignatureLookup Lookup(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup", 0, new object?[] { name }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 200 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        string @__trulic_match_subject0 = name;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-            #line default
-            __line = 200;
-            #line 200 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-            string @__trulic_match_subject0 = name;
-            {
-                if (@__trulic_match_subject0 is "startsWith")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 0) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith"))) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "endsWith")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 1) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("startsWith"))) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "equalsIgnoringCase")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 2) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithEquality)) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "slice")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 3) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver)) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Trim")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 4) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.Exact("String"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver)) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "replace")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 5) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"), ArgumentContract.Exact("String")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver)) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "join")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 6) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.StringListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseReceiver)) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Last")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 7) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead)) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Head")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 8) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last"))) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "FirstOrNone")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 9) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last"))) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Distinct")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 10) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.ReceiverResult, AllowsProperty: true, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver)) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Flatten")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 11) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NestedListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult)) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "remove")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 12) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.MapReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey), Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver)) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "toDecimalExact")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 13) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NumericReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.Exact("Decimal"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver)) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "toIntegerExact")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 14) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NumericReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver)) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "mod")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 15) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("Integer"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("rem"))) : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "rem")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 16) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("Integer"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("mod"))) : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 17) ? SignatureLookup.Unknown : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_subject0 is "startsWith")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith")));
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_subject0 is "endsWith")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("startsWith")));
         }
+        {
+            if (@__trulic_match_subject0 is "equalsIgnoringCase")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithEquality));
+        }
+        {
+            if (@__trulic_match_subject0 is "slice")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
+        }
+        {
+            if (@__trulic_match_subject0 is "Trim")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.Exact("String"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
+        }
+        {
+            if (@__trulic_match_subject0 is "replace")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"), ArgumentContract.Exact("String")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
+        }
+        {
+            if (@__trulic_match_subject0 is "join")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.StringListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseReceiver));
+        }
+        {
+            if (@__trulic_match_subject0 is "Last")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead));
+        }
+        {
+            if (@__trulic_match_subject0 is "Head")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last")));
+        }
+        {
+            if (@__trulic_match_subject0 is "FirstOrNone")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last")));
+        }
+        {
+            if (@__trulic_match_subject0 is "Distinct")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.ReceiverResult, AllowsProperty: true, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver));
+        }
+        {
+            if (@__trulic_match_subject0 is "Flatten")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NestedListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult));
+        }
+        {
+            if (@__trulic_match_subject0 is "remove")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.MapReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey), Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
+        }
+        {
+            if (@__trulic_match_subject0 is "toDecimalExact")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NumericReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.Exact("Decimal"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
+        }
+        {
+            if (@__trulic_match_subject0 is "toIntegerExact")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NumericReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver));
+        }
+        {
+            if (@__trulic_match_subject0 is "mod")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("Integer"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("rem")));
+        }
+        {
+            if (@__trulic_match_subject0 is "rem")
+                return SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("Integer"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("mod")));
+        }
+        {
+            if (true)
+                return SignatureLookup.Unknown;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
     public static CollectionOperationLookup CollectionOperationOf(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf", 0, new object?[] { name }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 564 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        string @__trulic_match_subject1 = name;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-            #line default
-            __line = 564;
-            #line 564 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-            string @__trulic_match_subject1 = name;
-            {
-                if (@__trulic_match_subject1 is "add")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 0) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "set")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 1) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 2, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "filter")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 2) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "sort")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 3) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "take")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 4) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "drop")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 5) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "Reverse")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 6) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrStringReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "Distinct")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 7) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "map")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 8) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "split")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 9) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.StringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.StringList, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "Keys")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 10) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapKeys, AllowsProperty: true)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "Values")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 11) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapValues, AllowsProperty: true)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "fold")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 12) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 2, Callback: CallbackContract.Fold(0, 1), Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "reduce")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 13) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "any")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 14) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "exists")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 15) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "some")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 16) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "all")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 17) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "forall")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 18) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "every")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 19) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "sum")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 20) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.NumericSelector(0), AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "count")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 21) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.IntegerResult, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "min")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 22) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false)) : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "max")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 23) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false)) : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 24) ? CollectionOperationLookup.Unknown : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_subject1 is "add")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false));
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_subject1 is "set")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 2, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false));
         }
+        {
+            if (@__trulic_match_subject1 is "filter")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "sort")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "take")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "drop")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "Reverse")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrStringReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true));
+        }
+        {
+            if (@__trulic_match_subject1 is "Distinct")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true));
+        }
+        {
+            if (@__trulic_match_subject1 is "map")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "split")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.StringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.StringList, AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "Keys")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapKeys, AllowsProperty: true));
+        }
+        {
+            if (@__trulic_match_subject1 is "Values")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapValues, AllowsProperty: true));
+        }
+        {
+            if (@__trulic_match_subject1 is "fold")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 2, Callback: CallbackContract.Fold(0, 1), Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "reduce")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "any")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "exists")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "some")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "all")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "forall")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "every")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "sum")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.NumericSelector(0), AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "count")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.IntegerResult, AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "min")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false));
+        }
+        {
+            if (@__trulic_match_subject1 is "max")
+                return CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false));
+        }
+        {
+            if (true)
+                return CollectionOperationLookup.Unknown;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
     /// <summary>
@@ -241,26 +211,9 @@ public static class IntrinsicCallPolicyFunctions
     public static bool IsCollatedSort(string name, long arity)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort", 0, new object?[] { name, arity }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
-        {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "arity", arity);
-            #line default
-            __line = 745;
-            #line 745 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "sort")) && (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(arity, 2))));
-            #line default
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
+        #line 745 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        return ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "sort")) && (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(arity, 2)));
+        #line default
     }
 
     /// <summary>
@@ -271,176 +224,159 @@ public static class IntrinsicCallPolicyFunctions
     public static ArgumentLookup ArgumentsOf(string kind, string member)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf", 0, new object?[] { kind, member }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 799 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        string @__trulic_match_column2 = kind;
+        string @__trulic_match_column3 = member;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "kind", kind);
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "member", member);
-            #line default
-            __line = 799;
-            #line 799 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-            string @__trulic_match_column2 = kind;
-            string @__trulic_match_column3 = member;
-            {
-                if (@__trulic_match_column2 is "Integer" && @__trulic_match_column3 is "toDecimalExact")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 0) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>()) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Decimal" && @__trulic_match_column3 is "toDecimalExact")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 1) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>()) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Rational" && @__trulic_match_column3 is "toDecimalExact")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 2) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>()) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Integer" && @__trulic_match_column3 is "toIntegerExact")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 3) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>()) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Decimal" && @__trulic_match_column3 is "toIntegerExact")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 4) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>()) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Rational" && @__trulic_match_column3 is "toIntegerExact")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 5) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>()) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Integer" && @__trulic_match_column3 is "mod")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 6) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Integer" && @__trulic_match_column3 is "rem")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 7) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "contains")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 8) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "startsWith")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 9) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "endsWith")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 10) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "slice")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 11) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "replace")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 12) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"), ArgumentContract.Exact("String"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "equalsIgnoringCase")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 13) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "split")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 14) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "take")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 15) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "drop")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 16) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "toLower")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 17) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Locale"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "toUpper")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 18) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Locale"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "add")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 19) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Element)) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "contains")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 20) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Element)) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "get")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 21) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "set")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 22) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Element)) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "take")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 23) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "drop")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 24) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "join")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 25) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "containsKey")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 26) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey)) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "get")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 27) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey)) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "set")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 28) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey, ArgumentContract.MapValue)) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "remove")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 29) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey)) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "take")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 30) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "drop")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 31) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Instant" && @__trulic_match_column3 is "add")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 32) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Duration"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "LocalDateTime" && @__trulic_match_column3 is "add")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 33) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Duration"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Time" && @__trulic_match_column3 is "add")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 34) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Duration"))) : default!));
-            }
-            {
-                if (@__trulic_match_column2 is "Duration" && @__trulic_match_column3 is "add")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 35) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Duration"))) : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 36) ? ArgumentLookup.Unknown : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_column2 is "Integer" && @__trulic_match_column3 is "toDecimalExact")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>());
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_column2 is "Decimal" && @__trulic_match_column3 is "toDecimalExact")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>());
         }
+        {
+            if (@__trulic_match_column2 is "Rational" && @__trulic_match_column3 is "toDecimalExact")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>());
+        }
+        {
+            if (@__trulic_match_column2 is "Integer" && @__trulic_match_column3 is "toIntegerExact")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>());
+        }
+        {
+            if (@__trulic_match_column2 is "Decimal" && @__trulic_match_column3 is "toIntegerExact")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>());
+        }
+        {
+            if (@__trulic_match_column2 is "Rational" && @__trulic_match_column3 is "toIntegerExact")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>());
+        }
+        {
+            if (@__trulic_match_column2 is "Integer" && @__trulic_match_column3 is "mod")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+        }
+        {
+            if (@__trulic_match_column2 is "Integer" && @__trulic_match_column3 is "rem")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+        }
+        {
+            if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "contains")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")));
+        }
+        {
+            if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "startsWith")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")));
+        }
+        {
+            if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "endsWith")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")));
+        }
+        {
+            if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "slice")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")));
+        }
+        {
+            if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "replace")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"), ArgumentContract.Exact("String")));
+        }
+        {
+            if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "equalsIgnoringCase")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")));
+        }
+        {
+            if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "split")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")));
+        }
+        {
+            if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "take")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+        }
+        {
+            if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "drop")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+        }
+        {
+            if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "toLower")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Locale")));
+        }
+        {
+            if (@__trulic_match_column2 is "String" && @__trulic_match_column3 is "toUpper")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Locale")));
+        }
+        {
+            if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "add")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Element));
+        }
+        {
+            if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "contains")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Element));
+        }
+        {
+            if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "get")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+        }
+        {
+            if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "set")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Element));
+        }
+        {
+            if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "take")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+        }
+        {
+            if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "drop")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+        }
+        {
+            if (@__trulic_match_column2 is "List" && @__trulic_match_column3 is "join")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")));
+        }
+        {
+            if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "containsKey")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey));
+        }
+        {
+            if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "get")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey));
+        }
+        {
+            if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "set")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey, ArgumentContract.MapValue));
+        }
+        {
+            if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "remove")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey));
+        }
+        {
+            if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "take")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+        }
+        {
+            if (@__trulic_match_column2 is "Map" && @__trulic_match_column3 is "drop")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer")));
+        }
+        {
+            if (@__trulic_match_column2 is "Instant" && @__trulic_match_column3 is "add")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Duration")));
+        }
+        {
+            if (@__trulic_match_column2 is "LocalDateTime" && @__trulic_match_column3 is "add")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Duration")));
+        }
+        {
+            if (@__trulic_match_column2 is "Time" && @__trulic_match_column3 is "add")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Duration")));
+        }
+        {
+            if (@__trulic_match_column2 is "Duration" && @__trulic_match_column3 is "add")
+                return ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Duration")));
+        }
+        {
+            if (true)
+                return ArgumentLookup.Unknown;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
     /// <summary>
@@ -451,108 +387,91 @@ public static class IntrinsicCallPolicyFunctions
     public static ResultLookup ResultOf(string kind, string member)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf", 0, new object?[] { kind, member }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 873 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        string @__trulic_match_column4 = kind;
+        string @__trulic_match_column5 = member;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "kind", kind);
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "member", member);
-            #line default
-            __line = 873;
-            #line 873 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-            string @__trulic_match_column4 = kind;
-            string @__trulic_match_column5 = member;
-            {
-                if (@__trulic_match_column4 is "Integer" && @__trulic_match_column5 is "toDecimalExact")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 0) ? ResultLookup.Found(ResultContract.Exact("Decimal")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "Decimal" && @__trulic_match_column5 is "toDecimalExact")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 1) ? ResultLookup.Found(ResultContract.Exact("Decimal")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "Rational" && @__trulic_match_column5 is "toDecimalExact")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 2) ? ResultLookup.Found(ResultContract.Exact("Decimal")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "Integer" && @__trulic_match_column5 is "toIntegerExact")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 3) ? ResultLookup.Found(ResultContract.Exact("Integer")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "Decimal" && @__trulic_match_column5 is "toIntegerExact")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 4) ? ResultLookup.Found(ResultContract.Exact("Integer")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "Rational" && @__trulic_match_column5 is "toIntegerExact")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 5) ? ResultLookup.Found(ResultContract.Exact("Integer")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "Integer" && @__trulic_match_column5 is "mod")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 6) ? ResultLookup.Found(ResultContract.Exact("Integer")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "Integer" && @__trulic_match_column5 is "rem")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 7) ? ResultLookup.Found(ResultContract.Exact("Integer")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "String" && @__trulic_match_column5 is "contains")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 8) ? ResultLookup.Found(ResultContract.Exact("Boolean")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "String" && @__trulic_match_column5 is "toLower")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 9) ? ResultLookup.Found(ResultContract.Exact("String")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "String" && @__trulic_match_column5 is "toUpper")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 10) ? ResultLookup.Found(ResultContract.Exact("String")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "List" && @__trulic_match_column5 is "contains")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 11) ? ResultLookup.Found(ResultContract.Exact("Boolean")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "List" && @__trulic_match_column5 is "get")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 12) ? ResultLookup.Found(ResultContract.OptionOfElement) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "Map" && @__trulic_match_column5 is "containsKey")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 13) ? ResultLookup.Found(ResultContract.Exact("Boolean")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "Map" && @__trulic_match_column5 is "get")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 14) ? ResultLookup.Found(ResultContract.OptionOfMapValue) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "Instant" && @__trulic_match_column5 is "add")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 15) ? ResultLookup.Found(ResultContract.Exact("Instant")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "LocalDateTime" && @__trulic_match_column5 is "add")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 16) ? ResultLookup.Found(ResultContract.Exact("LocalDateTime")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "Time" && @__trulic_match_column5 is "add")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 17) ? ResultLookup.Found(ResultContract.Exact("Time")) : default!));
-            }
-            {
-                if (@__trulic_match_column4 is "Duration" && @__trulic_match_column5 is "add")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 18) ? ResultLookup.Found(ResultContract.Exact("Duration")) : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(35, 19) ? ResultLookup.Unknown : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_column4 is "Integer" && @__trulic_match_column5 is "toDecimalExact")
+                return ResultLookup.Found(ResultContract.Exact("Decimal"));
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_column4 is "Decimal" && @__trulic_match_column5 is "toDecimalExact")
+                return ResultLookup.Found(ResultContract.Exact("Decimal"));
         }
+        {
+            if (@__trulic_match_column4 is "Rational" && @__trulic_match_column5 is "toDecimalExact")
+                return ResultLookup.Found(ResultContract.Exact("Decimal"));
+        }
+        {
+            if (@__trulic_match_column4 is "Integer" && @__trulic_match_column5 is "toIntegerExact")
+                return ResultLookup.Found(ResultContract.Exact("Integer"));
+        }
+        {
+            if (@__trulic_match_column4 is "Decimal" && @__trulic_match_column5 is "toIntegerExact")
+                return ResultLookup.Found(ResultContract.Exact("Integer"));
+        }
+        {
+            if (@__trulic_match_column4 is "Rational" && @__trulic_match_column5 is "toIntegerExact")
+                return ResultLookup.Found(ResultContract.Exact("Integer"));
+        }
+        {
+            if (@__trulic_match_column4 is "Integer" && @__trulic_match_column5 is "mod")
+                return ResultLookup.Found(ResultContract.Exact("Integer"));
+        }
+        {
+            if (@__trulic_match_column4 is "Integer" && @__trulic_match_column5 is "rem")
+                return ResultLookup.Found(ResultContract.Exact("Integer"));
+        }
+        {
+            if (@__trulic_match_column4 is "String" && @__trulic_match_column5 is "contains")
+                return ResultLookup.Found(ResultContract.Exact("Boolean"));
+        }
+        {
+            if (@__trulic_match_column4 is "String" && @__trulic_match_column5 is "toLower")
+                return ResultLookup.Found(ResultContract.Exact("String"));
+        }
+        {
+            if (@__trulic_match_column4 is "String" && @__trulic_match_column5 is "toUpper")
+                return ResultLookup.Found(ResultContract.Exact("String"));
+        }
+        {
+            if (@__trulic_match_column4 is "List" && @__trulic_match_column5 is "contains")
+                return ResultLookup.Found(ResultContract.Exact("Boolean"));
+        }
+        {
+            if (@__trulic_match_column4 is "List" && @__trulic_match_column5 is "get")
+                return ResultLookup.Found(ResultContract.OptionOfElement);
+        }
+        {
+            if (@__trulic_match_column4 is "Map" && @__trulic_match_column5 is "containsKey")
+                return ResultLookup.Found(ResultContract.Exact("Boolean"));
+        }
+        {
+            if (@__trulic_match_column4 is "Map" && @__trulic_match_column5 is "get")
+                return ResultLookup.Found(ResultContract.OptionOfMapValue);
+        }
+        {
+            if (@__trulic_match_column4 is "Instant" && @__trulic_match_column5 is "add")
+                return ResultLookup.Found(ResultContract.Exact("Instant"));
+        }
+        {
+            if (@__trulic_match_column4 is "LocalDateTime" && @__trulic_match_column5 is "add")
+                return ResultLookup.Found(ResultContract.Exact("LocalDateTime"));
+        }
+        {
+            if (@__trulic_match_column4 is "Time" && @__trulic_match_column5 is "add")
+                return ResultLookup.Found(ResultContract.Exact("Time"));
+        }
+        {
+            if (@__trulic_match_column4 is "Duration" && @__trulic_match_column5 is "add")
+                return ResultLookup.Found(ResultContract.Exact("Duration"));
+        }
+        {
+            if (true)
+                return ResultLookup.Unknown;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
     /// <summary>
@@ -568,122 +487,101 @@ public static class IntrinsicCallPolicyFunctions
     public static HostSpellingLookup HostSpelling(string name, string comparison, long arguments, bool onString)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling", 0, new object?[] { name, comparison, arguments, onString }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 948 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        string @__trulic_match_column6 = name;
+        string @__trulic_match_column7 = comparison;
+        long @__trulic_match_column8 = arguments;
+        bool @__trulic_match_column9 = onString;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "comparison", comparison);
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "arguments", arguments);
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(3, "onString", onString);
-            #line default
-            __line = 948;
-            #line 948 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-            string @__trulic_match_column6 = name;
-            string @__trulic_match_column7 = comparison;
-            long @__trulic_match_column8 = arguments;
-            bool @__trulic_match_column9 = onString;
-            {
-                if (@__trulic_match_column6 is "Select")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 0) ? HostSpellingLookup.Found("map") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "Where")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 1) ? HostSpellingLookup.Found("filter") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "Aggregate")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 2) ? HostSpellingLookup.Found("fold") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "First")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 3) ? HostSpellingLookup.Found("Head") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "FirstOrDefault")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 4) ? HostSpellingLookup.Found("FirstOrNone") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "OrderBy")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 5) ? HostSpellingLookup.Found("sort") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "Count")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 6) ? HostSpellingLookup.Found("Length") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "Append")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 7) ? HostSpellingLookup.Found("add") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "Sum")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 8) ? HostSpellingLookup.Found("sum") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "Min")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 9) ? HostSpellingLookup.Found("min") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "MinBy")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 10) ? HostSpellingLookup.Found("min") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "Max")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 11) ? HostSpellingLookup.Found("max") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "MaxBy")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 12) ? HostSpellingLookup.Found("max") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "Replace" && @__trulic_match_column7 is "" && @__trulic_match_column8 is long __m0 && (((global::Trulic.Runtime.Rational)(__m0)) == global::Trulic.Runtime.Rational.ParseExact("2")))
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 13) ? HostSpellingLookup.Found("replace") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "Replace" && @__trulic_match_column7 is "Ordinal" && @__trulic_match_column8 is long __m1 && (((global::Trulic.Runtime.Rational)(__m1)) == global::Trulic.Runtime.Rational.ParseExact("3")))
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 14) ? HostSpellingLookup.Found("replace") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "Replace")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 15) ? HostSpellingLookup.NoTrulicMember : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "Join" && @__trulic_match_column9 is true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 16) ? HostSpellingLookup.Found("join") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "Join" && @__trulic_match_column8 is long __m2 && @__trulic_match_column9 is false && (((global::Trulic.Runtime.Rational)(__m2)) == global::Trulic.Runtime.Rational.ParseExact("1")))
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 17) ? HostSpellingLookup.Found("join") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "Join")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 18) ? HostSpellingLookup.NoTrulicMember : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "EqualsIgnoreCase")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 19) ? HostSpellingLookup.Found("equalsIgnoringCase") : default!));
-            }
-            {
-                if (@__trulic_match_column6 is "Equals" && @__trulic_match_column7 is "OrdinalIgnoreCase")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 20) ? HostSpellingLookup.Found("equalsIgnoringCase") : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 21) ? HostSpellingLookup.Unknown : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_column6 is "Select")
+                return HostSpellingLookup.Found("map");
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_column6 is "Where")
+                return HostSpellingLookup.Found("filter");
         }
+        {
+            if (@__trulic_match_column6 is "Aggregate")
+                return HostSpellingLookup.Found("fold");
+        }
+        {
+            if (@__trulic_match_column6 is "First")
+                return HostSpellingLookup.Found("Head");
+        }
+        {
+            if (@__trulic_match_column6 is "FirstOrDefault")
+                return HostSpellingLookup.Found("FirstOrNone");
+        }
+        {
+            if (@__trulic_match_column6 is "OrderBy")
+                return HostSpellingLookup.Found("sort");
+        }
+        {
+            if (@__trulic_match_column6 is "Count")
+                return HostSpellingLookup.Found("Length");
+        }
+        {
+            if (@__trulic_match_column6 is "Append")
+                return HostSpellingLookup.Found("add");
+        }
+        {
+            if (@__trulic_match_column6 is "Sum")
+                return HostSpellingLookup.Found("sum");
+        }
+        {
+            if (@__trulic_match_column6 is "Min")
+                return HostSpellingLookup.Found("min");
+        }
+        {
+            if (@__trulic_match_column6 is "MinBy")
+                return HostSpellingLookup.Found("min");
+        }
+        {
+            if (@__trulic_match_column6 is "Max")
+                return HostSpellingLookup.Found("max");
+        }
+        {
+            if (@__trulic_match_column6 is "MaxBy")
+                return HostSpellingLookup.Found("max");
+        }
+        {
+            if (@__trulic_match_column6 is "Replace" && @__trulic_match_column7 is "" && @__trulic_match_column8 is long __m0 && (((global::Trulic.Runtime.Rational)(__m0)) == global::Trulic.Runtime.Rational.ParseExact("2")))
+                return HostSpellingLookup.Found("replace");
+        }
+        {
+            if (@__trulic_match_column6 is "Replace" && @__trulic_match_column7 is "Ordinal" && @__trulic_match_column8 is long __m1 && (((global::Trulic.Runtime.Rational)(__m1)) == global::Trulic.Runtime.Rational.ParseExact("3")))
+                return HostSpellingLookup.Found("replace");
+        }
+        {
+            if (@__trulic_match_column6 is "Replace")
+                return HostSpellingLookup.NoTrulicMember;
+        }
+        {
+            if (@__trulic_match_column6 is "Join" && @__trulic_match_column9 is true)
+                return HostSpellingLookup.Found("join");
+        }
+        {
+            if (@__trulic_match_column6 is "Join" && @__trulic_match_column8 is long __m2 && @__trulic_match_column9 is false && (((global::Trulic.Runtime.Rational)(__m2)) == global::Trulic.Runtime.Rational.ParseExact("1")))
+                return HostSpellingLookup.Found("join");
+        }
+        {
+            if (@__trulic_match_column6 is "Join")
+                return HostSpellingLookup.NoTrulicMember;
+        }
+        {
+            if (@__trulic_match_column6 is "EqualsIgnoreCase")
+                return HostSpellingLookup.Found("equalsIgnoringCase");
+        }
+        {
+            if (@__trulic_match_column6 is "Equals" && @__trulic_match_column7 is "OrdinalIgnoreCase")
+                return HostSpellingLookup.Found("equalsIgnoringCase");
+        }
+        {
+            if (true)
+                return HostSpellingLookup.Unknown;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
 }

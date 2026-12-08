@@ -5,35 +5,8 @@ using Trulic.Runtime;
 
 namespace Trulic.Verification.Smt;
 
-/// <summary>
-/// The whole number a time literal denotes, in the unit
-/// <c>SmtEncodingPolicy.SortFamily</c> puts its type on (ADR-0029, #828).
-/// <para>
-/// The parse is the RUNTIME's, never a second reading of the same text. A
-/// literal is lowered by <c>CommonEmitter.StringLiteralScalars</c>, so the rule
-/// computes its value through
-/// <see cref="TrulicDuration.Parse"/> and the three BCL parses that table
-/// names. Reading the text any other way here would discharge the proof
-/// against a different number than the rule computes, and the tier would start
-/// lying. <c>TimeLiteralParseAgreementTests</c> compiles and RUNS the emitted
-/// literal and compares its value to the count below.
-/// </para>
-/// <para>
-/// <c>LocalDateTime</c> is absent, and its absence is #831 rather than an omission.
-/// The name is on the uninterpreted family, so no <c>LocalDateTime</c> term reaches
-/// integer arithmetic; a literal that answered a tick count here would put it
-/// back on <c>Instant</c>'s tick line, which is the unsoundness #831 removed.
-/// <c>Uuid</c> is absent for the same reason one step further out: its sort
-/// carries no count at all.
-/// </para>
-/// </summary>
 internal static class SmtTimeLiteral
 {
-    /// <summary>
-    /// The count <paramref name="text"/> denotes as a
-    /// <paramref name="baseTypeName"/>, or null when that name spells no
-    /// literal the Int sort can carry, or when the text is outside the parse.
-    /// </summary>
     public static long? WholeNumberFor(string? baseTypeName, string text)
     {
         if (baseTypeName is null) return null;
@@ -42,19 +15,6 @@ internal static class SmtTimeLiteral
         {
             return baseTypeName switch
             {
-                // Ticks from the epoch. `UtcTicks` is the offset-zero reading,
-                // which is where every generated ingress puts an instant — so a
-                // `+02:00` spelling and its `Z` spelling give ONE number, not
-                // merely one moment.
-                //
-                // The gate is not redundant with the parse. This parse is the
-                // emitted one, and the emitted one is LENIENT: its styles carry
-                // `AssumeUniversal`, so it answers a number for text that
-                // states no zone, inventing the midnight and the `Z` the author
-                // never wrote. Every EMITTED position is safe because analysis
-                // refused such a literal first (TRULIC2105) — a forall row is
-                // not an emitted position and no walk covers it, so the
-                // accepted set is asked here.
                 "Instant" =>
                     HostInstantFormats.Classify(text) == HostInstantFormats.Verdict.Zoned
                         ? DateTimeOffset
@@ -66,17 +26,12 @@ internal static class SmtTimeLiteral
                     - SmtTypeMapping.UnixEpochDayNumber,
                 // Ticks from midnight.
                 "Time" => TimeOnly.Parse(text, CultureInfo.InvariantCulture).Ticks,
-                // The one row whose parse is EXACTLY the accepted set, and the
-                // one the boundary parser itself calls.
                 "Duration" => TrulicDuration.Parse(text).Ticks,
                 _ => null,
             };
         }
         catch (FormatException)
         {
-            // Analysis refuses every literal these would throw on, so this arm
-            // is reached only by text no boundary parser accepted. Answering
-            // null refuses the obligation instead of failing the run.
             return null;
         }
         catch (ArgumentOutOfRangeException)

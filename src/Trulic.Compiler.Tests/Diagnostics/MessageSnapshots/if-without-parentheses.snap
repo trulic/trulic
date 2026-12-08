@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected `(` after `if` (conditions are parenthesized), found `a`
-  --> if-without-parentheses.trulic:5:6
-  |
-5 |   if a > b {
-  |      ^ expected `(` here
-  |
-help: write the condition in parentheses: `if (condition)`

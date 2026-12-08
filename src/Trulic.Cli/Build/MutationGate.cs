@@ -22,9 +22,6 @@ internal static class MutationGate
 
     private static readonly AsyncLocal<IMutationProgress?> Observer = new();
 
-    /// <summary>Test seam: the mutation step in this call context also
-    /// reports its progress to <paramref name="observer"/>, so a test can
-    /// cancel it at a chosen point. Dispose to restore.</summary>
     internal static IDisposable Observe(IMutationProgress observer)
     {
         var previous = Observer.Value;
@@ -37,7 +34,6 @@ internal static class MutationGate
         public void Dispose() => restore();
     }
 
-    /// <summary>Reports each event to both sinks, the build's first.</summary>
     private sealed class Both(IMutationProgress first, IMutationProgress second) : IMutationProgress
     {
         public void Planned(IReadOnlyList<MutationVariant> variants) { first.Planned(variants); second.Planned(variants); }
@@ -68,8 +64,6 @@ internal static class MutationGate
 
         if (updateBaseline)
         {
-            // The failing set is policy for the build's verdict. A row that
-            // failed or did not run measured nothing, whatever it says.
             var unmeasured = run.Results.Count(r => r.State == VerificationState.Failed
                 || (r.State == VerificationState.Unverified
                     && VerificationStatePolicy.ClaimKindOf(r) == Trulic.Verification.VerificationPolicy.ClaimKind.Verify));
@@ -108,8 +102,6 @@ internal static class MutationGate
             return new MutationGateResult(0, null);
         }
 
-        // A declaration whose own rows failed is skipped, and every other
-        // declaration still runs (Q48).
         var baselineResult = MutationBaseline.From(run, system.Config, system.Directory, skipFailedDeclarations: true);
         if (baselineResult.IsError)
         {
@@ -211,14 +203,10 @@ internal static class MutationGate
             if (!disputed && variant.Verdict == DocMutationVerdict.Indistinguishable
                 && !MutationPolicyAdapter.SurfacesContractDiagnostic(MutationVariantOutcome.Indistinguishable,
                     baseline.Locate(variant.Subject)?.Function?.Visibility ?? Visibility.Public)) continue;
-            // A disagreement between Z3 and the run is a toolchain defect
-            // (#1049): locked, and reported whatever the function's visibility.
             var diagnostic = disputed
                 ? new Diagnostic(DiagnosticCodes.ToolchainDisagreement,
                     $"Mutation equivalence of '{variant.Subject}' ({RenderedEdit(site)}): {variant.Cause}. "
                     + "Z3 and the run disagree, so the toolchain is wrong here. Report it with this variant; trulic.json cannot lower it."
-                    // A variant the run tells apart is a survivor whatever Z3
-                    // said, so it keeps the row that kills it.
                     + (variant.Equivalence == DocEquivalenceVerdict.Disproved ? Guidance(variant, site) : ""),
                     DiagnosticSeverity.Error, site.Location)
                 : variant.Verdict == DocMutationVerdict.EquivalentBySampling
@@ -270,8 +258,6 @@ internal static class MutationGate
         return new MutationGateResult(errors, evidence);
     }
 
-    /// <summary>The job summary section: every verdict this build holds,
-    /// measured or reused, then the survivors and the slowest declarations.</summary>
     internal static string StepSummary(
         IReadOnlyList<DocMutationVariant> all,
         int measuredVariants,
@@ -355,9 +341,6 @@ internal static class MutationGate
             : " The equivalence check does not decide this kind of declaration. Add a verify row that pins the edited behavior.";
     }
 
-    /// <summary><paramref name="text"/> as a Markdown code span: its fence is
-    /// one backtick longer than the longest run inside, and a text that starts
-    /// or ends with a backtick is padded with spaces (CommonMark 6.1).</summary>
     internal static string CodeSpan(string text)
     {
         var longest = 0;

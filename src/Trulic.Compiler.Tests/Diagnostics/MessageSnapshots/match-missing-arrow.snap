@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected `=>` between the match pattern and its result, found `1`
-  --> match-missing-arrow.trulic:5:9
-  |
-5 |     "a" 1
-  |         ^ expected `=>` here
-  |
-help: match arms are written `pattern => result`

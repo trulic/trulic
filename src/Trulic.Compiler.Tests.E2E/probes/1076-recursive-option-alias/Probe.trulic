@@ -1,3 +1,0 @@
-module Probe.RecursiveOptionAlias
-
-type A: Option<A>

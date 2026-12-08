@@ -11,12 +11,6 @@ internal abstract record BoundTypeIdentity
         string DeclarationName,
         string Name) : BoundTypeIdentity;
 
-    /// <summary>
-    /// One case of a union, as a pattern that binds it narrows the value:
-    /// <c>Gone a</c> over a <c>Status</c> binds an <c>a</c> whose fields are
-    /// the case's payload (#1241, D16). The type arguments are the union's.
-    /// A case value fills a slot of its union.
-    /// </summary>
     internal sealed record Case(
         string ModuleName,
         string UnionName,

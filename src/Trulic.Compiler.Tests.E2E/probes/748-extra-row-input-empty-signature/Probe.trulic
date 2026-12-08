@@ -1,9 +1,0 @@
-module Probe.ExtraRowInput.Empty
-
-pure Empty(): Integer
-  verify "extra input" {
-    (1) == 0
-  }
-{
-  return 0;
-}

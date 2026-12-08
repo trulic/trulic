@@ -5,18 +5,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Refuses calls whose required capabilities the enclosing function or
-/// transition block does not hold (TRULIC2119). A block's record seed and
-/// its facts (#744) hold none: the fold takes no capability. A declaration's
-/// own <c>check</c> (alias, shape, entity) holds none either: it runs wherever
-/// a value of the type is built (#979). A verify row and an example value
-/// hold none: the run passes capabilities only to the subject a row applies
-/// (#1374). The language reference 4.4 states the scope boundary;
-/// ContextualCapabilityThreadingTests pins it.
-/// <see cref="Binding.CodeRootEnumerator"/> owns evaluated roots and
-/// <see cref="ModuleAnalysis.CallCallee"/> resolves the callee.
-/// </summary>
 public static class CallCapabilityAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(
@@ -40,10 +28,6 @@ public static class CallCapabilityAnalyzer
                     Check(function, function.Name, held, call, analysis, diagnostics);
         }
 
-        // A verify row and an example value hold no capability: the manifest
-        // passes capabilities only to the subject a row applies, and an example
-        // is built in a static initializer (#1374). A `forall` row is not
-        // emitted, and runs on the frozen capability values.
         foreach (var declaration in module.Declarations)
         {
             var (kind, name) = declaration switch
@@ -60,12 +44,7 @@ public static class CallCapabilityAnalyzer
             foreach (var root in Binding.ExpressionRootEnumerator.EmittedSpecificationRoots(declaration))
                 foreach (var call in Calls(root.Node))
                 {
-                    // A transition row's head names its entry, and a `rejects`
-                    // row's head names an error form: neither calls a function.
                     if (root.PayloadOnly && ReferenceEquals(call, root.Node)) continue;
-                    // The callee is the subject when it resolves to the
-                    // subject's name and to no other module's declaration,
-                    // however the call is spelled (bare, qualified, receiver).
                     var callsSubject = subject is not null
                         && string.Equals(analysis.CallCallee(call.Target)?.Name, subject.Name, System.StringComparison.Ordinal)
                         && !(analysis.Typed.SymbolOf(call.Target) is Binding.Symbol.Declaration other
@@ -124,20 +103,9 @@ public static class CallCapabilityAnalyzer
             foreach (var root in Binding.CodeRootEnumerator.TransitionRoots(module, host.Name, host.Fields, transitions, analysis.BuiltOver))
                 foreach (var call in Calls(root.Node))
                 {
-                    // A target whose head constructs a state calls no
-                    // function there, whatever function shares the state's
-                    // name: only its payload can (Codex 4408041126). A target
-                    // that calls a function (`Idle => Build()`,
-                    // `=> n.Build()`, `=> Lib.Held(1)`) calls it like any
-                    // other code, and the callee resolution answers for it
-                    // (Codex 4406570139).
                     if (root.Kind == Binding.CodeRootKind.TransitionTarget && ReferenceEquals(call, root.Node)
                         && call.Target is IdentifierExpr or QualifiedIdentifierExpr && !calls(call))
                         continue;
-                    // The fold (#744) — `Initial`, `Apply`, `Replay` — takes
-                    // the record and the facts and nothing else, so the
-                    // seed and a fact hold no capability whatever the
-                    // block's `using [...]` says.
                     var position = root.Kind == Binding.CodeRootKind.TransitionInit
                         ? new FoldPosition(
                             $"The `init` of {host.Kind} '{host.Name}' calls",
@@ -157,16 +125,8 @@ public static class CallCapabilityAnalyzer
         return diagnostics;
     }
 
-    /// <summary>Where in a fold a call sits, in the refusal's own words.</summary>
     private readonly record struct FoldPosition(string Subject, string Holder, string Help);
 
-    /// <summary>
-    /// Each node a fact's arrow roots (#744) — its guard, its checks and their
-    /// rejections, its target and its <c>with</c> values — mapped to the
-    /// fact's name. These are the nodes
-    /// <see cref="Binding.CodeRootEnumerator.TransitionRoots"/> yields for a
-    /// fact, so a root is a fact's exactly when its node is here.
-    /// </summary>
     private static Dictionary<AstNode, string> FactRoots(TransitionsBlock transitions)
     {
         var roots = new Dictionary<AstNode, string>(ByReference.Instance);
@@ -195,12 +155,6 @@ public static class CallCapabilityAnalyzer
                 yield return call;
     }
 
-    /// <summary>
-    /// The evaluated walk. This rule is an EDGE consumer — does this code reach
-    /// a capability-bearing callee — so a pattern position is not a call
-    /// position, and <see cref="AstWalk.EvaluatedChildren"/> is what excludes
-    /// them. An arm's body, an arm's guard and a table row's result stay in.
-    /// </summary>
     private static IEnumerable<AstNode> Descendants(AstNode node)
     {
         yield return node;
@@ -218,9 +172,6 @@ public static class CallCapabilityAnalyzer
         List<Diagnostic> diagnostics,
         FoldPosition? position = null)
     {
-        // One resolution answers both halves, so the name this message carries
-        // is the name the index resolved rather than a second reading of the
-        // same node.
         if (analysis.CallCallee(call.Target) is not { Capabilities.Count: > 0 } callee)
             return;
 
@@ -252,7 +203,6 @@ public static class CallCapabilityAnalyzer
         });
     }
 
-    /// <summary>A quoted, comma-joined list, the last two joined by "and".</summary>
     private static string Quoted(IReadOnlyList<string> names)
     {
         var quoted = names.Select(name => $"'{name}'").ToList();
@@ -261,11 +211,6 @@ public static class CallCapabilityAnalyzer
             : string.Join(", ", quoted.Take(quoted.Count - 1)) + " and " + quoted[quoted.Count - 1];
     }
 
-    /// <summary>
-    /// What the caller holds, in the caller's own spelling. A
-    /// <c>contextual</c> function may declare no capability at all, and it has
-    /// no <c>using [...]</c> clause to name when it does not.
-    /// </summary>
     private static string HolderClause(FunctionDecl caller) => caller.Kind switch
     {
         FunctionKind.Extern => "An extern function holds no capability.",
@@ -276,12 +221,6 @@ public static class CallCapabilityAnalyzer
         _ => "A pure function holds no capability.",
     };
 
-    /// <summary>
-    /// The remedy, per caller kind. An <c>extern</c> gets a different one on
-    /// purpose: turning it <c>contextual</c> would take away the host
-    /// implementation its declaration exists for (ADR-0005), so the remedy stops
-    /// at the call.
-    /// </summary>
     private static string Remedy(FunctionDecl caller, IReadOnlyList<string> missing) => caller.Kind switch
     {
         FunctionKind.Extern =>
@@ -295,8 +234,6 @@ public static class CallCapabilityAnalyzer
             + "or call a function that requires no capability.",
     };
 
-    /// <summary>AST nodes are records, so two equal subtrees compare equal;
-    /// a root is matched by identity.</summary>
     private sealed class ByReference : IEqualityComparer<AstNode>
     {
         public static readonly ByReference Instance = new();

@@ -3,7 +3,6 @@ using System.Linq;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>Documentation provenance kept outside type identity and record equality.</summary>
 internal static class BoundTypeOrigins
 {
     private sealed record Origin(VariantDomains.TypeOwnership? Binding, Origin? Head, Origin? Via);
@@ -43,7 +42,6 @@ internal static class BoundTypeOrigins
         return fresh;
     }
 
-    /// <summary>The sole docs predicate; missing provenance never supplies a target.</summary>
     internal static bool IsVisible(BoundType type) => IsVisible(type, out _);
 
     internal static bool IsVisible(BoundType type, out int visited)

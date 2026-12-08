@@ -1,9 +1,0 @@
-module P.Other
-
-/// A DIFFERENT union sharing the simple name, carrying a variant the hidden
-/// one does not — so reading it instead of the base is observable.
-union Status {
-  Draft
-  Active(Level: Integer)
-  Archived
-}

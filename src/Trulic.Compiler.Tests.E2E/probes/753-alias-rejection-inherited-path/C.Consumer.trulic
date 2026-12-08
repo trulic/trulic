@@ -1,6 +1,0 @@
-module Probe.AliasConsumer
-
-import Probe.AliasMiddle as Mid { Middle }
-
-type SmallPositive: Middle
-  verify "base" { (-1) rejects NotPositive }

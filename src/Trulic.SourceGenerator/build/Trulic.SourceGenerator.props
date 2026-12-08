@@ -37,6 +37,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <CompilerVisibleProperty Include="TrulicProductionEmit" />
     <AdditionalFiles Include="$(_TrulicConfigDirectory)/trulic.json" Condition="'$(_TrulicConfigDirectory)' != ''" />
     <AdditionalFiles Include="**/*.trulic"
                      Exclude="**/bin/**;**/obj/**;**/.git/**;**/node_modules/**"

@@ -44,85 +44,70 @@ public static class MatchPatternPolicyFunctions
     public static ScalarClass ClassOfType(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType", 0, new object?[] { name }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 105 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        string @__trulic_match_subject0 = name;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-            #line default
-            __line = 105;
-            #line 105 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-            string @__trulic_match_subject0 = name;
-            {
-                if (@__trulic_match_subject0 is "Boolean")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 0) ? ScalarClass.Bool : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Integer")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 1) ? ScalarClass.Integral : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Decimal")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 2) ? ScalarClass.Fractional : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Rational")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 3) ? ScalarClass.Fractional : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "String")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 4) ? ScalarClass.Text : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Date")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 5) ? ScalarClass.Opaque : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Time")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 6) ? ScalarClass.Opaque : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Instant")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 7) ? ScalarClass.Opaque : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "LocalDateTime")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 8) ? ScalarClass.Opaque : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Uuid")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 9) ? ScalarClass.Opaque : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Bytes")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 10) ? ScalarClass.Opaque : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Duration")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 11) ? ScalarClass.Opaque : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "CalendarDuration")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 12) ? ScalarClass.Opaque : default!));
-            }
-            {
-                if (@__trulic_match_subject0 is "Zone")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 13) ? ScalarClass.Opaque : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 14) ? ScalarClass.Unclassified : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_subject0 is "Boolean")
+                return ScalarClass.Bool;
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_subject0 is "Integer")
+                return ScalarClass.Integral;
         }
+        {
+            if (@__trulic_match_subject0 is "Decimal")
+                return ScalarClass.Fractional;
+        }
+        {
+            if (@__trulic_match_subject0 is "Rational")
+                return ScalarClass.Fractional;
+        }
+        {
+            if (@__trulic_match_subject0 is "String")
+                return ScalarClass.Text;
+        }
+        {
+            if (@__trulic_match_subject0 is "Date")
+                return ScalarClass.Opaque;
+        }
+        {
+            if (@__trulic_match_subject0 is "Time")
+                return ScalarClass.Opaque;
+        }
+        {
+            if (@__trulic_match_subject0 is "Instant")
+                return ScalarClass.Opaque;
+        }
+        {
+            if (@__trulic_match_subject0 is "LocalDateTime")
+                return ScalarClass.Opaque;
+        }
+        {
+            if (@__trulic_match_subject0 is "Uuid")
+                return ScalarClass.Opaque;
+        }
+        {
+            if (@__trulic_match_subject0 is "Bytes")
+                return ScalarClass.Opaque;
+        }
+        {
+            if (@__trulic_match_subject0 is "Duration")
+                return ScalarClass.Opaque;
+        }
+        {
+            if (@__trulic_match_subject0 is "CalendarDuration")
+                return ScalarClass.Opaque;
+        }
+        {
+            if (@__trulic_match_subject0 is "Zone")
+                return ScalarClass.Opaque;
+        }
+        {
+            if (true)
+                return ScalarClass.Unclassified;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
     /// <summary>
@@ -134,49 +119,34 @@ public static class MatchPatternPolicyFunctions
     public static ScalarClass ClassOfLiteral(string kind)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral", 0, new object?[] { kind }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 138 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        string @__trulic_match_subject1 = kind;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "kind", kind);
-            #line default
-            __line = 138;
-            #line 138 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-            string @__trulic_match_subject1 = kind;
-            {
-                if (@__trulic_match_subject1 is "Boolean")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(38, 0) ? ScalarClass.Bool : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "Integer")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(38, 1) ? ScalarClass.Integral : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "HexByte")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(38, 2) ? ScalarClass.Integral : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "Decimal")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(38, 3) ? ScalarClass.Fractional : default!));
-            }
-            {
-                if (@__trulic_match_subject1 is "String")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(38, 4) ? ScalarClass.Text : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(38, 5) ? ScalarClass.Unclassified : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_subject1 is "Boolean")
+                return ScalarClass.Bool;
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_subject1 is "Integer")
+                return ScalarClass.Integral;
         }
+        {
+            if (@__trulic_match_subject1 is "HexByte")
+                return ScalarClass.Integral;
+        }
+        {
+            if (@__trulic_match_subject1 is "Decimal")
+                return ScalarClass.Fractional;
+        }
+        {
+            if (@__trulic_match_subject1 is "String")
+                return ScalarClass.Text;
+        }
+        {
+            if (true)
+                return ScalarClass.Unclassified;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
     /// <summary>
@@ -200,60 +170,43 @@ public static class MatchPatternPolicyFunctions
     public static LiteralPatternFit ClassifyLiteralPattern(this ScalarClass literal, ScalarClass subject)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern", 0, new object?[] { literal, subject }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 206 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        ScalarClass @__trulic_match_column2 = literal;
+        ScalarClass @__trulic_match_column3 = subject;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ScalarClass>(0, "literal", literal);
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ScalarClass>(1, "subject", subject);
-            #line default
-            __line = 206;
-            #line 206 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-            ScalarClass @__trulic_match_column2 = literal;
-            ScalarClass @__trulic_match_column3 = subject;
-            {
-                if (@__trulic_match_column2 is ScalarClass.Variants.Unclassified)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralPatternFit>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 0) ? LiteralPatternFit.Undetermined : default!));
-            }
-            {
-                if (@__trulic_match_column3 is ScalarClass.Variants.Unclassified)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralPatternFit>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 1) ? LiteralPatternFit.Undetermined : default!));
-            }
-            {
-                if (@__trulic_match_column2 is ScalarClass.Variants.Bool && @__trulic_match_column3 is ScalarClass.Variants.Bool)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralPatternFit>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 2) ? LiteralPatternFit.Compatible : default!));
-            }
-            {
-                if (@__trulic_match_column2 is ScalarClass.Variants.Integral && @__trulic_match_column3 is ScalarClass.Variants.Integral)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralPatternFit>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 3) ? LiteralPatternFit.Compatible : default!));
-            }
-            {
-                if (@__trulic_match_column2 is ScalarClass.Variants.Integral && @__trulic_match_column3 is ScalarClass.Variants.Fractional)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralPatternFit>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 4) ? LiteralPatternFit.Compatible : default!));
-            }
-            {
-                if (@__trulic_match_column2 is ScalarClass.Variants.Fractional && @__trulic_match_column3 is ScalarClass.Variants.Fractional)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralPatternFit>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 5) ? LiteralPatternFit.Compatible : default!));
-            }
-            {
-                if (@__trulic_match_column2 is ScalarClass.Variants.Text && @__trulic_match_column3 is ScalarClass.Variants.Text)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralPatternFit>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 6) ? LiteralPatternFit.Compatible : default!));
-            }
-            {
-                if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralPatternFit>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 7) ? LiteralPatternFit.Incompatible : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_column2 is ScalarClass.Variants.Unclassified)
+                return LiteralPatternFit.Undetermined;
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_column3 is ScalarClass.Variants.Unclassified)
+                return LiteralPatternFit.Undetermined;
         }
+        {
+            if (@__trulic_match_column2 is ScalarClass.Variants.Bool && @__trulic_match_column3 is ScalarClass.Variants.Bool)
+                return LiteralPatternFit.Compatible;
+        }
+        {
+            if (@__trulic_match_column2 is ScalarClass.Variants.Integral && @__trulic_match_column3 is ScalarClass.Variants.Integral)
+                return LiteralPatternFit.Compatible;
+        }
+        {
+            if (@__trulic_match_column2 is ScalarClass.Variants.Integral && @__trulic_match_column3 is ScalarClass.Variants.Fractional)
+                return LiteralPatternFit.Compatible;
+        }
+        {
+            if (@__trulic_match_column2 is ScalarClass.Variants.Fractional && @__trulic_match_column3 is ScalarClass.Variants.Fractional)
+                return LiteralPatternFit.Compatible;
+        }
+        {
+            if (@__trulic_match_column2 is ScalarClass.Variants.Text && @__trulic_match_column3 is ScalarClass.Variants.Text)
+                return LiteralPatternFit.Compatible;
+        }
+        {
+            if (true)
+                return LiteralPatternFit.Incompatible;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
     /// <summary>
@@ -274,49 +227,34 @@ public static class MatchPatternPolicyFunctions
     public static bool ClosableByWildcard(this ScalarClass subject)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard", 0, new object?[] { subject }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 242 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_subject4 = subject;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ScalarClass>(0, "subject", subject);
-            #line default
-            __line = 242;
-            #line 242 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-            global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_subject4 = subject;
-            {
-                if (@__trulic_match_subject4 is ScalarClass.Variants.Bool)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(40, 0) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject4 is ScalarClass.Variants.Integral)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(40, 1) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject4 is ScalarClass.Variants.Fractional)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(40, 2) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject4 is ScalarClass.Variants.Text)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(40, 3) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject4 is ScalarClass.Variants.Opaque)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(40, 4) ? true : default!));
-            }
-            {
-                if (@__trulic_match_subject4 is ScalarClass.Variants.Unclassified)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(40, 5) ? false : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_subject4 is ScalarClass.Variants.Bool)
+                return true;
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_subject4 is ScalarClass.Variants.Integral)
+                return true;
         }
+        {
+            if (@__trulic_match_subject4 is ScalarClass.Variants.Fractional)
+                return true;
+        }
+        {
+            if (@__trulic_match_subject4 is ScalarClass.Variants.Text)
+                return true;
+        }
+        {
+            if (@__trulic_match_subject4 is ScalarClass.Variants.Opaque)
+                return true;
+        }
+        {
+            if (@__trulic_match_subject4 is ScalarClass.Variants.Unclassified)
+                return false;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
     /// <summary>
@@ -329,49 +267,34 @@ public static class MatchPatternPolicyFunctions
     public static LiteralRemedy RemediesFor(this ScalarClass subject)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor", 0, new object?[] { subject }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 267 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_subject5 = subject;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ScalarClass>(0, "subject", subject);
-            #line default
-            __line = 267;
-            #line 267 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-            global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_subject5 = subject;
-            {
-                if (@__trulic_match_subject5 is ScalarClass.Variants.Integral)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralRemedy>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 0) ? LiteralRemedy.LiteralOrComparison : default!));
-            }
-            {
-                if (@__trulic_match_subject5 is ScalarClass.Variants.Fractional)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralRemedy>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 1) ? LiteralRemedy.LiteralOrComparison : default!));
-            }
-            {
-                if (@__trulic_match_subject5 is ScalarClass.Variants.Bool)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralRemedy>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 2) ? LiteralRemedy.LiteralOnly : default!));
-            }
-            {
-                if (@__trulic_match_subject5 is ScalarClass.Variants.Text)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralRemedy>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 3) ? LiteralRemedy.LiteralOnly : default!));
-            }
-            {
-                if (@__trulic_match_subject5 is ScalarClass.Variants.Opaque)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralRemedy>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 4) ? LiteralRemedy.NoLiteral : default!));
-            }
-            {
-                if (@__trulic_match_subject5 is ScalarClass.Variants.Unclassified)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralRemedy>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 5) ? LiteralRemedy.NoLiteral : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_subject5 is ScalarClass.Variants.Integral)
+                return LiteralRemedy.LiteralOrComparison;
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_subject5 is ScalarClass.Variants.Fractional)
+                return LiteralRemedy.LiteralOrComparison;
         }
+        {
+            if (@__trulic_match_subject5 is ScalarClass.Variants.Bool)
+                return LiteralRemedy.LiteralOnly;
+        }
+        {
+            if (@__trulic_match_subject5 is ScalarClass.Variants.Text)
+                return LiteralRemedy.LiteralOnly;
+        }
+        {
+            if (@__trulic_match_subject5 is ScalarClass.Variants.Opaque)
+                return LiteralRemedy.NoLiteral;
+        }
+        {
+            if (@__trulic_match_subject5 is ScalarClass.Variants.Unclassified)
+                return LiteralRemedy.NoLiteral;
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
     /// <summary>
@@ -383,26 +306,9 @@ public static class MatchPatternPolicyFunctions
     public static bool SpellsCase(string binder, string caseName)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase", 0, new object?[] { binder, caseName }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
-        {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "binder", binder);
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "caseName", caseName);
-            #line default
-            __line = 300;
-            #line 300 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, global::Trulic.Runtime.TrulicString.EqualsIgnoringCase(binder, caseName));
-            #line default
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
+        #line 300 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        return global::Trulic.Runtime.TrulicString.EqualsIgnoringCase(binder, caseName);
+        #line default
     }
 
     /// <summary>
@@ -411,41 +317,26 @@ public static class MatchPatternPolicyFunctions
     public static string CaseNoun(this CaseOwner owner)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun", 0, new object?[] { owner }) : -1;
-        long __stage = 0;
-        long __line = 0;
-        try
+        #line 312 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner @__trulic_match_subject6 = owner;
         {
-            #line default
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<CaseOwner>(0, "owner", owner);
-            #line default
-            __line = 312;
-            #line 312 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-            global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner @__trulic_match_subject6 = owner;
-            {
-                if (@__trulic_match_subject6 is CaseOwner.Variants.Variant)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 0) ? "variant" : default!));
-            }
-            {
-                if (@__trulic_match_subject6 is CaseOwner.Variants.Member)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 1) ? "member" : default!));
-            }
-            {
-                if (@__trulic_match_subject6 is CaseOwner.Variants.TypeCase)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 2) ? "case" : default!));
-            }
-            {
-                if (@__trulic_match_subject6 is CaseOwner.Variants.Kind)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 3) ? "kind" : default!));
-            }
-            throw new global::System.InvalidOperationException("Non-exhaustive match");
-            #line default
+            if (@__trulic_match_subject6 is CaseOwner.Variants.Variant)
+                return "variant";
         }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            throw;
+            if (@__trulic_match_subject6 is CaseOwner.Variants.Member)
+                return "member";
         }
+        {
+            if (@__trulic_match_subject6 is CaseOwner.Variants.TypeCase)
+                return "case";
+        }
+        {
+            if (@__trulic_match_subject6 is CaseOwner.Variants.Kind)
+                return "kind";
+        }
+        throw new global::System.InvalidOperationException("Non-exhaustive match");
+        #line default
     }
 
 }

@@ -3,71 +3,13 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>The union a bare variant VALUE takes, and whether a declared
-/// rejection clause slots the head.</summary>
 internal sealed record BareVariantValue(string Variant, VariantDomain Union, bool RejectionHead);
 
-/// <summary>
-/// The union each variant written without its union in a VALUE position
-/// (<c>Nothing</c>, <c>Holds(3)</c>, <c>Holds { Slot: 3 }</c>) takes, keyed by
-/// the location of the variant name (#1116, #1241 D3 and D15). The typing pass
-/// types a first rewrite of the module and resolves each bare variant there
-/// (<see cref="Symbol.Variant"/>): the union of the slot it fills, or with no
-/// slot the one visible union that declares it. <see cref="UfcsRewriter"/>
-/// writes that union in on the analysis and the code-gen path, and the LSP
-/// symbol graph reads it, so both read the table's answer. A bare variant the
-/// pass leaves untyped (a slot whose union does not declare it, TRULIC2099;
-/// two unions that declare it and no slot, TRULIC2133) is left out, and the
-/// rule that refuses it reads the bare spelling.
-/// </summary>
 internal static class BareVariants
 {
     internal static readonly IReadOnlyDictionary<SourceLocation, BareVariantValue> None =
         new Dictionary<SourceLocation, BareVariantValue>();
 
-    internal static IReadOnlyDictionary<SourceLocation, BareVariantValue> Resolve(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
-    {
-        var lookup = moduleLookup
-            ?? (allModules is not null ? UfcsRewriter.BuildModuleLookup(allModules) : null);
-        IReadOnlyList<ModuleDecl> scope = allModules
-            ?? lookup?.Values.ToList()
-            ?? (IReadOnlyList<ModuleDecl>)[module];
-        if (!scope.Any(m => ReferenceEquals(m, module)))
-            scope = [module, .. scope.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal))];
-
-        if (!TypeChecker.HasBareVariantCandidate(module, scope, lookup))
-            return None;
-
-        var table = new SymbolTable(module.Name);
-        table.Register(module);
-        if (lookup is not null)
-        {
-            foreach (var import in module.Imports)
-            {
-                if (string.Equals(import.ModulePath, module.Name, StringComparison.Ordinal)
-                    || !lookup.TryGetValue(import.ModulePath, out var imported))
-                {
-                    continue;
-                }
-                var source = new SymbolTable(imported.Name);
-                source.Register(imported);
-                table.ImportFrom(source, import);
-            }
-        }
-
-        var rewritten = UfcsRewriter.RewriteModule(
-            module, table, allModules: scope, moduleLookup: lookup, calleeEmits: calleeEmits);
-        var analysis = ModuleAnalysis.Build(
-            rewritten, scope.Select(m => ReferenceEquals(m, module) ? rewritten : m).ToList());
-        return Read(rewritten, analysis);
-    }
-
-    /// <summary>The bare variants the table of <paramref name="analysis"/>
-    /// resolves in <paramref name="module"/>, the module it typed.</summary>
     internal static IReadOnlyDictionary<SourceLocation, BareVariantValue> Read(ModuleDecl module, ModuleAnalysis analysis)
     {
         var heads = TypeChecker.HeadLocations(module);
@@ -77,9 +19,6 @@ internal static class BareVariants
 
         void Visit(AstNode node)
         {
-            // A slotted rejection takes the case its slot names (a declared
-            // error, or a union no clause closes); an alias's own rejection
-            // keeps its bare spelling (#751).
             var slot = slotted.Contains(node.Location);
             if ((slot || !heads.Contains(node.Location))
                 && TypeChecker.BareVariantSpelling(node) is { } name
@@ -103,9 +42,6 @@ internal static class BareVariants
         return resolved;
     }
 
-    /// <summary>The union the table resolves the bare spelling
-    /// <paramref name="value"/> to, or null: the name is no variant there,
-    /// or the pass leaves the value untyped.</summary>
     private static VariantDomain? Union(
         AstNode value, string name, ModuleAnalysis analysis, VariantDomains.InjectionScope injection)
     {

@@ -10,19 +10,8 @@ using Trulic.Runtime.Verification;
 
 namespace Trulic.Verification.Coverage;
 
-/// <summary>
-/// How the rows of other functions read where they credit a function (#1278
-/// D): a row counts wherever it runs, and its credit there is a labelled
-/// sub-count of by example, never a kind of its own. A row is named by its
-/// function and its verify block, <c>Price "Price"</c>.
-/// </summary>
 public static class CallerRows
 {
-    /// <summary>
-    /// The evidence mix of <paramref name="fn"/> as one line, with the outcomes
-    /// only callers' rows took named as a sub-count of by example:
-    /// <c>2 outcomes · 2 by example (1 through callers: Checkout "Checkout")</c>.
-    /// </summary>
     public static string Summary(FunctionCoverage fn, IReadOnlyList<ModuleDecl> modules)
     {
         ArgumentNullException.ThrowIfNull(fn);
@@ -50,23 +39,6 @@ public static class CallerRows
         return string.Join(" · ", parts);
     }
 
-    /// <summary>
-    /// Each call of <paramref name="fn"/> that a caller's row made and that
-    /// took an outcome no row of <paramref name="fn"/>'s own took, as the
-    /// call and what it gave, and the row:
-    /// <c>Clamp(3) → 3 (via Price "Price": (3) == 30)</c>. A rejection reads
-    /// by its qualified kind, <c>rejects GateError.TooBig</c>, as a verify
-    /// row states it. A private function with no outcomes or own rows also
-    /// quotes verified subject calls that returned or rejected. Rows follow
-    /// their execution order, and calls follow their entry order.
-    /// <para>A quote redacts as a doc page redacts its own rows (ADR-0017,
-    /// review r4438976623): an argument that holds a value carrying
-    /// <c>@Secret</c> or another <c>blocks</c> tag, read at the call's site
-    /// (<see cref="CallSiteSecrets"/>, review B5), the value a call gave when
-    /// the return type carries one, and the caller's row as the caller's own
-    /// page shows it (<see cref="DocRowDisclosure"/>), each read
-    /// <see cref="DocRedaction.Placeholder"/>.</para>
-    /// </summary>
     public static IReadOnlyList<string> Quotes(FunctionCoverage fn, IReadOnlyList<ModuleDecl> modules,
         Trulic.Compiler.Config.TrulicProjectConfig? config = null) => QuotesCore(fn, modules, config, null);
 
@@ -75,8 +47,6 @@ public static class CallerRows
     {
         ArgumentNullException.ThrowIfNull(fn);
         ArgumentNullException.ThrowIfNull(modules);
-        // The outcomes each caller's row is credited with: no row of fn's
-        // own took them.
         var credited = new Dictionary<VerificationResult, HashSet<OutcomeKey>>(ReferenceEqualityComparer.Instance);
         foreach (var outcome in fn.Outcomes)
             foreach (var row in outcome.ThroughCallers)
@@ -107,16 +77,11 @@ public static class CallerRows
             var held = secrets.Of(row);
             foreach (var (call, took) in calls)
             {
-                // A call no exit names ran no line and took nothing, and
-                // nothing is known of how it left: there is no call to quote.
-                // Nor is one that took only what fn's own rows take.
                 if (call.Exit is null) continue;
                 var at = IndexOf(recorded, call);
                 if (ordinary ? !took.Overlaps(keys!)
                     : at < 0 || !subjects![at] || call.Function != fn.Target || call.Exit == CallExit.Threw) continue;
                 var secretArguments = at < 0 ? null : held[at];
-                // A record whose rendering shows a tagged field reads as the
-                // placeholder whole (review N20, DocTaggedFields.Renders).
                 var arguments = call.Arguments.Select((argument, i) =>
                     secretArguments is null || secretArguments.Contains(i) || secrets.TaggedFields.Renders(argument)
                         ? DocRedaction.Placeholder
@@ -132,9 +97,6 @@ public static class CallerRows
         return quotes;
     }
 
-    /// <summary>What each function's doc page shows of the callers' rows
-    /// that took its outcomes or supply a straight-line private example,
-    /// keyed <c>Module.Function</c>. See <see cref="Quotes"/>.</summary>
     public static IReadOnlyDictionary<string, DocCallerCredit> DocCredit(VerifyRun run)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -153,10 +115,6 @@ public static class CallerRows
         return credit;
     }
 
-    /// <summary>The name a row reads by: its function (or the declaration
-    /// that owns its <c>transitions</c> block) and its verify block,
-    /// <c>Price "Price"</c>. A row whose block is not found reads by its
-    /// owner alone.</summary>
     public static string Label(IReadOnlyList<ModuleDecl> modules, VerificationResult row)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -165,11 +123,6 @@ public static class CallerRows
         return Locate(modules, row) is { } at ? $"{owner} \"{at.Block.Name}\"" : owner;
     }
 
-    /// <summary>The caller's row as the caller's own page shows it
-    /// (<see cref="DocRowDisclosure"/>): an input bound to a redacting
-    /// parameter, a value at a tagged field (review N20), an argument passed
-    /// to another function's redacting parameter, and the result a tagged
-    /// return's row expects read as the placeholder.</summary>
     private static string? RowText(
         IReadOnlyList<ModuleDecl> modules, VerificationResult row, CallSiteSecrets secrets)
     {
@@ -183,8 +136,6 @@ public static class CallerRows
         return Formatter.FormatVerifyRow(shown, at.Function);
     }
 
-    /// <summary>The position of <paramref name="call"/> in the row's
-    /// records, by reference.</summary>
     private static int IndexOf(IReadOnlyList<CallRecord> calls, CallRecord call)
     {
         for (var i = 0; i < calls.Count; i++)
@@ -192,9 +143,6 @@ public static class CallerRows
         return -1;
     }
 
-    /// <summary>What the call gave: the value it returned, the qualified
-    /// kind it rejected with, or the exception that left it. A call with an
-    /// exit always has a result.</summary>
     private static string Gave(CallRecord call, IReadOnlyList<RejectionKind> channels, IReadOnlyList<ModuleDecl> modules,
         Trulic.Compiler.Config.TrulicProjectConfig? config)
     {
@@ -207,10 +155,6 @@ public static class CallerRows
         };
     }
 
-    /// <summary>The payload keeps its rendering; the channel's semantic
-    /// owner and runtime identity supply the qualified rejection name. A kind
-    /// renders as §3.1.2 states: its name, then <c>(…)</c> for one field or
-    /// <c> { … }</c> for two or more.</summary>
     private static string QualifiedRejection(
         string rendered, string? runtimeType, IReadOnlyList<RejectionKind> channels, IReadOnlyList<ModuleDecl> modules,
         Trulic.Compiler.Config.TrulicProjectConfig? config)
@@ -239,9 +183,6 @@ public static class CallerRows
         return module?.Declarations.OfType<FunctionDecl>().FirstOrDefault(f => f.Name == fqn[(dot + 1)..]);
     }
 
-    /// <summary>The verify block and row a result reports, by the row's
-    /// position, and whether it is a function's row (rather than a
-    /// transition's).</summary>
     private static (VerifyBlock Block, VerifyAssertion Row, bool Function, bool TransitionRows, ModuleDecl Module)? Locate(
         IReadOnlyList<ModuleDecl> modules, VerificationResult row)
     {
@@ -273,7 +214,6 @@ public static class CallerRows
         return null;
     }
 
-    /// <summary>A payload-free former row identity, including its original position.</summary>
     public static string Identity(IReadOnlyList<ModuleDecl> modules, VerificationResult row) =>
         $"{row.TargetFunction}: {Label(modules, row)} row at {row.Line}:{row.Column}";
 

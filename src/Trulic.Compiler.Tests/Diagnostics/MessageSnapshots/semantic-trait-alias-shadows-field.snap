@@ -1,5 +1,0 @@
-warning[TRULIC2078]: Implement block for trait 'Scheduled' on shape 'Event' maps trait field 'Recorded' to 'ScheduledAt', shadowing the same-named direct field 'Recorded'; the trait's view uses the alias, not the direct field
-  --> semantic-trait-alias-shadows-field.trulic:11:5
-   |
-11 |     Recorded = ScheduledAt
-   |     ^

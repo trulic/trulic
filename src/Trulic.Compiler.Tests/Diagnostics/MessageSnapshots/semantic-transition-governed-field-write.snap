@@ -1,5 +1,0 @@
-error[TRULIC2092]: Field 'Status' of shape 'Order' is governed by its 'transitions on Status' block and cannot be assigned in a 'with' update; state changes must go through a declared transition — only construction ('Order { … }') may set the initial state
-  --> semantic-transition-governed-field-write.trulic:15:19
-   |
-15 |   return o with { Status: OrderStatus.Draft };
-   |                   ^

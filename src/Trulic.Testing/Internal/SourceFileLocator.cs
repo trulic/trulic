@@ -5,13 +5,6 @@ using System.Linq;
 
 namespace Trulic.Testing.Internal;
 
-/// <summary>
-/// Resolves the <c>.trulic</c> path a manifest row records onto a path that
-/// exists on this machine. The manifest holds the path the compiler saw, which
-/// is a build-machine path and can also carry the other platform's separator.
-/// A path that resolves nowhere is returned unchanged: the recorded path is
-/// evidence, and a probed path that does not exist would be an invention.
-/// </summary>
 internal static class SourceFileLocator
 {
     private static readonly SearchValues<char> Separators = SearchValues.Create("/\\");
@@ -46,10 +39,6 @@ internal static class SourceFileLocator
         return sourceFile;
     }
 
-    /// <summary>
-    /// Reject remote paths and invalid local paths before any filesystem probe.
-    /// A manifest can carry paths from another platform.
-    /// </summary>
     private static bool Exists(string path, Func<string, bool> fileExists)
     {
         if (IsRemote(path)) return false;
@@ -75,14 +64,6 @@ internal static class SourceFileLocator
             return false;
         }
     }
-    /// <summary>
-    /// A UNC path names another machine, and <c>File.Exists</c> on it waits on
-    /// the network. A device path is local only when it names a drive or a
-    /// volume and has no <c>.</c> or <c>..</c> segment: Windows normalizes
-    /// <c>\\.\C:\..\UNC\</c> into a share. The rule reads the text alone on
-    /// every platform, because the manifest comes from another machine.
-    /// <c>SourceFileLocatorTests</c> records the probes for each spelling.
-    /// </summary>
     private static bool IsRemote(string path)
     {
         var prefixLength = DevicePrefixLength(path);

@@ -1,9 +1,0 @@
-module Probe.RejectionOwner
-error Fault { Take(N: List<Integer>) }
-pure Take(pin: String): Boolean
- verify "own" { ("x") == true }
-{ return true; }
-pure Subject(x: Integer): Integer rejects Fault
- verify "row" { (0) rejects Take([])
- (1) == 1 }
-{ if (x > 0) { return 1; } reject Fault.Take([]); }

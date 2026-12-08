@@ -1,4 +1,0 @@
-# Construct-matrix baseline (#615): every cell whose behaviour currently
-# disagrees with its intent, linked to the issue tracking it. Regenerate with
-# UPDATE_GOLDENS=1 (issue links are preserved by cell id; new entries get #TODO
-# and must be filled in by hand). Fixing a bug retires its entries here.

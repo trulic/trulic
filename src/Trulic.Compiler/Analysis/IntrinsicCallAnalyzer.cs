@@ -31,12 +31,6 @@ public static class IntrinsicCallAnalyzer
         return diagnostics;
     }
 
-    /// <summary>
-    /// The first member of a parenless spelling that names an intrinsic which
-    /// needs parentheses, or null. A qualified name is read segment by
-    /// segment after its head, and after any import qualifier it starts with,
-    /// because every such segment is a member access.
-    /// </summary>
     private static string? ParenlessMember(AstNode node, HashSet<string> qualifiers)
     {
         switch (node)
@@ -45,8 +39,6 @@ public static class IntrinsicCallAnalyzer
                 return NeedsParentheses(member.MemberName) ? member.MemberName : null;
             case QualifiedIdentifierExpr { Parts.Count: >= 2 } path:
                 return path.Parts.Skip(FirstMember(path, qualifiers)).FirstOrDefault(NeedsParentheses);
-            // The segments of a called path before the called one are member
-            // accesses too (#1036). The called member has its parentheses.
             case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: > 2 } called }:
                 return called.Parts.Take(called.Parts.Count - 1)
                     .Skip(FirstMember(called, qualifiers))
@@ -66,16 +58,6 @@ public static class IntrinsicCallAnalyzer
         return first;
     }
 
-    /// <summary>
-    /// A built-in member that takes no argument, written as a call:
-    /// <c>xs.Head()</c> (#1249). It is a value, so
-    /// <see cref="DiagnosticCodes.MemberSpelling"/> refuses the parentheses,
-    /// whatever they hold. A member the receiver declares and a case of a
-    /// type (<c>Kind.Text("a")</c>) are not built-in members, and are left
-    /// alone. A time member written as a call names no intrinsic, so the
-    /// undefined-reference rule reports it, and a receiver that does not
-    /// carry the member stays TRULIC2122's. One mistake earns one report.
-    /// </summary>
     private static (string Member, SourceLocation At)? CalledValueMember(BoundSite site, ModuleAnalysis analysis)
     {
         var (receiver, member, at) = site.Node switch
@@ -107,13 +89,6 @@ public static class IntrinsicCallAnalyzer
         return type is not null && analysis.DeclaresMember(type, member) ? null : (member, at);
     }
 
-    /// <summary>
-    /// Whether the dotted call <paramref name="called"/> reads a member of a
-    /// value. A path that starts at a value reads a member of it. One that
-    /// starts at a type reads a member only past a value it names
-    /// (<c>Holder.Sample.Value.Length()</c>): <c>Kind.Text("a")</c> builds a
-    /// case, and <c>L.Head(xs)</c> calls an imported function.
-    /// </summary>
     internal static bool QualifiedCallReadsAValue(QualifiedIdentifierExpr called, BoundSite site, ModuleAnalysis analysis)
     {
         if (site.Scope.ContainsKey(called.Parts[0]) || site.Binders.Contains(called.Parts[0]))
@@ -127,13 +102,6 @@ public static class IntrinsicCallAnalyzer
     private static bool NeedsParentheses(string name) =>
         IntrinsicMemberCalls.IsReserved(name) && !IntrinsicMemberCalls.ZeroArgument(name);
 
-    /// <summary>
-    /// Refuses a parenless intrinsic that needs parentheses (#834, #830). The
-    /// call form is syntactic, so every receiver shape is judged. A typed
-    /// receiver that does not carry the member stays TRULIC2122's, a byte
-    /// string stays TRULIC2118's, and a path from a built-in constructor stays
-    /// TRULIC2110's. One mistake earns one report.
-    /// </summary>
     private static void CheckParenless(
         BoundSite site, string member, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
@@ -175,12 +143,6 @@ public static class IntrinsicCallAnalyzer
         });
     }
 
-    /// <summary>
-    /// The spelling the parenless member ends. On a called path it is the path
-    /// up to that member, as a value spelling writes it apart from the call:
-    /// <c>r.plus.Head()</c> is the site <c>r.plus</c> and the call. So a
-    /// refusal of a later segment does not stand in for this one.
-    /// </summary>
     private static AstNode ParenlessSpelling(AstNode node, string member)
     {
         if (node is not CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: > 2 } called })
@@ -193,17 +155,6 @@ public static class IntrinsicCallAnalyzer
         return node;
     }
 
-    /// <summary>
-    /// The head of a path that starts at a built-in type name, such as
-    /// <c>Zone</c> in <c>Zone.Utc.in</c>, and the member names after it in
-    /// source order. <see cref="BuiltInConstructorAnalyzer"/> refuses every
-    /// member read off such a path (TRULIC2110), so this rule does not report
-    /// it a second time. A member past the RENDERING (<c>Zone.Utc.Text.take</c>)
-    /// is a <c>String</c> member. TRULIC2110 does not refuse it, so this rule
-    /// does (#1036). The caller tests the rendering with the same
-    /// <see cref="IntrinsicMemberCalls.UniversalProjection"/> that
-    /// <see cref="IntrinsicReceivers"/> reads a path with.
-    /// </summary>
     private static (string? Root, List<string> Segments) ConstructorPathRoot(AstNode node)
     {
         switch (node)
@@ -221,10 +172,6 @@ public static class IntrinsicCallAnalyzer
         }
     }
 
-    /// <summary>
-    /// Names the member and what it takes: the argument type a time member
-    /// declares, or the argument count and a call that completes it.
-    /// </summary>
     private static string ParenlessMessage(string member)
     {
         var takes = TemporalMembers.ArgumentOf(member) is { } argument
@@ -258,8 +205,6 @@ public static class IntrinsicCallAnalyzer
                 CheckCollatedSort(site, analysis, attempt, diagnostics);
             return;
         }
-        // A byte string's members are TRULIC2118's to refuse (BytesMembers),
-        // so nothing here reports a second time at the same site.
         var receiver = attempt.Receiver;
         if (receiver is not null
             && analysis.ResolveBaseType(receiver)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Bytes" })
@@ -269,12 +214,6 @@ public static class IntrinsicCallAnalyzer
 
         if (named.Count == 0)
         {
-            // A collection operation has no named signature, so its arity and
-            // its callback's result are judged here (#750). The host would
-            // refuse both too, as a missing overload naming a delegate type;
-            // this names the member and what it takes. Only a receiver the
-            // policy models is judged: a wrong receiver is not an arity
-            // mistake, and this rule does not send the author after one.
             if (attempt.Called && attempt.CollectionContract is { } contract
                 && attempt.ResolvedCollectionReceiver is not null
                 && !IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
@@ -291,8 +230,6 @@ public static class IntrinsicCallAnalyzer
             return;
         }
 
-        // Subtract the whole site when TRULIC2122 will report it. Arity and
-        // parentheses are this rule's only on a kind that carries the member.
         if (IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
             return;
 
@@ -340,11 +277,6 @@ public static class IntrinsicCallAnalyzer
         }
     }
 
-    /// <summary>
-    /// The policy row keyed by the receiver's kind and the member of a call,
-    /// or null when the call has none: a receiver the binder cannot type, a
-    /// kind with no row for the member, or a kind that TRULIC2122 refuses.
-    /// </summary>
     private static (CallExpr Call, MemberAccessExpr Member, BoundType Base, string Kind, IReadOnlyList<IntrinsicArgument> Expected)?
         KeyedRow(BoundSite site, ModuleAnalysis analysis)
     {
@@ -363,12 +295,6 @@ public static class IntrinsicCallAnalyzer
         return (call, member, baseType, kind.Name, expected);
     }
 
-    /// <summary>
-    /// The argument slots of an intrinsic call, from the policy row keyed by the
-    /// receiver's kind and the member: each argument with the type its slot
-    /// takes. Empty when the call has no row, the argument count differs, or the
-    /// receiver does not give a slot its type.
-    /// </summary>
     internal static IReadOnlyList<(AstNode Argument, BoundType Slot, string Member)> ArgumentSlots(
         BoundSite site, ModuleAnalysis analysis)
     {
@@ -393,11 +319,6 @@ public static class IntrinsicCallAnalyzer
         return slots;
     }
 
-    /// <summary>
-    /// The string literals an intrinsic argument slot target-types, with the
-    /// scalar each lowers to (#1115). The emitter parses each one, as it does
-    /// at a <c>let</c>.
-    /// </summary>
     internal static IEnumerable<(LiteralExpr Literal, string TypeName)> TargetTypedArgumentLiterals(
         ModuleDecl module, ModuleAnalysis analysis)
     {
@@ -413,23 +334,14 @@ public static class IntrinsicCallAnalyzer
         }
     }
 
-    /// <summary>
-    /// Yields each branching result of <paramref name="argument"/> that does not
-    /// fit <paramref name="slot"/>, sharing the exact branch-judging rule between
-    /// <c>TRULIC2132</c> reporting and <see cref="DivisionGuardAnalyzer"/>.
-    /// </summary>
     internal static IEnumerable<(AstNode Node, BoundType Type, BoundType Slot, BoundType OuterSlot)>
         BranchArgumentMismatches(AstNode argument, BoundType slot, ModuleAnalysis analysis)
     {
         if (!ResultFlow.Branches(argument)) yield break;
         foreach (var result in analysis.Typed.ResultsAt(argument, slot, analysis))
         {
-            // A constant fits only a slot it spells, as a whole
-            // argument does (an integer literal at a `Decimal`).
             var resultNode = result.Node;
             var resultSlot = result.Slot;
-            // A `Some` of a constant types as nothing on its own, so
-            // its payload is judged at the slot's payload.
             while (resultNode is SomeExpr { Value: var payload }
                    && analysis.ResolveBaseType(resultSlot)?.Base is
                        { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payloadSlot] }
@@ -448,16 +360,6 @@ public static class IntrinsicCallAnalyzer
         }
     }
 
-    /// <summary>
-    /// Judges the arguments of a call against the policy row keyed by the
-    /// receiver's kind and the member (<see cref="IntrinsicCallSignatures.ArgumentsOf"/>).
-    /// Another argument count is TRULIC2120. An argument that does not fit its
-    /// slot is TRULIC2132 (#1082); a constant fits a slot that it spells
-    /// (<see cref="IntrinsicCallSignatures.ConstantSpellsSlot"/>), so
-    /// <c>at.add("PT1H")</c> is legal (#1115). A string literal whose text
-    /// names no value of the slot stays TRULIC2132, and the message adds why.
-    /// An argument the binder cannot type is not judged.
-    /// </summary>
     private static void CheckArgumentTypes(
         BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
@@ -480,9 +382,6 @@ public static class IntrinsicCallAnalyzer
             return;
         }
 
-        // A receiver holding a sibling refusal has no element to judge an item
-        // at: the refusal is the pair's one diagnostic, and a child refusal
-        // blocks the enclosing call without another (§3.3.1).
         if (call.Target is MemberAccessExpr { Object: var receiver } && analysis.Typed.HasSiblingRefusalBelow(receiver, analysis))
             return;
 
@@ -502,11 +401,6 @@ public static class IntrinsicCallAnalyzer
             if (slot is not null && (argument is null || analysis.ValueFitsSlot(argument, slot))
                 && ResultFlow.Branches(call.Arguments[i]))
             {
-                // A branch is each of its results at the slot, read in its
-                // own scope (#1216): the host lands the branch at the
-                // parameter, so a result that does not fit it is refused
-                // where it stands. The table types a branch at its slot
-                // (#1241), so the results are judged even when it does.
                 foreach (var (resultNode, resultType, resultSlot, outerSlot) in BranchArgumentMismatches(call.Arguments[i], slot, analysis))
                 {
                     var resultEnd = resultNode.End;
@@ -553,8 +447,6 @@ public static class IntrinsicCallAnalyzer
             var start = call.Arguments[i].Location;
             var refusal = IntrinsicCallSignatures.LiteralTextRefusal(
                 call.Arguments[i], slot, analysis, $"the argument of `{member.MemberName}`");
-            // A literal that spells the slot is legal there, so its text is the
-            // reason and its type is not.
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntrinsicArgumentType,
                 $"`{member.MemberName}` on {TypeProse.Describe(kind)} takes {requirement}"
@@ -610,21 +502,9 @@ public static class IntrinsicCallAnalyzer
         });
     }
 
-    /// <summary>
-    /// The members whose one callback is a predicate: the host binds it to a
-    /// <c>Func&lt;T, bool&gt;</c>, so a result that is no <c>Boolean</c> fails
-    /// there. <c>count</c> joins the predicates it already shares the contract with (#750).
-    /// </summary>
     private static readonly HashSet<string> PredicateMembers =
         new(StringComparer.Ordinal) { "filter", "any", "exists", "some", "all", "forall", "every", "count" };
 
-    /// <summary>
-    /// Refuses a <c>sum</c> whose selector returns no number, and a predicate
-    /// member whose callback returns no <c>Boolean</c> (#750). The host would
-    /// refuse both too, as a missing overload naming a delegate type; this
-    /// names the callback and what it returns. A callback the binder cannot
-    /// type is left alone, because the decline is not a finding.
-    /// </summary>
     private static void CheckCallbackResult(
         BoundSite site,
         ModuleAnalysis analysis,

@@ -4,12 +4,6 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.E2E;
 
-/// <summary>
-/// A bare case in braces with no slot, whose public owner an import list
-/// leaves out, is TRULIC2157 that names the owner, the import list and a
-/// qualified spelling that binds (#1518). <see cref="PayloadCaseGrid"/>
-/// crosses it with two owners, both kinds and every payload.
-/// </summary>
 public class HiddenCaseOwnerE2ETests
 {
     private const string Library = """

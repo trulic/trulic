@@ -1,5 +1,0 @@
-error[TRULIC2097]: Non-exhaustive match on 'n': arm 2 carries a guard, so it cannot close the match — when the guard is false no arm matches. Add an unguarded wildcard (_) catch-all arm.
-  --> semantic-guarded-arm-cannot-close-match.trulic:6:5
-  |
-6 |     _ when p => 0
-  |     ^

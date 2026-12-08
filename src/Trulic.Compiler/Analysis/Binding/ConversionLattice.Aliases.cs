@@ -17,14 +17,9 @@ internal static partial class ConversionLattice
         return null;
     }
 
-    /// <summary>The first sibling pair governed by language reference §3.3.1,
-    /// on the original bound types.</summary>
     internal static SiblingPair? Siblings(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
         Siblings(value, slot, analysis, new HashSet<string>(System.StringComparer.Ordinal));
 
-    /// <summary>Every sibling pair <see cref="Siblings(BoundType, BoundType, ModuleAnalysis)"/>
-    /// would find, in its order: a map of two pairs (<c>Map&lt;OrderId, RoomId&gt;</c> beside
-    /// <c>Map&lt;UserId, FloorId&gt;</c>) gives both.</summary>
     internal static IReadOnlyList<SiblingPair> AllSiblings(BoundType value, BoundType slot, ModuleAnalysis analysis)
     {
         var found = new List<SiblingPair>();

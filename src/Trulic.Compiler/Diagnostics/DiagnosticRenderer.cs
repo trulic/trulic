@@ -2,34 +2,10 @@ using System.Text;
 
 namespace Trulic.Compiler.Diagnostics;
 
-/// <summary>
-/// Renders diagnostics in rustc style: severity header, file location,
-/// source snippet with caret, optional label and trailing help suggestion (#263).
-/// <para>
-/// Layout:
-/// <code>
-/// error[TRULIC1001]: expected `;` after expression
-///   --> Pay.trulic:12:18
-///    |
-/// 12 |   return a + b
-///    |              ^ expected `;` here
-///    |
-/// help: add a semicolon
-/// </code>
-/// </para>
-/// <para>
-/// Rendering rules: tabs expand to 4 spaces (carets stay aligned); lines longer
-/// than <see cref="SnippetWidth"/> visible columns are windowed around the caret
-/// with <c>...</c> markers; color is plain ANSI, opt-in via the <c>color</c>
-/// parameter — TTY detection and <c>NO_COLOR</c> are the caller's concern.
-/// </para>
-/// </summary>
 public static class DiagnosticRenderer
 {
-    /// <summary>Maximum visible columns of source rendered per snippet line.</summary>
     private const int SnippetWidth = 80;
 
-    /// <summary>Number of spaces a tab character expands to in rendered snippets.</summary>
     private const int TabWidth = 4;
 
     private const string Reset = "\u001b[0m";
@@ -39,7 +15,6 @@ public static class DiagnosticRenderer
     private const string Blue = "\u001b[34m";
     private const string Cyan = "\u001b[36m";
 
-    /// <summary>Renders a single diagnostic against its source text.</summary>
     public static string Render(
         Diagnostic diagnostic, string source, string? filePath = null, bool color = false)
     {
@@ -124,7 +99,6 @@ public static class DiagnosticRenderer
         return sb.ToString();
     }
 
-    /// <summary>Renders a list of diagnostics, separated by blank lines.</summary>
     public static string RenderAll(
         IReadOnlyList<Diagnostic> diagnostics, string source, string? filePath = null, bool color = false)
     {
@@ -156,10 +130,6 @@ public static class DiagnosticRenderer
         _ => Blue,
     };
 
-    /// <summary>
-    /// Extracts a single 1-based line from the source, without its terminator.
-    /// Returns null when the line does not exist.
-    /// </summary>
     private static string? GetLine(string source, int line)
     {
         if (source.Length == 0)
@@ -170,8 +140,6 @@ public static class DiagnosticRenderer
         for (int i = 0; ; i++)
         {
             var atEnd = i == source.Length;
-            // A line ends at LF, at a lone CR (the lexer counts both as
-            // newlines), or at the end of the source.
             var atLf = !atEnd && source[i] == '\n';
             var atLoneCr = !atEnd && source[i] == '\r'
                 && (i + 1 == source.Length || source[i + 1] != '\n');
@@ -193,11 +161,6 @@ public static class DiagnosticRenderer
         }
     }
 
-    /// <summary>
-    /// Expands tabs to <see cref="TabWidth"/> spaces and maps a 1-based source
-    /// column (where a tab counts as one column) to its visible column in the
-    /// expanded text.
-    /// </summary>
     private static (string Expanded, int VisibleColumn) ExpandTabs(string line, int column)
     {
         if (line.IndexOf('\t') < 0)
@@ -222,11 +185,6 @@ public static class DiagnosticRenderer
         return (sb.ToString(), visibleColumn);
     }
 
-    /// <summary>
-    /// Windows a long line around the caret so the rendered snippet stays within
-    /// <see cref="SnippetWidth"/> visible columns. Returns the (possibly trimmed)
-    /// line with <c>...</c> markers and the caret's column within it.
-    /// </summary>
     private static (string Line, int CaretColumn) WindowLine(string line, int caretColumn)
     {
         if (line.Length <= SnippetWidth)

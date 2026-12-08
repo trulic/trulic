@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected an expression, found `>=`
-  --> comparison-pattern-in-expression.trulic:5:11
-  |
-5 |   let y = >= 5;
-  |           ^^
-  |
-help: comparison patterns like `>= 5` are only valid in match arms, table rows, and `is { ... }` patterns; a comparison here needs a left-hand operand (e.g. `a >= 5`)

@@ -827,10 +827,25 @@ public sealed class StringSemanticsE2ETests
     [Fact]
     public void Issue792Reproducer_JoinsAnEmptyPart_AndStartsWithTestsOnlyThePrefix()
     {
-        var path = Path.Combine(
-            GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes",
-            "792-join-and-startswith-replace-split", "Probe.trulic");
-        var functions = LoadAssembly(File.ReadAllText(path)).GetType("Probe.StringBuilding.StringBuildingFunctions")!;
+        const string source = """
+            module Probe.StringBuilding
+
+            pure Join(parts: List<String>): String
+              verify "joins" { (["a", "b", "c"]) == "a|b|c" }
+              verify "an empty part keeps its place" { (["", "b"]) == "|b" }
+              verify "an empty list joins to nothing" { ([]) == "" }
+            {
+              return parts.join("|");
+            }
+
+            pure StartsWith(value: String, prefix: String): Boolean
+              verify "yes" { (value: "IAB21-3", prefix: "IAB21-") == true }
+              verify "no, but it does contain it" { (value: "xIAB21-3", prefix: "IAB21-") == false }
+            {
+              return value.startsWith(prefix);
+            }
+            """;
+        var functions = LoadAssembly(source).GetType("Probe.StringBuilding.StringBuildingFunctions")!;
         var join = functions.GetMethod("Join")!;
         var startsWith = functions.GetMethod("StartsWith")!;
 

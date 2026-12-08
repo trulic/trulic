@@ -1,8 +1,0 @@
-module Probe.MapLiteralParamKey
-
-// An explicit Map constructor makes a parameter before `:` a key expression.
-pure ParamKey(k: String): Map<String, Decimal>
-  verify "the given key" { ("a") == Map<String, Decimal> { "a": 1.0 } }
-{
-  return Map<String, Decimal> { k: 1.0 };
-}

@@ -2,23 +2,10 @@ using Trulic.Compiler.Formatting;
 
 namespace Trulic.Lsp.Refactoring;
 
-/// <summary>
-/// Where a new verify row goes in a function, as one text replacement (#922):
-/// the row Z3 found for a disproved mutant, inserted by the quick fix. It
-/// joins the function's last verify block, after its last row and at that
-/// row's indentation; a function with no verify block gets a
-/// <c>verify "boundary"</c> block just before its body.
-/// Generated newlines follow <see cref="Formatter.DetectNewline"/>.
-/// </summary>
 internal static class VerifyRowInsertion
 {
-    /// <summary>A replacement in LSP coordinates (0-based lines and UTF-16
-    /// columns); an insertion when the start and the end are the same.</summary>
     internal sealed record Edit(int StartLine, int StartCharacter, int EndLine, int EndCharacter, string Text);
 
-    /// <summary>The edit that adds <paramref name="row"/> to
-    /// <paramref name="function"/>, or null when the source does not have the
-    /// braces the declaration says it has (the text changed under it).</summary>
     public static Edit? For(string source, IReadOnlyList<Token> tokens, FunctionDecl function, string row)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -59,7 +46,6 @@ internal static class VerifyRowInsertion
         return Before(LineAt(open.Line), open, newline + verify + functionIndent);
     }
 
-    /// <summary>Replaces the blanks before <paramref name="brace"/> on its line with <paramref name="text"/>.</summary>
     private static Edit Before(string line, Token brace, string text)
     {
         var end = brace.Column - 1;
@@ -68,8 +54,6 @@ internal static class VerifyRowInsertion
         return new Edit(brace.Line - 1, start, brace.Line - 1, end, text);
     }
 
-    /// <summary>One level of indentation: what an inner line adds over its
-    /// outer one, or two spaces when they share it.</summary>
     private static string Unit(string inner, string outer) =>
         inner.Length > outer.Length && inner.StartsWith(outer, StringComparison.Ordinal)
             ? inner[outer.Length..]
@@ -77,7 +61,6 @@ internal static class VerifyRowInsertion
 
     private static string Indentation(string line) => line[..(line.Length - line.TrimStart(' ', '\t').Length)];
 
-    /// <summary>The <c>}</c> that closes the block whose keyword is at <paramref name="keyword"/>.</summary>
     private static Token? ClosingBrace(IReadOnlyList<Token> tokens, SourceLocation keyword)
     {
         var depth = 0;

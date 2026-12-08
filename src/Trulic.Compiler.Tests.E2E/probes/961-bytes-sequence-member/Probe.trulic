@@ -1,9 +1,0 @@
-module Probe.BytesSequenceMember
-
-// A byte string is a VALUE, not a sequence to work through. `fold` reached
-// the host as an extension method no `TrulicBytes` carries, so the author met
-// CS1929 naming a C# type the source never spells. The language refuses it.
-
-pure Sum(d: Bytes): Integer {
-  return d.fold(0, acc => b => acc + b);
-}

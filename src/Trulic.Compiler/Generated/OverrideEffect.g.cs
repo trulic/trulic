@@ -72,15 +72,9 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Dropped left, Variants.Dropped right) => CompareVariant0(left, right),
             (Variants.Adjusted left, Variants.Adjusted right) => CompareVariant1(left, right),
             _ => 0
         };
-
-        static int CompareVariant0(Variants.Dropped left, Variants.Dropped right)
-        {
-            return 0;
-        }
 
         static int CompareVariant1(Variants.Adjusted left, Variants.Adjusted right)
         {

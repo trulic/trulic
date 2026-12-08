@@ -18,10 +18,6 @@ internal sealed class AdditionalFileSnapshot
 
     public string Path { get; }
 
-    /// <summary>
-    /// Whether the package props added the file through the default
-    /// <c>**/*.trulic</c> glob, so the root's exclude list applies to it.
-    /// </summary>
     public bool IsDefaultItem { get; }
     public SourceText? Text { get; }
     public string? Content { get; }

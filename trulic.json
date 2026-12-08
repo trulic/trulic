@@ -16,8 +16,6 @@
     "samples/bad/**",
     "samples/refactors/**",
     "src/Trulic.Compiler.Tests/**",
-    "src/Trulic.Compiler.Tests.E2E/**",
-    "src/Trulic.Testing.Tests/**",
-    "src/Trulic.Verification.Tests/Smt/CrossCheckProbes/**"
+    "src/Trulic.Testing.Tests/**"
   ]
 }

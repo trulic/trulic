@@ -366,9 +366,12 @@ public static class VariantConstructionAnalyzer
     /// borrowed from another module has none here.</summary>
     internal static IReadOnlyDictionary<AstNode, string> Helps(ModuleDecl module, IReadOnlyList<ModuleDecl> system)
     {
-        var analysis = ModuleAnalysis.Build(module, system.Any(m => ReferenceEquals(m, module)) ? system : [module, .. system]);
+        var owner = system.FirstOrDefault(m => ReferenceEquals(m, module))
+            ?? system.FirstOrDefault(m => string.Equals(m.Name, module.Name, StringComparison.Ordinal))
+            ?? module;
+        var analysis = ModuleAnalysis.Build(owner, system.Any(m => ReferenceEquals(m, owner)) ? system : [owner, .. system]);
         var helps = new Dictionary<AstNode, string>(RejectionSites.ReferenceComparer<AstNode>.Instance);
-        foreach (var repair in Repairs(module, analysis, [.. PositionalSites(module, PayloadCases.For(analysis), [])]))
+        foreach (var repair in Repairs(owner, analysis, [.. PositionalSites(owner, PayloadCases.For(analysis), [])]))
             helps[repair.Key] = $"write `{repair.Value}`";
         return helps;
     }

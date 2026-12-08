@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
@@ -8,42 +7,13 @@ using Trulic.Compiler.Formatting;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Advisory analyzer (#209) that detects imperative <c>if (cond) { reject E; }</c>
-/// guards at the top of a function body and suggests the equivalent declarative
-/// <c>check !cond rejects E</c> precondition (#211). Declarative checks surface
-/// in generated docs, feed structured error-data inference (#69), and lower to
-/// proof <c>requires</c> (#201); the imperative guard does none of these.
-///
-/// <para>
-/// The analyzer only ever fires inside the leading contiguous run of guard
-/// statements — preconditions belong at the front. Once a statement that is not
-/// a hoistable guard appears, everything after it is body logic and is left
-/// alone. It is tooling, never a gate: every diagnostic is <c>info</c> and
-/// overridable via <c>trulic.json</c> (#212).
-/// </para>
-///
-/// <para>
-/// The same classification powers <c>trulic fix</c> and the LSP "Convert to
-/// precondition check" code action through <see cref="Collect"/>: each
-/// auto-applicable finding carries a <see cref="PreconditionRewrite"/> the
-/// rewriter applies mechanically.
-/// </para>
-/// </summary>
 public static class IfRejectPreconditionAnalyzer
 {
-    /// <summary>A diagnostic plus, when the shape is mechanically rewritable, the rewrite that produces it.</summary>
     public sealed record Finding(Diagnostic Diagnostic, PreconditionRewrite? Rewrite);
 
-    /// <summary>Runs the analyzer over a module and returns just the diagnostics (pipeline entry point).</summary>
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, IReadOnlyList<ModuleDecl>? scopeModules = null) =>
         Collect(module, scopeModules).Select(f => f.Diagnostic).ToList();
 
-    /// <summary>
-    /// Classifies every rewritable / advisory <c>if</c>-reject guard in the
-    /// module. Auto-applicable findings carry a non-null
-    /// <see cref="Finding.Rewrite"/>.
-    /// </summary>
     public static IReadOnlyList<Finding> Collect(ModuleDecl module, IReadOnlyList<ModuleDecl>? scopeModules = null)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
@@ -91,8 +61,6 @@ public static class IfRejectPreconditionAnalyzer
         var i = 0;
         while (i < statements.Count)
         {
-            // A guard unit is an optional run of `let`s feeding the guard, then a
-            // single-`reject` `if`. Gather the leading lets first.
             var lets = new List<LetStatement>();
             var boundLets = new List<LetStatement>();
             var j = i;
@@ -109,8 +77,6 @@ public static class IfRejectPreconditionAnalyzer
                 || boundBody.Statements[j] is not IfStatement boundIf || boundIf.Location != ifs.Location)
                 return; // first non-guard statement: the precondition prefix ends.
 
-            // Statements after the guard (its reject body excluded) — used to
-            // decide whether a leading `let` is hoistable (used only by the guard).
             var below = statements.Skip(j + 1).Cast<AstNode>().ToList();
             if (body.TrailingExpr is not null)
                 below.Add(body.TrailingExpr);
@@ -134,9 +100,6 @@ public static class IfRejectPreconditionAnalyzer
         ModuleAnalysis analysis, ModuleAnalysisSet analyses,
         System.Lazy<TemporalRejectionSites.Sites> conversions, IReadOnlyList<Diagnostic> errors)
     {
-        // The guard body must be exactly one `reject` and nothing else. A mixed
-        // body (`{ log; reject E; }`) is not a pure guard. An else branch makes
-        // it a chain.
         if (!TrySingleReject(ifs.ThenBlock, out var reject)
             || !TrySingleReject(boundIf.ThenBlock, out var boundReject))
             return null;
@@ -164,9 +127,6 @@ public static class IfRejectPreconditionAnalyzer
         var conditionRoots = new HashSet<string>(CollectIdentifiers(ifs.Condition), System.StringComparer.Ordinal);
         var letNames = new HashSet<string>(lets.Select(l => l.Name), System.StringComparer.Ordinal);
 
-        // Every root must resolve to a parameter or one of the leading lets.
-        // Anything else means the condition reads state we cannot see (a capability,
-        // a local from further up) — leave it alone.
         foreach (var root in conditionRoots)
         {
             if (!paramNames.Contains(root) && !letNames.Contains(root))
@@ -177,15 +137,8 @@ public static class IfRejectPreconditionAnalyzer
             && Binding.CapabilityReads.Under(boundIf.Condition, func.Capabilities, analysis).Any())
             return null;
 
-        // Leading lets are only hoistable when the guard is their sole consumer:
-        // each must be read by the guard (condition or reject error) and by
-        // nothing below it — otherwise inlining it would either be pointless or
-        // leave a dangling reference in the body.
         var guardRoots = new HashSet<string>(conditionRoots, System.StringComparer.Ordinal);
         guardRoots.UnionWith(CollectIdentifiers(reject.Error));
-        // Identifiers read after the guard, gathered once: a leading `let` is only
-        // hoistable when nothing below references it (else inlining strands the
-        // body). Precomputed so the per-let check below is O(1), not a re-walk.
         var belowIdentifiers = new HashSet<string>(below.SelectMany(CollectIdentifiers), System.StringComparer.Ordinal);
         foreach (var let in lets)
         {
@@ -195,8 +148,6 @@ public static class IfRejectPreconditionAnalyzer
                 return null; // a let that does real body work — not a precondition.
         }
         var toRemove = lets.Cast<AstNode>().Append(ifs).ToList();
-        // An `if`/`else` (chain) is advisory only: ordering and shared
-        // sub-conditions make the sequence-of-checks rewrite a judgement call.
         if (ifs.ElseBlock is not null)
         {
             if (Refused(errors, toRemove, null) || !AllBranchesReject(boundIf))
@@ -207,9 +158,6 @@ public static class IfRejectPreconditionAnalyzer
                 ifs.Location);
         }
 
-        // Build the inlining substitution. Duplicate `let` names (shadowing) would
-        // make a single mapping ambiguous — decline rather than inline the wrong
-        // binding, the same posture as the dangling-name safety net below.
         var substitution = new Dictionary<string, AstNode>(System.StringComparer.Ordinal);
         foreach (var let in lets)
         {
@@ -224,10 +172,6 @@ public static class IfRejectPreconditionAnalyzer
         if (!RejectionHeads.FitsCheckHead(initializer?.Value ?? boundReject.Error, bound, analysis)
             || Refused(errors, toRemove, initializer is null ? null : reject.Error))
             return null;
-        // Safety net: if a consumed `let` name survives substitution (its use
-        // sat inside an expression form Substitute does not rewrite), inlining
-        // would leave a dangling reference. Decline rather than emit a broken
-        // rewrite. (Vacuous when there are no lets — the param-only path.)
         if (lets.Count > 0)
         {
             var remaining = new HashSet<string>(
@@ -238,8 +182,6 @@ public static class IfRejectPreconditionAnalyzer
         }
 
         var negated = Negate(inlinedCondition);
-        // A conjunction is advisory only: the author may prefer one check per
-        // conjunct over a single `check !(a && b)`.
         if (inlinedCondition is BinaryExpr { Operator: "&&" or "||" })
         {
             return Advisory(
@@ -364,11 +306,9 @@ public static class IfRejectPreconditionAnalyzer
         },
         Rewrite: null);
 
-    /// <summary>The <c>check &lt;cond&gt; rejects &lt;error&gt;</c> one-liner (no trailing newline).</summary>
     private static string RenderCheck(AstNode condition, AstNode error) =>
         $"{Formatter.FormatExpression(condition)} rejects {Formatter.FormatExpression(error)}";
 
-    /// <summary>A block holding exactly one <c>reject</c> statement and nothing else.</summary>
     private static bool TrySingleReject(Block block, out RejectStatement reject)
     {
         if (block.TrailingExpr is null &&
@@ -382,15 +322,6 @@ public static class IfRejectPreconditionAnalyzer
         return false;
     }
 
-    // -------------------------------------------------------------------------
-    // Condition negation
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Negates a guard condition for its <c>check</c> form, flipping comparisons
-    /// (<c>&gt;= 10</c> → <c>&lt; 10</c>) and cancelling a leading <c>!</c> so the
-    /// rewrite reads naturally; anything else is wrapped in <c>!(...)</c>.
-    /// </summary>
     private static AstNode Negate(AstNode condition) => condition switch
     {
         BinaryExpr b when Flip(b.Operator) is { } flipped =>
@@ -410,11 +341,6 @@ public static class IfRejectPreconditionAnalyzer
         _ => null,
     };
 
-    // -------------------------------------------------------------------------
-    // Let inlining
-    // -------------------------------------------------------------------------
-
-    /// <summary>Returns <paramref name="node"/> with every <c>IdentifierExpr</c> whose name is a key replaced by the bound value.</summary>
     private static AstNode Substitute(AstNode node, IReadOnlyDictionary<string, AstNode> bindings)
     {
         if (bindings.Count == 0)
@@ -462,62 +388,17 @@ public static class IfRejectPreconditionAnalyzer
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Identifier collection (reflection over AST children, cached per type)
-    // -------------------------------------------------------------------------
-
-    /// <summary>All <c>IdentifierExpr</c> names (value roots) reachable from a node.</summary>
     private static IEnumerable<string> CollectIdentifiers(AstNode node)
     {
         if (node is IdentifierExpr id)
             yield return id.Name;
 
-        foreach (var child in ChildNodes(node))
+        foreach (var child in AstWalk.Children(node))
             foreach (var name in CollectIdentifiers(child))
                 yield return name;
     }
-
-    private static readonly Dictionary<System.Type, PropertyInfo[]> ChildProps = new();
-
-    private static IEnumerable<AstNode> ChildNodes(AstNode node)
-    {
-        PropertyInfo[] props;
-        lock (ChildProps)
-        {
-            if (!ChildProps.TryGetValue(node.GetType(), out props!))
-            {
-                props = node.GetType()
-                    .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                    .Where(p => typeof(AstNode).IsAssignableFrom(p.PropertyType) ||
-                                typeof(IEnumerable<AstNode>).IsAssignableFrom(p.PropertyType))
-                    .ToArray();
-                ChildProps[node.GetType()] = props;
-            }
-        }
-
-        foreach (var p in props)
-        {
-            var value = p.GetValue(node);
-            if (value is AstNode child)
-            {
-                yield return child;
-            }
-            else if (value is IEnumerable<AstNode> children)
-            {
-                foreach (var c in children)
-                    yield return c;
-            }
-        }
-    }
 }
 
-/// <summary>
-/// A mechanically-applicable <c>if</c>-reject → <c>check</c> rewrite: remove the
-/// guard (and any leading <c>let</c>s it consumes) from the function body and
-/// add <see cref="NewCheck"/> to the function's check clauses. Produced by
-/// <see cref="IfRejectPreconditionAnalyzer.Collect"/>, applied by the CLI
-/// <c>fix</c> command and the LSP code action.
-/// </summary>
 public sealed record PreconditionRewrite(
     FunctionDecl Function,
     IfStatement Guard,

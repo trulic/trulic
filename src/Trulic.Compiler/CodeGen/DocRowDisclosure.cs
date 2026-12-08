@@ -4,21 +4,8 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// What generated docs show of a function's verify row and rule (ADR-0017, #406,
-/// #1392): an input bound to a parameter that carries a redacting tag, and
-/// each value a successful expectation states of the result of a function
-/// whose return carries one, read as <see cref="DocRedaction.Placeholder"/>.
-/// The doc model's rows and a caller quote of a row both read it here, so a
-/// quote never shows what the caller's own page hides. A rejection is no
-/// returned value; values at tagged fields are <see cref="DocTaggedFields"/>'.
-/// </summary>
 internal static class DocRowDisclosure
 {
-    /// <summary>The written inputs of <paramref name="row"/> that the typed
-    /// row binds to a redacting parameter of <paramref name="function"/>, or
-    /// every position of one when the row's typing is not known; null when
-    /// none is tagged.</summary>
     public static HashSet<int>? RedactedInputs(
         FunctionDecl? function,
         IReadOnlyCollection<string> redactingTagNames,
@@ -42,15 +29,11 @@ internal static class DocRowDisclosure
         return indexes;
     }
 
-    /// <summary>The names of <paramref name="function"/>'s parameters that
-    /// carry a redacting tag.</summary>
     public static HashSet<string> RedactingParameters(FunctionDecl function, IReadOnlyCollection<string> redactingTagNames) =>
         new(function.Params
             .Where(parameter => DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames))
             .Select(parameter => parameter.Name), StringComparer.Ordinal);
 
-    /// <summary>The declared-parameter protection of calls in the original row.
-    /// A payload-only root names a form; only its nested calls can bind function parameters.</summary>
     public static Func<CallExpr, IReadOnlyCollection<int>?> ProtectedArguments(
         VerifyAssertion row, bool transitionRows, ModuleAnalysis analysis, IReadOnlyCollection<string> redactingTagNames)
     {
@@ -60,21 +43,8 @@ internal static class DocRowDisclosure
         return call => forms.Contains(call) ? null : ProtectedArguments(call, analysis, redactingTagNames);
     }
 
-    /// <summary>The index <see cref="ProtectedArguments"/> gives a receiver
-    /// written before the function's name (<c>v.Check()</c>).</summary>
     public const int Receiver = -1;
 
-    /// <summary>
-    /// The arguments of <paramref name="call"/> bound to a parameter of the
-    /// function it calls that carries a redacting tag, read from the
-    /// declaration the binder resolves the call to, even when caller typing
-    /// declines its type: by position, or by name
-    /// for a named argument. A receiver written first fills the first
-    /// parameter, so the written arguments sit one slot over
-    /// (<see cref="ModuleAnalysis.DeclaredReceiverCallParameters"/>), and a tagged
-    /// first parameter hides the receiver (<see cref="Receiver"/>). Null when
-    /// the call names no function, or its arguments do not fill its slots.
-    /// </summary>
     public static List<int>? ProtectedArguments(CallExpr call, ModuleAnalysis analysis, IReadOnlyCollection<string> redactingTagNames)
     {
         var offset = call.Target is MemberAccessExpr ? 1 : 0;
@@ -98,14 +68,6 @@ internal static class DocRowDisclosure
         return hidden;
     }
 
-    /// <summary>
-    /// Whether <paramref name="node"/> itself, not its children, reads a value
-    /// the docs hide: a name of <paramref name="names"/> (a redacting
-    /// parameter, or a name a pattern binds at a hidden position), a member
-    /// that some type tags (<see cref="DocTaggedFields"/>), or a call to one of
-    /// <paramref name="functions"/>, whose return carries a redacting tag. The
-    /// caller walks the children, with the names each scope binds.
-    /// </summary>
     public static bool ReadsHiddenAt(AstNode node, ISet<string> names, ISet<string> functions)
     {
         var fields = DocTaggedFields.Current;
@@ -122,18 +84,9 @@ internal static class DocRowDisclosure
         };
     }
 
-    /// <summary>Whether each row of <paramref name="function"/> hides the
-    /// result it expects: its return carries a redacting tag.</summary>
     public static bool RedactsResult(FunctionDecl? function, IReadOnlyCollection<string> redactingTagNames) =>
         function is not null && DocRedaction.ShouldRedact(function.ReturnTags, redactingTagNames);
 
-    /// <summary>
-    /// <paramref name="row"/> with each input at <paramref name="inputs"/>
-    /// (the value, for a named input) and, when <paramref name="result"/>,
-    /// each value a comparison or a pattern states of the result read as the
-    /// placeholder. The operator, the <c>is</c> spelling, the events, the
-    /// tags and a rejection stay.
-    /// </summary>
     public static VerifyAssertion Shown(VerifyAssertion row, IReadOnlyCollection<int>? inputs, bool result)
     {
         if ((inputs is null || inputs.Count == 0) && !result)
@@ -158,8 +111,6 @@ internal static class DocRowDisclosure
         };
     }
 
-    /// <summary>Whether <paramref name="value"/> is the placeholder, which no
-    /// source can write.</summary>
     public static bool IsPlaceholder(AstNode value) => value is IdentifierExpr { Name: DocRedaction.Placeholder };
 
     private static IdentifierExpr Placeholder(AstNode at) => new(DocRedaction.Placeholder, at.Location);

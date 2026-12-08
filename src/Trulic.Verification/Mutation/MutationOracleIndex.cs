@@ -14,18 +14,6 @@ using Trulic.Verification.Internal;
 
 namespace Trulic.Verification.Mutation;
 
-/// <summary>
-/// The per-run indexes that decide, for each variant, which baseline verify
-/// rows are entitled to judge it (oracle closure, ADR-0019) and which of
-/// those actually reach the edited site (coverage pre-filter). Built once
-/// per run, eagerly, so every query is a read over immutable state — the
-/// variant loop is parallel.
-/// <para>
-/// Reference roots and declaration edges use the same source-bound binder
-/// identities as <see cref="LogicHasher.BuildReferenceGraph"/>. A label or
-/// an unrelated declaration with the same spelling adds no oracle dependency.
-/// </para>
-/// </summary>
 internal sealed class MutationOracleIndex
 {
     private readonly Dictionary<string, HashSet<string>> _refs;
@@ -47,8 +35,6 @@ internal sealed class MutationOracleIndex
         if (includeHostCallEdges)
             AddHostCallEdges(baseline);
 
-        // Precompute every declaration's closure now: the variant loop is
-        // parallel, so all queries must be reads over immutable state.
         foreach (var qualified in _refs.Keys)
             _subjectClosure[qualified] = ComputeDeclarationClosure(qualified);
 
@@ -63,9 +49,6 @@ internal sealed class MutationOracleIndex
         {
             var key = new RowKey(row.TargetFunction, row.Line, row.Column);
             if (_rowClosure.ContainsKey(key)) continue;
-            // A row whose assertion cannot be located cannot have its
-            // independence positively determined — record the decline (null)
-            // so the runner disqualifies it rather than letting it judge.
             _rowClosure[key] = assertions.TryGetValue(key, out var indexed)
                 ? ClosureOf(LogicHasher.BoundReferences(indexed.Assertion, indexed.Analysis))
                 : null;
@@ -73,17 +56,10 @@ internal sealed class MutationOracleIndex
         }
     }
 
-    /// <summary>Whether the variant belongs to an owner whose rows failed.</summary>
     public bool RowsFailed(MutationVariant variant) =>
         _failedOwners.Contains((variant.TargetFqn, variant.SubjectKind))
         || _failedOwners.Contains((variant.TargetFqn, MutationSubjectKind.Unknown));
 
-    /// <summary>
-    /// Whether executing the subject of <paramref name="row"/> can reach
-    /// <paramref name="variant"/> — the subject has the same declaration
-    /// identity, or the target sits in the subject's transitive name-reference closure.
-    /// Over-approximate: a false positive only selects an extra row.
-    /// </summary>
     public bool SubjectReaches(VerificationResult row, MutationVariant variant)
     {
         if (string.Equals(CheckOwners.DeclarationTarget(row.TargetFunction), variant.TargetFqn, StringComparison.Ordinal))
@@ -99,13 +75,6 @@ internal sealed class MutationOracleIndex
             && closure.Contains(variant.TargetFqn);
     }
 
-    /// <summary>
-    /// Whether the row is DISQUALIFIED from a variant's oracle: the mutated
-    /// declaration is in the row's expression closure (input construction or
-    /// expected side) while the row's subject is not the mutated declaration
-    /// itself — or the row's expressions could not be located at all (a
-    /// decline must return nothing, so an unlocatable row never judges).
-    /// </summary>
     public bool RowEntangled(VerificationResult row, MutationVariant variant)
     {
         var key = new RowKey(row.TargetFunction, row.Line, row.Column);
@@ -123,23 +92,6 @@ internal sealed class MutationOracleIndex
         MutationSubjectKind.TypeAlias or MutationSubjectKind.Shape or MutationSubjectKind.Entity
         ? "check:" + variant.TargetFqn : variant.TargetFqn;
 
-    /// <summary>
-    /// The (branchId, outcomeId) steps every execution reaching the
-    /// variant's edited site must have recorded: for each instrumented
-    /// decision of the mutated declaration whose outcome span contains the
-    /// site, the containing outcome. A guard names none: its leaf runs
-    /// whichever side it takes, so a site in it needs neither side, and an
-    /// arm's or row's span is its body, so a site in its pattern or guard
-    /// needs no arm (review r4438976701). Sites outside every recorded outcome
-    /// span (straight-line positions, check clauses, spans the parser left
-    /// open) contribute nothing — the documented over-approximation: such a
-    /// site is treated as reached by every row that reaches the declaration,
-    /// so it can select extra execution but cannot skip a judge. Code
-    /// that no span holds but that runs only after an outcome (the statements
-    /// after an <c>if</c> whose then block leaves the function, a guard leaf
-    /// after the operand that lets evaluation go on) needs that outcome too
-    /// (<see cref="ControlPrerequisites"/>, Copilot r4441051816, review N17).
-    /// </summary>
     public IReadOnlyList<(int BranchId, int OutcomeId)> RequiredSteps(MutationVariant variant)
     {
         if (variant.SubjectKind is not (MutationSubjectKind.Function or MutationSubjectKind.TypeAlias
@@ -178,8 +130,6 @@ internal sealed class MutationOracleIndex
         return required;
     }
 
-    /// <summary>The outcomes <see cref="RequiredSteps"/> names, by the key
-    /// coverage names them by.</summary>
     public IReadOnlyList<OutcomeKey> RequiredOutcomes(MutationVariant variant)
     {
         if (!_branchTables.TryGetValue(OutcomeTarget(variant), out var sites)) return [];
@@ -189,17 +139,6 @@ internal sealed class MutationOracleIndex
             .Select(step => OutcomeKey.At(byId[step.BranchId].Location, byId[step.BranchId].Kind, step.OutcomeId))];
     }
 
-    /// <summary>
-    /// Whether the baseline row's recorded execution reaches the variant's
-    /// site: every required step is on its branch path (branch ids are unique
-    /// across the whole compiled project, so a callee's steps in a caller's
-    /// row cannot alias). With no required steps the site is anywhere in the
-    /// declaration, and reach degrades to <see cref="SubjectReaches"/> —
-    /// over-approximate, never under. Baseline determinism makes the
-    /// pre-filter sound: a variant differs from the original only AT the
-    /// site, so a row whose baseline execution never reaches the site runs
-    /// identically against the variant.
-    /// </summary>
     public bool RowCoversSite(
         VerificationResult row,
         IReadOnlyList<(int BranchId, int OutcomeId)> requiredSteps,
@@ -246,19 +185,10 @@ internal sealed class MutationOracleIndex
                 [hostModule], [baseline.ModulePaths[i]], out _, out _);
             if (implSources.Count == 0) continue;
 
-            // Index member declarations (methods, properties, and fields —
-            // including delegate-typed fields) across this host module's impl
-            // files so each extern function gets edges only for declarations
-            // its own `{Name}__Impl` body (and local helpers/delegates it
-            // references) actually names.
             var memberTokens = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
             var roots = new List<SyntaxNode>(implSources.Count);
             var declaredMembersByType = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
 
-            // Pass 1: parse all impl files, merge declared fields/properties
-            // across partial type declarations, and index methods, properties,
-            // fields, and instance constructors/initializers under their type
-            // names so `new Probe(n).Ok` follows constructor calls.
             foreach (var (_, sourceText) in implSources)
             {
                 var root = CSharpSyntaxTree.ParseText(sourceText).GetRoot();
@@ -304,9 +234,6 @@ internal sealed class MutationOracleIndex
                 }
             }
 
-            // Pass 2: index assignments to declared fields/properties across
-            // all partial declarations, including enclosing control conditions
-            // that govern which value is assigned, while skipping shadowed locals.
             foreach (var root in roots)
             {
                 foreach (var typeDecl in root.DescendantNodes().OfType<TypeDeclarationSyntax>())
@@ -351,9 +278,6 @@ internal sealed class MutationOracleIndex
                 var implMethodName = fn.Name + "__Impl";
                 if (!memberTokens.ContainsKey(implMethodName)) continue;
 
-                // Collect identifiers reachable from `{Name}__Impl` through local
-                // helper methods, properties, and delegate fields in the same
-                // host module's impl files.
                 var reachableIds = new HashSet<string>(StringComparer.Ordinal);
                 var visitedMembers = new HashSet<string>(StringComparer.Ordinal) { implMethodName };
                 var queue = new Queue<string>();
@@ -422,12 +346,6 @@ internal sealed class MutationOracleIndex
         return closure;
     }
 
-    /// <summary>
-    /// Locate every verify assertion by the (target FQN, line, column) key
-    /// the manifest stamps on its entry — the same positions
-    /// <c>ManifestEmitter</c> emits rows for: function blocks, shape/entity
-    /// transition blocks and union transition blocks.
-    /// </summary>
     private sealed record IndexedAssertion(VerifyAssertion Assertion, MutationSubjectKind SubjectKind, ModuleAnalysis Analysis);
 
     private static Dictionary<RowKey, IndexedAssertion> IndexAssertions(IReadOnlyList<ModuleDecl> modules)

@@ -39,9 +39,9 @@
     <Content Include="CodeGen/Fixtures/full-coverage.doc.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.json')" />
     <Content Include="CodeGen/Fixtures/full-coverage.doc.md" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.md')" />
     <Content Include="CodeGen/Fixtures/full-coverage.doc.html" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.html')" />
-    <Content Include="../Trulic.Compiler.Tests.E2E/probes/1408-transition-forall-owner-union/App.trulic" Link="RowRoots/union.trulic" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../Trulic.Compiler.Tests.E2E/probes/1408-transition-forall-owner-shape/App.trulic" Link="RowRoots/shape.trulic" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../Trulic.Compiler.Tests.E2E/probes/1408-transition-forall-owner-entity/App.trulic" Link="RowRoots/entity.trulic" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="CodeGen/Fixtures/RowRoots/union.trulic" Link="RowRoots/union.trulic" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="CodeGen/Fixtures/RowRoots/shape.trulic" Link="RowRoots/shape.trulic" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="CodeGen/Fixtures/RowRoots/entity.trulic" Link="RowRoots/entity.trulic" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="CodeGen/Fixtures/row-root.*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="CodeGen/Fixtures/pipe-*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="CodeGen/Fixtures/degenerate.trulic" CopyToOutputDirectory="PreserveNewest" />

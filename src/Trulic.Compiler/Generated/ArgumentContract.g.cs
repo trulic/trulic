@@ -81,9 +81,6 @@ public abstract record ArgumentContract : global::System.IComparable<ArgumentCon
         return (this, other) switch
         {
             (Variants.Exact left, Variants.Exact right) => CompareVariant0(left, right),
-            (Variants.MapKey left, Variants.MapKey right) => CompareVariant1(left, right),
-            (Variants.MapValue left, Variants.MapValue right) => CompareVariant2(left, right),
-            (Variants.Element left, Variants.Element right) => CompareVariant3(left, right),
             _ => 0
         };
 
@@ -91,21 +88,6 @@ public abstract record ArgumentContract : global::System.IComparable<ArgumentCon
         {
             int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.TypeName, right.TypeName);
             if (comparison0 != 0) return comparison0;
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.MapKey left, Variants.MapKey right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.MapValue left, Variants.MapValue right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant3(Variants.Element left, Variants.Element right)
-        {
             return 0;
         }
     }

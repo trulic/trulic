@@ -11,8 +11,6 @@ public sealed record DocEvidenceReference(
     string Entry,
     DocEvidenceReferenceKind Kind);
 
-/// <summary>What an evidence reference names: a claim Z3 proved, a verify
-/// row, or a claim the sampler held. The members sort as their names do.</summary>
 [JsonConverter(typeof(DocEnumConverter<DocEvidenceReferenceKind>))]
 public enum DocEvidenceReferenceKind { Proof, Row, Sampled }
 public sealed record DocOutcomeEvidence(DocOutcomeId Id,
@@ -26,12 +24,10 @@ public sealed record DocCoverageCounts(int ByExample, int ByProofOnly, int Sampl
         return new(Count(DocCoverageKind.ByExample), Count(DocCoverageKind.ByProofOnly), Count(DocCoverageKind.SampledOnly),
             Count(DocCoverageKind.UnverifiedOnly), Count(DocCoverageKind.Dead), Count(DocCoverageKind.None));
     }
-    /// <summary>The buckets that hold an outcome, in this order; <c>docs.json</c> keeps every counter (#1382).</summary>
     [JsonIgnore] public string Summary => DocBuckets.Nonzero((ByExample, "by rows"), (ByProofOnly, "by proof"), (SampledOnly, "sampled"),
         (UnverifiedOnly, "unverified"), (Dead, "dead"), (None, "without evidence"));
 }
 
-/// <summary>How a page prints counts: a bucket with no member is not printed (#1382, #1280).</summary>
 internal static class DocBuckets
 {
     internal static string Nonzero(params (int Count, string Name)[] buckets) =>
@@ -43,9 +39,6 @@ public sealed record DocOwnerEvidence(int Cc, DocCoverageCounts Coverage, DocMut
 {
     [JsonIgnore] public int PlainWithoutEvidence => Outcomes.Count(outcome => !outcome.RequiresEvidence && outcome.Evidence == DocCoverageKind.None);
 
-    /// <summary>The outcome count and its buckets, or "no decision" for an
-    /// owner without an outcome, then CC. A plain outcome counts as without
-    /// evidence, the last bucket, so its note follows that bucket.</summary>
     [JsonIgnore] public string CoverageSummary => (Outcomes.Count == 0 ? "no decision"
         : $"{Outcomes.Count} outcomes · {Coverage.Summary}" + (PlainWithoutEvidence == 0 ? "" : $" ({PlainWithoutEvidence} plain; no row owed)"))
         + $" · CC {Cc}";
@@ -54,9 +47,6 @@ public sealed record DocOwnerEvidence(int Cc, DocCoverageCounts Coverage, DocMut
 public sealed record DocEvidenceReport(IReadOnlyDictionary<string, DocOwnerEvidence> Owners,
     IReadOnlyDictionary<string, DocOwnerEvidence> Modules)
 {
-    /// <summary>The outcomes each verify row's subject took, sorted, under the
-    /// row's recorded host and entry as a <see cref="DocEvidenceReferenceKind.Row"/>
-    /// reference. A row the run did not run is not here.</summary>
     public IReadOnlyDictionary<DocEvidenceReference, IReadOnlyList<DocOutcomeId>> Rows { get; init; } =
         new Dictionary<DocEvidenceReference, IReadOnlyList<DocOutcomeId>>();
 

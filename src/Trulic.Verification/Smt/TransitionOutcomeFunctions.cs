@@ -9,7 +9,6 @@ using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification.Smt;
 
-/// <summary>Execution projections for the shared outcome solver; checks remain body decisions.</summary>
 internal static class TransitionOutcomeFunctions
 {
     internal sealed record Projection(TransitionOwners.Owner Owner, FunctionDecl Function,

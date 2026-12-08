@@ -1,5 +1,0 @@
-module Audit.Use
-import Audit.Lib as L { Leaf }
-private pure Read(): Leaf { return L.Item.One.Part; }
-private pure Read2(): Integer { let x = L.Item.One; return x.Part.V; }
-private pure Read3(): Integer { return L.Item { Part: Leaf { V: 1 } }.Part.V; }

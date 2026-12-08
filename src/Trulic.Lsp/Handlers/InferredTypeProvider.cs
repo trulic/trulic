@@ -2,24 +2,12 @@ using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Lsp.Handlers;
 
-/// <summary>An inferred type shown after a <c>let</c>'s name: 1-based, at the
-/// column just past the name.</summary>
 public sealed record LetTypeHint(int Line, int Column, string Label);
 
-/// <summary>A written type the compiler would infer: 1-based, end-exclusive,
-/// from the colon to the end of the type.</summary>
 public sealed record RedundantAnnotation(int Line, int Column, int EndLine, int EndColumn, string Type);
 
-/// <summary>
-/// The inferred types the editor shows (#1241, D5, D10): the type of the
-/// expression under the cursor, a hint after each <c>let</c> that writes no
-/// type, and each written type the compiler would infer. All of them read
-/// the typed table the build reads.
-/// </summary>
 public static class InferredTypeProvider
 {
-    /// <summary>The type of the innermost expression at the position, or of
-    /// the <c>let</c> whose name or written type is there; null elsewhere.</summary>
     public static HoverResult? HoverAt(TrulicWorkspace workspace, string uri, int line, int column) =>
         workspace.ReadTyped<HoverResult>(uri, (module, analysis) =>
         {
@@ -27,9 +15,6 @@ public static class InferredTypeProvider
             AstNode? found = null;
             foreach (var root in ExpressionRootEnumerator.Enumerate(module))
                 found = Innermost(root.Node, typed, line, column) ?? found;
-            // A fact's head and an arrow's source are patterns (#744 with
-            // #1241, D16): a name one binds is typed where it is bound, as a
-            // match arm's binder is.
             foreach (var pattern in module.Declarations.SelectMany(TransitionPatterns.AllPatterns))
                 found = Innermost(pattern, typed, line, column) ?? found;
             if (found is null || typed.TypeOf(found) is not { } type) return null;
@@ -44,7 +29,6 @@ public static class InferredTypeProvider
             });
         });
 
-    /// <summary>A hint after the name of each <c>let</c> that writes no type.</summary>
     public static IReadOnlyList<LetTypeHint> LetHints(TrulicWorkspace workspace, string uri) =>
         workspace.ReadTyped(uri, (module, analysis) =>
         {
@@ -56,7 +40,6 @@ public static class InferredTypeProvider
             return hints;
         }) ?? [];
 
-    /// <summary>Each written <c>let</c> type the compiler would infer.</summary>
     public static IReadOnlyList<RedundantAnnotation> RedundantAnnotations(TrulicWorkspace workspace, string uri) =>
         workspace.ReadTyped(uri, (module, analysis) =>
         {
@@ -98,8 +81,6 @@ public static class InferredTypeProvider
         return afterStart && beforeEnd;
     }
 
-    /// <summary>The name a <c>let</c> writes, read from the source: a rewrite
-    /// may rename the binding.</summary>
     private static string? Written(TrulicWorkspace workspace, string uri, LetStatement let) =>
         NameToken(workspace.GetTokens(uri), let)?.Value;
 

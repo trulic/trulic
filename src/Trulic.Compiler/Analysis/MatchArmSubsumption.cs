@@ -8,22 +8,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// The single source of truth for when one <c>match</c> arm subsumes another by
-/// union variant (#377). Shared by <see cref="TransitionAnalyzer"/>'s
-/// redundant-arm warning (TRULIC2086), <c>ExpressionEmitter</c>'s dead-arm drop,
-/// and the verification-obligation counters (<see cref="CyclomaticComplexity"/> /
-/// <see cref="BranchSites"/>) so all four reason over exactly the arms codegen
-/// executes — an arm the emitter drops must be one the analyzer flags and one the
-/// obligation count excludes, so codegen never silently deletes a live arm and
-/// the trace-coverage requirement never exceeds what the emitted code can produce.
-/// <para>
-/// It answers two related questions: <see cref="ClosingArmIndex"/> — where do
-/// the arms stop being reachable; and <see cref="ClosedByUnguardedArms"/> — is
-/// the Trulic match total. Emission preserves that answer through ordered
-/// independent tests and never asks host-switch exhaustiveness.
-/// </para>
-/// </summary>
 internal static class MatchArmSubsumption
 {
     private static readonly ConditionalWeakTable<MatchExpr, StrongBox<int>> ClosingIndices = new();
@@ -41,12 +25,6 @@ internal static class MatchArmSubsumption
         ConditionalWeakTable<ModuleAnalysis, StrongBox<int>>> TypedTableClosingIndices = new();
     private static readonly AsyncLocal<CoverageWork?> Work = new();
 
-    /// <summary>
-    /// The coverage work done in the current flow since <see cref="CountWork"/>:
-    /// each per-match computation behind the caches above, and each arm or
-    /// matrix row the computations visit. A test bounds the work with it,
-    /// where a wall clock varies with the machine's load.
-    /// </summary>
     internal sealed class CoverageWork
     {
         private int _computations;
@@ -62,21 +40,8 @@ internal static class MatchArmSubsumption
         internal void Visited(int rows) => Interlocked.Add(ref _rows, rows);
     }
 
-    /// <summary>Starts counting coverage work in the current flow.</summary>
     internal static CoverageWork CountWork() => Work.Value = new CoverageWork();
 
-    /// <summary>
-    /// The subject of <paramref name="match"/> as the verification tier's
-    /// <c>MatchExhaustivenessUnderGuards</c> claim models it, or null when the
-    /// claim does not: a name the binder types at <paramref name="site"/>,
-    /// whose base type is an integer width, <c>Decimal</c>, or a union with an
-    /// effective variant list (through an alias, only one whose chain reads by
-    /// name in the module as its author declared it). The claim's generator gates on this, and
-    /// TRULIC2097 leaves a guarded match over such a subject to it (#605), so
-    /// the two cannot disagree about who answers. The analyzer reads the source
-    /// and the generator the rewritten module, where a refined-alias subject is
-    /// unwrapped to <c>.Value</c>; peeling that unwrap gives both one name.
-    /// </summary>
     public static GuardCoverSubject? GuardCoverSubjectOf(
         MatchExpr match, BoundSite site, ModuleAnalysis analysis)
     {
@@ -85,8 +50,6 @@ internal static class MatchArmSubsumption
         if (!site.Scope.TryGetValue(subject.Name, out var declaredTypeName)) return null;
         var typeName = analysis.BaseTypeName(declaredTypeName);
         var variants = analysis.EffectiveVariantsOf(typeName);
-        // The proof reads an alias chain hop by hop by bare name, so each hop
-        // must name here the declaration the author's chain names.
         if (declaredTypeName != typeName && !analysis.AliasChainReadsAsDeclared(declaredTypeName))
             return null;
         return typeName is "Integer" or "Decimal" or "Rational" || variants is not null
@@ -101,11 +64,6 @@ internal static class MatchArmSubsumption
             : null;
     }
 
-    /// <summary>
-    /// The names in scope other than the subject that the guards of
-    /// <paramref name="match"/> read, in ordinal order. The proof reads each as
-    /// a free value of its declared type.
-    /// </summary>
     public static IReadOnlyList<string> GuardCoverOtherNames(
         MatchExpr match, GuardCoverSubject subject, BoundSite site, ModuleAnalysis analysis)
     {
@@ -115,13 +73,6 @@ internal static class MatchArmSubsumption
         return heads.Where(name => name != subject.Name && site.Scope.ContainsKey(name)).ToList();
     }
 
-    /// <summary>
-    /// The arms the guard-cover tier reads: the arms the emitter keeps
-    /// (<see cref="LiveArms(MatchExpr, ModuleAnalysis)"/>), which are the arms
-    /// the proof's coverage encodes. An arm the emitter drops never runs, so
-    /// its pattern, its guard and the names its guard reads take no match away
-    /// from the proof.
-    /// </summary>
     public static IEnumerable<MatchArm> GuardCoverArms(MatchExpr match, ModuleAnalysis analysis) =>
         LiveArms(match, analysis).Select(entry => entry.Arm);
 
@@ -132,25 +83,6 @@ internal static class MatchArmSubsumption
            && GuardCoverArms(match, analysis).All(arm => arm.Guard is null
                && UnwrapPattern(arm.Pattern) is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal });
 
-    /// <summary>
-    /// Why the guard-cover claim declines a match whose subject it models, or
-    /// null when it answers. Each reason is context that narrows a value the
-    /// guards read and that the claim does not encode: a path guard or entry
-    /// precondition in <paramref name="site"/> that mentions the subject or a
-    /// guard name, a <c>let</c>-bound subject or guard name, or another
-    /// mention of one in the root, which control flow the binder does not
-    /// record may have narrowed.
-    /// <para>
-    /// A path guard over other names only is no reason (#751): the claim
-    /// reads the subject and each guard name as a free value of its type, and
-    /// a condition over other free values constrains none of them, so the
-    /// answer is the same with the condition as without it. A name that
-    /// links them, a <c>let</c> over the subject or a guard name, is another
-    /// mention of that name in the root, which the loop below declines. A
-    /// guard that reads <c>self</c> may read a field the subject names, so it
-    /// counts as a mention.
-    /// </para>
-    /// </summary>
     public static string? GuardCoverContextDecline(
         MatchExpr match, GuardCoverSubject subject, BoundSite site, string contextName, ModuleAnalysis analysis)
     {
@@ -169,8 +101,6 @@ internal static class MatchArmSubsumption
         return null;
     }
 
-    /// <summary>Whether <paramref name="guard"/> reads one of
-    /// <paramref name="names"/>, or <c>self</c>, in any of its parts.</summary>
     private static bool Mentions(PathGuard guard, IReadOnlyList<string> names)
     {
         bool Named(string name) => name == "self" || names.Contains(name, System.StringComparer.Ordinal);
@@ -180,39 +110,9 @@ internal static class MatchArmSubsumption
             || (guard.RowPatterns?.Any(row => Named(row.Var) || FreeIdentifiers.ReferencesAny(row.Pattern, Named)) ?? false);
     }
 
-    /// <summary>
-    /// Why the guard-cover claim cannot STATE a match whose subject and
-    /// context it models, or null when every arm is in the forms its encoder
-    /// writes (#605). An allow-list, so a form added to the language is
-    /// declined until the encoder states it:
-    /// <list type="bullet">
-    /// <item>a pattern is <c>_</c>, a signed integer literal in decimal digits or a signed decimal literal
-    /// of at most 28 plain digits over a numeric subject,
-    /// or a variant of a union subject, unqualified or qualified by any
-    /// spelling that names the subject's union declaration (<c>Ev.Payload</c>,
-    /// <c>L.Ev.Payload</c>, <c>Alpha.Lib.Ev.Payload</c>), bare or with payload slots that are
-    /// each <c>_</c> or a binding of a built-in number or <c>Boolean</c>
-    /// field;</item>
-    /// <item>a guard is built from <c>true</c>, <c>false</c>, integer
-    /// literals in decimal digits (not hexadecimal, which the encoder does not state), decimal literals of at most 28 plain digits, the numeric subject, the arm's own numeric or
-    /// <c>Boolean</c> payload bindings, any other name in scope of a number or
-    /// <c>Boolean</c> type, a negated literal, the comparisons,
-    /// and <c>&amp;&amp; || !</c>. No arithmetic: the proof reads numbers as
-    /// unbounded and exact, while the run time overflows an integer and
-    /// rounds a <c>Decimal</c>, so a guard over a sum could be proved and then
-    /// throw.</item>
-    /// <item>each <c>check</c> clause the subject's type and each other
-    /// name's type inherit is in the guard forms, read over <c>value</c>,
-    /// because the proof asserts it.</item>
-    /// </list>
-    /// <c>GuardCoverAgreementTests</c> holds every form on the list, and one
-    /// form past each, to the proof's answer.
-    /// </summary>
     public static string? GuardCoverFormDecline(
         MatchExpr match, GuardCoverSubject subject, BoundSite site, ModuleAnalysis analysis)
     {
-        // Another name in scope is a free value of its type to the proof,
-        // which is sound: leaving it unconstrained only widens the search.
         var inScope = new Dictionary<string, GuardSort>(System.StringComparer.Ordinal);
         foreach (var entry in site.Scope)
         {
@@ -227,8 +127,6 @@ internal static class MatchArmSubsumption
         var union = !numericSubject && subject.Variants is { } variants && !analysis.IsVisibleEnum(subject.TypeName)
             ? variants
             : null;
-        // The proof asserts the `check` clauses of the subject's type and of
-        // each other guard name's type, so each must be a form it states too.
         foreach (var name in GuardCoverOtherNames(match, subject, site, analysis).Prepend(subject.Name))
         {
             var declared = name == subject.Name ? subject.DeclaredTypeName : site.Scope[name];
@@ -244,8 +142,6 @@ internal static class MatchArmSubsumption
                     return $"a `check` clause of `{declared}` is not a form this tier states";
             }
         }
-        // The module that declares the subject's union, so a qualified arm is
-        // read against that declaration and not a same-named one.
         var unionModule = union is null ? null : analysis.DeclaringModuleOfTypeName(subject.TypeName);
         foreach (var arm in GuardCoverArms(match, analysis))
         {
@@ -261,8 +157,6 @@ internal static class MatchArmSubsumption
 
     private enum GuardSort { None, Number, Boolean }
 
-    /// <summary>Whether a decimal literal is the value the run time holds: plain
-    /// digits around one point, captured exactly as Rational.</summary>
     private static bool ExactDecimal(string raw) =>
         raw.TrimStart('-', '+').Count(c => c == '.') <= 1
         && raw.TrimStart('-', '+').All(c => c == '.' || c is >= '0' and <= '9')
@@ -278,8 +172,6 @@ internal static class MatchArmSubsumption
         Dictionary<string, GuardSort> bindings)
     {
         if (pattern is IdentifierExpr { Name: "_" }) return true;
-        // A name at the top binds the subject (#1241, D16): a number the
-        // guard may read, as the subject itself.
         if (ExpressionTypes.TopBinder(pattern) is { } top)
         {
             if (numericSubject) bindings[top.Name] = GuardSort.Number;
@@ -299,10 +191,6 @@ internal static class MatchArmSubsumption
                 (IReadOnlyList<AstNode>)construct.Assignments),
             _ => (pattern, (IReadOnlyList<AstNode>)System.Array.Empty<AstNode>()),
         };
-        // A qualified head, `Ev.Payload`, `L.Ev.Payload` or
-        // `Alpha.Lib.Ev.Payload`, must name the subject's union declaration;
-        // the binder answers that for every spelling, through any alias the
-        // qualifier spells.
         var variantName = ExpressionTypes.PatternUnionOwner(pattern, analysis) is null
             ? head is IdentifierExpr { Name: var bare } && !bare.Contains('.') ? bare : null
             : analysis.PatternQualifierNames(pattern, unionName, unionModule)
@@ -327,10 +215,6 @@ internal static class MatchArmSubsumption
             if (field is null || slot is null) return false;
             if (slot is IdentifierExpr { Name: "_" }) continue;
             if (slot is not IdentifierExpr binder) return false;
-            // A binding reads its field through the field's declared type, and
-            // the proof asserts what that type implies, an alias's `check`
-            // among it. Only a built-in number or Boolean implies nothing the
-            // proof could refuse; any other field is matched with `_`.
             var declared = analysis.VariantNamedFieldTypeName(unionName, variant.Name, field);
             var sort = declared switch
             {
@@ -365,21 +249,6 @@ internal static class MatchArmSubsumption
         _ => GuardSort.None,
     };
 
-    /// <summary>
-    /// The arms actually emitted, dropping statically-unreachable ones: an arm
-    /// past the point the match CLOSES (<see cref="ClosingArmIndex"/>), or an
-    /// arm whose variant an earlier <b>unguarded total</b> arm of the same
-    /// variant already matches in full. These are exactly the arms flagged dead
-    /// by TRULIC2049 (past the closer) and TRULIC2086 (variant-duplicate).
-    /// Original arm indices are preserved so branch-outcome ids stay stable.
-    /// Literal collisions are never dropped here — they are refused up front
-    /// (TRULIC2087, fail-closed). That stays true across the Boolean closer:
-    /// TRULIC2087 admits numeric and String literals. Boolean is not a
-    /// collidable literal kind, so a Boolean subject's arms are outside its
-    /// domain by construction, and
-    /// <see cref="ReachablePrefix"/> does not read the emission closer at
-    /// all — its boundary is the unguarded wildcard.
-    /// </summary>
     public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
         LiveArmRows.GetValue(match, static current =>
             LiveArmsUnder(current, current.SubjectIsBoolean, analysis: null, typed: null));
@@ -401,10 +270,6 @@ internal static class MatchArmSubsumption
             : LiveArmsUnder(match, effective, analysis: null, typed);
     }
 
-    /// <summary>Whether an arm pattern of <paramref name="match"/> holds a
-    /// scalar pattern the typing pass recorded. That meaning is the only fact
-    /// the typed coverage reads, so without one the typed answer is the
-    /// untyped one, which is computed once per match.</summary>
     private static bool ReadsAScalarMeaning(MatchExpr match, Binding.TypedModule typed)
     {
         static bool Holds(AstNode node, Binding.TypedModule typed) =>
@@ -412,14 +277,6 @@ internal static class MatchArmSubsumption
         return match.Arms.Any(arm => Holds(arm.Pattern, typed));
     }
 
-    /// <summary>
-    /// The same arm set for a caller that has POSITIVELY typed the subject
-    /// itself. The rewriter's annotation and the caller's resolution are two
-    /// determinations of one fact, unioned here: neither ever asserts "not
-    /// Boolean", so the union is sound whenever either answers. Without it the
-    /// two entry points disagree about which arms exist for
-    /// <c>match b { true  false  "a" }</c>.
-    /// </summary>
     public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(
         MatchExpr match, bool subjectIsBoolean, ModuleAnalysis? analysis)
     {
@@ -430,8 +287,6 @@ internal static class MatchArmSubsumption
             : LiveArmsUnder(match, effective, analysis, typed: null);
     }
 
-    /// <summary>The arm set under <paramref name="subjectIsBoolean"/> taken
-    /// literally, with no union against the tree's annotation.</summary>
     private static System.Collections.ObjectModel.ReadOnlyCollection<(MatchArm Arm, int Index)> LiveArmsUnder(
         MatchExpr match,
         bool subjectIsBoolean,
@@ -456,8 +311,6 @@ internal static class MatchArmSubsumption
             if (closingIndex >= 0 && i > closingIndex)
                 continue;
 
-            // Over the handling form a value arm reads the success value and
-            // names no kind; one after the arm that binds that value is dead.
             if (handling is not null && RejectionSites.IsValueArm(handling, arm.Pattern, analysis))
             {
                 if (valueClosingIndex >= 0 && i > valueClosingIndex)
@@ -466,8 +319,6 @@ internal static class MatchArmSubsumption
                 continue;
             }
 
-            // Over the handling form a kind is the member name, or the
-            // owner's where two owners share it (#751).
             var variant = handling is null ? VariantName(arm.Pattern) : RejectionSites.KindKey(handling, arm.Pattern);
             if (variant is not null && coveredVariants.Contains(variant))
                 continue;
@@ -480,32 +331,6 @@ internal static class MatchArmSubsumption
         return live.AsReadOnly();
     }
 
-    /// <summary>
-    /// The index of the arm that CLOSES the match — after which no later arm can
-    /// ever fire, whatever the values — or <c>-1</c> when nothing closes it.
-    /// The single owner of the "everything after here is dead" boundary, shared
-    /// by <see cref="LiveArms"/> (which drops those arms) and by
-    /// <c>TransitionAnalyzer</c>'s TRULIC2049, which reports them — the emitter
-    /// must never drop an arm the analyzer leaves unflagged.
-    /// <para>
-    /// The boundary is the first unguarded wildcard, top-level binding, total
-    /// scalar member pattern, or a matrix cover over the declared domain.
-    /// </para>
-    /// <para>
-    /// The Boolean closer requires the subject to be POSITIVELY typed
-    /// (<see cref="MatchExpr.SubjectIsBoolean"/>). Two unguarded literal arms
-    /// do not close a match whose subject is not Boolean, and reading the arms
-    /// alone therefore reports an arm dead that a user can plainly see is
-    /// reachable — TRULIC2049 saying so out loud, in the editor, on a program
-    /// whose real error is elsewhere (#602). "It fails to compile anyway" does
-    /// not make the claim true; the test is whether the answer is determined.
-    /// </para>
-    /// <para>
-    /// Consumers agree because they are all handed the same typed AST, not
-    /// because the question was made type-free; asking it of a tree that has
-    /// not been rewritten counts arms codegen drops.
-    /// </para>
-    /// </summary>
     internal static StrongBox<int> ClosingArmIndexResult(MatchExpr match) =>
         ClosingIndices.GetValue(match, static current =>
             new StrongBox<int>(ComputeClosingArmIndex(
@@ -520,21 +345,6 @@ internal static class MatchArmSubsumption
             .GetValue(analysis, _ => new StrongBox<int>(
                 ComputeClosingArmIndex(match, match.SubjectIsBoolean, analysis, typed: null))).Value;
 
-    /// <summary>
-    /// The index of the row that CLOSES a <c>table</c>, after which no later
-    /// row can run, or <c>-1</c> when nothing closes it: the first row at
-    /// which the rows so far cover every value of the columns' domains
-    /// (<see cref="TableExpr.ColumnCoverageDomains"/>), judged by the matrix
-    /// that judges a match's payloads. An all-wildcard row, a total scalar
-    /// row, both Booleans or every union case close a table as they close a
-    /// match. TRULIC2013 reports every row after it, the emitter drops them
-    /// (<see cref="LiveRows"/>), and the decision-table proof reads the same
-    /// boundary, so no consumer drops a row another leaves unflagged.
-    /// <para>
-    /// A row whose pattern count is not the column count is malformed and
-    /// covers nothing. A table has no guard, so every row may close it.
-    /// </para>
-    /// </summary>
     public static int ClosingRowIndex(TableExpr table, ModuleAnalysis? analysis)
     {
         if (table is null) throw new System.ArgumentNullException(nameof(table));
@@ -545,8 +355,6 @@ internal static class MatchArmSubsumption
                 .GetValue(analysis, _ => new StrongBox<int>(ComputeClosingRowIndex(table, analysis))).Value;
     }
 
-    /// <summary>The rows a table runs, in order, with their original indices:
-    /// every row up to and including <see cref="ClosingRowIndex"/>.</summary>
     public static IReadOnlyList<(TableRow Row, int Index)> LiveRows(TableExpr table, ModuleAnalysis? analysis)
     {
         var closing = ClosingRowIndex(table, analysis);
@@ -556,9 +364,6 @@ internal static class MatchArmSubsumption
         return live.AsReadOnly();
     }
 
-    /// <summary>Whether row <paramref name="index"/> alone matches every
-    /// value of every column: each of its patterns is a wildcard, a binder or
-    /// a total scalar pattern over its column.</summary>
     public static bool RowMatchesEveryValue(TableExpr table, int index, ModuleAnalysis? analysis)
     {
         var domains = TableColumnDomains(table, analysis);
@@ -567,16 +372,6 @@ internal static class MatchArmSubsumption
             && row.Patterns.Select((pattern, i) => IsWildcardColumn(domains[i], pattern, analysis)).All(wildcard => wildcard);
     }
 
-    /// <summary>The domain each column closes over, as a match subject's:
-    /// a union or a product column is open at the top, so a cover of every
-    /// case keeps the row after it, as a match keeps the wildcard after every
-    /// case for the value the host passes as null.
-    /// <para>
-    /// The rewrite records the domain on its own tree. A reader of the source
-    /// tree (the complexity ceiling, the docs, coverage) holds a table the
-    /// rewrite never saw, so the domain comes from the type the given
-    /// analysis gives the column there, through the same owner.
-    /// </para></summary>
     private static List<CoverageDomain> TableColumnDomains(TableExpr table, ModuleAnalysis? analysis) =>
         table.InputVars
             .Select((input, i) => ColumnDomain(table.ColumnCoverageDomains is { } recorded
@@ -589,15 +384,6 @@ internal static class MatchArmSubsumption
     private static CoverageDomain ColumnDomain(CoverageDomain? domain) =>
         domain is { Kind: not CoverageKind.Union } closable ? closable : CoverageDomain.Open;
 
-    /// <summary>
-    /// The live rows while the typing pass builds its table, over the column
-    /// types the pass has just given and the scalar meanings it has recorded
-    /// so far, so the pass can type a row the emitter drops as dead
-    /// (§3.15.12), as it types a dead match arm
-    /// (<see cref="LiveArmsDuringTyping"/>). It may keep a row live that
-    /// <see cref="LiveRows"/> drops, where the pass has not yet recorded what
-    /// closes the table, and never drops a row <see cref="LiveRows"/> keeps.
-    /// </summary>
     internal static IReadOnlyList<(TableRow Row, int Index)> LiveRowsDuringTyping(
         TableExpr table, IReadOnlyList<BoundType?> columns, ModuleAnalysis analysis, Binding.TypedModule typed)
     {
@@ -701,14 +487,6 @@ internal static class MatchArmSubsumption
         });
     }
 
-    /// <summary>
-    /// Over the handling form (<see cref="MatchExpr.Handling"/>), the index of
-    /// the first unguarded arm that closes the success value, after which no
-    /// value arm can fire: an arm that binds it, or, over a Boolean success
-    /// value, the second of an unguarded <c>true</c> and <c>false</c> pair.
-    /// <c>-1</c> for any other match or when no arm closes it. Kind arms after
-    /// it stay reachable.
-    /// </summary>
     public static int ValueClosingArmIndex(MatchExpr match) =>
         ValueClosingIndices.GetValue(match, static current =>
             new StrongBox<int>(ComputeValueClosingArmIndex(current))).Value;
@@ -738,30 +516,14 @@ internal static class MatchArmSubsumption
         return -1;
     }
 
-    /// <summary>Whether a handling form's success value is a Boolean: the
-    /// rewrite's Boolean typing of the subject, or a success type written
-    /// <c>Boolean</c>. A literal arm tests the success value, so this is the
-    /// typing a <c>true</c>/<c>false</c> pair closes it under.</summary>
     private static bool SuccessIsBoolean(MatchExpr match, RejectionHandling handling) =>
         match.SubjectIsBoolean
         || (handling.SuccessAliasHops == 0
             && string.Equals(handling.Success.Name, "Boolean", System.StringComparison.Ordinal));
 
-    /// <remarks>
-    /// The Boolean pair is recognised here rather than through
-    /// <see cref="ClosureEvidence"/>, and the two are not interchangeable: this
-    /// asks WHERE a prefix completes and returns an index, while the evidence
-    /// asks WHETHER a set closes a domain and returns a Boolean. A closure form
-    /// added to the evidence therefore does not move this boundary, which is
-    /// the conservative direction — a wider emission closer drops arms the
-    /// analyzer has not flagged.
-    /// </remarks>
     private static int ComputeClosingArmIndex(
         MatchExpr match, bool subjectIsBoolean, ModuleAnalysis? analysis, Binding.TypedModule? typed)
     {
-        // Over the handling form a `true`/`false` pair closes the success
-        // value only (ValueClosingArmIndex); the kinds stay open, so only `_`
-        // closes the whole match.
         Work.Value?.Computed(match.Arms.Count);
         var handled = RejectionSites.HandlingOf(match) is not null;
         if (handled)
@@ -774,8 +536,6 @@ internal static class MatchArmSubsumption
         for (var i = 0; i < match.Arms.Count; i++)
         {
             var arm = match.Arms[i];
-            // A guard is an arbitrary runtime predicate: a guarded arm may fail
-            // to fire, so it never closes anything.
             if (arm.Guard is not null)
                 continue;
 
@@ -785,8 +545,6 @@ internal static class MatchArmSubsumption
                 break;
             }
 
-            // A field pattern over a built-in scalar whose every field binds
-            // matches every value of it (#1249).
             if (!handled && IsTotalScalarMemberPattern(
                     arm.Pattern, match.CoverageDomain as CoverageDomain, analysis, typed))
             {
@@ -827,15 +585,6 @@ internal static class MatchArmSubsumption
         return patterns[low].Index;
     }
 
-    /// <summary>
-    /// The reachable prefix of a match: every arm up to and <b>including</b> an
-    /// unguarded wildcard or top-level binding. Later arms are statically dead — already
-    /// reported by TRULIC2049 and dropped by <see cref="LiveArms"/> — so
-    /// redundancy (TRULIC2086) and literal-collision (TRULIC2087) diagnostics
-    /// scan only this prefix and never double-diagnose an already-unreachable
-    /// arm, nor escalate a warning-only dead arm into a fail-closed error.
-    /// Indices are the arms' positions in the full match.
-    /// </summary>
     public static IEnumerable<(MatchArm Arm, int Index)> ReachablePrefix(
         MatchExpr match, ModuleAnalysis? analysis)
     {
@@ -855,42 +604,19 @@ internal static class MatchArmSubsumption
         }
     }
 
-    /// <summary>
-    /// The union variant a match-arm pattern concerns (whether it matches the
-    /// whole variant or only a subset), or null for wildcard, comparison, and
-    /// literal patterns. Handles the rewritten AST the emitter sees (UfcsRewriter
-    /// qualifies variant patterns to <c>Union.Variants.Variant</c>), so the last
-    /// dotted segment is the variant name.
-    /// </summary>
     public static string? VariantName(AstNode pattern) => pattern switch
     {
         // A lowercase name binds and names no variant (#1241, D16).
         IdentifierExpr id when id.Name != "_" && !ExpressionTypes.IsValueName(id.Name) => id.Name,
         BindingPattern binding => VariantName(binding.Case),
-        // A type case written with type arguments, `List<Integer> xs`
-        // (#1241, D8b): the case its spelling names.
         TypeCasePattern typeCase => UnionCases.NameOf(typeCase.Type),
         QualifiedIdentifierExpr q when q.Parts.Count >= 1 => q.Parts[^1],
         CallExpr call => VariantName(call.Target),
-        // A record pattern on a type case written with its type arguments,
-        // `Pair<Integer> { V: 4 }` or `Hold.Pair<Integer> { V: 4 }`, names the
-        // case as `Pair<Integer> p` does. The arguments are the last
-        // segment's: a generic union's own variant is a path, not a record
-        // head.
         ConstructExpr { Type: { TypeArgs.Count: > 0 } written } => UnionCases.NameOf(written),
         ConstructExpr ctor => ctor.Type.Name.Split('.')[^1],
         _ => null
     };
 
-    /// <summary>
-    /// Whether a pattern matches <b>every</b> value of its variant — a bare
-    /// variant (<c>Active</c>, <c>Status.Active</c>) or a destructuring whose
-    /// every present field binds a plain name / discard (<c>Rect(w, h)</c>,
-    /// <c>Rect { Width: w, Height: _ }</c>). A field carrying a literal or
-    /// relational sub-pattern makes the match partial, so it does not subsume.
-    /// Only a total pattern on an <b>unguarded</b> arm covers the variant; the
-    /// guard/unguarded distinction is the caller's to apply.
-    /// </summary>
     public static bool IsTotalVariantPattern(AstNode pattern) => pattern switch
     {
         IdentifierExpr id => id.Name != "_" && !ExpressionTypes.IsValueName(id.Name),
@@ -902,36 +628,20 @@ internal static class MatchArmSubsumption
         _ => false
     };
 
-    /// <summary>A field/argument sub-pattern that binds rather than constrains: a
-    /// plain identifier or the <c>_</c> discard.</summary>
     private static bool IsBindingSubPattern(AstNode node) =>
         node is IdentifierExpr id && (id.Name == "_" || ExpressionTypes.IsValueName(id.Name));
 
-    /// <summary>
-    /// Why one arm does not cover the variant it names. The owner answers this
-    /// beside <see cref="FullyCoveredVariant"/>, so a consumer that must explain
-    /// the gap — TRULIC2077's <c>help:</c> line — reads the reason rather than
-    /// re-deriving this composition inverted.
-    /// </summary>
     internal enum CoverageGap
     {
-        /// <summary>The arm covers every value of its variant.</summary>
         None,
 
-        /// <summary>The pattern names no variant: a wildcard, a literal, a comparison.</summary>
         NamesNoVariant,
 
-        /// <summary>A guard is an arbitrary runtime predicate, so the arm may not fire.</summary>
         Guarded,
 
-        /// <summary>A field carries a sub-pattern that constrains rather than binds.</summary>
         ConstrainedField,
     }
 
-    /// <summary>
-    /// The variant this arm names, and whether it covers it. One answer, so no
-    /// consumer asks half the question.
-    /// </summary>
     public static (string? Variant, CoverageGap Gap) ArmCoverage(MatchArm arm)
     {
         if (arm is null) throw new System.ArgumentNullException(nameof(arm));
@@ -943,49 +653,12 @@ internal static class MatchArmSubsumption
             : (variant, CoverageGap.ConstrainedField);
     }
 
-    /// <summary>
-    /// The variant this arm covers IN FULL, or null. An arm covers a variant
-    /// when it has no guard and its pattern is total for that variant, so this
-    /// is <see cref="VariantName"/> and <see cref="IsTotalVariantPattern"/>
-    /// asked together.
-    /// <para>
-    /// It answers a DIFFERENT question from <see cref="VariantName"/> alone,
-    /// and the difference is the whole point. "Which variant does this arm
-    /// concern" resolves the subject's union and must read a partial pattern
-    /// too; "which variant does this arm cover" decides exhaustiveness and must
-    /// not. A consumer that asks the first question for the second answer
-    /// credits <c>Rect { Width: 1, Height: 1 }</c> with every <c>Rect</c>, so
-    /// analysis passes and the emitted <c>switch</c> throws
-    /// <c>InvalidOperationException("Non-exhaustive match")</c> on the rest of
-    /// the variant.
-    /// </para>
-    /// <para>
-    /// ONE arm is the whole question here. A SET of arms can close a variant no
-    /// single one of them covers, and <see cref="CoveredVariants"/> decides
-    /// that; a consumer holding the subject's payload types asks there.
-    /// </para>
-    /// </summary>
     public static string? FullyCoveredVariant(MatchArm arm)
     {
         var (variant, gap) = ArmCoverage(arm);
         return gap == CoverageGap.None ? variant : null;
     }
 
-    // -----------------------------------------------------------------------
-    // Field-level closure (#696)
-    // -----------------------------------------------------------------------
-
-    /// <summary>
-    /// The closure form one payload field's declared type admits, as far as the
-    /// CALLER positively determined it. The caller owns type resolution; this
-    /// carries only what a closure form needs.
-    /// <para>
-    /// Each kind names the declared domain that supplies its constructors.
-    /// <c>MatchCoverageAgreementGridTests.EveryClosureFormThisTypeNames_HasAPredicateAndCells</c>
-    /// crosses the three sets, so a domain added here without a predicate or a
-    /// grid cell fails rather than reading as covered.
-    /// </para>
-    /// </summary>
     internal enum CoverageKind
     {
         Open,
@@ -1041,19 +714,6 @@ internal static class MatchArmSubsumption
         public static CoverageDomain OpenScalar(string scalar) => new(CoverageKind.Open, scalar);
     }
 
-    /// <summary>
-    /// What a set of unguarded patterns says about a domain, and the ONE place
-    /// closure is decided from it. Both positions ask here: the SUBJECT's own
-    /// patterns in <see cref="ClosedByUnguardedArms"/>, and each payload field's
-    /// sub-patterns in <see cref="CoversProduct"/>. A closure form added to
-    /// <see cref="Add"/> therefore reaches both, which makes "the field position
-    /// credits what the subject position credits" a fact rather than a claim.
-    /// </summary>
-    /// <remarks>
-    /// A struct, because <see cref="ClosedByUnguardedArms"/> asks this for every
-    /// match in a compilation and stays allocation-free on the path where the
-    /// wildcard decides.
-    /// </remarks>
     private struct ClosureEvidence
     {
         private bool _true;
@@ -1061,18 +721,12 @@ internal static class MatchArmSubsumption
         private bool _totalSome;
         private bool _none;
 
-        /// <summary>An unguarded <c>Some</c> pattern holds an Option pattern,
-        /// so the layers may close the subject together.</summary>
         public bool HasNestedOption { readonly get; private set; }
 
-        /// <summary>Records what one unguarded pattern contributes.</summary>
         public void Add(AstNode pattern)
         {
             switch (pattern)
             {
-                // Only a payload that matches EVERY payload covers `Some`. A
-                // literal payload (`Some(0)`) leaves the rest of the domain
-                // open, so the fallback stays load-bearing.
                 case SomeExpr { Value: IdentifierExpr payload } when IsBindingSubPattern(payload):
                     _totalSome = true;
                     break;
@@ -1096,26 +750,14 @@ internal static class MatchArmSubsumption
             }
         }
 
-        /// <summary>Both values of a <c>Boolean</c> domain are written.</summary>
         public readonly bool ClosesBoolean => _true && _false;
 
-        /// <summary>Both cases of an <c>Option</c> domain are written.</summary>
         public readonly bool ClosesOption => _totalSome && _none;
 
     }
 
-    /// <summary>The payload fields of one variant, in declared order, each with
-    /// its closure form. Null when the caller could not type that variant.</summary>
     internal delegate IReadOnlyList<CoverageField>? PayloadResolver(string variant);
 
-    /// <summary>
-    /// The variants the arm set covers: one unguarded total arm, or a matrix of
-    /// unguarded payload patterns that covers the fields' declared domains.
-    /// </summary>
-    /// <remarks>
-    /// Reference §4.7.6 states the derived rule. The agreement grid crosses
-    /// every domain form with direct and alias routes and a missing-value twin.
-    /// </remarks>
     public static HashSet<string> CoveredVariants(
         MatchExpr match, PayloadResolver? payloadOf = null, ModuleAnalysis? analysis = null)
     {
@@ -1150,8 +792,6 @@ internal static class MatchArmSubsumption
         return covered;
     }
 
-    /// <summary>The sub-pattern this pattern writes at one declared field, in
-    /// either destructuring form, or null when it writes none.</summary>
     private static AstNode? SubPatternAt(
         AstNode pattern, IReadOnlyList<CoverageField> fields, int index)
     {
@@ -1435,24 +1075,11 @@ internal static class MatchArmSubsumption
         };
     }
 
-    /// <summary>
-    /// The ends of a numeric coverage column. Integer and Decimal end at their
-    /// host range. Rational has no end, so the Decimal range stands in for its
-    /// two infinities, and <see cref="InsideRationalBounds"/> keeps every
-    /// written value strictly inside it: only the open side of a comparison
-    /// reaches an end.
-    /// </summary>
     private static (decimal Minimum, decimal Maximum) NumericBounds(CoverageKind kind) =>
         kind == CoverageKind.Integer
             ? (long.MinValue, long.MaxValue)
             : (decimal.MinValue, decimal.MaxValue);
 
-    /// <summary>
-    /// Whether a value written over a Rational column stands for itself: it
-    /// lies strictly inside the stand-in ends, and the literal reads exactly as
-    /// that decimal (a literal past 28 digits rounds, which would move the
-    /// boundary). Always true over another column.
-    /// </summary>
     private static bool InsideRationalBounds(CoverageKind kind, AstNode written, decimal value)
     {
         if (kind != CoverageKind.Rational) return true;
@@ -1643,54 +1270,6 @@ internal static class MatchArmSubsumption
     private static AstNode UnwrapPattern(AstNode pattern) =>
         pattern is BindingPattern binding ? UnwrapPattern(binding.Case) : ExpressionTypes.CaseOf(pattern);
 
-    // -----------------------------------------------------------------------
-    // Totality (#587)
-    // -----------------------------------------------------------------------
-
-    /// <summary>
-    /// Whether the match's <b>unguarded</b> arms alone cover every value of the
-    /// subject — the only way a match can be total. A guard is an arbitrary
-    /// runtime predicate, so a guarded arm may fail to fire and can never be
-    /// counted towards the cover; when nothing else closes the match, every guard
-    /// being false leaves no arm to run and emission reaches its fallback throw.
-    /// <para>
-    /// The decidable closers include an unguarded wildcard <c>_</c>; a field
-    /// pattern over a built-in scalar whose every field binds
-    /// (<see cref="ScalarMemberPatterns.MatchesEveryValue"/>); an unguarded
-    /// <b>total</b> arm for every variant of the subject's union
-    /// (<paramref name="subjectVariants"/>, null when the subject is not a
-    /// union); both Boolean literals when the subject is Boolean
-    /// (<paramref name="subjectIsBoolean"/>); a total <c>Some</c> beside a
-    /// <c>None</c> over an Option subject (#729); and a variant whose payload
-    /// payload matrix the arms close between them (<see cref="CoveredVariants"/>).
-    /// </para>
-    /// <para>
-    /// PRECONDITION: the caller must have <b>positively typed</b> the subject.
-    /// Both parameters describe a known domain, never a guess, and the answer is
-    /// sound in both directions only under that precondition. A caller that
-    /// cannot type the subject must SKIP the question rather than approximate it
-    /// — see <c>TransitionAnalyzer.CheckGuardedArmTotality</c> for the proof that
-    /// no approximation exists: two modules identical but for one type name can
-    /// present identical arm names over an identical set of visible unions while
-    /// one match is total and the other is not, so no predicate over inferred
-    /// candidates can separate them.
-    /// </para>
-    /// <para>
-    /// This is the single owner of "what closes a match": TransitionAnalyzer's
-    /// TRULIC2097 asks it, and it credits a variant only through
-    /// <see cref="CoveredVariants"/> so a partial destructuring
-    /// (<c>Rect { Width: 1, Height: 1 }</c>) never counts as covering its variant
-    /// unless the arms beside it close the field. TRULIC2077 asks the same, over
-    /// the variants of the same union — <c>TransitionAnalyzer.MatchedUnion</c>
-    /// answers WHICH union for both, so the two cannot disagree about one
-    /// program in either half of the question.
-    /// </para>
-    /// <para>
-    /// The rewrite stores the derived domain on the typed match tree, so
-    /// <see cref="ReachablePrefix"/>, <see cref="LiveArms(MatchExpr)"/>, and the
-    /// emitter consume this answer without resolving types again.
-    /// </para>
-    /// </summary>
     public static bool ClosedByUnguardedArms(
         MatchExpr match,
         IReadOnlyCollection<string>? subjectVariants,
@@ -1700,62 +1279,30 @@ internal static class MatchArmSubsumption
         CoverageDomain? subjectDomain = null,
         ModuleAnalysis? analysis = null)
     {
-        // ONE pass, and deliberately allocation-free on the path that matters.
-        // TransitionAnalyzer asks this for EVERY match in the codebase — the
-        // `_` closer sits on a compile hot path — and almost always with no
-        // domain at all, where the answer is decided by the wildcard alone.
-        // Materializing the unguarded arms first would allocate a list (and a
-        // closure) per match to serve three separate scans. Indexed access,
-        // not `foreach`:
-        // `Arms` is an IReadOnlyList, so an enumerator would box.
 
-        // Two positive determinations of the same fact, unioned in ONE place so
-        // no consumer has to pick between them: the caller's, resolved from the
-        // symbol table (TRULIC2097), and the annotation the rewriter records
-        // when it types the subject (#602). Neither ever asserts "not Boolean" —
-        // `false` means "not determined" on both sides — so the union is sound
-        // whenever either side answers, and no caller can see one and miss the
-        // other.
         subjectIsBoolean |= match.SubjectIsBoolean;
 
         var wantVariants = subjectVariants is { Count: > 0 };
         HashSet<string>? covered = null;
 
-        // The Option closer needs no subject typing, unlike the Boolean one:
-        // `true`/`false` are ordinary literals that any subject may carry,
-        // while a Some/None pattern can only stand over an Option. Seeing both
-        // unguarded IS the evidence (#729).
         var evidence = default(ClosureEvidence);
 
         for (var i = 0; i < match.Arms.Count; i++)
         {
             var arm = match.Arms[i];
 
-            // A guard is an arbitrary runtime predicate, so a guarded arm may
-            // fail to fire and can never be counted towards the cover.
             if (arm.Guard is not null)
                 continue;
 
-            // An unguarded `_` matches every value, whatever the subject's
-            // domain — nothing later can change that, so answer here. So does
-            // a name at the top, which binds the value (#1241, D16).
             if (ExpressionTypes.IsWildcard(arm.Pattern)
                 || RejectionSites.HandlingOf(match) is null && ExpressionTypes.TopBinder(arm.Pattern) is not null)
                 return true;
 
-            // So does a field pattern over a built-in scalar whose every
-            // field binds (#1249).
             if (RejectionSites.HandlingOf(match) is null
                 && IsTotalScalarMemberPattern(
                     arm.Pattern, subjectDomain ?? match.CoverageDomain as CoverageDomain, analysis))
                 return true;
 
-            // The two domain-specific closers accumulate only when the caller
-            // actually supplied that domain; they are independent because a
-            // subject is never both a union and Boolean, and making them an
-            // if/else would couple two unrelated answers.
-            // A generic union's case spelled at an instantiation covers the
-            // case it names (#1241, D8).
             if (wantVariants && FullyCoveredVariant(arm) is { } variant)
                 (covered ??= new HashSet<string>(System.StringComparer.Ordinal)).Add(caseName?.Invoke(variant) ?? variant);
 
@@ -1768,17 +1315,9 @@ internal static class MatchArmSubsumption
                 match.Arms.Where(a => a.Guard is null).Select(a => a.Pattern).ToList(), analysis))
             return true;
 
-        // `covered` stays null when nothing was credited, which cannot cover a
-        // non-empty variant set — the same answer the old empty-set scan gave.
         if (wantVariants && covered is not null && subjectVariants!.All(covered.Contains))
             return true;
 
-        // A variant no single arm covers can still be closed by the arms that
-        // name it together. Asked ONLY when the fast scan above fell short and
-        // the caller supplied payload types, so the `_`-closer hot path never
-        // pays for the second pass. This and TRULIC2077 must give one answer:
-        // TRULIC2097 is an ERROR, so a disagreement here refuses a program the
-        // coverage rule calls total.
         if (wantVariants && payloadOf is not null)
         {
             var jointly = CoveredVariants(match, payloadOf, analysis);
@@ -1804,21 +1343,12 @@ internal static class MatchArmSubsumption
                 yield return ExpressionTypes.CaseOf(arm.Pattern);
     }
 
-    /// <summary>
-    /// Whether Option patterns close the Option one layer at a time: a
-    /// <c>None</c> beside <c>Some</c> arms whose payloads close the payload
-    /// Option, down to a payload a binding or a discard matches in full. So
-    /// <c>Some(Some(_))</c>, <c>Some(None)</c> and <c>None</c> close an
-    /// <c>Option&lt;Option&lt;T&gt;&gt;</c>, also through an alias of the payload Option.
-    /// </summary>
     private static bool ClosesOptionLayers(IEnumerable<AstNode> patterns, bool top)
     {
         var none = false;
         var payloads = new List<AstNode>();
         foreach (var written in patterns)
         {
-            // The rewriter marks the `Value` wrap of an alias over an Option;
-            // a variant or shape destructure is never peeled.
             var pattern = ExpressionTypes.CaseOf(written);
             while (!top && pattern is ConstructExpr { OptionAliasWrap: true, Assignments: [{ Path: ["Value"] } wrapped] })
                 pattern = ExpressionTypes.CaseOf(wrapped.Value);
@@ -1838,8 +1368,6 @@ internal static class MatchArmSubsumption
     }
 }
 
-/// <summary>A match subject the guard-cover claim models; see
-/// <see cref="MatchArmSubsumption.GuardCoverSubjectOf"/>.</summary>
 internal sealed record GuardCoverSubject(
     string Name,
     string DeclaredTypeName,

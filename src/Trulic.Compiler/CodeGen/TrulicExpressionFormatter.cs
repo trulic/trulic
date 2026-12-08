@@ -3,15 +3,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Renders a Trulic AST expression back to source-like text for the
-/// documentation emitters. This is a best-effort, lossy-but-readable
-/// formatter: it covers the common shapes that appear in <c>check</c>
-/// clauses, <c>example</c> block assignments, and simple value expressions.
-/// Complex nodes (<c>match</c>, <c>if</c>, <c>table</c>) fall through to a bracketed placeholder so the emitter output
-/// is still valid Markdown/JSON and the reader can see that something was
-/// elided.
-/// </summary>
 internal static class TrulicExpressionFormatter
 {
     public static string Format(AstNode? node) => node switch
@@ -41,10 +32,6 @@ internal static class TrulicExpressionFormatter
         LambdaExpr lambda => $"{lambda.Parameter} => {Format(lambda.Body)}",
         NoneExpr => "None",
         ListExpr list => $"[{string.Join(", ", list.Elements.Select(Format))}]",
-        // A map entry carries its key as an expression and leaves `Path` empty
-        // (#729), so joining the path alone renders `{ : 1 }` — a map with its
-        // keys deleted, in the XML summary and in the rendered docs alike. The
-        // formatter and DocBuilder already read `Key`; this renderer did not.
         FieldAssignment fa => fa.Key is { } key
             ? $"{Format(key)}: {Format(fa.Value)}"
             : $"{string.Join(".", fa.Path)}: {Format(fa.Value)}",
@@ -58,12 +45,6 @@ internal static class TrulicExpressionFormatter
         _ => Format(obj),
     };
 
-    /// <summary>
-    /// Returns the precedence of a binary operator on a 1..6 scale matching
-    /// the C-family convention used by the Trulic parser. Higher binds
-    /// tighter. Unknown operators return <c>0</c> so they always receive
-    /// parentheses — conservative but never wrong.
-    /// </summary>
     private static int Precedence(string op) => op switch
     {
         "||" or "or" => 1,
@@ -75,19 +56,6 @@ internal static class TrulicExpressionFormatter
         _ => 0,
     };
 
-    /// <summary>
-    /// Formats a binary expression, inserting parentheses around children
-    /// whose precedence would otherwise be lost. The parser discards source
-    /// parentheses, so we reconstruct them from the AST shape. Rule for the
-    /// left-associative operators Trulic supports:
-    /// <list type="bullet">
-    /// <item>Left child wraps iff its operator precedence is strictly lower.</item>
-    /// <item>Right child wraps iff its operator precedence is lower or equal
-    /// (because <c>a - b - c</c> groups left, so <c>a - (b - c)</c> needs the
-    /// paren to be distinguishable).</item>
-    /// </list>
-    /// Non-binary children are left as-is — they're already self-delimiting.
-    /// </summary>
     private static string FormatBinary(BinaryExpr bin)
     {
         var parentPrec = Precedence(bin.Operator);
@@ -110,10 +78,6 @@ internal static class TrulicExpressionFormatter
         return needsParens ? $"({text})" : text;
     }
 
-    /// <summary>
-    /// Formats a <c>rounded</c> term. It binds at the <c>*</c> <c>/</c> level,
-    /// so an operand below that level is parenthesised.
-    /// </summary>
     private static string FormatRounded(RoundedExpr rounded)
     {
         var operand = Format(rounded.Operand);
@@ -128,12 +92,6 @@ internal static class TrulicExpressionFormatter
         return $"{operand} rounded {rounded.RoundingMode} {target}";
     }
 
-    /// <summary>
-    /// Formats a unary expression. Wraps the operand in parentheses when it
-    /// is itself a <see cref="BinaryExpr"/>, because otherwise
-    /// <c>!(a &amp;&amp; b)</c> would collapse to <c>!a &amp;&amp; b</c> — a
-    /// completely different expression.
-    /// </summary>
     private static string FormatUnary(UnaryExpr un)
     {
         var inner = Format(un.Operand);
@@ -144,11 +102,6 @@ internal static class TrulicExpressionFormatter
 
     private static string FormatLiteral(LiteralExpr lit) => lit.Kind switch
     {
-        // The lexer stores string token values with escape sequences already
-        // unescaped — embedded quotes, backslashes, tabs, and newlines become
-        // their raw characters. We have to re-escape them before re-wrapping
-        // in quotes; otherwise a value like `a"b` would emit `"a"b"` which
-        // is invalid Trulic source.
         LiteralKind.String => $"\"{CommonEmitter.EscapeStringLiteral(lit.RawValue)}\"",
         LiteralKind.None => "None",
         // Integer, Decimal, Boolean, HexByte render as their raw source form.
@@ -195,13 +148,6 @@ internal static class TrulicExpressionFormatter
         return sb.ToString();
     }
 
-    /// <summary>
-    /// Renders a <see cref="TagApplication"/> back to source-like text —
-    /// <c>@Name</c> for a plain tag, <c>@Name(Field: value, ...)</c> for a
-    /// parameterized tag. Shared between the JSON emitter and the Markdown
-    /// "Verified behavior" formatter so tag arguments are never silently
-    /// dropped.
-    /// </summary>
     public static string FormatTag(TagApplication tag)
     {
         if (tag.Args.Count == 0)

@@ -1,7 +1,0 @@
-error[TRULIC2089]: shape 'Range' applies ordering operator `<=` to a value of type parameter 'T' in `Start <= End`; a type-parameter value is opaque — only type-agnostic operations (equality, and container operations like `.Length` whose result is type-parameter-free) are allowed, not ordering, arithmetic, member access, or indexing
-  --> semantic-generic-check-type-param.trulic:6:9
-  |
-6 |   check Start <= End rejects BadRange("order")
-  |         ^
-  |
-help: generic envelopes are data, not logic (§3.9.1): a check may not assume a capability the type parameter is not known to have. Constrain the operation to a concrete field type, or move the logic to a function over a concrete instantiation.

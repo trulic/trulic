@@ -1,3 +1,0 @@
-module B.Types
-
-type Flag: Boolean

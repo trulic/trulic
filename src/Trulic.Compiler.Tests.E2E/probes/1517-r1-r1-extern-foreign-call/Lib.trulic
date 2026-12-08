@@ -1,5 +1,0 @@
-module P.Lib
-error Other { Spare }
-pure Mk(n: Integer): Other
-  verify "mk" { (7) == Other.Spare }
-{ return Other.Spare; }

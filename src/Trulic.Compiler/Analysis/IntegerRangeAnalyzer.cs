@@ -11,11 +11,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Refuses out-of-range Integer literals, including values with no declared
-/// slot, and reports dead bounded Integer checks. Contextual numeric captures
-/// and signed literal atoms retain the binder's representation decision.
-/// </summary>
 public static class IntegerRangeAnalyzer
 {
     internal static IReadOnlyList<Diagnostic> CheckSlotLiterals(

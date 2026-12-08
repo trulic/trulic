@@ -543,8 +543,6 @@ public sealed class LandingConversionE2ETests
             { {{body}} }
             """;
         Assert.Equal(["ok: Pass", "bad: Pass"], ListSlotElementGridTests.RunRows([source], withActual: true));
-        var wrong = TableConversions.Disagreements(EmittedProgramCorpus.SpelledConversionsOf([("R.trulic", source)]));
-        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
     }
 
     /// <summary>

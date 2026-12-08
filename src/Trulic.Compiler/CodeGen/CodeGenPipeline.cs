@@ -5,36 +5,14 @@ using Trulic.Compiler.Config;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// The single canonical code-generation orchestration consumed by every
-/// path that turns parsed <c>.trulic</c> modules into C# source:
-/// <c>Trulic.SourceGenerator.TrulicGenerator</c> (build-time
-/// <see cref="Microsoft.CodeAnalysis.IIncrementalGenerator"/>) and the
-/// <c>trulic compile</c> CLI / LSP path (<c>VerificationPipeline.EmitAll</c>).
-/// </summary>
-/// <remarks>
-/// Both paths must produce <b>byte-identical</b> output for the same input
-/// and consumer configuration (issue #234). The only way to guarantee that is
-/// for them to share one orchestration: precompute the module lookup and
-/// event-union set once, then emit domain types and the verification manifest
-/// for every module in one fixed order. A second implementation of this loop
-/// is a drift hazard — route new callers through here instead.
-/// <para>
-/// <c>CodegenPathParityTests</c> pins the
-/// invariant by running the real source generator and the CLI emit path over a
-/// shared corpus and asserting identical <c>(HintName, SourceText)</c> maps.
-/// </para>
-/// </remarks>
+public enum EmitMode
+{
+    Verification = 0,
+    Production = 1,
+}
+
 public static class CodeGenPipeline
 {
-    /// <summary>
-    /// <see cref="EmitProject(IReadOnlyList{ModuleDecl}, IReadOnlyList{string}, TrulicProjectConfig?)"/>,
-    /// additionally returning the branch-instrumentation table gathered during
-    /// emission (target FQN → <see cref="EmittedBranchSite"/>s) — the authoritative
-    /// branchId → source-span map source-level coverage reporting needs.
-    /// Materialises the output: the table is only complete once every file
-    /// has been emitted.
-    /// </summary>
     public static List<(string HintName, string SourceText)> EmitProject(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
@@ -64,88 +42,66 @@ public static class CodeGenPipeline
         }
     }
 
-    /// <summary>
-    /// Emit C# for a whole project — domain types (<see cref="CSharpEmitter"/>)
-    /// plus the verification manifest (<see cref="ManifestEmitter"/>) — for
-    /// every module in <paramref name="modules"/>, in a single canonical order.
-    /// </summary>
-    /// <param name="modules">
-    /// The parsed, semantically-analysed modules in the compilation. The full
-    /// set is needed so cross-module concerns (UFCS lowering, imported event
-    /// unions, namespace resolution) see every module.
-    /// </param>
-    /// <param name="modulePaths">
-    /// The originating <c>.trulic</c> file path for each module, positionally
-    /// aligned with <paramref name="modules"/>. Stamped onto every
-    /// <c>VerifyEntry.SourceFile</c> by the manifest emitter, so callers that
-    /// want identical output must supply identical path strings.
-    /// </param>
-    /// <param name="config">
-    /// Project configuration (<c>trulic.json</c>) carried into emission — today
-    /// the <c>namespace_prefix</c> (#306, ADR-0006) folded into emit namespaces.
-    /// </param>
-    /// <returns>
-    /// <c>(HintName, SourceText)</c> pairs ready to feed into
-    /// <c>context.AddSource</c> or an in-memory Roslyn compilation. Hint names
-    /// are unique across the whole project.
-    /// </returns>
     public static IEnumerable<(string HintName, string SourceText)> EmitProject(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config = null) =>
-        EmitProject(modules, modulePaths, config, computeLogicHashes: true);
+        EmitProject(modules, modulePaths, config, computeLogicHashes: true, EmitMode.Verification);
+
+    public static IEnumerable<(string HintName, string SourceText)> EmitProject(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        TrulicProjectConfig? config,
+        EmitMode mode) =>
+        EmitProject(modules, modulePaths, config, computeLogicHashes: mode == EmitMode.Verification, mode);
 
     internal static IEnumerable<(string HintName, string SourceText)> EmitProject(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
-        bool computeLogicHashes)
+        bool computeLogicHashes,
+        EmitMode mode = EmitMode.Verification)
     {
         if (modules is null) throw new System.ArgumentNullException(nameof(modules));
         if (modulePaths is null) throw new System.ArgumentNullException(nameof(modulePaths));
         if (modules.Count != modulePaths.Count)
         {
-            // The two lists are paired by position (modules[i] originates from
-            // modulePaths[i]); a length mismatch would otherwise surface as a
-            // cryptic IndexOutOfRange deep in emission.
             throw new System.ArgumentException(
                 $"modules ({modules.Count}) and modulePaths ({modulePaths.Count}) must have the same length.",
                 nameof(modulePaths));
         }
 
-        // A decorated union's graph and its shape's clauses make the shape's
-        // field machine (#744, Q5). Analysis hands over the expanded program;
-        // a caller that emits parsed modules gets the same one (idempotent).
-        return EmitProjectCore(Analysis.TransitionDecoration.Expand(modules), modulePaths, config, computeLogicHashes);
+        return EmitProjectCore(Analysis.TransitionDecoration.Expand(modules), modulePaths, config, computeLogicHashes, mode);
     }
 
     internal static BaselineEmitState CreateBaselineEmitState(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
-        bool computeLogicHashes = false) =>
-        new(modules, modulePaths, config, computeLogicHashes);
+        bool computeLogicHashes = false,
+        bool omitInstrumentation = false) =>
+        new(modules, modulePaths, config, computeLogicHashes, omitInstrumentation);
 
     private static List<(string HintName, string SourceText)> EmitProjectCore(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
-        bool computeLogicHashes)
+        bool computeLogicHashes,
+        EmitMode mode = EmitMode.Verification)
     {
-        // Branch instrumentation ids are unique across the whole project
-        // emission (see ExpressionEmitter.BeginBranchIdSession): a verify
-        // row's recorded branch path spans every instrumented function the
-        // entry executed, so per-function 0-based ids would alias between a
-        // caller and its callees and misattribute outcome coverage. The
-        // canonical module order below makes the allocation deterministic.
-        ExpressionEmitter.BeginBranchIdSession();
+        var production = mode == EmitMode.Production;
+        ExpressionEmitter.SetProductionEmit(production);
+        if (!production)
+            ExpressionEmitter.BeginBranchIdSession();
         try
         {
-            return EmitProjectFiles(modules, modulePaths, config, computeLogicHashes);
+            return EmitProjectFiles(modules, modulePaths, config, computeLogicHashes, mode);
         }
         finally
         {
-            ExpressionEmitter.EndBranchIdSession();
+            ExpressionEmitter.SetProductionEmit(false);
+            if (!production)
+                ExpressionEmitter.EndBranchIdSession();
             ExpressionEmitter.ClearRegistries();
             CommonEmitter.ClearEmissionContext();
         }
@@ -176,63 +132,35 @@ public static class CodeGenPipeline
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config,
-        bool computeLogicHashes)
+        bool computeLogicHashes,
+        EmitMode mode)
     {
-        // Emit in a canonical module order so the output is a function of the
-        // module *set*, not of how files happened to be discovered (the
-        // generator sees AdditionalTexts; the CLI sees Directory.GetFiles).
-        // Materialise the sorted module/path lists so the *same* order drives
-        // both the emission loop AND the allModules the emitters receive —
-        // order-sensitive emit decisions (e.g. cross-module type-collision
-        // reporting, chosen via a stable scan over allModules) would otherwise
-        // still depend on discovery order despite the sort (#234).
         var (orderedModules, orderedPaths) = CanonicalOrder(modules, modulePaths);
 
-        // Precompute the cross-module lookup and event-union set once (from the
-        // ordered list) so the per-module Emit calls don't rebuild them.
         var moduleLookup = CSharpEmitter.BuildModuleLookup(orderedModules);
         var eventUnionNames = CSharpEmitter.BuildEventUnionNames(orderedModules);
-        // The emitted-shape oracle, hoisted for the same reason: RewriteModule's
-        // fallback runs BuildCalleeEmits over the module set — itself an
-        // InferEmits per module — so leaving it to the per-module Emit call is
-        // whole-project work run once per module, and once per module per
-        // VARIANT on the mutation runner's emit path (which funnels through
-        // this method). One instance is correct for every module's rewrite:
-        // the map is keyed by (declaring module, function) and built from the
-        // same ordered set.
         var calleeEmits = Analysis.UfcsRewriter.BuildCalleeEmits(orderedModules);
-        // The transitive Logic Hash map (#207) is O(declarations²) over the whole
-        // module set; compute it once here rather than letting every per-module
-        // ManifestEmitter.Emit rebuild it (which made whole-project emission
-        // super-linear — the dominant cost of source-generator/CLI emit on large
-        // projects). The map is a function of the module *set*, so one instance
-        // is correct for every module's manifest.
-        //
-        // Skip it entirely when no module has a verify row or the caller does
-        // not read LogicHash (mutation schema/variant execution).
-        var targetHashes = computeLogicHashes && orderedModules.Any(ManifestEmitter.HasVerifyRows)
+        var emitManifests = mode != EmitMode.Production;
+        var targetHashes = emitManifests && computeLogicHashes && orderedModules.Any(ManifestEmitter.HasVerifyRows)
             ? Analysis.LogicHasher.ComputeTargetHashes(orderedModules)
             : EmptyTargetHashes;
 
-        // First pass: emit every file, tagging each domain file with the module
-        // that produced it and counting how many modules emit each hint name.
-        // Manifest hints are already module-qualified and globally unique, so
-        // they pass through untouched.
         var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>();
         var domainHintCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
 
         if (orderedModules.Count >= 4)
         {
             var prepared = new CSharpEmitter.PreparedModule[orderedModules.Count];
-            var manifests = new List<(string HintName, string SourceText)>[orderedModules.Count];
+            var manifests = emitManifests ? new List<(string HintName, string SourceText)>[orderedModules.Count] : null;
             System.Threading.Tasks.Parallel.For(0, orderedModules.Count, k =>
             {
                 var module = orderedModules[k];
                 var sourceFile = orderedPaths[k];
                 prepared[k] = CSharpEmitter.Prepare(
                     module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits);
-                manifests[k] = new List<(string HintName, string SourceText)>(
-                    ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, calleeEmits));
+                if (manifests is not null)
+                    manifests[k] = new List<(string HintName, string SourceText)>(
+                        ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, calleeEmits, prepared[k]));
             });
 
             for (int k = 0; k < orderedModules.Count; k++)
@@ -244,8 +172,9 @@ public static class CodeGenPipeline
                     domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
                 }
 
-                foreach (var (hintName, sourceText) in manifests[k])
-                    emitted.Add((module.Name, false, hintName, sourceText));
+                if (manifests is not null)
+                    foreach (var (hintName, sourceText) in manifests[k])
+                        emitted.Add((module.Name, false, hintName, sourceText));
             }
         }
         else
@@ -254,15 +183,18 @@ public static class CodeGenPipeline
             {
                 var module = orderedModules[k];
                 var sourceFile = orderedPaths[k];
+                var prep = CSharpEmitter.Prepare(
+                    module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits);
 
-                foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits))
+                foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prep))
                 {
                     emitted.Add((module.Name, true, hintName, sourceText));
                     domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
                 }
 
-                foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, calleeEmits))
-                    emitted.Add((module.Name, false, hintName, sourceText));
+                if (emitManifests)
+                    foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, calleeEmits, prep))
+                        emitted.Add((module.Name, false, hintName, sourceText));
             }
         }
 
@@ -276,16 +208,6 @@ public static class CodeGenPipeline
         List<(string ModuleName, bool IsDomain, string HintName, string SourceText)> emitted,
         Dictionary<string, int> domainHintCounts)
     {
-        // Second pass: a per-type hint name (Order.g.cs) is unique within a
-        // module but not across one — two modules may legitimately declare a
-        // same-named type in different namespaces (e.g. Examples.Core.OrderStatus
-        // and Examples.EventsAndProjections.OrderStatus). AddSource demands
-        // globally-unique hint names, so qualify *only the colliding* domain
-        // files with the full module name; unique names stay bare to keep
-        // generated file names short and stable. The qualifier is the dotted
-        // module name verbatim — module names are unique and a type segment
-        // never contains a dot, so the result is injective (a sanitised form
-        // like Replace('.','_') is not: Acme.One and Acme_One would collapse).
         var result = new List<(string HintName, string SourceText)>(emitted.Count);
         foreach (var (moduleName, isDomain, hintName, sourceText) in emitted)
         {
@@ -298,16 +220,11 @@ public static class CodeGenPipeline
         return result;
     }
 
-    /// <summary>
-    /// Precomputed baseline emission state over an immutable module list so
-    /// single- or few-module mutation variants only re-emit the changed
-    /// modules (and their transitive importers) while producing output
-    /// byte-for-byte identical to <see cref="EmitProject(IReadOnlyList{ModuleDecl}, IReadOnlyList{string}, TrulicProjectConfig?, bool)"/>.
-    /// </summary>
     internal sealed class BaselineEmitState
     {
         private readonly TrulicProjectConfig? _config;
         private readonly bool _computeLogicHashes;
+        private readonly bool _omitInstrumentation;
         private readonly bool _canIncremental;
         private readonly ModuleDecl[] _orderedModules;
         private readonly string[] _orderedPaths;
@@ -319,15 +236,26 @@ public static class CodeGenPipeline
         private readonly (string HintName, string SourceText)[][]? _domainFiles;
         private readonly (string HintName, string SourceText)[][]? _manifestFiles;
         private readonly int[][]? _reverseImporters;
+        private readonly Dictionary<string, int>? _indexByName;
+        private readonly string[]? _functionHintNames;
+        private readonly bool[]? _moduleReachesEmit;
+        private readonly EmitContext? _sharedEmitContext;
+        private readonly Dictionary<string, string>? _rejectingFunctions;
+        private readonly Dictionary<string, int[]>? _moduleDomainIndices;
+        private readonly Dictionary<string, int[]>? _moduleManifestIndices;
 
         public List<(string HintName, string SourceText)> BaselineSources { get; }
         public IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> BaselineBranchTables { get; }
+
+        private static readonly IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> EmptyBranchTables =
+            new Dictionary<string, IReadOnlyList<EmittedBranchSite>>();
 
         internal BaselineEmitState(
             IReadOnlyList<ModuleDecl> modules,
             IReadOnlyList<string> modulePaths,
             TrulicProjectConfig? config,
-            bool computeLogicHashes)
+            bool computeLogicHashes,
+            bool omitInstrumentation = false)
         {
             if (modules is null) throw new System.ArgumentNullException(nameof(modules));
             if (modulePaths is null) throw new System.ArgumentNullException(nameof(modulePaths));
@@ -336,6 +264,7 @@ public static class CodeGenPipeline
 
             _config = config;
             _computeLogicHashes = computeLogicHashes;
+            _omitInstrumentation = omitInstrumentation;
 
             var expanded = Analysis.TransitionDecoration.Expand(modules);
             var (orderedModules, orderedPaths) = CanonicalOrder(expanded, modulePaths);
@@ -357,8 +286,16 @@ public static class CodeGenPipeline
             if (!uniqueNames || computeLogicHashes)
             {
                 _canIncremental = false;
-                BaselineSources = EmitProject(modules, modulePaths, config, computeLogicHashes, out var tables);
-                BaselineBranchTables = tables;
+                if (omitInstrumentation)
+                {
+                    BaselineSources = EmitProjectWithManifestsNoInstrumentation(modules, modulePaths, config, computeLogicHashes);
+                    BaselineBranchTables = EmptyBranchTables;
+                }
+                else
+                {
+                    BaselineSources = EmitProject(modules, modulePaths, config, computeLogicHashes, out var tables);
+                    BaselineBranchTables = tables;
+                }
                 return;
             }
 
@@ -375,50 +312,147 @@ public static class CodeGenPipeline
 
             var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>();
             var domainHintCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
-
-            BranchTableCollector.Begin();
-            ExpressionEmitter.BeginBranchIdSession();
-            try
+            var moduleDomainBuilder = new List<int>[n];
+            var moduleManifestBuilder = new List<int>[n];
+            for (var k = 0; k < n; k++)
             {
+                moduleDomainBuilder[k] = new List<int>();
+                moduleManifestBuilder[k] = new List<int>();
+            }
+
+            if (omitInstrumentation && n >= 4)
+            {
+                System.Threading.Tasks.Parallel.For(0, n, k =>
+                {
+                    ExpressionEmitter.SetProductionEmit(true);
+                    CheckOwnerEmitter.KeepAllCheckParameters = true;
+                    try
+                    {
+                        var module = _orderedModules[k];
+                        var sourceFile = _orderedPaths[k];
+                        var prep = CSharpEmitter.Prepare(
+                            module, _orderedModules, _baselineLookup, _baselineEventUnionNames, config, sourceFile, _baselineCalleeEmits);
+                        _domainFiles[k] = CSharpEmitter.EmitPrepared(prep).ToArray();
+                        _manifestFiles[k] = ManifestEmitter.Emit(
+                            module, _orderedModules, sourceFile, config, EmptyTargetHashes, _baselineCalleeEmits, prep).ToArray();
+                    }
+                    finally
+                    {
+                        CheckOwnerEmitter.KeepAllCheckParameters = false;
+                        ExpressionEmitter.SetProductionEmit(false);
+                        ExpressionEmitter.ClearRegistries();
+                        CommonEmitter.ClearEmissionContext();
+                    }
+                });
                 for (var k = 0; k < n; k++)
                 {
                     var module = _orderedModules[k];
-                    var sourceFile = _orderedPaths[k];
-                    _branchIdStart[k] = ExpressionEmitter.GetBranchIdCounter();
-
-                    var domains = CSharpEmitter.Emit(
-                        module, _orderedModules, _baselineLookup, _baselineEventUnionNames, config, sourceFile, _baselineCalleeEmits).ToArray();
-                    _domainFiles[k] = domains;
-                    foreach (var (hintName, sourceText) in domains)
+                    foreach (var (hintName, sourceText) in _domainFiles[k])
                     {
+                        moduleDomainBuilder[k].Add(emitted.Count);
                         emitted.Add((module.Name, true, hintName, sourceText));
                         domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
                     }
-
-                    var manifests = ManifestEmitter.Emit(
-                        module, _orderedModules, sourceFile, config, EmptyTargetHashes, _baselineCalleeEmits).ToArray();
-                    _manifestFiles[k] = manifests;
-                    foreach (var (hintName, sourceText) in manifests)
+                    foreach (var (hintName, sourceText) in _manifestFiles[k])
+                    {
+                        moduleManifestBuilder[k].Add(emitted.Count);
                         emitted.Add((module.Name, false, hintName, sourceText));
-
-                    _branchIdEnd[k] = ExpressionEmitter.GetBranchIdCounter();
+                    }
                 }
+                BaselineBranchTables = EmptyBranchTables;
+            }
+            else
+            {
+                if (omitInstrumentation)
+                {
+                    ExpressionEmitter.SetProductionEmit(true);
+                    CheckOwnerEmitter.KeepAllCheckParameters = true;
+                }
+                else
+                {
+                    BranchTableCollector.Begin();
+                    ExpressionEmitter.BeginBranchIdSession();
+                }
+                try
+                {
+                    for (var k = 0; k < n; k++)
+                    {
+                        var module = _orderedModules[k];
+                        var sourceFile = _orderedPaths[k];
+                        _branchIdStart[k] = omitInstrumentation ? 0 : ExpressionEmitter.GetBranchIdCounter();
 
-                BaselineBranchTables = BranchTableCollector.Finish();
-            }
-            catch
-            {
-                BranchTableCollector.Finish();
-                throw;
-            }
-            finally
-            {
-                ExpressionEmitter.EndBranchIdSession();
-                ExpressionEmitter.ClearRegistries();
-                CommonEmitter.ClearEmissionContext();
+                        var prep = CSharpEmitter.Prepare(
+                            module, _orderedModules, _baselineLookup, _baselineEventUnionNames, config, sourceFile, _baselineCalleeEmits);
+                        var domains = CSharpEmitter.EmitPrepared(prep).ToArray();
+                        _domainFiles[k] = domains;
+                        foreach (var (hintName, sourceText) in domains)
+                        {
+                            moduleDomainBuilder[k].Add(emitted.Count);
+                            emitted.Add((module.Name, true, hintName, sourceText));
+                            domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
+                        }
+
+                        var manifests = ManifestEmitter.Emit(
+                            module, _orderedModules, sourceFile, config, EmptyTargetHashes, _baselineCalleeEmits, prep).ToArray();
+                        _manifestFiles[k] = manifests;
+                        foreach (var (hintName, sourceText) in manifests)
+                        {
+                            moduleManifestBuilder[k].Add(emitted.Count);
+                            emitted.Add((module.Name, false, hintName, sourceText));
+                        }
+
+                        _branchIdEnd[k] = omitInstrumentation ? 0 : ExpressionEmitter.GetBranchIdCounter();
+                    }
+
+                    BaselineBranchTables = omitInstrumentation ? EmptyBranchTables : BranchTableCollector.Finish();
+                }
+                catch
+                {
+                    if (!omitInstrumentation) BranchTableCollector.Finish();
+                    throw;
+                }
+                finally
+                {
+                    if (omitInstrumentation)
+                    {
+                        CheckOwnerEmitter.KeepAllCheckParameters = false;
+                        ExpressionEmitter.SetProductionEmit(false);
+                    }
+                    else
+                        ExpressionEmitter.EndBranchIdSession();
+                    ExpressionEmitter.ClearRegistries();
+                    CommonEmitter.ClearEmissionContext();
+                }
             }
 
             BaselineSources = QualifyCollidingHints(emitted, domainHintCounts);
+            _indexByName = indexByName;
+            _moduleDomainIndices = new Dictionary<string, int[]>(n, System.StringComparer.Ordinal);
+            _moduleManifestIndices = new Dictionary<string, int[]>(n, System.StringComparer.Ordinal);
+            for (var k = 0; k < n; k++)
+            {
+                _moduleDomainIndices[_orderedModules[k].Name] = moduleDomainBuilder[k].ToArray();
+                _moduleManifestIndices[_orderedModules[k].Name] = moduleManifestBuilder[k].ToArray();
+            }
+            _sharedEmitContext = EmitContext.Build(_orderedModules);
+            _rejectingFunctions = new Dictionary<string, string>();
+            foreach (var m in _orderedModules)
+            {
+                foreach (var f in m.Declarations.OfType<FunctionDecl>())
+                {
+                    var effectiveRejects = Analysis.ExternContracts.GetEffectiveRejects(f);
+                    if (effectiveRejects is not null && !_rejectingFunctions.ContainsKey(f.Name))
+                        _rejectingFunctions[f.Name] = effectiveRejects.Name;
+                }
+            }
+            _functionHintNames = new string[n];
+            for (var k = 0; k < n; k++)
+            {
+                var rawHint = $"{EmittedTypeNames.FunctionsClass(_orderedModules[k].Name)}.g.cs";
+                _functionHintNames[k] = domainHintCounts.TryGetValue(rawHint, out var count) && count > 1
+                    ? _orderedModules[k].Name + "." + rawHint
+                    : rawHint;
+            }
 
             var importers = new List<int>[n];
             for (var i = 0; i < n; i++) importers[i] = new List<int>();
@@ -435,7 +469,247 @@ public static class CodeGenPipeline
             }
             _reverseImporters = new int[n][];
             for (var i = 0; i < n; i++) _reverseImporters[i] = importers[i].ToArray();
+
+            _moduleReachesEmit = new bool[n];
+            var emitQueue = new Queue<int>();
+            foreach (var kv in _baselineCalleeEmits)
+            {
+                if (kv.Value && indexByName.TryGetValue(kv.Key.Module, out var idx) && !_moduleReachesEmit[idx])
+                {
+                    _moduleReachesEmit[idx] = true;
+                    emitQueue.Enqueue(idx);
+                }
+            }
+            while (emitQueue.Count > 0)
+            {
+                var cur = emitQueue.Dequeue();
+                foreach (var importer in _reverseImporters[cur])
+                {
+                    if (!_moduleReachesEmit[importer])
+                    {
+                        _moduleReachesEmit[importer] = true;
+                        emitQueue.Enqueue(importer);
+                    }
+                }
+            }
         }
+
+        private static List<(string HintName, string SourceText)> EmitProjectWithManifestsNoInstrumentation(
+            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<string> modulePaths,
+            TrulicProjectConfig? config,
+            bool computeLogicHashes)
+        {
+            ExpressionEmitter.SetProductionEmit(true);
+            CheckOwnerEmitter.KeepAllCheckParameters = true;
+            try
+            {
+                return EmitProjectFiles(modules, modulePaths, config, computeLogicHashes, EmitMode.Verification);
+            }
+            finally
+            {
+                CheckOwnerEmitter.KeepAllCheckParameters = false;
+                ExpressionEmitter.SetProductionEmit(false);
+                ExpressionEmitter.ClearRegistries();
+                CommonEmitter.ClearEmissionContext();
+            }
+        }
+
+        private List<(string HintName, string SourceText)> EmitFallback(
+            IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths) =>
+            _omitInstrumentation
+                ? EmitProjectWithManifestsNoInstrumentation(modules, paths, _config, _computeLogicHashes)
+                : EmitProjectCore(modules, paths, _config, _computeLogicHashes);
+
+        internal bool TryGetModuleDomainIndices(string moduleName, out int[] indices)
+        {
+            if (_moduleDomainIndices is not null && _moduleDomainIndices.TryGetValue(moduleName, out indices!))
+                return true;
+            indices = System.Array.Empty<int>();
+            return false;
+        }
+
+        internal bool TryGetModuleManifestIndices(string moduleName, out int[] indices)
+        {
+            if (_moduleManifestIndices is not null && _moduleManifestIndices.TryGetValue(moduleName, out indices!))
+                return true;
+            indices = System.Array.Empty<int>();
+            return false;
+        }
+
+        internal List<(string HintName, string SourceText)> EmitSingleModuleVariant(ModuleDecl variantMod)
+        {
+            if (!_canIncremental || _indexByName is null || !_indexByName.TryGetValue(variantMod.Name, out var changedK))
+                return new List<(string HintName, string SourceText)>(BaselineSources);
+            var variantModules = (ModuleDecl[])_orderedModules.Clone();
+            variantModules[changedK] = variantMod;
+            return EmitVariant(variantModules, _orderedPaths);
+        }
+
+        internal (string Namespace, string ClassName, string HintName, string MethodSource)? TryEmitSingleFunctionVariant(
+            IReadOnlyList<ModuleDecl> variantModules,
+            IReadOnlyList<string> variantPaths)
+        {
+            if (!_canIncremental || !_omitInstrumentation
+                || variantModules.Count != _orderedModules.Length || _indexByName is null)
+                return null;
+
+            var changedK = -1;
+            ModuleDecl? variantMod = null;
+            for (var i = 0; i < variantModules.Count; i++)
+            {
+                var candidate = variantModules[i];
+                if (!_indexByName.TryGetValue(candidate.Name, out var k))
+                    return null;
+                if (!string.Equals(variantPaths[i], _orderedPaths[k], System.StringComparison.Ordinal))
+                    return null;
+                if (!ReferenceEquals(candidate, _orderedModules[k]))
+                {
+                    if (changedK >= 0) return null;
+                    changedK = k;
+                    variantMod = candidate;
+                }
+            }
+            if (changedK < 0 || variantMod is null) return null;
+            return TryEmitSingleFunctionForModule(variantMod);
+        }
+
+        internal (string Namespace, string ClassName, string HintName, string MethodSource)? TryEmitSingleFunctionForModule(
+            ModuleDecl variantMod)
+        {
+            if (!_canIncremental || !_omitInstrumentation || _indexByName is null
+                || !_indexByName.TryGetValue(variantMod.Name, out var changedK)
+                || _moduleReachesEmit![changedK])
+                return null;
+
+            var baseMod = _orderedModules[changedK];
+            if (baseMod.IsExtern != variantMod.IsExtern
+                || baseMod.Imports.Count != variantMod.Imports.Count
+                || baseMod.ImplPaths.Count != variantMod.ImplPaths.Count
+                || baseMod.Declarations.Count != variantMod.Declarations.Count)
+                return null;
+            for (var i = 0; i < baseMod.Imports.Count; i++)
+                if (!Equals(baseMod.Imports[i], variantMod.Imports[i])) return null;
+
+            var changedDeclIdx = -1;
+            for (var d = 0; d < baseMod.Declarations.Count; d++)
+            {
+                if (!ReferenceEquals(baseMod.Declarations[d], variantMod.Declarations[d]))
+                {
+                    if (changedDeclIdx >= 0) return null;
+                    changedDeclIdx = d;
+                }
+            }
+            if (changedDeclIdx < 0) return null;
+
+            if (baseMod.Declarations[changedDeclIdx] is not FunctionDecl baseFn
+                || variantMod.Declarations[changedDeclIdx] is not FunctionDecl varFn
+                || varFn.Kind == FunctionKind.Extern)
+                return null;
+
+            if (!string.Equals(baseFn.Name, varFn.Name, System.StringComparison.Ordinal)
+                || baseFn.Kind != varFn.Kind
+                || baseFn.Visibility != varFn.Visibility
+                || !Equals(baseFn.ReturnType, varFn.ReturnType)
+                || !Equals(baseFn.Rejects, varFn.Rejects)
+                || !baseFn.MoreRejects.SequenceEqual(varFn.MoreRejects)
+                || !baseFn.Params.SequenceEqual(varFn.Params)
+                || !baseFn.Capabilities.SequenceEqual(varFn.Capabilities, System.StringComparer.Ordinal))
+                return null;
+
+            if (varFn.Body is not null && ContainsEmitStatement(varFn.Body))
+                return null;
+
+            // Build a lightweight skeleton module keeping only the mutated function's body/checks
+            // and stripping all other function bodies and verify/forall blocks.
+            var skelDecls = new AstNode[variantMod.Declarations.Count];
+            for (var d = 0; d < variantMod.Declarations.Count; d++)
+            {
+                if (d == changedDeclIdx)
+                {
+                    skelDecls[d] = varFn with
+                    {
+                        VerifyBlocks = System.Array.Empty<VerifyBlock>(),
+                        ForallBlocks = System.Array.Empty<ForallBlock>(),
+                    };
+                }
+                else
+                {
+                    skelDecls[d] = StripDeclarationBodies(variantMod.Declarations[d]);
+                }
+            }
+            var skelMod = variantMod with { Declarations = skelDecls };
+            var skelOrdered = (ModuleDecl[])_orderedModules.Clone();
+            skelOrdered[changedK] = skelMod;
+            var skelLookup = new Dictionary<string, ModuleDecl>(_baselineLookup!.Count, System.StringComparer.Ordinal);
+            foreach (var kv in _baselineLookup) skelLookup[kv.Key] = kv.Value;
+            skelLookup[skelMod.Name] = skelMod;
+
+            CheckOwnerEmitter.KeepAllCheckParameters = _omitInstrumentation;
+            (string Namespace, string ClassName, string MethodSource)? emitted;
+            try
+            {
+                emitted = CSharpEmitter.EmitSingleFunction(
+                    skelMod, varFn.Name, skelOrdered, skelLookup, _baselineEventUnionNames,
+                    _config, _orderedPaths[changedK], _baselineCalleeEmits!,
+                    _rejectingFunctions, _sharedEmitContext);
+            }
+            finally
+            {
+                CheckOwnerEmitter.KeepAllCheckParameters = false;
+            }
+            if (emitted is null) return null;
+
+            return (emitted.Value.Namespace, emitted.Value.ClassName, _functionHintNames![changedK], emitted.Value.MethodSource);
+        }
+
+        private static bool ContainsEmitStatement(AstNode node)
+        {
+            if (node is EmitStatement) return true;
+            foreach (var child in Analysis.AstWalk.Children(node))
+                if (ContainsEmitStatement(child)) return true;
+            return false;
+        }
+
+        private static AstNode StripDeclarationBodies(AstNode decl) => decl switch
+        {
+            FunctionDecl fn => fn with
+            {
+                Body = null,
+                Checks = System.Array.Empty<CheckClause>(),
+                VerifyBlocks = System.Array.Empty<VerifyBlock>(),
+                ForallBlocks = System.Array.Empty<ForallBlock>(),
+            },
+            TypeAliasDecl alias => alias with
+            {
+                VerifyBlocks = System.Array.Empty<VerifyBlock>(),
+            },
+            ShapeDecl shape => shape with
+            {
+                Transitions = shape.Transitions is null ? null : shape.Transitions with
+                {
+                    VerifyBlocks = System.Array.Empty<VerifyBlock>(),
+                    ForallBlocks = System.Array.Empty<ForallBlock>(),
+                },
+            },
+            EntityDecl entity => entity with
+            {
+                Transitions = entity.Transitions is null ? null : entity.Transitions with
+                {
+                    VerifyBlocks = System.Array.Empty<VerifyBlock>(),
+                    ForallBlocks = System.Array.Empty<ForallBlock>(),
+                },
+            },
+            UnionDecl union => union with
+            {
+                Transitions = union.Transitions is null ? null : union.Transitions with
+                {
+                    VerifyBlocks = System.Array.Empty<VerifyBlock>(),
+                    ForallBlocks = System.Array.Empty<ForallBlock>(),
+                },
+            },
+            _ => decl,
+        };
 
         internal List<(string HintName, string SourceText)> EmitVariant(
             IReadOnlyList<ModuleDecl> variantModules,
@@ -444,7 +718,7 @@ public static class CodeGenPipeline
             if (variantModules is null) throw new System.ArgumentNullException(nameof(variantModules));
             if (variantPaths is null) throw new System.ArgumentNullException(nameof(variantPaths));
             if (!_canIncremental || variantModules.Count != _orderedModules.Length)
-                return new List<(string HintName, string SourceText)>(EmitProject(variantModules, variantPaths, _config, _computeLogicHashes));
+                return EmitFallback(Analysis.TransitionDecoration.Expand(variantModules), variantPaths);
 
             var expanded = Analysis.TransitionDecoration.Expand(variantModules);
             var (ordered, paths) = CanonicalOrder(expanded, variantPaths);
@@ -456,13 +730,13 @@ public static class CodeGenPipeline
                 if (!string.Equals(ordered[k].Name, _orderedModules[k].Name, System.StringComparison.Ordinal)
                     || !string.Equals(paths[k], _orderedPaths[k], System.StringComparison.Ordinal))
                 {
-                    return EmitProjectCore(expanded, variantPaths, _config, _computeLogicHashes);
+                    return EmitFallback(expanded, variantPaths);
                 }
 
                 if (!ReferenceEquals(ordered[k], _orderedModules[k]))
                 {
                     if (!SameDeclarationHeaders(_orderedModules[k], ordered[k]))
-                        return EmitProjectCore(expanded, variantPaths, _config, _computeLogicHashes);
+                        return EmitFallback(expanded, variantPaths);
                     changed.Add(k);
                 }
             }
@@ -470,9 +744,27 @@ public static class CodeGenPipeline
             if (changed.Count == 0)
                 return new List<(string HintName, string SourceText)>(BaselineSources);
 
-            var eventUnionNames = CSharpEmitter.BuildEventUnionNames(ordered);
-            if (!eventUnionNames.SetEquals(_baselineEventUnionNames!))
-                return EmitProjectCore(expanded, variantPaths, _config, _computeLogicHashes);
+            var anyChangedReachesEmit = false;
+            for (var i = 0; i < changed.Count; i++)
+            {
+                if (_moduleReachesEmit![changed[i]] || ContainsEmitStatement(ordered[changed[i]]))
+                {
+                    anyChangedReachesEmit = true;
+                    break;
+                }
+            }
+
+            HashSet<string> eventUnionNames;
+            if (anyChangedReachesEmit)
+            {
+                eventUnionNames = CSharpEmitter.BuildEventUnionNames(ordered);
+                if (!eventUnionNames.SetEquals(_baselineEventUnionNames!))
+                    return EmitFallback(expanded, variantPaths);
+            }
+            else
+            {
+                eventUnionNames = _baselineEventUnionNames!;
+            }
 
             var isReEmit = new bool[n];
             var reEmit = new List<int>();
@@ -500,27 +792,42 @@ public static class CodeGenPipeline
             foreach (var kv in _baselineLookup!) lookup[kv.Key] = kv.Value;
             foreach (var idx in changed) lookup[ordered[idx].Name] = ordered[idx];
 
-            var calleeEmits = new Dictionary<(string Module, string Function), bool>(_baselineCalleeEmits!.Count);
-            foreach (var kv in _baselineCalleeEmits) calleeEmits[kv.Key] = kv.Value;
-            foreach (var idx in reEmit)
+            IReadOnlyDictionary<(string Module, string Function), bool> calleeEmits;
+            if (anyChangedReachesEmit)
             {
-                var updated = ordered[idx];
-                var emitting = Analysis.IntentInferrer.InferEmits(updated, ordered, lookup);
-                foreach (var declared in updated.Declarations.OfType<FunctionDecl>())
-                    calleeEmits[(updated.Name, declared.Name)] = emitting.ContainsKey(declared.Name);
+                var updatedEmits = new Dictionary<(string Module, string Function), bool>(_baselineCalleeEmits!.Count);
+                foreach (var kv in _baselineCalleeEmits) updatedEmits[kv.Key] = kv.Value;
+                foreach (var idx in reEmit)
+                {
+                    var updated = ordered[idx];
+                    var emitting = Analysis.IntentInferrer.InferEmits(updated, ordered, lookup);
+                    foreach (var declared in updated.Declarations.OfType<FunctionDecl>())
+                        updatedEmits[(updated.Name, declared.Name)] = emitting.ContainsKey(declared.Name);
+                }
+                calleeEmits = updatedEmits;
+            }
+            else
+            {
+                calleeEmits = _baselineCalleeEmits!;
             }
 
             var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>(BaselineSources.Count);
             var domainHintCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
 
-            ExpressionEmitter.BeginBranchIdSession();
+            if (_omitInstrumentation)
+            {
+                ExpressionEmitter.SetProductionEmit(true);
+                CheckOwnerEmitter.KeepAllCheckParameters = true;
+            }
+            else
+                ExpressionEmitter.BeginBranchIdSession();
             try
             {
                 var currentBranchId = 0;
                 for (var k = 0; k < n; k++)
                 {
                     var module = ordered[k];
-                    if (!isReEmit[k] && currentBranchId == _branchIdStart![k])
+                    if (!isReEmit[k] && (_omitInstrumentation || currentBranchId == _branchIdStart![k]))
                     {
                         foreach (var (hintName, sourceText) in _domainFiles![k])
                         {
@@ -529,31 +836,43 @@ public static class CodeGenPipeline
                         }
                         foreach (var (hintName, sourceText) in _manifestFiles![k])
                             emitted.Add((module.Name, false, hintName, sourceText));
-                        currentBranchId = _branchIdEnd![k];
-                        ExpressionEmitter.SetBranchIdCounter(currentBranchId);
+                        if (!_omitInstrumentation)
+                        {
+                            currentBranchId = _branchIdEnd![k];
+                            ExpressionEmitter.SetBranchIdCounter(currentBranchId);
+                        }
                     }
                     else
                     {
-                        ExpressionEmitter.SetBranchIdCounter(currentBranchId);
+                        if (!_omitInstrumentation)
+                            ExpressionEmitter.SetBranchIdCounter(currentBranchId);
                         var sourceFile = paths[k];
-                        foreach (var (hintName, sourceText) in CSharpEmitter.Emit(
-                            module, ordered, lookup, eventUnionNames, _config, sourceFile, calleeEmits))
+                        var prep = CSharpEmitter.Prepare(
+                            module, ordered, lookup, eventUnionNames, _config, sourceFile, calleeEmits);
+                        foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prep))
                         {
                             emitted.Add((module.Name, true, hintName, sourceText));
                             domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
                         }
                         foreach (var (hintName, sourceText) in ManifestEmitter.Emit(
-                            module, ordered, sourceFile, _config, EmptyTargetHashes, calleeEmits))
+                            module, ordered, sourceFile, _config, EmptyTargetHashes, calleeEmits, prep))
                         {
                             emitted.Add((module.Name, false, hintName, sourceText));
                         }
-                        currentBranchId = ExpressionEmitter.GetBranchIdCounter();
+                        if (!_omitInstrumentation)
+                            currentBranchId = ExpressionEmitter.GetBranchIdCounter();
                     }
                 }
             }
             finally
             {
-                ExpressionEmitter.EndBranchIdSession();
+                if (_omitInstrumentation)
+                {
+                    CheckOwnerEmitter.KeepAllCheckParameters = false;
+                    ExpressionEmitter.SetProductionEmit(false);
+                }
+                else
+                    ExpressionEmitter.EndBranchIdSession();
                 ExpressionEmitter.ClearRegistries();
                 CommonEmitter.ClearEmissionContext();
             }
@@ -590,7 +909,7 @@ public static class CodeGenPipeline
                             || !Equals(fa.ReturnType, fb.ReturnType)
                             || !Equals(fa.Rejects, fb.Rejects)
                             || !fa.MoreRejects.SequenceEqual(fb.MoreRejects)
-                            || !fa.Params.SequenceEqual(fb.Params)
+                            || !ParamsAreSameTypePermutation(fa.Params, fb.Params)
                             || !fa.Capabilities.SequenceEqual(fb.Capabilities, System.StringComparer.Ordinal))
                             return false;
                         break;
@@ -636,6 +955,37 @@ public static class CodeGenPipeline
                         if (!Equals(da, db)) return false;
                         break;
                 }
+            }
+            return true;
+        }
+
+        private static bool ParamsAreSameTypePermutation(IReadOnlyList<ParamDecl> a, IReadOnlyList<ParamDecl> b)
+        {
+            if (a.Count != b.Count) return false;
+            var exact = true;
+            for (var i = 0; i < a.Count; i++)
+            {
+                if (!Equals(a[i], b[i]))
+                {
+                    exact = false;
+                    break;
+                }
+            }
+            if (exact) return true;
+
+            var byName = new Dictionary<string, ParamDecl>(a.Count, System.StringComparer.Ordinal);
+            for (var i = 0; i < a.Count; i++)
+            {
+                if (!Equals(a[i].Type, b[i].Type) || !a[i].Tags.SequenceEqual(b[i].Tags))
+                    return false;
+                byName[a[i].Name] = a[i];
+            }
+            for (var i = 0; i < b.Count; i++)
+            {
+                if (!byName.TryGetValue(b[i].Name, out var orig)
+                    || !Equals(orig.Type, b[i].Type)
+                    || !orig.Tags.SequenceEqual(b[i].Tags))
+                    return false;
             }
             return true;
         }

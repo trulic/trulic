@@ -4,12 +4,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Validates type references, trait conformance, function signatures,
-/// capabilities, example fields, with-expression field names, and
-/// union-typed value assignability (the foreign-variant-in-value-position
-/// refusal, #612 — see <c>TypeChecker.ForeignVariantValues.cs</c>).
-/// </summary>
 public sealed partial class TypeChecker
 {
 
@@ -18,13 +12,6 @@ public sealed partial class TypeChecker
     private readonly ModuleAnalysis? _analysis;
     private ModuleAnalysis? _activeAnalysis;
 
-    /// <summary>
-    /// The civil conversions this module carries (#797). A <c>.at(zone)</c> is
-    /// a rejecting operation with no callee to resolve, so the call-graph walk
-    /// below asks <see cref="TemporalRejectionSites"/> for it instead of a
-    /// function index — the same site set <see cref="ContractValidator"/> and
-    /// the emitter read.
-    /// </summary>
     private IReadOnlyDictionary<CallExpr, TemporalMembers.Member> _conversions =
         new Dictionary<CallExpr, TemporalMembers.Member>();
     private readonly IReadOnlyDictionary<string, SymbolTable>? _symbolTables;
@@ -39,27 +26,11 @@ public sealed partial class TypeChecker
     {
     }
 
-    /// <summary>
-    /// <paramref name="allModules"/> is the analysis set (the module plus its
-    /// import closure), used by the foreign-variant value check (#612) to type
-    /// members declared in imported modules. Null falls back to the module
-    /// being checked alone.
-    /// </summary>
     public TypeChecker(SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules)
         : this(symbols, allModules, symbolTables: null)
     {
     }
 
-    /// <summary>
-    /// <paramref name="symbolTables"/> is every analysed module's table, keyed
-    /// by module name. The foreign-variant value check reads each one's
-    /// <see cref="SymbolTable.ContestedTypeNames"/> /
-    /// <see cref="SymbolTable.ContestedFunctionNames"/> so it can DECLINE a
-    /// name whose binding was undetermined, instead of re-deriving import
-    /// resolution alongside the table and diverging from it.
-    /// Null leaves only the checked module's own table available, which is what
-    /// the single-module test constructors get.
-    /// </summary>
     public TypeChecker(
         SymbolTable symbols,
         IReadOnlyList<ModuleDecl>? allModules,
@@ -82,14 +53,19 @@ public sealed partial class TypeChecker
         _analysis = analysis ?? throw new ArgumentNullException(nameof(analysis));
     }
 
-    public IReadOnlyList<Diagnostic> Check(ModuleDecl module)
+    public IReadOnlyList<Diagnostic> Check(ModuleDecl module) => Check(module, onlyDeclarationIndex: -1);
+
+    internal IReadOnlyList<Diagnostic> Check(ModuleDecl module, int onlyDeclarationIndex)
     {
         _checkedModule = module;
         _rejectionHeadLocations = null;
         _ownerReported = null;
         _bracedOwnedHeads = null;
         _activeAnalysis = _analysis ?? ModuleAnalysis.Build(module, _allModules ?? [module]);
-        foreach (var decl in module.Declarations)
+        var targetModule = onlyDeclarationIndex >= 0
+            ? module with { Declarations = [module.Declarations[onlyDeclarationIndex]] }
+            : module;
+        foreach (var decl in targetModule.Declarations)
         {
             switch (decl)
             {
@@ -149,24 +125,18 @@ public sealed partial class TypeChecker
 
         // Rejection call-graph analysis: check rejection type compatibility across calls
         _conversions = TemporalRejectionSites.Collect(
-            module, _activeAnalysis).ByNode;
-        CheckRejectionCallGraph(module);
-        CheckRejectionMessages(module);
-        CheckBracedOwnedRejections(module);
-        CheckEffectfulCallsInConditionalPositions(module);
+            targetModule, _activeAnalysis).ByNode;
+        CheckRejectionCallGraph(targetModule, module);
+        CheckRejectionMessages(targetModule);
+        CheckBracedOwnedRejections(targetModule);
+        CheckEffectfulCallsInConditionalPositions(targetModule);
 
-        // Foreign-variant value positions (#612): a variant of union A used as
-        // a value where union B is required. See TypeChecker.ForeignVariantValues.cs.
-        CheckForeignVariantValues(module);
+        CheckForeignVariantValues(targetModule);
 
-        CheckExpressionTypeRefs(module);
+        CheckExpressionTypeRefs(targetModule, module);
 
         return _diagnostics;
     }
-
-    // -----------------------------------------------------------------------
-    // Type reference resolution
-    // -----------------------------------------------------------------------
 
     private void CheckTypeRef(TypeRef typeRef, bool includeErrorTypes = false)
     {
@@ -203,8 +173,6 @@ public sealed partial class TypeChecker
         }
         else if (resolved is null && !_typeParamsInScope.Contains(typeRef.Name))
         {
-            // #391: offer a Damerau-Levenshtein "did you mean?" over every
-            // resolvable type name, so a typo'd type is a one-edit fix.
             var suggestion = Syntax.Parsing.Suggestions.ClosestKeyword(
                 typeRef.Name, _symbols.TypeNameCandidates(includeErrorTypes));
             _diagnostics.Add(new Diagnostic(
@@ -228,11 +196,6 @@ public sealed partial class TypeChecker
             return;
         }
 
-        // Check generic arity. #463: this must cover the whole vocabulary —
-        // built-in generics (a bare `List` or one-arg `Map` emits uncompilable
-        // C#), type args on non-generic declarations and built-in scalars
-        // (`Point<Integer>`, `Integer<String>`), and user generics — not just
-        // user-declared types with a nonzero arity.
         if (resolved is not null)
         {
             var expectedArity = resolved.Declaration switch
@@ -259,16 +222,9 @@ public sealed partial class TypeChecker
             CheckTypeRef(arg);
     }
 
-    /// <summary>
-    /// The type positions inside expression code: a <c>let</c> annotation, the
-    /// type arguments written on a variant (<c>Box&lt;Integer&gt;.Empty</c>)
-    /// and a construction's type, judged by <see cref="CheckConstruction"/>.
-    /// </summary>
-    private void CheckExpressionTypeRefs(ModuleDecl module)
+    private void CheckExpressionTypeRefs(ModuleDecl module, ModuleDecl? fullModule = null)
     {
-        // Expression roots carry no declaration, so a generic declaration's
-        // type parameters are taken module-wide.
-        foreach (var typeParam in module.Declarations.SelectMany(DeclaredTypeParams))
+        foreach (var typeParam in (fullModule ?? module).Declarations.SelectMany(DeclaredTypeParams))
             _typeParamsInScope.Add(typeParam);
 
         var seen = new HashSet<AstNode>(NodeIdentityComparer.Instance);
@@ -300,26 +256,12 @@ public sealed partial class TypeChecker
         _typeParamsInScope.Clear();
     }
 
-    /// <summary>
-    /// A construction <c>T { … }</c> builds a shape or an entity, with every
-    /// field assigned, or a variant with named fields. An
-    /// alias over a shape or an entity is TRULIC2148's. A pattern destructures
-    /// only the fields it names, so it is not judged as a record. A built-in
-    /// builds only through its own brace form, a list or a map literal.
-    /// </summary>
     private void CheckConstruction(ModuleDecl module, ConstructExpr construct, bool inPattern)
     {
         // A `{ … }` no slot types names no type; the typing pass reports it.
         if (construct is { Bare: true, Type.Name.Length: 0 })
             return;
         var resolved = _symbols.ResolveType(construct.Type.Name, includeErrorTypes: true)?.Declaration;
-        // The emitter reads a shape or an entity first, then a bare variant,
-        // so a variant that shares a name with another declaration builds it.
-        // A rejection head may name a built-in error's member (ExternFault's
-        // Unexpected), which no declaration in the symbol table carries; the
-        // rejection rules judge it there, and a head that names an alias's or
-        // a record's rejection is TRULIC2172 (BracedOwnedHeads). Anywhere else
-        // such a name is no type.
         if (resolved is not (ShapeDecl or EntityDecl)
             && (_symbols.AllTypes.Any(t => VariantNamesOf(t.Declaration).Contains(construct.Type.Name))
                 || RejectionHeadLocations(module).Contains(construct.Location)
@@ -367,8 +309,6 @@ public sealed partial class TypeChecker
 
         if (resolved is TypeAliasDecl)
         {
-            // The chain ends where the binder says it does; a chain it cannot
-            // follow is declined.
             var analysis = _activeAnalysis!;
             var terminal = analysis.BindType(construct.Type) is { } bound
                 ? analysis.ResolveBaseType(bound)?.Base
@@ -384,12 +324,6 @@ public sealed partial class TypeChecker
             construct.Type.Location));
     }
 
-    /// <summary>
-    /// The two built-in brace forms: the typed empty list <c>List&lt;T&gt; { }</c>
-    /// and the map literal <c>Map&lt;K, V&gt; { "key": value }</c>, whose type
-    /// arguments the typing pass infers when it spells none (#1241, D11).
-    /// Every other built-in has no fields to assign (#1229).
-    /// </summary>
     private static bool IsCollectionLiteral(ConstructExpr construct, AstNode? resolved) =>
         resolved is BuiltInMarker
         && construct.Type.Name switch
@@ -407,12 +341,6 @@ public sealed partial class TypeChecker
         _ => [],
     };
 
-    /// <summary>
-    /// Whether a construction's head can name nothing a reading would find. A
-    /// construction may name a variant, bare or under its union, and the
-    /// union may be one an import hides, so the head is judged against every
-    /// declaration, variant and import qualifier the program holds.
-    /// </summary>
     private bool NamesNothing(ModuleDecl module, string name)
     {
         if (_symbols.ResolveType(name, includeErrorTypes: true) is not null)
@@ -426,8 +354,6 @@ public sealed partial class TypeChecker
         return !(_allModules ?? [module]).SelectMany(m => m.Declarations).Any(d => DeclaresName(d, head));
     }
 
-    /// <summary>A built-in a <c>rejects</c> clause can name: an error type,
-    /// never a scalar or a container.</summary>
     private static bool IsBuiltInErrorType(SymbolEntry resolved) =>
         resolved.Declaration is BuiltInMarker marker
         && SymbolTable.IsBuiltInErrorTypeName(marker.TypeName);
@@ -452,16 +378,6 @@ public sealed partial class TypeChecker
         ErrorDecl e => e.Variants.Select(v => v.Name),
         _ => [],
     };
-
-    // -----------------------------------------------------------------------
-    // Shape / Entity
-    //
-    // Shape and Entity declarations share all structural checks (field types,
-    // trait conformance, example field existence). The only difference is the
-    // kind label used in diagnostics ("shape" vs "entity"). We dispatch both
-    // through CheckStructureDeclaration so there is a single implementation of
-    // the rules and diagnostic messages stay consistent.
-    // -----------------------------------------------------------------------
 
     private void CheckShape(ShapeDecl shape) =>
         CheckStructureDeclaration(
@@ -505,8 +421,6 @@ public sealed partial class TypeChecker
         foreach (var tp in typeParams)
             _typeParamsInScope.Add(tp);
 
-        // Duplicate field names — report once per repeated name, keeping the first
-        // occurrence so downstream analysis still has a stable field to reference.
         var seenFields = new HashSet<string>(StringComparer.Ordinal);
         foreach (var field in fields)
         {
@@ -542,16 +456,10 @@ public sealed partial class TypeChecker
                 CheckTypeRef(param.Type);
         CheckHandlesGroups(transitions);
 
-        // A claim about a transition (#744) writes a binding's type as a
-        // function's claim does.
         foreach (var binding in (transitions?.ForallBlocks ?? []).SelectMany(block => block.Bindings))
             if (binding.Type is not null)
                 CheckTypeRef(binding.Type);
 
-        // Trait conformance. Resolve every implemented trait first so a
-        // cross-trait field conflict (#397 case 1) — two traits requiring the
-        // same underlying field at incompatible types — is reported once at the
-        // declaration before each trait is checked in isolation.
         var resolvedTraits = new List<TraitDecl>();
         foreach (var traitRef in traitImpls)
         {
@@ -575,10 +483,6 @@ public sealed partial class TypeChecker
             CheckTraitConformance(
                 kind, capitalizedKind, name, location, fields, implementBlocks, trait, conflicted);
 
-        // Examples: field names must exist on the declaration, and every
-        // declared field must be assigned — examples lower to the record's
-        // full positional constructor, so a partial example is uncompilable
-        // in the generated C# (#502).
         var fieldNames = new HashSet<string>(fields.Select(f => f.Name));
         foreach (var example in examples)
         {
@@ -617,20 +521,11 @@ public sealed partial class TypeChecker
         foreach (var tp in typeParams)
             _typeParamsInScope.Remove(tp);
 
-        // An example's type arguments name no type parameter: the example is
-        // a static value of one instantiation. Its head is TRULIC2145's.
         foreach (var example in examples)
             foreach (var argument in example.Type?.TypeArgs ?? [])
                 CheckTypeRef(argument);
     }
 
-    /// <summary>
-    /// Tag field types must be usable as C# attribute arguments — tags lower
-    /// to attribute classes and their applications to attribute usages, where
-    /// only compile-time-constant types are legal (#502). <c>Decimal</c>,
-    /// <c>Uuid</c>, <c>LocalDateTime</c>, lists, and every other type are CS0181 at
-    /// each application site, so reject them at the declaration in Trulic terms.
-    /// </summary>
     private static readonly HashSet<string> AttributeLegalTagFieldTypes = new()
     {
         "String", "Integer", "Boolean"
@@ -652,17 +547,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>
-    /// #397 case 1: two implemented traits that both require the same underlying
-    /// field at structurally incompatible types cannot both be satisfied by a
-    /// single field. Reported once at the declaration, naming both traits and the
-    /// two types and pointing at the <c>implement</c>-block resolution. Returns
-    /// the set of <c>(trait, field)</c> requirements to suppress from per-trait
-    /// conformance, so the conflict is the single diagnostic instead of ping-pong
-    /// <c>TraitNotSatisfied</c> errors. A requirement redirected by an
-    /// <c>implement</c> alias resolves to a distinct source, so aliasing one away
-    /// is what clears the conflict.
-    /// </summary>
     private HashSet<(string Trait, string Field)> ReportCrossTraitFieldConflicts(
         string capitalizedKind,
         string declName,
@@ -674,10 +558,6 @@ public sealed partial class TypeChecker
         if (traits.Count < 2)
             return suppressed;
 
-        // Group every trait requirement by the underlying source it resolves to:
-        // the alias target when the trait maps it, otherwise the trait field name
-        // (a direct field of that name). Two requirements sharing a source but
-        // demanding incompatible types are the conflict.
         var bySource = new Dictionary<string, List<(string Trait, string Field, TypeRef Type)>>(StringComparer.Ordinal);
         foreach (var trait in traits)
         {
@@ -717,11 +597,6 @@ public sealed partial class TypeChecker
         return suppressed;
     }
 
-    /// <summary>
-    /// The first pair of requirements from two different traits whose required
-    /// types are structurally incompatible, or null when every shared-source
-    /// requirement agrees.
-    /// </summary>
     private static ((string Trait, string Field, TypeRef Type) A, (string Trait, string Field, TypeRef Type) B)?
         FindIncompatibleTraitPair(List<(string Trait, string Field, TypeRef Type)> reqs)
     {
@@ -736,11 +611,6 @@ public sealed partial class TypeChecker
         return null;
     }
 
-    /// <summary>
-    /// The trait-field → source-path map declared by the <c>implement</c> block
-    /// for <paramref name="trait"/> (first-wins on a duplicate, itself reported by
-    /// <see cref="CheckTraitConformance"/>).
-    /// </summary>
     private static Dictionary<string, IReadOnlyList<string>> BuildAliasMap(
         TraitDecl trait, IReadOnlyList<ImplementBlock> implementBlocks)
     {
@@ -763,8 +633,6 @@ public sealed partial class TypeChecker
         TraitDecl trait,
         HashSet<(string Trait, string Field)> conflicted)
     {
-        // Group-first so a duplicate field name (already reported by
-        // CheckStructureDeclaration) doesn't crash the trait-conformance check.
         var fieldTypes = fields
             .GroupBy(f => f.Name, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First().Type, StringComparer.Ordinal);
@@ -793,26 +661,14 @@ public sealed partial class TypeChecker
 
         foreach (var required in trait.Fields)
         {
-            // #397 case 1: a requirement flagged as a cross-trait conflict is
-            // reported once at the declaration; suppress the per-trait error so
-            // the author isn't ping-ponged between the two type demands.
             if (conflicted.Contains((trait.Name, required.Name)))
                 continue;
 
-            // #397 case 2 (keystone): an explicit `implement` mapping takes
-            // precedence over a same-named direct field. Codegen emits the trait's
-            // interface member from the alias unconditionally (EntityEmitter), so
-            // the checker resolves the alias first and agrees with what is emitted
-            // — resolving the checker/emitter disagreement.
             if (aliasMap.TryGetValue(required.Name, out var sourcePath))
             {
                 var mappingLocation = implementBlock!.Mappings
                     .First(m => m.TraitField == required.Name).Location;
 
-                // Flag shadowing when a same-named direct field also exists and
-                // the alias redirects the trait's view elsewhere, so the divergence
-                // is deliberate rather than an accident. An identity mapping
-                // (`Field = Field`) onto that field shadows nothing.
                 var isIdentityMapping = sourcePath.Count == 1
                     && string.Equals(sourcePath[0], required.Name, StringComparison.Ordinal);
                 if (fieldTypes.ContainsKey(required.Name) && !isIdentityMapping)
@@ -836,11 +692,6 @@ public sealed partial class TypeChecker
                 }
                 else
                 {
-                    // #463: existence alone is not conformance — the mapped
-                    // path's resolved type must match the trait requirement.
-                    // Paths that traverse a type whose fields the module can't
-                    // see (a built-in, an unresolved import) stay unchecked, as
-                    // before.
                     var mappedType = ResolveFieldPathType(rootType, sourcePath);
                     if (mappedType is not null &&
                         !TypeRef.StructurallyEquals(mappedType, required.Type))
@@ -855,10 +706,6 @@ public sealed partial class TypeChecker
                     }
                 }
             }
-            // Direct field match. #463: compare the full parameterized type,
-            // not just the outer name — `List<Money>` must not satisfy a trait
-            // field requiring `List<Decimal>` (codegen emits the trait as a C#
-            // interface, so the mismatch surfaces as an uncompilable .g.cs).
             else if (fieldTypes.TryGetValue(required.Name, out var actual))
             {
                 if (!TypeRef.StructurallyEquals(actual, required.Type))
@@ -882,12 +729,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>
-    /// Resolves the type at the end of a dotted field path whose first segment
-    /// has type <paramref name="rootType"/>, walking shape/entity field
-    /// declarations. Returns null when any intermediate type's fields are not
-    /// visible (built-in, trait, unresolved), leaving that path unchecked.
-    /// </summary>
     private TypeRef? ResolveFieldPathType(TypeRef rootType, IReadOnlyList<string> path)
     {
         var current = rootType;
@@ -906,10 +747,6 @@ public sealed partial class TypeChecker
         }
         return current;
     }
-
-    // -----------------------------------------------------------------------
-    // Union / Error
-    // -----------------------------------------------------------------------
 
     private void CheckUnion(UnionDecl union)
     {
@@ -938,14 +775,6 @@ public sealed partial class TypeChecker
             _typeParamsInScope.Remove(tp);
     }
 
-    /// <summary>
-    /// An enum's members, discriminants and aliases each form a set (#353):
-    /// a repeated member name (TRULIC2134), a discriminant two members share —
-    /// written, or implied by the host numbering that continues from the
-    /// previous member (TRULIC2135) — and an alias that repeats another
-    /// member's alias or name (TRULIC2136). Each message names the member so
-    /// the author can find it.
-    /// </summary>
     private void CheckEnum(EnumDecl en)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -988,8 +817,6 @@ public sealed partial class TypeChecker
             }
         }
 
-        // Second pass over the wire strings, so an alias that repeats a LATER
-        // member's name is reported too.
         foreach (var member in en.Members)
             if (!wireStrings.ContainsKey(member.Name))
                 wireStrings[member.Name] = member.Name;
@@ -1007,8 +834,6 @@ public sealed partial class TypeChecker
                     member.Location));
                 continue;
             }
-            // An alias spelled exactly like its own member adds no second
-            // spelling, so it collides with nothing.
             if (string.Equals(member.Alias, member.Name, StringComparison.Ordinal))
                 continue;
             if (wireStrings.TryGetValue(member.Alias, out var holder))
@@ -1035,11 +860,6 @@ public sealed partial class TypeChecker
         CheckRepeatedCases("Error", error.Name, error.Variants);
     }
 
-    /// <summary>
-    /// A union or an error declares each case once (TRULIC2003): a case is a
-    /// record in <c>Variants</c> and a member of the type, so a second case of
-    /// one name declares both twice. Reported at each later case.
-    /// </summary>
     private void CheckRepeatedCases(string kind, string owner, IReadOnlyList<UnionVariant> variants)
     {
         var first = new Dictionary<string, UnionVariant>(StringComparer.Ordinal);
@@ -1062,10 +882,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    // -----------------------------------------------------------------------
-    // Function
-    // -----------------------------------------------------------------------
-
     private void CheckFunction(FunctionDecl func)
     {
         // Param types
@@ -1075,9 +891,6 @@ public sealed partial class TypeChecker
         // Return type
         CheckTypeRef(func.ReturnType);
 
-        // Each channel of the rejects clause names an error decl (or a
-        // built-in error like ExternFault), or one rejection: a member of an
-        // error, or a name a constrained alias's check declares (#751).
         foreach (var channel in func.RejectsChannels)
             CheckRejectsChannel(func, channel);
 
@@ -1085,8 +898,6 @@ public sealed partial class TypeChecker
             if (binding.Type is not null)
                 CheckTypeRef(binding.Type);
 
-        // Capabilities. Only a contextual function's capabilities become
-        // parameters of the emitted method.
         var clause = func.CapabilitiesClauseLocation ?? func.Location;
         if (func.Kind != FunctionKind.Contextual && func.Capabilities.Count > 0)
             _diagnostics.Add(new Diagnostic(
@@ -1109,11 +920,6 @@ public sealed partial class TypeChecker
             CheckWithExpressionsInBlock(func.Body);
     }
 
-    /// <summary>
-    /// A <c>using</c> clause names declared capabilities, each once: each
-    /// capability becomes one parameter of the emitted method, so a repeat
-    /// declares the same parameter twice.
-    /// </summary>
     private void CheckCapabilityList(
         IReadOnlyList<string> capabilities,
         string owner,
@@ -1153,19 +959,12 @@ public sealed partial class TypeChecker
         if (transitions is null)
             return;
 
-        // A decorating block's Capabilities holds the union's too; each is
-        // checked in the clause that writes it.
         CheckCapabilityList(
             transitions.WrittenCapabilities ?? transitions.Capabilities,
             $"in transitions on '{host}'",
             cap => $"Transitions on '{host}' name capability '{cap}' more than once in their `using` clause.",
             transitions.Location);
     }
-
-    // -----------------------------------------------------------------------
-    // With-expression base validation. Its field names are
-    // FieldNameAnalyzer's, over every position (#1353).
-    // -----------------------------------------------------------------------
 
     private void CheckWithExpressionsInBlock(Block block)
     {
@@ -1176,11 +975,6 @@ public sealed partial class TypeChecker
             CheckWithExpressionsInNode(block.TrailingExpr);
     }
 
-    // This walk must reach every expression position — a with-expression
-    // nested under member access, binary/unary operators, construct values,
-    // list literals, table cells, emit/reject payloads, or a match-arm block
-    // body that skips validation ships a base with no fields to codegen,
-    // which emits an uncompilable .g.cs.
     private void CheckWithExpressionsInNode(AstNode node)
     {
         switch (node)
@@ -1285,13 +1079,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>
-    /// Whether a value of <paramref name="baseType"/> has no fields a
-    /// <c>with</c> could set: a built-in (a scalar, a collection, an option,
-    /// a result), an enum, an error or a whole union, whose
-    /// <see cref="FieldlessKind"/> names it. A record, a case a pattern binds,
-    /// a type parameter and a type analysis did not resolve are not.
-    /// </summary>
     private static (bool Fieldless, UnionDecl? Union)? FieldlessKind(ModuleAnalysis analysis, BoundType baseType) =>
         baseType.Identity switch
         {
@@ -1305,25 +1092,17 @@ public sealed partial class TypeChecker
             _ => null,
         };
 
-    /// <summary>A value's type as a <c>with</c> refusal names it: a map's
-    /// entry in the entry rule's words (#1143), any other as written.</summary>
     private static string Described(BoundType type) =>
         type.Identity is BoundTypeIdentity.BuiltIn { Name: "Entry" } && type.TypeArguments.Count == 2
             ? $"an entry of a `Map<{type.TypeArguments[0].Type.Format()}, {type.TypeArguments[1].Type.Format()}>`"
             : $"a `{type.Type.Format()}`";
 
-    /// <summary>A case of <paramref name="union"/> a pattern binds with
-    /// fields to copy, for the help line: the first inline case with a
-    /// payload, else the first type case.</summary>
     private static string? CaseToCopy(UnionDecl union) =>
         union.Variants.FirstOrDefault(v => v.Fields.Count > 0)?.Name
         ?? (union.TypeCases.Count > 0 ? union.TypeCases[0].Name : null);
 
     private void CheckWithExpr(WithExpr withExpr)
     {
-        // An alias over a record emits as a value that holds the record, with
-        // no fields of its own, so a `with` over it copies nothing a field
-        // names (review N4). Copy the record itself.
         if (_activeAnalysis is { } analysis
             && analysis.Typed.TypeOf(withExpr.Base) is { } baseType
             && analysis.ResolveBaseType(baseType) is { AliasHops: > 0 } aliased
@@ -1343,9 +1122,6 @@ public sealed partial class TypeChecker
             return;
         }
 
-        // Nor has any other value but a record or the union case a pattern
-        // binds: a scalar, a collection, an option, an enum, a whole union or
-        // an alias over one passed here and failed the host compile.
         if (_activeAnalysis is { } typed
             && typed.Typed.TypeOf(withExpr.Base) is { } valueType
             && typed.ResolveBaseType(valueType) is { } resolvedValue
@@ -1370,22 +1146,14 @@ public sealed partial class TypeChecker
         }
     }
 
-    // -----------------------------------------------------------------------
-    // Rejection channels (#751)
-    // -----------------------------------------------------------------------
-
     private ModuleDecl? _checkedModule;
     private VariantDomainIndex? _channelIndex;
 
-    /// <summary>The variant domains the checked module can name, alias
-    /// rejections included: the scope its <c>rejects</c> clauses resolve
-    /// in.</summary>
     private VariantDomainIndex ChannelIndex() =>
         _channelIndex ??= DomainsOf(_checkedModule?.Name)
+            ?? _activeAnalysis?.RejectionDomains
             ?? VariantDomains.BuildIndex(_checkedModule!, _allModules, _moduleLookup);
 
-    /// <summary>The channels <paramref name="func"/> declares, resolved in
-    /// the scope of the module that declares it.</summary>
     private ChannelSet ChannelsOf(FunctionDecl func, string? declaringModule) =>
         RejectionChannels.Of(func, DomainsOf(declaringModule) ?? ChannelIndex());
 
@@ -1395,15 +1163,11 @@ public sealed partial class TypeChecker
         switch (entry.Problem)
         {
             case ChannelProblem.None:
-                // A qualified owner resolved as a rejection owner, whose
-                // qualifier may be the module's own name.
                 if (entry.Member is null && !channel.Name.Contains('.'))
                     CheckTypeRef(channel, includeErrorTypes: true);
                 break;
 
             case ChannelProblem.NotAnError:
-                // A qualified name is NotAnError only where its owner resolved
-                // to a declaration that is no error.
                 var qualified = channel.Name.Contains('.');
                 if (!qualified)
                     CheckTypeRef(channel, includeErrorTypes: true);
@@ -1508,17 +1272,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>
-    /// The braced heads of <paramref name="module"/> that name an alias's or
-    /// a record's rejection (<see cref="RejectionHeads.OwnedRejectionAt"/>),
-    /// <c>Code.Worse { Foo: 1 }</c> or <c>Worse {}</c>, each with the kind it
-    /// names. Every place a head is written is read: a function's checks and
-    /// <c>reject</c> statements, its verify rows under a clause, and an
-    /// alias's or a record's checks, which TRULIC2172 refuses (or TRULIC2176
-    /// for another module's private owner); and an alias's verify rows, which
-    /// TRULIC2004 refuses whatever their payload. Only at these heads does
-    /// CheckConstruction leave out TRULIC2001.
-    /// </summary>
     private List<(ConstructExpr Head, RejectionForm Form, RejectionKind Kind, bool Refused)> BracedOwnedHeads(ModuleDecl module)
     {
         if (_bracedOwnedHeads is not null)
@@ -1568,13 +1321,6 @@ public sealed partial class TypeChecker
 
     private List<(ConstructExpr Head, RejectionForm Form, RejectionKind Kind, bool Refused)>? _bracedOwnedHeads;
 
-    /// <summary>
-    /// TRULIC2172: a braced head that names an alias's or a record's rejection
-    /// (<see cref="BracedOwnedHeads"/>) builds a payload the rejection does not
-    /// carry. Another module's private owner is left to TRULIC2176, and a head
-    /// where an error already stands, such as an inline name's TRULIC2003, has
-    /// that one error.
-    /// </summary>
     private void CheckBracedOwnedRejections(ModuleDecl module)
     {
         if (_activeAnalysis is not { } analysis)
@@ -1596,12 +1342,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>
-    /// TRULIC2172 (#751): an alias's own rejection is named, never built. The
-    /// text a check writes after the name is the check's message, so a verify
-    /// row, a function check, a body reject or a match arm that writes <c>WireId.OutOfRange("…")</c> states a
-    /// payload the rejection does not carry.
-    /// </summary>
     private void CheckRejectionMessages(ModuleDecl module)
     {
         var index = ChannelIndex();
@@ -1613,8 +1353,6 @@ public sealed partial class TypeChecker
                 TypeAliasDecl a => a.VerifyBlocks,
                 _ => [],
             };
-            // A function's row names the member its clause carries, whatever
-            // a union of the same case name declares.
             var channels = decl is FunctionDecl function && _activeAnalysis is { } analysis
                 ? RejectionChannels.Of(function, analysis.RejectionDomains)
                 : null;
@@ -1670,11 +1408,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>
-    /// TRULIC2170 (#751): over <c>match Band(i)</c>, where the alias's checks
-    /// name two owners' members of one name, a bare arm names two rejections.
-    /// A qualified arm (<c>Low.Bad</c>) names one and is the handling form's.
-    /// </summary>
     private void ReportUnhandledAliasMatch(MatchExpr match)
     {
         if (RejectionSites.HandlingOf(match) is not { Owners: not null } handling)
@@ -1733,9 +1466,6 @@ public sealed partial class TypeChecker
         if (owner is not null && variant is not null)
             ReportMessageAsPayload(call, owner.Name, variant);
 
-        // A match arm reaches this check after the rewriter has re-rooted it
-        // at the owner's `Variants` holder (`WireId.Variants.OutOfRange`), and
-        // the emitted owner may carry its namespace.
         static string? OwnerSegment(QualifiedIdentifierExpr path)
         {
             if (!string.Equals(path.Parts[^2], "Variants", StringComparison.Ordinal))
@@ -1766,16 +1496,6 @@ public sealed partial class TypeChecker
             DeferredRejectionDiagnostics[diagnostic] = call;
     }
 
-    /// <summary>
-    /// An inline rejection name is a real error member (#751), so it may not
-    /// share its name with an error type, an error member the module can see,
-    /// or a member the alias's emitted type already has: a bare spelling would
-    /// name two things (TRULIC2003). Its own record may not take the name of a
-    /// member it declares either (<see cref="Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers"/>).
-    /// The rejection is a static member of the alias's <c>record struct</c>,
-    /// which may not hold a member named <c>Clone</c>
-    /// (<see cref="Trulic.Compiler.CodeGen.CommonEmitter.RecordForbiddenMember"/>).
-    /// </summary>
     private void CheckInlineRejectionNames(TypeAliasDecl alias) =>
         CheckInlineRejectionNames("Alias", alias.Name, alias.Checks, inRecord: true,
             [.. Trulic.Compiler.CodeGen.TypeEmitter.ReservedNames,
@@ -1784,22 +1504,6 @@ public sealed partial class TypeChecker
              .. Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers],
             "is a name the alias already has as a type");
 
-    /// <summary>
-    /// A shape's or an entity's inline rejection is scoped to the record as an
-    /// alias's is to the alias (<c>Account.Negative</c>), so the same rule
-    /// holds, against the names the record already has: its fields, its
-    /// examples, the members its emitted type holds, the nested types its
-    /// checks generate, the members of the rejection's own record and the
-    /// record itself. A field named like a nested type is the field's
-    /// refusal (<see cref="HostMemberNameAnalyzer"/>). The names follow the
-    /// class that holds the rejection: a generic record's rejections sit on
-    /// its non-generic companion with its examples and nested types, apart
-    /// from the generic record's fields and parser, and a block's
-    /// <c>Command</c> exists only where the block generates it. The record
-    /// implements <c>CompareTo</c> explicitly, so it holds no member of that
-    /// name. A non-generic record holds the rejection as a static member, so
-    /// <c>Clone</c> is refused there and free on a generic record's companion.
-    /// </summary>
     private void CheckInlineRejectionNames(AstNode record)
     {
         if (AliasRejectionKinds.CheckedRecordOf(record) is not { } owner)
@@ -1829,8 +1533,6 @@ public sealed partial class TypeChecker
             $"is a name the {owner.Kind} already has");
     }
 
-    /// <param name="inRecord">Whether the rejection's static member sits in a
-    /// C# record, where <c>Clone</c> is not a legal member name.</param>
     private void CheckInlineRejectionNames(
         string kind, string owner, IReadOnlyList<CheckClause> checks, bool inRecord, HashSet<string> taken, string takenClause)
     {
@@ -1871,8 +1573,6 @@ public sealed partial class TypeChecker
                 });
                 continue;
             }
-            // The rejection's static member, in the record, the struct or the
-            // companion, would hide the member `object` gives (CS0108).
             if (CommonEmitter.HiddenObjectMembers.Contains(form.Variant))
             {
                 _diagnostics.Add(new Diagnostic(
@@ -1886,8 +1586,6 @@ public sealed partial class TypeChecker
                 });
                 continue;
             }
-            // `rejects Neg("…")` beside a function `Neg` reads as a call to
-            // the function (review N7): a name clash, not a call error.
             if (BareFunctionNames().Contains(form.Variant))
             {
                 _diagnostics.Add(new Diagnostic(
@@ -1900,8 +1598,6 @@ public sealed partial class TypeChecker
                 });
                 continue;
             }
-            // A declaration's own names collide only with a type the module can
-            // name: another module's private error is none.
             var clash = errors.FirstOrDefault(e => string.Equals(e.Name, form.Variant, StringComparison.Ordinal)
                 && !index.IsForeignPrivate(e));
             var member = clash is null
@@ -1925,10 +1621,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>The commands' checks and <c>otherwise</c> of a transitions
-    /// block. A fact's bare check is <see cref="TransitionFacts"/>'s, with
-    /// the same code; a fact's check that reads a value is judged as a
-    /// command's is.</summary>
     private void CheckBareMembers(TransitionsBlock? transitions, IReadOnlyList<FieldDecl>? fields = null)
     {
         if (transitions is null)
@@ -1946,35 +1638,12 @@ public sealed partial class TypeChecker
                 .Concat(entry.OtherwiseRejects is { } otherwise ? [otherwise] : [])
                 .ToList();
             CheckBareMembers($"transition '{entry.Name}'", raised);
-            // A decorating block's clauses raise too: the shape's entry
-            // rejects through them after the union's entry succeeds.
             CheckWrittenOwners($"transition '{entry.Name}'",
                 raised.Concat(entry.Clauses?.Checks.Select(check => check.RejectsExpr) ?? []), ownerNamedElsewhere: true,
                 fields: fields, valueRejects: true);
         }
     }
 
-    /// <summary>
-    /// A qualified head in a position no <c>rejects</c> clause closes — a
-    /// command's check or <c>otherwise rejects</c>, a decorating block's
-    /// check, an alias's or a record's check — names the error it raises by
-    /// its owner alone, so the head is judged in the writing module's scope
-    /// (<see cref="RejectionHeads.Judge(RejectionForm, ChannelSet, RejectionScope)"/>)
-    /// before anything is emitted from it (language reference §4.2). An owner
-    /// no visible type declares — one its qualifier does not bring in among
-    /// them — is TRULIC2001 at the head, and a member the owner does not
-    /// declare is TRULIC3004 at the head, the codes a row draws for the same
-    /// two defects. The positions a clause closes (a function's, an extern's,
-    /// a fact group's) are judged against their channels by
-    /// <c>ContractValidator</c>. Each head is reported once, so a decorated
-    /// union's entry the shape's block takes over does not repeat the union's.
-    /// <paramref name="ownerNamedElsewhere"/> is set for a transitions block,
-    /// whose unqualified unknown owner the transition rules already name.
-    /// In a record's check (<paramref name="fields"/>) and a transition
-    /// (<paramref name="valueRejects"/>), a head the binder reads as a value
-    /// (<see cref="TransitionRejections.ReadsAValue"/>, D38) names no owner and
-    /// is judged as a value (<see cref="ValueRejection"/>).
-    /// </summary>
     private void CheckWrittenOwners(
         string subject, IEnumerable<AstNode> heads, bool ownerNamedElsewhere = false,
         IReadOnlyList<FieldDecl>? fields = null, bool valueRejects = false)
@@ -2018,16 +1687,6 @@ public sealed partial class TypeChecker
 
     private HashSet<SourceLocation>? _ownerReported;
 
-    /// <summary>
-    /// A rejection the binder reads as a value (D38). A value the table could
-    /// not type is the member rule's (TRULIC2123, TRULIC2002), and this
-    /// answers null. A record's check rejects with a rejection, not a value
-    /// (TRULIC2123). A transition rejects with the value when its type is a
-    /// declared error, through any alias chain
-    /// (<see cref="TransitionRejections.ValueError"/>); a value of a built-in
-    /// error is TRULIC2059, as a built-in owner is, and a value of any other
-    /// type is TRULIC2103.
-    /// </summary>
     private static Diagnostic? ValueRejection(string subject, AstNode head, ModuleAnalysis analysis, bool transition)
     {
         if (analysis.Typed.TypeOf(head) is not { } value)
@@ -2075,14 +1734,6 @@ public sealed partial class TypeChecker
         };
     }
 
-    /// <summary>
-    /// A transitions block declares no error type: its error is the one its
-    /// checks name, so a command's check or <c>otherwise rejects</c> that
-    /// writes a bare form names none (TRULIC2095, language reference §4.2),
-    /// as a fact's check does (<see cref="TransitionFacts"/>). Every bare form
-    /// is refused, whatever it names. The help writes each declared error
-    /// that has a member of that name.
-    /// </summary>
     private void CheckBareMembers(string subject, IEnumerable<AstNode> forms)
     {
         if (_checkedModule is null)
@@ -2116,15 +1767,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>
-    /// A bare head of a function's or an extern's check or of a <c>reject</c>
-    /// written as a call, whose name a channel of the clause carries and is
-    /// also a function the module calls bare: the binder reads the head as a
-    /// call to the function (<c>rejects Neg(a)</c> beside <c>pure Neg</c>),
-    /// so it names two things (TRULIC2003), as an alias's inline name does
-    /// (language reference §3.3). A bare name with no argument list is the
-    /// member.
-    /// </summary>
     private void CheckBareHeadsThatCall(FunctionDecl function)
     {
         if (_checkedModule is null || ExternContracts.GetEffectiveRejects(function) is null)
@@ -2145,14 +1787,6 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>
-    /// A head of a check that no <c>rejects</c> clause closes
-    /// (<see cref="RejectionHeads.JudgeUnclosed"/>, language reference §4.2).
-    /// A bare head two visible unions or errors declare names no single case,
-    /// since the emitter would build one of them by its name (TRULIC2133). A
-    /// qualified head names the owner it writes, judged as a command's is
-    /// (<see cref="CheckWrittenOwners"/>).
-    /// </summary>
     private void CheckUnclosedHeads(FunctionDecl function)
     {
         if (_checkedModule is null || _activeAnalysis is not { } analysis
@@ -2165,8 +1799,6 @@ public sealed partial class TypeChecker
             var judged = RejectionHeads.JudgeUnclosed(form, _activeAnalysis!.RejectionScope);
             if (judged.Verdict == HeadVerdict.Ambiguous && judged.Candidates.All(kind => kind.Group.IsAliasRejection))
             {
-                // Owners no import can reach are named by TRULIC2176, never
-                // offered as a spelling.
                 var scope = _activeAnalysis!.RejectionScope;
                 var hidden = judged.Candidates.Where(kind => scope.Domains.IsForeignPrivate(kind.Group)).ToList();
                 foreach (var kind in hidden)
@@ -2189,8 +1821,6 @@ public sealed partial class TypeChecker
                 ReportBareVariantWithoutUnion(
                     head, form.Variant, [.. judged.Candidates.Select(kind => kind.Group)],
                     $"function '{function.Name}' declares no `rejects` clause, so its check takes no union from one");
-            // A call to another module's private function, which no other
-            // declaration answers, names that function (as `return Worse(n);` does).
             else if (judged.Verdict == HeadVerdict.Outside && head is CallExpr
                      && _symbols.PrivateDeclarationSpelled(form.Variant) is { Declaration: FunctionDecl } hiddenFunction)
                 _diagnostics.Add(SymbolTable.PrivateReference(hiddenFunction, BareVariantNameLocation(head)));
@@ -2207,8 +1837,6 @@ public sealed partial class TypeChecker
                     Help = "the emitter builds the rejection by its visible name: import it by name, "
                         + "or declare a `rejects` clause",
                 });
-            // A braced head no declaration declares is TRULIC2001 at its type
-            // (CheckConstruction); a bare name or call is refused here alike.
             else if (judged.Verdict == HeadVerdict.Outside && head is not ConstructExpr)
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UndefinedType,
@@ -2242,13 +1870,8 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>The unions, errors, aliases and records of the import closure that declare
-    /// <paramref name="name"/>, which no import makes visible by name. Another
-    /// module's private declaration is none of them: no import can bring it
-    /// in.</summary>
     private List<VariantDomain> HiddenOwners(string name) => HiddenOwners(_checkedModule!, _activeAnalysis!, name);
 
-    /// <inheritdoc cref="HiddenOwners(string)"/>
     internal static List<VariantDomain> HiddenOwners(ModuleDecl module, ModuleAnalysis analysis, string name)
     {
         var closure = VariantDomains.BuildIndex(ImportClosure(module, [.. analysis.VisibleModules], null), module);
@@ -2259,34 +1882,23 @@ public sealed partial class TypeChecker
             .ToList();
     }
 
-    /// <summary>The functions the checked module calls by their bare name
-    /// (<see cref="ModuleAnalysis.BareFunctionNames"/>).</summary>
     private HashSet<string> BareFunctionNames() => _activeAnalysis!.BareFunctionNames;
 
-    /// <summary>The rejection a check names, where its owner resolves
-    /// (<see cref="RejectionForms.DeclaredOwner"/>); without an analysis, as written.</summary>
     private (RejectionForm Form, string Owner)? DeclaredOwner(CheckClause check) =>
         _activeAnalysis is { } analysis
             ? RejectionForms.DeclaredOwner(check, analysis)
             : RejectionForms.Resolve(check.RejectsExpr) is { } form ? (form, form.OwnerType ?? string.Empty) : null;
 
-    // -----------------------------------------------------------------------
-    // Rejection call-graph analysis
-    // -----------------------------------------------------------------------
-
-    private void CheckRejectionCallGraph(ModuleDecl module)
+    private void CheckRejectionCallGraph(ModuleDecl module, ModuleDecl? allFunctionsSource = null)
     {
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
-        var functionsByName = RejectionSites.IndexModuleFunctions(module);
+        var functionsByName = RejectionSites.IndexModuleFunctions(allFunctionsSource ?? module);
 
         foreach (var func in functions)
         {
             var unhandled = RejectionSites.UnhandledInFunction(func, _conversions);
             foreach (var site in unhandled.Calls)
             {
-                // Unresolved call target (e.g. a typo, or a variant
-                // constructor) — leave it to undefined-symbol diagnostics
-                // rather than crashing on a null callee.
                 var callee = ResolveCallee(site.Qualifier, site.Name, functionsByName, out var calleeModule);
                 if (callee is null)
                     continue;
@@ -2308,9 +1920,6 @@ public sealed partial class TypeChecker
                 }
                 else if (IncompatibleChannels(func, callee, calleeChannels, calleeModule) is { } channels)
                 {
-                    // A call that is no handling form (language reference
-                    // §4.2) propagates even as a match subject, so the
-                    // remedy is the caller's clause alone.
                     var noHandlingForm = RejectionSites.Describe(RejectionSites.WhyNoHandlingForm(
                         callee, _activeAnalysis?.CallEmits(site.Call.Target) == true,
                         DomainsOf(calleeModule) ?? ChannelIndex()));
@@ -2365,40 +1974,14 @@ public sealed partial class TypeChecker
         }
     }
 
-    /// <summary>
-    /// Resolve a written call target to its declaring function. Bare names
-    /// prefer a module-local function, then any imported one. A qualified
-    /// target (<c>E1.Risky</c>) resolves through the alias-qualified name the
-    /// symbol table registers on import (<c>"{alias}.{name}"</c>), falling back
-    /// to the qualifier's last segment for a direct module-path call
-    /// (<c>Lib.Validation.Risky</c>). Returns <c>null</c> when nothing resolves
-    /// — a variant constructor or an out-of-scope name.
-    /// </summary>
     private FunctionDecl? ResolveCallee(string? qualifier, string name, Dictionary<string, FunctionDecl> functionsByName) =>
         RejectionSites.ResolveCallee(qualifier, name, _symbols, functionsByName);
 
-    /// <summary>
-    /// The same resolution, additionally reporting the module that DECLARED the
-    /// callee — the only scope that can say what its <c>rejects</c> clause
-    /// names.
-    /// </summary>
     private FunctionDecl? ResolveCallee(
         string? qualifier, string name, Dictionary<string, FunctionDecl> functionsByName,
         out string? declaringModule) =>
         RejectionSites.ResolveCallee(qualifier, name, _symbols, functionsByName, out declaringModule);
 
-    // -----------------------------------------------------------------------
-    // Rejection channel identity (#714)
-    // -----------------------------------------------------------------------
-
-    /// <summary>
-    /// How to report a callee whose rejections the caller's <c>rejects</c>
-    /// clause does not carry, or null when it carries every one (#751). The
-    /// rule is SET INCLUSION over identities: each kind the callee can reject
-    /// with must be a kind the caller declares. A clause that names one
-    /// channel on each side, and either side that does not resolve, keeps the
-    /// identity comparison below.
-    /// </summary>
     private (string Caller, string Callee, IReadOnlyList<RejectionKind>? Missing)? IncompatibleChannels(
         FunctionDecl func, FunctionDecl callee, ChannelSet calleeChannels, string? calleeModule)
     {
@@ -2419,8 +2002,6 @@ public sealed partial class TypeChecker
             return null;
         var caller = callerChannels.Spelling;
         var calleeSpelling = calleeChannels.Spelling;
-        // Same spelling, different declarations: each side is written with
-        // its owner, so the report does not name a type against itself.
         if (string.Equals(caller, calleeSpelling, StringComparison.Ordinal))
         {
             caller = string.Join(" | ", callerChannels.Groups.Select(g => $"{g.DeclaringModule}.{g.Name}"));
@@ -2429,41 +2010,6 @@ public sealed partial class TypeChecker
         return (caller, calleeSpelling, missing);
     }
 
-    /// <summary>
-    /// How to report the two channels when the callee's rejection cannot travel
-    /// the caller's, or null when it can.
-    /// <para>
-    /// A NAME IS NOT AN IDENTITY. Two modules may each declare <c>error E</c>.
-    /// Those are different types, and neither can carry the other's values.
-    /// Comparing the written names equates them, so analysis
-    /// accepts a program no emit of which compiles. Propagation gives one
-    /// module's error to the other's channel. A decline leaves a
-    /// <c>Result</c> where the value belongs.
-    /// </para>
-    /// <para>
-    /// So each side's channel resolves in ITS OWN module's domain index. The
-    /// comparison is by declaring module (<see cref="VariantDomain.SameAs"/>).
-    /// That is the identity the emitter adopted for the same question one layer
-    /// down (#634).
-    /// </para>
-    /// <para>
-    /// The callee's scope is the only one that can answer for the callee.
-    /// Imports are not transitive. A library rejecting with a type it imported
-    /// names something the caller never sees.
-    /// </para>
-    /// <para>
-    /// A side that resolves to no domain falls back to the name answer, which
-    /// EQUATES and so declines the refusal. Declining is the conservative
-    /// direction. A refusal of a SHARED channel would reject a program that
-    /// compiles and runs today. A missed refusal only leaves the earlier hole.
-    /// </para>
-    /// <para>
-    /// Two cases reach that fallback: no module set, and a name the scope does
-    /// not declare. An ALIAS over an error does not. The clause must name an
-    /// error declaration, so an alias there is TRULIC2004 before this runs
-    /// (<c>RejectionChannelIdentityTests.AnAliasNamedChannel_IsRefused_BeforeAnyChannelComparison</c>).
-    /// </para>
-    /// </summary>
     private (string Caller, string Callee)? IncompatibleChannel(
         TypeRef callerRejects, TypeRef calleeRejects, string? calleeModule)
     {
@@ -2475,20 +2021,16 @@ public sealed partial class TypeChecker
         if (caller is null || callee is null || caller.SameAs(callee))
             return null;
 
-        // Same spelling, different declarations: the bare name would report a
-        // type against itself, so each side is written with its owner.
         return ($"{caller.DeclaringModule}.{caller.Name}", $"{callee.DeclaringModule}.{callee.Name}");
     }
 
-    /// <summary>
-    /// The variant domains <paramref name="moduleName"/> can name, built from
-    /// its own scope — its declarations first, then its direct imports with
-    /// their selective lists honoured. Null when there is no module set to build
-    /// from, or when the set does not carry the module.
-    /// </summary>
     private VariantDomainIndex? DomainsOf(string? moduleName)
     {
-        if (moduleName is null || _allModules is null)
+        if (moduleName is null)
+            return null;
+        if (_activeAnalysis?.DomainsOfModule(moduleName) is { } shared)
+            return shared;
+        if (_allModules is null)
             return null;
         if (_domainsByModule.TryGetValue(moduleName, out var cached))
             return cached;
@@ -2502,11 +2044,6 @@ public sealed partial class TypeChecker
         return index;
     }
 
-    /// <summary>
-    /// A <c>handles</c> group (#744) names the union whose variants are its
-    /// facts, and, with <c>rejects</c>, an error declaration as a function's
-    /// clause does.
-    /// </summary>
     private void CheckHandlesGroups(TransitionsBlock? transitions)
     {
         foreach (var group in transitions?.Handles ?? [])
@@ -2515,12 +2052,6 @@ public sealed partial class TypeChecker
             var events = _symbols.ResolveType(group.Union.Name)?.Declaration;
             if (events is not null and not UnionDecl)
             {
-                // An alias of a union is refused as `transitions on` refuses a
-                // field declared with one (TRULIC2065): the group names the
-                // union itself. Every module's table answers a hop in the
-                // module that wrote the alias, so an import listing only the
-                // alias still names its union, and the help says how to bring
-                // the union's name into scope.
                 var viaAlias = TransitionAnalyzer.ResolveThroughAliases(group.Union.Name, _symbols, _symbolTables);
                 var home = viaAlias is null || ReferenceEquals(_symbols.ResolveType(viaAlias.Name)?.Declaration, viaAlias)
                     ? null
@@ -2538,8 +2069,6 @@ public sealed partial class TypeChecker
                     Help = home is null ? null : $"import the union by its name: `import {home} {{ {viaAlias!.Name} }}`",
                 });
             }
-            // The check that decides the group's channel names its owner
-            // there; a value's error is judged with the value (CheckBareMembers).
             if (_activeAnalysis is not { } analysis
                 || TransitionRejections.FactChannelPayload(group, analysis.Typed) is not { } payload
                 || TransitionRejections.ReadsAValue(payload, analysis.Typed)

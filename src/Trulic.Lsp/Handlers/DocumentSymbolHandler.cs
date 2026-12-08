@@ -3,12 +3,6 @@ using Trulic.Lsp.LspPolicy;
 
 namespace Trulic.Lsp.Handlers;
 
-/// <summary>
-/// Produces hierarchical document symbols from a parsed module AST. Which
-/// LSP symbol kind each construct renders as is decided by the dogfooded
-/// <c>LspPolicy.trulic</c> (<c>SymbolRendering</c>); this extractor only
-/// classifies AST nodes and builds the outline tree.
-/// </summary>
 public static class DocumentSymbolExtractor
 {
     // Internal so LspPolicyAdapterTests can pin the full 12-construct mapping.

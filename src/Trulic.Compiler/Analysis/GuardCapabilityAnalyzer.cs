@@ -5,23 +5,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Forbids capability access (<c>Moment</c>, <c>CauseId</c>) inside a
-/// <c>match</c> arm's <c>when</c> guard (#377, TRULIC2085).
-///
-/// <para>The ratified pattern-matching semantics make arm order a specification
-/// detail — arms evaluate top-down, first match wins — which is sound only while
-/// a guard is a pure function of already-bound values. A capability read inside a
-/// guard would make arm order observable (each read could yield a different
-/// value), so it is refused: bind the capability in the function body first
-/// (<c>let now = Moment;</c>) and reference the binding in the guard. Forbid-all
-/// for v1 — there is no constant-capability carve-out.</para>
-///
-/// <para>Scoped to the two scopes where a capability is actually in scope: a
-/// bodied function's <c>using [...]</c> list and a transition block's. A
-/// <c>Moment</c> reference anywhere else is an undefined symbol reported by the
-/// reference analyzer, not a capability-in-guard violation.</para>
-/// </summary>
 public static class GuardCapabilityAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
@@ -29,8 +12,6 @@ public static class GuardCapabilityAnalyzer
         if (module is null) throw new System.ArgumentNullException(nameof(module));
 
         var diagnostics = new List<Diagnostic>();
-        // The binder's per-site scope says whether a guard's head is the
-        // capability or a binder spelled like it; its answer is syntactic.
         var analysis = new System.Lazy<ModuleAnalysis>(
             () => ModuleAnalysis.BuildWithoutCallReturnTypes(module, [module]));
 
@@ -100,8 +81,6 @@ public static class GuardCapabilityAnalyzer
         foreach (var root in roots)
         {
             if (root is null) continue;
-            // The reference nodes that sit in a `when` guard, by kind and
-            // position: the binder may rebuild a root that reads `self`.
             var inGuards = new HashSet<(string, SourceLocation)>();
             foreach (var match in FindMatches(root))
                 foreach (var arm in match.Arms)
@@ -127,7 +106,6 @@ public static class GuardCapabilityAnalyzer
         }
     }
 
-    /// <summary>A lowercase-initial binding suggestion for the capability.</summary>
     private static string Suggest(string capability) =>
         capability.Length == 0
             ? capability

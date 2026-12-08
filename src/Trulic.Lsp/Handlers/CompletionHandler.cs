@@ -2,10 +2,8 @@ using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Lsp.Handlers;
 
-/// <summary>A single completion suggestion.</summary>
 public record CompletionItem(string Label, CompletionItemKind Kind, string? Detail = null);
 
-/// <summary>Completion item categories.</summary>
 public enum CompletionItemKind
 {
     Keyword,
@@ -16,14 +14,8 @@ public enum CompletionItemKind
     EnumMember
 }
 
-/// <summary>
-/// Produces context-aware completion suggestions.
-/// </summary>
 public static class CompletionProvider
 {
-    // Built-in types offered in ordinary type positions. Domain names such as
-    // Money, Quantity, Sku and Email enter completion from workspace declarations.
-    // CompletionContractTests checks each entry against the analyzer.
     private static readonly string[] BuiltInTypeNames =
     [
         "Integer", "Decimal", "Rational", "String", "Boolean",
@@ -38,9 +30,6 @@ public static class CompletionProvider
         "example", "transitions", "rationale"
     ];
 
-    // `foreach` and `exists` are reserved keywords with no parser production
-    // (#476/#477); accepting them as suggestions produced code that fails to
-    // parse, so they are excluded (#507). Kept honest by CompletionContractTests.
     private static readonly string[] BodyKeywords =
     [
         "let", "return", "reject", "emit", "if", "else", "match",
@@ -49,12 +38,6 @@ public static class CompletionProvider
         "forall"
     ];
 
-    // Inside a `transitions` block (#744): the members and clauses a block
-    // holds. `ever` follows `never`, `unchanged` follows `=>`,
-    // `NotAllowed` is the block's own refusal a verify row names, and
-    // `from` follows a row of facts' sequence to name the state it folds
-    // from. A group of facts is headed by its union's name, so no keyword
-    // opens one.
     private static readonly string[] TransitionsKeywords =
     [
         "init", "never", "ever", "unchanged", "verify", "using", "check",
@@ -85,13 +68,9 @@ public static class CompletionProvider
                 break;
 
             case CompletionContext.EnumBody:
-                // Only member names are legal here, and they are the author's
-                // to invent: no keyword, type or function applies (#353).
                 break;
 
             case CompletionContext.FunctionBody:
-                // At the head of a `match` arm the cases come first, and only
-                // they: a keyword or a function cannot start a pattern.
                 if (ArmCases(workspace, uri, tokens, line, column) is { Count: > 0 } cases)
                 {
                     completions.AddRange(cases);
@@ -112,14 +91,6 @@ public static class CompletionProvider
         return completions;
     }
 
-    /// <summary>
-    /// The cases of the union a <c>match</c> subject has, where the position
-    /// is the head of one of its arms (#1241, D8, D16): the start of a line in
-    /// the arms' braces, or just after the opening brace, outside every arm's
-    /// body. A type case is offered by the name a pattern writes
-    /// (<c>Card</c>, <c>List&lt;Money&gt;</c>) and an inline case by its own,
-    /// in declaration order. The subject's type is the typed table's.
-    /// </summary>
     private static List<CompletionItem>? ArmCases(
         TrulicWorkspace workspace, string uri, IReadOnlyList<Token> tokens, int line, int column) =>
         workspace.ReadTyped(uri, (module, analysis) =>
@@ -205,8 +176,6 @@ public static class CompletionProvider
                 && (line > bodyLocation.Line
                     || (line == bodyLocation.Line && column >= bodyLocation.Column)))
                 return CompletionContext.FunctionBody;
-            // An enum body has no type slot and no statements: members are bare
-            // names, so nothing is offered inside the braces (#353).
             if (enclosing is EnumDecl en && en.Location.Line < line
                 && (en.End is not { } end || line < end.Line || (line == end.Line && column <= end.Column)))
                 return CompletionContext.EnumBody;
@@ -225,12 +194,6 @@ public static class CompletionProvider
         };
     }
 
-    /// <summary>
-    /// The transitions block whose span holds the cursor, with the union
-    /// whose variants are its states: the union itself, or the type of the
-    /// shape's or entity's governed field, resolved as the compiler resolves
-    /// it (the module's own scope with its imports and qualified names).
-    /// </summary>
     private static (TransitionsBlock Block, UnionDecl? States)? TransitionsAt(
         ModuleDecl module, SymbolTable? symbols, int line, int column)
     {
@@ -264,17 +227,11 @@ public static class CompletionProvider
             completions.Add(new CompletionItem(kw, CompletionItemKind.Keyword));
         if (module is null || TransitionsAt(module, symbols, line, column) is not { } at)
             return;
-        // Inside a fact group (#744) a member names a case of the union that
-        // heads it; its arrows then name the block's states. A type case is
-        // both, named by its type (#1241, D8).
         var group = at.Block.Handles.FirstOrDefault(g =>
             g.End is { } groupEnd && Contains(g.Location, groupEnd, line, column));
         if (group is not null && symbols?.ResolveType(group.Union.Name)?.Declaration is UnionDecl facts)
             foreach (var member in TransitionFacts.MembersOf(facts))
                 completions.Add(new CompletionItem(member, CompletionItemKind.EnumMember, facts.Name));
-        // On an arrow, the names its fact's head and its source bind (#744
-        // with #1241, D16), which are in scope on that arrow alone: its
-        // first line and the `check` and `with` lines below it.
         var entries = at.Block.Entries.Concat(at.Block.Handles.SelectMany(g => g.Facts));
         foreach (var entry in entries)
             foreach (var arrow in entry.Arrows.Where(arrow =>
@@ -401,8 +358,6 @@ public static class CompletionProvider
             }
         }
 
-        // The expression that ends at the dot, as the typing pass types it:
-        // a name an arm binds, a field read off another (`card.Owner.`).
         var typedReceiver = TypedReceiverAt(module, analysis, prev!);
         var receiverBoundType = typedReceiver
             ?? ReceiverTypeAt(module, analysis, identBeforeDot, line, column)
@@ -423,9 +378,6 @@ public static class CompletionProvider
                 completions.Add(new CompletionItem(member.Name, CompletionItemKind.EnumMember));
             return;
         }
-        // An alias's own rejections (#751): `WireId.` offers `OutOfRange`.
-        // A shape's or an entity's too, `Account.` offers `Negative`, beside
-        // what else its name reaches (its examples).
         var checkedType = typeEntry?.Declaration switch
         {
             TypeAliasDecl a => a.Checks,
@@ -453,8 +405,6 @@ public static class CompletionProvider
                          ? Array.Empty<IntrinsicCallSignature>()
                          : IntrinsicCallSignatures.ForReceiver(receiverBoundType, analysis))
             {
-                // A member that takes no argument is a value (#1249): it
-                // completes as a field does, without parentheses.
                 var value = signature.Arity == 0 && signature.AllowsProperty;
                 completions.Add(new CompletionItem(
                     value ? signature.Name : signature.Name + "()",
@@ -468,8 +418,6 @@ public static class CompletionProvider
                     completions.Add(new CompletionItem(field.Name, CompletionItemKind.Field));
             }
 
-            // A map's entry (#1103) has no declaration; its fields are
-            // MapEntry's, the owner the binder reads.
             if (receiverBoundType is not null
                 && analysis.ResolveBaseType(receiverBoundType)?.Base is { } receiverBase)
             {
@@ -480,13 +428,6 @@ public static class CompletionProvider
                 }
             }
 
-            // The members a built-in receiver carries that no signature row
-            // names, from the receiver table: a value (`Length`, `Keys`, a time
-            // component, `Text`, #1249) completes as a field, and a member that
-            // takes an argument (`contains`, `toLower`, `map`) as a call. A
-            // signature row's member is offered above, where the element type
-            // decides it (`Flatten`, `Distinct`); a declared type offers its
-            // fields.
             if (receiverBoundType is not null
                 && analysis.ResolveBaseType(receiverBoundType)?.Base is { } builtIn
                 && analysis.DeclarationOf(builtIn) is null)
@@ -511,12 +452,6 @@ public static class CompletionProvider
 
             foreach (var entry in symbolTable.AllFunctions)
             {
-                // UFCS lowering matches the full TypeRef (including generic
-                // type arguments), so completions must do the same — otherwise
-                // a function taking `List<Integer>` would be suggested for a
-                // `List<String>` receiver and lowering would later refuse it.
-                // Reserved intrinsic names are also skipped so completion
-                // doesn't suggest a call the rewriter would refuse to lower.
                 if (entry.Declaration is FunctionDecl function &&
                     function.Kind == FunctionKind.Pure &&
                     function.Params.Count > 0 &&
@@ -531,11 +466,6 @@ public static class CompletionProvider
         }
     }
 
-    /// <summary>
-    /// The fields a value of <paramref name="type"/> reads: a shape's, an
-    /// entity's or a trait's declared fields, and the payload of an inline
-    /// case a pattern narrowed to (<c>Cash c</c>, #1241, D16).
-    /// </summary>
     private static IReadOnlyList<FieldDecl> MemberFields(BoundType type, ModuleAnalysis analysis)
     {
         if (type.Identity is BoundTypeIdentity.Case @case && analysis.UnionOfCase(type) is { } union)
@@ -549,12 +479,6 @@ public static class CompletionProvider
         };
     }
 
-    /// <summary>
-    /// The type of the expression that ends at <paramref name="dot"/>, as the
-    /// typing pass records it, or null where it records none. Of the
-    /// expressions ending there the outermost is the receiver: in
-    /// <c>card.Owner.Name</c> the dot before <c>Name</c> ends <c>card.Owner</c>.
-    /// </summary>
     private static BoundType? TypedReceiverAt(ModuleDecl module, ModuleAnalysis analysis, Token dot)
     {
         AstNode? receiver = null;

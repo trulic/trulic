@@ -1,8 +1,0 @@
-module M
-
-pure F(x: Integer): Integer
-{
-    // double it
-    let y = x + x;
-    return y;  // the result
-}

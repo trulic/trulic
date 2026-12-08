@@ -10,19 +10,14 @@ public enum DocMutationVerdict
 
 public enum DocEquivalenceVerdict { Proved, EquivalentBySampling, Disproved, Refused }
 
-/// <summary>Omitted when the run stored no comparison evidence kind.</summary>
 public enum DocComparisonEvidence
 {
-    /// <summary>The whole subjects differed at an input from a predicate or sampled disproof.</summary>
     [Description("The whole subjects differed at an input from a predicate or sampled disproof.")]
     DistinguishedAtInput,
-    /// <summary>Sampling compared whole-subject outcomes and found agreement.</summary>
     [Description("Sampling compared whole-subject outcomes and found agreement.")]
     SampledEquivalent,
-    /// <summary>Whole-subject comparison ran but did not decide equivalence.</summary>
     [Description("Whole-subject comparison ran but did not decide equivalence.")]
     Inconclusive,
-    /// <summary>A resource failure stopped comparison, possibly before any input was compared.</summary>
     [Description("A resource failure stopped comparison, possibly before any input was compared.")]
     OperationalLoss,
 }
@@ -81,8 +76,6 @@ public sealed record DocMutationCounts(
             Count(DocMutationVerdict.Indistinguishable), Count(DocMutationVerdict.NoIndependentOracle), Count(DocMutationVerdict.Unassessed));
     }
 
-    /// <summary>The variant count and the verdicts that hold a variant, or
-    /// "no variants" (#1280, #1382). The editor's hover reads it too.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string Summary => Variants == 0 ? "no variants"
         : $"{Variants} variants · " + DocBuckets.Nonzero((ByRow, "by rows"), (ByDefect, "by defect"), (ByAnalysis, "by analysis"),

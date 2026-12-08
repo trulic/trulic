@@ -4,17 +4,8 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Syntax.Parsing;
 
-/// <summary>
-/// Declaration productions: module header, imports, rationale,
-/// type aliases, traits, unions, errors, shapes, entities, functions, tags,
-/// transitions, verify blocks, and the retired <c>projection</c> (kept for TRULIC2160
-/// and <c>compile fix</c>).
-/// </summary>
 public sealed partial class Parser
 {
-    // -------------------------------------------------------------------------
-    // Module root
-    // -------------------------------------------------------------------------
 
     private ModuleDecl ParseModuleRoot()
     {
@@ -24,12 +15,6 @@ public sealed partial class Parser
         var (name, isExtern, implPaths) = ParseModuleHeader();
         SkipNewlines();
 
-        // Import section. The `namespace` clause was removed from the language
-        // (ADR-0014): the emit namespace is a host-binding concern set only in
-        // trulic.json (namespace_prefix). A file still carrying one — after the
-        // header, between imports, or duplicated — is reported with a migration
-        // hint and the clause is skipped in place, so the rest of the file
-        // can still be parsed for diagnostics.
         var imports = new List<ImportDecl>();
         while (true)
         {
@@ -41,9 +26,6 @@ public sealed partial class Parser
             SkipNewlines();
         }
 
-        // Optional rationale block. Doc comments scanned past here belong to
-        // the first declaration, so restore the position when no rationale
-        // actually follows.
         RationaleBlock? rationale = null;
         {
             var saved = _pos;
@@ -67,33 +49,14 @@ public sealed partial class Parser
         });
     }
 
-    /// <summary>
-    /// Reports and skips a removed <c>namespace</c> clause (ADR-0014). The
-    /// keyword is not in the lexer, so it lexes as a plain identifier;
-    /// this method detects the clause at the module-header position, among
-    /// the imports, and at declaration level. A
-    /// clause before <c>module</c> is handled separately by the module-header
-    /// parse via its help text. Each occurrence is emitted as TRULIC1010 with a migration
-    /// hint; the dotted operand is consumed so the following
-    /// imports/declarations still parse and one parse still reports every
-    /// independent error. Returns whether a clause was consumed.
-    /// </summary>
     private bool TryRejectNamespaceClause()
     {
         if (Kind != TokenKind.Identifier || Current.Value != "namespace")
             return false;
 
-        // Track the clause's end column (everything consumed stays on the
-        // clause's line — the operand is never picked up across a newline) so
-        // the diagnostic's Length spans the whole clause: renderers underline
-        // the clause.
-        // Each end is the token's own: a name's value is NFC, so its length is
-        // not its width in the source.
         var clauseLoc = Loc;
         var endColumn = Current.EndColumn;
         Advance();
-        // Consume the dotted operand if present (namespace Acme.Billing), but
-        // do not require one — `namespace` alone is still the removed clause.
         if (IsAnyName(Kind))
         {
             endColumn = Current.EndColumn;
@@ -221,11 +184,6 @@ public sealed partial class Parser
         return Spanned(new RationaleBlock(NormalizeRationale(content), loc));
     }
 
-    /// <summary>
-    /// Normalizes a raw rationale body captured verbatim by the lexer:
-    /// converts CRLF to LF, strips the common leading-whitespace prefix of
-    /// non-blank lines, and trims outer whitespace (#172).
-    /// </summary>
     private static string NormalizeRationale(string text)
     {
         var lines = text.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
@@ -247,35 +205,15 @@ public sealed partial class Parser
         return joined.Trim();
     }
 
-    // -------------------------------------------------------------------------
-    // Declarations loop (primary recovery point)
-    // -------------------------------------------------------------------------
-
     private List<AstNode> ParseDeclarations()
     {
         var declarations = new List<AstNode>();
         SkipNewlines();
         while (Kind != TokenKind.Eof)
         {
-            // A removed `namespace` clause that drifted below the rationale or
-            // between declarations gets the same TRULIC1010 migration
-            // diagnostic as one at the header position (#400), then the loop
-            // continues so later errors still surface.
             if (TryRejectNamespaceClause())
                 continue;
 
-            // Stray closing punctuation at module level is *usually* recovery
-            // debris left by a malformed inner construct — which already reported
-            // its own error — not a real "expected a declaration" site. Skipping
-            // debris silently avoids the misleading TRULIC1004 cascade that
-            // trained users to ignore everything after the first error (#390).
-            // But a closer with no preceding error is not debris: it is genuinely
-            // invalid module syntax (e.g. a lone stray `}`), and swallowing it
-            // would let an invalid file parse clean. So report TRULIC1004 once
-            // when nothing has failed yet; any closers after that first error are
-            // treated as debris and skipped. An opening `{` is never debris: a
-            // stray block signals a construct that cannot have a body, so it
-            // still surfaces as TRULIC1004 through the normal path below.
             if (Kind is TokenKind.RBrace or TokenKind.Semicolon
                 or TokenKind.RParen or TokenKind.RBracket or TokenKind.Comma)
             {
@@ -303,11 +241,6 @@ public sealed partial class Parser
         return declarations;
     }
 
-    /// <summary>
-    /// Parses one module-level declaration, or returns null after consuming a
-    /// removed <c>namespace</c> clause that hid behind leading doc comments or
-    /// tag applications — those prefixes are dropped with the clause.
-    /// </summary>
     private AstNode? ParseDeclaration()
     {
         var doc = ParseDocComments();
@@ -328,12 +261,6 @@ public sealed partial class Parser
         return ParseDeclarationAfterModifiers(doc, tags, privateToken: null);
     }
 
-    /// <summary>
-    /// The declaration after its doc comment, its tags and its <c>private</c>
-    /// modifier. <paramref name="privateToken"/> is the modifier, or null when
-    /// the declaration has none; a declaration kind that takes no
-    /// <c>private</c> is refused at it.
-    /// </summary>
     private AstNode? ParseDeclarationAfterModifiers(
         DocComment? doc, List<TagApplication> tags, Token? privateToken)
     {
@@ -392,17 +319,12 @@ public sealed partial class Parser
                 RequireNoTags(tags, "projection");
                 return ParseProjectionDecl();
             default:
-                // A removed `namespace` clause behind a doc comment or tag
-                // application still gets the migration diagnostic (#400)
-                // instead of a generic expected-a-declaration error.
                 if (privateToken is null && TryRejectNamespaceClause())
                     return null;
                 throw ExpectedDeclarationError();
         }
     }
 
-    /// <summary>The declaration with <see cref="Visibility.Private"/>, its
-    /// span starting at the modifier.</summary>
     private static AstNode MakePrivate(AstNode declaration, SourceLocation at) => declaration switch
     {
         FunctionDecl f => f with { Visibility = Visibility.Private, Location = at },
@@ -465,10 +387,6 @@ public sealed partial class Parser
             help: "remove the `///` comment or convert it to a regular `//` comment");
     }
 
-    // -------------------------------------------------------------------------
-    // Doc comments and tag applications
-    // -------------------------------------------------------------------------
-
     private DocComment? ParseDocComments()
     {
         if (Kind != TokenKind.DocComment)
@@ -504,10 +422,6 @@ public sealed partial class Parser
         return Spanned(new TagApplication(name.Value, args, loc));
     }
 
-    // -------------------------------------------------------------------------
-    // Names and type references
-    // -------------------------------------------------------------------------
-
     internal IReadOnlyList<string> ParseQualifiedNameParts(
         string context = "for the qualified name", string? help = null)
     {
@@ -541,13 +455,6 @@ public sealed partial class Parser
         return parts;
     }
 
-    /// <summary>
-    /// The channels of a function's <c>rejects</c> clause, separated by
-    /// <c>|</c> (#751): <c>rejects MathError | Money.Negative</c>. A channel
-    /// is an error type, or one rejection an alias's check names, written
-    /// <c>Alias.Name</c> or bare when exactly one visible alias names it. The
-    /// first channel is returned on its own, the rest in order.
-    /// </summary>
     private (TypeRef First, IReadOnlyList<TypeRef> More) ParseRejectsChannels()
     {
         var first = ParseRejectsChannel();
@@ -580,9 +487,6 @@ public sealed partial class Parser
     {
         var loc = Loc;
 
-        // A lower-case spelling of a built-in in another language (`int`,
-        // `string`) parses as a type name so analysis can name the Trulic type
-        // to write (TRULIC2159, ADR-0038).
         if (!IsTypeNameStart(Kind)
             && !(Kind == TokenKind.Identifier && Analysis.ForeignTypeSpellings.IsForeign(Current.Value)))
         {
@@ -619,10 +523,6 @@ public sealed partial class Parser
             help: "type parameters are written `shape Page<T> { ... }`");
         return names;
     }
-
-    // -------------------------------------------------------------------------
-    // Fields and parameters
-    // -------------------------------------------------------------------------
 
     internal FieldDecl ParseFieldDeclInternal(DocComment? leadingDoc = null)
     {
@@ -720,10 +620,6 @@ public sealed partial class Parser
         return refs;
     }
 
-    // -------------------------------------------------------------------------
-    // Type alias and check clauses
-    // -------------------------------------------------------------------------
-
     private TypeAliasDecl ParseTypeAliasDecl(DocComment? doc)
     {
         var loc = Loc;
@@ -772,8 +668,6 @@ public sealed partial class Parser
         if (Kind == TokenKind.StringLiteral && !StringContinuesAsCondition(Peek()))
             label = Advance().Value;
 
-        // A label with nothing after it reaches ParseExpr at `rejects`, whose
-        // generic help is about a function signature. The clause knows better.
         if (label is not null && Kind == TokenKind.Rejects)
         {
             throw Error(
@@ -789,9 +683,6 @@ public sealed partial class Parser
             help: "check clauses are written `check <condition> rejects <error> [because \"reason\"]`");
         var error = ParseExpr();
 
-        // The optional `because` may sit on the next line; restore the
-        // newlines when it doesn't follow so they remain available as
-        // member/clause separators.
         string? because = null;
         var saved = _pos;
         SkipNewlines();
@@ -809,49 +700,10 @@ public sealed partial class Parser
         return Spanned(new CheckClause(label, condition, error, because, loc));
     }
 
-    /// <summary>
-    /// True when the token after a leading string literal in a <c>check</c>
-    /// clause makes that string the start of the <em>condition</em> rather than
-    /// the clause's label (#210).
-    /// <para>
-    /// One question decides it: does the language define an expression that
-    /// CONTINUES from a <c>String</c> through this token? The binary half is
-    /// <see cref="ExpressionTypes.StringTakesOperator"/>, so a <c>String</c>
-    /// pair added to the scalar table reaches this rule with no edit here. The
-    /// postfix half is the two suffixes a <c>String</c> value takes, a member
-    /// and an index; nothing is callable through a string literal, so <c>(</c>
-    /// opens the condition after a label.
-    /// </para>
-    /// <para>
-    /// <c>-</c> is held against that answer. It was held while a <c>check</c>
-    /// condition could hold a non-<c>Boolean</c>
-    /// (<c>probes/996-check-condition-is-never-boolean</c>), which is what would
-    /// have accepted <c>check "high" - 1</c>. A condition is now a
-    /// <c>Boolean</c> (TRULIC2004, #744), so the hold-back no longer guards
-    /// against a host failure; removing it changes which programs parse and is
-    /// left to its own change. <c>CheckLabelContinuationTests</c> crosses this
-    /// rule against the owner and names the hold-back.
-    /// </para>
-    /// <para>
-    /// The PRINTER asks the same question of the first token it is about to
-    /// write after a label, and parenthesizes a condition this rule would
-    /// otherwise swallow (<c>DocBuilder.BuildCheckClause</c>). One rule, both
-    /// directions, so a token that joins or leaves it moves the reader and the
-    /// writer together.
-    /// </para>
-    /// </summary>
     internal static bool StringContinuesAsCondition(Token afterString) =>
         afterString.Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.Minus
         || (SpellsItself(afterString) && ExpressionTypes.StringTakesOperator(afterString.Value));
 
-    /// <summary>
-    /// Whether a token's <see cref="Token.Value"/> is its own SPELLING rather
-    /// than captured content. A literal carries content, so a string literal
-    /// whose text is <c>+</c> has the same <c>Value</c> as a <c>Plus</c> token
-    /// and would answer the operator question above as if it were one. Lexing
-    /// the value settles it without a list of kinds: a spelling lexes back to
-    /// the kind it came from, and content does not.
-    /// </summary>
     private static bool SpellsItself(Token token)
     {
         var lexed = Lexer.Tokenize(token.Value);
@@ -859,10 +711,6 @@ public sealed partial class Parser
             && lexed.Tokens.Count > 0
             && lexed.Tokens[0].Kind == token.Kind;
     }
-
-    // -------------------------------------------------------------------------
-    // Trait
-    // -------------------------------------------------------------------------
 
     private TraitDecl ParseTraitDecl(DocComment? doc)
     {
@@ -889,10 +737,6 @@ public sealed partial class Parser
     private bool CanStartFieldDecl() =>
         Kind is TokenKind.DocComment or TokenKind.At or TokenKind.TypeIdentifier;
 
-    // -------------------------------------------------------------------------
-    // Union and error declarations
-    // -------------------------------------------------------------------------
-
     private UnionDecl ParseUnionDecl(DocComment? doc)
     {
         var loc = Loc;
@@ -904,8 +748,6 @@ public sealed partial class Parser
         if (Kind == TokenKind.LessThan)
             typeParams = ParseTypeParamList();
 
-        // `union Payment(Card, Invoice) { Cash(Amount: Money) }`: existing
-        // types as cases, then any inline cases (#1241, D8, D8a).
         if (Kind == TokenKind.LParen)
         {
             Advance();
@@ -935,8 +777,6 @@ public sealed partial class Parser
         return Spanned(new UnionDecl(name.Value, typeParams, variants, doc, loc) { Transitions = transitions });
     }
 
-    /// <summary>Whether a brace of inline cases follows a union's type
-    /// cases, on the same line or after line breaks.</summary>
     private bool InlineCasesFollow()
     {
         var i = _pos;
@@ -958,10 +798,6 @@ public sealed partial class Parser
         return Spanned(new ErrorDecl(name.Value, variants, doc, loc));
     }
 
-    /// <summary>
-    /// The braced variant list of a union or an error. A union may close its
-    /// body with a <c>transitions { … }</c> block (<paramref name="transitions"/>).
-    /// </summary>
     private List<UnionVariant> ParseVariantBody(string kind, string name, out TransitionsBlock? transitions)
     {
         transitions = null;
@@ -997,11 +833,6 @@ public sealed partial class Parser
         return variants;
     }
 
-    /// <summary>
-    /// Lookahead: a variant follows when, past any doc comments and newlines,
-    /// the next token is a variant name. Stray doc comments before the closing
-    /// brace are skipped, not treated as a variant.
-    /// </summary>
     private bool VariantFollows()
     {
         var i = _pos;
@@ -1027,10 +858,6 @@ public sealed partial class Parser
 
         return Spanned(new UnionVariant(name.Value, fields, doc, loc));
     }
-
-    // -------------------------------------------------------------------------
-    // Enum declarations (#353)
-    // -------------------------------------------------------------------------
 
     private EnumDecl ParseEnumDecl(DocComment? doc)
     {
@@ -1066,12 +893,6 @@ public sealed partial class Parser
         return Spanned(new EnumDecl(name.Value, members, doc, loc));
     }
 
-    /// <summary>
-    /// One member: <c>Name</c>, then an optional <c>= &lt;integer&gt;</c>
-    /// discriminant and an optional <c>as "…"</c> alias, in that order. A
-    /// payload list is refused with a diagnostic that names the construct to
-    /// switch to (TRULIC1011).
-    /// </summary>
     private EnumMember ParseEnumMember(string enumName)
     {
         var doc = ParseDocComments();
@@ -1109,9 +930,6 @@ public sealed partial class Parser
         if (Kind == TokenKind.As)
         {
             Advance();
-            // NFC, like every identifier and like the input the boundary
-            // parser normalises before matching, so a non-NFC alias literal
-            // still meets its own wire string.
             alias = Expect(TokenKind.StringLiteral, $"for the alias of enum member `{name.Value}`",
                 help: "an alias is a string literal: `PastDue as \"past_due\"`").Value
                 .Normalize(System.Text.NormalizationForm.FormC);
@@ -1122,10 +940,6 @@ public sealed partial class Parser
 
     private FieldDecl ParseVariantField()
     {
-        // Variant fields accept tag annotations (`UserSeen(@PII Email: String)`)
-        // so events and errors can declare which fields legitimately carry
-        // tagged data — the taint analyzer checks emit/reject payloads against
-        // these (#117).
         var tags = new List<TagApplication>();
         while (Kind == TokenKind.At)
             tags.Add(ParseTagApplication());
@@ -1138,10 +952,6 @@ public sealed partial class Parser
         return Spanned(new FieldDecl(name.Value, type,
             tags.Count > 0 ? tags : Array.Empty<TagApplication>(), null, null, loc));
     }
-
-    // -------------------------------------------------------------------------
-    // Shape and entity declarations
-    // -------------------------------------------------------------------------
 
     private ShapeDecl ParseShapeDecl(DocComment? doc, IReadOnlyList<TagApplication> tags)
     {
@@ -1231,12 +1041,6 @@ public sealed partial class Parser
         return traits;
     }
 
-    /// <summary>
-    /// Parses a shape/entity body: braces around members (fields, checks,
-    /// transitions, examples, implement blocks) separated by newlines or
-    /// commas. Recovers at member boundaries so one broken field doesn't hide
-    /// errors in the rest of the body.
-    /// </summary>
     private List<AstNode> ParseShapeBody(string kind, string name)
     {
         Expect(TokenKind.LBrace, $"to open the body of {kind} `{name}`");
@@ -1284,10 +1088,6 @@ public sealed partial class Parser
         };
     }
 
-    // -------------------------------------------------------------------------
-    // Example blocks
-    // -------------------------------------------------------------------------
-
     private ExampleBlock ParseExampleBlock(DocComment? doc = null)
     {
         var loc = Loc;
@@ -1316,10 +1116,6 @@ public sealed partial class Parser
         ExpectTerminator(TokenKind.RBrace, $"to close example `{name.Value}`");
         return Spanned(new ExampleBlock(name.Value, fields, loc) { Doc = doc, Type = type });
     }
-
-    // -------------------------------------------------------------------------
-    // Implement blocks
-    // -------------------------------------------------------------------------
 
     private ImplementBlock ParseImplementBlock()
     {
@@ -1363,10 +1159,6 @@ public sealed partial class Parser
         var sourcePath = ParseDottedNamePath();
         return Spanned(new FieldAliasMapping(traitField.Value, sourcePath, loc));
     }
-
-    // -------------------------------------------------------------------------
-    // Tag declarations
-    // -------------------------------------------------------------------------
 
     private TagDecl ParseTagDecl()
     {
@@ -1415,10 +1207,6 @@ public sealed partial class Parser
             name.Value, false, Array.Empty<string>(), Array.Empty<FieldDecl>(), loc));
     }
 
-    // -------------------------------------------------------------------------
-    // Projections
-    // -------------------------------------------------------------------------
-
     private ProjectionDecl ParseProjectionDecl()
     {
         var loc = Loc;
@@ -1429,9 +1217,6 @@ public sealed partial class Parser
             help: "projections declare the event union they fold: `projection Dashboard handles OrderEvent { ... }`");
         var eventType = ParseTypeRefInternal();
 
-        // #370: the optional error channel. Spelled exactly like a function's —
-        // `rejects <TypeRef>` after the clause that shapes the result — so one
-        // rejection contract syntax covers every declaration that has one.
         TypeRef? rejects = null;
         if (Kind == TokenKind.Rejects)
         {
@@ -1513,10 +1298,6 @@ public sealed partial class Parser
         return Spanned(new WhenHandler(variant.Value, binding.Value, body, loc));
     }
 
-    // -------------------------------------------------------------------------
-    // Functions
-    // -------------------------------------------------------------------------
-
     private FunctionDecl ParseBodyFunction(DocComment? doc)
     {
         var loc = Loc;
@@ -1533,8 +1314,6 @@ public sealed partial class Parser
         var returnType = ParseTypeRefInternal();
         SkipNewlines();
 
-        // Signature clauses, in any order: rejects / using / fulfills / check /
-        // verify (with or without forall).
         TypeRef? rejects = null;
         IReadOnlyList<TypeRef> moreRejects = Array.Empty<TypeRef>();
         IReadOnlyList<string>? capabilities = null;
@@ -1622,17 +1401,6 @@ public sealed partial class Parser
         });
     }
 
-    /// <summary>
-    /// After a function name, a <c>&lt;</c> can only be an attempted
-    /// type-parameter list — <c>pure Process&lt;T&gt;(…)</c> (#399 case 5). Type
-    /// parameters are introduced only by <c>shape</c>/<c>union</c>/<c>entity</c>
-    /// declarations; a function signature may mention only concrete
-    /// instantiations (§3.9.1, data-not-logic). No speculation is needed: the
-    /// only other production that could start here is the parameter list's
-    /// <c>(</c>. Emitting the dedicated TRULIC2091 here replaces the misleading
-    /// "expected `(`" that <see cref="ParseParamListOrEmpty"/> would otherwise
-    /// raise on the <c>&lt;</c>.
-    /// </summary>
     private void RejectGenericFunction(string functionName)
     {
         if (Kind != TokenKind.LessThan)
@@ -1677,9 +1445,6 @@ public sealed partial class Parser
         var returnType = ParseTypeRefInternal();
         SkipNewlines();
 
-        // Externs carry a justification, precondition checks and verification
-        // clauses (in any order, matching pure/contextual functions) but never
-        // a body: the check guards run in the generated wrapper before the host impl.
         string? because = null;
         SourceLocation? becauseLocation = null;
         var checks = new List<CheckClause>();
@@ -1730,10 +1495,6 @@ public sealed partial class Parser
         });
     }
 
-    /// <summary>
-    /// Tag annotations preceding a function's return type:
-    /// <c>): @Tag* TypeRef</c>, symmetric with parameter syntax.
-    /// </summary>
     private IReadOnlyList<TagApplication> ParseReturnTags()
     {
         if (Kind != TokenKind.At)
@@ -1745,25 +1506,13 @@ public sealed partial class Parser
         return tags;
     }
 
-    // -------------------------------------------------------------------------
-    // Verify blocks
-    // -------------------------------------------------------------------------
-
-    /// <summary>The expectation forms each verify context supports.</summary>
     private enum VerifyExpectationSet
     {
-        /// <summary>Function verifies: equality (+emits), pattern, tagged, rejects, comparison.</summary>
         Full,
 
-        /// <summary>Transition verifies, and the retired projection's rows:
-        /// pattern, equality, rejects.</summary>
         Transition,
     }
 
-    /// <summary>
-    /// A function's <c>verify</c> clause: example rows, or a universal claim
-    /// when <c>forall</c> follows the header.
-    /// </summary>
     private void AddFunctionVerify(DocComment? doc, List<VerifyBlock> verifies, List<ForallBlock> foralls)
     {
         if (IsForallVerify())
@@ -1781,10 +1530,6 @@ public sealed partial class Parser
         }
     }
 
-    /// <summary>
-    /// Whether the <c>verify</c> at the cursor is followed, after its label and
-    /// an optional <c>fulfills(...)</c>, by <c>forall</c>.
-    /// </summary>
     private bool IsForallVerify()
     {
         var offset = 1;
@@ -1810,11 +1555,6 @@ public sealed partial class Parser
         return Peek(offset).Kind == TokenKind.Forall;
     }
 
-    /// <summary>
-    /// <c>proof</c> and <c>conjecture</c> are not keywords: a universal claim is
-    /// <c>verify "…" forall (…)</c>. A row-leading identifier of either name
-    /// followed by a label is the removed spelling.
-    /// </summary>
     private bool IsRemovedClaimKeyword() =>
         Kind == TokenKind.Identifier
         && Current.Value is "proof" or "conjecture"
@@ -1848,10 +1588,6 @@ public sealed partial class Parser
         return Spanned(new VerifyBlock(name, assertions, fulfills, loc) { Doc = doc });
     }
 
-    /// <summary>
-    /// The header every verify site shares: the required name, an optional
-    /// <c>fulfills(...)</c> list, and the opening brace (§6.8).
-    /// </summary>
     private (string Name, IReadOnlyList<string> Fulfills) ParseVerifyHeader()
     {
         var name = ExpectVerifyName();
@@ -1875,12 +1611,6 @@ public sealed partial class Parser
     {
         var loc = Loc;
 
-        // The leading subject application (ADR-0012): the terse parenthesized
-        // sugar `(args)` or the explicit keyword form `it(args)`. Both desugar
-        // to the same input tuple; a leading `(` at row start is always an
-        // application (there is no one-tuple-vs-grouping ambiguity). Any *other*
-        // `it(...)` in the row (the expectation, or nested in an input) parses
-        // as an ItExpr application and is lowered later.
         var explicitSubject = Kind == TokenKind.It;
         if (explicitSubject)
         {
@@ -1905,7 +1635,6 @@ public sealed partial class Parser
         return Spanned(new VerifyAssertion(inputs, expectation, loc) { SubjectExplicit = explicitSubject });
     }
 
-    /// <summary>A verify input: a named input (<c>Moment: "..."</c>) or an expression.</summary>
     private AstNode ParseVerifyInput()
     {
         var writtenLocation = Loc;
@@ -1933,11 +1662,6 @@ public sealed partial class Parser
             case TokenKind.EqualEqual:
                 return ParseEqualityExpectation(set, loc);
 
-            // A `rejects` row parses in every set. In the retired projection
-            // (#744 D5) it parses whether or not the header declares a
-            // contract, so TRULIC2160 is the one refusal and `compile fix`
-            // merges the row; the merged block refuses a row its group cannot
-            // produce as TRULIC2007, as for any row of facts.
             case TokenKind.Rejects:
                 {
                     Advance();
@@ -1971,11 +1695,6 @@ public sealed partial class Parser
         }
     }
 
-    // Comparison expectations (`is not`, `!=`, `<`, `<=`, `>`, `>=`) carry an
-    // implicit LHS (the call result) and are only meaningful for function
-    // verifies; a transition row and a row of facts state equality or a pattern.
-    // Shared by the `is not` and operator-prefixed expectation branches so the
-    // two report the same diagnostic.
     private ParseFailureException ComparisonOnlyInFunctionVerifies() =>
         Error(
             "comparison expectations (`is not`, `!=`, `<`, `<=`, `>`, `>=`) are only supported in function verifies",
@@ -1986,9 +1705,6 @@ public sealed partial class Parser
     {
         Advance(); // is
 
-        // is { Field: value, predicate, ... } — a structural pattern whose
-        // items are each either a `Path: Value` equality or a bare Boolean
-        // predicate (e.g. `Total > 50.00`, `Items.contains(x)`).
         if (Kind == TokenKind.LBrace)
         {
             Advance();
@@ -2001,11 +1717,6 @@ public sealed partial class Parser
             return Spanned(new VerifyExpectation(null, items, null, null, null, loc) { TrailingComma = trailingComma });
         }
 
-        // is not value — negated equality. The `not` sits immediately after
-        // `is`, which distinguishes it from `is value not tagged [...]` (where
-        // `not` follows the value). It is a comparison, so it is gated to
-        // function verifies like the other implicit-LHS comparison operators,
-        // and a trailing tag clause is rejected.
         if (Kind == TokenKind.Not)
         {
             if (set != VerifyExpectationSet.Full)
@@ -2018,9 +1729,6 @@ public sealed partial class Parser
 
         var value = ParseExpr();
 
-        // is value tagged [@Tag, ...] / is value not tagged [@Tag, ...] —
-        // function verifies only. Both carry equality semantics (the tags are
-        // a sidecar), so the keyword stays `is`.
         if (Kind == TokenKind.Tagged || (Kind == TokenKind.Not && Peek().Kind == TokenKind.Tagged))
         {
             if (set != VerifyExpectationSet.Full)
@@ -2029,8 +1737,6 @@ public sealed partial class Parser
                     Current,
                     help: "tagged-value expectations (`is value tagged [...]`) are only supported in function verifies");
 
-            // `not tagged [...]` negates the expectation: the value must NOT
-            // carry the listed tags (declassification assertion).
             var notTagged = Match(TokenKind.Not);
             Expect(TokenKind.Tagged, notTagged ? "after `not`" : "after the expected value");
             Expect(TokenKind.LBracket, "after `tagged` to list the expected tags");
@@ -2044,24 +1750,13 @@ public sealed partial class Parser
             });
         }
 
-        // Bare `is value` — equality, allowed in every verify context (a
-        // synonym for `== value`, kept as written for the formatter).
         return Spanned(new VerifyExpectation(value, null, null, null, null, loc) { SpelledIs = true });
     }
 
-    /// <summary>
-    /// One item inside an <c>is { … }</c> pattern: a <c>Path: Value</c>
-    /// equality when a dotted field path is followed by <c>:</c>, otherwise a
-    /// bare Boolean predicate expression.
-    /// </summary>
     private VerifyPatternItem ParseVerifyPatternItem()
     {
         var loc = Loc;
 
-        // Colon-bound field expectation (ADR-0012): `Field: <expectation>` where
-        // the expectation is a value (equality), a comparison predicate
-        // (`Total: > 30.00`), a predicate chain (`Total: > 30.00 && < 100.00`,
-        // desugared to a conjunction), or a nested `{ }` block (structural).
         if (LooksLikeFieldPath())
         {
             var path = ParseDottedNamePath(out var pathSpans);
@@ -2079,24 +1774,17 @@ public sealed partial class Parser
                 });
             }
 
-            // Nested structural block: each entry is desugared into a comparison
-            // rooted at `Field.<entry>` and folded into one conjunction.
             if (Kind == TokenKind.LBrace)
             {
                 var predicate = ParseNestedFieldExpectation(path, pathSpans);
                 return Spanned(new VerifyPatternItem(null, predicate, loc) { ColonBound = true });
             }
 
-            // Plain value: a `Field: value` equality (kept as a FieldAssignment so
-            // the emitter's typed equality coercion applies).
             var value = ParseExpr();
             var field = Spanned(new FieldAssignment(path, value, loc) { PartSpans = pathSpans });
             return Spanned(new VerifyPatternItem(field, null, loc) { ColonBound = true });
         }
 
-        // A bare whole-subject predicate (`Items.contains(x)`), or a colon-less
-        // field comparison (`Total > 30.00`) that the analyzer flags (TRULIC2068)
-        // and analysis can report the unsupported field syntax.
         var bare = ParseExpr();
         return Spanned(new VerifyPatternItem(null, bare, loc));
     }
@@ -2105,22 +1793,11 @@ public sealed partial class Parser
         TokenKind.LessThan or TokenKind.GreaterThan or TokenKind.LessEqual
         or TokenKind.GreaterEqual or TokenKind.EqualEqual or TokenKind.NotEqual;
 
-    /// <summary>An expression for a colon-bound field path used as the left of a
-    /// desugared comparison: a bare name is an <see cref="IdentifierExpr"/>, a
-    /// dotted path a <see cref="QualifiedIdentifierExpr"/> — both root at the
-    /// verify subject through the emitter/verification predicate rewrite.</summary>
-    /// <param name="spans">Where each name of <paramref name="path"/> is
-    /// written, an outer block's names included.</param>
     private static AstNode FieldPathExpr(IReadOnlyList<string> path, SourceLocation loc, IReadOnlyList<NameSpan> spans) =>
         path.Count == 1
             ? new IdentifierExpr(path[0], loc)
             : new QualifiedIdentifierExpr(path, loc) { PartSpans = spans.Count == path.Count ? spans : null };
 
-    /// <summary>
-    /// Parses a field expectation comparison chain (`&gt; 30.00 &amp;&amp; &lt; 100.00`): each
-    /// conjunct is a bare comparison whose implicit left operand is the bound
-    /// field, desugared to <c>Field &gt; 30.00 &amp;&amp; Field &lt; 100.00</c>.
-    /// </summary>
     private AstNode ParseFieldExpectationChain(IReadOnlyList<string> path, IReadOnlyList<NameSpan> spans)
     {
         AstNode result = ParseOneFieldComparison(path, spans);
@@ -2144,13 +1821,6 @@ public sealed partial class Parser
         return Spanned(new BinaryExpr(FieldPathExpr(path, loc, spans), op.Value, rhs, loc));
     }
 
-    /// <summary>
-    /// Parses a nested structural expectation (`{ Qty: 2, Price: > 0.00 }`) bound
-    /// to <paramref name="parent"/>, desugaring every entry into a predicate
-    /// rooted at <c>parent.Entry</c> and folding them into one conjunction. A
-    /// plain value entry becomes an equality (<c>==</c>); a comparison entry
-    /// keeps its operator; a further nested block recurses.
-    /// </summary>
     private AstNode ParseNestedFieldExpectation(IReadOnlyList<string> parent, IReadOnlyList<NameSpan> parentSpans)
     {
         var loc = Loc;
@@ -2187,18 +1857,10 @@ public sealed partial class Parser
         if (Kind == TokenKind.LBrace)
             return ParseNestedFieldExpectation(fullPath, fullSpans);
 
-        // Synthetic equality: anchor the desugared nodes at the entry start, not
-        // past the parsed value, so diagnostic / formatting spans stay accurate.
         var value = ParseExpr();
         return Spanned(new BinaryExpr(FieldPathExpr(fullPath, loc, fullSpans), "==", value, loc));
     }
 
-    /// <summary>
-    /// Lookahead: a pattern item is a <c>Path: Value</c> equality when the
-    /// current position is a dotted field path (<c>Name(.Name)*</c>) followed
-    /// by a colon. Anything else (a comparison, a method call, a bare member)
-    /// is a Boolean predicate.
-    /// </summary>
     private bool LooksLikeFieldPath()
     {
         var i = _pos;
@@ -2209,13 +1871,6 @@ public sealed partial class Parser
         return TokenAt(i).Kind == TokenKind.Colon;
     }
 
-    /// <summary>
-    /// Tag clauses (<c>tagged [...]</c> / <c>not tagged [...]</c>) attach only
-    /// to equality expectations (<c>is</c> / <c>==</c>). A comparison
-    /// expectation followed by a tag clause is reported as
-    /// <see cref="DiagnosticCodes.TagOnComparisonExpectation"/> instead of
-    /// being left to derail the verify block's terminator.
-    /// </summary>
     private void RejectTagClauseOnComparison(string op)
     {
         if (Kind == TokenKind.Tagged || (Kind == TokenKind.Not && Peek().Kind == TokenKind.Tagged))
@@ -2231,8 +1886,6 @@ public sealed partial class Parser
         Advance(); // ==
         var value = ParseExpr();
 
-        // Optional `emits [...]` suffix — function verifies only. It may sit on
-        // the next line, so the newlines are restored when no emits follows.
         if (set == VerifyExpectationSet.Full)
         {
             var saved = _pos;
@@ -2253,21 +1906,11 @@ public sealed partial class Parser
         return Spanned(new VerifyExpectation(value, null, null, null, null, loc));
     }
 
-    // -------------------------------------------------------------------------
-    // Forall blocks (#200)
-    // -------------------------------------------------------------------------
-
     private ForallBlock ParseForallBlock() =>
         ParseForallBlock(
             static kind => kind is TokenKind.LParen or TokenKind.It,
             parser => parser.ParseFunctionVerifyAssertion(forall: true));
 
-    /// <summary>
-    /// A <c>verify … forall</c> block in a <c>transitions</c> block (#744). Its
-    /// rows call one transition, <c>Fail(state, attempts) == Failed</c>, over
-    /// the bindings: the claim is about that transition, and a row that calls
-    /// another is a parse error at the row's transition name.
-    /// </summary>
     private ForallBlock ParseTransitionForallBlock()
     {
         string? entry = null;
@@ -2358,31 +2001,16 @@ public sealed partial class Parser
         });
     }
 
-    // -------------------------------------------------------------------------
-    // Transitions
-    // -------------------------------------------------------------------------
-
-    /// <summary>What the <c>transitions</c> block being parsed governs.</summary>
     private enum TransitionsHost
     {
-        /// <summary>A union's own block: the union value is the state.</summary>
         Union,
-        /// <summary><c>transitions on Field</c>: the field is the state.</summary>
         Field,
-        /// <summary>A shape's or an entity's block with no field: the record is the state.</summary>
         WholeRecord,
     }
 
     private TransitionsHost _transitionsHost;
     private bool _inHandles;
 
-    /// <summary>
-    /// A <c>transitions</c> block. On a shape or an entity it is
-    /// <c>transitions on Field { … }</c>, or <c>transitions { … }</c> when
-    /// the whole record is the state; inside a union
-    /// (<paramref name="unionHost"/>) it is <c>transitions { … }</c> and the
-    /// whole union value is the state.
-    /// </summary>
     private TransitionsBlock ParseTransitionsBlock(bool unionHost = false)
     {
         var loc = Loc;
@@ -2463,9 +2091,6 @@ public sealed partial class Parser
             }
             else if (Kind == TokenKind.Handles && Peek().Kind == TokenKind.TypeIdentifier)
             {
-                // The head a group of facts had before its union's name alone
-                // headed it (#744). It was never released, so nothing
-                // rewrites it.
                 throw Error(
                     "a fact group is headed by its union's name alone: `handles` is not written",
                     Current,
@@ -2531,10 +2156,6 @@ public sealed partial class Parser
         });
     }
 
-    /// <summary>
-    /// <c>init { Field: value, … }</c> (#744): the record a shape's or an
-    /// entity's block starts from. A union's block has no record to seed.
-    /// </summary>
     private List<FieldAssignment> ParseInitRecord(TransitionsHost host)
     {
         Advance(); // init
@@ -2556,10 +2177,6 @@ public sealed partial class Parser
         return fields;
     }
 
-    /// <summary>
-    /// <c>init State</c>: the state the block starts in. A payload is
-    /// reserved; a whole-record block seeds a record instead.
-    /// </summary>
     private string ParseInitState(TransitionsHost host)
     {
         Advance(); // init
@@ -2583,18 +2200,11 @@ public sealed partial class Parser
         return state.Value;
     }
 
-    /// <summary>
-    /// The retired keyword <c>never</c> replaced, at a transitions member position. It is
-    /// read as a word rather than a keyword, so the language no longer
-    /// reserves it; an entry name is a type identifier and cannot collide.
-    /// </summary>
     private bool IsRetiredForbidden =>
         Kind == TokenKind.Identifier && Current.Value == RetiredTransitionSpellings.Forbidden;
 
     private void ParseNeverMember(List<NeverTransitionEntry> never)
     {
-        // A one-line claim is located at its keyword; a claim inside the
-        // retired block form at its own source state.
         var keywordLoc = Loc;
         var retired = IsRetiredForbidden;
         Advance(); // never
@@ -2616,8 +2226,6 @@ public sealed partial class Parser
                     help: "write each claim on its own line: `never Shipped => Draft`");
             }
 
-            // The retired block form, kept readable so `compile fix` can
-            // rewrite it to one `never` line per claim.
             Advance();
             SkipNewlines();
             var firstEntry = never.Count;
@@ -2691,14 +2299,6 @@ public sealed partial class Parser
         return Spanned(new NeverTransitionEntry(sources, target.Value, because, loc) { FromInit = fromInit });
     }
 
-    /// <summary>
-    /// The source of an arrow or a <c>never</c> claim: a state, the creation
-    /// source <c>init</c>, or a bracketed list of them. On an arrow
-    /// (<paramref name="patterns"/>) a source is a pattern of #1241's D16
-    /// grammar that names its state and may bind (<c>Hold h</c>,
-    /// <c>Booking(rid)</c>, <c>Hold { Until: u }</c>, #744); a <c>never</c>
-    /// claim names states alone.
-    /// </summary>
     private (List<string> Names, bool FromInit, List<AstNode>? Patterns) ParseTransitionSources(bool patterns = true)
     {
         var fromInit = false;
@@ -2750,13 +2350,6 @@ public sealed partial class Parser
         return (names.Where(n => n is not null).Select(n => n!).ToList(), fromInit, binds ? written : null);
     }
 
-    /// <summary>
-    /// A pattern at a fact's head or an arrow's source (#744): #1241's D16
-    /// arm grammar, read by the same parser as a <c>match</c> arm. It names a
-    /// case and binds names only; a sub-pattern that tests a value (a
-    /// literal, a comparison, a nested case) is reserved (TRULIC1014), since
-    /// a condition on an arrow is its <c>when</c> guard.
-    /// </summary>
     private AstNode BindingOnlyPattern(string role)
     {
         var start = Current;
@@ -2772,8 +2365,6 @@ public sealed partial class Parser
         }
         if (Trulic.Compiler.Analysis.TransitionPatterns.FirstTest(pattern) is { } test)
         {
-            // A path or a nested destructure binds only, but it reads into a
-            // field of the case, which a source or a head does not read.
             if (test is FieldAssignment { Path.Count: > 1 } or ConstructExpr)
             {
                 var state = Trulic.Compiler.Analysis.TransitionPatterns.StateName(pattern);
@@ -2795,12 +2386,6 @@ public sealed partial class Parser
         return pattern;
     }
 
-    /// <summary>
-    /// A named transition: one arrow after a colon (<c>Ship: Paid =&gt; Shipped</c>)
-    /// or a block of arrows (<c>Fail(reason: Reason) { … }</c>). A parameterless
-    /// transition writes no parentheses; <c>Ship()</c> parses and is refused at
-    /// analysis, so <c>compile fix</c> can drop them.
-    /// </summary>
     private TransitionEntry ParseTransitionEntry(DocComment? doc = null, bool clausesOnlyAllowed = false)
     {
         var loc = Loc;
@@ -2814,9 +2399,6 @@ public sealed partial class Parser
             emptyParens = parameters.Count == 0;
         }
 
-        // `Name(params) because "…" { … }` (§3.6.3, #744): why the transition
-        // exists. The header states it for a block of arrows; an arrow states
-        // its own on the line after it.
         string? rationale = null;
         if (Kind == TokenKind.Because)
         {
@@ -2843,9 +2425,6 @@ public sealed partial class Parser
             });
         }
 
-        // A clauses-only transition (#744, Q5): on a shape's or an entity's
-        // `on Field` block, the header names a transition of the field's
-        // union and the clauses below it add to that transition's arrows.
         if (clausesOnlyAllowed && rationale is null && Kind != TokenKind.LBrace
             && (NextPastNewlinesIs(TokenKind.Check) || NextPastNewlinesIs(TokenKind.With) || NextPastNewlinesIs(TokenKind.Fulfills)))
         {
@@ -2872,8 +2451,6 @@ public sealed partial class Parser
             ConsumeMemberSep();
         }
 
-        // `otherwise rejects E.Member` closes the guarded chains (#744). It is
-        // the block's last member: an arrow after it could never be reached.
         AstNode? otherwise = null;
         SourceLocation? otherwiseLocation = null;
         if (IsOtherwise())
@@ -2907,18 +2484,6 @@ public sealed partial class Parser
         });
     }
 
-    /// <summary>
-    /// A transition arrow's target: a variant reference (<c>Submitted</c>,
-    /// <c>Status.Submitted</c>), a payload-carrying variant call
-    /// (<c>Cancelled(reason)</c>), or <c>unchanged</c> (null). Parsed as a
-    /// postfix expression, deliberately <b>below</b> the expression
-    /// <c>with</c>-suffix level (<see cref="ParseExpr"/>): a <c>with { … }</c>
-    /// after the target is the transition's own update clause — parsed by
-    /// <see cref="ParseTransitionArrow"/> — never an expression with-suffix
-    /// folded into the target. Using <see cref="ParseExpr"/> here made the same
-    /// arrow parse to two different ASTs depending only on whether <c>with</c>
-    /// sat on the same line as the target (#495).
-    /// </summary>
     private AstNode? ParseTransitionTarget()
     {
         if (Kind == TokenKind.Identifier && Current.Value == "unchanged")
@@ -2929,7 +2494,6 @@ public sealed partial class Parser
         return ParsePostfixExpr();
     }
 
-    /// <summary>Whether, past any newlines, the next token is <paramref name="kind"/>.</summary>
     private bool NextPastNewlinesIs(TokenKind kind)
     {
         var i = _pos;
@@ -2938,11 +2502,6 @@ public sealed partial class Parser
         return TokenAt(i).Kind == kind;
     }
 
-    /// <summary>
-    /// One arrow and its clauses. With <paramref name="clausesOnly"/> (#744,
-    /// Q5), only the clauses: what a clauses-only transition writes under its
-    /// header, returned on an arrow with no source and no target.
-    /// </summary>
     private TransitionArrow ParseTransitionArrow(bool clausesOnly = false)
     {
         var loc = Loc;
@@ -3000,8 +2559,6 @@ public sealed partial class Parser
                 help: "transition arrows are written `Source => Target`");
             if (Kind == TokenKind.With)
             {
-                // `=> with { … }` (#744) keeps the state, and its updates
-                // stand where the target would; the other clauses follow.
                 targetOmitted = true;
                 ParseWith();
                 if (emptyWith)
@@ -3021,24 +2578,14 @@ public sealed partial class Parser
                 }
             }
 
-            // Each clause may sit on its own line. The newlines before a token
-            // that starts no clause stay, as the separator to the next member.
-            // `when` comes first (#744): it decides whether the arrow is taken at
-            // all, and the clauses after it run only when it is.
             if (NextPastNewlinesIs(TokenKind.When))
             {
                 SkipNewlines();
                 Advance(); // when
-                // Below the `with` suffix, as the target is (#495): a guard is a
-                // Boolean, which takes no update, so a `with { … }` after it is
-                // the arrow's own update clause.
                 guard = ParseLogicalOr();
             }
         }
 
-        // The arrow's own `because` (§3.6.3, #744) comes right after the
-        // arrow and its `when`, before the clauses: a `because` after a
-        // `check` is that check's.
         string? rationale = null;
         if (!clausesOnly && NextPastNewlinesIs(TokenKind.Because))
         {
@@ -3087,7 +2634,6 @@ public sealed partial class Parser
         });
     }
 
-    /// <summary>The clauses under a clauses-only transition's header (#744, Q5).</summary>
     private TransitionArrow ParseTransitionClauses()
     {
         var clauses = ParseTransitionArrow(clausesOnly: true);
@@ -3097,17 +2643,6 @@ public sealed partial class Parser
         return clauses;
     }
 
-    /// <summary>
-    /// Whether the member at the cursor is a group of facts (#744),
-    /// <c>Union { Variant[(binding)]: … }</c>, rather than a transition's
-    /// block of arrows, <c>Name { Source =&gt; Target }</c>. A qualified head
-    /// can only mean a union, since a transition's name is one word, and
-    /// <see cref="ParseFactGroup"/> refuses it naming the bare head. Otherwise the
-    /// first member inside tells: a fact names a variant followed by its
-    /// binding, a colon or a brace, and an arrow starts from a source
-    /// followed by <c>=&gt;</c> or a comma. A block with nothing inside is a
-    /// transition's; one named after a union is refused at analysis.
-    /// </summary>
     private bool IsFactGroupHead()
     {
         var i = _pos + 1;
@@ -3127,13 +2662,6 @@ public sealed partial class Parser
         return IsTypeNameStart(TokenAt(i).Kind) && MemberIsFact(i);
     }
 
-    /// <summary>
-    /// Whether the member that starts at token <paramref name="i"/> is a
-    /// fact: its head, a pattern (#744, #1241 D16), is followed by a colon or
-    /// by the brace of its block of arrows, where an arrow's source is
-    /// followed by <c>=&gt;</c>. A parenthesised payload, a type argument
-    /// list and a record payload (<c>{ Field: … }</c>) are part of the head.
-    /// </summary>
     private bool MemberIsFact(int i)
     {
         var depth = 0;
@@ -3177,21 +2705,11 @@ public sealed partial class Parser
         }
     }
 
-    /// <summary>
-    /// <c>Union { … }</c> (#744): the facts a block takes, one member per
-    /// variant, <c>Variant[(binding)]: Source =&gt; Target</c> or a block of
-    /// arrows, <c>Variant[(binding)] { … }</c>. A fact is refused only
-    /// through its own check, so no head declares an error; analysis gives
-    /// the group the one its first check rejects with
-    /// (<c>TransitionRejections.FactError</c>).
-    /// </summary>
     private HandlesGroup ParseFactGroup()
     {
         var loc = Loc;
         if (Peek().Kind == TokenKind.Dot)
         {
-            // A group is headed by its union's bare name (#744), so two
-            // spellings of one union never head two groups of a block.
             var head = Current;
             var parts = new List<string> { head.Value };
             for (var i = _pos + 1; TokenAt(i).Kind == TokenKind.Dot && TokenAt(i + 1).Kind == TokenKind.TypeIdentifier; i += 2)
@@ -3234,8 +2752,6 @@ public sealed partial class Parser
         return Spanned(new HandlesGroup(union, facts, loc));
     }
 
-    /// <summary>One fact of a group: its head, a pattern that names the
-    /// case and binds (#744, #1241 D16), and its arrows.</summary>
     private TransitionEntry ParseFactEntry(DocComment? doc)
     {
         var loc = Loc;
@@ -3270,7 +2786,6 @@ public sealed partial class Parser
         });
     }
 
-    /// <summary>Whether the current token is the contextual word <c>otherwise</c>.</summary>
     private bool IsOtherwise() => Kind == TokenKind.Identifier && Current.Value == "otherwise";
 
     private VerifyBlock ParseTransitionVerifyBlock(DocComment? doc = null)
@@ -3296,13 +2811,6 @@ public sealed partial class Parser
         return Spanned(new VerifyBlock(name, assertions, fulfills, loc) { Doc = doc });
     }
 
-    /// <summary>
-    /// A row of facts (#744): <c>[e1, e2] is …</c>, <c>== …</c> or
-    /// <c>rejects …</c>, folding from the block's seed, or
-    /// <c>[e1, e2] from State is …</c>, folding from a state the row names.
-    /// <c>from</c> is a soft keyword: only here, after the sequence, does the
-    /// word start the state. The state is the row's second input.
-    /// </summary>
     private VerifyAssertion ParseFactSequenceRow()
     {
         var loc = Loc;
@@ -3338,8 +2846,6 @@ public sealed partial class Parser
         var args = ParseCommaSep(ParseVerifyInput, TokenKind.RParen);
         Expect(TokenKind.RParen, "to close the transition call");
 
-        // The callee identifier ends at the transition name token, not at the
-        // closing `)` that `Spanned`/`PrevEnd` would give here — stamp its own end.
         var callee = new IdentifierExpr(name.Value, loc) { End = new SourceLocation(name.EndLine, name.EndColumn) };
         var call = Spanned(new CallExpr(callee, args, loc));
 

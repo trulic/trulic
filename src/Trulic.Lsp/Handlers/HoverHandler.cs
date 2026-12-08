@@ -8,17 +8,8 @@ using Trulic.Verification;
 
 namespace Trulic.Lsp.Handlers;
 
-/// <summary>Result of a hover request — Markdown-formatted info.</summary>
 public record HoverResult(string Markdown);
 
-/// <summary>
-/// Produces hover documentation for the symbol at a given position: the
-/// signature, the <c>///</c> summary, and for a declaration with claims or
-/// measured mutants one status line from the live verification results and
-/// mutation evidence (build result or live rows-only check, #922, #1463).
-/// The module header shows the module's rationale; any other expression, its
-/// inferred type.
-/// </summary>
 public static class HoverProvider
 {
     public static HoverResult? GetHover(
@@ -39,8 +30,6 @@ public static class HoverProvider
         if (TemporalCallHover(workspace, uri, line, column) is { } timeCall)
             return timeCall;
 
-        // A name that declares nothing here is an expression: its hover is
-        // the type the typing pass gives it (#1241, D5).
         var result = SymbolFinder.FindSymbolAtPosition(workspace, uri, line, column);
         if (result is null)
             return AliasRejectionHover(workspace, uri, line, column)
@@ -49,8 +38,6 @@ public static class HoverProvider
         var sourceUri = module is not null && string.Equals(module.Name, result.Symbol.ModuleName, StringComparison.Ordinal)
             ? uri
             : workspace.GetUriForModule(result.Symbol.ModuleName);
-        // A value a transition rejects with shows the declared error it
-        // rejects with, read in the module that writes it (D38).
         Func<AstNode, string?> rejectedError = payload => sourceUri is null
             ? null
             : workspace.ReadTyped(sourceUri, (_, analysis) => TransitionRejections.ValueErrorSpelling(payload, analysis));
@@ -58,9 +45,6 @@ public static class HoverProvider
         if (markdown is null)
             return InferredTypeProvider.HoverAt(workspace, uri, line, column);
 
-        // A fact group's head (#744) says what the group promises: unlike a
-        // command, which a state with no arrow refuses, a fact is taken in
-        // every state.
         if (result.Symbol.Declaration is UnionDecl union && module is not null && IsOnFactGroupHead(module, line, column))
             markdown = AppendStatus(markdown,
                 $"Facts: every state takes every variant of `{union.Name}`. A fact has already happened, " +
@@ -118,8 +102,6 @@ public static class HoverProvider
         });
     }
 
-    /// <summary>Whether the position is on the union name that heads one of
-    /// the module's fact groups.</summary>
     private static bool IsOnFactGroupHead(ModuleDecl module, int line, int column) =>
         module.Declarations
             .Select(declaration => declaration switch
@@ -136,11 +118,6 @@ public static class HoverProvider
                     ? end.Column
                     : group.Union.Location.Column + group.Union.Name.Length));
 
-    /// <summary>
-    /// The hover of an alias's own rejection (#751): its scoped name and the
-    /// message its check states, wherever the name is written (the check, a
-    /// <c>rejects</c> clause, a row, an arm, a <c>reject</c> statement).
-    /// </summary>
     private static HoverResult? AliasRejectionHover(TrulicWorkspace workspace, string uri, int line, int column)
     {
         if (workspace.GetSymbolGraph().FindSymbolAt(uri, line, column) is not { Kind: SymbolKind.Variant } key)
@@ -218,11 +195,6 @@ public static class HoverProvider
         };
     }
 
-    /// <summary>
-    /// The status line's counts of the declaration's verify rows and of its
-    /// forall claims by outcome; empty when it declares none. A claim the
-    /// scheduler has not answered yet counts as pending.
-    /// </summary>
     private static List<string> StatusParts(AstNode declaration, string sourceUri, VerificationStateStore states)
     {
         IReadOnlyList<VerificationResult?> rows;
@@ -253,8 +225,6 @@ public static class HoverProvider
         return parts;
     }
 
-    /// <summary>The forall claims counted by the badge each renders as in the
-    /// docs, so <c>sampled(200)</c> is not read as proven.</summary>
     private static string Badges(IReadOnlyList<VerificationResult?> claims)
     {
         string[] order = ["proven", "sampled", "failed", "unverified", "refused", "pending"];
@@ -347,13 +317,6 @@ public static class HoverProvider
         return sb.ToString();
     }
 
-    /// <summary>
-    /// A union's own transitions (#744), after the union's code fence, which
-    /// this closes: a summary, not source, so it sits outside the `trulic`
-    /// fence. One list line per arrow in the one-line spelling and per never
-    /// claim, leaving out the clauses (using, check ... rejects, with,
-    /// fulfills, because); then the states the graph starts and ends in.
-    /// </summary>
     private static void AppendTransitions(
         StringBuilder sb, UnionDecl union, TransitionsBlock transitions, Func<AstNode, string?> rejectedError)
     {
@@ -402,11 +365,6 @@ public static class HoverProvider
             sb.AppendLine().Append(string.Join(" · ", parts));
     }
 
-    /// <summary>
-    /// A Markdown code span around <paramref name="text"/>: the fence is one
-    /// backtick longer than the longest run inside, padded when the text
-    /// starts or ends with a backtick, so a string payload cannot close it.
-    /// </summary>
     private static string CodeSpan(string text)
     {
         var longest = 0;

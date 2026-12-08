@@ -119,7 +119,6 @@ public enum TokenKind
     AndAnd,
     OrOr,
     Bang,
-    /// <summary>`|` between the channels of a function's `rejects` clause.</summary>
     Pipe,
     Equals,
 
@@ -130,22 +129,9 @@ public enum TokenKind
     Newline,
     Eof,
 
-    // Raw text captured by the lexer for blocks whose contents are opaque to
-    // the rest of the grammar (currently just the body of a `rationale { ... }`).
-    // Preserves the original source text verbatim so re-tokenization can't
-    // corrupt whitespace or punctuation spacing (trulic/trulic#172).
     RationaleText,
 }
 
-/// <summary>
-/// A lexed token. <see cref="Line"/>/<see cref="Column"/> are the 1-based start
-/// position; <see cref="EndLine"/>/<see cref="EndColumn"/> are the 1-based
-/// end position, exclusive — one column past the token's last character (so a
-/// single-character token at column 5 ends at column 6). End positions are the
-/// source of truth the parser threads into <see cref="Trulic.Compiler.Ast.AstNode.End"/> for
-/// span-accurate edits and diagnostics; multi-line tokens (rationale bodies)
-/// carry an <see cref="EndLine"/> greater than <see cref="Line"/>.
-/// </summary>
 public sealed record Token(
     TokenKind Kind, string Value, int Line, int Column, int EndLine, int EndColumn)
 {

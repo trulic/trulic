@@ -7,20 +7,9 @@ namespace Trulic.Compiler.Analysis.Binding;
 
 internal sealed class SubjectMemberBindings
 {
-    /// <summary>The names a predicate over <paramref name="subject"/> reads
-    /// as the subject's members (<see cref="FieldTypes"/>).</summary>
     public static ISet<string> FieldNames(TypeRef? subject, ModuleAnalysis analysis) =>
         new HashSet<string>(FieldTypes(subject, analysis).Keys, StringComparer.Ordinal);
 
-    /// <summary>
-    /// The names a predicate over <paramref name="subject"/> reads as the
-    /// subject's members, with their types (#1353): the fields it declares,
-    /// then the members its value carries with no argument (<c>Length</c> of
-    /// a <c>String</c>, <c>Distinct</c> of a <c>List</c>, <c>Year</c> of a
-    /// <c>Date</c>, an alias's <c>Value</c>, and <c>Text</c> on a value that
-    /// is not a record). A declared field wins over a built-in member of the
-    /// same name (#1249).
-    /// </summary>
     public static IReadOnlyDictionary<string, TypeRef> FieldTypes(TypeRef? subject, ModuleAnalysis analysis)
     {
         var bound = subject is null ? null : analysis.BindType(subject);
@@ -34,8 +23,6 @@ internal sealed class SubjectMemberBindings
         return members;
     }
 
-    /// <summary>The fields of the record, or trait, a value of
-    /// <paramref name="bound"/> is through its aliases, or null.</summary>
     private static IReadOnlyList<FieldDecl>? RecordFields(BoundType? bound, ModuleAnalysis analysis) =>
         bound is null ? null : analysis.ResolvedDeclarationOf(bound)?.Declaration switch
         {
@@ -57,12 +44,6 @@ internal sealed class SubjectMemberBindings
                     : group.Single().Type,
                 StringComparer.Ordinal);
 
-    /// <summary>
-    /// The built-in members a value of <paramref name="subject"/> may read
-    /// with no argument. A record has no implicit <c>Text</c>: its rendering
-    /// is never what a verify row means, and a renamed field <c>Text</c> would
-    /// read it silently.
-    /// </summary>
     private static IEnumerable<string> BuiltInMemberNames(BoundType subject, bool isRecord, ModuleAnalysis analysis)
     {
         var resolved = analysis.ResolveBaseType(subject);
@@ -92,15 +73,6 @@ internal sealed class SubjectMemberBindings
         _lexicalNodes = lexicalNodes;
     }
 
-    /// <summary>
-    /// The names under <paramref name="root"/> that read a member of the
-    /// subject: a name headed by one of <paramref name="members"/>
-    /// (<see cref="FieldTypes"/>), unless an inner binder takes it, the head
-    /// of a qualified name spells a type whose case or static value it names
-    /// (<c>DayOfWeek.Tuesday</c>, <see cref="ColorColorCalls"/>), or the
-    /// typing pass read a bare name as the variant its slot asks for
-    /// (<c>Kind: == Text</c>).
-    /// </summary>
     public static SubjectMemberBindings Collect(
         AstNode root,
         IReadOnlyDictionary<string, TypeRef> members,

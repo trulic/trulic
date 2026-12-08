@@ -7,16 +7,8 @@ using ProgressStyle = Trulic.Cli.OutputPolicy.ProgressStyle;
 
 namespace Trulic.Cli.Build;
 
-/// <summary>The measurements a build reuses instead of measuring again.</summary>
 internal sealed record MutationReuse(int Variants, int Declarations);
 
-/// <summary>
-/// Shows a mutation run while it works: a plan line, then a live
-/// display on a terminal or a line at each heartbeat in a log, survivors as
-/// they arrive under <c>--verbose</c>, and the progress snapshot the language
-/// server reads. Only the thread that calls <see cref="Run{T}"/> writes to the
-/// console; the run's workers feed <see cref="MutationProgressTally"/>.
-/// </summary>
 internal sealed class MutationProgressDisplay
 {
     private static readonly TimeSpan Refresh = TimeSpan.FromMilliseconds(100);
@@ -25,8 +17,6 @@ internal sealed class MutationProgressDisplay
     private static readonly TimeSpan FileHeartbeat = TimeSpan.FromSeconds(5);
     private const int SlowestShown = 5;
     private const int BarWidth = 12;
-    // The longest row name ("Looking up variant(s)"), the bar, "100%", the
-    // spinner and the gaps between the five columns.
     private const int ReservedWidth = 21 + BarWidth + 4 + 1 + 5;
 
     private readonly IAnsiConsole _console;
@@ -69,11 +59,6 @@ internal sealed class MutationProgressDisplay
         _survivorLine = survivorLine;
     }
 
-    /// <summary>
-    /// Runs <paramref name="work"/> on a worker thread and shows its progress
-    /// until it returns. A cancelled run prints what it measured, and the
-    /// <see cref="OperationCanceledException"/> reaches the caller.
-    /// </summary>
     public T Run<T>(Func<T> work)
     {
         ArgumentNullException.ThrowIfNull(work);
@@ -139,9 +124,6 @@ internal sealed class MutationProgressDisplay
         }
     }
 
-    /// <summary>One refresh in a log: the plan line once, a heartbeat line
-    /// when <c>OutputPolicy.HeartbeatDue</c> says so, new survivors under
-    /// <c>--verbose</c>, and the progress snapshot.</summary>
     internal void Tick()
     {
         var snapshot = _tally.Snapshot();
@@ -161,8 +143,6 @@ internal sealed class MutationProgressDisplay
                     _lineTenths = tenths;
                     _lastLine = snapshot.Elapsed;
                 }
-                // A tenth with no line yet, such as one reached in the quiet
-                // start, keeps the cursor on its phase until the line prints.
                 if (tenths > _lineTenths) break;
             }
         }
@@ -231,8 +211,6 @@ internal sealed class MutationProgressDisplay
             _console.MarkupLine(Markup.Escape($"  {Duration(spent),7}  {target}, {variants} variant(s)"));
     }
 
-    /// <summary>The declarations the workers spent the most time on, for
-    /// the job summary.</summary>
     public IReadOnlyList<(string Target, TimeSpan Spent, int Variants)> Slowest() => _tally.Slowest(SlowestShown);
 
     internal static string PlanLine(int variants, int declarations, MutationReuse reuse) =>
@@ -263,8 +241,6 @@ internal sealed class MutationProgressDisplay
         return line + ".";
     }
 
-    /// <summary>A live row's name, short enough that the bar fits beside it
-    /// on an 80-column terminal.</summary>
     internal static string LiveDescription(MutationPhase phase)
     {
         var verb = Verb(phase);
@@ -282,8 +258,6 @@ internal sealed class MutationProgressDisplay
         return text;
     }
 
-    /// <summary>The detail column: one line, cut with an ellipsis where the
-    /// terminal ends.</summary>
     private sealed class DetailColumn(Dictionary<int, string> details) : ProgressColumn
     {
         protected override bool NoWrap => true;
@@ -321,8 +295,6 @@ internal sealed class MutationProgressDisplay
     private static string Tally(MutationProgressSnapshot snapshot) =>
         $"{snapshot.Killed} killed, {snapshot.Survived} survived, {snapshot.Equivalent} equivalent";
 
-    /// <summary>The time the phase needs at its rate so far, once it has run
-    /// 5 seconds and finished an item.</summary>
     private static TimeSpan? Remaining(MutationPhaseProgress phase) =>
         phase.Finished || phase.Done == 0 || phase.Done >= phase.Items || phase.Elapsed < TimeSpan.FromSeconds(5)
             ? null

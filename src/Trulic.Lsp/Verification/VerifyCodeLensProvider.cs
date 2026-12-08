@@ -5,17 +5,6 @@ using Trulic.Verification;
 
 namespace Trulic.Lsp.Verification;
 
-/// <summary>
-/// One CodeLens row for a declaration's verification obligation summary.
-/// <see cref="Title"/> follows ADR-0004's short state-word form:
-/// <c>verified</c>, <c>1 failed</c>, <c>running…</c>,
-/// <c>verified · 1 proof refused</c>, etc.
-/// </summary>
-/// <param name="FunctionName">Name of the declaration the CodeLens sits above.</param>
-/// <param name="Line">1-based line of the function declaration.</param>
-/// <param name="Column">1-based column of the function declaration.</param>
-/// <param name="Title">Short state-word summary rendered to the user.</param>
-/// <param name="TargetFunction">The exact outcome owner passed to the details command.</param>
 public sealed record VerifyCodeLens(
     string FunctionName,
     int Line,
@@ -23,25 +12,8 @@ public sealed record VerifyCodeLens(
     string Title,
     string TargetFunction);
 
-/// <summary>
-/// Produces verification CodeLens entries per ADR-0004 §CodeLens text.
-/// The decision tree:
-/// <list type="number">
-///   <item>If any entry on the function is failed → <c>"N failed"</c>
-///   (with extra qualifiers for mixed states).</item>
-///   <item>Else if any entry is unverified → <c>"N unverified"</c>.</item>
-///   <item>Else if any entry is refused → <c>"verified · N refused"</c>.</item>
-///   <item>Else if any entry has no result yet → <c>"running…"</c>.</item>
-///   <item>Otherwise → <c>"verified"</c>.</item>
-/// </list>
-/// </summary>
 public static class VerifyCodeLensProvider
 {
-    /// <summary>
-    /// Produce the CodeLens entries for every declaration in <paramref name="module"/>
-    /// that has at least one verify block, with or without <c>forall</c>. Declarations
-    /// with no obligations get no CodeLens — the user has nothing to glance at.
-    /// </summary>
     public static IReadOnlyList<VerifyCodeLens> GetCodeLenses(
         ModuleDecl module,
         string sourceFile,
@@ -70,8 +42,6 @@ public static class VerifyCodeLensProvider
             }
         }
 
-        // A transitions block's claim (#744) sits above its own block: it is
-        // about one transition, and it reports under its host.
         foreach (var (_, host, transitions, _) in TransitionClaims.Blocks(module))
         {
             foreach (var block in transitions.ForallBlocks)
@@ -98,9 +68,6 @@ public static class VerifyCodeLensProvider
     private static string BuildTitle(
         FunctionDecl fn, string sourceFile, VerificationStateStore store)
     {
-        // Match the entry-name conventions IncrementalDriver / ManifestEmitter
-        // use so the store lookup hits. The store is keyed by (file, name),
-        // so the lookup is scoped to this document.
         var verifyResults = fn.VerifyBlocks
             .SelectMany(v => Enumerable.Range(0, v.Assertions.Count)
                 .Select(i => store.TryGet(
@@ -138,8 +105,6 @@ public static class VerifyCodeLensProvider
             if (refused > 0) parts.Add($"{refused} refused");
             return string.Join(" · ", parts);
         }
-        // A forall claim the sampler held is Verified, but it is not proven:
-        // the lens says how many of the verified claims were sampled (#922).
         int sampled = all.Count(r => r!.State == VerificationState.Verified && r.SampledCases is not null);
         var sampledSuffix = sampled > 0 ? $" · {sampled} sampled" : "";
         if (refused > 0)

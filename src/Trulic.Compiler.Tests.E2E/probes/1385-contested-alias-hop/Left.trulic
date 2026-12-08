@@ -1,3 +1,0 @@
-module Links.Left
-import Links.Root
-type Hop: State

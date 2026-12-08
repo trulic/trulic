@@ -1,8 +1,0 @@
-module Claim
-type UserId: Integer
-type OrderId: Integer
-private pure Other(): List<OrderId> { return [1]; }
-private pure Valid(): List<UserId> { return [1]; }
-pure Same(): List<List<UserId>>
-verify "mixed" { () == (if (true) { [Other()] } else { [Valid()] }).add(Valid()) }
-{ return [[1], [1]]; }

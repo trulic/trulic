@@ -18,13 +18,6 @@ internal readonly record struct UnsatCoreObligation(
 
 internal static class UnsatCoreAnalyzer
 {
-    /// <summary>
-    /// Re-checks a question whose UNSAT verdict is already known, with each
-    /// of <paramref name="tracked"/> tracked, and returns the labels of the
-    /// terms the unsat core holds. Null when the question is not UNSAT. The
-    /// dead-outcome rule (#1276) uses it to name why an outcome is dead, after
-    /// <c>OutcomeReachability</c> proved it dead with no tracking.
-    /// </summary>
     public static List<TLabel>? Core<TLabel>(
         Context context,
         IEnumerable<BoolExpr> asserted,

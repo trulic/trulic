@@ -4,14 +4,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// A deep copy of a syntax subtree: every <see cref="AstNode"/> under the
-/// root is a new instance with the same values. The passes key their tables
-/// on node identity (the typed table, the sites, the roots), so a subtree a
-/// rewrite places at a second position must be a copy, or the two positions
-/// share one entry. <see cref="TransitionDecoration"/> places a union's arrows
-/// on the shape that decorates it this way.
-/// </summary>
 internal static class AstClone
 {
     public static T Deep<T>(T node) where T : AstNode => (T)Copy(node);
@@ -42,11 +34,6 @@ internal static class AstClone
         return clone;
     }
 
-    /// <summary>
-    /// The nodes of <paramref name="node"/> paired with the nodes at the same
-    /// place in <paramref name="copy"/>, a <see cref="Deep"/> copy of the
-    /// same subtree: the roots first, then their children in property order.
-    /// </summary>
     public static IEnumerable<(AstNode Node, AstNode Copy)> Correspondence(AstNode node, AstNode copy)
     {
         yield return (node, copy);

@@ -4,26 +4,8 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// The two rules of the <c>private</c> modifier (#1247) that another
-/// owner does not already state:
-/// <list type="bullet">
-///   <item><see cref="DiagnosticCodes.PrivateDeclarationImported"/> for a name
-///   in this module that the typing pass resolved to another module's private
-///   declaration. The symbol table imports no private declaration, and an
-///   undefined name it hid already says why (<see cref="SymbolTable.PrivateDeclarationSpelled"/>);
-///   this rule refuses the spellings other resolvers reach, such as
-///   <c>Lib.Helper(n)</c> under <c>import Probe.Lib</c>.</item>
-///   <item><see cref="DiagnosticCodes.InconsistentVisibility"/> for a
-///   declaration another module can reach whose surface names a private type
-///   of its module.</item>
-/// </list>
-/// </summary>
 internal static class VisibilityAnalyzer
 {
-    /// <summary>The TRULIC2176 findings of <paramref name="module"/>, less any
-    /// at a place in <paramref name="refusedAt"/>, where an error already
-    /// stands.</summary>
     public static IReadOnlyList<Diagnostic> PrivateReferences(
         ModuleDecl module, ModuleAnalysis analysis, HashSet<SourceLocation> refusedAt)
     {
@@ -80,10 +62,6 @@ internal static class VisibilityAnalyzer
         foreach (var reference in RejectionOwners(module, analysis))
             if (reference.Domain is { DeclaringModule: { } owner } domain)
                 Refuse(reference.Written.Location, owner, domain.Name);
-        // The check or the `reject` of a function with no clause names an
-        // alias's or a record's rejection, bare or under its owner, with no
-        // typed symbol. A `reject` head the binder reads as a value names none
-        // (ModuleAnalysis.ClauseFreeReject).
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
             var judged = RejectionHeads.UnclosedHeads(function, analysis)
@@ -98,9 +76,6 @@ internal static class VisibilityAnalyzer
         return [.. found.Values.OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column)];
     }
 
-    /// <summary>The TRULIC2177 findings of <paramref name="module"/>: one at
-    /// each place where a declaration other modules can reach names a private
-    /// type of this module.</summary>
     public static IReadOnlyList<Diagnostic> InconsistentVisibility(ModuleDecl module, ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
@@ -215,12 +190,8 @@ internal static class VisibilityAnalyzer
                 _ => null,
             };
             if (block is null) continue;
-            // A payload that reads a value names the error the value has, not
-            // the owner its spelling looks like.
             foreach (var payload in TransitionRejections.RejectionPayloads(block))
                 yield return new(declaration, payload, "transition rejection", TransitionRejections.ErrorOf(payload, analysis));
-            // The channel a union lends is the declaration its module judged,
-            // whatever this module names so.
             if (TransitionRejections.LentError(block, analysis) is { } lent)
                 yield return new(declaration, block, "transition rejection", lent);
             // A group's channel is the error its deciding check rejects with.
@@ -230,9 +201,6 @@ internal static class VisibilityAnalyzer
         }
     }
 
-    /// <summary>Each private type of <paramref name="module"/> that
-    /// <paramref name="type"/> names, at any depth of its type arguments, by
-    /// its name and the place the reference stands.</summary>
     private static IEnumerable<(string Name, SourceLocation At)> OwnPrivateTypes(
         ModuleDecl module, ModuleAnalysis analysis, TypeRef type)
     {
@@ -256,8 +224,6 @@ internal static class VisibilityAnalyzer
     {
         if (module is null) return false;
 
-        // A resolved declaration name can denote either a function or a type.
-        // Cross-module resolution gives an importable declaration precedence.
         var declarations = module.Declarations.Where(declaration => string.Equals(
             (kind, declaration) switch
             {

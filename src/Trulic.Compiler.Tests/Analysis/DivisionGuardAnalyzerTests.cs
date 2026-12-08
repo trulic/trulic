@@ -1499,9 +1499,9 @@ public class DivisionGuardAnalyzerTests
     /// share <c>TransitionParamTagRoots</c>; function and facade parameters
     /// share the function-parameter route. All three helpers return empty
     /// scope with no executable entry guards. Meanwhile,
-    /// <see cref="BindingWalkConvergenceTests.TagAttributes_AreEmittedOnlyForFieldsAndParameters"/>
+    /// <c>TagAttributes_AreEmittedOnlyForFieldsAndParameters</c>
     /// derives the emitter-side population and
-    /// <see cref="BindingWalkConvergenceTests.EveryAstEdgeAnEmitterLowers_IsReachableFromTheBinderRoots"/>
+    /// <c>EveryAstEdgeAnEmitterLowers_IsReachableFromTheBinderRoots</c>
     /// derives the broader lowered-edge population.
     /// </summary>
     [Fact]

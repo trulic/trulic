@@ -215,34 +215,16 @@ internal static class IntrinsicCallSignatures
             argument, receiver?.Element, receiver?.MapKey, receiver?.MapValue,
             analysis, new SourceLocation(0, 0))).ToList();
 
-    /// <summary>
-    /// Whether a constant argument takes the type of its slot (§3): an integer
-    /// literal at a <c>Decimal</c> element, or a string literal at a slot of a
-    /// scalar that a string literal spells (§3.1, #1115). The shape rule is
-    /// <see cref="NumericNarrowingAnalyzer.ConstantSpellsSlot"/>'s, the same
-    /// rule a <c>let</c> reads. A string literal must also name a value of the
-    /// slot's scalar (<see cref="ScalarLiteralTextRules.Check"/>). The answer
-    /// is the one for TRULIC2132 and for the lowering.
-    /// </summary>
     public static bool ConstantSpellsSlot(AstNode argument, BoundType slot, ModuleAnalysis analysis) =>
         SpelledScalar(argument, slot, analysis) is not null
         && LiteralTextRefusal(argument, slot, analysis, "the slot") is null;
 
-    /// <summary>
-    /// The built-in scalar a constant argument spells at its slot, or null
-    /// when the shape does not spell the slot.
-    /// </summary>
     private static string? SpelledScalar(AstNode argument, BoundType slot, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(slot)?.Base is { Identity: BoundTypeIdentity.BuiltIn slotBase }
         && NumericNarrowingAnalyzer.ConstantSpellsSlot(argument, slotBase.Name)
             ? slotBase.Name
             : null;
 
-    /// <summary>
-    /// The refusal for a string literal whose shape spells the slot and whose
-    /// text names no value of it, such as <c>"P1M"</c> at a <c>Duration</c>
-    /// slot. Null for every other argument.
-    /// </summary>
     public static Diagnostic? LiteralTextRefusal(
         AstNode argument, BoundType slot, ModuleAnalysis analysis, string position) =>
         argument is LiteralExpr { Kind: LiteralKind.String } literal
@@ -250,11 +232,6 @@ internal static class IntrinsicCallSignatures
             ? ScalarLiteralTextRules.Check(scalar, literal.RawValue, position, literal.Location)
             : null;
 
-    /// <summary>
-    /// The scalar a string-literal argument lowers to, or null when the
-    /// lowering keeps the literal a <c>String</c>. The emitter parses the
-    /// literal there, as it does at a <c>let</c>.
-    /// </summary>
     public static string? StringLiteralScalarAt(AstNode argument, BoundType slot, ModuleAnalysis analysis) =>
         argument is LiteralExpr { Kind: LiteralKind.String }
         && ConstantSpellsSlot(argument, slot, analysis)
@@ -263,11 +240,6 @@ internal static class IntrinsicCallSignatures
             ? scalar
             : null;
 
-    /// <summary>
-    /// The type an argument slot takes on a receiver whose element, key and
-    /// value are given: the one answer for the lowering and for TRULIC2132.
-    /// Null when the receiver does not give the type the slot reads.
-    /// </summary>
     public static BoundType? ArgumentSlot(
         IntrinsicArgument argument,
         BoundType? element,
@@ -291,24 +263,12 @@ internal static class IntrinsicCallSignatures
             ? type.TypeArguments
             : null;
 
-    /// <summary>
-    /// The argument types <paramref name="member"/> takes on a receiver of
-    /// <paramref name="kind"/>, from the policy keyed by both, or null when the
-    /// member takes no argument there or a callback.
-    /// </summary>
     public static IReadOnlyList<IntrinsicArgument>? ArgumentsOf(string kind, string member) =>
         Policy.IntrinsicCallPolicyFunctions.ArgumentsOf(kind, member) is
             Policy.ArgumentLookup.Variants.Found found
                 ? found.Value.Select(FromPolicy).ToList()
                 : null;
 
-    /// <summary>
-    /// The result of calling <paramref name="member"/> with
-    /// <paramref name="arity"/> arguments on <paramref name="receiver"/>, from
-    /// the policy keyed by receiver kind and member (<c>ResultOf</c>), or null
-    /// when the policy states none there or the argument count is not the one
-    /// it states.
-    /// </summary>
     public static BoundType? KeyedResult(
         BoundType receiver, string member, int arity, SourceLocation location, ModuleAnalysis analysis)
     {
@@ -330,8 +290,6 @@ internal static class IntrinsicCallSignatures
         };
     }
 
-    /// <summary>Whether the keyed results state a result for
-    /// <paramref name="member"/> on some receiver kind.</summary>
     public static bool HasKeyedResult(string member) =>
         IntrinsicReceivers.JudgedKinds.Any(kind =>
             Policy.IntrinsicCallPolicyFunctions.ResultOf(kind, member) is Policy.ResultLookup.Variants.Found);
@@ -372,8 +330,6 @@ internal static class IntrinsicCallSignatures
             _ => false,
         };
         if (!matches) return null;
-        // The element each receiver walks as (#1103): a list's element, a map's
-        // entry, and a string's code point as a one-code-point `String`.
         var element = list?[0]
             ?? (map is not null ? MapEntry.Of(map[0], map[1], receiver.Type.Location, analysis) : null)
             ?? (text ? analysis.BuiltInType("String", receiver.Type.Location) : null);
@@ -382,12 +338,6 @@ internal static class IntrinsicCallSignatures
             element, map?[0], map?[1]);
     }
 
-    /// <summary>
-    /// The type a walk that gives its receiver back has: the receiver's base
-    /// for a <c>List</c> and a <c>String</c>, and a <c>List</c> of its entries
-    /// for a <c>Map</c>, which the runtime builds (<c>TrulicSequence</c>,
-    /// <c>TrulicList.From</c>).
-    /// </summary>
     public static BoundType WalkResult(
         ResolvedBoundCollectionReceiver receiver, SourceLocation location, ModuleAnalysis analysis) =>
         receiver.MapKey is not null && receiver.Element is { } entry

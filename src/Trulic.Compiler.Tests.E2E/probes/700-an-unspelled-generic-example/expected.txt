@@ -1,2 +1,0 @@
-status: rejected TRULIC2145
-issue: #700

@@ -9,7 +9,6 @@ using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification;
 
-/// <summary>Advisory former caller identities; never verification evidence.</summary>
 public sealed class CallerContext
 {
     public sealed record Entry(string Target, ulong Hash, OutcomeKey Outcome, string[] Callers);
@@ -17,7 +16,6 @@ public sealed class CallerContext
 
     private readonly Dictionary<(string, OutcomeKey), Entry> _entries = new();
 
-    /// <summary>Read the separate, disposable caller snapshot.</summary>
     public static CallerContext ForRoot(string root)
     {
         var context = new CallerContext();
@@ -34,8 +32,6 @@ public sealed class CallerContext
         return context;
     }
 
-    /// <summary>Reconcile current coverage. A partial population changes only measured owners;
-    /// only a complete population establishes missing owners or unmeasured owner hashes.</summary>
     public void Update(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<FunctionCoverage> coverage,
         bool completePopulation = true)
     {
@@ -69,7 +65,6 @@ public sealed class CallerContext
         }
     }
 
-    /// <summary>Former labels for a currently unmet outcome, in stable order.</summary>
     public string Sentence(string target, OutcomeKey outcome)
     {
         lock (_entries) return _entries.TryGetValue((target, outcome), out var entry)
@@ -77,7 +72,6 @@ public sealed class CallerContext
             : "";
     }
 
-    /// <summary>Replace the bounded snapshot after a completed run.</summary>
     public void Save(string root)
     {
         lock (_entries)

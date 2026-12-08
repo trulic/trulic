@@ -3,54 +3,12 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
-/// <summary>
-/// Rewrites, for C# emission, every local binding whose name collides with
-/// another local in the emitted method. This includes a match-arm or table-row
-/// payload binding, or a <c>let</c> that shadows an enclosing binding (a
-/// <c>let</c>, parameter, lambda parameter,
-/// or an outer arm's binding), a binding declared elsewhere in the same C#
-/// declaration space (a <c>let</c> later in the same block, or a <c>let</c>
-/// inside the arm's own body re-binding the name), or a GENERATED local of
-/// the emitted method hosting the code (the <c>errors</c> accumulator and
-/// per-field locals of <c>Validate</c>/<c>ParseAt</c> for shape / entity
-/// checks; the body's <c>let</c> names for function checks, which share the
-/// method block with the check guards). Shadowing
-/// is legal Trulic — <see cref="ExpressionTypes.ExtendWithArmBindings"/>
-/// models arm bindings as shadowing on purpose — but a C# pattern variable
-/// cannot shadow an enclosing local (CS0136), so the colliding binder is
-/// renamed to <c>__armN_&lt;name&gt;</c> and its references inside the arm
-/// (guard and body) are rewritten with it (#596).
-/// <para>
-/// The rewrite is driven from the binder's own binding set: the names a
-/// pattern binds come from <see cref="ExpressionTypes.ArmBoundNames"/> — the
-/// same reader <see cref="BoundSites"/> scopes arms with — and reference
-/// rewriting is scope-aware (an inner <c>let</c> / lambda parameter / arm
-/// binder re-binding the name ends the rename, exactly as it ends the
-/// binding), never a textual substitution. A binding that collides with
-/// nothing keeps its source spelling. Applied only on the C# emission path
-/// (<c>CSharpEmitter</c>), after the UFCS rewrite — analysis, verification,
-/// the LSP, and the docs pipeline all see the original names.
-/// </para>
-/// <para>
-/// Structure-preserving on every expression and statement form — an
-/// under-covered node would leave a reference spelled with the old name and
-/// emit CS0103 — so the traversal is pinned by the walker convergence gate
-/// (<c>BindingWalkConvergenceTests</c>).
-/// </para>
-/// </summary>
 internal static class MatchBindingShadowRenamer
 {
     internal sealed record EmissionRewrite(
         ModuleDecl Module,
         IReadOnlyDictionary<LetStatement, string> SourceBindingNames);
 
-    /// <summary>
-    /// Rewrite every executable code root the C# emitters lower for
-    /// <paramref name="module"/>. Root binding names mirror the locals the
-    /// emitted methods actually declare: function / transition / alias-check
-    /// parameters become C# parameters, so an arm binding re-using one
-    /// collides.
-    /// </summary>
     public static ModuleDecl RewriteModule(ModuleDecl module) =>
         RewriteModuleWithProvenance(module).Module;
 
@@ -80,18 +38,11 @@ internal static class MatchBindingShadowRenamer
         {
             case FunctionDecl fn:
             {
-                // Params emit as C# parameters of the function's method; the
-                // body and the check clauses share that method scope.
                 var bound = new HashSet<string>(System.StringComparer.Ordinal);
                 foreach (var p in fn.Params) bound.Add(p.Name);
                 AddCapabilityNames(bound, fn.Capabilities);
                 var counter = new Counter(sourceBindingNames);
                 var body = fn.Body is null ? null : (Block)RewriteRoot(fn.Body, bound, counter);
-                // The check guards are emitted into the SAME method block the
-                // body statements lower into, and a C# local's declaration
-                // space is the whole block — so a check's arm binder collides
-                // with every `let` anywhere in the body (the body's own arm
-                // binders are arm-scoped siblings and never collide).
                 if (fn.Checks.Count > 0 && fn.Body is not null)
                     CollectLetNames(fn.Body, bound);
                 var checks = RewriteChecks(fn.Checks, bound, counter);
@@ -101,9 +52,6 @@ internal static class MatchBindingShadowRenamer
             }
             case TypeAliasDecl alias:
             {
-                // A refined alias's check is emitted into THREE scopes (see
-                // GeneratedCheckLocals): Create(value), Validate(value), and
-                // the boundary parser's ParseAt.
                 var checks = RewriteChecks(alias.Checks, AliasCheckBound(), new Counter(sourceBindingNames));
                 return checks == alias.Checks ? alias : alias with { Checks = checks };
             }
@@ -125,9 +73,6 @@ internal static class MatchBindingShadowRenamer
             }
             case UnionDecl union:
             {
-                // A union's own block lowers into the same entry methods and
-                // `Apply` a shape's does (#744), so its arm binders collide
-                // with the same locals.
                 var transitions = RewriteTransitions(union.Transitions, union.TypeParams, sourceBindingNames);
                 return transitions == union.Transitions ? union : union with { Transitions = transitions };
             }
@@ -136,12 +81,6 @@ internal static class MatchBindingShadowRenamer
         }
     }
 
-    /// <param name="typeParams">
-    /// The declaring type's parameters. An entry on a generic host emits a
-    /// GENERIC METHOD carrying them (#628), and a local sharing a method's own
-    /// type parameter name is CS0412 — so they are claimed exactly like the
-    /// entry parameters are.
-    /// </param>
     private static TransitionsBlock? RewriteTransitions(
         TransitionsBlock? transitions, IReadOnlyList<string> typeParams,
         Dictionary<LetStatement, string> sourceBindingNames)
@@ -156,8 +95,6 @@ internal static class MatchBindingShadowRenamer
             foreach (var p in entry.Params) bound.Add(p.Name);
             foreach (var tp in typeParams) bound.Add(tp);
             AddCapabilityNames(bound, transitions.Capabilities);
-            // An arrow's source pattern (#1241 D16) declares its names in the
-            // emitted arm test.
             foreach (var arrow in entry.Arrows)
                 foreach (var binder in TransitionPatterns.AllSourceBinders(arrow))
                     bound.Add(binder.Name);
@@ -174,8 +111,6 @@ internal static class MatchBindingShadowRenamer
             }
             entries?.Add(nextEntry);
         }
-        // `init { … }` lowers into `Initial => new State(…)`, a member of its
-        // own that declares no local, so it takes a counter of its own.
         var initRecord = transitions.InitRecord is { } record
             ? RewriteAssignments(record, new HashSet<string>(System.StringComparer.Ordinal),
                 new Counter(sourceBindingNames))
@@ -186,12 +121,6 @@ internal static class MatchBindingShadowRenamer
             : transitions with { Entries = entries ?? transitions.Entries, InitRecord = initRecord, Handles = handles };
     }
 
-    /// <summary>
-    /// The facts of each <c>handles</c> group (#744). A group lowers into one
-    /// <c>Apply(self, @event)</c>, so its facts share one counter; each
-    /// variant is a <c>case</c> block of it that declares every binding a
-    /// fact of that variant writes, so an arm binder reusing one collides.
-    /// </summary>
     private static IReadOnlyList<HandlesGroup> RewriteHandles(
         IReadOnlyList<HandlesGroup> groups,
         Dictionary<LetStatement, string> sourceBindingNames)
@@ -211,8 +140,6 @@ internal static class MatchBindingShadowRenamer
                     {
                         if (sibling.Binding is { } binding)
                             bound.Add(binding);
-                        // A head and a source that are patterns (#1241 D16)
-                        // declare their names in the emitted arm test.
                         foreach (var binder in TransitionPatterns.Binders(sibling.HeadPattern))
                             bound.Add(binder.Name);
                         foreach (var arrow in sibling.Arrows)
@@ -315,11 +242,6 @@ internal static class MatchBindingShadowRenamer
         return rewritten ?? checks;
     }
 
-    // A capability parameter is emitted CAMEL-CASED (`Moment` → `DateTimeOffset
-    // moment`, ADR-0011) — claim the emitted spelling via the same helper the
-    // emitter uses, so an arm binding named `moment` collides. The Trulic
-    // spelling is claimed too: body references to the capability are spelled
-    // `Moment`, so a binder re-using it moves out of the way of that rewrite.
     private static void AddCapabilityNames(HashSet<string> bound, IReadOnlyList<string> capabilities)
     {
         foreach (var cap in capabilities)
@@ -329,35 +251,6 @@ internal static class MatchBindingShadowRenamer
         }
     }
 
-    /// <summary>
-    /// The PLAIN-NAMED locals every generated method that hosts a
-    /// <c>check</c> condition declares. A check is inlined into MORE THAN ONE
-    /// emitted method, so a binder must dodge the union of their locals — the
-    /// full enumeration of check-hosting emit paths is:
-    /// <list type="bullet">
-    ///   <item><b>Refined alias</b> (<c>TypeEmitter</c>): <c>Create(value)</c>
-    ///   and <c>Validate(value)</c> — parameter <c>value</c>; plus
-    ///   (<c>ParserEmitter.EmitAlias</c>) <c>ParseAt(input, path, draft)</c> —
-    ///   parameters <c>input</c>/<c>path</c>/<c>draft</c>, locals
-    ///   <c>errors</c> and the coerced <c>value</c>.</item>
-    ///   <item><b>Shape / entity</b> (<c>RecordGuardEmitter</c>): the static
-    ///   run-time guard <c>__Guard(…)</c> and <c>Create(…)</c> — ONE PARAMETER
-    ///   PER FIELD NAME; plus (<c>ParserEmitter.EmitShapeLike</c>)
-    ///   <c>ParseAt(input, path, draft)</c> — same parameters, locals
-    ///   <c>errors</c>, <c>map</c>, and ONE LOCAL PER FIELD NAME.</item>
-    ///   <item><b>Function</b> (<c>FunctionEmitter</c>): the guards share the
-    ///   method block with the body, so the claim is the parameters (incl.
-    ///   camel-cased capabilities) plus the body's <c>let</c> names — handled
-    ///   at the call site, not here.</item>
-    ///   <item><b>Transition arrow</b> (<c>TransitionEmitter</c>): the entry
-    ///   method's <c>self</c>, entry parameters, and capabilities — handled at
-    ///   the call site.</item>
-    /// </list>
-    /// Every other generated local is <c>__</c>-prefixed, outside the
-    /// <c>__armN_</c> scheme and unreachable by a Trulic identifier, so it
-    /// needs no claim. <c>CheckHostScopeTests</c> pins this set by emitting a
-    /// binder named after each entry in each hosting position.
-    /// </summary>
     private static readonly string[] GeneratedCheckLocals =
         ["errors", "input", "path", "draft", "map", "value"];
 
@@ -371,10 +264,6 @@ internal static class MatchBindingShadowRenamer
         return bound;
     }
 
-    // Every `let` name in the subtree: a block local's declaration space in
-    // the emitted C# is its whole block, so these are the names a check-level
-    // arm binder can collide with. Lambda parameters are NOT collected — a
-    // lambda parameter never claims the enclosing block's declaration space.
     private static void CollectLetNames(AstNode node, HashSet<string> into)
     {
         if (node is LetStatement l) into.Add(l.Name);
@@ -382,8 +271,6 @@ internal static class MatchBindingShadowRenamer
             CollectLetNames(child, into);
     }
 
-    // Fresh-name allocation, shared across all roots of one emitted method so
-    // names are deterministic and never collide within it.
     private sealed class Counter
     {
         public Counter(Dictionary<LetStatement, string> sourceBindingNames) =>
@@ -405,8 +292,6 @@ internal static class MatchBindingShadowRenamer
 
     private static AstNode RewriteRoot(AstNode root, HashSet<string> bound, Counter counter)
     {
-        // Cheap gate: no match/table or let in the root means no bindings, so
-        // the reconstruction walk can be skipped entirely.
         if (!ContainsBindingHost(root)) return root;
         return Rewrite(root, bound, new Dictionary<string, string>(System.StringComparer.Ordinal), counter);
     }
@@ -419,14 +304,6 @@ internal static class MatchBindingShadowRenamer
         return false;
     }
 
-    /// <summary>
-    /// The structure-preserving rewrite. <paramref name="bound"/> is the set
-    /// of local names the emitted C# has claimed in the enclosing scopes
-    /// (parameters, block declaration spaces, lambda parameters, arm
-    /// bindings); <paramref name="renames"/> maps an active arm binding's
-    /// Trulic name to its emitted name. Both are copied at every construct
-    /// that opens a scope, mirroring <see cref="BoundSites"/>.
-    /// </summary>
     private static AstNode Rewrite(
         AstNode node, HashSet<string> bound, Dictionary<string, string> renames, Counter counter)
     {
@@ -439,8 +316,6 @@ internal static class MatchBindingShadowRenamer
             case QualifiedIdentifierExpr q when q.Parts.Count > 0
                 && renames.TryGetValue(q.Parts[0], out var qTo):
             {
-                // The HEAD of a qualified path is the value reference — the
-                // same head-name rule FreeIdentifiers and ExpressionTypes use.
                 var parts = new List<string>(q.Parts.Count) { qTo };
                 for (var i = 1; i < q.Parts.Count; i++) parts.Add(q.Parts[i]);
                 return new QualifiedIdentifierExpr(parts, q.Location);
@@ -453,10 +328,6 @@ internal static class MatchBindingShadowRenamer
                 {
                     var armBound = new HashSet<string>(bound, System.StringComparer.Ordinal);
                     var armRenames = new Dictionary<string, string>(renames, System.StringComparer.Ordinal);
-                    // One arm pattern = one declaration space (shared by the
-                    // guard and the body).
-                    // The handling form's value arm is a top binder (#1241,
-                    // D16), read by the same rule as every other arm.
                     var pattern = BindDeclarationSpace(
                         [arm.Pattern], arm.Guard, arm.Body, bound, armBound, armRenames, counter)[0];
                     arms.Add(arm with
@@ -476,10 +347,6 @@ internal static class MatchBindingShadowRenamer
                 {
                     var rowBound = new HashSet<string>(bound, System.StringComparer.Ordinal);
                     var rowRenames = new Dictionary<string, string>(renames, System.StringComparer.Ordinal);
-                    // A row's columns lower to ONE C# tuple pattern, so all of
-                    // its patterns share a single declaration space — two
-                    // columns binding the same name are a repeat exactly as
-                    // two slots of one pattern are.
                     var patterns = BindDeclarationSpace(
                         row.Patterns, guard: null, row.Result, bound, rowBound, rowRenames, counter);
                     rows.Add(row with
@@ -495,9 +362,6 @@ internal static class MatchBindingShadowRenamer
                 var local = new HashSet<string>(bound, System.StringComparer.Ordinal);
                 var localRenames = new Dictionary<string, string>(renames, System.StringComparer.Ordinal);
                 var claimed = new HashSet<string>(bound, System.StringComparer.Ordinal);
-                // A C# local's declaration space is its WHOLE block, so every
-                // let in this block claims its name up-front — an arm binding
-                // before a same-named let still collides (CS0136/CS0841).
                 foreach (var s in bl.Statements)
                     if (s is LetStatement l)
                         local.Add(l.Name);
@@ -506,9 +370,6 @@ internal static class MatchBindingShadowRenamer
                 {
                     if (s is LetStatement let)
                     {
-                        // The initializer is evaluated BEFORE the re-bind, so
-                        // it still sees the enclosing arm's rename; after it,
-                        // the name denotes the let.
                         var value = Rewrite(let.Value, local, localRenames, counter);
                         string? renamed = null;
                         if (!claimed.Add(let.Name))
@@ -543,8 +404,6 @@ internal static class MatchBindingShadowRenamer
             }
             case LambdaExpr la:
             {
-                // The parameter re-binds its name for the body — and claims
-                // it as an emitted local name.
                 var inner = new HashSet<string>(bound, System.StringComparer.Ordinal) { la.Parameter };
                 var innerRenames = new Dictionary<string, string>(renames, System.StringComparer.Ordinal);
                 innerRenames.Remove(la.Parameter);
@@ -591,8 +450,6 @@ internal static class MatchBindingShadowRenamer
             case SomeExpr se:
                 return se with { Value = Rewrite(se.Value, bound, renames, counter) };
             case BindingPattern bp:
-                // A pattern's binders are renamed by BindDeclarationSpace; a
-                // `Case name` holds no reference to rewrite.
                 return bp;
             case ListExpr le:
                 return le with { Elements = RewriteList(le.Elements, bound, renames, counter) };
@@ -638,43 +495,10 @@ internal static class MatchBindingShadowRenamer
         }
     }
 
-    /// <summary>
-    /// Bind one C# DECLARATION SPACE: the patterns whose binders all land in
-    /// a single emitted scope — one <c>match</c> arm pattern (shared with its
-    /// guard and body), or ALL the column patterns of a <c>table</c> row,
-    /// which lower to one tuple pattern. Extends
-    /// <paramref name="spaceBound"/> / <paramref name="spaceRenames"/> with
-    /// the names those patterns bind — via the binder's
-    /// <see cref="ExpressionTypes.ArmBoundNames"/>, nested positions included
-    /// — renaming every binder that collides:
-    /// <list type="bullet">
-    ///   <item>with a name already claimed in the enclosing scopes
-    ///   (<paramref name="enclosing"/>);</item>
-    ///   <item>with a <c>let</c> in the <paramref name="guard"/> or
-    ///   <paramref name="body"/> that re-claims the name inside the pattern
-    ///   variable's own C# scope;</item>
-    ///   <item>with ANOTHER BINDER OF THE SAME NAME ANYWHERE IN THIS SPACE —
-    ///   whether in the same pattern (<c>Both { Left: r, Right: r }</c>) or in
-    ///   a sibling column (<c>(Left(r), Right(r))</c>).</item>
-    /// </list>
-    /// A collision-free binder keeps its source spelling.
-    /// <para>
-    /// A repeated binder is legal Trulic —
-    /// <see cref="ExpressionTypes.ExtendWithArmBindings"/> binds each in turn,
-    /// so the LAST occurrence is authoritative — but two C# pattern variables
-    /// of one name in one declaration space are a duplicate declaration
-    /// (CS0128). Each occurrence therefore gets its OWN fresh name and
-    /// references resolve to the last, matching the binder's semantics. The
-    /// mapping is keyed by the binder's ORDINAL ACROSS THE SPACE (not by name,
-    /// and not per pattern), which is what makes the two spellings one rule.
-    /// </para>
-    /// </summary>
     private static List<AstNode> BindDeclarationSpace(
         IReadOnlyList<AstNode> patterns, AstNode? guard, AstNode body, HashSet<string> enclosing,
         HashSet<string> spaceBound, Dictionary<string, string> spaceRenames, Counter counter)
     {
-        // Names bound more than once ACROSS THE WHOLE SPACE: every occurrence
-        // of such a name must be renamed, even ones colliding with nothing else.
         HashSet<string>? repeated = null;
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
         foreach (var pattern in patterns)
@@ -704,8 +528,6 @@ internal static class MatchBindingShadowRenamer
                 }
                 else if (handled.Add(name))
                 {
-                    // The binder re-binds the name: an outer rename must not
-                    // leak into this space's references.
                     spaceRenames.Remove(name);
                     spaceBound.Add(name);
                 }
@@ -718,26 +540,12 @@ internal static class MatchBindingShadowRenamer
             result.AddRange(patterns);
             return result;
         }
-        // The rename walk consumes the SAME ordinal sequence the scan
-        // produced, continuing across patterns so a sibling column's binder
-        // reads its own entry.
         var cursor = 0;
         foreach (var pattern in patterns)
             result.Add(RenamePatternBinders(pattern, byOccurrence, ref cursor));
         return result;
     }
 
-    // Whether the subtree declares a C# LOCAL named <paramref name="name"/>
-    // (a `let`) — such a declaration shares the pattern variable's scope
-    // chain, so the pattern variable must move out of the way even though
-    // nothing is shadowed at the match itself. Lambda parameters are
-    // deliberately NOT collision causes in this direction: C# permits a
-    // lambda parameter to shadow an enclosing pattern variable or local
-    // (verified empirically under this repo's LangVersion), so
-    // `Circle(r) when xs.any(r => r > 0)` is emittable
-    // verbatim. The reverse direction — an arm binder INSIDE a lambda body
-    // re-using the lambda's parameter — is still CS0136 and is handled by
-    // the walk claiming the parameter in `bound`.
     private static bool RebindsName(AstNode node, string name)
     {
         if (node is LetStatement l && string.Equals(l.Name, name, System.StringComparison.Ordinal))
@@ -747,18 +555,6 @@ internal static class MatchBindingShadowRenamer
         return false;
     }
 
-    /// <summary>
-    /// Rename the binder identifiers of a pattern per
-    /// <paramref name="byOccurrence"/>, keyed by the binder's ORDINAL in the
-    /// enclosing declaration space; <paramref name="cursor"/> carries that
-    /// ordinal across sibling patterns. Only the positions
-    /// <see cref="ExpressionTypes.ArmBoundNames"/> reads as binders are
-    /// touched — a positional argument or named-field value that is a plain
-    /// non-<c>_</c> identifier, and, RECURSIVELY, the binders of a nested
-    /// sub-pattern — walked in exactly the order that reader yields them, so
-    /// each occurrence of a repeated name reads its own entry. Literals,
-    /// discards and relational sub-patterns pass through.
-    /// </summary>
     private static AstNode RenamePatternBinders(
         AstNode pattern, Dictionary<int, string> byOccurrence, ref int cursor)
     {
@@ -766,8 +562,6 @@ internal static class MatchBindingShadowRenamer
         {
             case BindingPattern binding:
             {
-                // `Case name` (#1241, D16): the case's binders, then the name,
-                // in the order ArmBoundNames yields them.
                 var @case = RenamePatternBinders(binding.Case, byOccurrence, ref cursor);
                 var name = (IdentifierExpr)RenameBinderPosition(binding.Name, byOccurrence, ref cursor);
                 return ReferenceEquals(@case, binding.Case) && ReferenceEquals(name, binding.Name)
@@ -799,8 +593,6 @@ internal static class MatchBindingShadowRenamer
         }
     }
 
-    // One binder position — the mirror of ExpressionTypes' own reader: a plain
-    // identifier consumes an ordinal, anything else recurses as a sub-pattern.
     private static AstNode RenameBinderPosition(
         AstNode value, Dictionary<int, string> byOccurrence, ref int cursor)
     {

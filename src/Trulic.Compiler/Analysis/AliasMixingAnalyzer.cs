@@ -8,34 +8,6 @@ using HelpPolicy = Trulic.Compiler.Analysis.AliasHelpPolicy.AliasHelpPolicyFunct
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Enforces nominal isolation of constrained aliases (#374, the ratified
-/// coercion lattice of §3.3): <c>==</c>/<c>!=</c> whose operands mix two
-/// DISTINCT aliases (<see cref="DiagnosticCodes.DistinctAliasMixing"/>) or an
-/// alias with its own base type (<see
-/// cref="DiagnosticCodes.AliasBaseComparison"/>), and call arguments passing
-/// one alias where a distinct alias is declared — the two verified hazards
-/// where the emitted implicit conversions silently defeat (or, post-#371,
-/// throw across) the nominal boundary. Alias→base widening stays implicit and
-/// legal; base→alias narrowing at a call/construction stays the #371 seam's
-/// concern; chain-related aliases (<c>type A: B</c> vs <c>B</c>) widen and are
-/// never siblings.
-///
-/// <para>The pass CONSUMES the binder, never re-derives it: comparisons come
-/// from <see cref="ExpressionRootEnumerator"/>, while call arguments use
-/// <see cref="CodeRootEnumerator"/>. <see cref="ScalarEqualityAnalyzer"/>
-/// also hands synthesized rows to <see cref="CheckComparison"/> according to
-/// <see cref="ClaimRowComparison.DispatchesAliasOwner"/>. Scope/shadowing comes from
-/// <see cref="BoundSites"/>, operand types from
-/// <see cref="TypedModule"/>, and alias chains from
-/// <see cref="ModuleAnalysis"/>. An operand the binder cannot type stays
-/// silent.</para>
-///
-/// <para>Each refusal's help is the advice <c>AliasHelpPolicy.trulic</c> picks
-/// from the binder's facts: the comparison join, the aliases the unwrapped
-/// values hold, and the conversion of the source's raw value. The help offers
-/// no operation that would be refused in turn.</para>
-/// </summary>
 public static class AliasMixingAnalyzer
 {
     public static IReadOnlyList<Diagnostic> Analyze(
@@ -109,29 +81,6 @@ public static class AliasMixingAnalyzer
         operand is ListExpr or SomeExpr
             or CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } };
 
-    /// <summary>
-    /// Classifies a typed <c>==</c>/<c>!=</c> against the §3.3 lattice: same
-    /// declared type and base-only comparisons pass; two aliases pass only when
-    /// chain-related (one widens to the other); two unrelated aliases are
-    /// <c>TRULIC2093</c>; an alias against a type on its own chain — which,
-    /// for a non-alias operand, is its primitive base — is <c>TRULIC2094</c>.
-    /// Numeric aliases also keep this boundary against other raw numeric representations.
-    /// Unrelated nonnumeric pairs remain the type checker's question.
-    /// <para>
-    /// The lattice also judges the elements of a built-in container, at any
-    /// depth (#1151): the element of a <c>List</c>, the payload of an
-    /// <c>Option</c>, and the key and value of a <c>Map</c>.
-    /// <c>List&lt;Price&gt; == List&lt;Money&gt;</c> is <c>TRULIC2093</c>, as
-    /// <c>Price == Money</c> is. <see cref="Walk.Compare"/> owns the outer
-    /// boundary of an alias over a container. A list literal,
-    /// <c>List.Repeat(…)</c> and a <c>Some(…)</c> take the type of the other
-    /// operand, alias and all (#1104, #1140). Against a declared operand, each
-    /// element they hold directly is converted to the declared element type
-    /// (<see cref="JudgeConversion"/>). A declared container they hold is not
-    /// converted, so its elements compare as declared operands do, and so do
-    /// the elements of two of them on both sides.
-    /// </para>
-    /// </summary>
     internal static void CheckComparison(
         BinaryExpr comparison,
         IReadOnlyDictionary<string, string> scope,
@@ -146,12 +95,6 @@ public static class AliasMixingAnalyzer
             scope = new TypedScope(scope, site.Types,
                 site.BoundTypes ?? new Dictionary<string, BoundType>(), site.Binders ?? new HashSet<string>());
 
-        // `o == Some(0)` over an `Option<Adult>` is `a == 0` over an `Adult`
-        // one envelope in (#970): the constant has not passed the alias's
-        // check, and the conversion that would run it can throw, so a
-        // constrained element is judged against its base as the bare spelling
-        // is. An unconstrained element has no check to run, so its payload
-        // takes the alias as a constant takes the other operand's type below.
         if (!landing && ExpressionTypes.SpelledOptionPayloadElement(comparison, scope, site, analysis) is { } payload
             && analysis.AliasChecksOf(payload.Element).Count > 0
             && ScalarEqualityAnalyzer.OptionPayloadOutsideElementRange(
@@ -185,12 +128,6 @@ public static class AliasMixingAnalyzer
             walk.Compare(leftSide, rightSide, root: true);
     }
 
-    /// <summary>
-    /// The walk over two operands of one container kind, at any depth. It
-    /// reports the first pair the lattice refuses and answers whether it did.
-    /// A <c>List</c> literal holds one element for each item, and each is
-    /// judged.
-    /// </summary>
     private sealed class Walk(BinaryExpr comparison, ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool landing)
     {
         public bool Distinct(Side left, Side right, bool inside = false)
@@ -203,7 +140,6 @@ public static class AliasMixingAnalyzer
             return Pairs(left, right, (x, y) => Distinct(x, y, inside: true));
         }
 
-        /// <summary>Two sides that take no type from each other.</summary>
         public bool Compare(Side left, Side right, bool root = false)
         {
             if (left.Type is { } leftType && right.Type is { } rightType
@@ -220,12 +156,6 @@ public static class AliasMixingAnalyzer
             return Pairs(left, right, (x, y) => Compare(x, y));
         }
 
-        /// <summary>
-        /// A builder (<paramref name="form"/>) against a declared side. The
-        /// builder takes the declared type, so each element it holds directly
-        /// converts to the declared element type. A declared container inside
-        /// the builder is not converted.
-        /// </summary>
         public bool Convert(Side form, Side declared, bool convertedIsLeft)
         {
             if (landing && form.Builder is { } owner && analysis.Typed.HasSiblingRefusalBelow(owner, analysis)) return false;
@@ -282,10 +212,6 @@ public static class AliasMixingAnalyzer
                 && analysis.ResolveBaseType(other)?.Base.Type.Name is { } b && ConversionLattice.IsNumeric(b));
     }
 
-    /// <summary>
-    /// One pair of declared names that meet at an equality, as operands or as
-    /// elements of them. Reports a refusal and answers whether it did.
-    /// </summary>
     private static bool JudgeComparison(
         BinaryExpr comparison, BoundType leftType, BoundType rightType, bool inside,
         ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool siblingsOnly = false)
@@ -343,16 +269,6 @@ public static class AliasMixingAnalyzer
         });
     }
 
-    /// <summary>
-    /// An element of a list literal, <c>List.Repeat(…)</c> or <c>Some(…)</c>
-    /// that takes the element type of a declared operand. Only a widening
-    /// from one alias to an alias on its chain is legal. Two distinct aliases
-    /// are <c>TRULIC2093</c>, as a call argument is (<see cref="CheckArguments"/>).
-    /// A narrowing (a base or a wider alias to a narrower alias) runs the
-    /// target's validation and can throw, and a widening to the base crosses
-    /// the alias's boundary as <c>Price == Decimal</c> does: both are
-    /// <c>TRULIC2094</c>.
-    /// </summary>
     private static bool JudgeConversion(
         BinaryExpr comparison, BoundType sourceType, BoundType targetType, AstNode form,
         ModuleAnalysis analysis, List<Diagnostic> diagnostics, bool landing = false)
@@ -535,16 +451,6 @@ public static class AliasMixingAnalyzer
             : $"{TypeProse.Describe(raw.Type.Format())} does not convert to `{DisplayName(target, site, analysis)}`");
     }
 
-    /// <summary>
-    /// An operand as the lattice reads it: its declared <see cref="Type"/>,
-    /// and the container kind (<see cref="Head"/>) and elements of its base,
-    /// when the base is a built-in container. A list literal,
-    /// <c>List.Repeat(…)</c> and <c>Some(…)</c> are <see cref="Built"/>: they
-    /// have no name, and take the other operand's type. An element they hold
-    /// directly carries its <see cref="Builder"/>. A constant takes the other
-    /// operand's type (<see cref="NumericNarrowingAnalyzer.IsConstant"/>), so
-    /// it is null, and so is an operand the binder cannot type.
-    /// </summary>
     private sealed record Side(
         BoundType? Type, string? Head, IReadOnlyList<Side?> Elements, bool Built, AstNode? Builder = null)
     {
@@ -574,12 +480,6 @@ public static class AliasMixingAnalyzer
             return bound is null ? null : new Side(bound, null, [], Built: false, builder);
         }
 
-        /// <summary>The container kind and elements of <paramref name="type"/>'s
-        /// base, through an alias over a container. <paramref name="open"/> holds
-        /// the declared types being read on this path: an alias that names
-        /// itself (<c>type Pile: List&lt;Option&lt;Pile&gt;&gt;</c>) is read once,
-        /// and where it recurs it is read by its name alone, as a type that is
-        /// no container is.</summary>
         private static (string Head, IReadOnlyList<Side?> Elements)? Container(
             BoundType type, ModuleAnalysis analysis, HashSet<BoundTypeIdentity> open)
         {
@@ -623,14 +523,6 @@ public static class AliasMixingAnalyzer
         left is not null && right is not null && left.Identity != right.Identity && IsAlias(left, analysis) && IsAlias(right, analysis)
         && !analysis.AliasChainContains(left, right) && !analysis.AliasChainContains(right, left);
 
-    /// <summary>
-    /// Flags a call argument whose declared type is a constrained alias bound
-    /// to a parameter declared as a DISTINCT alias. Alias→base widening
-    /// (alias argument, base parameter) stays implicit and legal; base→alias
-    /// narrowing stays the #371 validating-conversion seam's concern; a
-    /// chain-related pair widens. Non-function targets — variant constructors,
-    /// intrinsics, unresolved names — are not argument-checked.
-    /// </summary>
     private static void CheckArguments(
         CallExpr call,
         IReadOnlyDictionary<string, string> scope,
@@ -668,20 +560,6 @@ public static class AliasMixingAnalyzer
         }
     }
 
-    /// <summary>Resolves a call target to its declaring function (the binder's
-    /// module-local <see cref="ModuleAnalysis.FunctionsByName"/> first, then
-    /// imported / alias-qualified through the symbol table). Non-function
-    /// targets return <c>null</c> and are not argument-checked.
-    /// <para>
-    /// Resolution is by NAME and arity, which ADR-0030's shared call syntax
-    /// makes an unsound question in general — a spelling a variant or error
-    /// form also claims names no single declaration.
-    /// <c>ModuleAnalysis.CallParameterSlots</c> is the owner that answers it
-    /// from the declarations. This walk rides <c>CodeRootEnumerator</c>, so
-    /// specification rows and transition heads are out of its reach and no
-    /// wrong diagnostic has been produced from it; routing it through the owner
-    /// belongs to #763 with the other surviving name-resolvers, not here.
-    /// </para></summary>
     private static FunctionDecl? ResolveCallee(
         AstNode target,
         IReadOnlyDictionary<string, FunctionDecl> functions,

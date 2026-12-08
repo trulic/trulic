@@ -4,14 +4,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
-/// <summary>
-/// The name-keyed scope of a <see cref="BoundSite"/>, which also carries the
-/// bound types of its names. A name the scope records without a declared type
-/// name, such as a map's entry (<see cref="ExpressionTypes.ScopeName(BoundType)"/>),
-/// is still typed here, so <see cref="ExpressionTypes.BaseTypeOf"/> types a
-/// receiver the declared reading cannot type by its bound type (#1136).
-/// A copy of the scope is a plain dictionary and carries no bound types.
-/// </summary>
 internal sealed class TypedScope : IReadOnlyDictionary<string, string>
 {
     private readonly IReadOnlyDictionary<string, string> _names;
@@ -28,8 +20,6 @@ internal sealed class TypedScope : IReadOnlyDictionary<string, string>
         Binders = binders;
     }
 
-    /// <summary>The names and their declared type names, without the bound
-    /// types. The bound reading takes this, so it never asks itself again.</summary>
     public IReadOnlyDictionary<string, string> Names => _names;
 
     public IReadOnlyDictionary<string, TypeRef> Types { get; }

@@ -1,7 +1,0 @@
-module Test.LibF
-
-type Count: Rational
-
-shape Box {
-  Value: Count
-}

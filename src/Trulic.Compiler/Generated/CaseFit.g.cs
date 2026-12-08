@@ -73,34 +73,7 @@ public abstract record CaseFit : global::System.IComparable<CaseFit>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
-        {
-            (Variants.OwnType left, Variants.OwnType right) => CompareVariant0(left, right),
-            (Variants.Converted left, Variants.Converted right) => CompareVariant1(left, right),
-            (Variants.Ambiguous left, Variants.Ambiguous right) => CompareVariant2(left, right),
-            (Variants.NoCase left, Variants.NoCase right) => CompareVariant3(left, right),
-            _ => 0
-        };
-
-        static int CompareVariant0(Variants.OwnType left, Variants.OwnType right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.Converted left, Variants.Converted right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.Ambiguous left, Variants.Ambiguous right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant3(Variants.NoCase left, Variants.NoCase right)
-        {
-            return 0;
-        }
+        return 0;
     }
 
     public static readonly CaseFit OwnType = new Variants.OwnType();

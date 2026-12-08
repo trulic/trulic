@@ -14,11 +14,6 @@ using Trulic.Verification;
 
 namespace Trulic.Testing;
 
-/// <summary>
-/// The Microsoft.Testing.Platform test framework that reports Trulic
-/// <c>verify</c> rows (ADR-0025). Each row of the manifest in a referenced
-/// domain assembly becomes one navigable test node.
-/// </summary>
 public sealed class TrulicTestFramework : ITestFramework, IDataProducer
 {
     private static readonly Type[] ProducedTypes = { typeof(TestNodeUpdateMessage) };
@@ -26,39 +21,26 @@ public sealed class TrulicTestFramework : ITestFramework, IDataProducer
     private readonly string _probeDirectory;
     private ManifestSweep? _sweep;
 
-    /// <summary>Creates a framework that reads the assemblies beside itself.</summary>
     public TrulicTestFramework()
         : this(AppContext.BaseDirectory)
     {
     }
 
-    /// <summary>Creates a framework that reads <paramref name="probeDirectory"/>.</summary>
     public TrulicTestFramework(string probeDirectory) =>
         _probeDirectory = probeDirectory ?? throw new ArgumentNullException(nameof(probeDirectory));
 
-    /// <inheritdoc />
     public string Uid => nameof(TrulicTestFramework);
 
-    /// <inheritdoc />
     public string Version => typeof(TrulicTestFramework).Assembly.GetName().Version?.ToString() ?? "0.0.0";
 
-    /// <inheritdoc />
     public string DisplayName => "Trulic";
 
-    /// <inheritdoc />
     public string Description => "Reports every Trulic verify row as a test node.";
 
-    /// <inheritdoc />
     public Type[] DataTypesProduced => ProducedTypes;
 
-    /// <inheritdoc />
     public Task<bool> IsEnabledAsync() => Task.FromResult(true);
 
-    /// <summary>
-    /// Reads every manifest beside the test assembly. A session that finds
-    /// nothing fails: a run with no rows in it must never be reported as a
-    /// passing run (ADR-0025).
-    /// </summary>
     public Task<CreateTestSessionResult> CreateTestSessionAsync(CreateTestSessionContext context)
     {
         var sweep = ManifestSweepBuilder.Sweep(_probeDirectory);
@@ -78,7 +60,6 @@ public sealed class TrulicTestFramework : ITestFramework, IDataProducer
         });
     }
 
-    /// <inheritdoc />
     public async Task ExecuteRequestAsync(ExecuteRequestContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -103,13 +84,10 @@ public sealed class TrulicTestFramework : ITestFramework, IDataProducer
         }
         finally
         {
-            // The platform waits on this notification. Without it the
-            // application never exits.
             context.Complete();
         }
     }
 
-    /// <inheritdoc />
     public Task<CloseTestSessionResult> CloseTestSessionAsync(CloseTestSessionContext context)
     {
         _sweep = null;
@@ -146,8 +124,6 @@ public sealed class TrulicTestFramework : ITestFramework, IDataProducer
                 VerificationNodes.Undischarged(descriptor, directory)).ConfigureAwait(false);
         }
 
-        // Problems are never filtered out. A row that went missing is exactly
-        // the row a filter cannot name.
         foreach (var problem in sweep.Problems)
         {
             await PublishAsync(
@@ -156,11 +132,6 @@ public sealed class TrulicTestFramework : ITestFramework, IDataProducer
         }
     }
 
-    /// <summary>
-    /// Runs one entry through the whole executor, not <c>RunSingle</c>.
-    /// <c>RunSingle</c> skips the on-failure re-run that captures the
-    /// value-level trace (#344), which is the detail a failed row needs most.
-    /// </summary>
     private static VerificationResult Execute(VerifyEntry entry, CancellationToken cancellationToken) =>
         VerificationExecutor.Run(new[] { entry }, cancellationToken)[0];
 

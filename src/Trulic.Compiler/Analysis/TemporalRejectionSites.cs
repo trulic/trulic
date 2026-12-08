@@ -4,10 +4,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Decides which temporal calls can reject at their site (ADR-0045).
-/// <c>TemporalConversionOwnerTests</c> checks analysis and emission against that decision.
-/// </summary>
 internal static class TemporalRejectionSites
 {
     internal readonly record struct SiteDecision(TemporalMembers.Member Member, string? NarrowedBy)
@@ -15,20 +11,11 @@ internal static class TemporalRejectionSites
         public string Shape => NarrowedBy is null ? Member.Shape : $"({Member.Shape}).Value";
     }
 
-    /// <summary>
-    /// One decision in two views. <paramref name="ByNode"/> keys on the call
-    /// node's IDENTITY, so two textually identical conversions in one body are
-    /// two sites. <paramref name="ByLocation"/> keys on the span the call
-    /// occupies and carries the union it rejects with — the reading the
-    /// emitter needs, because the tree it lowers is not the tree analysis
-    /// walked.
-    /// </summary>
     public readonly record struct Sites(
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> ByNode,
         IReadOnlyDictionary<TemporalMembers.Site, string> ByLocation,
         IReadOnlyDictionary<CallExpr, SiteDecision> Decisions);
 
-    /// <summary>Every site of a temporal member that declares a channel.</summary>
     public static Sites Collect(ModuleDecl module, ModuleAnalysis analysis)
     {
         var byNode = new Dictionary<CallExpr, TemporalMembers.Member>(
@@ -63,13 +50,6 @@ internal static class TemporalRejectionSites
         }
     }
 
-    /// <summary>
-    /// The rejecting conversion <paramref name="call"/> makes under
-    /// <paramref name="scope"/>, or null. The per-site half of
-    /// <see cref="Collect"/>, which <see cref="UfcsRewriter"/> also asks when
-    /// it types a <c>match</c> subject, so the handling form and the
-    /// obligation read one answer.
-    /// </summary>
     public static TemporalMembers.Member? RejectingMember(
         CallExpr call, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
         Decide(call, scope, analysis) is { NarrowedBy: null } decision ? decision.Member : null;
@@ -139,12 +119,6 @@ internal static class TemporalRejectionSites
         return zeroMonthCounts ? name + "(0, 0, …)" : name;
     }
 
-    /// <summary>
-    /// The rejecting conversions under <paramref name="root"/>, via the shared
-    /// <see cref="AstWalk.Children"/> surface so one reached through any
-    /// expression form is seen. The map already holds only the sites the
-    /// emitter lowers, so the wider walk cannot add one.
-    /// </summary>
     public static IEnumerable<(CallExpr Call, TemporalMembers.Member Member)> Under(
         AstNode? root, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> sites)
     {

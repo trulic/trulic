@@ -5,38 +5,17 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// The facts a guard establishes at each evaluated node of an expression root,
-/// read by every rule that a guard can satisfy: a divisor
-/// (<see cref="DivisionGuardAnalyzer"/>) and an <c>Option</c> read as its
-/// payload (<see cref="OptionPresence"/>, #1360). A fact is a comparison
-/// known true there. Entry preconditions hold throughout the root, an
-/// <c>if</c> condition holds in its then-branch (its negation in the
-/// else-branch), a diverging guard (<c>if C { return/reject }</c>) makes
-/// <c>!C</c> hold for the statements that follow it, and a short-circuit
-/// operator's left operand holds entering its right one (<c>C</c> for
-/// <c>&amp;&amp;</c>, <c>!C</c> for <c>||</c>). A binder that rebinds a name
-/// drops every fact about the old binding.
-/// </summary>
 internal static class GuardFlow
 {
-    /// <summary>What a rule does at each node the walk reaches, with the facts
-    /// that hold there.</summary>
     internal abstract class Visitor
     {
-        /// <summary>An evaluated node, after its children.</summary>
         public abstract void Node(AstNode node, IReadOnlyList<AstNode> facts);
 
-        /// <summary>A node inside a match-arm or table-row pattern.</summary>
         public virtual void Pattern(AstNode node, IReadOnlyList<AstNode> facts) { }
 
-        /// <summary>The facts a <c>let</c> states about its name, from the
-        /// facts that held at its value.</summary>
         public virtual IEnumerable<AstNode> Bound(LetStatement let, IReadOnlyList<AstNode> facts) => [];
     }
 
-    /// <summary>Walks <paramref name="root"/> with <paramref name="entryFacts"/>
-    /// holding at its start.</summary>
     internal static void Walk(AstNode root, IReadOnlyList<AstNode> entryFacts, Visitor visitor)
     {
         if (root is Block block)
@@ -45,9 +24,6 @@ internal static class GuardFlow
             WalkExpr(root, entryFacts, visitor);
     }
 
-    /// <summary>The facts the entry guards of <paramref name="expressionRoot"/>
-    /// state: the checks that ran before it, or their negation where the root
-    /// runs after one failed.</summary>
     internal static IReadOnlyList<AstNode> EntryGuards(
         ExpressionRoot expressionRoot, IReadOnlyList<CodeRoot> codeRoots)
     {
@@ -75,22 +51,13 @@ internal static class GuardFlow
         var current = new List<AstNode>(facts);
         foreach (var stmt in block.Statements)
         {
-            // A form the statement walk does not know still has its divisions
-            // checked — it loses the narrowing, never a division. Discarding
-            // this answer is what made the claim false: a statement kind
-            // dropped from the switch took its divisions with it.
             if (!WalkStatement(stmt, current, visitor))
                 foreach (var child in AstWalk.EvaluatedChildren(stmt))
                     WalkExpr(child, current, visitor);
 
-            // An early-return guard establishes its negation for everything after
-            // it: once `if d == 0 { reject }` has run, the rest of the block only
-            // executes when `d != 0`.
             if (stmt is IfStatement { ElseBlock: null } guard && Diverges(guard.ThenBlock))
                 current.AddRange(FactsOfNegated(guard.Condition));
 
-            // A `let` that rebinds a name drops every fact naming it: the
-            // fact's `b` and a later `b` are different bindings.
             if (stmt is LetStatement let)
             {
                 var bound = visitor.Bound(let, current).ToList();
@@ -103,12 +70,6 @@ internal static class GuardFlow
             WalkExpr(block.TrailingExpr, current, visitor);
     }
 
-    /// <summary>
-    /// Walk one statement, and report whether this is a form that carries
-    /// facts. FALSE rather than a silent skip: a statement kind added to the
-    /// language reaches the generic child descent instead of vanishing, which
-    /// costs the narrowing but never a division.
-    /// </summary>
     private static bool WalkStatement(
         AstNode stmt, IReadOnlyList<AstNode> facts, Visitor visitor)
     {
@@ -151,12 +112,6 @@ internal static class GuardFlow
                 WalkExpr(ife.ThenBranch, Concat(facts, FactsOf(ife.Condition)), visitor);
                 WalkExpr(ife.ElseBranch, Concat(facts, FactsOfNegated(ife.Condition)), visitor);
                 break;
-            // A match arm's body and a table row's result are STATEMENTS, and
-            // they reach this walk as evaluated children. Route them back to
-            // the statement walk: the facts a guard establishes — an early
-            // return, an if/else branch — live there and nowhere else, so
-            // descending them as plain expressions loses every guard written
-            // inside an arm and demands one the author has already written.
             case Block block:
                 WalkBlock(block, facts, visitor);
                 break;
@@ -172,11 +127,6 @@ internal static class GuardFlow
         visitor.Node(node, facts);
     }
 
-    /// <summary>
-    /// A node written inside a match-arm or table-row PATTERN, with the facts
-    /// that hold at the pattern. The binder walk does not enter a pattern, so
-    /// a visitor resolves names there against the root scope.
-    /// </summary>
     private static void WalkPattern(AstNode pattern, IReadOnlyList<AstNode> facts, Visitor visitor)
     {
         foreach (var node in PatternDescend(pattern))
@@ -191,26 +141,10 @@ internal static class GuardFlow
                 yield return deeper;
     }
 
-    /// <summary>
-    /// The boolean spine's operator vocabulary, read from one place. Three
-    /// sites in this file branch on it — <see cref="FactsOf"/>,
-    /// <see cref="FactsOfNegated"/> and <see cref="FactsEntering"/> — and a
-    /// site that learns a spelling the others do not stops honouring a guard
-    /// in silence, which is the defect this rule keeps re-acquiring.
-    /// <para>
-    /// The keyword spellings are the ones the rest of the toolchain already
-    /// reads for the same operators: <c>CommonEmitter.MapOperator</c> lowers
-    /// <c>and</c> to <c>&amp;&amp;</c>, and <c>MutationVariantGenerator</c>
-    /// and <c>UfcsRewriter</c> take both spellings. No parser rule builds them
-    /// today, so <c>DivisionGuardAnalyzerTests</c> pins them at the AST.
-    /// </para>
-    /// </summary>
     private static bool IsConjunction(string op) => op is "&&" or "and";
 
-    /// <inheritdoc cref="IsConjunction"/>
     private static bool IsDisjunction(string op) => op is "||" or "or";
 
-    /// <summary>The atomic conditions known true when <paramref name="cond"/> holds.</summary>
     internal static IReadOnlyList<AstNode> FactsOf(AstNode cond) => cond switch
     {
         BinaryExpr bin when IsConjunction(bin.Operator) =>
@@ -221,7 +155,6 @@ internal static class GuardFlow
         _ => new[] { cond },
     };
 
-    /// <summary>The atomic conditions known true when <paramref name="cond"/> is false.</summary>
     private static IReadOnlyList<AstNode> FactsOfNegated(AstNode cond) => cond switch
     {
         BinaryExpr cmp when Flip(cmp.Operator) is { } flipped =>
@@ -245,11 +178,6 @@ internal static class GuardFlow
         _ => null,
     };
 
-    // -------------------------------------------------------------------------
-    // Control flow
-    // -------------------------------------------------------------------------
-
-    /// <summary>True when the block cannot fall through — it always returns or rejects.</summary>
     private static bool Diverges(Block block)
     {
         if (block.TrailingExpr is not null)
@@ -265,22 +193,6 @@ internal static class GuardFlow
         };
     }
 
-    /// <summary>
-    /// What holds INSIDE one evaluated child. A binder rebinds its name for
-    /// its body, so a fact about the OUTER name is not a fact about this one —
-    /// the same rule <c>BoundSites.DropShadowed</c> applies to a path guard. A
-    /// fact written inside the body is established after the rebind and
-    /// survives. An arm's <c>when</c> clause holds in that arm's body, which is
-    /// the only place it can be read.
-    /// <para>
-    /// REACHING the children stays <see cref="AstWalk.EvaluatedChildren"/>'s
-    /// job; this says only what is true once you are there. That split is the
-    /// point: a new evaluated edge is descended whether or not this knows how
-    /// to narrow it, where a hand-written child set here would drop it. Every
-    /// round of this rule's history is one place a private copy of a walk was
-    /// weaker than the walk it copied.
-    /// </para>
-    /// </summary>
     private static IReadOnlyList<AstNode> FactsEntering(
         AstNode parent, AstNode child, IReadOnlyList<AstNode> facts)
     {
@@ -315,18 +227,6 @@ internal static class GuardFlow
             case LambdaExpr lambda when ReferenceEquals(child, lambda.Body):
                 return DropShadowed(facts, new[] { lambda.Parameter });
 
-            // The cases above are SCOPE: a binder rebinds a name, so facts
-            // about the old binding are dropped. The cases below are CONTROL
-            // FLOW: the host reaches this child only under a condition, so
-            // facts are added. The two read alike and mean opposite things, so
-            // a new case belongs in whichever group its question falls in.
-
-            // The host short-circuits both operators, so the LEFT operand is a
-            // guard for the right one: a conjunction runs the right operand
-            // only when the left one is true, a disjunction only when it is
-            // false. The fact holds entering the RIGHT child and nowhere else —
-            // a guard written after the division proves nothing, because the
-            // division already ran.
             case BinaryExpr conjunction when IsConjunction(conjunction.Operator)
                 && ReferenceEquals(child, conjunction.Right):
                 return Concat(facts, FactsOf(conjunction.Left));
@@ -338,13 +238,6 @@ internal static class GuardFlow
         }
     }
 
-    /// <summary>
-    /// The facts that survive rebinding <paramref name="bound"/>. A fact whose
-    /// text names a rebound identifier is about the OLD binding and proves
-    /// nothing about the new one — matching facts to divisors by name without
-    /// this lets a `check b != 0` on a parameter satisfy the guard for a
-    /// shadowing arm binder, and the division throws at runtime.
-    /// </summary>
     private static IReadOnlyList<AstNode> DropShadowed(
         IReadOnlyList<AstNode> facts, IEnumerable<string> bound)
     {

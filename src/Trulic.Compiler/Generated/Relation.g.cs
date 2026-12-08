@@ -126,20 +126,9 @@ public abstract record Relation : global::System.IComparable<Relation>
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.SameType left, Variants.SameType right) => CompareVariant0(left, right),
             (Variants.Scalars left, Variants.Scalars right) => CompareVariant1(left, right),
-            (Variants.AlongAliasChain left, Variants.AlongAliasChain right) => CompareVariant2(left, right),
-            (Variants.IntoAliasChain left, Variants.IntoAliasChain right) => CompareVariant3(left, right),
-            (Variants.DeclaredTrait left, Variants.DeclaredTrait right) => CompareVariant4(left, right),
-            (Variants.CaseOfUnion left, Variants.CaseOfUnion right) => CompareVariant5(left, right),
-            (Variants.Unrelated left, Variants.Unrelated right) => CompareVariant6(left, right),
             _ => 0
         };
-
-        static int CompareVariant0(Variants.SameType left, Variants.SameType right)
-        {
-            return 0;
-        }
 
         static int CompareVariant1(Variants.Scalars left, Variants.Scalars right)
         {
@@ -147,31 +136,6 @@ public abstract record Relation : global::System.IComparable<Relation>
             if (comparison0 != 0) return comparison0;
             int comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.Slot, right.Slot);
             if (comparison1 != 0) return comparison1;
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.AlongAliasChain left, Variants.AlongAliasChain right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant3(Variants.IntoAliasChain left, Variants.IntoAliasChain right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant4(Variants.DeclaredTrait left, Variants.DeclaredTrait right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant5(Variants.CaseOfUnion left, Variants.CaseOfUnion right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant6(Variants.Unrelated left, Variants.Unrelated right)
-        {
             return 0;
         }
     }

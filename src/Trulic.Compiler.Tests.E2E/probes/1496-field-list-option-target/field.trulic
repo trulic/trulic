@@ -1,8 +1,0 @@
-module Probe.Mixed
-type Ref: Uuid
-shape Rec { Opts: List<Option<Ref>> }
-pure Field(): Rec
-  verify "field" { () is { Opts: [Some("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"), None] } }
-{
-  return Rec { Opts: [Some("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"), None] };
-}

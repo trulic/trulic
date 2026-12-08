@@ -8,26 +8,8 @@ using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification.Smt;
 
-/// <summary>
-/// Which decision outcomes of a function body a set of inputs reaches, asked
-/// of Z3 over the path conditions <see cref="SmtEncoder.EncodeOutcomes"/>
-/// records: one satisfiability question per outcome, "is this outcome's path
-/// condition satisfiable together with the domain". Two questions use it: the
-/// outcomes a proven <c>verify … forall</c> claim credits (its domain is the
-/// claim's bindings, <c>where</c> and aliases), and the outcomes no legal
-/// input reaches (the dead-outcome rule, TRULIC3022). An outcome Z3 cannot
-/// decide is in neither answer.
-/// <para>The questions are batched: each satisfiable model credits every
-/// outcome it reaches at once, and the batch ends when the outcomes left are
-/// unsatisfiable together, or undecided.</para>
-/// </summary>
 internal static class OutcomeReachability
 {
-    /// <summary>An outcome no input reaches, with what Z3 used to prove it:
-    /// the lines of the conditions on its path, the lines of the function's
-    /// <c>check</c>s, the checks of the callees it called before the outcome
-    /// (by callee, with each check's line), the lines of the earlier
-    /// rejections that did not fire, and the aliases whose checks it read.</summary>
     internal sealed record DeadOutcome(
         OutcomeKey Key,
         OutcomeKey? Parent,
@@ -35,20 +17,11 @@ internal static class OutcomeReachability
         IReadOnlyList<int> CheckLines,
         IReadOnlyList<string> AliasTypes)
     {
-        /// <summary>The callee checks Z3 used, as (callee, line), in order.</summary>
         public IReadOnlyList<(string Callee, int Line)> CalleeChecks { get; init; } = [];
 
-        /// <summary>The earlier rejections Z3 used, as (the inlined callee
-        /// each is in, null in the function itself; its line), in order.</summary>
         public IReadOnlyList<(string? Callee, int Line)> Rejections { get; init; } = [];
     }
 
-    /// <summary>
-    /// The outcomes of <paramref name="fn"/>'s body that the domain of the
-    /// proven <paramref name="claim"/> reaches, or null when the claim reaches
-    /// no part of the body (or Z3 cannot say that it does). An empty list
-    /// means the claim reaches the body and no decision in it.
-    /// </summary>
     internal static IReadOnlyList<OutcomeKey>? ReachedByClaim(
         ForallBlock claim, FunctionDecl fn, ModuleDecl module, ModuleAnalysis analysis)
     {
@@ -62,14 +35,6 @@ internal static class OutcomeReachability
         return [.. reached.OrderBy(k => k.Line).ThenBy(k => k.Column).ThenBy(k => k.Kind).ThenBy(k => k.OutcomeId)];
     }
 
-    /// <summary>
-    /// The outcomes of <paramref name="fn"/>'s body that no legal input
-    /// reaches: none of the parameter values its types admit passes its
-    /// <c>check</c>s and the conditions on the outcome's path. Outcomes in
-    /// <paramref name="reachable"/> (a verify row took them) are not asked.
-    /// Empty when the body does not encode or the refusal predicate declines
-    /// it: Z3 then cannot decide, so nothing is dead.
-    /// </summary>
     internal static IReadOnlyList<DeadOutcome> DeadIn(
         FunctionDecl fn,
         ModuleDecl module,
@@ -100,34 +65,8 @@ internal static class OutcomeReachability
         return dead;
     }
 
-    /// <summary>
-    /// One parameter's value in a model: as Z3 prints it, and what a row can
-    /// write of a value Z3 prints as an element of an opaque sort.
-    /// </summary>
-    /// <param name="Text">The value as Z3 prints it.</param>
-    /// <param name="Variant">For a union input, the payload-free variant
-    /// whose recogniser holds in the model; null when the input is no union,
-    /// or the variant carries a payload.</param>
-    /// <param name="ByEqualityOnly">For a String input, whether the question
-    /// reads it only by equality with other String inputs, or not at all:
-    /// then distinct elements are distinct strings and any letters that keep
-    /// the model's equalities reach the outcome
-    /// (<see cref="Mutation.EquivalenceWitness.ReadString"/>).</param>
     internal sealed record ModelInput(string Text, string? Variant = null, bool ByEqualityOnly = false);
 
-    /// <summary>
-    /// For each of <paramref name="keys"/>, the value of each parameter
-    /// (<see cref="ModelInput"/>) of one call that passes
-    /// <paramref name="fn"/>'s checks and reaches the outcome: the inputs of
-    /// the row the suggestion writes (#1276 Q2), with no <c>+ - *</c> on the
-    /// way to the outcome overflowing, so the row reaches it rather than
-    /// throwing before it (Copilot r4441051952). A union input is asked to be
-    /// a payload-free variant first, as a number is asked to be small. An
-    /// outcome Z3 finds no such call for (unsatisfiable, undecided, or a
-    /// model that leans on the host's rounding) is left out, as is every
-    /// outcome when the body does not encode or the refusal predicate
-    /// declines it.
-    /// </summary>
     internal static IReadOnlyDictionary<OutcomeKey, IReadOnlyDictionary<string, ModelInput>> InputsReaching(
         FunctionDecl fn,
         ModuleDecl module,
@@ -156,9 +95,6 @@ internal static class OutcomeReachability
             else if (baseType == "String")
                 strings.Add(param.Name);
         }
-        // A row reads best with small numbers and a variant it can name: Z3
-        // is asked for inputs within ±SmallInput, each union input a
-        // payload-free variant, first, and for any input when there are none.
         var prefer = inputs
             .Where(i => i.Constant is ArithExpr)
             .Select(i => (ArithExpr)i.Constant)
@@ -171,9 +107,6 @@ internal static class OutcomeReachability
                     .Where(v => v.IsPayloadFree)
                     .Select(v => encoder.Recognises(i.Constant, unions[i.Name].Union, v.Name)))))
             .ToArray();
-        // The solver answers in another process, so every value read of the
-        // model is named before the question: each input, and the recogniser
-        // of each variant over each union input.
         var recognisers = inputs
             .Where(i => unions.ContainsKey(i.Name))
             .ToDictionary(
@@ -194,9 +127,6 @@ internal static class OutcomeReachability
                 using var owned = solver;
                 if (answer != Status.SATISFIABLE) continue;
                 var model = solver.Model;
-                // The terms the question asserted: a String input that
-                // appears in them only as a side of an equality between
-                // String inputs is read by nothing but that equality.
                 var asserted = encoding.Domain
                     .Concat(encoding.Aliases.Select(a => a.Term))
                     .Concat(reach)
@@ -214,9 +144,6 @@ internal static class OutcomeReachability
         return found;
     }
 
-    /// <summary>The payload-free variant whose recogniser holds in
-    /// <paramref name="model"/>; null when the one that holds carries a
-    /// payload, or none does.</summary>
     private static string? VariantIn(
         RemoteModel model, IReadOnlyList<(string Name, bool IsPayloadFree, BoolExpr Term)> variants)
     {
@@ -228,9 +155,6 @@ internal static class OutcomeReachability
         return null;
     }
 
-    /// <summary>Whether <paramref name="input"/> appears in
-    /// <paramref name="terms"/> only as a side of an equality (or a
-    /// distinctness) whose every side is an input, or not at all.</summary>
     private static bool ReadByEqualityOnly(
         Expr input, IReadOnlyList<BoolExpr> terms, IReadOnlyList<(string Name, Expr Constant)> inputs)
     {
@@ -252,7 +176,6 @@ internal static class OutcomeReachability
         return true;
     }
 
-    /// <summary>The bound a suggested row's numbers are first asked within.</summary>
     private const int SmallInput = 1000;
 
     private static List<OutcomeKey> Keys(SmtEncoder.OutcomeEncoding encoding) =>
@@ -270,9 +193,6 @@ internal static class OutcomeReachability
         return all.Length switch { 0 => ctx.MkFalse(), 1 => all[0], _ => ctx.MkOr(all) };
     }
 
-    /// <summary>The condition under which some call reaches <paramref name="key"/>,
-    /// and, with <paramref name="inRange"/>, overflows nowhere on the way
-    /// (<see cref="SmtEncoder.OutcomeReach.InRange"/>).</summary>
     private static BoolExpr Reach(Context ctx, SmtEncoder.OutcomeEncoding encoding, OutcomeKey key, bool inRange = false) =>
         Or(ctx, encoding.Outcomes
             .Where(o => o.Key == key && encoding.RowChecks[o.Row] is not null)
@@ -281,7 +201,6 @@ internal static class OutcomeReachability
                 .Concat(o.Facts.Select(f => f.Term))
                 .Concat(inRange ? o.InRange : []))));
 
-    /// <summary>Ask the complete typed domain and path query; the worker validates SAT evidence.</summary>
     private static (BoundedSolver Solver, Status Answer) Ask(
         SmtEncoder encoder, SmtEncoder.OutcomeEncoding encoding, BoolExpr[] conditions, Expr[]? reads = null,
         BoolExpr[]? assume = null)
@@ -296,7 +215,6 @@ internal static class OutcomeReachability
         return (solver, solver.Check(evaluations));
     }
 
-    /// <summary>Whether some call passes the function's checks over the domain.</summary>
     private static bool BodyReached(SmtEncoder encoder, SmtEncoder.OutcomeEncoding encoding)
     {
         var ctx = encoder.Context;
@@ -308,7 +226,6 @@ internal static class OutcomeReachability
             return answer == Status.SATISFIABLE && HoldsDecimals(encoder, solver.Model);
     }
 
-    /// <summary>Validate Decimal model values through the exact runtime representation check.</summary>
     private static bool HoldsDecimals(SmtEncoder encoder, RemoteModel model)
     {
         foreach (var input in encoder.DecimalInputs)
@@ -321,14 +238,6 @@ internal static class OutcomeReachability
         return true;
     }
 
-    /// <summary>
-    /// Splits <paramref name="candidates"/> into the outcomes some input
-    /// reaches and the rest. <c>Decided</c> is true when the rest are
-    /// unsatisfiable together; false when Z3 stopped without an answer (or on
-    /// a model that leans on the host's rounding), which leaves the rest
-    /// undecided. An outcome only a model no input is reached in (a
-    /// <c>Decimal</c> no <c>Decimal</c> holds) is in neither list.
-    /// </summary>
     private static (List<OutcomeKey> Reached, List<OutcomeKey> Unreached, bool Decided) Enumerate(
         SmtEncoder encoder, SmtEncoder.OutcomeEncoding encoding, List<OutcomeKey> candidates)
     {
@@ -345,9 +254,6 @@ internal static class OutcomeReachability
             var model = solver.Model;
             var newly = rest.Where((_, i) => model.Eval(conditions[i]) == "true").ToList();
             if (newly.Count == 0) return (reached, rest, false);
-            // A model that holds a value no `Decimal` can is no input: what
-            // it reaches is neither reached nor unreached, and is asked no
-            // further (HoldsDecimals). The rest are asked on.
             if (HoldsDecimals(encoder, model))
                 reached.AddRange(newly);
             rest.RemoveAll(newly.Contains);
@@ -355,11 +261,6 @@ internal static class OutcomeReachability
         return (reached, rest, true);
     }
 
-    /// <summary>
-    /// Re-proves one outcome unreachable with each condition, check, alias,
-    /// callee check and earlier rejection tracked, and names the ones the
-    /// unsat core holds. Null when the single question is not UNSAT.
-    /// </summary>
     private static DeadOutcome? Explain(SmtEncoder encoder, SmtEncoder.OutcomeEncoding encoding, OutcomeKey key)
     {
         var ctx = encoder.Context;

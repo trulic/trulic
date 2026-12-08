@@ -1,9 +1,0 @@
-module M
-shape Order { Total: Decimal, Flag: Boolean }
-pure F(o: Order, a: Boolean, b: Boolean): Order
-  verify "a colon-bound comparison reads its operand at the additive level" {
-    (o) is { Total: > (30.00 + 1.00), Flag: > (a && b) }
-    (o) is { Total: > 30.00 * 2.00 }
-    (o) is { Flag: > (a < b) }
-  }
-{ return o; }

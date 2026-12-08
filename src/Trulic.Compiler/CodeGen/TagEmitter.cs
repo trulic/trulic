@@ -3,9 +3,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Emits tag declarations as C# Attribute classes with full governance metadata.
-/// </summary>
 public static class TagEmitter
 {
     public static string Emit(TagDecl decl)

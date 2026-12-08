@@ -1,8 +1,0 @@
-module Probe.CaseEquals
-
-// A case emits as a record of its own name, which declares `Equals`, so a
-// case `Equals` declared a member of its own record's name (CS0542).
-union Mark {
-  Equals(K: Integer)
-  Plain
-}

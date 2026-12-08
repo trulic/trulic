@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected `;` after the `let` binding, found end of line
-  --> missing-semicolon-in-if-block.trulic:6:18
-  |
-6 |     let y = x + 1
-  |                  ^ expected `;` here
-  |
-help: add a semicolon

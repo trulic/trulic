@@ -4,22 +4,10 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// The prose of a type refusal: how a type is named in a sentence, and the
-/// remedy a refusal offers. Whether a value fills a slot is the conversion
-/// lattice's answer (<see cref="ConversionLattice"/>), which the typing pass
-/// reads; this class only words it.
-/// </summary>
 public static class TypeProse
 {
-    /// <summary>The explicit conversion required for a payload uses the scalar rule.</summary>
     public static string PayloadRemedy(string valueBase, string slotBase) => Remedy(valueBase, slotBase);
 
-    /// <summary>
-    /// Why the pair is refused, completing "… cannot fill a `T` slot: ". A
-    /// remedy that names the conversion the language DOES define beats one that
-    /// only restates the mismatch.
-    /// </summary>
     public static string Remedy(string valueBase, string slotBase) => (valueBase, slotBase) switch
     {
         ("LocalDateTime", "Instant") =>
@@ -48,68 +36,29 @@ public static class TypeProse
             + "between them",
     };
 
-    /// <summary>Refused equalities retain nominal identity; built-in numeric pairs widen exactly.</summary>
     public static string EqualityRemedy(string leftBase, string rightBase) =>
         Remedy(leftBase, rightBase);
 
-    /// <summary>
-    /// The article a GOVERNED name takes, written down. English pronunciation
-    /// is not derivable from spelling — <c>Uuid</c> begins "you" and
-    /// <c>Umbrella</c> does not, and nothing in the letters says which — so
-    /// this answers from a table over the closed vocabulary and DECLINES for
-    /// anything else. Null is the decline.
-    /// <para>
-    /// A caller that can receive a USER-DEFINED name must therefore render a
-    /// phrase that needs no article — see <see cref="Describe"/>.
-    /// </para>
-    /// </summary>
     public static string? ArticleFor(string name) =>
         TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf(name) is { Length: > 0 } article ? article : null;
 
-    /// <summary>
-    /// A name in prose: <c>an `Integer`</c> for a name this rule can
-    /// pronounce, and <c>a value of type `User`</c> for one it cannot. The
-    /// second form takes its article from "value", so nothing has to be
-    /// guessed about a name whose sound is unknown, and it reads in every
-    /// position the first one does. A name that holds a map's entry is
-    /// described in words, because no declaration can write the entry's type
-    /// (<see cref="MapEntry.DescribeName"/>).
-    /// </summary>
     public static string Describe(string name) =>
         MapEntry.DescribeName(name)
         ?? (ArticleFor(name) is { } article ? $"{article} `{name}`" : $"a value of type `{name}`");
 
-    /// <summary>
-    /// The operation an arithmetic refusal names: <c>`L op R`</c> in the type
-    /// names, or <c>`op` over</c> the two described in words where one holds a
-    /// map's entry (§3.12).
-    /// </summary>
     public static string Operation(string op, string left, string right) =>
         MapEntry.DescribeName(left) is null && MapEntry.DescribeName(right) is null
             ? $"`{left} {op} {right}`"
             : $"`{op}` over {Describe(left)} and {Describe(right)}";
 
-    /// <summary>The negation an arithmetic refusal names, as
-    /// <see cref="Operation"/> names a pair.</summary>
     public static string Negation(string operand) =>
         MapEntry.DescribeName(operand) is { } entry ? $"`-` over {entry}" : $"`-{operand}`";
 
-    /// <summary>
-    /// <see cref="Describe"/> at the start of a sentence.
-    /// </summary>
     public static string DescribeCapitalised(string name) => Capitalised(Describe(name));
 
-    /// <summary>
-    /// <paramref name="text"/> with its first letter upper-cased, for a
-    /// fragment spliced at the start of a sentence. Here so no caller keeps
-    /// its own copy.
-    /// </summary>
     public static string Capitalised(string text) =>
         text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text.Substring(1);
 
-    /// <summary>How a refusal names a value's type and its slot's: as
-    /// written, or with each declared layer named by its module when the two
-    /// spell alike (<c>Probe.Lib.Point</c> beside <c>Probe.Use.Point</c>).</summary>
     internal static (string Value, string Slot) Spellings(BoundType value, BoundType slot)
     {
         var (valueName, slotName) = (value.Type.Format(), slot.Type.Format());
@@ -128,10 +77,6 @@ public static class TypeProse
             : $"{name}<{string.Join(", ", System.Linq.Enumerable.Select(type.TypeArguments, Qualified))}>";
     }
 
-    /// <summary>Why a stored element lands at no slot element
-    /// (<see cref="ConversionLattice.ElementClash"/>), read from how it fills
-    /// the slot's union: as two cases, as one case by a step no element
-    /// enters by, through an alias over the union, or as no case.</summary>
     internal static string ElementReason((BoundType Value, BoundType Slot, bool Union) clash, ModuleAnalysis analysis)
     {
         var (value, slot) = (clash.Value.Type.Format(), clash.Slot.Type.Format());
@@ -156,11 +101,6 @@ public static class TypeProse
         };
     }
 
-    /// <summary>Why a stored instance does not land at the slot's instance,
-    /// as one clause: the type argument that does not convert
-    /// (<see cref="ConversionLattice.ArgumentMisfit"/>), and the rule it
-    /// breaks, or <paramref name="mismatch"/>'s reason where no argument is
-    /// named. One alias at another is named by the whole-value rule.</summary>
     internal static string ArgumentReason(
         ConversionLattice.Mismatch mismatch, BoundType value, BoundType slot, ModuleAnalysis analysis)
     {
@@ -182,12 +122,6 @@ public static class TypeProse
         _ => "a conversion",
     };
 
-    /// <summary>Why two declarations disagree, as one clause;
-    /// <paramref name="owner"/> names whose type arguments differ: a value's
-    /// at a slot (<c>its</c>), where the instance converts to none of the
-    /// slot's (<see cref="ArgumentReason"/> names the argument where it can),
-    /// or two operands' (<c>their</c>), which compare only at the same type
-    /// arguments.</summary>
     internal static string Reason(ConversionLattice.Mismatch mismatch, string owner)
     {
         if (mismatch.Kind == ConversionLattice.Misfit.TypeArguments)

@@ -1,5 +1,0 @@
-error[TRULIC2090]: entity 'Widget' identity field 'Id' must not be a generic type; found 'Wrapper<Uuid>'. Identity must be a scalar or alias key.
-  --> semantic-generic-identity.trulic:8:3
-  |
-8 |   Id: Wrapper<Uuid>
-  |   ^

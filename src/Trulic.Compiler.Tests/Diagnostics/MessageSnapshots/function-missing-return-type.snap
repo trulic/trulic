@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected `:` after the parameters of `Process` for its return type, found end of line
-  --> function-missing-return-type.trulic:3:28
-  |
-3 | pure Process(input: String)
-  |                            ^ expected `:` here
-  |
-help: function signatures are written `Name(params): ReturnType`

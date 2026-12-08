@@ -1,7 +1,0 @@
-module B.Lib
-
-// `Bit` is an internal link of `Flag`'s chain. A consumer importing `Flag`
-// cannot name it — and does not need to, because how `Flag` unfolds is a
-// property of `Flag`, not of the consumer's import list.
-type Bit: Boolean
-type Flag: Bit

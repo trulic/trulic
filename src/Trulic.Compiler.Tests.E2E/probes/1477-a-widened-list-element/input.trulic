@@ -1,7 +1,0 @@
-module Widen
-type Count: Integer
-pure Prices(xs: List<List<Count>>): List<List<Decimal>>
-  verify "widens" { ([[Count(1)]]) == [[1]] }
-{
-  return xs;
-}

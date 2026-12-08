@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected a name to name the module, found end of file
-  --> module-without-name.trulic:1:7
-  |
-1 | module
-  |       ^ expected a dotted name here
-  |
-help: a module is named with a dotted path: `module Orders.Billing`

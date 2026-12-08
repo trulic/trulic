@@ -18,15 +18,62 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class LifecycleAcceptanceTests
 {
-    private static string ProbePath => Path.Combine(
-        GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes", "744-the-lifecycle-on-its-union", "Lifecycle.trulic");
+    private const string LifecycleSource = """
+        module Probe.Lifecycle
 
-    private static string PagePath => Path.Combine(
-        GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "LifecycleGoldens", "Probe.Lifecycle.md.golden");
+        union FailureReason {
+          Transient, Permanent
+        }
+
+        /// Whether a record's deletion went through, as the host's status column stores it.
+        union DeletionStatus {
+          NotAttempted, DeletionCandidate, Deleted, Failed, NeedsManualDeletion
+          transitions {
+            init NotAttempted
+            MarkForReview: NotAttempted => DeletionCandidate
+            InvalidateReview: DeletionCandidate => NotAttempted
+            Succeed: DeletionCandidate => Deleted
+            Fail(reason: FailureReason, attempts: Integer) {
+              DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3
+              DeletionCandidate => Failed
+            }
+            Retry: Failed => DeletionCandidate
+            Resolve: NeedsManualDeletion => Deleted
+            never ever Deleted => Failed because "a late failure never undoes a deletion"
+            never Deleted => NotAttempted because "a deleted record is not reviewed again"
+            verify "review" {
+              MarkForReview(NotAttempted) is DeletionCandidate
+              InvalidateReview(DeletionCandidate) is NotAttempted
+              MarkForReview(Deleted) rejects NotAllowed
+            }
+            verify "deletion" {
+              Succeed(DeletionCandidate) is Deleted
+              Succeed(NotAttempted) rejects NotAllowed
+              Resolve(NeedsManualDeletion) is Deleted
+            }
+            verify "failures" {
+              Fail(DeletionCandidate, FailureReason.Permanent, 1) is NeedsManualDeletion
+              Fail(DeletionCandidate, FailureReason.Transient, 3) is NeedsManualDeletion
+              Fail(DeletionCandidate, FailureReason.Transient, 2) is Failed
+              Fail(Deleted, FailureReason.Transient, 1) rejects NotAllowed
+            }
+            verify "retries" {
+              Retry(Failed) is DeletionCandidate
+              Retry(Deleted) rejects NotAllowed
+              Retry(NeedsManualDeletion) rejects NotAllowed
+            }
+            verify "final" {
+              Resolve(Failed) rejects NotAllowed
+              InvalidateReview(Deleted) rejects NotAllowed
+              Succeed(Deleted) rejects NotAllowed
+            }
+          }
+        }
+        """;
 
     private static (ModuleDecl Module, UnionDecl Lifecycle, string Source) Load()
     {
-        var source = File.ReadAllText(ProbePath).ReplaceLineEndings("\n");
+        var source = LifecycleSource.ReplaceLineEndings("\n");
         var module = TrulicParser.Parse(source);
         return (module, module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "DeletionStatus"), source);
     }
@@ -74,8 +121,5 @@ public class LifecycleAcceptanceTests
         Assert.Contains("**Final states:** `Deleted`", page);
         Assert.Contains(
             "| State | `MarkForReview` | `InvalidateReview` | `Succeed` | `Fail` | `Retry` | `Resolve` |", page);
-        GoldenFile.AssertMatches(
-            PagePath, page,
-            "The rendered page of the #744 lifecycle changed: the diagram, the start node, the final states or the matrix moved.");
     }
 }

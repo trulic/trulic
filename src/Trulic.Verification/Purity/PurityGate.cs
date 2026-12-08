@@ -14,32 +14,10 @@ using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 
 namespace Trulic.Verification.Purity;
 
-/// <summary>
-/// ADR-0005 purity gate. Walks the host C# implementation of an
-/// <c>extern module</c> (the trees bound by its <c>impl "…"</c> clause) inside
-/// the verify pipeline's in-memory compilation and flags impure constructs as
-/// <see cref="DiagnosticCodes.ImpureExternImplementation"/> (TRULIC3011).
-///
-/// <para>Externs are trusted as pure domain primitives; an impure body silently
-/// poisons every verified function that depends on it. The check has three
-/// tiers: (1) a curated symbol denylist in the BannedApiAnalyzers format
-/// (filesystem, network, console, ambient clock/locale, randomness,
-/// sync-over-async, reflection, interop), embedded and toolchain-versioned;
-/// (2) the non-symbol complement — <c>unsafe</c>/pointer/<c>stackalloc</c>/
-/// <c>fixed</c> and mutable static fields; (3) the closed assembly-reference set
-/// the pipeline already imposes, which keeps third-party calls from resolving at
-/// all. The gate is a hard floor — there is no in-source suppression.</para>
-/// </summary>
 internal static class PurityGate
 {
     private static readonly Lazy<HashSet<string>> BannedSymbols = new(LoadBannedSymbols);
 
-    /// <summary>
-    /// Analyse the given extern-implementation syntax trees against the purity
-    /// rules. Returns one TRULIC3011 diagnostic per distinct violation
-    /// (deduplicated by line + offending API on a line). Pure input yields an
-    /// empty list.
-    /// </summary>
     public static IReadOnlyList<CompilerDiagnostic> Analyze(
         CSharpCompilation compilation,
         IEnumerable<SyntaxTree> implTrees,
@@ -47,9 +25,6 @@ internal static class PurityGate
     {
         var banned = BannedSymbols.Value;
         var diagnostics = new List<CompilerDiagnostic>();
-        // Dedupe key includes the file path so the same banned API on the same
-        // line number in two different impl files is reported once *per file*,
-        // not collapsed across files.
         var seen = new HashSet<(string Path, int Line, string Key)>();
 
         void Report(SyntaxNodeOrToken nodeOrToken, string key, string message)
@@ -60,9 +35,6 @@ internal static class PurityGate
             var line = span.StartLinePosition.Line + 1;
             var col = span.StartLinePosition.Character + 1;
             if (!seen.Add((span.Path, line, key))) return;
-            // Prefix the file name so a developer can locate the violation when
-            // a library binds multiple impl files (the SourceLocation type
-            // carries only line/column, not the path).
             var fileName = Path.GetFileName(span.Path);
             var prefixed = string.IsNullOrEmpty(fileName) ? message : $"[{fileName}] {message}";
             diagnostics.Add(new CompilerDiagnostic(
@@ -78,17 +50,9 @@ internal static class PurityGate
             var model = compilation.GetSemanticModel(tree);
             var root = tree.GetRoot(cancellationToken);
 
-            // Tier 1 — banned symbol references. `using` directives are skipped:
-            // an unused import of a banned namespace is not impurity; the actual
-            // call site (resolved unqualified or qualified) is still caught.
             foreach (var name in root.DescendantNodes().OfType<SimpleNameSyntax>())
             {
                 if (name.FirstAncestorOrSelf<UsingDirectiveSyntax>() is not null) continue;
-                // Resolve the symbol the name binds to. A using-alias
-                // (`using F = System.IO.File;`) binds `F` to an alias symbol whose
-                // target is the banned type; resolving the alias makes the ban
-                // explicit rather than relying on the member access (`F.X`)
-                // resolving to the underlying type on its own.
                 var symbol = model.GetSymbolInfo(name, cancellationToken).Symbol
                     ?? (model.GetAliasInfo(name, cancellationToken) is { } alias ? alias.Target : null);
                 if (symbol is null) continue;
@@ -98,9 +62,6 @@ internal static class PurityGate
                         "or non-determinism through a capability, not an extern.");
             }
 
-            // Tier 2a — the `unsafe` keyword in any position. Caught at the
-            // token level, so a class, struct or method modifier cannot slip
-            // past a statement-shaped check.
             foreach (var token in root.DescendantTokens())
             {
                 if (token.IsKind(SyntaxKind.UnsafeKeyword))
@@ -112,13 +73,6 @@ internal static class PurityGate
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                // A zone-less value PROMOTED to an instant takes the machine's
-                // offset (#724, #795). BOTH spellings live here rather than in
-                // the denylist. The compiler INSERTS the implicit conversion,
-                // so tier 1 has no name to resolve. The explicit constructor
-                // has a name. Banning it needs the bare `#ctor`, and that
-                // takes the legal two-argument form with it. The other six
-                // host-zone routes are named symbols.
                 if (IsAmbientZonePromotion(model, node, cancellationToken))
                 {
                     Report(node, "System.DateTimeOffset",
@@ -167,12 +121,6 @@ internal static class PurityGate
     private static bool IsStatic(SyntaxTokenList modifiers) =>
         modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword));
 
-    /// <summary>
-    /// A static auto/expression property with a <c>set</c> or <c>init</c>
-    /// accessor — mutable static state that declares no field, so it bypasses
-    /// <see cref="IsMutableStatic"/>. A get-only static property is allowed
-    /// (it is a constant by another name).
-    /// </summary>
     private static bool IsMutableStaticProperty(PropertyDeclarationSyntax prop)
     {
         if (!IsStatic(prop.Modifiers)) return false;
@@ -182,17 +130,6 @@ internal static class PurityGate
             a.IsKind(SyntaxKind.SetAccessorDeclaration) || a.IsKind(SyntaxKind.InitAccessorDeclaration));
     }
 
-    /// <summary>
-    /// Whether a node promotes a zone-less value to an instant, which takes the
-    /// offset from the machine's zone.
-    /// <para>
-    /// Two spellings, and the denylist can express neither. The compiler
-    /// INSERTS the implicit conversion, so it carries no name for tier 1 to
-    /// resolve. The explicit one-argument constructor has a name. Matching
-    /// drops the signature, so only the bare <c>#ctor</c> can fire. That entry
-    /// takes the legal <c>new DateTimeOffset(value, offset)</c> with it.
-    /// </para>
-    /// </summary>
     private static bool IsAmbientZonePromotion(
         SemanticModel model, SyntaxNode node, CancellationToken cancellationToken)
     {
@@ -219,13 +156,6 @@ internal static class PurityGate
             && info.ConvertedType.ToDisplayString() == "System.DateTimeOffset";
     }
 
-    /// <summary>
-    /// A static field that is neither <c>const</c> nor <c>readonly</c>. The
-    /// <c>readonly</c>-over-a-mutable-reference case (e.g. mutating a
-    /// <c>static readonly byte[]</c>) is intentionally not flagged — escape
-    /// analysis to catch it is disproportionate, and constant lookup tables
-    /// (crypto S-boxes) are the common, legitimate shape (ADR-0005).
-    /// </summary>
     private static bool IsMutableStatic(FieldDeclarationSyntax field)
     {
         var mods = field.Modifiers;
@@ -235,18 +165,8 @@ internal static class PurityGate
         return !isConst && !isReadonly;
     }
 
-    /// <summary>
-    /// True if <paramref name="symbol"/>, or any enclosing type or namespace,
-    /// matches a denylist entry. Member entries (<c>M:</c>/<c>P:</c>/<c>F:</c>)
-    /// are compared with the signature stripped so a single entry covers every
-    /// overload, matching BannedApiAnalyzers semantics.
-    /// </summary>
     private static bool TryMatchBanned(ISymbol symbol, HashSet<string> banned, out string matched)
     {
-        // Resolve to the unbound generic definition first: a constructed
-        // generic member (`Unsafe.SizeOf<byte>`) or type (`Banned<int>`) has a
-        // doc-comment id carrying the type arguments, which would not match the
-        // unbound entry in the denylist.
         var original = symbol.OriginalDefinition;
         var id = original.GetDocumentationCommentId();
         if (id is not null && banned.Contains(StripSignature(id)))
@@ -255,11 +175,6 @@ internal static class PurityGate
             return true;
         }
 
-        // The symbol's own type (if it is one) and each enclosing type, each
-        // walked up its *base-type* chain — so banning a base class
-        // (`SymmetricAlgorithm`) catches every derived factory/instance
-        // (`Aes`, `RSA`, …) without enumerating them, closing the
-        // `Aes.Create().Key` RNG-bypass route.
         if (original is ITypeSymbol typeSelf && TypeOrBaseBanned(typeSelf, banned, out matched))
             return true;
         for (var t = original.ContainingType; t is not null; t = t.ContainingType)
@@ -281,8 +196,6 @@ internal static class PurityGate
     {
         for (var t = type; t is not null; t = t.BaseType)
         {
-            // OriginalDefinition so a constructed generic base type still matches
-            // its unbound definition in the denylist.
             var tid = t.OriginalDefinition.GetDocumentationCommentId();
             if (tid is not null && banned.Contains(tid)) { matched = tid; return true; }
         }
@@ -315,10 +228,6 @@ internal static class PurityGate
         return ReadBannedSymbols(reader);
     }
 
-    /// <summary>
-    /// Parses the denylist. Internal so a gate can drive the real reader over
-    /// a synthetic entry. A gate on a string in the file certifies the string.
-    /// </summary>
     internal static HashSet<string> ReadBannedSymbols(TextReader reader)
     {
         var set = new HashSet<string>(StringComparer.Ordinal);
@@ -332,9 +241,6 @@ internal static class PurityGate
             var semi = trimmed.IndexOf(';');
             if (semi >= 0) trimmed = trimmed.Substring(0, semi).Trim();
             if (trimmed.Length == 0) continue;
-            // An entry is stored verbatim, and looked up by the STRIPPED doc
-            // id. So an entry carrying a signature can never fire. Refuse it
-            // rather than ship a line a reader counts as a rule.
             if (trimmed.Contains('('))
             {
                 throw new InvalidOperationException(

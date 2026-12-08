@@ -1,8 +1,0 @@
-module VerifyPattern.Lib
-
-shape Pair<T> {
-  Value: T
-  Text: String
-}
-
-type Copy: Pair<Rational>

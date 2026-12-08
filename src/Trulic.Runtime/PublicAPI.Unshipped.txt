@@ -479,3 +479,24 @@ Trulic.Runtime.TrulicJson.CivilTimeOperation.Dispose() -> void
 static Trulic.Runtime.TrulicJson.BeginOperation(bool civilTime) -> Trulic.Runtime.TrulicJson.CivilTimeOperation
 Trulic.Runtime.TrulicJson.CivilTimeOperation.CivilTimeOperation() -> void
 static Trulic.Runtime.TrulicJson.WriteInteger(System.Text.Json.Utf8JsonWriter! writer, long value, System.Text.Json.JsonSerializerOptions! options, bool listElement = false) -> void
+Trulic.Runtime.TrulicParseSupport
+static Trulic.Runtime.TrulicParseSupport.AsList(object? raw, out System.Collections.Generic.IReadOnlyList<object?>! list) -> bool
+static Trulic.Runtime.TrulicParseSupport.AsMap(object? raw, out System.Collections.Generic.IReadOnlyDictionary<string!, object?>! map) -> bool
+static Trulic.Runtime.TrulicParseSupport.Combine(string! path, string! seg) -> string!
+static Trulic.Runtime.TrulicParseSupport.Index(string! path, int i) -> string!
+static Trulic.Runtime.TrulicParseSupport.IsNull(object? raw) -> bool
+static Trulic.Runtime.TrulicParseSupport.Key(string! path, string! key) -> string!
+static Trulic.Runtime.TrulicParseSupport.KeyValue(string! key) -> object?
+static Trulic.Runtime.TrulicParseSupport.MetaActual(object? raw) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+static Trulic.Runtime.TrulicParseSupport.Redact(Trulic.Runtime.ParseError! e) -> Trulic.Runtime.ParseError!
+static Trulic.Runtime.TrulicParseSupport.TryBool(object? raw, out bool value) -> bool
+static Trulic.Runtime.TrulicParseSupport.TryBytes(object? raw, out Trulic.Runtime.TrulicBytes value) -> bool
+static Trulic.Runtime.TrulicParseSupport.TryDateTime(object? raw, out System.DateTime value) -> bool
+static Trulic.Runtime.TrulicParseSupport.TryDateTimeOffset(object? raw, out System.DateTimeOffset value, out string! code) -> bool
+static Trulic.Runtime.TrulicParseSupport.TryDecimal(object? raw, out decimal value) -> bool
+static Trulic.Runtime.TrulicParseSupport.TryDuration(object? raw, out System.TimeSpan value) -> bool
+static Trulic.Runtime.TrulicParseSupport.TryGuid(object? raw, out System.Guid value) -> bool
+static Trulic.Runtime.TrulicParseSupport.TryLong(object? raw, out long value) -> bool
+static Trulic.Runtime.TrulicParseSupport.TryRational(object? raw, out Trulic.Runtime.Rational value) -> bool
+static Trulic.Runtime.TrulicParseSupport.TryString(object? raw, out string! value) -> bool
+static Trulic.Runtime.TrulicParseSupport.Unwrap(object? raw) -> object?

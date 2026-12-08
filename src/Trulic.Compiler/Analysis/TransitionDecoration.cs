@@ -4,56 +4,19 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// A union's graph is declared once (#744, Q5). When the union declares it in
-/// its own <c>transitions</c> block, a shape's or an entity's
-/// <c>transitions on Field</c> block over that union adds clauses only: each
-/// member names a transition of the union, with the shape's own parameters,
-/// and the <c>check</c>, <c>with</c> and <c>fulfills</c> clauses it adds.
-/// <para>
-/// <see cref="Check"/> reports what such a block may not hold, and
-/// <see cref="Expand"/> rewrites it into the field machine every later pass
-/// reads: one transition per non-creation transition of the union, its
-/// parameters the union's followed by the shape's, its arrows the union's
-/// sources and targets (marked <see cref="TransitionArrow.Inherited"/>), each
-/// with the shape's own clauses. The union's guards, checks and
-/// <c>otherwise</c> stay in the union's block, bound in the union's module;
-/// the shape's entry calls the union's for the move and then applies its own
-/// clauses. The union's block is marked <see cref="TransitionsBlock.Decorated"/>:
-/// it keeps the questions and the shape holds the producers.
-/// </para>
-/// </summary>
 public static class TransitionDecoration
 {
-    /// <summary>The decorating blocks of <paramref name="modules"/>: per union
-    /// with a graph of its own, the shape and entity blocks over it, in
-    /// declaration order.</summary>
     private static IEnumerable<(UnionDecl Union, IReadOnlyList<TransitionOwnership.Governor> Governors)> Decorations(
         IReadOnlyList<ModuleDecl> modules) =>
         TransitionOwnership.Governors(modules).Values
             .Where(governors => governors[0].Union.Transitions is not null)
             .Select(governors => (governors[0].Union, governors));
 
-    /// <summary>
-    /// The errors of the clauses-only blocks: an arrow, a <c>never</c>, an
-    /// <c>init</c> or a fact's arrow that enters a state in one, or a second
-    /// one over the same union, is TRULIC2003 (the union declares the graph); a member naming no
-    /// transition of the union, or a clauses-only member over a union with no
-    /// graph, is TRULIC2002; a member adding to a creation transition is
-    /// TRULIC2163; a shape parameter named as one of the union's is TRULIC2003.
-    /// A type the union's transitions take or reject that the block's module
-    /// does not see as the union's module does is TRULIC2001 at the block. A
-    /// block that rejects another error than the union's transitions do is
-    /// TransitionAnalyzer's TRULIC2056, judged once the typed table reads the
-    /// clauses.
-    /// </summary>
     public static IReadOnlyList<ModuleDiagnostic> Check(IReadOnlyList<ModuleDecl> modules)
     {
         var diagnostics = new List<ModuleDiagnostic>(
             Refusals(modules, new UnionAnalyses(modules)).Select(refusal => new ModuleDiagnostic(refusal.Governor.Module.Name, refusal.Diagnostic)));
 
-        // A clauses-only member where no union declares the graph has no
-        // arrows to add to.
         var decorated = new HashSet<AstNode>(
             Decorations(modules).SelectMany(d => d.Governors).Select(g => g.Host), ByReference.Instance);
         foreach (var module in modules)
@@ -104,17 +67,12 @@ public static class TransitionDecoration
         }
     }
 
-    /// <summary>What <see cref="Check"/> refuses in the decorating blocks, by
-    /// the block's governor. <see cref="Expand"/> leaves a refused block out,
-    /// so a refusal is the only diagnostic it raises.</summary>
     private static IEnumerable<(TransitionOwnership.Governor Governor, Diagnostic Diagnostic)> Refusals(
         IReadOnlyList<ModuleDecl> modules, UnionAnalyses analyses)
     {
         var lookup = UfcsRewriter.BuildModuleLookup(modules);
         foreach (var (union, governors) in Decorations(modules))
         {
-            // Already expanded (a mutant of an analysed program): nothing
-            // here is written.
             if (union.Transitions!.Decorated)
                 continue;
             for (var index = 0; index < governors.Count; index++)
@@ -146,8 +104,6 @@ public static class TransitionDecoration
                 "keep one shape's or entity's block over the union, and move these clauses there");
             yield break;
         }
-        // A name may be overloaded: the shape's clauses for it decorate
-        // every overload, so each check below reads them all.
         var transitions = graph.Entries.GroupBy(e => e.Name, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
         if (block.InitState is not null)
@@ -160,10 +116,6 @@ public static class TransitionDecoration
                 $"`never` in the `transitions on {block.TargetField}` block of {owner}: union '{union.Name}' declares its graph in its own `transitions` block, so this block adds clauses only",
                 claim.HeaderLocation ?? claim.Location,
                 $"state the claim in union '{union.Name}'");
-        // A fact's arrow that names a target is an edge of the union's graph,
-        // which the union's `never`, reachability and diagrams read from the
-        // union's block alone. A fact that keeps the state (`unchanged`, or
-        // `with { … }` with no target) adds to the shape's record only.
         foreach (var group in block.Handles)
             foreach (var fact in group.Facts)
                 foreach (var arrow in fact.Arrows.Where(arrow => arrow.TargetVariant is not null))
@@ -218,17 +170,6 @@ public static class TransitionDecoration
                     "rename the shape's parameter");
         }
 
-        // The shape's entries take the union's parameters and pass on the
-        // union's rejections, so the shape's module spells their types: each
-        // must name there what it names in the union's module. (The union's
-        // guards and checks are not read on the shape: its entry runs them
-        // through the union's.) A value the union rejects with lends the
-        // declared error its type is, which the shape's entries spell from
-        // its module, so no import is owed; a type of that name the shape's
-        // module declares or imports would still read as it, and is refused
-        // as for a static owner (D42). Both lends read a module's names as
-        // its imports bring them in, so a private namesake in an imported
-        // module holds none (O5-S6).
         var reported = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (entry, what, typeName, lentFrom) in LentTypeNames(graph.Entries, analyses, governor.UnionModule))
         {
@@ -256,18 +197,8 @@ public static class TransitionDecoration
                         : $"import only the names you use from '{seenThere.Name}', leaving out '{simple}'");
         }
 
-        // The shape's clauses reject the error the union's transitions do, so
-        // the block keeps one channel. A clause may reject with a field's
-        // value, whose error the typed table answers, so TransitionAnalyzer
-        // judges it on the expanded block (DecoratingChannel).
     }
 
-    /// <summary>The type names the shape's entries take from the union's
-    /// block: a parameter's type and its arguments (creation transitions
-    /// excepted, which the shape does not take) and the error of each
-    /// rejection, with the clause that names each. A static owner is its
-    /// name; a value the binder reads in <paramref name="unionModule"/> is
-    /// the declared error its type is, with the module that declares it.</summary>
     private static IEnumerable<(TransitionEntry Entry, string What, string TypeName, string? LentFrom)> LentTypeNames(
         IReadOnlyList<TransitionEntry> entries, UnionAnalyses analyses, ModuleDecl unionModule)
     {
@@ -291,8 +222,6 @@ public static class TransitionDecoration
         }
     }
 
-    /// <summary>The analysis of each union module one pass reads, built once
-    /// and only for a union whose block is read.</summary>
     private sealed class UnionAnalyses(IReadOnlyList<ModuleDecl> modules)
     {
         private readonly Dictionary<ModuleDecl, ModuleAnalysis> _built = new(ModuleReference.Instance);
@@ -312,12 +241,6 @@ public static class TransitionDecoration
         }
     }
 
-    /// <summary>
-    /// The hint on a field that holds a union with a graph of its own when no
-    /// block governs the field (TRULIC2164, R3.5): a <c>with</c> update can
-    /// set it to any state. Silent once a shape or an entity decorates the
-    /// union, since a union is decorated once.
-    /// </summary>
     private static IEnumerable<ModuleDiagnostic> UngovernedGraphFields(IReadOnlyList<ModuleDecl> modules)
     {
         var lookup = UfcsRewriter.BuildModuleLookup(modules);
@@ -355,13 +278,6 @@ public static class TransitionDecoration
             }
     }
 
-    /// <summary>
-    /// The program every later pass reads: each decorating block rewritten
-    /// into the field machine the union's graph and its clauses make, and the
-    /// union's block marked <see cref="TransitionsBlock.Decorated"/>. A block
-    /// <see cref="Check"/> refuses is left out. Idempotent: a union already
-    /// marked is skipped.
-    /// </summary>
     public static IReadOnlyList<ModuleDecl> Expand(IReadOnlyList<ModuleDecl> modules)
     {
         var analyses = new UnionAnalyses(modules);
@@ -372,8 +288,6 @@ public static class TransitionDecoration
             if (union.Transitions!.Decorated)
                 continue;
             replacements[union] = union with { Transitions = union.Transitions with { Decorated = true } };
-            // The union's block is judged where it is written, so a value it
-            // rejects with lends the declared error its type is.
             var lends = TransitionRejections.Rejects(union.Transitions);
             var lent = lends
                 ? TransitionRejections.BlockError(union.Transitions, analyses.For(governors[0].UnionModule))
@@ -381,25 +295,16 @@ public static class TransitionDecoration
             foreach (var governor in governors)
             {
                 var block = TransitionOwnership.BlockOf(governor.Host)!;
-                // The decorations already put on an arrow: the next overload
-                // a decoration stands on carries a copy of its clauses.
                 var written = new HashSet<AstNode>(ByReference.Instance);
-                // A block Check refused, a second one included, is left out,
-                // so the refusal is the only diagnostic it raises.
                 var kept = refused.Contains(governor.Host) ? null : block with
                 {
                     Decorating = true,
-                    // The union's entry, so the shape's graph has the union's
-                    // final states (Replay stays the union's).
                     InitState = union.Transitions.InitState,
                     LentErrorUnion = lends ? lent?.Name ?? "" : null,
                     LentErrorModule = lent?.DeclaringModule,
                     Never = [],
                     Capabilities = [.. union.Transitions.Capabilities.Concat(block.Capabilities).Distinct(StringComparer.Ordinal)],
                     WrittenCapabilities = block.Capabilities,
-                    // Each transition of the union, overloads apart, linked
-                    // to its own by index. The shape's clauses name a
-                    // transition, so they decorate every overload of it.
                     Entries = [.. union.Transitions.Entries
                         .Select((entry, at) => (Entry: entry, At: at))
                         .Where(lent => !lent.Entry.IsCreation)
@@ -427,17 +332,8 @@ public static class TransitionDecoration
             : module)];
     }
 
-    /// <summary>Whether <paramref name="block"/> is a decorating block as
-    /// <see cref="Expand"/> wrote it (<see cref="TransitionsBlock.Decorating"/>):
-    /// its graph is its union's, even where the union lends it no arrow.</summary>
     public static bool Decorates(TransitionsBlock block) => block.Decorating;
 
-    /// <summary>
-    /// The spans of a decorating block's transitions whose clauses stand on
-    /// more than one arrow (<see cref="TransitionArrow.ClauseCopy"/>), by
-    /// module: a pass that reads every arrow reads each clause there once per
-    /// copy, so what it reports there twice alike it reports once.
-    /// </summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<(SourceLocation Start, SourceLocation End)>> CopiedClauseSpans(
         IReadOnlyList<ModuleDecl> modules)
     {
@@ -471,39 +367,19 @@ public static class TransitionDecoration
     private static readonly Comparer<SourceLocation> Later = Comparer<SourceLocation>.Create(
         (a, b) => a.Line != b.Line ? a.Line.CompareTo(b.Line) : a.Column.CompareTo(b.Column));
 
-    /// <summary>Whether <paramref name="at"/> lies in one of
-    /// <paramref name="spans"/>, both ends included.</summary>
     public static bool Within(SourceLocation at, IReadOnlyList<(SourceLocation Start, SourceLocation End)> spans) =>
         spans.Any(span => Later.Compare(span.Start, at) <= 0 && Later.Compare(at, span.End) <= 0);
 
-    /// <summary>
-    /// Where a pass reports what <paramref name="arrow"/> of
-    /// <paramref name="entry"/> owes in <paramref name="block"/>: the arrow,
-    /// or for an inherited arrow (#744, Q5), whose position is the union's
-    /// and may be in another module, the transition the decorating block
-    /// writes, or the block itself where it writes none.
-    /// </summary>
     public static SourceLocation SiteOf(TransitionsBlock block, TransitionEntry entry, TransitionArrow arrow) =>
         !arrow.Inherited ? arrow.Location
         : entry.Arrows.Any(a => a.Checks.Count > 0 || a.WithUpdates.Count > 0 || a.Fulfills.Count > 0) ? entry.Location
         : block.Location;
 
-    /// <summary>
-    /// One transition of the union with the shape's clauses for it, if any:
-    /// the union's parameters then the shape's, and the union's arrows as
-    /// their sources and targets only, each carrying the shape's clauses.
-    /// The union's guards, checks and <c>otherwise</c> stay in the union's
-    /// block, read in the union's module; the shape's entry runs them
-    /// through the union's entry (<c>TransitionEmitter</c>), and the docs
-    /// show them (<see cref="Displayed"/>).
-    /// </summary>
     private static TransitionEntry Inherit(
         TransitionEntry declared, int at, TransitionEntry? decoration, IReadOnlyDictionary<string, TypeRef> instance,
         HashSet<AstNode> written)
     {
         var clauses = decoration?.Clauses;
-        // The first arrow of the first overload the decoration stands on
-        // holds its clauses as written; every other arrow holds a copy.
         var first = decoration is not null && written.Add(decoration);
         var arrows = declared.Arrows
             .Select((arrow, index) => new TransitionArrow(
@@ -519,8 +395,6 @@ public static class TransitionDecoration
                 WithTrailingComma = clauses?.WithTrailingComma ?? false,
                 Inherited = true,
                 ClauseCopy = decoration is not null && !(first && index == 0),
-                // The union's `because` on the arrow (#744): the record's
-                // docs show it beside the arrow, as the union's do.
                 StatedRationale = arrow.StatedRationale,
             })
             .ToList();
@@ -534,18 +408,10 @@ public static class TransitionDecoration
             End = decoration?.End ?? declared.End,
             LentFrom = at,
             LentParameters = declared.Params.Count,
-            // The union's header `because` (#744): a decorating block writes
-            // clauses only, so the rationale it shows is the union's.
             StatedRationale = declared.StatedRationale,
         };
     }
 
-    /// <summary>
-    /// The type arguments of the union instance the governed field holds,
-    /// by the union's type parameter: <c>{ T: Integer }</c> for a field
-    /// <c>Box&lt;Integer&gt;</c> over <c>union Box&lt;T&gt;</c>. Empty for a
-    /// union with no type parameters, or a field that does not spell them.
-    /// </summary>
     private static Dictionary<string, TypeRef> InstanceArguments(UnionDecl union, AstNode host, TransitionsBlock block)
     {
         var fields = host switch
@@ -561,8 +427,6 @@ public static class TransitionDecoration
             .ToDictionary(pair => pair.name, pair => pair.argument, StringComparer.Ordinal);
     }
 
-    /// <summary><paramref name="type"/> with each type parameter of the
-    /// union replaced by the instance's argument for it.</summary>
     private static TypeRef Substitute(TypeRef type, IReadOnlyDictionary<string, TypeRef> instance)
     {
         if (instance.Count == 0)
@@ -572,33 +436,18 @@ public static class TransitionDecoration
         return type with { TypeArgs = [.. type.TypeArgs.Select(t => Substitute(t, instance))] };
     }
 
-    /// <summary>The number of parameters a decorating block's entry takes
-    /// from its union's transition, which come first.</summary>
     public static int LentParameterCount(TransitionEntry entry, UnionDecl stateUnion) =>
         LentEntry(entry, stateUnion)?.Params.Count ?? 0;
 
-    /// <summary>The union's transition a decorating block's
-    /// <paramref name="entry"/> takes (<see cref="TransitionEntry.LentFrom"/>),
-    /// or null for an entry that takes none.</summary>
     public static TransitionEntry? LentEntry(TransitionEntry entry, UnionDecl stateUnion) =>
         entry.LentFrom is { } at && stateUnion.Transitions?.Entries is { } entries && at < entries.Count
             ? entries[at]
             : null;
 
-    /// <summary>
-    /// The block the docs and the editor show for <paramref name="block"/>:
-    /// itself, or for a decorating block the union's graph with the shape's
-    /// clauses after the union's on each arrow, as one machine reads it.
-    /// With <paramref name="creation"/> the union's creation transitions are
-    /// kept too, so a diagram starts where they enter. For display only:
-    /// no pass binds or emits it.
-    /// </summary>
     public static TransitionsBlock Displayed(TransitionsBlock block, UnionDecl? stateUnion, bool creation = false)
     {
         if (!Decorates(block) || stateUnion?.Transitions is not { } own || ReferenceEquals(own, block))
             return block;
-        // Each of the shape's transitions by the union's transition it
-        // takes, so overloads of one name stay apart and in order.
         var shapeEntries = block.Entries.Where(e => e.LentFrom is not null)
             .ToDictionary(e => e.LentFrom!.Value);
         var entries = new List<TransitionEntry>();

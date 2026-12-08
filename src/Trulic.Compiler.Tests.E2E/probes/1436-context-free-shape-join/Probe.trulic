@@ -1,8 +1,0 @@
-module ShapeJoin
-shape B { Total: Integer }
-type BA: B
-type BB: B
-pure Pick(c: Boolean, a: BA, b: BB): Integer
-verify "each" { (true, B { Total: 1 }, B { Total: 2 }) == 1
-(false, B { Total: 1 }, B { Total: 2 }) == 1 }
-{ let joined = if (c) { a } else { b }; return 1; }

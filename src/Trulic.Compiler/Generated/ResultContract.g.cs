@@ -87,10 +87,6 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
         return (this, other) switch
         {
             (Variants.Exact left, Variants.Exact right) => CompareVariant0(left, right),
-            (Variants.ReceiverResult left, Variants.ReceiverResult right) => CompareVariant1(left, right),
-            (Variants.OptionOfElement left, Variants.OptionOfElement right) => CompareVariant2(left, right),
-            (Variants.OptionOfMapValue left, Variants.OptionOfMapValue right) => CompareVariant3(left, right),
-            (Variants.ListOfNestedElement left, Variants.ListOfNestedElement right) => CompareVariant4(left, right),
             _ => 0
         };
 
@@ -98,26 +94,6 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
         {
             int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.TypeName, right.TypeName);
             if (comparison0 != 0) return comparison0;
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.ReceiverResult left, Variants.ReceiverResult right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.OptionOfElement left, Variants.OptionOfElement right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant3(Variants.OptionOfMapValue left, Variants.OptionOfMapValue right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant4(Variants.ListOfNestedElement left, Variants.ListOfNestedElement right)
-        {
             return 0;
         }
     }

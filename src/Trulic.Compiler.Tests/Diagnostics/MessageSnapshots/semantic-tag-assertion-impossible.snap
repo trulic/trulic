@@ -1,5 +1,0 @@
-error[TRULIC2048]: Verify 'impossible claim' asserts the output of 'Constant' is tagged '@PII', but '@PII' can never flow to its output
-  --> semantic-tag-assertion-impossible.trulic:7:24
-  |
-7 |     (1) is "x" tagged [@PII]
-  |                        ^

@@ -1,5 +1,0 @@
-error[TRULIC2087]: Match arms 1 and 2 use Decimal literal patterns (1.0 and 1.00) that denote the same value: Decimal equality is value-based and scale-insignificant, so arm 2 duplicates arm 1 and can never match. Remove the duplicate arm, make the values distinct, or guard arm 1 if the earlier match was meant to be conditional.
-  --> semantic-duplicate-decimal-literal-arm.trulic:6:5
-  |
-6 |     1.00 => "b"
-  |     ^

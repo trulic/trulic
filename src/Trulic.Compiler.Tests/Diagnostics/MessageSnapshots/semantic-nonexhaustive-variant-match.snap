@@ -1,7 +1,0 @@
-error[TRULIC2077]: Match on 'Status' does not cover variant 'Archived'
-  --> semantic-nonexhaustive-variant-match.trulic:6:10
-  |
-6 |   return match s {
-  |          ^
-  |
-help: Add an arm for 'Archived', or an unguarded wildcard (_) arm.

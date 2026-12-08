@@ -3,23 +3,8 @@ using System.Text;
 
 namespace Trulic.Verification;
 
-/// <summary>
-/// Renders <see cref="WitnessModel"/> trees and the plain
-/// <c>Actual</c> / <c>Expected</c> payloads on <see cref="VerificationResult"/>
-/// into a stable, deterministic textual form. Two consumers (ADR-0004):
-/// the LSP virtual-document side-by-side diff editor surface for #276,
-/// and <c>#204 trulic why</c>'s terminal-rendered obligation report.
-/// Both consume the same byte sequence (modulo any ANSI colouring the CLI
-/// layers on top) so the IDE and CLI failure renderings cannot drift.
-/// </summary>
 public static class WitnessPrettyPrinter
 {
-    /// <summary>
-    /// Render a witness tree. Primitives stay on one line; shapes /
-    /// variants / lists break across lines with two-space indentation
-    /// per level. Fields are emitted in alphabetical order so the same
-    /// witness renders identically across runs and across processes.
-    /// </summary>
     public static string Format(WitnessModel witness)
     {
         var sb = new StringBuilder();
@@ -27,12 +12,6 @@ public static class WitnessPrettyPrinter
         return sb.ToString();
     }
 
-    /// <summary>
-    /// Render a Failed result's actual-vs-expected payload as a two-pane
-    /// block. The output has two top-level lines (<c>expected: …</c> and
-    /// <c>actual: …</c>) for short payloads, or two fenced blocks when
-    /// either side is multi-line.
-    /// </summary>
     public static string FormatActualExpected(string? expected, string? actual)
     {
         var expectedText = expected ?? "?";
@@ -55,12 +34,6 @@ public static class WitnessPrettyPrinter
         return sb.ToString();
     }
 
-    /// <summary>
-    /// Render the full failure payload for a <see cref="VerificationResult"/>:
-    /// the actual-vs-expected pair when present, the witness tree when
-    /// present, separated by a blank line if both are present. Empty
-    /// string when neither side has anything to render.
-    /// </summary>
     public static string FormatResult(VerificationResult result)
     {
         var hasAv = result.Actual is not null || result.Expected is not null;
@@ -149,11 +122,7 @@ public static class WitnessPrettyPrinter
 
     private static void AppendIndented(StringBuilder sb, string text, int indent)
     {
-        // Normalise platform line endings first so a CRLF payload doesn't
-        // leave a stray '\r' at the end of each indented line.
         text = text.ReplaceLineEndings("\n");
-        // Split on '\n' and prefix each line with the indent. Final line
-        // keeps no trailing newline so the caller controls block joining.
         int start = 0;
         for (int i = 0; i < text.Length; i++)
         {
@@ -165,8 +134,6 @@ public static class WitnessPrettyPrinter
                 start = i + 1;
             }
         }
-        // Skip the final segment when text ended on a '\n' (start == Length):
-        // emitting the indent there would leave trailing spaces on the output.
         if (start < text.Length)
         {
             AppendIndent(sb, indent);

@@ -3,9 +3,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-/// <summary>
-/// Emits union and error declarations as abstract record hierarchies.
-/// </summary>
 public static class UnionEmitter
 {
     public static string EmitUnion(
@@ -19,8 +16,6 @@ public static class UnionEmitter
     {
         var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
         var variants = decl.Variants;
-        // The members besides the cases' factories that the union's record
-        // declares by name, which a case's record inherits.
         var declared = new List<string> { "Variants" };
         if (parserRegistry is not null)
             declared.AddRange(ParserMemberNames);
@@ -57,11 +52,6 @@ public static class UnionEmitter
             fieldAttributes: converters.Attributes, converterAttribute: wireForm?.Attribute) + wireForm?.Class + converters.Classes;
     }
 
-    /// <summary>
-    /// A status column's members (#744): <c>Name</c>, the state's name, and
-    /// <c>Parse(string)</c>, the state a name reads as, for a payload-free
-    /// union a graph governs (<see cref="Analysis.TransitionOwnership.IsStatusColumn"/>).
-    /// </summary>
     private static string EmitStatusColumn(string name, IReadOnlyList<UnionVariant> variants)
     {
         var available = string.Join(", ", variants.Select(v => v.Name));
@@ -84,17 +74,6 @@ public static class UnionEmitter
         return sb.ToString();
     }
 
-    /// <summary>
-    /// A union that lists types as its cases (#1241, D7, D8): a struct that
-    /// wraps one value of a case. A shape may be a case of two unions, so it
-    /// joins no record hierarchy; the wrapper holds it as it is. Each type
-    /// case has a constructor and an implicit conversion (none for a trait,
-    /// which C# converts no user type from), and <c>TryGet</c> reads it back;
-    /// each inline case is a record under <c>Variants</c> with the factory an
-    /// inline union has. <c>Value</c> is the case's value and <c>Case</c> its
-    /// tag, the case as the declaration writes it, which the wire form
-    /// <c>{ "case": …, "value": … }</c> carries.
-    /// </summary>
     private static string EmitTypeUnion(
         UnionDecl decl,
         bool isDomainEvent,
@@ -122,9 +101,6 @@ public static class UnionEmitter
         if (ExpressionEmitter.DeclarationVerifies(decl))
             baseTypes.Add(ExpressionEmitter.RecheckedInterface);
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        // A generic union's wire form is read through its Parse members,
-        // which take a parser for each type argument; only a closed union
-        // carries a converter.
         if (decl.TypeParams.Count == 0)
             sb.AppendLine($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}WireForm))]");
         sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} readonly struct {self} : {string.Join(", ", baseTypes)}");
@@ -167,10 +143,6 @@ public static class UnionEmitter
                 {
                     sb.AppendLine($"    public static readonly {self} {variant.Name} = new {self}({i}, new Variants.{variant.Name}());");
                 }
-                // A case a pattern narrowed fills its union (#1241, D16):
-                // `Cash c => Worth(c)` passes the case's record where the
-                // union is the slot, as a variant of a union of inline cases
-                // is its union's subtype.
                 sb.AppendLine($"    public static implicit operator {self}({type} value) => new {self}({i}, value);");
                 sb.AppendLine($"    public bool TryGet(out {type} value)");
             }
@@ -264,9 +236,6 @@ public static class UnionEmitter
         }
         sb.AppendLine("}");
 
-        // The wire form `{ "case": …, "value": … }`, both ways: the case's
-        // value is written in the form the union's own parser reads
-        // (WireFormWriter), and read back through that parser.
         if (decl.TypeParams.Count > 0)
             return sb.ToString();
         var converterParams = typeParams;
@@ -310,114 +279,46 @@ public static class UnionEmitter
         return sb.ToString();
     }
 
-    /// <summary>
-    /// The boundary parsers the record of a union of inline cases declares.
-    /// A case without a payload is a static member of that record, so it may
-    /// not take one of these names (TRULIC2169); a case with a payload is a
-    /// factory method, which the parsers' parameters never match.
-    /// </summary>
     internal static readonly IReadOnlyCollection<string> ParserMemberNames = ["Parse", "ParseDraft", "ParseAt"];
 
-    /// <summary>
-    /// The members the struct a union with type cases emits as declares, by
-    /// name. An inline case emits a factory member of its own name on the
-    /// struct, so a case of one of these names would sit beside the member
-    /// (TRULIC2169), except a case with a payload named like one of
-    /// <see cref="WrapperMethodNames"/>, whose factory overloads it.
-    /// <c>Variants</c>, the holder of the inline cases' records, is reserved
-    /// for every union (TRULIC2058) and is not repeated here. <c>CompareTo</c>
-    /// is implemented explicitly and stays free.
-    /// </summary>
     internal static readonly HashSet<string> WrapperMemberNames = new(StringComparer.Ordinal)
     {
         "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
         "Parse", "ParseDraft", "ParseAt",
     };
 
-    /// <summary>The struct's methods a case's factory with a payload overloads,
-    /// as a plain union's case overloads its parsers.</summary>
     internal static readonly IReadOnlyCollection<string> WrapperMethodNames = ["TryGet", .. ParserMemberNames];
 
-    /// <summary>
-    /// The names a union with type cases cannot take itself (TRULIC2169):
-    /// inside the struct it emits as, a member the struct declares would share
-    /// the type's name (CS0542). <c>Variants</c> is the class its inline
-    /// cases' records sit in. A member it inherits from <c>object</c> is free:
-    /// the generated code names the union from <c>global::</c> where a member
-    /// could hide it.
-    /// <c>CompareTo</c> is implemented explicitly and stays free.
-    /// </summary>
     internal static readonly IReadOnlyCollection<string> ReservedTypeUnionNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
         "Parse", "ParseDraft", "ParseAt", "Variants",
     };
 
-    /// <summary>
-    /// The names a union of inline cases cannot take (TRULIC2169): the
-    /// members of the abstract record it emits as, which would sit beside the
-    /// type's own name (CS0542): <c>Equals</c>, <c>GetHashCode</c>,
-    /// <c>ToString</c>, <c>PrintMembers</c>, <c>EqualityContract</c>, the
-    /// boundary parsers and <c>Variants</c>, the class its cases' records sit
-    /// in. A member it inherits from <c>object</c> is free: the generated code
-    /// names the union from <c>global::</c> where a member could hide it.
-    /// <c>HostMemberNameTests</c> compiles each against the emitted record.
-    /// </summary>
     internal static readonly IReadOnlyCollection<string> ReservedUnionNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract",
         "Parse", "ParseDraft", "ParseAt", "Variants",
     };
 
-    /// <summary>
-    /// The names a union cannot take while it is a status column
-    /// (<see cref="Analysis.TransitionOwnership.IsStatusColumn"/>), TRULIC2169:
-    /// <see cref="EmitStatusColumn"/> declares <c>Name</c> and
-    /// <c>Parse(string)</c> on the record, which would share the type's name
-    /// (CS0542). <c>HostMemberNameTests</c> compiles each against the emitted
-    /// record.
-    /// </summary>
     internal static IReadOnlyCollection<string> ReservedStatusColumnNames => Analysis.TransitionOwnership.StatusColumnMembers;
 
-    /// <summary>
-    /// The names an <c>error</c> cannot take (TRULIC2169): the members of the
-    /// abstract record it emits as (<see cref="EmitError"/>), which would sit
-    /// beside the type's own name (CS0542): <c>Equals</c>,
-    /// <c>GetHashCode</c>, <c>ToString</c>, <c>PrintMembers</c>,
-    /// <c>EqualityContract</c> and <c>Variants</c>. An error has no boundary
-    /// parser. <c>HostMemberNameTests</c> compiles each against the emitted
-    /// record.
-    /// </summary>
     internal static readonly IReadOnlyCollection<string> ReservedErrorNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Variants",
     };
 
-    /// <summary>
-    /// The member names the type of <paramref name="decl"/> declares: its
-    /// reserved table, a status column's members, and its cases, each a
-    /// member of the type and a record in <c>Variants</c>. A union with type
-    /// cases adds what its <c>WireForm</c> converter declares and inherits.
-    /// Inside these classes a type of one of the names means the member, so
-    /// it is spelled from <c>global::</c>.
-    /// </summary>
     internal static IEnumerable<string> EmittedMemberNames(UnionDecl decl, bool statusColumn) =>
         (decl.TypeCases.Count > 0 ? ReservedTypeUnionNames.Concat(WireFormMemberNames) : ReservedUnionNames)
             .Concat(statusColumn ? ReservedStatusColumnNames : [])
             .Concat(decl.Variants.Select(variant => variant.Name));
 
-    /// <summary>The member names the record of <paramref name="decl"/>
-    /// declares: its reserved table and its cases.</summary>
     internal static IEnumerable<string> EmittedMemberNames(ErrorDecl decl) =>
         ReservedErrorNames.Concat(decl.Variants.Select(variant => variant.Name));
 
-    /// <summary>The members a type union's <c>WireForm</c> converter declares
-    /// or inherits from <c>JsonConverter&lt;T&gt;</c>, where its code names the
-    /// union.</summary>
     private static readonly string[] WireFormMemberNames =
         ["Read", "Write", "CanConvert", "HandleNull", "Type", "ReadAsPropertyName", "WriteAsPropertyName"];
 
-    /// <summary>A case tag as the C# string literal the wrapper's <c>Case</c> returns.</summary>
     internal static string Quote(string value) =>
         "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
@@ -427,8 +328,6 @@ public static class UnionEmitter
     public static string EmitError(
         ErrorDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null, ParserEmitter.Registry? parserRegistry = null)
     {
-        // Errors are never IDomainEvent — they are only ever returned via Result.Error,
-        // never carried in DomainOutcome.Intents.
         var converters = WireFormWriter.RecordConverters(
             [decl.Name], decl.Name, [], decl.Variants.Select(variant => (variant.Name, variant.Fields)), parserRegistry);
         return EmitAbstractUnion(
@@ -472,18 +371,6 @@ public static class UnionEmitter
         sb.AppendLine($"    private {name}() {{ }}");
         sb.AppendLine();
 
-        // Emit the backing records inside a nested `Variants` holder (#402).
-        // Decorating the bare name with a trailing `_` (the old scheme) leaked a
-        // codegen detail into extern-impl pattern matches and error messages;
-        // nesting keeps the declared variant name free for the public factory
-        // member while giving the backing type a non-leaking, fully-qualified
-        // home (`Union.Variants.Name`). The records carry no type parameters of
-        // their own — `Variants` is nested in the (possibly generic) union, so
-        // the enclosing type's parameters are already in scope and the backing
-        // type closes over them via `Union<T>.Variants.Name`. Each record keeps
-        // its per-variant <summary> so hovering the inner type in the IDE still
-        // surfaces the variant doc; the XML-escaping helper guards docs
-        // containing `<`, `&`, or `>`.
         sb.AppendLine("    /// <summary>");
         sb.AppendLine("    /// Backing records for each variant. Nested so the public surface —");
         sb.AppendLine("    /// factory members and <c>match</c> patterns — uses the declared");
@@ -497,11 +384,6 @@ public static class UnionEmitter
             var marker = declaredVariants ? $", {EmittedTypeNames.IDeclaredVariant}" : "";
             if (variant.Fields.Count > 0)
             {
-                // A field named after a member the union's record declares (a
-                // sibling case's factory, `Variants`, a parser) would bind the
-                // positional parameter to that member (CS8866), so the field
-                // declares its property and hides the member. A field that
-                // declares its property carries its attributes there.
                 bool Hides(string field) =>
                     declared.Contains(field) || variants.Any(other => !ReferenceEquals(other, variant) && other.Name == field);
                 string Attributes(FieldDecl field) => fieldAttributes?.Invoke(variant.Name, field.Name) ?? "";
@@ -543,8 +425,6 @@ public static class UnionEmitter
         EmitComparison(sb, name + typeParamStr, variants);
         sb.AppendLine();
 
-        // Emit static factory members — these keep the declared variant name and
-        // construct the nested backing record.
         foreach (var variant in variants)
         {
             if (variant.Fields.Count > 0)
@@ -590,18 +470,21 @@ public static class UnionEmitter
             sb.AppendLine($"            Variants.{variants[i].Name} _ => {i},");
         sb.AppendLine($"            _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}()\n        }};");
         sb.AppendLine("        if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;");
+        var withFields = variants.Select((v, i) => (Variant: v, Index: i)).Where(x => x.Variant.Fields.Count > 0).ToList();
+        if (withFields.Count == 0)
+        {
+            sb.AppendLine("        return 0;");
+            sb.AppendLine("    }");
+            return;
+        }
         sb.AppendLine("        return (this, other) switch");
         sb.AppendLine("        {");
-        for (var i = 0; i < variants.Count; i++)
-        {
-            var variant = variants[i];
+        foreach (var (variant, i) in withFields)
             sb.AppendLine($"            (Variants.{variant.Name} left, Variants.{variant.Name} right) => CompareVariant{i}(left, right),");
-        }
         sb.AppendLine("            _ => 0\n        };");
 
-        for (var variantIndex = 0; variantIndex < variants.Count; variantIndex++)
+        foreach (var (variant, variantIndex) in withFields)
         {
-            var variant = variants[variantIndex];
             sb.AppendLine();
             sb.AppendLine($"        static int CompareVariant{variantIndex}(Variants.{variant.Name} left, Variants.{variant.Name} right)");
             sb.AppendLine("        {");

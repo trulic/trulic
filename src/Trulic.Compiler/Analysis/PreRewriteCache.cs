@@ -9,19 +9,10 @@ namespace Trulic.Compiler.Analysis;
 internal sealed record PreRewriteResolutions(
     IReadOnlyDictionary<SourceLocation, BareVariantValue> BareVariants,
     IReadOnlyDictionary<SourceLocation, string> BareConstructions,
-    IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion> GuardedPaths);
+    IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion> GuardedPaths,
+    ModuleDecl? FirstRewrittenWithSymbols = null,
+    bool FirstRewrittenCodeGenPathSensitive = true);
 
-/// <summary>
-/// Weakly caches pre-rewrite resolutions (<see cref="BareVariants"/>,
-/// <see cref="BareConstructions"/>, <see cref="GuardedPaths"/>) and default
-/// symbol-less <see cref="UfcsRewriter.RewriteModule"/> outputs off the
-/// immutable <see cref="ModuleDecl"/>, keyed by scope module references in
-/// order (the same identity discipline as <see cref="Binding.TypedTables"/>).
-/// Sharing one first rewrite across the three resolvers and reusing the
-/// rewritten <see cref="ModuleDecl"/> across downstream consumers also lets
-/// those consumers hit <see cref="Binding.TypedTables"/> instead of re-typing
-/// fresh AST copies.
-/// </summary>
 internal static class PreRewriteCache
 {
     private const int PerModule = 8;
@@ -36,7 +27,8 @@ internal static class PreRewriteCache
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
+        SymbolTable? existingTable = null)
     {
         var lookup = moduleLookup
             ?? (allModules is not null ? UfcsRewriter.BuildModuleLookup(allModules) : null);
@@ -45,9 +37,43 @@ internal static class PreRewriteCache
         if (TryGet(ResolutionsByModule, module, scope, static e => e.Scope, out var cached))
             return cached.Value;
 
-        var computed = ComputeResolutions(module, scope, lookup, calleeEmits);
+        var computed = ComputeResolutions(module, scope, lookup, calleeEmits, existingTable);
         return Keep(ResolutionsByModule, module, scope, static e => e.Scope,
             new ResolutionEntry(scope, computed)).Value;
+    }
+
+    internal static PreRewriteResolutions ComputeUncached(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
+        SymbolTable? existingTable = null,
+        ModuleAnalysis? baseModuleAnalysis = null,
+        FunctionDecl? replacedFunction = null,
+        bool paramsPermuted = false,
+        int onlyDeclarationIndex = -1)
+    {
+        var lookup = moduleLookup
+            ?? (allModules is not null ? UfcsRewriter.BuildModuleLookup(allModules) : null);
+        var scope = NormalizeScope(module, allModules, lookup);
+        return ComputeResolutions(
+            module, scope, lookup, calleeEmits, existingTable, baseModuleAnalysis, replacedFunction, paramsPermuted,
+            onlyDeclarationIndex);
+    }
+
+    internal static void CarryOver(
+        ModuleDecl from,
+        IReadOnlyList<ModuleDecl> fromModules,
+        ModuleDecl to,
+        IReadOnlyList<ModuleDecl> toModules)
+    {
+        if (ReferenceEquals(from, to)) return;
+        var fromScope = NormalizeScope(from, fromModules, null);
+        if (!TryGet(ResolutionsByModule, from, fromScope, static e => e.Scope, out var cached))
+            return;
+        var toScope = NormalizeScope(to, toModules, null);
+        Keep(ResolutionsByModule, to, toScope, static e => e.Scope,
+            new ResolutionEntry(toScope, cached.Value with { FirstRewrittenWithSymbols = null }));
     }
 
     internal static ModuleDecl GetOrAddDefaultRewrite(
@@ -69,11 +95,19 @@ internal static class PreRewriteCache
         ModuleDecl module,
         ModuleDecl[] scope,
         IReadOnlyDictionary<string, ModuleDecl>? lookup,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
+        SymbolTable? existingTable,
+        ModuleAnalysis? baseModuleAnalysis = null,
+        FunctionDecl? replacedFunction = null,
+        bool paramsPermuted = false,
+        int onlyDeclarationIndex = -1)
     {
-        var hasBareVariants = TypeChecker.HasBareVariantCandidate(module, scope, lookup);
-        var hasBareConstructs = BareConstructions.HasCandidates(module);
-        var guardedCandidates = GuardedPaths.FindCandidates(module, scope);
+        var scanModule = onlyDeclarationIndex >= 0
+            ? module with { Declarations = [module.Declarations[onlyDeclarationIndex]] }
+            : module;
+        var hasBareVariants = TypeChecker.HasBareVariantCandidate(scanModule, scope, lookup, baseModuleAnalysis);
+        var hasBareConstructs = BareConstructions.HasCandidates(scanModule);
+        var guardedCandidates = GuardedPaths.FindCandidates(scanModule, scope);
 
         if (!hasBareVariants && !hasBareConstructs && guardedCandidates.Count == 0)
         {
@@ -81,18 +115,29 @@ internal static class PreRewriteCache
                 BareVariants.None, BareConstructions.None, GuardedPaths.None);
         }
 
-        var table = BuildSymbolTable(module, lookup);
-        var firstRewritten = UfcsRewriter.RewriteModule(
-            module, table, allModules: scope, moduleLookup: lookup, calleeEmits: calleeEmits);
+        var table = existingTable ?? BuildSymbolTable(module, lookup);
+        var preAnalysis = baseModuleAnalysis?.WithRewrittenSingleFunction(module, scope, replacedFunction, paramsPermuted);
+        var firstRewritten = UfcsRewriter.RewriteModuleWithAnalysis(
+            module, table, allModules: scope, moduleLookup: lookup,
+            calleeEmits: calleeEmits,
+            precomputedAnalysis: preAnalysis,
+            onlyDeclarationIndex: onlyDeclarationIndex);
+        var firstCodeGenSensitive = UfcsRewriter.LastRewriteWasCodeGenPathSensitive;
         var scopeWithFirst = ReplaceInScope(scope, module, firstRewritten);
-        var firstAnalysis = ModuleAnalysis.Build(firstRewritten, scopeWithFirst);
+        var firstAnalysis = baseModuleAnalysis is not null
+            ? baseModuleAnalysis.WithRewrittenSingleFunction(firstRewritten, scopeWithFirst, replacedFunction, paramsPermuted)
+            : ModuleAnalysis.Build(firstRewritten, scopeWithFirst);
+
+        var firstScanMod = onlyDeclarationIndex >= 0
+            ? firstRewritten with { Declarations = [firstRewritten.Declarations[onlyDeclarationIndex]] }
+            : firstRewritten;
 
         var bareVariants = hasBareVariants
-            ? BareVariants.Read(firstRewritten, firstAnalysis)
+            ? BareVariants.Read(firstScanMod, firstAnalysis)
             : BareVariants.None;
 
         var guarded = guardedCandidates.Count > 0
-            ? GuardedPaths.Typed(firstRewritten, firstAnalysis, guardedCandidates)
+            ? GuardedPaths.Typed(firstScanMod, firstAnalysis, guardedCandidates)
             : GuardedPaths.None;
 
         IReadOnlyDictionary<SourceLocation, string> bareConstructs;
@@ -102,19 +147,32 @@ internal static class PreRewriteCache
         }
         else if (bareVariants.Count == 0)
         {
-            bareConstructs = BareConstructions.Read(firstRewritten, module, firstAnalysis);
+            bareConstructs = BareConstructions.Read(firstScanMod, scanModule, firstAnalysis);
         }
         else
         {
-            var secondRewritten = UfcsRewriter.RewriteModule(
-                module, table, allModules: scope, moduleLookup: lookup, calleeEmits: calleeEmits,
-                bareVariantValues: bareVariants);
-            var secondAnalysis = ModuleAnalysis.Build(
-                secondRewritten, ReplaceInScope(scope, module, secondRewritten));
-            bareConstructs = BareConstructions.Read(secondRewritten, module, secondAnalysis);
+            var secondRewritten = UfcsRewriter.RewriteModuleWithAnalysis(
+                module, table, allModules: scope, moduleLookup: lookup,
+                calleeEmits: calleeEmits,
+                bareVariantValues: bareVariants,
+                precomputedAnalysis: preAnalysis,
+                onlyDeclarationIndex: onlyDeclarationIndex);
+            var scopeWithSecond = ReplaceInScope(scope, module, secondRewritten);
+            var secondAnalysis = baseModuleAnalysis is not null
+                ? baseModuleAnalysis.WithRewrittenSingleFunction(secondRewritten, scopeWithSecond, replacedFunction, paramsPermuted)
+                : ModuleAnalysis.Build(secondRewritten, scopeWithSecond);
+            var secondScanMod = onlyDeclarationIndex >= 0
+                ? secondRewritten with { Declarations = [secondRewritten.Declarations[onlyDeclarationIndex]] }
+                : secondRewritten;
+            bareConstructs = BareConstructions.Read(secondScanMod, scanModule, secondAnalysis);
         }
 
-        return new PreRewriteResolutions(bareVariants, bareConstructs, guarded);
+        var reusableFirst = bareVariants.Count == 0 && bareConstructs.Count == 0 && guarded.Count == 0
+            ? firstRewritten
+            : null;
+        return new PreRewriteResolutions(
+            bareVariants, bareConstructs, guarded, reusableFirst,
+            reusableFirst is null || firstCodeGenSensitive);
     }
 
     internal static SymbolTable BuildSymbolTable(

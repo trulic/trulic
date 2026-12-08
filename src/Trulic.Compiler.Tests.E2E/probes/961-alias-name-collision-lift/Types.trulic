@@ -1,3 +1,0 @@
-module Probe.Types
-
-type Tag: Bytes

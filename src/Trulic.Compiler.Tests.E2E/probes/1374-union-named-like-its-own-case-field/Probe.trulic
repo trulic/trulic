@@ -1,9 +1,0 @@
-module Probe.UnionNamedLikeItsField
-
-// The boundary parser reads the payload field `K` into a local `K`, which
-// hid the union `K` in `K.Other(K)` (CS1061). The parser spells the union
-// from `global::`, so the module compiles, as an error of the same shape did.
-union K {
-  Other(K: Integer)
-  Nothing
-}

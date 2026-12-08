@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected `{` or `if` after `else`, found `2`
-  --> else-invalid-expression.trulic:2:49
-  |
-2 | pure F(): Integer { return if (true) { 1 } else 2; }
-  |                                                 ^ expected `{` or `if` here
-  |
-help: write `else { … }` or `else if (condition) { … }`

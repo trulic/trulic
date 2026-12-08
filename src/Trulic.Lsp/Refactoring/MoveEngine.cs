@@ -1,19 +1,10 @@
 namespace Trulic.Lsp.Refactoring;
 
-/// <summary>
-/// A range text replacement spanning whole or partial lines. Positions are
-/// 1-based, end-exclusive on (EndLine, EndColumn). Used by Move and Extract,
-/// whose edits delete or insert multi-line blocks.
-/// </summary>
 public sealed record RangeEdit(
     string Uri, int StartLine, int StartColumn, int EndLine, int EndColumn, string NewText);
 
-/// <summary>A new file to create (moving a declaration into a new module).</summary>
 public sealed record CreatedFile(string Uri, string Content);
 
-/// <summary>
-/// Outcome of a move: either Edits (plus an optional new file) or Refusal.
-/// </summary>
 public sealed record MoveOutcome(
     IReadOnlyList<RangeEdit>? Edits,
     RenameRefusal? Refusal,
@@ -24,18 +15,8 @@ public sealed record MoveOutcome(
     public static MoveOutcome NotADeclaration() => new(null, null, null);
 }
 
-/// <summary>
-/// Pure move logic: relocate a top-level declaration to another module,
-/// adjusting imports across the workspace and refusing moves that would create
-/// import cycles or land in extern modules.
-/// </summary>
 public static class MoveEngine
 {
-    /// <summary>
-    /// Computes the workspace edits moving the top-level declaration at the
-    /// given position into <paramref name="targetModuleName"/>. Pass
-    /// <paramref name="newModuleUri"/> to create the target module as a new file.
-    /// </summary>
     public static MoveOutcome Move(
         TrulicWorkspace workspace,
         string sourceUri, int line, int column,
@@ -143,11 +124,6 @@ public static class MoveEngine
         // 6. Build the edits
         var edits = new List<RangeEdit>();
 
-        // 6a. Delete the declaration from the source (whole lines, inclusive).
-        // A trailing blank line is consumed too, so the cut doesn't leave a
-        // doubled blank between the surrounding declarations. For the last line
-        // of the file, end at that line's end instead of one line past EOF —
-        // clients reject out-of-range positions.
         var deleteEnd = endLine;
         if (deleteEnd < sourceLines.Length && string.IsNullOrWhiteSpace(sourceLines[deleteEnd]))
             deleteEnd++;
@@ -158,9 +134,6 @@ public static class MoveEngine
 
         var sourceTokens = workspace.GetTokens(sourceUri);
 
-        // 6b. Source gains an import of the moved declaration if it still uses
-        // it — merged into an existing selective import of the target module
-        // rather than emitted as a duplicate line (#428).
         if (sourceStillUses)
         {
             var edit = EnsureImport(sourceUri, sourceModule, sourceTokens, targetModuleName, new[] { declName });
@@ -168,9 +141,6 @@ public static class MoveEngine
                 edits.Add(edit);
         }
 
-        // 6c. Strip source imports that only the moved declaration used. This
-        // covers dependency modules and a pre-existing import of the target
-        // module alike — anything with no references left outside the moved span.
         foreach (var import in sourceModule.Imports)
         {
             var stillUsed = graph.AllReferences.Any(r =>
@@ -182,19 +152,12 @@ public static class MoveEngine
             var usedByMovedDeclaration = dependsOnOthers.ContainsKey(import.ModulePath) ||
                 import.ModulePath == targetModuleName;
 
-            // When the source still uses the moved declaration, 6b rewrites the
-            // target-module import in place (merging the moved name in); skip it
-            // here so the two edits don't collide on the same line.
             var mergedBy6b = sourceStillUses && import.ModulePath == targetModuleName;
 
             if (!stillUsed && usedByMovedDeclaration && !mergedBy6b)
                 edits.Add(new RangeEdit(sourceUri, import.Location.Line, 1, import.Location.Line + 1, 1, ""));
         }
 
-        // 6d. Target receives the declaration and the imports it needs.
-        // For each needed module, group the names so they can merge into an
-        // existing selective import (#428). dependsOnOthers already excludes the
-        // target module itself.
         var neededImports = new List<(string Module, IReadOnlyCollection<string> Names)>();
         if (dependsOnSource.Count > 0)
             neededImports.Add((sourceModule.Name, dependsOnSource));
@@ -218,19 +181,11 @@ public static class MoveEngine
             var targetLines = SplitLines(targetContent);
             var targetTokens = workspace.GetTokens(targetUri!);
 
-            // #505 mode 1: the target may already import the moved declaration
-            // from the source module (relocating a declaration to its consumer
-            // is the most common move). That import is now invalid — the name is
-            // declared locally and no longer exported by the source — so strip
-            // the moved name from it (dropping the line when it was the only
-            // name).
             var invalidImport = targetModule!.Imports.FirstOrDefault(
                 i => i.ModulePath == sourceModule.Name && i.TypeList.Contains(declName));
             if (invalidImport is not null)
                 edits.Add(RewriteWithout(targetUri!, invalidImport, declName));
 
-            // Imports go right after the target's module/namespace/import header,
-            // merging into existing selective imports where present.
             foreach (var (module, names) in neededImports)
             {
                 var edit = EnsureImport(targetUri!, targetModule!, targetTokens, module, names);
@@ -265,9 +220,6 @@ public static class MoveEngine
 
             if (selectivelyImportsDecl && alreadyImportsTarget)
             {
-                // The module already imports the new home: drop the moved name
-                // from the source import and merge it into the existing target
-                // import instead of adding a duplicate line (#428).
                 edits.Add(RewriteWithout(referencingUri, sourceImport!, declName));
 
                 var mergeEdit = EnsureImport(
@@ -277,10 +229,6 @@ public static class MoveEngine
             }
             else if (selectivelyImportsDecl)
             {
-                // Selective import, no existing target import: split the moved
-                // name out into its own import kept next to the source import.
-                // The source import keeps its `as <Alias>` so the remaining
-                // names' alias-qualified references keep resolving.
                 var remaining = sourceImport!.TypeList.Where(n => n != declName).ToList();
                 var newImportText = $"import {targetModuleName} {{ {declName} }}";
                 var rewritten = remaining.Count > 0
@@ -293,9 +241,6 @@ public static class MoveEngine
             }
             else
             {
-                // Full import (or none found): add a dedicated import of the new
-                // home — placed after any namespace clause, merged into an
-                // existing selective import when present.
                 var edit = EnsureImport(
                     referencingUri, referencingModule, referencingTokens, targetModuleName, new[] { declName });
                 if (edit is not null)
@@ -307,18 +252,11 @@ public static class MoveEngine
             edits.OrderBy(e => e.Uri).ThenBy(e => e.StartLine).ToList(), null, newFile);
     }
 
-    // -------------------------------------------------------------------------
-    // Cycle detection
-    // -------------------------------------------------------------------------
-
     private static RenameRefusal? CheckForCycle(
         TrulicWorkspace workspace, ModuleDecl sourceModule, string targetModuleName,
         HashSet<string> dependsOnSource, bool sourceStillUses,
         string sourceUri, int line, int column, string declName)
     {
-        // Edges after the move: existing imports of all modules, plus
-        //   target -> source (when the moved declaration needs source symbols)
-        //   source -> target (when source still uses the moved declaration)
         var edges = new Dictionary<string, HashSet<string>>();
 
         foreach (var module in workspace.GetAllModules())
@@ -383,10 +321,6 @@ public static class MoveEngine
         return Dfs(start) ? path : null;
     }
 
-    // -------------------------------------------------------------------------
-    // Declaration spans
-    // -------------------------------------------------------------------------
-
     private static AstNode? FindTopLevelDeclarationAt(ModuleDecl module, string[] lines, int line)
     {
         foreach (var decl in module.Declarations)
@@ -398,11 +332,6 @@ public static class MoveEngine
         return null;
     }
 
-    /// <summary>
-    /// The whole-line span of a declaration including its doc comments, tag
-    /// applications, and nested blocks. AST nodes only carry start positions, so
-    /// the end is derived from the next declaration's (adjusted) start.
-    /// </summary>
     internal static (int StartLine, int EndLine) GetDeclarationSpan(
         ModuleDecl module, AstNode declaration, string[] lines)
     {
@@ -428,7 +357,6 @@ public static class MoveEngine
         return (start, end);
     }
 
-    /// <summary>The first line of a declaration including its doc comment and tags.</summary>
     private static int AdjustedStartLine(AstNode declaration)
     {
         var candidates = new List<int> { declaration.Location.Line };
@@ -472,10 +400,6 @@ public static class MoveEngine
         return candidates.Min();
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
-
     private static string? NameOf(AstNode declaration) => declaration switch
     {
         ShapeDecl shape => shape.Name,
@@ -501,11 +425,6 @@ public static class MoveEngine
         return new SymbolKey(kind, moduleName, "", name);
     }
 
-    /// <summary>
-    /// The line where a new import statement should be inserted. After the last
-    /// existing import when the module has any; otherwise directly after the
-    /// module header.
-    /// </summary>
     private static int ImportInsertionLine(ModuleDecl module)
     {
         if (module.Imports.Count > 0)
@@ -514,13 +433,6 @@ public static class MoveEngine
         return module.Location.Line + 1;
     }
 
-    /// <summary>
-    /// Produces the edit that ensures <paramref name="moduleName"/> is imported
-    /// with <paramref name="names"/>: merges the missing names into an existing
-    /// selective import of that module (sorted, deduped), returns null when a
-    /// full import already covers them or nothing is missing, and otherwise
-    /// inserts a fresh import line at <see cref="ImportInsertionLine"/>.
-    /// </summary>
     private static RangeEdit? EnsureImport(
         string uri, ModuleDecl module, IReadOnlyList<Token> tokens,
         string moduleName, IEnumerable<string> names)
@@ -545,11 +457,6 @@ public static class MoveEngine
             if (merged.Count == existing.TypeList.Count)
                 return null; // every wanted name is already imported
 
-            // Preserve the existing import's `as <Alias>` when rewriting the
-            // merged line: an aliased selective import registers both the bare
-            // and the alias-qualified name, so the newly merged (bare-referenced)
-            // name still resolves while existing `Alias.Name` references keep
-            // working. Dropping the alias would break them.
             return new RangeEdit(
                 uri, existing.Location.Line, 1, existing.Location.Line + 1, 1,
                 FormatSelectiveImport(moduleName, existing.Alias, merged) + "\n");
@@ -561,11 +468,6 @@ public static class MoveEngine
             FormatSelectiveImport(moduleName, null, wanted.OrderBy(n => n, StringComparer.Ordinal)) + "\n");
     }
 
-    /// <summary>
-    /// Rewrites a selective import with one name removed — deleting the whole
-    /// line when it was the only name. Preserves any <c>as &lt;Alias&gt;</c>
-    /// clause so the remaining names' alias-qualified references keep resolving.
-    /// </summary>
     private static RangeEdit RewriteWithout(string uri, ImportDecl import, string name)
     {
         var remaining = import.TypeList.Where(n => n != name).ToList();
@@ -576,7 +478,6 @@ public static class MoveEngine
             : new RangeEdit(uri, import.Location.Line, 1, import.Location.Line + 1, 1, "");
     }
 
-    /// <summary>Renders a selective import line, preserving an optional alias.</summary>
     private static string FormatSelectiveImport(string modulePath, string? alias, IEnumerable<string> names)
     {
         var aliasClause = string.IsNullOrEmpty(alias) ? "" : $" as {alias}";

@@ -8,7 +8,6 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>Adds omitted function parameters to a claim's binding list.</summary>
 public static class ForallBindingRewriter
 {
     public sealed record Plan(

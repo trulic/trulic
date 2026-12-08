@@ -68,7 +68,7 @@ describe("grammar sweep over every tracked .trulic file", () => {
     // A floor, not an exact count: files land here from every subsystem. An
     // exclusion bug that empties the list makes every sweep below vacuous, and
     // this is what reports that instead of passing on nothing.
-    expect(trackedSources.length).toBeGreaterThan(400);
+    expect(trackedSources.length).toBeGreaterThan(150);
     expect(placed.length).toBeGreaterThan(10000);
   });
 

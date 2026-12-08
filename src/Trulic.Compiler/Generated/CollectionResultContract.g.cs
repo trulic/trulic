@@ -175,50 +175,16 @@ public abstract record CollectionResultContract : global::System.IComparable<Col
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.ReceiverResult left, Variants.ReceiverResult right) => CompareVariant0(left, right),
-            (Variants.WalkResult left, Variants.WalkResult right) => CompareVariant1(left, right),
             (Variants.LambdaList left, Variants.LambdaList right) => CompareVariant2(left, right),
-            (Variants.StringList left, Variants.StringList right) => CompareVariant3(left, right),
-            (Variants.MapKeys left, Variants.MapKeys right) => CompareVariant4(left, right),
-            (Variants.MapValues left, Variants.MapValues right) => CompareVariant5(left, right),
             (Variants.FoldSeed left, Variants.FoldSeed right) => CompareVariant6(left, right),
-            (Variants.ReduceElement left, Variants.ReduceElement right) => CompareVariant7(left, right),
-            (Variants.BooleanResult left, Variants.BooleanResult right) => CompareVariant8(left, right),
-            (Variants.IntegerResult left, Variants.IntegerResult right) => CompareVariant9(left, right),
             (Variants.NumericSelector left, Variants.NumericSelector right) => CompareVariant10(left, right),
-            (Variants.ElementOption left, Variants.ElementOption right) => CompareVariant11(left, right),
             _ => 0
         };
-
-        static int CompareVariant0(Variants.ReceiverResult left, Variants.ReceiverResult right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.WalkResult left, Variants.WalkResult right)
-        {
-            return 0;
-        }
 
         static int CompareVariant2(Variants.LambdaList left, Variants.LambdaList right)
         {
             int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
             if (comparison0 != 0) return comparison0;
-            return 0;
-        }
-
-        static int CompareVariant3(Variants.StringList left, Variants.StringList right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant4(Variants.MapKeys left, Variants.MapKeys right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant5(Variants.MapValues left, Variants.MapValues right)
-        {
             return 0;
         }
 
@@ -229,30 +195,10 @@ public abstract record CollectionResultContract : global::System.IComparable<Col
             return 0;
         }
 
-        static int CompareVariant7(Variants.ReduceElement left, Variants.ReduceElement right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant8(Variants.BooleanResult left, Variants.BooleanResult right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant9(Variants.IntegerResult left, Variants.IntegerResult right)
-        {
-            return 0;
-        }
-
         static int CompareVariant10(Variants.NumericSelector left, Variants.NumericSelector right)
         {
             int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
             if (comparison0 != 0) return comparison0;
-            return 0;
-        }
-
-        static int CompareVariant11(Variants.ElementOption left, Variants.ElementOption right)
-        {
             return 0;
         }
     }

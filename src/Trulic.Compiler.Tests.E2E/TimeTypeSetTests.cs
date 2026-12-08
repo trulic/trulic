@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>LocalDateTime</c> names a <c>Date</c> and a <c>Time</c> with no zone.
 /// <c>ZonedDate</c> is withdrawn.
 /// <para>
-/// Every claim here goes through <see cref="InvariantClassifier"/>, or through
+/// Every claim here goes through emit and Roslyn compilation, or through
 /// analysis on a real module. So a clean verdict means the emitted C# compiles
 /// too. Analysis passing is not evidence that it does.
 /// </para>
@@ -840,9 +840,7 @@ public class TimeTypeSetTests
             { return {{type}}("{{text}}"); }
             """;
 
-        var outcome = InvariantClassifier.ClassifySources([("Owned.trulic", source)]);
-        Assert.True(outcome.Status == "clean",
-            $"a declared `{type}` is '{outcome.Render()}'.\n" + outcome.Detail);
+        CodeGenCompilationTests.AssertEmittedCodeCompiles(source);
 
         // The emitted body must CALL the declaration, never a parse of the text.
         var emitted = string.Join("\n", CSharpEmitter.Emit(TrulicParser.Parse(source))

@@ -8,57 +8,15 @@ using Trulic.Verification.VerificationPolicy;
 
 namespace Trulic.Verification.Smt;
 
-/// <summary>
-/// Module-VC claim family: rejection completeness (ADR-0003, ADR-0010).
-/// For each <c>pure</c> / <c>contextual</c> function whose
-/// <c>rejects</c> clause names a whole error or union (on any channel), emits one
-/// existential VC per variant asserting an input exists that produces it.
-/// A kind that only an alias check at the host entry can return owes no VC.
-///
-/// <para>Discharged witness-first, then symbolically (ADR-0010), never by a
-/// bare syntactic match:</para>
-/// <list type="number">
-///   <item>A passing verify row that executes the rejection kind is a concrete
-///     witness → <c>Verified</c> (reason <c>witness</c>), no solver.</item>
-///   <item>Else, if no construction site exists at all, the always-sound
-///     syntactic pre-pass reports the variant dead → <c>Failed</c>. A variant
-///     only a call may hand on is <c>Failed</c> too, but its result asks for
-///     the function's own witness row instead.</item>
-///   <item>Else the guard/path condition is SAT-checked: SAT → <c>Verified</c>
-///     (symbolic); UNSAT → <c>Failed</c> (a dead contract member — the
-///     philosophy's "No Dead Contract Members" guarantee enforced); unknown →
-///     <c>Refused</c> with the reason recorded.</item>
-/// </list>
-/// The verdict form is decided by <c>VerificationPolicy.RejectionVerdict</c>;
-/// this generator only gathers the inputs and renders the row.
-/// </summary>
 internal static class RejectionCompletenessGenerator
 {
     public static void Run(
-        ModuleDecl module,
-        string sourceFile,
-        ModuleAnalysis analysis,
+        ModuleDecl module, string sourceFile, ModuleAnalysis analysis,
         IReadOnlyDictionary<string, VerificationResult> verifiedProofs,
-        List<VerificationResult> results,
-        List<Diagnostic> diagnostics,
-        IReadOnlySet<string>? witnessedVariants = null)
-    {
-        var ctx = new ModuleVcDischargeContext(
-            verifiedProofs, witnessedVariants ?? EmptyWitnesses, diagnostics);
-        foreach (var subject in CollectSubjects(module, sourceFile, analysis))
-            results.Add(subject.Discharge(subject, ctx));
-    }
+        List<VerificationResult> results, List<Diagnostic> diagnostics,
+        IReadOnlySet<string>? witnessedVariants = null) =>
+        ModuleVcSubject.RunAll(CollectSubjects(module, sourceFile, analysis), verifiedProofs, results, diagnostics, witnessedVariants);
 
-    private static readonly IReadOnlySet<string> EmptyWitnesses = new HashSet<string>(0);
-
-    /// <summary>
-    /// Enumerate the rejection-completeness obligations for
-    /// <paramref name="module"/> without invoking the solver — one per
-    /// declared variant of every <c>pure</c> / <c>contextual</c> function's
-    /// rejects union. The syntactic construction-site scan is Z3-free, so it
-    /// runs here and its per-variant result is captured; the discharge
-    /// closure adds witness lookup + symbolic producibility (#311).
-    /// </summary>
     public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
         ModuleDecl module,
         string sourceFile,
@@ -73,11 +31,6 @@ internal static class RejectionCompletenessGenerator
         {
             // An extern's channel is its host's, which no body produces.
             if (decl is not FunctionDecl { Rejects: not null } fn) continue;
-            // Each channel of `rejects A | B` that names a whole error owes
-            // its declared variants (#751), whichever module declares the
-            // error and however the clause spells it. A channel that names one
-            // rejection, or a built-in error, is skipped: the contract checks
-            // and the semantic analyzer handle those.
             var constructions = RejectionConstructions.For(fn, analysis.RejectionScope);
             var family = new List<(ModuleVcSubject Subject, string Identity)>();
             foreach (var entry in constructions.Channels.Entries)
@@ -119,17 +72,8 @@ internal static class RejectionCompletenessGenerator
         System.Lazy<IReadOnlyDictionary<CallExpr, TemporalMembers.Member>> conversions,
         List<(ModuleVcSubject Subject, string Identity)> family)
     {
-        // Keyed by declaring identity: a qualified name that addresses no
-        // declared member (a call like `Math.Abs(x)`) never enters it, and two
-        // owners that share a name never meet in it.
         var constructed = new HashSet<string>(System.StringComparer.Ordinal);
-        // A bare name shared with a shape/entity builds that type, not the error
-        // variant; the collector skips it so building the shape never falsely
-        // marks the same-named rejection variant constructed (ADR-0013).
         var shapeEntityNames = new HashSet<string>(System.StringComparer.Ordinal);
-        // A call no execution reaches by the literal rules below (a branch a
-        // literal condition never takes, a literal-true check, code after an
-        // exit) hands nothing on.
         var skippedRoots = new List<AstNode>();
         foreach (var d in module.Declarations)
             switch (d)
@@ -139,10 +83,6 @@ internal static class RejectionCompletenessGenerator
             }
         foreach (var clause in fn.Checks)
         {
-            // `check cond rejects Variant` produces Variant only when `cond`
-            // is false at runtime. A literal-`true` condition never fires, so
-            // it is not a construction site (the symbolic tier below never
-            // sees it either).
             if (TryAsBooleanLiteral(clause.Condition) == true)
             {
                 skippedRoots.Add(clause.RejectsExpr);
@@ -161,8 +101,6 @@ internal static class RejectionCompletenessGenerator
         }
 
         var hostOnly = ContractValidator.AliasEntryOnlyRejections(fn, constructions.Channels, analysis);
-        // The channel's variants share this lookup and force it only when
-        // they have neither a witness nor a construction site.
         var handedOn = new System.Lazy<IReadOnlyList<RejectionKind>>(() =>
         {
             var skippedCalls = RejectionSites.NewCallSiteSet();
@@ -186,8 +124,6 @@ internal static class RejectionCompletenessGenerator
                 Column: (at ?? variant.Location).Column,
                 TargetFunction: target,
                 Claim: ModuleVcClaim.RejectionCompleteness,
-                // A construction site schedules the VC at Fast for the solver.
-                // A passing verify row discharges it at Instant.
                 Tier: hasSite ? VcTier.Fast : VcTier.Instant,
                 Discharge: (s, ctx) => DischargeVariant(
                     s, module, fn, kind, spelled, analysis, hasSite, handedOn, ctx)), kind.Identity));
@@ -208,17 +144,11 @@ internal static class RejectionCompletenessGenerator
         var target = subject.TargetFunction;
         var hasWitness = ctx.WitnessedVariants.Contains(RejectionWitnessIndex.Key(target, kind.Identity));
 
-        // Only pay for the solver when the outcome actually depends on it:
-        // a witness short-circuits to Verified, and no-site short-circuits
-        // to Failed (the sound syntactic pre-pass).
         WitnessModel? symbolicWitness = null;
         var producibility = (hasWitness || !hasSite)
             ? RejectionProducibility.Verdict.Dead
             : RejectionProducibility.Check(module, fn, kind, analysis, captureWitness: witness => symbolicWitness = witness);
 
-        // A call that may hand the kind on is no site the solver reads, and
-        // no proof that the function returns it: only the function's own
-        // passing row witnesses it.
         var isHandedOn = !hasWitness && !hasSite && handedOn.Value.Any(entry => entry.SameAs(kind));
         var discharge = VerificationPolicyFunctions.RejectionVerdict(
             hasWitness, hasSite, isHandedOn, producibility.ToPolicy());
@@ -239,10 +169,6 @@ internal static class RejectionCompletenessGenerator
             Tier: tier);
     }
 
-    // Presentation for each discharge form. Witnessed / no-site verdicts close
-    // without Z3 (Instant); the symbolic verdicts are Fast. The Message carries
-    // the discharge reason (witness / symbolic) so consumers can tell the tiers
-    // apart (ADR-0010; the #293 schema field mirrors it).
     private static (VcTier Tier, VerificationFailureReason? Reason, string? Message) Render(
         RejectionDischarge discharge, string fnName, string variantName, string spelled) => discharge switch
     {
@@ -267,9 +193,6 @@ internal static class RejectionCompletenessGenerator
         _ => (VcTier.Fast, VerificationFailureReason.RejectionProducibilityUnknown, null),
     };
 
-    /// <summary>The variants the declaration of <paramref name="error"/>
-    /// writes, read in the module that declares it; null for a built-in
-    /// error, which no source declares.</summary>
     private static IReadOnlyList<UnionVariant>? DeclaredVariants(VariantDomain error, ModuleAnalysis analysis)
     {
         if (error.DeclaringModule is not { } name || analysis.ModuleNamed(name) is not { } declaring)
@@ -280,8 +203,6 @@ internal static class RejectionCompletenessGenerator
         return null;
     }
 
-    /// <summary>Collects each rejection construction that
-    /// <see cref="RejectionConstructions"/> resolves.</summary>
     private static void CollectConstructions(
         AstNode? node,
         RejectionConstructions constructions,
@@ -321,8 +242,6 @@ internal static class RejectionCompletenessGenerator
 
         if (node is Block block)
         {
-            // A site after an exit is still read (the solver judges it); only
-            // its calls hand nothing on.
             var exited = false;
             foreach (var item in block.Statements)
             {

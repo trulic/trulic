@@ -3,9 +3,6 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Formatting;
 
-/// <summary>
-/// One rendered leading-trivia line: a blank-line separator or a comment.
-/// </summary>
 internal readonly struct LeadingLine
 {
     public readonly bool IsBlank;
@@ -21,27 +18,12 @@ internal readonly struct LeadingLine
     public static LeadingLine Comment(Doc doc) => new(false, doc);
 }
 
-/// <summary>
-/// Re-attaches the lexer's side-channel comment trivia to the AST during the
-/// formatting walk (#216). Comments classify as:
-/// <list type="bullet">
-/// <item><b>trailing</b> — a comment sharing a source line with code before it;
-/// fetched by line via <see cref="TakeTrailing"/>.</item>
-/// <item><b>leading / standalone</b> — a comment (and the blank lines around it)
-/// on its own line; consumed in source order via <see cref="TakeLeadingBefore"/>
-/// as the walk reaches the node the trivia precedes.</item>
-/// </list>
-/// Doc comments (<c>///</c>) are real tokens carried on the AST nodes, not
-/// trivia, and are emitted by the visitor directly.
-/// </summary>
 internal sealed class TriviaCursor
 {
     // Blank-line markers and non-trailing comments, in source order.
     private readonly List<TriviaToken> _leading = new();
     private int _pos;
 
-    // Trailing comments keyed by the source line they sit on. A line can carry
-    // more than one (e.g. `X: Integer // a /* b */`), kept in source order.
     private readonly Dictionary<int, List<TriviaToken>> _trailing = new();
 
     public TriviaCursor(IReadOnlyList<TriviaToken> trivia, IReadOnlyList<Token> tokens)
@@ -60,13 +42,6 @@ internal sealed class TriviaCursor
         }
     }
 
-    /// <summary>
-    /// True when real code precedes the trivia on its own line — the token
-    /// immediately before it in the stream (<c>NextTokenIndex - 1</c>) is a
-    /// non-newline token on the same line. Code that appears <em>after</em> the
-    /// trivia on the same line (e.g. <c>/*c*/ trait A</c>) does not make it
-    /// trailing, so such a comment stays leading.
-    /// </summary>
     private static bool HasCodeBefore(TriviaToken t, IReadOnlyList<Token> tokens)
     {
         var prev = t.NextTokenIndex - 1;
@@ -76,13 +51,6 @@ internal sealed class TriviaCursor
         return before.Kind is not (TokenKind.Newline or TokenKind.Eof) && before.Line == t.Line;
     }
 
-    /// <summary>
-    /// Consumes every leading entry up to and including <paramref name="line"/>,
-    /// returning the rendered lines with blank runs collapsed to one. A leading
-    /// entry that shares <paramref name="line"/> sits at the line's start (a
-    /// comment with code before it is classified trailing, not leading), so it
-    /// always precedes the construct on that line and attaches to it.
-    /// </summary>
     public List<LeadingLine> TakeLeadingBefore(int line)
     {
         var raw = new List<TriviaToken>();
@@ -91,12 +59,6 @@ internal sealed class TriviaCursor
         return Render(raw);
     }
 
-    /// <summary>
-    /// True when a comment not yet taken sits on a line from
-    /// <paramref name="fromLine"/> to <paramref name="toLine"/>, leading or
-    /// trailing. Takes nothing. A printer that would fold those lines into one
-    /// asks first, so a comment never loses its line.
-    /// </summary>
     public bool HasCommentBetween(int fromLine, int toLine)
     {
         for (var i = _pos; i < _leading.Count && _leading[i].Line <= toLine; i++)
@@ -108,7 +70,6 @@ internal sealed class TriviaCursor
         return false;
     }
 
-    /// <summary>Consumes all remaining leading trivia (module / block tail).</summary>
     public List<LeadingLine> TakeRemainingLeading()
     {
         var raw = new List<TriviaToken>();
@@ -117,11 +78,6 @@ internal sealed class TriviaCursor
         return Render(raw);
     }
 
-    /// <summary>
-    /// Returns the trailing comment(s) on <paramref name="line"/> as a Doc, or
-    /// null. Multiple comments on the line are joined by a single space.
-    /// Consumes them so they are not emitted twice.
-    /// </summary>
     public Doc? TakeTrailing(int line)
     {
         if (_trailing.TryGetValue(line, out var onLine))

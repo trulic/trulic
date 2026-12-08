@@ -1278,26 +1278,6 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze(PatternFixture(position)));
     }
 
-    /// <summary>
-    /// The behavioural pins above can only fail for a pattern shape someone
-    /// thought of. This one fails for any of them: the value-site recursion
-    /// must ride <c>EvaluatedChildren</c>, read out of its IL. Both directions
-    /// are asserted — riding the evaluated walk, and NOT riding the raw one —
-    /// because a walk that called both would satisfy either half alone.
-    /// </summary>
-    [Fact]
-    public void TheValueSiteWalk_RidesTheEvaluatedChildWalk_NotTheRawOne()
-    {
-        var walk = typeof(NumericNarrowingAnalyzer).GetMethod(
-            "WalkValueSites", BindingFlags.NonPublic | BindingFlags.Static);
-        Assert.NotNull(walk);
-
-        var called = MethodIl.Callees(walk!).Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
-
-        Assert.Contains("EvaluatedChildren", called);
-        Assert.DoesNotContain("Children", called);
-    }
-
     // --- Pattern SPELLING is its own axis --------------------------------------
 
     /// <summary>

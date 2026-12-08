@@ -1,8 +1,0 @@
-module Probe.AliasRejectionOwner
-
-error Left { Invalid }
-error Right { Invalid }
-
-type Positive: Integer
-  check value > 0 rejects Left.Invalid
-  verify "wrong owner" { (0) rejects Right.Invalid }

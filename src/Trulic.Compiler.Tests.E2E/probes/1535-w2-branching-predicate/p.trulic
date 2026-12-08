@@ -1,6 +1,0 @@
-module P.MX
-error E { A, B }
-error Other { X }
-pure F(n: Integer): Integer
-verify "f" { (1) == 1 }
-{ let x = if (if (n == 3) { E.B } else { Other.X }) { 1 } else { 2 }; return n; }

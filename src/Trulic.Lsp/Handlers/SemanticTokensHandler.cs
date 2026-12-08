@@ -1,6 +1,5 @@
 namespace Trulic.Lsp.Handlers;
 
-/// <summary>Semantic token type indices matching the LSP legend.</summary>
 public static class TrulicSemanticTokenTypes
 {
     public const int Keyword = 0;
@@ -23,23 +22,11 @@ public static class TrulicSemanticTokenTypes
     ];
 }
 
-/// <summary>
-/// Maps Trulic lexer tokens to LSP semantic token data (delta-encoded).
-/// </summary>
 public static class SemanticTokensEncoder
 {
-    /// <summary>
-    /// Encodes tokens as a delta-encoded integer array per the LSP semantic tokens spec.
-    /// Each token contributes 5 integers: [deltaLine, deltaStartChar, length, tokenType, tokenModifiers].
-    /// </summary>
     public static IReadOnlyList<int> Encode(IReadOnlyList<Token> tokens) =>
         Encode(tokens, null, null);
 
-    /// <summary>
-    /// Encodes tokens with symbol-aware classification. When a <paramref name="symbolTable"/>
-    /// and <paramref name="module"/> are provided, identifiers are classified as Function,
-    /// Parameter, etc. instead of the default Variable.
-    /// </summary>
     public static IReadOnlyList<int> Encode(
         IReadOnlyList<Token> tokens,
         SymbolTable? symbolTable,
@@ -59,24 +46,12 @@ public static class SemanticTokensEncoder
             if (IsPunctuation(token.Kind))
                 continue;
 
-            // The highlight length is the source span, not the decoded Value's
-            // length: Value strips `///` from doc comments, `_` from integer
-            // literals, and the surrounding quotes/escapes from strings, so
-            // Value.Length underruns the real token by several characters (#507).
-            // An LSP semantic token cannot cross lines, so a multi-line token
-            // (a rationale body) is skipped rather than emitted with a bogus
-            // whole-body length on its start line.
             if (token.EndLine != token.Line)
                 continue;
             var length = token.EndColumn - token.Column;
             if (length <= 0)
                 continue;
 
-            // A dot puts the next token in MEMBER position, and the parser
-            // accepts a few keyword lexemes there — `.map`, `.exists` and,
-            // since ADR-0029, `.in(zone)`. A member is not a keyword, so it
-            // must not colour as one. The allow-list is the parser's own, so a
-            // keyword added there needs no edit here.
             var inMemberPosition = index > 0 && tokens[index - 1].Kind == TokenKind.Dot;
             var tokenType = token.Kind switch
             {
@@ -106,7 +81,6 @@ public static class SemanticTokensEncoder
         return result;
     }
 
-    /// <summary>Maps a Trulic TokenKind to a semantic token type index.</summary>
     public static int MapTokenKind(TokenKind kind) => kind switch
     {
         TokenKind.Private => TrulicSemanticTokenTypes.Modifier,
@@ -168,8 +142,6 @@ public static class SemanticTokensEncoder
                 ? TrulicSemanticTokenTypes.Type
                 : TrulicSemanticTokenTypes.Variable;
 
-        // Check enclosing function parameters first so that a parameter whose name
-        // shadows a global function or type is correctly classified as Parameter.
         if (module is not null)
         {
             var enclosing = DeclarationFinder.FindEnclosingFunction(module, token.Line, token.Column);

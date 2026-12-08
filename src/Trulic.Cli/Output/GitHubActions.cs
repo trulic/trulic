@@ -4,20 +4,12 @@ using BuildSeverity = Trulic.Cli.OutputPolicy.BuildSeverity;
 
 namespace Trulic.Cli.Output;
 
-/// <summary>
-/// The GitHub Actions workflow commands the build writes when it runs in a
-/// GitHub workflow: a collapsible log group, an annotation per diagnostic at
-/// its source line, and the job summary page.
-/// </summary>
 internal sealed class GitHubActions
 {
     private static readonly AsyncLocal<GitHubActions?> Override = new();
 
-    /// <summary>The job summary file, or null when the runner gives none.</summary>
     public string? StepSummaryPath { get; }
 
-    /// <summary>The checkout the runner resolves an annotation's file
-    /// against (<c>GITHUB_WORKSPACE</c>), or null when it gives none.</summary>
     public string? Workspace { get; }
 
     private GitHubActions(string? stepSummaryPath, string? workspace)
@@ -26,7 +18,6 @@ internal sealed class GitHubActions
         Workspace = workspace;
     }
 
-    /// <summary>The workflow this process runs in, or null outside GitHub Actions.</summary>
     public static GitHubActions? Current
     {
         get
@@ -40,8 +31,6 @@ internal sealed class GitHubActions
         }
     }
 
-    /// <summary>Test seam: the build in this call context runs as if in a
-    /// workflow with this job summary file and checkout. Dispose to restore.</summary>
     internal static IDisposable Simulate(string? stepSummaryPath = null, string? workspace = null)
     {
         var previous = Override.Value;
@@ -52,10 +41,6 @@ internal sealed class GitHubActions
     public const string MutationGroupStart = "::group::Mutation analysis";
     public const string GroupEnd = "::endgroup::";
 
-    /// <summary>The annotation for <paramref name="diagnostic"/>, at its line
-    /// in <paramref name="sourceFile"/> when the build knows the file. A file
-    /// relative to <paramref name="sourceRoot"/> is named relative to
-    /// <see cref="Workspace"/>, which the runner resolves it against.</summary>
     public string Annotation(Diagnostic diagnostic, string? sourceFile, string? sourceRoot = null)
     {
         ArgumentNullException.ThrowIfNull(diagnostic);
@@ -83,8 +68,6 @@ internal sealed class GitHubActions
         return $"::{command} {string.Join(",", properties)}::{EscapeData(diagnostic.Message)}";
     }
 
-    /// <summary>Appends <paramref name="markdown"/> to the job summary. A
-    /// write that fails is skipped: the log holds the same facts.</summary>
     public void AppendStepSummary(string markdown)
     {
         if (StepSummaryPath is null) return;

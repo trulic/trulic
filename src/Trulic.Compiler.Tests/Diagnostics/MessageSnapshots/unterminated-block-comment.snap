@@ -1,7 +1,0 @@
-error[TRULIC1009]: Unterminated block comment
-  --> unterminated-block-comment.trulic:2:1
-  |
-2 | /* note that never closes
-  | ^ block comment opened here is never closed
-  |
-help: close the comment with `*/`

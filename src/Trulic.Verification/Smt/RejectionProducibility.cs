@@ -6,38 +6,14 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Verification.Smt;
 
-/// <summary>
-/// Symbolic producibility check for rejection-completeness (ADR-0010, tier 2).
-/// A declared rejection variant is <em>producible</em> when some input reaches a
-/// site that constructs it. The pre-pass established an explicit or potential
-/// value site; this discharges whether an explicit site's guard is
-/// satisfiable:
-/// <list type="bullet">
-///   <item>a <c>check cond rejects V</c> fires when <c>cond</c> is false, so V is
-///     producible iff <c>¬cond</c> is SAT under the function's alias
-///     constraints;</item>
-///   <item>a body <c>reject</c> / construction of V under <c>if</c> guards is
-///     producible iff the conjoined path condition is SAT;</item>
-///   <item>a construction the walk cannot attach a path condition to (inside a
-///     <c>match</c> arm, say) is treated as unconditionally producible — the
-///     safe over-approximation, since the sound direction to protect is
-///     <c>Dead</c> (never call a live variant dead).</item>
-/// </list>
-/// SAT → <see cref="Verdict.Producible"/>; all sites UNSAT →
-/// <see cref="Verdict.Dead"/> (the "No Dead Contract Members" guarantee enforced);
-/// a site the encoder cannot translate with none SAT → <see cref="Verdict.Unknown"/>.
-/// </summary>
 internal static class RejectionProducibility
 {
     internal enum Verdict
     {
-        /// <summary>Some input reaches a site that constructs the variant.</summary>
         Producible,
 
-        /// <summary>Every construction site is unreachable — a dead contract member.</summary>
         Dead,
 
-        /// <summary>A site's guard could not be encoded and none was SAT; undecided.</summary>
         Unknown,
     }
 
@@ -49,16 +25,10 @@ internal static class RejectionProducibility
         uint rlimitForTests = 0,
         System.Action<WitnessModel>? captureWitness = null)
     {
-        // A value's type gives possible kinds, not a constructive witness.
-        // Preserve this unknown evidence without masking an explicit SAT site.
         var hasUnknownValue = fn.Checks.Where(check => !IsLiteralTrue(check.Condition)).Select(check => check.RejectsExpr)
             .Concat(fn.Body is null ? [] : RejectionSites.FindRejectStatements(fn.Body).Select(reject => reject.Error))
             .Any(head => RejectionHeads.ValueKinds(head, analysis).Any(kind => kind.SameAs(target)));
 
-        // Every `check` in declaration order, and the indices of those whose
-        // reject constructs the target variant. Execution reaches a later check
-        // (or the body) only when every earlier check passed — i.e. its
-        // condition held — so the leading conditions gate reachability.
         var allCheckConds = new List<AstNode>(fn.Checks.Count);
         var targetCheckIndices = new List<int>();
         var constructions = RejectionConstructions.For(fn, analysis.RejectionScope);
@@ -67,8 +37,6 @@ internal static class RejectionProducibility
         {
             var clause = fn.Checks[i];
             allCheckConds.Add(clause.Condition);
-            // A literal-`true` check never fires, so it is not a producibility
-            // site (matching the syntactic pre-pass); it still gates later ones.
             if (!IsLiteralTrue(clause.Condition) &&
                 Constructs(clause.RejectsExpr))
                 targetCheckIndices.Add(i);
@@ -78,18 +46,12 @@ internal static class RejectionProducibility
         if (fn.Body is not null)
             new BodyWalker(Constructs, bodyPaths).Walk(fn.Body, new List<GuardTerm>());
 
-        // No site at all — the caller's syntactic pre-pass owns this case, but
-        // guard defensively so a stray call returns the sound Dead verdict.
         if (targetCheckIndices.Count == 0 && bodyPaths.Count == 0)
             return hasUnknownValue ? Verdict.Unknown : Verdict.Dead;
 
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "false" });
-        // The proof tier's inliner: a `check` or a body guard on the path to a
-        // rejection site may call a same-module function (#897).
         var exprEncoder = SmtEncoder.ForModuleVc(ctx, analysis);
 
-        // Bind parameters as fresh consts and assume each one's refined-alias
-        // constraints (#458): a variant is only producible over legal inputs.
         var env = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
         var assumptions = new List<BoolExpr>();
         try
@@ -109,9 +71,6 @@ internal static class RejectionProducibility
 
         var anyUnknown = hasUnknownValue;
 
-        // Check-clause sites: the k-th check fires (rejects the target) when its
-        // condition is false, but only if every earlier check passed. Producible
-        // iff (cond_0 ∧ … ∧ cond_{k-1}) ∧ ¬cond_k is satisfiable.
         foreach (var k in targetCheckIndices)
         {
             try
@@ -122,10 +81,6 @@ internal static class RejectionProducibility
                 if (IsSat(ctx, exprEncoder, siteAssumptions, exprEncoder.DomainAxioms, ctx.MkNot(encoded), rlimitForTests, env, captureWitness))
                     return Verdict.Producible;
             }
-            // EncoderUnknownException: the condition is outside the encoder's
-            // scope. Z3Exception / a solver UNKNOWN (rethrown as
-            // EncoderUnknownException by IsSat): the solver could not decide it.
-            // Either way the site is undecided, never evidence of deadness.
             catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException)
             {
                 anyUnknown = true;
@@ -136,9 +91,6 @@ internal static class RejectionProducibility
             }
         }
 
-        // Body-construction sites: the body runs only after every check passed,
-        // so producible iff (all check conditions) ∧ the guarded path condition
-        // is satisfiable.
         foreach (var path in bodyPaths)
         {
             if (path is null) { anyUnknown = true; continue; } // unanalysable → treat as unknown-not-SAT
@@ -172,13 +124,6 @@ internal static class RejectionProducibility
             assumptions.Add(enc.EncodeBool(clause.Condition, aliasEnv));
     }
 
-    // Assumes the first <paramref name="count"/> check conditions hold: a site
-    // is reached only when every earlier `check` passed (its condition is true).
-    // A leading check that cannot be encoded is NOT dropped — omitting it would
-    // weaken the reachability antecedent and let a site that never passes the
-    // real precondition look producible (hiding a dead contract member). Instead
-    // the encode failure propagates, and the caller records the site as unknown
-    // (Refused) — the honest verdict when reachability can't be established.
     private static void AssumeLeadingChecks(
         SmtExprEncoder enc, List<AstNode> conds, int count,
         IReadOnlyDictionary<string, Expr> env, List<BoolExpr> into)
@@ -204,11 +149,6 @@ internal static class RejectionProducibility
         };
     }
 
-    // SAT → true; UNSAT → false; UNKNOWN (timeout / resource bound / solver
-    // incompleteness) → throws EncoderUnknownException so the caller records it
-    // as undecided (Verdict.Unknown → Refused) rather than collapsing it into
-    // false, which would falsely read as UNSAT / dead (ADR-0010: unknown is
-    // never a dead contract member).
     private static bool IsSat(
         Context ctx, SmtExprEncoder encoder, IReadOnlyList<BoolExpr> assumptions, IReadOnlyList<BoolExpr> axioms,
         BoolExpr goal, uint rlimit, IReadOnlyDictionary<string, Expr> inputs,
@@ -238,11 +178,6 @@ internal static class RejectionProducibility
 
     private readonly record struct GuardTerm(AstNode Condition, bool Polarity);
 
-    // Walks a function body accumulating, for each construction of the target
-    // variant, the conjoined `if`-guard path that reaches it. A guard stack of
-    // length 0 is an unconditional site; a `null` entry marks a construction the
-    // walk could not attach a precise path to (inside a `match` arm), which the
-    // caller treats conservatively.
     private sealed class BodyWalker
     {
         private readonly System.Func<AstNode?, bool> _constructs;
@@ -303,8 +238,6 @@ internal static class RejectionProducibility
                     Walk(u.Operand, guards);
                     break;
                 case CallExpr call:
-                    // The call target may itself construct the variant (handled
-                    // above); its arguments can too.
                     foreach (var arg in call.Arguments) Walk(arg, guards);
                     break;
                 case WithExpr with:
@@ -333,19 +266,10 @@ internal static class RejectionProducibility
                     Walk(rounded.Operand, guards);
                     break;
                 case MatchExpr me:
-                    // A construction inside a match arm carries a pattern-match
-                    // path condition the encoder does not model; record it as an
-                    // unanalysable site (null path) so the caller stays sound.
                     Walk(me.Subject, guards);
                     foreach (var arm in me.Arms) WalkUnanalysable(arm.Body);
                     break;
                 case TableExpr te:
-                    // Same as match: a decision-table result carries a row's
-                    // pattern condition the encoder does not model. Without this
-                    // case a table-constructed rejection reaches an empty
-                    // body-path set and is falsely reported dead. Patterns are
-                    // covered too (the syntactic pre-pass flags a variant named
-                    // in one), also as unanalysable.
                     foreach (var iv in te.InputVars) Walk(iv, guards);
                     foreach (var row in te.Rows)
                     {
@@ -354,9 +278,6 @@ internal static class RejectionProducibility
                     }
                     break;
                 case LambdaExpr la:
-                    // A construction inside a lambda body is not reached directly
-                    // by the function's inputs on a straight path — treat it as
-                    // unanalysable rather than unconditionally producible.
                     WalkUnanalysable(la.Body);
                     break;
                 // Leaf / unmodelled forms contribute no further sites.
@@ -371,10 +292,6 @@ internal static class RejectionProducibility
             Walk(branch, extended);
         }
 
-        // Walk a sub-tree whose path condition the encoder cannot model (a match
-        // arm, a table row, a lambda body): any construction found under it is
-        // recorded with a null path, which the caller treats as unanalysable
-        // (Unknown → Refused) rather than dead — the sound over-approximation.
         private void WalkUnanalysable(AstNode? body)
         {
             var before = _sites.Count;

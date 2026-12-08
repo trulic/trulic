@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected `,` between constructor fields, found `Currency`
-  --> constructor-missing-comma.trulic:7:5
-  |
-7 |     Currency: "USD"
-  |     ^^^^^^^^ expected `,` here
-  |
-help: separate constructor fields with commas: `{ A: 1, B: 2 }`

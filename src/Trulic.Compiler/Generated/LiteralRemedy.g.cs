@@ -61,28 +61,7 @@ public abstract record LiteralRemedy : global::System.IComparable<LiteralRemedy>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
-        {
-            (Variants.LiteralOrComparison left, Variants.LiteralOrComparison right) => CompareVariant0(left, right),
-            (Variants.LiteralOnly left, Variants.LiteralOnly right) => CompareVariant1(left, right),
-            (Variants.NoLiteral left, Variants.NoLiteral right) => CompareVariant2(left, right),
-            _ => 0
-        };
-
-        static int CompareVariant0(Variants.LiteralOrComparison left, Variants.LiteralOrComparison right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.LiteralOnly left, Variants.LiteralOnly right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.NoLiteral left, Variants.NoLiteral right)
-        {
-            return 0;
-        }
+        return 0;
     }
 
     public static readonly LiteralRemedy LiteralOrComparison = new Variants.LiteralOrComparison();

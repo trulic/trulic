@@ -1,5 +1,0 @@
-error[TRULIC2001]: Type 'DoesNotExist' is not defined
-  --> semantic-undefined-type.trulic:4:7
-  |
-4 |   Id: DoesNotExist
-  |       ^

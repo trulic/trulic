@@ -4,7 +4,6 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>The executable command and fact-group owners of a transitions block.</summary>
 public static class TransitionOwners
 {
     public sealed record Owner(string Target, string Host, TransitionsBlock Block,

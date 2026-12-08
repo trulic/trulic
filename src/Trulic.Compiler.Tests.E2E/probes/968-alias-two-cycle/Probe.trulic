@@ -1,5 +1,0 @@
-module Probe.Cycle2
-
-type A: B
-
-type B: A

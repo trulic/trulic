@@ -1,8 +1,0 @@
-// The middle link. It imports `Tint` SELECTIVELY, so `Colour` is not visible
-// here — which is the whole point: the chain's terminal name resolves in the
-// module that declared the LAST link, and that is P.Deep, not this module.
-module P.Mid
-
-import P.Deep { Tint }
-
-type Tone: Tint

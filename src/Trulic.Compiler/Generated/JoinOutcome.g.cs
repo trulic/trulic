@@ -63,28 +63,7 @@ public abstract record JoinOutcome : global::System.IComparable<JoinOutcome>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
-        {
-            (Variants.Joined left, Variants.Joined right) => CompareVariant0(left, right),
-            (Variants.NoCandidate left, Variants.NoCandidate right) => CompareVariant1(left, right),
-            (Variants.Ambiguous left, Variants.Ambiguous right) => CompareVariant2(left, right),
-            _ => 0
-        };
-
-        static int CompareVariant0(Variants.Joined left, Variants.Joined right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant1(Variants.NoCandidate left, Variants.NoCandidate right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant2(Variants.Ambiguous left, Variants.Ambiguous right)
-        {
-            return 0;
-        }
+        return 0;
     }
 
     public static readonly JoinOutcome Joined = new Variants.Joined();
