@@ -222,7 +222,7 @@ internal class Expr : IEquatable<Expr>
     {
         if (!Sort.Equals(other.Sort)) return false;
         if (Kind != other.Kind) return false;
-        if (this is IntNum ia && other is IntNum ib) return ia.BigInteger == ib.BigInteger;
+        if (this is IntNum ia && other is IntNum ib) return ia.Value == ib.Value;
         if (this is RatNum ra && other is RatNum rb) return ra.Value == rb.Value;
         if (!FuncDecl.Equals(other.FuncDecl)) return false;
         if (Args.Length != other.Args.Length) return false;
@@ -263,31 +263,44 @@ internal class RealExpr : ArithExpr
 
 internal sealed class IntNum : IntExpr
 {
-    public BigInteger BigInteger { get; }
-    public long Int64 => (long)BigInteger;
-    public BigRational Value => BigRational.FromBigInteger(BigInteger);
+    public BigRational Value { get; }
+    public BigInteger BigInteger => Value.Numerator;
+    public long Int64 => Value.TryGetInt64(out var small) ? small : (long)Value.Numerator;
+
+    internal IntNum(uint id, long value)
+        : base(id, ExprKind.IntNum, EmptyArgs, TermFeatures.HasInt)
+    {
+        Value = BigRational.FromInt64(value);
+    }
 
     internal IntNum(uint id, BigInteger value)
         : base(id, ExprKind.IntNum, EmptyArgs, TermFeatures.HasInt)
     {
-        BigInteger = value;
+        Value = BigRational.FromBigInteger(value);
+    }
+
+    internal IntNum(uint id, BigRational value)
+        : base(id, ExprKind.IntNum, EmptyArgs, TermFeatures.HasInt)
+    {
+        Value = value;
     }
 }
 
 internal sealed class RatNum : RealExpr
 {
+    private IntNum? _numerator;
+    private IntNum? _denominator;
+
     public BigRational Value { get; }
     public BigInteger BigIntNumerator => Value.Numerator;
     public BigInteger BigIntDenominator => Value.Denominator;
-    public IntNum Numerator { get; }
-    public IntNum Denominator { get; }
+    public IntNum Numerator => _numerator ??= new IntNum(0, Value.Numerator);
+    public IntNum Denominator => _denominator ??= new IntNum(0, Value.Denominator);
 
-    internal RatNum(uint id, BigRational value, IntNum numerator, IntNum denominator)
+    internal RatNum(uint id, BigRational value)
         : base(id, ExprKind.RatNum, EmptyArgs, TermFeatures.HasReal)
     {
         Value = value;
-        Numerator = numerator;
-        Denominator = denominator;
     }
 
     public override string ToString() => Value.ToModelString();
@@ -308,30 +321,43 @@ internal sealed class Context : IDisposable
     internal static readonly IntSort SharedIntSort = new();
     internal static readonly RealSort SharedRealSort = new();
     internal static readonly BoolSort SharedBoolSort = new();
+    private static readonly BoolExpr SharedTrueExpr = new(1, ExprKind.True, Expr.EmptyArgs, TermFeatures.HasBool);
+    private static readonly BoolExpr SharedFalseExpr = new(2, ExprKind.False, Expr.EmptyArgs, TermFeatures.HasBool);
+    private static readonly IntNum[] SharedSmallInts = BuildSharedSmallInts();
+    private static readonly RatNum SharedZeroRat = new(67, BigRational.Zero);
+    private static readonly RatNum SharedOneRat = new(68, BigRational.One);
 
-    private uint _nextExprId = 1;
+    private static IntNum[] BuildSharedSmallInts()
+    {
+        var arr = new IntNum[64];
+        for (var i = 0; i < arr.Length; i++)
+            arr[i] = new IntNum((uint)(3 + i), i);
+        return arr;
+    }
+
+    private uint _nextExprId = 69;
     private uint _nextSortId = 10;
     private uint _nextFuncId = 1;
     private int _freshCounter;
 
-    private readonly Dictionary<string, UninterpretedSort> _uninterpSorts = new(StringComparer.Ordinal);
-    private readonly Dictionary<Sort, SeqSort> _seqSorts = new();
-    private readonly Dictionary<(string Name, Sort Sort), Expr> _consts = new();
-    private readonly Dictionary<(string Name, Sort Range, string DomainKey), FuncDecl> _funcDecls = new();
-    private readonly Dictionary<(uint DeclId, string ArgIds), Expr> _apps = new();
-    private readonly Dictionary<long, IntNum> _smallInts = new();
-    private readonly Dictionary<BigRational, RatNum> _rats = new();
+    private Dictionary<string, UninterpretedSort>? _uninterpSorts;
+    private Dictionary<Sort, SeqSort>? _seqSorts;
+    private Dictionary<(string Name, Sort Sort), Expr>? _consts;
+    private Dictionary<(string Name, uint DomainId, uint RangeId), FuncDecl>? _funcDecls1;
+    private Dictionary<(string Name, Sort Range, string DomainKey), FuncDecl>? _funcDecls;
+    private Dictionary<(uint DeclId, uint Arg0Id), Expr>? _apps1;
+    private Dictionary<(uint DeclId, string ArgIds), Expr>? _apps;
+    private Dictionary<long, IntNum>? _smallInts;
+    private Dictionary<BigRational, RatNum>? _rats;
 
-    public BoolExpr TrueExpr { get; }
-    public BoolExpr FalseExpr { get; }
+    public BoolExpr TrueExpr { get; } = SharedTrueExpr;
+    public BoolExpr FalseExpr { get; } = SharedFalseExpr;
 
     public Context() : this(null) { }
 
     public Context(Dictionary<string, string>? settings)
     {
         _ = settings;
-        TrueExpr = new BoolExpr(_nextExprId++, ExprKind.True, Expr.EmptyArgs, TermFeatures.HasBool);
-        FalseExpr = new BoolExpr(_nextExprId++, ExprKind.False, Expr.EmptyArgs, TermFeatures.HasBool);
     }
 
     public IntSort IntSort { get; } = SharedIntSort;
@@ -344,6 +370,7 @@ internal sealed class Context : IDisposable
 
     public UninterpretedSort MkUninterpretedSort(string name)
     {
+        _uninterpSorts ??= new Dictionary<string, UninterpretedSort>(StringComparer.Ordinal);
         if (!_uninterpSorts.TryGetValue(name, out var sort))
         {
             sort = new UninterpretedSort(_nextSortId++, name);
@@ -354,6 +381,7 @@ internal sealed class Context : IDisposable
 
     public SeqSort MkSeqSort(Sort elementSort)
     {
+        _seqSorts ??= new Dictionary<Sort, SeqSort>();
         if (!_seqSorts.TryGetValue(elementSort, out var sort))
         {
             sort = new SeqSort(_nextSortId++, elementSort);
@@ -362,14 +390,23 @@ internal sealed class Context : IDisposable
         return sort;
     }
 
-    public FuncDecl MkFuncDecl(string name, Sort domain, Sort range) =>
-        MkFuncDecl(name, [domain], range);
+    public FuncDecl MkFuncDecl(string name, Sort domain, Sort range)
+    {
+        _funcDecls1 ??= new Dictionary<(string, uint, uint), FuncDecl>();
+        var key = (name, domain.Id, range.Id);
+        if (_funcDecls1.TryGetValue(key, out var existing))
+            return existing;
+        var decl = new FuncDecl(_nextFuncId++, name, [domain], range);
+        _funcDecls1[key] = decl;
+        return decl;
+    }
 
     public FuncDecl MkFuncDecl(string name, Sort[] domain, Sort range)
     {
-        var domainKey = domain.Length == 1
-            ? domain[0].Id.ToString(CultureInfo.InvariantCulture)
-            : string.Join(",", domain.Select(d => d.Id.ToString(CultureInfo.InvariantCulture)));
+        if (domain.Length == 1)
+            return MkFuncDecl(name, domain[0], range);
+        _funcDecls ??= new Dictionary<(string, Sort, string), FuncDecl>();
+        var domainKey = string.Join(",", domain.Select(d => d.Id.ToString(CultureInfo.InvariantCulture)));
         if (_funcDecls.TryGetValue((name, range, domainKey), out var existing))
             return existing;
         var decl = new FuncDecl(_nextFuncId++, name, domain, range);
@@ -382,6 +419,7 @@ internal sealed class Context : IDisposable
 
     public Expr MkConst(string name, Sort range)
     {
+        _consts ??= new Dictionary<(string, Sort), Expr>();
         if (_consts.TryGetValue((name, range), out var existing))
             return existing;
         var decl = new FuncDecl(_nextFuncId++, name, Array.Empty<Sort>(), range);
@@ -401,13 +439,27 @@ internal sealed class Context : IDisposable
         return MkConst(name, range);
     }
 
+    public Expr MkApp(FuncDecl decl, Expr arg0)
+    {
+        _apps1 ??= new Dictionary<(uint, uint), Expr>();
+        var key = (decl.Id, arg0.Id);
+        if (_apps1.TryGetValue(key, out var existing))
+            return existing;
+        var features = SortFeature(decl.Range) | TermFeatures.HasUninterpApp | arg0.Features;
+        var created = Wrap(ExprKind.App, decl.Range, [arg0], features, decl);
+        _apps1[key] = created;
+        return created;
+    }
+
     public Expr MkApp(FuncDecl decl, params Expr[] args)
     {
+        if (args.Length == 1)
+            return MkApp(decl, args[0]);
+        _apps ??= new Dictionary<(uint, string), Expr>();
         var argKey = args.Length switch
         {
             0 => "",
-            1 => args[0].Id.ToString(CultureInfo.InvariantCulture),
-            2 => $"{args[0].Id},{args[1].Id}",
+            2 => string.Create(CultureInfo.InvariantCulture, $"{args[0].Id},{args[1].Id}"),
             _ => string.Join(",", args.Select(a => a.Id.ToString(CultureInfo.InvariantCulture))),
         };
         if (_apps.TryGetValue((decl.Id, argKey), out var existing))
@@ -428,9 +480,12 @@ internal sealed class Context : IDisposable
 
     public IntNum MkInt(long value)
     {
+        if ((ulong)value < (ulong)SharedSmallInts.Length)
+            return SharedSmallInts[value];
+        _smallInts ??= new Dictionary<long, IntNum>();
         if (_smallInts.TryGetValue(value, out var cached))
             return cached;
-        var num = new IntNum(_nextExprId++, new BigInteger(value));
+        var num = new IntNum(_nextExprId++, value);
         _smallInts[value] = num;
         return num;
     }
@@ -457,9 +512,12 @@ internal sealed class Context : IDisposable
 
     internal RatNum MkReal(BigRational value)
     {
+        if (value.IsZero) return SharedZeroRat;
+        if (value.IsOne) return SharedOneRat;
+        _rats ??= new Dictionary<BigRational, RatNum>();
         if (_rats.TryGetValue(value, out var cached))
             return cached;
-        var num = new RatNum(_nextExprId++, value, MkInt(value.Numerator), MkInt(value.Denominator));
+        var num = new RatNum(_nextExprId++, value);
         _rats[value] = num;
         return num;
     }
@@ -474,12 +532,15 @@ internal sealed class Context : IDisposable
     public BoolExpr MkNot(BoolExpr a) =>
         new(_nextExprId++, ExprKind.Not, [a], a.Features | TermFeatures.HasBool);
 
+    public BoolExpr MkAnd(BoolExpr a, BoolExpr b) =>
+        new(_nextExprId++, ExprKind.And, [a, b], a.Features | b.Features | TermFeatures.HasBool);
+
     public BoolExpr MkAnd(params BoolExpr[] terms) => MkAndCore(terms);
     public BoolExpr MkAnd(IEnumerable<BoolExpr> terms) => MkAndCore(terms is BoolExpr[] arr ? arr : terms.ToArray());
 
     private BoolExpr MkAndCore(BoolExpr[] terms)
     {
-        if (terms.Length == 0) return TrueExpr;
+        if (terms.Length == 0) return SharedTrueExpr;
         if (terms.Length == 1) return terms[0];
         var args = new Expr[terms.Length];
         var features = TermFeatures.HasBool;
@@ -491,12 +552,15 @@ internal sealed class Context : IDisposable
         return new BoolExpr(_nextExprId++, ExprKind.And, args, features);
     }
 
+    public BoolExpr MkOr(BoolExpr a, BoolExpr b) =>
+        new(_nextExprId++, ExprKind.Or, [a, b], a.Features | b.Features | TermFeatures.HasBool);
+
     public BoolExpr MkOr(params BoolExpr[] terms) => MkOrCore(terms);
     public BoolExpr MkOr(IEnumerable<BoolExpr> terms) => MkOrCore(terms is BoolExpr[] arr ? arr : terms.ToArray());
 
     private BoolExpr MkOrCore(BoolExpr[] terms)
     {
-        if (terms.Length == 0) return FalseExpr;
+        if (terms.Length == 0) return SharedFalseExpr;
         if (terms.Length == 1) return terms[0];
         var args = new Expr[terms.Length];
         var features = TermFeatures.HasBool;
@@ -548,33 +612,47 @@ internal sealed class Context : IDisposable
         return (ArithExpr)Wrap(ExprKind.UnaryMinus, a.Sort, [a], a.Features);
     }
 
+    public ArithExpr MkAdd(ArithExpr a, ArithExpr b)
+    {
+        if (a is IntNum ia && b is IntNum ib) return MkInt(ia.Value + ib.Value);
+        if (a is RatNum ra && b is RatNum rb) return MkReal(ra.Value + rb.Value);
+        var isReal = a.IsReal || b.IsReal;
+        if (IsZeroLiteral(a) && b.IsReal == isReal) return b;
+        if (IsZeroLiteral(b) && a.IsReal == isReal) return a;
+        return (ArithExpr)Wrap(ExprKind.Add, isReal ? RealSort : IntSort, [a, b], a.Features | b.Features);
+    }
+
     public ArithExpr MkAdd(params ArithExpr[] args)
     {
         if (args.Length == 0) return MkInt(0);
         if (args.Length == 1) return args[0];
+        if (args.Length == 2) return MkAdd(args[0], args[1]);
         var isReal = false;
         var features = TermFeatures.None;
         foreach (var a in args)
         {
             if (a.IsReal) isReal = true;
             features |= a.Features;
-        }
-        if (args.Length == 2)
-        {
-            if (args[0] is IntNum ia && args[1] is IntNum ib) return MkInt(ia.BigInteger + ib.BigInteger);
-            if (args[0] is RatNum ra && args[1] is RatNum rb) return MkReal(ra.Value + rb.Value);
-            if (IsZeroLiteral(args[0]) && args[1].Sort.Equals(isReal ? (Sort)RealSort : IntSort)) return args[1];
-            if (IsZeroLiteral(args[1]) && args[0].Sort.Equals(isReal ? (Sort)RealSort : IntSort)) return args[0];
         }
         var exprArgs = new Expr[args.Length];
         for (var i = 0; i < args.Length; i++) exprArgs[i] = args[i];
         return (ArithExpr)Wrap(ExprKind.Add, isReal ? RealSort : IntSort, exprArgs, features);
     }
 
+    public ArithExpr MkSub(ArithExpr a, ArithExpr b)
+    {
+        if (a is IntNum ia && b is IntNum ib) return MkInt(ia.Value - ib.Value);
+        if (a is RatNum ra && b is RatNum rb) return MkReal(ra.Value - rb.Value);
+        var isReal = a.IsReal || b.IsReal;
+        if (IsZeroLiteral(b) && a.IsReal == isReal) return a;
+        return (ArithExpr)Wrap(ExprKind.Sub, isReal ? RealSort : IntSort, [a, b], a.Features | b.Features);
+    }
+
     public ArithExpr MkSub(params ArithExpr[] args)
     {
         if (args.Length == 0) return MkInt(0);
         if (args.Length == 1) return args[0];
+        if (args.Length == 2) return MkSub(args[0], args[1]);
         var isReal = false;
         var features = TermFeatures.None;
         foreach (var a in args)
@@ -582,21 +660,30 @@ internal sealed class Context : IDisposable
             if (a.IsReal) isReal = true;
             features |= a.Features;
         }
-        if (args.Length == 2)
-        {
-            if (args[0] is IntNum ia && args[1] is IntNum ib) return MkInt(ia.BigInteger - ib.BigInteger);
-            if (args[0] is RatNum ra && args[1] is RatNum rb) return MkReal(ra.Value - rb.Value);
-            if (IsZeroLiteral(args[1]) && args[0].Sort.Equals(isReal ? (Sort)RealSort : IntSort)) return args[0];
-        }
         var exprArgs = new Expr[args.Length];
         for (var i = 0; i < args.Length; i++) exprArgs[i] = args[i];
         return (ArithExpr)Wrap(ExprKind.Sub, isReal ? RealSort : IntSort, exprArgs, features);
+    }
+
+    public ArithExpr MkMul(ArithExpr a, ArithExpr b)
+    {
+        if (a is IntNum ia && b is IntNum ib) return MkInt(ia.Value * ib.Value);
+        if (a is RatNum ra && b is RatNum rb) return MkReal(ra.Value * rb.Value);
+        var isReal = a.IsReal || b.IsReal;
+        if (IsZeroLiteral(a) || IsZeroLiteral(b)) return isReal ? MkReal(0) : MkInt(0);
+        if (IsOneLiteral(a) && b.IsReal == isReal) return b;
+        if (IsOneLiteral(b) && a.IsReal == isReal) return a;
+        var features = a.Features | b.Features;
+        if (!a.IsNumeral && !b.IsNumeral)
+            features |= TermFeatures.HasNonLinear;
+        return (ArithExpr)Wrap(ExprKind.Mul, isReal ? RealSort : IntSort, [a, b], features);
     }
 
     public ArithExpr MkMul(params ArithExpr[] args)
     {
         if (args.Length == 0) return MkInt(1);
         if (args.Length == 1) return args[0];
+        if (args.Length == 2) return MkMul(args[0], args[1]);
         var isReal = false;
         var features = TermFeatures.None;
         var nonConstantCount = 0;
@@ -606,20 +693,15 @@ internal sealed class Context : IDisposable
             features |= a.Features;
             if (!a.IsNumeral) nonConstantCount++;
         }
-        if (args.Length == 2)
-        {
-            if (args[0] is IntNum ia && args[1] is IntNum ib) return MkInt(ia.BigInteger * ib.BigInteger);
-            if (args[0] is RatNum ra && args[1] is RatNum rb) return MkReal(ra.Value * rb.Value);
-            if (IsZeroLiteral(args[0]) || IsZeroLiteral(args[1])) return isReal ? MkReal(0) : MkInt(0);
-            if (IsOneLiteral(args[0]) && args[1].Sort.Equals(isReal ? (Sort)RealSort : IntSort)) return args[1];
-            if (IsOneLiteral(args[1]) && args[0].Sort.Equals(isReal ? (Sort)RealSort : IntSort)) return args[0];
-        }
         if (nonConstantCount >= 2)
             features |= TermFeatures.HasNonLinear;
         var exprArgs = new Expr[args.Length];
         for (var i = 0; i < args.Length; i++) exprArgs[i] = args[i];
         return (ArithExpr)Wrap(ExprKind.Mul, isReal ? RealSort : IntSort, exprArgs, features);
     }
+
+    private IntNum MkInt(BigRational value) =>
+        value.TryGetInt64(out var small) ? MkInt(small) : new IntNum(_nextExprId++, value);
 
     public ArithExpr MkDiv(ArithExpr a, ArithExpr b)
     {
@@ -650,41 +732,41 @@ internal sealed class Context : IDisposable
 
     public BoolExpr MkLt(ArithExpr a, ArithExpr b)
     {
-        if (a is IntNum ia && b is IntNum ib) return MkBool(ia.BigInteger < ib.BigInteger);
+        if (a is IntNum ia && b is IntNum ib) return MkBool(ia.Value < ib.Value);
         if (a is RatNum ra && b is RatNum rb) return MkBool(ra.Value < rb.Value);
         return new BoolExpr(_nextExprId++, ExprKind.Lt, [a, b], a.Features | b.Features);
     }
 
     public BoolExpr MkLe(ArithExpr a, ArithExpr b)
     {
-        if (a is IntNum ia && b is IntNum ib) return MkBool(ia.BigInteger <= ib.BigInteger);
+        if (a is IntNum ia && b is IntNum ib) return MkBool(ia.Value <= ib.Value);
         if (a is RatNum ra && b is RatNum rb) return MkBool(ra.Value <= rb.Value);
         return new BoolExpr(_nextExprId++, ExprKind.Le, [a, b], a.Features | b.Features);
     }
 
     public BoolExpr MkGt(ArithExpr a, ArithExpr b)
     {
-        if (a is IntNum ia && b is IntNum ib) return MkBool(ia.BigInteger > ib.BigInteger);
+        if (a is IntNum ia && b is IntNum ib) return MkBool(ia.Value > ib.Value);
         if (a is RatNum ra && b is RatNum rb) return MkBool(ra.Value > rb.Value);
         return new BoolExpr(_nextExprId++, ExprKind.Gt, [a, b], a.Features | b.Features);
     }
 
     public BoolExpr MkGe(ArithExpr a, ArithExpr b)
     {
-        if (a is IntNum ia && b is IntNum ib) return MkBool(ia.BigInteger >= ib.BigInteger);
+        if (a is IntNum ia && b is IntNum ib) return MkBool(ia.Value >= ib.Value);
         if (a is RatNum ra && b is RatNum rb) return MkBool(ra.Value >= rb.Value);
         return new BoolExpr(_nextExprId++, ExprKind.Ge, [a, b], a.Features | b.Features);
     }
 
     public RealExpr MkInt2Real(IntExpr a)
     {
-        if (a is IntNum ia) return MkReal(BigRational.FromBigInteger(ia.BigInteger));
+        if (a is IntNum ia) return MkReal(ia.Value);
         return new RealExpr(_nextExprId++, ExprKind.Int2Real, [a], a.Features | TermFeatures.HasReal | TermFeatures.HasIntRealMix);
     }
 
     public IntExpr MkReal2Int(RealExpr a)
     {
-        if (a is RatNum ra) return MkInt(ra.Value.Floor());
+        if (a is RatNum ra) return MkInt(ra.Value.FloorRational());
         return new IntExpr(_nextExprId++, ExprKind.Real2Int, [a], a.Features | TermFeatures.HasDivModFloor);
     }
 
@@ -703,7 +785,7 @@ internal sealed class Context : IDisposable
     {
         var folded = ConstantFolder.Fold(term);
         if (folded is IntNum ia)
-            return MkBool(BigRational.FromBigInteger(ia.BigInteger).IsExactDecimal());
+            return MkBool(ia.Value.IsExactDecimal());
         if (folded is RatNum ra)
             return MkBool(ra.Value.IsExactDecimal());
         return new BoolExpr(_nextExprId++, ExprKind.HeldExactly, [term], term.Features | TermFeatures.HasHeldExactly);
@@ -737,10 +819,10 @@ internal sealed class Context : IDisposable
     };
 
     private static bool IsZeroLiteral(ArithExpr expr) =>
-        (expr is IntNum i && i.BigInteger.IsZero) || (expr is RatNum r && r.Value.IsZero);
+        (expr is IntNum i && i.Value.IsZero) || (expr is RatNum r && r.Value.IsZero);
 
     private static bool IsOneLiteral(ArithExpr expr) =>
-        (expr is IntNum i && i.BigInteger.IsOne) || (expr is RatNum r && r.Value.IsOne);
+        (expr is IntNum i && i.Value.IsOne) || (expr is RatNum r && r.Value.IsOne);
 
     public void Dispose()
     {
@@ -756,12 +838,14 @@ internal sealed class Solver : IDisposable
 {
     private readonly Context _context;
     private readonly List<BoolExpr> _assertions = new();
-    private readonly Stack<int> _floors = new();
+    private Stack<int>? _floors;
 
     internal Solver(Context context) => _context = context;
 
     public BoolExpr[] Assertions => _assertions.ToArray();
     internal IReadOnlyList<BoolExpr> AssertionList => _assertions;
+
+    public void Assert(BoolExpr constraint) => _assertions.Add(constraint);
 
     public void Assert(params BoolExpr[] constraints)
     {
@@ -769,18 +853,18 @@ internal sealed class Solver : IDisposable
             _assertions.Add(constraints[i]);
     }
 
-    public void Push() => _floors.Push(_assertions.Count);
+    public void Push() => (_floors ??= new Stack<int>()).Push(_assertions.Count);
 
     public void Pop()
     {
-        var floor = _floors.Pop();
+        var floor = _floors!.Pop();
         _assertions.RemoveRange(floor, _assertions.Count - floor);
     }
 
     public void Reset()
     {
         _assertions.Clear();
-        _floors.Clear();
+        _floors?.Clear();
     }
 
     public Status Check()
@@ -808,19 +892,12 @@ internal static class ConstantFolder
                 return expr;
             case ExprKind.UnaryMinus:
                 var inner = Fold(expr.Args[0]);
-                if (inner is IntNum ii) return new IntNum(expr.Id, -ii.BigInteger);
-                if (inner is RatNum ri)
-                {
-                    var neg = -ri.Value;
-                    return new RatNum(expr.Id, neg, new IntNum(0, neg.Numerator), new IntNum(0, neg.Denominator));
-                }
+                if (inner is IntNum ii) return new IntNum(expr.Id, -ii.Value);
+                if (inner is RatNum ri) return new RatNum(expr.Id, -ri.Value);
                 return expr;
             case ExprKind.Int2Real:
                 if (Fold(expr.Args[0]) is IntNum iw)
-                {
-                    var r = BigRational.FromBigInteger(iw.BigInteger);
-                    return new RatNum(expr.Id, r, new IntNum(0, r.Numerator), new IntNum(0, r.Denominator));
-                }
+                    return new RatNum(expr.Id, iw.Value);
                 return expr;
             case ExprKind.Add:
             case ExprKind.Sub:
@@ -838,15 +915,15 @@ internal static class ConstantFolder
         {
             if (expr.Args.Length == 0) return expr;
             if (Fold(expr.Args[0]) is not IntNum first) return expr;
-            var acc = first.BigInteger;
+            var acc = first.Value;
             for (var i = 1; i < expr.Args.Length; i++)
             {
                 if (Fold(expr.Args[i]) is not IntNum next) return expr;
                 acc = expr.Kind switch
                 {
-                    ExprKind.Add => acc + next.BigInteger,
-                    ExprKind.Sub => acc - next.BigInteger,
-                    ExprKind.Mul => acc * next.BigInteger,
+                    ExprKind.Add => acc + next.Value,
+                    ExprKind.Sub => acc - next.Value,
+                    ExprKind.Mul => acc * next.Value,
                     _ => acc,
                 };
                 if (expr.Kind == ExprKind.Div) return expr;
@@ -871,7 +948,7 @@ internal static class ConstantFolder
                         break;
                 }
             }
-            return new RatNum(expr.Id, acc, new IntNum(0, acc.Numerator), new IntNum(0, acc.Denominator));
+            return new RatNum(expr.Id, acc);
         }
         return expr;
     }
@@ -879,7 +956,7 @@ internal static class ConstantFolder
     private static bool TryAsRational(Expr e, out BigRational value)
     {
         if (e is RatNum r) { value = r.Value; return true; }
-        if (e is IntNum i) { value = BigRational.FromBigInteger(i.BigInteger); return true; }
+        if (e is IntNum i) { value = i.Value; return true; }
         value = BigRational.Zero;
         return false;
     }

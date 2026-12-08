@@ -101,6 +101,7 @@ public sealed class ManagedSmtIrAndWorkerTests
     {
         // Exercise more than 64 unique queries through the Z3 worker path to cross the
         // warm-context recycling boundary and verify zero stale state or rlimit drift.
+        using var forceZ3 = SolverBounds.UseInternalSolverDisabledForTests();
         for (var i = 0; i < 72; i++)
         {
             using var ctx = new IrContext();
