@@ -1497,7 +1497,7 @@ pure Classify(o: Order): Integer {
     [Fact]
     public void RenderStringHybridValue_EscapesSpecialCharacters()
     {
-        using var ctx = new Microsoft.Z3.Context();
+        using var ctx = new Trulic.Verification.Smt.Ir.Context();
         var byId = new Dictionary<int, string> { [0] = "a\"b\\c\td" };
         var rendered = DecisionTableGenerator.RenderStringHybridValue(byId, ctx.MkInt(0));
         // A witness string with quotes / backslashes / control chars renders
@@ -2101,7 +2101,7 @@ pure Route(s: Status): Integer {
     [Fact]
     public void RenderStringHybridValue_OutOfRangeInt_FallsBack_DoesNotThrow()
     {
-        using var ctx = new Microsoft.Z3.Context();
+        using var ctx = new Trulic.Verification.Smt.Ir.Context();
         var byId = new Dictionary<int, string> { [0] = "a" };
         // long.MaxValue is well beyond int.MaxValue — an `IntNum.Int` cast
         // would throw here.
@@ -2112,7 +2112,7 @@ pure Route(s: Status): Integer {
     [Fact]
     public void RenderStringHybridValue_InRangeListedId_RendersQuotedLiteral()
     {
-        using var ctx = new Microsoft.Z3.Context();
+        using var ctx = new Trulic.Verification.Smt.Ir.Context();
         var byId = new Dictionary<int, string> { [0] = "a", [1] = "b" };
         Assert.Equal("\"b\"", DecisionTableGenerator.RenderStringHybridValue(byId, ctx.MkInt(1)));
     }

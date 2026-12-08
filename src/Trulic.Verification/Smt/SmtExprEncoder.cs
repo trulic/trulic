@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using Microsoft.Z3;
+using Trulic.Verification.Smt.Ir;
+using Status = Microsoft.Z3.Status;
+using Z3Exception = Microsoft.Z3.Z3Exception;
+using Z3_decl_kind = Microsoft.Z3.Z3_decl_kind;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
@@ -152,12 +155,14 @@ internal sealed class SmtExprEncoder
     internal Status CheckWitness(BoundedSolver solver, IEnumerable<BoolExpr> legalInputs, Expr[] evaluations, int start = 0)
     {
         var defined = _overflowObligations.Skip(start).Select(InRange).ToArray();
+        if (defined.Length == 0)
+            return solver.Check(evaluations, needBindings: false);
         solver.Push();
         Status status;
         try
         {
             solver.Assert(defined);
-            status = solver.Check(evaluations);
+            status = solver.Check(evaluations, needBindings: false);
         }
         finally { solver.Pop(); }
         if (status == Status.SATISFIABLE) solver.Assert(defined);
@@ -296,20 +301,7 @@ internal sealed class SmtExprEncoder
         return result;
     }
 
-    public BoolExpr HeldExactly(ArithExpr term)
-    {
-        var mantissa = _ctx.MkReal(Numeral(SmtTypeMapping.DecimalCoefficientBound));
-        var negated = (ArithExpr)_ctx.MkUnaryMinus(mantissa);
-        var scales = new BoolExpr[29];
-        var power = System.Numerics.BigInteger.One;
-        for (var k = 0; k < scales.Length; k++, power *= 10)
-        {
-            var scaled = (ArithExpr)_ctx.MkMul(term, _ctx.MkReal(power.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-            scales[k] = _ctx.MkAnd(
-                _ctx.MkIsInteger((RealExpr)scaled), _ctx.MkLe(scaled, mantissa), _ctx.MkGe(scaled, negated));
-        }
-        return _ctx.MkOr(scales);
-    }
+    public BoolExpr HeldExactly(ArithExpr term) => _ctx.MkHeldExactly(term);
 
     public static RuntimeRange DecimalRange { get; } = BuildDecimalRange();
 

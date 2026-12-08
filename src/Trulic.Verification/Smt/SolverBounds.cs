@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Threading;
 using Microsoft.Z3;
+using IrContext = Trulic.Verification.Smt.Ir.Context;
 
 namespace Trulic.Verification.Smt;
 
@@ -33,12 +34,20 @@ internal static class SolverBounds
                 : DefaultRlimit;
     }
 
-    public static BoundedSolver NewSolver(Context ctx, uint rlimitOverride = 0, bool coreFallback = true)
+    public static BoundedSolver NewSolver(IrContext ctx, uint rlimitOverride = 0, bool coreFallback = true)
     {
         ArgumentNullException.ThrowIfNull(ctx);
 
         return new BoundedSolver(
             ctx, ctx.MkSolver(), EffectiveRlimit(rlimitOverride), Experiment.Value, coreFallback);
+    }
+
+    public static NativeBoundedSolver NewSolver(Context ctx, uint rlimitOverride = 0, bool coreFallback = true)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+
+        return new NativeBoundedSolver(
+            ctx.MkSolver(), EffectiveRlimit(rlimitOverride), Experiment.Value, coreFallback);
     }
 
     internal static IDisposable UseSimplifierForExperiment(string simplifier)
@@ -58,7 +67,7 @@ internal static class SolverBounds
         return new ExperimentScope(previous);
     }
 
-    public static BoundedOptimize NewOptimize(Context ctx, uint rlimitOverride = 0)
+    public static BoundedOptimize NewOptimize(IrContext ctx, uint rlimitOverride = 0)
     {
         ArgumentNullException.ThrowIfNull(ctx);
 
