@@ -16,7 +16,20 @@ The Trulic tooling **is** a **.NET Source Generator** (v0.1 implementation in `s
 - **Domain Code**: Safe, idiomatic host-language implementation of the Trulic logic.
 - **Verification manifest**: A per-module manifest of the `verify` blocks, with and without `forall` — metadata the unified verification runtime executes, not host test files. No xUnit `[Fact]`s are emitted.
 
-**Key Architectural Approach**: Verification is not run by `dotnet build` (ADR-0016). The unified verification runtime (`Trulic.Verification`, ADR-0002) walks the emitted manifest and discharges every obligation under one four-state model (`verified` / `failed` / `unverified` / `refused`): it executes `verify` rows against the compiled domain code and dispatches `verify … forall` claims through the Z3 encoder, sampling a claim Z3 refuses. It runs through the LSP as you edit and through `trulic compile` in CI; the `Trulic.Testing` test surface (ADR-0025) runs only the `verify` rows, in `dotnet test`, Test Explorer and Rider. Contract-based obligations preserve Logic Completeness guarantees.
+**Key Architectural Approach**: Verification is not run by `dotnet build` (ADR-0016). The unified verification runtime (`Trulic.Verification`, ADR-0002) walks the emitted manifest and discharges every obligation under one four-state model (`verified` / `failed` / `unverified` / `refused`): it executes `verify` rows against the compiled domain code and dispatches `verify … forall` claims through the SMT encoder, sampling a claim the SMT tier refuses. It runs through the LSP as you edit and through `trulic compile` in CI; the `Trulic.Testing` test surface (ADR-0025) runs only the `verify` rows, in `dotnet test`, Test Explorer and Rider. Contract-based obligations preserve Logic Completeness guarantees.
+
+### 1.1 SMT Discharge & Z3 Cross-Check
+
+The SMT encoder builds a managed IR (`Trulic.Verification.Smt.Ir`) with per-node `TermFeatures` bitflags rather than native Z3 ASTs in the parent process ([ADR-0047](adr/0047-internal-smt-solver-and-z3-cross-check.md)). `BoundedSolver` runs a two-stage discharge pipeline:
+
+1. **Pure-C# internal SMT solver (`InternalSmtSolver` + `LinearSimplex`)**: handles eligible ground queries in-process (`QF_BOOL`, `QF_LIA`, `QF_LRA`, mixed `Int`/`Real`, `ITE`, exact `Decimal` `HeldExactly` checks, and bounded ground uninterpreted functions via Ackermannization) using unit substitution/pruning, a pure-linear fast path, and DPLL(T) over exact `BigRational` Dual Simplex.
+2. **Z3 child-process worker pool**: handles every query outside the internal solver's fragment or budget — non-linear arithmetic, division/modulo/floor, sequences, `is_int`, quantifiers, tracked unsat cores, optimization, and opt-in proof artifacts ([ADR-0035](adr/0035-opt-in-z3-proof-artifacts.md)) — reusing warm native Z3 contexts under an external watchdog.
+
+The internal solver is verified against Z3 rather than trusted in isolation:
+
+- Every internal `SATISFIABLE` model is self-validated against the original top-level assertions and exact-`Decimal` constraints before returning; any failure falls back to Z3.
+- `TRULIC_SMT_SOLVER=cross-check` runs Z3 alongside every query the internal solver answers and throws immediately on any `SATISFIABLE`/`UNSATISFIABLE` disagreement (`TRULIC_SMT_SOLVER=z3` forces Z3-only execution).
+- `InternalSmtSolverTests` runs differential Z3 cross-checks on every PR and local test run, and CI runs both `Verification Tests` and `Trulic dogfood gate` with `TRULIC_SMT_SOLVER=cross-check` on every `main` push and manual dispatch.
 
 ## 2. Consumption Paths & Codegen Parity
 

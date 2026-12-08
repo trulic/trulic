@@ -14,7 +14,7 @@ Read this before changing compiler semantics, language constructs, dogfooded mod
   - `Trulic.Compiler.Tests.E2E` — Full pipeline tests on real .trulic files
   - `Trulic.Lsp.Tests` — LSP handler tests against an in-memory workspace
   - `Trulic.Verification.Execution` — the solver-free `verify` execution core: ManifestLoader, VerificationExecutor, the four-state model, `VerificationPolicy.trulic` (ADR-0023). Carries no Z3 and no Roslyn; `VerificationExecutionOutputTests` holds that line
-  - `Trulic.Verification` — proof execution on top of it: IncrementalDriver, ProofCache, SMT discharge, purity gate
+  - `Trulic.Verification` — proof execution on top of it: IncrementalDriver, ProofCache, managed SMT IR (`Smt/Ir/`), pure-C# internal SMT solver (`Smt/Solver/`, cross-checked against Z3, ADR-0047), Z3 worker fallback, purity gate
   - `Trulic.Verification.Tests` — verification engine tests
   - `Trulic.BuildTools` - repository build tooling: mutation report scans and publication policy; no CLI or LSP dependency
   - `Trulic.Benchmarks` — BenchmarkDotNet with [MemoryDiagnoser]
