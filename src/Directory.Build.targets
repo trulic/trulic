@@ -1,0 +1,24 @@
+<Project>
+  <!-- Only apply to projects that inherited src/Directory.Build.props; isolated
+       adopter fixtures (Trulic.Testing.Probe, Adopter, Dogfood, Child) stop
+       props lookup with their own Directory.Build.props and stay untouched. -->
+
+  <!-- Skip MinVer subprocesses on internal projects that neither pack nor read
+       their own assembly version. Projects that read their own version (such as
+       Trulic.Verification) opt in via UseMinVer=true. -->
+  <PropertyGroup Condition="'$(_TrulicRepoBuildPropsLoaded)' == 'true' and '$(IsPackable)' == 'false' and '$(UseMinVer)' != 'true'">
+    <MinVerSkip>true</MinVerSkip>
+  </PropertyGroup>
+
+  <!-- Source Link and symbol packages apply only to published packages; skip
+       git repository queries and Source Link generation on internal and test
+       projects. -->
+  <PropertyGroup Condition="'$(_TrulicRepoBuildPropsLoaded)' == 'true' and '$(IsPackable)' == 'false'">
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
+    <PublishRepositoryUrl>false</PublishRepositoryUrl>
+    <EmbedUntrackedSources>false</EmbedUntrackedSources>
+    <IncludeSymbols>false</IncludeSymbols>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+</Project>

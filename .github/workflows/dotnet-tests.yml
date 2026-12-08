@@ -50,13 +50,13 @@ jobs:
         if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
         uses: ./.github/actions/cache-z3-feed
 
+      - name: Cache NuGet packages
+        if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
+        uses: ./.github/actions/cache-nuget
+
       - name: Build core suites
         if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
-        run: |
-          dotnet build src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release
-          dotnet build src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release
-          dotnet build src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj -c Release
-          dotnet build src/Trulic.Testing/Trulic.Testing.csproj -c Release
+        run: dotnet build eng/ci/core.slnf -c Release
 
       - name: Documentation checks
         if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
@@ -150,11 +150,13 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
 
+      - name: Cache NuGet packages
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-nuget
+
       - name: Build LSP and CLI tests
         if: steps.changes.outputs.run == 'true'
-        run: |
-          dotnet build src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release
-          dotnet build src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release
+        run: dotnet build eng/ci/tooling.slnf -c Release
 
       - name: LSP Tests
         if: steps.changes.outputs.run == 'true'
@@ -190,9 +192,13 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
 
-      - name: Build CLI
+      - name: Cache NuGet packages
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-nuget
+
+      - name: Build CLI and Verification Tests
         if: steps.changes.outputs.run == 'true' && (github.event_name != 'pull_request' || steps.changes.outputs.dogfood == 'true')
-        run: dotnet build src/Trulic.Cli/Trulic.Cli.csproj -c Release
+        run: dotnet build eng/ci/verification.slnf -c Release -p:EnableNETAnalyzers=false
 
       - name: Fix and formatting gate
         if: steps.changes.outputs.run == 'true' && (github.event_name != 'pull_request' || steps.changes.outputs.dogfood == 'true')
@@ -231,8 +237,8 @@ jobs:
           retention-days: 7
 
       - name: Build Verification Tests
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet build src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release
+        if: steps.changes.outputs.run == 'true' && github.event_name == 'pull_request' && steps.changes.outputs.dogfood != 'true'
+        run: dotnet build src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release -p:EnableNETAnalyzers=false
 
       - name: Verification Tests
         if: steps.changes.outputs.run == 'true'
@@ -265,11 +271,13 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
 
+      - name: Cache NuGet packages
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-nuget
+
       - name: Build Testing framework tests and Benchmarks
         if: steps.changes.outputs.run == 'true'
-        run: |
-          dotnet build src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj -c Release
-          dotnet build src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release
+        run: dotnet build eng/ci/main-gates.slnf -c Release -p:EnableNETAnalyzers=false
 
       - name: Testing framework Tests (dogfood gate)
         if: steps.changes.outputs.run == 'true'
@@ -305,25 +313,33 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
 
+      - name: Cache NuGet packages
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-nuget
+
+      - name: Build Windows test suites
+        if: steps.changes.outputs.run == 'true'
+        run: dotnet build eng/ci/windows-collation.slnf -c Release -p:EnableNETAnalyzers=false
+
       - name: Windows host ICU and diagram tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Compiler.Tests.Runtime.CollationTests|FullyQualifiedName~MermaidEmitterTests|FullyQualifiedName~SeededStartStateTests"
+        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release --filter "FullyQualifiedName~Trulic.Compiler.Tests.Runtime.CollationTests|FullyQualifiedName~MermaidEmitterTests|FullyQualifiedName~SeededStartStateTests"
 
       - name: Windows CLI tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release
+        run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release
 
       - name: Windows lifecycle acceptance tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release --filter "FullyQualifiedName~Governance_MermaidOutput_NotEmpty|FullyQualifiedName~LifecycleAcceptanceTests|FullyQualifiedName~TransitionHandlesExecutionTests"
+        run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release --filter "FullyQualifiedName~Governance_MermaidOutput_NotEmpty|FullyQualifiedName~LifecycleAcceptanceTests|FullyQualifiedName~TransitionHandlesExecutionTests"
 
       - name: Windows hover tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Lsp.Tests.HoverHandlerTests|FullyQualifiedName~Trulic.Lsp.Tests.WorkspaceRootTests|FullyQualifiedName~Trulic.Lsp.Tests.Verification.MutationStatusTests"
+        run: dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release --filter "FullyQualifiedName~Trulic.Lsp.Tests.HoverHandlerTests|FullyQualifiedName~Trulic.Lsp.Tests.WorkspaceRootTests|FullyQualifiedName~Trulic.Lsp.Tests.Verification.MutationStatusTests"
 
       - name: Counterexample culture and proof-log handle tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText|FullyQualifiedName~ProofLogInspectorTests.Inspect_LeavesNoInputHandleForAChildProcessToInherit"
+        run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release --filter "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText|FullyQualifiedName~ProofLogInspectorTests.Inspect_LeavesNoInputHandleForAChildProcessToInherit"
 
   timezone:
     if: github.event_name != 'pull_request'
@@ -358,11 +374,15 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         uses: ./.github/actions/cache-z3-feed
 
+      - name: Cache NuGet packages
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-nuget
+
       - name: Build and run E2E Tests (TZ=${{ matrix.tz }})
         if: steps.changes.outputs.run == 'true'
         env:
           TZ: ${{ matrix.tz }}
-        run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release
+        run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release -p:EnableNETAnalyzers=false
 
   test:
     if: ${{ !cancelled() && github.event.pull_request.draft == false }}

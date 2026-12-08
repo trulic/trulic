@@ -52,6 +52,9 @@ jobs:
       - name: Cache Z3 package feed
         uses: ./.github/actions/cache-z3-feed
 
+      - name: Cache NuGet packages
+        uses: ./.github/actions/cache-nuget
+
       - name: Build the CLI
         run: dotnet build src/Trulic.Cli/Trulic.Cli.csproj -c Release
 
@@ -97,6 +100,9 @@ jobs:
 
       - name: Cache Z3 package feed
         uses: ./.github/actions/cache-z3-feed
+
+      - name: Cache NuGet packages
+        uses: ./.github/actions/cache-nuget
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

@@ -2,10 +2,14 @@
   <PropertyGroup>
     <RootNamespace>Trulic.Verification</RootNamespace>
     <OutputType>Exe</OutputType>
+    <!-- Invoked via `dotnet Trulic.Verification.dll`, never through a native apphost. -->
+    <UseAppHost>false</UseAppHost>
     <!-- The solver tier does not ship: an adopter takes
          Trulic.Verification.Execution, and this assembly is toolchain-only
          (ADR-0023). -->
     <IsPackable>false</IsPackable>
+    <!-- TrulicVersion.Current reads this assembly's MinVer informational version. -->
+    <UseMinVer>true</UseMinVer>
     <TrulicProductionEmit>true</TrulicProductionEmit>
   </PropertyGroup>
   <ItemGroup>
