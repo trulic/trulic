@@ -149,6 +149,21 @@ public sealed class HandlingEmittingMatchE2ETests
               };
             }
 
+            /// Expression-position handling match followed by a sibling emitting+rejecting call
+            /// preserves left-to-right intent order ([2, 3], not [3, 2]).
+            pure WithSiblingCall(n: Integer): Integer
+              rejects MathError
+              verify "sibling order" {
+                (2) == 10 emits [Ping.Pinged { N: 2 }, Ping.Pinged { N: 3 }]
+                (-1) == 6 emits [Ping.Pinged { N: 3 }]
+              }
+            {
+              return (match Both(n) {
+                Bad(why) => 0
+                doubled => doubled
+              }) + Both(3);
+            }
+
             /// Re-rejecting inside the error arm discards all caller intents (§7.2.1 rule 3).
             pure ReRejects(n: Integer): Integer
               rejects OuterError

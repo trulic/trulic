@@ -396,5 +396,24 @@ public sealed class LetMatchRejectionDiagnosticsTests
             }
             """;
         Assert.Equal(0, LetMatchRejectionRewriter.Rewrite(withComment).Applied);
+        const string trailingInitializerComment = """
+            module P.TrailingComment
+            error E { Neg }
+            pure Risky(n: Integer): Integer rejects E
+              verify "r" { (1) == 1
+                (-1) rejects E.Neg }
+            { if (n < 0) { reject E.Neg; } return n; }
+            pure Host(n: Integer): Integer
+              verify "h" { (1) == 2 }
+            {
+              let r = Risky(n) // keep
+              ;
+              return match r {
+                Neg => 0
+                v => v + 1
+              };
+            }
+            """;
+        Assert.Equal(0, LetMatchRejectionRewriter.Rewrite(trailingInitializerComment).Applied);
     }
 }

@@ -295,9 +295,9 @@ public static class LetMatchRejectionRewriter
             if (triviaStart < 0)
                 continue;
             var triviaEnd = triviaStart + trivia.Value.Length;
-            // Any comment on the removed lines outside the preserved initializer text blocks the rewrite.
-            if (triviaEnd > letLineStart && triviaStart < semiLineEnd
-                && !(triviaStart >= initStart && triviaEnd <= initEnd))
+            // Any comment on the removed let statement blocks the rewrite (prevents dropping
+            // comments or moving a trailing line comment onto the match header).
+            if (triviaEnd > letLineStart && triviaStart < semiLineEnd)
                 return false;
         }
 

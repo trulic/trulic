@@ -674,6 +674,8 @@ public static partial class ExpressionEmitter
 
         string Value(AstNode value, TypeRef? target)
         {
+            if (HoistedTextOf(value) is { } hoistedValue)
+                return hoistedValue;
             if (value is ConstructExpr nested)
                 return EmitConstruct(nested, Value);
             var buildsAList = target is not null && IsListBuilder(value);

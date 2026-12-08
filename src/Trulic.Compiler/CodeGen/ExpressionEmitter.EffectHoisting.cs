@@ -45,13 +45,13 @@ public static partial class ExpressionEmitter
         ref int tempCounter, AstNode? exempt)
     {
         var registered = new List<AstNode>();
-        Hoist(sb, root, indent, resultReturnType, resultErrorType, rejectingFunctions,
+        Hoist(sb, root, root, indent, resultReturnType, resultErrorType, rejectingFunctions,
             ref tempCounter, exempt, registered, matchSubjectPosition: false);
         return registered;
     }
 
     private static void Hoist(
-        StringBuilder sb, AstNode node, string indent,
+        StringBuilder sb, AstNode root, AstNode node, string indent,
         string? resultReturnType, string? resultErrorType,
         IReadOnlyDictionary<string, string>? rejectingFunctions,
         ref int tempCounter, AstNode? exempt, List<AstNode> registered, bool matchSubjectPosition)
@@ -60,9 +60,32 @@ public static partial class ExpressionEmitter
         {
             if (!conditional)
             {
-                Hoist(sb, child, indent, resultReturnType, resultErrorType, rejectingFunctions,
+                Hoist(sb, root, child, indent, resultReturnType, resultErrorType, rejectingFunctions,
                     ref tempCounter, exempt, registered, matchSubjectPosition: node is MatchExpr { Handling: not null });
             }
+        }
+
+        if (node is MatchExpr { Handling: { SubjectEmits: true } } handlingMatch
+            && _intentsBagInScope
+            && !ReferenceEquals(node, root))
+        {
+            var matchTemp = $"@__trulic_r{tempCounter++}";
+            string matchText;
+            try
+            {
+                matchText = EmitMatch(handlingMatch);
+            }
+            catch
+            {
+                ReleaseHoisted(registered);
+                throw;
+            }
+            sb.AppendLine($"{indent}{EmittedTypeOf(handlingMatch)} {matchTemp} = {matchText};");
+            _hoisted ??= new Dictionary<AstNode, string>(
+                RejectionSites.ReferenceComparer<AstNode>.Instance);
+            _hoisted[handlingMatch] = matchTemp;
+            registered.Add(handlingMatch);
+            return;
         }
 
         if (node is not CallExpr call || ReferenceEquals(node, exempt))
