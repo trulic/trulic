@@ -54,11 +54,21 @@ public sealed class ProofArtifactCommandTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    [Fact]
-    public void ProofArtifacts_WritesCheckedIntegerDecimalAndMultirowArtifacts()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProofArtifacts_WritesCheckedIntegerDecimalAndMultirowArtifacts(bool warmCache)
     {
         WriteSource(ThreeProofs);
         var outputDirectory = Path.Combine(_workspace, "artifacts");
+        if (warmCache)
+        {
+            var first = CliCommandHarness.RunIn<CompileCommand>(_workspace, "compile");
+            Assert.Equal(0, first.ExitCode);
+            Assert.Single(Directory.GetFiles(
+                Path.Combine(_workspace, ".trulic", "proof-cache"), "*.json"));
+            Assert.Empty(Directory.GetFiles(_workspace, "check-result.json", SearchOption.AllDirectories));
+        }
 
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(
             _workspace, "compile", "--report", $"proofs={outputDirectory}");
@@ -95,23 +105,6 @@ public sealed class ProofArtifactCommandTests : IDisposable
         }
 
         Assert.Equal(expectedFunctions, actualFunctions.OrderBy(name => name, StringComparer.Ordinal));
-    }
-
-    [Fact]
-    public void ProofArtifacts_BypassesAWarmProofCache()
-    {
-        WriteSource(ThreeProofs);
-        var first = CliCommandHarness.RunIn<CompileCommand>(_workspace, "compile");
-        Assert.Equal(0, first.ExitCode);
-        Assert.Single(Directory.GetFiles(
-            Path.Combine(_workspace, ".trulic", "proof-cache"), "*.json"));
-
-        var outputDirectory = Path.Combine(_workspace, "artifacts");
-        var second = CliCommandHarness.RunIn<CompileCommand>(
-            _workspace, "compile", "--report", $"proofs={outputDirectory}");
-
-        Assert.Equal(0, second.ExitCode);
-        Assert.Equal(3, Directory.GetDirectories(outputDirectory).Length);
     }
 
     [Fact]
