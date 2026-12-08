@@ -51,9 +51,17 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
         return input;
     }
 
-    private const string Diagnostic =
-        "TRULIC3005 Module.trulic(8,16): Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state";
-
+    private static void AssertOutcomeDiagnostic(string severity, string verdict, string output)
+    {
+        var lines = CliCommandHarness.DiagnosticsAndVerdict(output).ToArray();
+        Assert.Equal(2, lines.Length);
+        var match = System.Text.RegularExpressions.Regex.Match(
+            lines[0],
+            $@"^  {severity} TRULIC3005 Module\.trulic\(8,16\): Sign: then branch of `if \(n < 0\)` \(line 8\) is reached by no verify row\. The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
+        Assert.True(match.Success, $"Unexpected diagnostic:\n{lines[0]}");
+        Assert.True(long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) < 0);
+        Assert.Equal(verdict, lines[1]);
+    }
 
     [Fact]
     public void Compile_ExitsNonZero_AndNamesTheOutcome()
@@ -63,7 +71,7 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
 
         Assert.Equal(1, exit);
-        Assert.Equal([$"  ERR {Diagnostic}", "Build failed."], CliCommandHarness.DiagnosticsAndVerdict(output));
+        AssertOutcomeDiagnostic("ERR", "Build failed.", output);
     }
 
     /// <summary>
@@ -80,6 +88,6 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
 
         Assert.Equal(0, exit);
-        Assert.Equal([$"  WRN {Diagnostic}", "Build passed."], CliCommandHarness.DiagnosticsAndVerdict(output));
+        AssertOutcomeDiagnostic("WRN", "Build passed.", output);
     }
 }

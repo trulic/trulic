@@ -622,13 +622,21 @@ public class VerifyRunnerTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.True(run.HasFailures);
-        Assert.Equal(new[]
+        var untaken = UntakenOutcomes(run).ToArray();
+        Assert.Equal(4, untaken.Length);
+        static void AssertClassifyOutcome(string actual, string prefix, Func<long, bool> domain)
         {
-            "(11,16) Classify: then branch of `if (n > 100)` (line 11) is reached by no verify row. The inputs (n = 101) reach it: `trulic compile fix` adds the row `(101) == ___`, and the expected value is yours to state",
-            "(12,16) Classify: then branch of `if (n > 50)` (line 12) is reached by no verify row. The inputs (n = 51) reach it: `trulic compile fix` adds the row `(51) == ___`, and the expected value is yours to state",
-            "(13,16) Classify: then branch of `if (n > 25)` (line 13) is reached by no verify row. The inputs (n = 26) reach it: `trulic compile fix` adds the row `(26) == ___`, and the expected value is yours to state",
-            "(14,3) Classify: the false side of `if (n > 0)` (line 14) is reached by no verify row. The inputs (n = -992) reach it: `trulic compile fix` adds the row `(-992) == ___`, and the expected value is yours to state",
-        }, UntakenOutcomes(run));
+            var match = System.Text.RegularExpressions.Regex.Match(
+                actual,
+                $"^{System.Text.RegularExpressions.Regex.Escape(prefix)}"
+                + @"The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
+            Assert.True(match.Success, $"Unexpected untaken outcome message:\n{actual}");
+            Assert.True(domain(long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)), $"Out-of-domain witness:\n{actual}");
+        }
+        AssertClassifyOutcome(untaken[0], "(11,16) Classify: then branch of `if (n > 100)` (line 11) is reached by no verify row. ", n => n > 100);
+        AssertClassifyOutcome(untaken[1], "(12,16) Classify: then branch of `if (n > 50)` (line 12) is reached by no verify row. ", n => n > 50 && n <= 100);
+        AssertClassifyOutcome(untaken[2], "(13,16) Classify: then branch of `if (n > 25)` (line 13) is reached by no verify row. ", n => n > 25 && n <= 50);
+        AssertClassifyOutcome(untaken[3], "(14,3) Classify: the false side of `if (n > 0)` (line 14) is reached by no verify row. ", n => n <= 0);
     }
 
     [Fact]

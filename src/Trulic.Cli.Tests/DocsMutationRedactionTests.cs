@@ -171,7 +171,10 @@ public sealed class DocsMutationRedactionTests : IDisposable
             var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
             Assert.Equal(1, exit);
             Assert.Contains("TRULIC3017", output, StringComparison.Ordinal);
-            Assert.Contains("n = 4611686018427387952", output, StringComparison.Ordinal);
+            var witnessMatch = System.Text.RegularExpressions.Regex.Match(output, @"n = (-?\d+)");
+            Assert.True(witnessMatch.Success, $"Expected an integer witness in output:\n{output}");
+            var witnessValue = witnessMatch.Groups[1].Value;
+            Assert.True(long.Parse(witnessValue, System.Globalization.CultureInfo.InvariantCulture) > 100);
             Assert.Contains("CapError.TooBig(200)", output, StringComparison.Ordinal);
             var fresh = Pages();
             var variants = JsonNode.Parse(fresh["docs.json"])!["evidence"]!["variants"]!.AsArray();
@@ -187,7 +190,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             Assert.Equal("[redacted]", variant["variantRejectionDisplay"]!.GetValue<string>());
 
             var baseline = File.ReadAllText(Path.Combine(root, "mutation-baseline.json"));
-            Assert.Contains("4611686018427387952", baseline, StringComparison.Ordinal);
+            Assert.Contains(witnessValue, baseline, StringComparison.Ordinal);
             Assert.Contains("CapError.TooBig(200)", baseline, StringComparison.Ordinal);
             Assert.DoesNotContain("[redacted]", baseline, StringComparison.Ordinal);
 

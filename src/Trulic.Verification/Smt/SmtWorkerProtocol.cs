@@ -19,7 +19,8 @@ internal sealed record SmtWorkerRequest(
     SolverExperiment? Experiment,
     int TestDelayMs,
     bool CoreFallback = false,
-    bool UseQueryAssertions = false);
+    bool UseQueryAssertions = false,
+    bool NeedBindings = true);
 
 internal sealed record SmtEvaluationRequest(string Key, string Symbol, string Expression, string Sort);
 
@@ -99,6 +100,30 @@ internal static class SmtWorkerProtocol
     internal static string UnsatCacheKey(string canonicalUnsatQuery, bool coreFallback) =>
         HashText((coreFallback ? "1:" : "0:") + canonicalUnsatQuery);
 
+    private static string BuildExactCacheKey(
+        string query,
+        uint rlimit,
+        IReadOnlyList<string> assertions,
+        IReadOnlyList<SmtEvaluationRequest> evaluations,
+        bool coreFallback,
+        bool useQueryAssertions,
+        bool needBindings)
+    {
+        if (assertions.Count == 0 && evaluations.Count == 0)
+            return HashText($"{rlimit}:{(coreFallback ? 1 : 0)}:{(useQueryAssertions ? 1 : 0)}:{(needBindings ? 1 : 0)}:{query}");
+        var sb = new StringBuilder(query.Length + evaluations.Count * 32 + 32);
+        sb.Append(rlimit).Append(':')
+          .Append(coreFallback ? '1' : '0').Append(':')
+          .Append(useQueryAssertions ? '1' : '0').Append(':')
+          .Append(needBindings ? '1' : '0').Append(':')
+          .Append(query);
+        for (var i = 0; i < assertions.Count; i++)
+            sb.Append('\0').Append(assertions[i]);
+        for (var i = 0; i < evaluations.Count; i++)
+            sb.Append('\x01').Append(evaluations[i].Key);
+        return HashText(sb.ToString());
+    }
+
     internal static SmtWorkerResponse Run(
         string query,
         uint rlimit,
@@ -110,15 +135,9 @@ internal static class SmtWorkerProtocol
         bool coreFallback = false,
         bool useQueryAssertions = false,
         string? canonicalUnsatQuery = null,
+        bool needBindings = true,
         CancellationToken cancellationToken = default)
     {
-        var request = new SmtWorkerRequest(
-            query, rlimit, SolverBounds.BackstopTimeoutMs,
-            assertions, trackedAssertions,
-            evaluations, objectives ?? Array.Empty<SmtObjectiveRequest>(), experiment,
-            SolverBounds.WorkerDelayForTests, coreFallback, useQueryAssertions);
-        var requestJson = JsonSerializer.Serialize(request, JsonOptions);
-
         var cacheable = SolverBounds.WorkerDelayForTests <= 0
             && SolverBounds.WorkerStartObserverForTests is null
             && SolverBounds.WatchdogTimeout >= TimeSpan.FromSeconds(5)
@@ -129,17 +148,24 @@ internal static class SmtWorkerProtocol
         string? unsatKey = null;
         if (cacheable)
         {
-            exactKey = HashText(requestJson);
-            if (ResponseCache.TryGetValue(exactKey, out var cached))
-                return cached;
             if (rlimit == SolverBounds.DefaultRlimit && canonicalUnsatQuery is not null)
             {
-                // Include coreFallback so a core-fallback UNSAT proof never leaks to a non-fallback caller.
+                // Check canonical UNSAT cache first (before any JSON serialization!).
                 unsatKey = UnsatCacheKey(canonicalUnsatQuery, coreFallback);
                 if (UnsatProofCache.TryGetValue(unsatKey, out var unsatCached))
                     return unsatCached;
             }
+            exactKey = BuildExactCacheKey(query, rlimit, assertions, evaluations, coreFallback, useQueryAssertions, needBindings);
+            if (ResponseCache.TryGetValue(exactKey, out var cached))
+                return cached;
         }
+
+        var request = new SmtWorkerRequest(
+            query, rlimit, SolverBounds.BackstopTimeoutMs,
+            assertions, trackedAssertions,
+            evaluations, objectives ?? Array.Empty<SmtObjectiveRequest>(), experiment,
+            SolverBounds.WorkerDelayForTests, coreFallback, useQueryAssertions, needBindings);
+        var requestJson = JsonSerializer.Serialize(request, JsonOptions);
 
         string? tempDirectory = null;
         try
@@ -292,40 +318,154 @@ internal static class SmtWorkerProtocol
         }
     }
 
+    private static Context? _warmWorkerContext;
+    private static int _warmContextUses;
+    private static uint _warmContextRlimitSpent;
+    private const int MaxUsesPerWorkerContext = 64;
+    private const uint MaxRlimitPerWorkerContext = 200_000;
+
+    private static Context RentWorkerContext()
+    {
+        if (_warmWorkerContext is not null
+            && _warmContextUses < MaxUsesPerWorkerContext
+            && _warmContextRlimitSpent < MaxRlimitPerWorkerContext)
+        {
+            _warmContextUses++;
+            return _warmWorkerContext;
+        }
+        _warmWorkerContext?.Dispose();
+        _warmWorkerContext = new Context();
+        _warmContextUses = 1;
+        _warmContextRlimitSpent = 0;
+        return _warmWorkerContext;
+    }
+
+    private static void ResetWorkerContext()
+    {
+        _warmWorkerContext?.Dispose();
+        _warmWorkerContext = null;
+        _warmContextUses = 0;
+        _warmContextRlimitSpent = 0;
+    }
+
     private static SmtWorkerResponse Execute(SmtWorkerRequest request)
     {
         if (request.TestDelayMs > 0)
             Thread.Sleep(request.TestDelayMs);
-        using var context = new Context();
-        if (request.Objectives.Count == 0)
-            return ExecuteSolver(context, request);
-        return ExecuteOptimize(context, request);
+        var reused = _warmWorkerContext is not null
+            && _warmContextUses < MaxUsesPerWorkerContext
+            && _warmContextRlimitSpent < MaxRlimitPerWorkerContext;
+        try
+        {
+            var context = RentWorkerContext();
+            var response = request.Objectives.Count == 0
+                ? ExecuteSolver(context, request)
+                : ExecuteOptimize(context, request);
+            // Z3's rlimit counter accumulates across solvers on a reused Context; if a reused
+            // context returns UNKNOWN, retry once on a fresh Context for exact rlimit determinism.
+            if (response.Status == Status.UNKNOWN && reused)
+            {
+                ResetWorkerContext();
+                var fresh = RentWorkerContext();
+                response = request.Objectives.Count == 0
+                    ? ExecuteSolver(fresh, request)
+                    : ExecuteOptimize(fresh, request);
+            }
+            return response;
+        }
+        catch (Z3Exception) when (reused)
+        {
+            ResetWorkerContext();
+            var fresh = RentWorkerContext();
+            return request.Objectives.Count == 0
+                ? ExecuteSolver(fresh, request)
+                : ExecuteOptimize(fresh, request);
+        }
+        catch
+        {
+            ResetWorkerContext();
+            throw;
+        }
     }
 
     private static SmtWorkerResponse ExecuteSolver(Context context, SmtWorkerRequest request)
     {
-        var queryAssertions = context.ParseSMTLIB2String(request.Query);
-        if (!NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(false, HasRealQuantifier(queryAssertions), true)) return NumericEvidenceUnknown("real quantifiers require a Rational-domain rule");
         BoolExpr[] parsedAssertions;
         BoolExpr[] parsedTracked;
-        Symbol[] names;
-        FuncDecl[] values;
+        Expr[]? parsedEvals = null;
+        Expr[]? parsedInitVars = null;
+        BoolExpr[] validationAssertions;
+        Symbol[] names = Array.Empty<Symbol>();
+        FuncDecl[] values = Array.Empty<FuncDecl>();
+
         if (request.UseQueryAssertions)
         {
-            parsedAssertions = queryAssertions;
-            parsedTracked = Array.Empty<BoolExpr>();
-            if (request.Experiment is { InitialValues.Count: > 0 })
-                (names, values) = DeclarationTable(context, Declarations(queryAssertions));
+            var trackedPairs = request.TrackedAssertions.Count * 2;
+            var evalCount = request.Evaluations.Count;
+            var initCount = request.Experiment?.InitialValues.Count ?? 0;
+
+            if (trackedPairs == 0 && evalCount == 0 && initCount == 0)
+            {
+                parsedAssertions = context.ParseSMTLIB2String(request.Query);
+                parsedTracked = Array.Empty<BoolExpr>();
+                validationAssertions = parsedAssertions;
+            }
             else
-                (names, values) = (Array.Empty<Symbol>(), Array.Empty<FuncDecl>());
+            {
+                var sb = new StringBuilder(request.Query.Length + trackedPairs * 64 + evalCount * 48 + initCount * 32);
+                sb.Append(request.Query);
+                if (sb.Length > 0 && sb[^1] != '\n') sb.Append('\n');
+                for (var i = 0; i < request.TrackedAssertions.Count; i++)
+                {
+                    sb.Append("(assert ").Append(request.TrackedAssertions[i].Constraint).Append(")\n");
+                    sb.Append("(assert ").Append(request.TrackedAssertions[i].Literal).Append(")\n");
+                }
+                for (var i = 0; i < evalCount; i++)
+                {
+                    var expr = request.Evaluations[i].Expression;
+                    sb.Append("(assert (= ").Append(expr).Append(' ').Append(expr).Append("))\n");
+                }
+                for (var i = 0; i < initCount; i++)
+                {
+                    var expr = request.Experiment!.InitialValues[i].Expression;
+                    sb.Append("(assert (= ").Append(expr).Append(' ').Append(expr).Append("))\n");
+                }
+                var all = context.ParseSMTLIB2String(sb.ToString());
+                var baseCount = all.Length - trackedPairs - evalCount - initCount;
+                parsedAssertions = new BoolExpr[baseCount];
+                Array.Copy(all, 0, parsedAssertions, 0, baseCount);
+                parsedTracked = new BoolExpr[trackedPairs];
+                if (trackedPairs > 0)
+                    Array.Copy(all, baseCount, parsedTracked, 0, trackedPairs);
+                if (evalCount > 0)
+                {
+                    parsedEvals = new Expr[evalCount];
+                    for (var i = 0; i < evalCount; i++)
+                        parsedEvals[i] = all[baseCount + trackedPairs + i].Args[0];
+                }
+                if (initCount > 0)
+                {
+                    parsedInitVars = new Expr[initCount];
+                    for (var i = 0; i < initCount; i++)
+                        parsedInitVars[i] = all[baseCount + trackedPairs + evalCount + i].Args[0];
+                }
+                validationAssertions = parsedAssertions;
+            }
+            if (!NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(false, HasRealQuantifier(parsedAssertions), true))
+                return NumericEvidenceUnknown("real quantifiers require a Rational-domain rule");
         }
         else
         {
+            var queryAssertions = context.ParseSMTLIB2String(request.Query);
+            if (!NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(false, HasRealQuantifier(queryAssertions), true))
+                return NumericEvidenceUnknown("real quantifiers require a Rational-domain rule");
             (names, values) = DeclarationTable(context, Declarations(queryAssertions));
             parsedAssertions = ParseBoolBatch(context, request.Assertions, names, values);
             parsedTracked = ParseTrackedBatch(context, request.TrackedAssertions, names, values);
+            validationAssertions = queryAssertions;
         }
-        using var solver = NewSolver(context, request, names, values);
+
+        using var solver = NewSolver(context, request, names, values, parsedInitVars);
         Status status;
         string? primaryUnknown = null;
         for (var core = false; ; core = true)
@@ -337,6 +477,7 @@ internal static class SmtWorkerProtocol
             }
             AssertParsed(solver, parsedAssertions, parsedTracked);
             status = solver.Check();
+            _warmContextRlimitSpent = ReadRlimitCount(solver);
             if (core || status != Status.UNKNOWN || !request.CoreFallback || !SpentItsLimit(solver, request.Rlimit))
                 break;
             primaryUnknown = solver.ReasonUnknown;
@@ -344,32 +485,35 @@ internal static class SmtWorkerProtocol
         if (status == Status.SATISFIABLE && !NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(HasAlgebraic(solver.Model), false, true))
             return NumericEvidenceUnknown("algebraic Real assignments are not Rational witnesses");
         if (status == Status.SATISFIABLE
-            && queryAssertions.Any(assertion => !solver.Model.Evaluate(assertion, true).IsTrue))
+            && validationAssertions.Any(assertion => !solver.Model.Evaluate(assertion, true).IsTrue))
             return NumericEvidenceUnknown("the full input, refinement, path and outcome query did not validate in the model");
-        var evalValues = new Dictionary<string, string>(StringComparer.Ordinal);
+        var evalValues = new Dictionary<string, string>(request.Evaluations.Count, StringComparer.Ordinal);
         var bindings = new List<SmtModelBinding>();
         if (status == Status.SATISFIABLE)
         {
             if (request.Evaluations.Count > 0)
             {
-                var parsedEvals = ParseExpressionBatch(
+                parsedEvals ??= ParseExpressionBatch(
                     context, request.Evaluations.Select(e => e.Expression), names, values);
                 for (var i = 0; i < request.Evaluations.Count; i++)
                     evalValues[request.Evaluations[i].Key] = solver.Model.Eval(parsedEvals[i], true).ToString();
             }
 
-            foreach (var declaration in solver.Model.ConstDecls)
+            if (request.NeedBindings)
             {
-                var name = declaration.Name.ToString();
-                if (name.StartsWith("__trulic_eval_", StringComparison.Ordinal)) continue;
-                bindings.Add(new SmtModelBinding(
-                    name, solver.Model.ConstInterp(declaration)?.ToString() ?? "?", false));
-            }
-            foreach (var declaration in solver.Model.FuncDecls)
-            {
-                var interpretation = solver.Model.FuncInterp(declaration);
-                bindings.Add(new SmtModelBinding(
-                    declaration.Name.ToString(), Render(interpretation), true));
+                foreach (var declaration in solver.Model.ConstDecls)
+                {
+                    var name = declaration.Name.ToString();
+                    if (name.StartsWith("__trulic_eval_", StringComparison.Ordinal)) continue;
+                    bindings.Add(new SmtModelBinding(
+                        name, solver.Model.ConstInterp(declaration)?.ToString() ?? "?", false));
+                }
+                foreach (var declaration in solver.Model.FuncDecls)
+                {
+                    var interpretation = solver.Model.FuncInterp(declaration);
+                    bindings.Add(new SmtModelBinding(
+                        declaration.Name.ToString(), Render(interpretation), true));
+                }
             }
         }
 
@@ -383,12 +527,14 @@ internal static class SmtWorkerProtocol
             Array.Empty<string>());
     }
 
-    private static bool SpentItsLimit(Solver solver, uint rlimit)
+    private static uint ReadRlimitCount(Solver solver)
     {
         using var statistics = solver.Statistics;
-        return statistics.Entries.FirstOrDefault(entry => entry.Key == "rlimit count") is { } spent
-            && spent.UIntValue >= rlimit;
+        return statistics.Entries.FirstOrDefault(entry => entry.Key == "rlimit count")?.UIntValue ?? 0;
     }
+
+    private static bool SpentItsLimit(Solver solver, uint rlimit) =>
+        ReadRlimitCount(solver) >= rlimit;
 
     private static void AssertParsed(Solver solver, BoolExpr[] assertions, BoolExpr[] trackedPairs)
     {
@@ -402,7 +548,8 @@ internal static class SmtWorkerProtocol
         Context context,
         SmtWorkerRequest request,
         Symbol[] names,
-        FuncDecl[] values)
+        FuncDecl[] values,
+        Expr[]? parsedInitVars = null)
     {
         var solver = SolverBounds.NewNativeWorkerSolver(
             context, request.Rlimit, request.TimeoutMs);
@@ -417,7 +564,7 @@ internal static class SmtWorkerProtocol
         }
         if (request.Experiment is { InitialValues.Count: > 0 })
         {
-            var variables = ParseExpressionBatch(
+            var variables = parsedInitVars ?? ParseExpressionBatch(
                 context, request.Experiment.InitialValues.Select(v => v.Expression), names, values);
             for (var i = 0; i < request.Experiment.InitialValues.Count; i++)
             {
@@ -430,14 +577,38 @@ internal static class SmtWorkerProtocol
 
     private static SmtWorkerResponse ExecuteOptimize(Context context, SmtWorkerRequest request)
     {
-        var assertions = context.ParseSMTLIB2String(request.Query);
+        BoolExpr[] assertions;
+        Expr[] parsedObjectives;
+        if (request.UseQueryAssertions)
+        {
+            var objCount = request.Objectives.Count;
+            var sb = new StringBuilder(request.Query.Length + objCount * 48);
+            sb.Append(request.Query);
+            if (sb.Length > 0 && sb[^1] != '\n') sb.Append('\n');
+            for (var i = 0; i < objCount; i++)
+            {
+                var expr = request.Objectives[i].Expression;
+                sb.Append("(assert (= ").Append(expr).Append(' ').Append(expr).Append("))\n");
+            }
+            var all = context.ParseSMTLIB2String(sb.ToString());
+            var baseCount = all.Length - objCount;
+            assertions = new BoolExpr[baseCount];
+            Array.Copy(all, 0, assertions, 0, baseCount);
+            parsedObjectives = new Expr[objCount];
+            for (var i = 0; i < objCount; i++)
+                parsedObjectives[i] = all[baseCount + i].Args[0];
+        }
+        else
+        {
+            assertions = context.ParseSMTLIB2String(request.Query);
+            var (names, values) = DeclarationTable(context, Declarations(assertions));
+            parsedObjectives = ParseExpressionBatch(
+                context, request.Objectives.Select(o => o.Expression), names, values);
+        }
         using var optimize = SolverBounds.NewNativeWorkerOptimize(context, request.Rlimit, request.TimeoutMs);
         optimize.Assert(assertions);
         if (!NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(false, HasRealQuantifier(assertions), true))
             return NumericEvidenceUnknown("real quantifiers require a Rational-domain rule");
-        var (names, values) = DeclarationTable(context, Declarations(assertions));
-        var parsedObjectives = ParseExpressionBatch(
-            context, request.Objectives.Select(o => o.Expression), names, values);
         var handles = new List<Optimize.Handle>(request.Objectives.Count);
         for (var i = 0; i < request.Objectives.Count; i++)
         {

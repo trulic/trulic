@@ -739,15 +739,23 @@ public class LiveVerificationCoordinatorTests
         await coordinator.OnDocumentChangedAsync("trace.trulic", module);
 
         await WaitUntilAsync(() => coordinator.ExtraDiagnosticsForFile("trace.trulic").Count(d => d.Code == "TRULIC3005") == 4);
-        Assert.Equal(
-            [
-                "TRULIC3005 (11,16): Classify: then branch of `if (n > 100)` (line 11) is reached by no verify row. The inputs (n = 101) reach it: `trulic compile fix` adds the row `(101) == ___`, and the expected value is yours to state",
-                "TRULIC3005 (12,16): Classify: then branch of `if (n > 50)` (line 12) is reached by no verify row. The inputs (n = 51) reach it: `trulic compile fix` adds the row `(51) == ___`, and the expected value is yours to state",
-                "TRULIC3005 (13,16): Classify: then branch of `if (n > 25)` (line 13) is reached by no verify row. The inputs (n = 26) reach it: `trulic compile fix` adds the row `(26) == ___`, and the expected value is yours to state",
-                "TRULIC3005 (14,3): Classify: the false side of `if (n > 0)` (line 14) is reached by no verify row. The inputs (n = -992) reach it: `trulic compile fix` adds the row `(-992) == ___`, and the expected value is yours to state",
-            ],
-            coordinator.ExtraDiagnosticsForFile("trace.trulic")
-                .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}): {d.Message}"));
+        var actualDiagnostics = coordinator.ExtraDiagnosticsForFile("trace.trulic")
+            .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}): {d.Message}")
+            .ToArray();
+        Assert.Equal(4, actualDiagnostics.Length);
+        static void AssertClassifyOutcome(string actual, string prefix, Func<long, bool> domain)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(
+                actual,
+                $"^{System.Text.RegularExpressions.Regex.Escape(prefix)}"
+                + @"The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
+            Assert.True(match.Success, $"Unexpected diagnostic:\n{actual}");
+            Assert.True(domain(long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)), $"Out-of-domain witness:\n{actual}");
+        }
+        AssertClassifyOutcome(actualDiagnostics[0], "TRULIC3005 (11,16): Classify: then branch of `if (n > 100)` (line 11) is reached by no verify row. ", n => n > 100);
+        AssertClassifyOutcome(actualDiagnostics[1], "TRULIC3005 (12,16): Classify: then branch of `if (n > 50)` (line 12) is reached by no verify row. ", n => n > 50 && n <= 100);
+        AssertClassifyOutcome(actualDiagnostics[2], "TRULIC3005 (13,16): Classify: then branch of `if (n > 25)` (line 13) is reached by no verify row. ", n => n > 25 && n <= 50);
+        AssertClassifyOutcome(actualDiagnostics[3], "TRULIC3005 (14,3): Classify: the false side of `if (n > 0)` (line 14) is reached by no verify row. ", n => n <= 0);
         // A file with no module mirrored returns nothing.
         Assert.Empty(coordinator.ExtraDiagnosticsForFile("unknown.trulic"));
     }

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
-using Microsoft.Z3;
+using Trulic.Verification.Smt.Ir;
+using Status = Microsoft.Z3.Status;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
@@ -202,9 +203,12 @@ internal static class CheckSatisfiabilityGenerator
 
         using var solver = SolverBounds.NewSolver(ctx);
         solver.Assert(conjunction);
-        var status = solver.Check(env.Values.ToArray());
-        if (status != Status.UNSATISFIABLE)
-            status = encoder.CheckWitness(solver, preEncodedConditions, env.Values.ToArray());
+        var evaluations = env.Values.ToArray();
+        var status = encoder.OverflowObligations.Count == 0
+            ? solver.Check(evaluations, needBindings: false)
+            : solver.Check(evaluations, needBindings: false) is var first && first != Status.UNSATISFIABLE
+                ? encoder.CheckWitness(solver, preEncodedConditions, evaluations)
+                : first;
 
         var tier = sortIsUninterpreted ? VcTier.Background : VcTier.Fast;
         return status switch

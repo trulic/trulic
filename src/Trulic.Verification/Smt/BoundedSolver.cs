@@ -1,10 +1,20 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using Microsoft.Z3;
+using Trulic.Verification.Smt.Ir;
+using ArithExpr = Trulic.Verification.Smt.Ir.ArithExpr;
+using BoolExpr = Trulic.Verification.Smt.Ir.BoolExpr;
+using Context = Trulic.Verification.Smt.Ir.Context;
+using Expr = Trulic.Verification.Smt.Ir.Expr;
+using IrSolver = Trulic.Verification.Smt.Ir.Solver;
 
 namespace Trulic.Verification.Smt;
 
 internal sealed class BoundedSolver : IDisposable
 {
-    private readonly Solver _builder;
+    private readonly IrSolver _builder;
     private readonly uint _rlimit;
     private readonly Context _context;
     private readonly SolverExperiment? _experiment;
@@ -17,7 +27,7 @@ internal sealed class BoundedSolver : IDisposable
 
     internal BoundedSolver(
         Context context,
-        Solver builder,
+        IrSolver builder,
         uint rlimit,
         SolverExperiment? experiment,
         bool coreFallback = false)
@@ -55,64 +65,155 @@ internal sealed class BoundedSolver : IDisposable
         _tracked.RemoveRange(floor, _tracked.Count - floor);
     }
 
-    public void FromString(string text) => _builder.FromString(text);
+    public Status Check(params Expr[] evaluations) => Check(evaluations, needBindings: true);
 
-    public Status Check(params Expr[] evaluations)
+    internal Status Check(Expr[] evaluations, bool needBindings)
     {
         _last = null;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            SolverBounds.CancellationToken, _disposeCancellation.Token);
+
+        _last = RunViaZ3(_builder.AssertionList, evaluations, needBindings, cancellation.Token);
+        return _last.Status;
+    }
+
+    private SmtWorkerResponse RunViaZ3(
+        IReadOnlyList<BoolExpr> assertionsList,
+        Expr[] evaluations,
+        bool needBindings,
+        CancellationToken cancellationToken)
+    {
         string query;
         string[] assertions;
         SmtTrackedAssertion[] trackedAssertions;
         SmtEvaluationRequest[] requests;
         bool useQueryAssertions;
         string? canonicalUnsatQuery = null;
+
         if (_tracked.Count == 0 && evaluations.Length == 0)
         {
-            query = _builder.ToString();
+            query = SmtLib2Emitter.EmitQuery(assertionsList);
             canonicalUnsatQuery = query;
             assertions = Array.Empty<string>();
             trackedAssertions = Array.Empty<SmtTrackedAssertion>();
             requests = Array.Empty<SmtEvaluationRequest>();
             useQueryAssertions = true;
         }
+        else if (_tracked.Count == 0)
+        {
+            // Single-pass query: emit all declarations (including symbols only referenced in evaluations)
+            // plus assertions ONCE; worker parses queryAssertions once and only parses evaluations!
+            query = SmtLib2Emitter.EmitQuery(assertionsList, evaluations, includeReflexiveExtraAssertions: false);
+            canonicalUnsatQuery = SmtLib2Emitter.EmitQuery(assertionsList);
+            requests = BuildEvaluationRequests(evaluations);
+            assertions = Array.Empty<string>();
+            trackedAssertions = Array.Empty<SmtTrackedAssertion>();
+            useQueryAssertions = true;
+        }
         else
         {
-            if (_tracked.Count == 0)
-                canonicalUnsatQuery = _builder.ToString();
-            requests = evaluations
-                .Select((expression, index) => new SmtEvaluationRequest(
-                    expression.ToString(), $"__trulic_eval_{index}", expression.ToString(), expression.Sort.ToString()))
-                .DistinctBy(request => request.Key, StringComparer.Ordinal)
-                .ToArray();
-            using var declarationBuilder = _context.MkSolver();
-            declarationBuilder.Assert(_builder.Assertions);
-            foreach (var tracked in _tracked)
+            requests = BuildEvaluationRequests(evaluations);
+            var extraRoots = new List<Expr>(_tracked.Count * 2 + evaluations.Length);
+            for (var i = 0; i < _tracked.Count; i++)
             {
-                declarationBuilder.Assert(tracked.Constraint);
-                declarationBuilder.Assert(_context.MkOr(
-                    tracked.Literal, _context.MkNot(tracked.Literal)));
+                extraRoots.Add(_tracked[i].Constraint);
+                extraRoots.Add(_tracked[i].Literal);
             }
-            foreach (var evaluation in evaluations)
-                declarationBuilder.Assert(_context.MkEq(evaluation, evaluation));
-            query = declarationBuilder.ToString();
-            assertions = _builder.Assertions.Select(assertion => assertion.ToString()).ToArray();
-            trackedAssertions = _tracked.Select(tracked => new SmtTrackedAssertion(
-                tracked.Constraint.ToString(), tracked.Literal.ToString())).ToArray();
-            useQueryAssertions = false;
+            extraRoots.AddRange(evaluations);
+            // Emit declarations + base assertions; tracked assertions are parsed separately in worker.
+            query = SmtLib2Emitter.EmitQuery(assertionsList, extraRoots, includeReflexiveExtraAssertions: false);
+            assertions = Array.Empty<string>();
+            trackedAssertions = new SmtTrackedAssertion[_tracked.Count];
+            for (var i = 0; i < _tracked.Count; i++)
+            {
+                trackedAssertions[i] = new SmtTrackedAssertion(
+                    SmtLib2Emitter.EmitExpr(_tracked[i].Constraint),
+                    SmtLib2Emitter.EmitExpr(_tracked[i].Literal));
+            }
+            useQueryAssertions = true;
         }
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
-            SolverBounds.CancellationToken, _disposeCancellation.Token);
-        _last = SmtWorkerProtocol.Run(
+
+        return SmtWorkerProtocol.Run(
             query, _rlimit, assertions, trackedAssertions, requests,
             experiment: _experiment,
             coreFallback: _coreFallback,
             useQueryAssertions: useQueryAssertions,
             canonicalUnsatQuery: canonicalUnsatQuery,
-            cancellationToken: cancellation.Token);
-        return _last.Status;
+            needBindings: needBindings,
+            cancellationToken: cancellationToken);
+    }
+
+    private static SmtEvaluationRequest[] BuildEvaluationRequests(Expr[] evaluations)
+    {
+        if (evaluations.Length == 0) return Array.Empty<SmtEvaluationRequest>();
+        var list = new List<SmtEvaluationRequest>(evaluations.Length);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < evaluations.Length; i++)
+        {
+            var key = evaluations[i].ToString();
+            if (!seen.Add(key)) continue;
+            var smtExpr = SmtLib2Emitter.EmitExpr(evaluations[i]);
+            list.Add(new SmtEvaluationRequest(key, $"__trulic_eval_{i}", smtExpr, evaluations[i].Sort.ToString()));
+        }
+        return list.ToArray();
     }
 
     public override string ToString() => _builder.ToString();
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        _disposeCancellation.Cancel();
+        _builder.Dispose();
+        _disposeCancellation.Dispose();
+    }
+}
+
+/// <summary>
+/// Thin adapter kept for direct native <see cref="Microsoft.Z3.Context"/> callers (such as
+/// <c>ProofDischargeBenchmarks.RunBareExportedQuery</c> parsing pre-exported <c>.smt2</c> files).
+/// </summary>
+internal sealed class NativeBoundedSolver : IDisposable
+{
+    private readonly Microsoft.Z3.Solver _builder;
+    private readonly uint _rlimit;
+    private readonly SolverExperiment? _experiment;
+    private readonly bool _coreFallback;
+    private readonly CancellationTokenSource _disposeCancellation = new();
+    private SmtWorkerResponse? _last;
+    private int _disposed;
+
+    internal NativeBoundedSolver(
+        Microsoft.Z3.Solver builder,
+        uint rlimit,
+        SolverExperiment? experiment,
+        bool coreFallback = false)
+    {
+        _builder = builder;
+        _rlimit = rlimit;
+        _experiment = experiment;
+        _coreFallback = coreFallback;
+    }
+
+    public void Assert(params Microsoft.Z3.BoolExpr[] constraints) => _builder.Assert(constraints);
+
+    public Status Check()
+    {
+        _last = null;
+        var query = _builder.ToString();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            SolverBounds.CancellationToken, _disposeCancellation.Token);
+        _last = SmtWorkerProtocol.Run(
+            query, _rlimit, Array.Empty<string>(), Array.Empty<SmtTrackedAssertion>(),
+            Array.Empty<SmtEvaluationRequest>(),
+            experiment: _experiment,
+            coreFallback: _coreFallback,
+            useQueryAssertions: true,
+            canonicalUnsatQuery: query,
+            needBindings: false,
+            cancellationToken: cancellation.Token);
+        return _last.Status;
+    }
 
     public void Dispose()
     {
@@ -145,7 +246,7 @@ internal sealed class RemoteModel
 internal sealed class BoundedOptimize : IDisposable
 {
     private readonly Context _context;
-    private readonly Solver _assertions;
+    private readonly IrSolver _assertions;
     private readonly uint _rlimit;
     private readonly CancellationTokenSource _disposeCancellation = new();
     private readonly List<SmtObjectiveRequest> _objectives = new();
@@ -153,7 +254,7 @@ internal sealed class BoundedOptimize : IDisposable
     private SmtWorkerResponse? _last;
     private int _disposed;
 
-    internal BoundedOptimize(Context context, Solver assertions, uint rlimit)
+    internal BoundedOptimize(Context context, IrSolver assertions, uint rlimit)
     {
         _context = context;
         _assertions = assertions;
@@ -173,14 +274,16 @@ internal sealed class BoundedOptimize : IDisposable
         _last = null;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
             SolverBounds.CancellationToken, _disposeCancellation.Token);
-        using var declarationBuilder = _context.MkSolver();
-        declarationBuilder.Assert(_assertions.Assertions);
-        foreach (var expression in _objectiveExpressions)
-            declarationBuilder.Assert(_context.MkEq(expression, expression));
+        var query = SmtLib2Emitter.EmitQuery(
+            _assertions.AssertionList,
+            _objectiveExpressions,
+            includeReflexiveExtraAssertions: false);
         _last = SmtWorkerProtocol.Run(
-            declarationBuilder.ToString(), _rlimit,
-            _assertions.Assertions.Select(assertion => assertion.ToString()).ToArray(),
+            query, _rlimit,
+            Array.Empty<string>(),
             Array.Empty<SmtTrackedAssertion>(), Array.Empty<SmtEvaluationRequest>(), _objectives,
+            useQueryAssertions: true,
+            needBindings: false,
             cancellationToken: cancellation.Token);
         return _last.Status;
     }

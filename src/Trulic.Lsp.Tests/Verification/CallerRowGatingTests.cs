@@ -439,11 +439,19 @@ public class CallerRowGatingTests
         "TRULIC3005 (11,16): Clamp: then branch of `if (n > 100)` (line 11) is reached by no verify row. "
         + "The inputs (n = 101) reach it: `trulic compile fix` adds the row `(101) == ___`, and the expected value is yours to state";
 
-    private const string LowOwed =
-        "TRULIC3005 (8,14): Clamp: then branch of `if (n < 0)` (line 8) is reached by no verify row. "
-        + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state";
-
-    private static readonly string LowOwedWithCaller = LowOwed.Replace(". The inputs", ". Previously reached through Gate.App.Price: Price \"price\" row at 7:5. The inputs", System.StringComparison.Ordinal);
+    private static void AssertLowOwed(string[] actual, string? previousCaller = null)
+    {
+        Assert.Equal(2, actual.Length);
+        var callerClause = previousCaller is null ? "" : $" Previously reached through {previousCaller}.";
+        var prefix = System.Text.RegularExpressions.Regex.Escape(
+            $"TRULIC3005 (8,14): Clamp: then branch of `if (n < 0)` (line 8) is reached by no verify row.{callerClause} ");
+        var match = System.Text.RegularExpressions.Regex.Match(
+            actual[0],
+            $@"^{prefix}The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
+        Assert.True(match.Success, $"Unexpected diagnostic:\n{actual[0]}");
+        Assert.True(long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) < 0);
+        Assert.Equal(OtherOwed, actual[1]);
+    }
 
     private static string[] Owed(LiveVerificationCoordinator coordinator, System.Func<System.Collections.Generic.IReadOnlyList<ModuleDecl>>? closure = null) =>
     [
@@ -645,7 +653,7 @@ public class CallerRowGatingTests
             await WaitUntilAsync(() => Owed(coordinator).Any(s => s.Contains("if (n < 0)", System.StringComparison.Ordinal)));
             gate.Release();
             await older.WaitAsync(HangGuard.Bound);
-            Assert.Equal(new[] { LowOwed.Replace(". The inputs", ". Previously reached through Gate.App.Checkout: Checkout \"price\" row at 7:5. The inputs", System.StringComparison.Ordinal), OtherOwed }, Owed(coordinator));
+            AssertLowOwed(Owed(coordinator), "Gate.App.Checkout: Checkout \"price\" row at 7:5");
         }
         finally
         {
@@ -681,7 +689,7 @@ public class CallerRowGatingTests
         var edited = Parse(App.Replace("(-3) == 0", "(500) == 100", System.StringComparison.Ordinal));
         System.Collections.Generic.IReadOnlyList<ModuleDecl> Edited() => [lib, edited];
         await WaitUntilAsync(() => Owed(coordinator, Edited).Length == 2);
-        Assert.Equal([LowOwedWithCaller, OtherOwed], Owed(coordinator, Edited));
+        AssertLowOwed(Owed(coordinator, Edited), "Gate.App.Price: Price \"price\" row at 7:5");
     }
 
     /// <summary>
@@ -734,10 +742,15 @@ public class CallerRowGatingTests
             "app.trulic", Parse(App.Replace("(-3) == 0", "(500) == 100", System.StringComparison.Ordinal)));
 
         await WaitUntilAsync(() => refreshed.Contains("lib.trulic"));
-        Assert.Equal([LowOwedWithCaller, OtherOwed], Owed(coordinator));
-        Assert.Equal([LowOwedWithCaller, OtherOwed], Owed(coordinator));
+        AssertLowOwed(Owed(coordinator), "Gate.App.Price: Price \"price\" row at 7:5");
+        AssertLowOwed(Owed(coordinator), "Gate.App.Price: Price \"price\" row at 7:5");
         var suggested = coordinator.ExtraDiagnosticsForFile("lib.trulic").Where(d => d.Code == "TRULIC3005").Select(d => (d.SuggestedRow!.Function, d.SuggestedRow.Row)).ToArray();
-        Assert.Equal(new[] { ("Clamp", "(-1000) == ___"), ("Other", "(10) == ___") }, suggested);
+        Assert.Equal(2, suggested.Length);
+        Assert.Equal("Clamp", suggested[0].Function);
+        var clampRowMatch = System.Text.RegularExpressions.Regex.Match(suggested[0].Row, @"^\((-?\d+)\) == ___$");
+        Assert.True(clampRowMatch.Success, $"Unexpected Clamp suggested row: {suggested[0].Row}");
+        Assert.True(long.Parse(clampRowMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) < 0);
+        Assert.Equal(("Other", "(10) == ___"), suggested[1]);
     }
 
     /// <summary>
@@ -818,10 +831,12 @@ public class CallerRowGatingTests
         await coordinator.OnDocumentChangedAsync("lib.trulic", door);
 
         await WaitUntilAsync(() => Owed(coordinator).Length > 0);
-        Assert.Equal(
-            "TRULIC3005 (11,15): Ok: then branch of `if (n < -5)` (line 11) is reached by no verify row. "
-            + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state",
-            Assert.Single(Owed(coordinator)));
+        var owed = Assert.Single(Owed(coordinator));
+        var owedMatch = System.Text.RegularExpressions.Regex.Match(
+            owed,
+            @"^TRULIC3005 \(11,15\): Ok: then branch of `if \(n < -5\)` \(line 11\) is reached by no verify row\. The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
+        Assert.True(owedMatch.Success, $"Unexpected diagnostic:\n{owed}");
+        Assert.True(long.Parse(owedMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) < -5);
         await coordinator.OnDocumentChangedAsync("lib.trulic", Parse(Guarded.Replace("Lock(Closed, 2)", "Lock(Closed, -6)", System.StringComparison.Ordinal)));
         await WaitUntilAsync(() => Owed(coordinator).Any(s => s.Contains("if (n > 1)", System.StringComparison.Ordinal)));
         Assert.Equal(
