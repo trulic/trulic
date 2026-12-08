@@ -13,8 +13,6 @@ public enum NoHandlingForm
 
     SeveralOwners,
 
-    Emits,
-
     UnresolvedErrors,
 }
 
@@ -97,7 +95,7 @@ internal static class RejectionSites
         FunctionDecl callee, bool emits, VariantDomainIndex calleeScope, out VariantDomain? errors)
     {
         errors = null;
-        if (WhyNoHandlingForm(callee, emits, calleeScope) is not null)
+        if (WhyNoHandlingForm(callee, calleeScope) is not null)
             return null;
         errors = HandledErrors(callee, calleeScope)!;
         var rejects = ExternContracts.GetEffectiveRejects(callee)!;
@@ -107,24 +105,24 @@ internal static class RejectionSites
                 ? rejects
                 : new TypeRef(errors.Name, [], rejects.Location),
             errors.DeclaringModule,
-            errors.EffectiveVariants.Select(v => v.Name).ToList());
+            errors.EffectiveVariants.Select(v => v.Name).ToList())
+        {
+            SubjectEmits = emits,
+        };
     }
 
-    public static NoHandlingForm? WhyNoHandlingForm(FunctionDecl callee, bool emits, VariantDomainIndex calleeScope)
+    public static NoHandlingForm? WhyNoHandlingForm(FunctionDecl callee, VariantDomainIndex calleeScope)
     {
         if (ExternContracts.GetEffectiveRejects(callee) is null)
             return NoHandlingForm.NoRejection;
         if (RejectionChannels.Of(callee, calleeScope).Groups.Count > 1)
             return NoHandlingForm.SeveralOwners;
-        if (emits)
-            return NoHandlingForm.Emits;
         return HandledErrors(callee, calleeScope) is null ? NoHandlingForm.UnresolvedErrors : null;
     }
 
     public static string? Describe(NoHandlingForm? reason) => reason switch
     {
         NoHandlingForm.SeveralOwners => "a match does not handle a call whose rejects clause names more than one owner",
-        NoHandlingForm.Emits => "a match does not handle a call that also emits",
         _ => null,
     };
 

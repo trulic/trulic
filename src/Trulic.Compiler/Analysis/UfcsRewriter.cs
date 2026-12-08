@@ -1279,6 +1279,12 @@ internal static class UfcsRewriter
                     }
                         ? successArgument
                         : subjectBoundType ?? _moduleAnalysis?.BindType(handling.Success);
+                    if (successBound is
+                        {
+                            Identity: BoundTypeIdentity.BuiltIn { Name: "DomainOutcome" },
+                            TypeArguments: [var outcomeValue],
+                        })
+                        successBound = outcomeValue;
                     successDomain = (successBound is null
                             ? null
                             : ResolveVariantDomain(_moduleAnalysis?.ResolveBaseType(successBound)))

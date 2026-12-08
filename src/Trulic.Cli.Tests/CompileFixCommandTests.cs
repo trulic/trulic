@@ -1709,6 +1709,59 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(0, RunFix("--check").ExitCode);
     }
 
+    [Fact]
+    public void Fix_InlinesSingleUseRejectingLetIntoAdjacentMatch()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            error E {
+              Neg
+            }
+
+            pure Risky(n: Integer): Integer
+              rejects E
+              verify "risky" {
+                (1) == 1
+                (-1) rejects E.Neg
+              }
+            {
+              if (n < 0) {
+                reject E.Neg;
+              }
+              return n;
+            }
+
+            pure Host(n: Integer): Integer
+              verify "host" {
+                (1) == 2
+                (-1) == 0
+              }
+            {
+              let r = Risky(n);
+              return match r {
+                Neg => 0
+                v => v + 1
+              };
+            }
+            """);
+
+        var (check, checkOutput) = RunFix("--check");
+        Assert.Equal(1, check);
+        Assert.Contains("would fix", checkOutput, StringComparison.Ordinal);
+
+        var (exit, _) = RunFix();
+        Assert.Equal(0, exit);
+
+        var written = File.ReadAllText(path);
+        Assert.DoesNotContain("let r = Risky(n);", written, StringComparison.Ordinal);
+        Assert.Contains("return match Risky(n) {", written, StringComparison.Ordinal);
+        Assert.Equal(0, RunFix("--check").ExitCode);
+
+        var run = Trulic.Verification.VerifyRunner.RunFiles([path]);
+        Assert.Empty(run.Diagnostics);
+    }
+
     private static int Occurrences(string text, string word) =>
         System.Text.RegularExpressions.Regex.Count(text, $@"(?<![\w]){word}(?!\w)");
 }

@@ -822,6 +822,8 @@ public static partial class ExpressionEmitter
         var sb = new StringBuilder();
         sb.Append("((global::System.Func<int>)(() => { ").Append(MatchSubjectType(match)).Append(' ').Append(subjectName)
             .Append(" = ").Append(subject).Append("; ");
+        if (HandlingIntentMergeStatement(match, subjectName) is { } merge)
+            sb.Append(merge).Append(' ');
         foreach (var (arm, index) in liveArms)
         {
             var (pattern, when) = EmitArm(() => EmitArmPattern(match, arm.Pattern), arm.Guard);
@@ -4723,6 +4725,8 @@ public static partial class ExpressionEmitter
         var matchedName = NextMatchTemp("matched");
         var sb = new StringBuilder();
         sb.AppendLine($"{indent}{MatchSubjectType(match)} {subjectName} = {subject};");
+        if (HandlingIntentMergeStatement(match, subjectName) is { } merge)
+            sb.AppendLine($"{indent}{merge}");
         sb.AppendLine($"{indent}bool {matchedName} = false;");
         foreach (var (arm, armIndex) in liveArms)
         {
@@ -4757,7 +4761,8 @@ public static partial class ExpressionEmitter
         var liveArms = LiveArms(match);
         if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
         var subjectName = NextMatchTemp("subject");
-        var subject = new OrderedSubject(MatchSubjectType(match), subjectName, EmitMatchSubject(match));
+        var subject = new OrderedSubject(
+            MatchSubjectType(match), subjectName, EmitMatchSubject(match), HandlingIntentMergeStatement(match, subjectName));
         return EmitOrderedReturn(
             [subject], MatchArms(match, liveArms, subjectName), indent, matchBranchId, resultReturnType, resultErrorType);
     }
@@ -4770,7 +4775,8 @@ public static partial class ExpressionEmitter
         if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
         var subjectName = NextMatchTemp("subject");
         var matchedName = NextMatchTemp("matched");
-        var subject = new OrderedSubject(MatchSubjectType(match), subjectName, EmitMatchSubject(match));
+        var subject = new OrderedSubject(
+            MatchSubjectType(match), subjectName, EmitMatchSubject(match), HandlingIntentMergeStatement(match, subjectName));
         return EmitOrderedAssignment(
             [subject], MatchArms(match, liveArms, subjectName), target, matchedName, indent, matchBranchId, emitArm);
     }
@@ -4945,9 +4951,14 @@ public static partial class ExpressionEmitter
             ? CommonEmitter.SpellBoundType(MatchLocalResultType(target), BoundTypeNamespace)
             : BranchResultType(match, [.. liveArms.Select(live => live.Arm.Body)]));
         return EmitOrderedValue(
-            [new OrderedSubject(MatchSubjectType(match), subjectName, subject)],
+            [new OrderedSubject(MatchSubjectType(match), subjectName, subject, HandlingIntentMergeStatement(match, subjectName))],
             MatchArms(match, liveArms, subjectName), resultType, matchBranchId, emitArm);
     }
+
+    private static string? HandlingIntentMergeStatement(MatchExpr match, string subjectName) =>
+        _intentsBagInScope && Analysis.RejectionSites.HandlingOf(match) is { SubjectEmits: true }
+            ? $"if (!{subjectName}.IsError) __intents.AddRange({subjectName}.Value.Intents);"
+            : null;
 
     private static string BranchResultType(AstNode branching, IReadOnlyList<AstNode> bodies)
     {
@@ -4985,6 +4996,8 @@ public static partial class ExpressionEmitter
         if (Analysis.RejectionSites.HandlingOf(match) is { } handling)
         {
             var success = CommonEmitter.ResolveType(handling.Success);
+            if (handling.SubjectEmits)
+                success = $"{EmittedTypeNames.DomainOutcome}<{success}>";
             var errors = handling.Owners is null
                          && _typeAnalysis?.ErrorDomainOf(handling) is { IsAliasRejection: true } domain
                 ? GroupTypeName(domain)
@@ -5028,8 +5041,9 @@ public static partial class ExpressionEmitter
             || pattern is IdentifierExpr { Name: "_" })
             return EmitPatternOver(
                 pattern, match.Subject, match.EmissionSubjectType as Analysis.BoundType);
+        var valueMember = handling.SubjectEmits ? "Value.Result" : "Value";
         if (Analysis.RejectionSites.ValueBinding(handling, pattern) is { } binding)
-            return $"{{ IsError: false, Value: {BinderPattern(binding, CommonEmitter.EscapeCSharpIdentifier(binding.Name))} }}";
+            return $"{{ IsError: false, {valueMember}: {BinderPattern(binding, CommonEmitter.EscapeCSharpIdentifier(binding.Name))} }}";
         if (!Analysis.RejectionSites.IsValueArm(handling, pattern, _typeAnalysis))
             return handling.Owners is null
                 ? $"{{ IsError: true, Error: {EmitPattern(pattern)} }}"
@@ -5051,7 +5065,7 @@ public static partial class ExpressionEmitter
         var value = EmitPattern(pattern, primitive);
         for (var i = 0; i < handling.SuccessAliasHops; i++)
             value = $"{{ Value: {value} }}";
-        return $"{{ IsError: false, Value: {value} }}";
+        return $"{{ IsError: false, {valueMember}: {value} }}";
     }
 
     internal static string EmitTransitionPattern(AstNode pattern) =>

@@ -1945,7 +1945,7 @@ public sealed partial class TypeChecker
                 else if (IncompatibleChannels(func, callee, calleeChannels, calleeModule) is { } channels)
                 {
                     var noHandlingForm = RejectionSites.Describe(RejectionSites.WhyNoHandlingForm(
-                        callee, _activeAnalysis?.CallEmits(site.Call.Target) == true,
+                        callee,
                         DomainsOf(calleeModule) ?? ChannelIndex()));
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IncompatibleRejection,
