@@ -6,6 +6,13 @@ using IrContext = Trulic.Verification.Smt.Ir.Context;
 
 namespace Trulic.Verification.Smt;
 
+internal enum InternalSolverMode
+{
+    Default,
+    Z3Only,
+    CrossCheck,
+}
+
 internal static class SolverBounds
 {
     private static readonly AsyncLocal<SolverExperiment?> Experiment = new();
@@ -21,6 +28,36 @@ internal static class SolverBounds
     public const uint BackstopTimeoutMs = 300_000;
 
     public const string RlimitOverrideVariable = "TRULIC_SMT_RLIMIT";
+
+    public const string SolverModeVariable = "TRULIC_SMT_SOLVER";
+
+    private static readonly InternalSolverMode ConfiguredSolverMode =
+        ResolveSolverMode(Environment.GetEnvironmentVariable(SolverModeVariable));
+
+    internal static InternalSolverMode ResolveSolverMode(string? configured)
+    {
+        if (string.IsNullOrWhiteSpace(configured))
+            return InternalSolverMode.Default;
+
+        return configured.Trim().ToLowerInvariant() switch
+        {
+            "auto" or "default" or "internal" => InternalSolverMode.Default,
+            "z3" => InternalSolverMode.Z3Only,
+            "cross-check" or "crosscheck" => InternalSolverMode.CrossCheck,
+            _ => throw new InvalidOperationException(
+                $"Unknown {SolverModeVariable} value '{configured}'. Expected 'auto', 'z3', or 'cross-check'."),
+        };
+    }
+
+    internal static InternalSolverMode EffectiveSolverMode
+    {
+        get
+        {
+            if (InternalSolverDisabled.Value) return InternalSolverMode.Z3Only;
+            if (InternalSolverCrossCheck.Value) return InternalSolverMode.CrossCheck;
+            return ConfiguredSolverMode;
+        }
+    }
 
     public static uint EffectiveRlimit(uint rlimitOverride = 0) =>
         ResolveRlimit(rlimitOverride, Environment.GetEnvironmentVariable(RlimitOverrideVariable));

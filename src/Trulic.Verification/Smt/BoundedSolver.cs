@@ -13,6 +13,13 @@ using IrSolver = Trulic.Verification.Smt.Ir.Solver;
 
 namespace Trulic.Verification.Smt;
 
+internal enum CrossCheckOutcome
+{
+    Agreed,
+    Disagreed,
+    Inconclusive,
+}
+
 internal sealed class BoundedSolver : IDisposable
 {
     private readonly IrSolver _builder;
@@ -79,9 +86,11 @@ internal sealed class BoundedSolver : IDisposable
         var assertionsList = _builder.AssertionList;
         var hasTracked = _tracked is { Count: > 0 };
 
+        var solverMode = SolverBounds.EffectiveSolverMode;
+
         // O(1) decision path for the internal pure-C# solver:
-        // skips immediately on tracked assertions, experiments, or test worker hooks.
-        var canTryInternal = !SolverBounds.InternalSolverDisabledForTests
+        // skips immediately in Z3-only mode, or on tracked assertions, experiments, or test worker hooks.
+        var canTryInternal = solverMode != InternalSolverMode.Z3Only
             && !hasTracked
             && _experiment is null
             && SolverBounds.WorkerDelayForTests <= 0
@@ -99,13 +108,23 @@ internal sealed class BoundedSolver : IDisposable
                 assertionsList, evaluations, needBindings, token);
             if (internalResponse is not null)
             {
-                if (SolverBounds.InternalSolverCrossCheckForTests)
+                if (solverMode == InternalSolverMode.CrossCheck)
                 {
-                    var z3Response = RunViaZ3(assertionsList, evaluations, needBindings);
-                    if (z3Response.Status != Status.UNKNOWN && z3Response.Status != internalResponse.Status)
+                    var z3Response = RunViaZ3(assertionsList, Array.Empty<Expr>(), needBindings: false);
+                    switch (CompareCrossCheckStatus(internalResponse.Status, z3Response.Status))
                     {
-                        throw new InvalidOperationException(
-                            $"InternalSmtSolver disagreed with Z3! Internal={internalResponse.Status}, Z3={z3Response.Status}.\nQuery:\n{SmtLib2Emitter.EmitQuery(assertionsList)}");
+                        case CrossCheckOutcome.Agreed:
+                            InternalSolverStats.RecordCrossCheckAgreed();
+                            break;
+                        case CrossCheckOutcome.Inconclusive:
+                            InternalSolverStats.RecordCrossCheckInconclusive();
+                            Console.Error.WriteLine(
+                                $"[trulic-smt-crosscheck] inconclusive: internal={internalResponse.Status}, z3=UNKNOWN (reason: {z3Response.ReasonUnknown})");
+                            break;
+                        case CrossCheckOutcome.Disagreed:
+                            InternalSolverStats.RecordCrossCheckDisagreed();
+                            throw new InvalidOperationException(
+                                $"InternalSmtSolver disagreed with Z3! Internal={internalResponse.Status}, Z3={z3Response.Status}.\nQuery:\n{SmtLib2Emitter.EmitQuery(assertionsList)}");
                     }
                 }
                 _last = internalResponse;
@@ -115,6 +134,15 @@ internal sealed class BoundedSolver : IDisposable
 
         _last = RunViaZ3(assertionsList, evaluations, needBindings);
         return _last.Status;
+    }
+
+    internal static CrossCheckOutcome CompareCrossCheckStatus(Status internalStatus, Status z3Status)
+    {
+        if (z3Status == Status.UNKNOWN)
+            return CrossCheckOutcome.Inconclusive;
+        return z3Status == internalStatus
+            ? CrossCheckOutcome.Agreed
+            : CrossCheckOutcome.Disagreed;
     }
 
     private SmtWorkerResponse RunViaZ3(

@@ -221,6 +221,8 @@ jobs:
 
       - name: Verification Tests
         timeout-minutes: 15
+        env:
+          TRULIC_SMT_SOLVER: ${{ github.event_name != 'pull_request' && 'cross-check' || '' }}
         run: dotnet test src/Trulic.Verification.Tests/bin/Release/net10.0/Trulic.Verification.Tests.dll --settings src/Trulic.Verification.Tests/Trulic.Verification.Tests.runsettings
 
   dogfood:
@@ -239,6 +241,8 @@ jobs:
         run: dotnet src/Trulic.Cli/bin/Release/net10.0/trulic.dll compile fix --check
 
       - name: Trulic dogfood gate
+        env:
+          TRULIC_SMT_SOLVER: ${{ github.event_name != 'pull_request' && 'cross-check' || '' }}
         run: |
           mkdir -p coverage
           rm -rf .trulic

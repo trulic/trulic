@@ -24,12 +24,18 @@ internal static class InternalSolverStats
     private static long _fallbackByFeature;
     private static long _fallbackByBudget;
     private static long _fallbackByOther;
+    private static long _crossCheckAgreed;
+    private static long _crossCheckInconclusive;
+    private static long _crossCheckDisagreed;
 
     public static long InternalSat => Volatile.Read(ref _internalSat);
     public static long InternalUnsat => Volatile.Read(ref _internalUnsat);
     public static long FallbackByFeature => Volatile.Read(ref _fallbackByFeature);
     public static long FallbackByBudget => Volatile.Read(ref _fallbackByBudget);
     public static long FallbackByOther => Volatile.Read(ref _fallbackByOther);
+    public static long CrossCheckAgreed => Volatile.Read(ref _crossCheckAgreed);
+    public static long CrossCheckInconclusive => Volatile.Read(ref _crossCheckInconclusive);
+    public static long CrossCheckDisagreed => Volatile.Read(ref _crossCheckDisagreed);
 
     public static void Reset()
     {
@@ -38,6 +44,9 @@ internal static class InternalSolverStats
         Volatile.Write(ref _fallbackByFeature, 0);
         Volatile.Write(ref _fallbackByBudget, 0);
         Volatile.Write(ref _fallbackByOther, 0);
+        Volatile.Write(ref _crossCheckAgreed, 0);
+        Volatile.Write(ref _crossCheckInconclusive, 0);
+        Volatile.Write(ref _crossCheckDisagreed, 0);
     }
 
     internal static void RecordSat() => Interlocked.Increment(ref _internalSat);
@@ -45,6 +54,9 @@ internal static class InternalSolverStats
     internal static void RecordFallbackFeature() => Interlocked.Increment(ref _fallbackByFeature);
     internal static void RecordFallbackBudget() => Interlocked.Increment(ref _fallbackByBudget);
     internal static void RecordFallbackOther() => Interlocked.Increment(ref _fallbackByOther);
+    internal static void RecordCrossCheckAgreed() => Interlocked.Increment(ref _crossCheckAgreed);
+    internal static void RecordCrossCheckInconclusive() => Interlocked.Increment(ref _crossCheckInconclusive);
+    internal static void RecordCrossCheckDisagreed() => Interlocked.Increment(ref _crossCheckDisagreed);
 }
 
 /// <summary>
