@@ -1,0 +1,17 @@
+name: Restore Linux build artifact
+description: Download and extract the single Linux Release build output into the workspace.
+runs:
+  using: composite
+  steps:
+    - name: Download build artifact
+      uses: actions/download-artifact@v4
+      with:
+        name: linux-build
+        path: /tmp/linux-build
+
+    - name: Extract build outputs
+      shell: bash
+      run: |
+        set -euo pipefail
+        zstd -d --long=27 -c /tmp/linux-build/linux-build.tar.zst | tar -xf -
+        rm -rf /tmp/linux-build
