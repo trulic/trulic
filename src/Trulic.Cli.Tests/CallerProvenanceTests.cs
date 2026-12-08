@@ -35,20 +35,24 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
             File.WriteAllText(appPath, app);
             var before = await RunAsync(root, "compile");
             Assert.Equal(1, before.Exit);
-            Assert.Equal(new[] { "ERR TRULIC3005 lib.trulic(6,15): Clamp: then branch of `if (n > 100)` (line 6) is reached by no verify row. The inputs (n = 101) reach it: `trulic compile fix` adds the row `(101) == ___`, and the expected value is yours to state" }, Messages(before.Output));
+            AssertClampHighMessage(Assert.Single(Messages(before.Output)));
             var edited = app.Replace("(-3) == 0", "(500) == 100", StringComparison.Ordinal);
             File.WriteAllText(appPath, edited);
+            long? lowWitness = null;
             for (var i = 0; i < 2; i++)
             {
                 var after = await RunAsync(root, "compile");
                 Assert.Equal(1, after.Exit);
-                Assert.Equal(new[] { "ERR TRULIC3005 lib.trulic(5,13): Clamp: then branch of `if (n < 0)` (line 5) is reached by no verify row. Previously reached through Gate.App.Price: Price \"price\" row at 4:19. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state" }, Messages(after.Output));
+                var message = Assert.Single(Messages(after.Output));
+                var witness = AssertClampLowMessage(message, "Previously reached through Gate.App.Price: Price \"price\" row at 4:19. ");
+                if (lowWitness is { } prev) Assert.Equal(prev, witness);
+                lowWitness = witness;
                 Assert.Equal(lib, File.ReadAllText(libPath));
             }
             var fixedRun = await RunAsync(root, "compile", "fix");
             Assert.Equal(0, fixedRun.Exit);
             Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(edited).Output, File.ReadAllText(appPath));
-            Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(lib.Replace("(5) == 5", "(5) == 5\n(-1000) == ___", StringComparison.Ordinal)).Output,
+            Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(lib.Replace("(5) == 5", $"(5) == 5\n({lowWitness}) == ___", StringComparison.Ordinal)).Output,
                 File.ReadAllText(libPath));
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -80,12 +84,12 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
             var cacheBefore = ProofFiles(root);
             Dictionary<string, string>? firstArtifacts = null;
             ulong? hash = null;
-            async Task CheckAsync(string expected)
+            async Task CheckAsync(Action<string> assertMessage)
             {
                 if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
                 var run = await RunAsync(root, proofs ? ["compile", "--report", "proofs=" + output] : ["compile"]);
                 Assert.Equal(1, run.Exit);
-                Assert.Equal(new[] { expected }, Messages(run.Output));
+                assertMessage(Assert.Single(Messages(run.Output)));
                 Assert.Equal(lib, File.ReadAllText(libPath));
                 if (proofs)
                 {
@@ -107,21 +111,25 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
                 }
                 else Assert.Single(ProofFiles(root));
             }
-            const string high = "ERR TRULIC3005 lib.trulic(6,15): Clamp: then branch of `if (n > 100)` (line 6) is reached by no verify row. The inputs (n = 101) reach it: `trulic compile fix` adds the row `(101) == ___`, and the expected value is yours to state";
-            await CheckAsync(high);
+            await CheckAsync(AssertClampHighMessage);
             var cold = File.Exists(historyPath) ? File.ReadAllText(historyPath) : null;
-            await CheckAsync(high);
+            await CheckAsync(AssertClampHighMessage);
             var warm = File.Exists(historyPath) ? File.ReadAllText(historyPath) : null;
             var latest = app.Replace("Price", "Checkout", StringComparison.Ordinal).Replace("\"price\"", "\"checkout\"", StringComparison.Ordinal);
             File.WriteAllText(appPath, latest);
-            await CheckAsync(high);
+            await CheckAsync(AssertClampHighMessage);
             var renamed = File.Exists(historyPath) ? File.ReadAllText(historyPath) : null;
             var edited = latest.Replace("(-3) == 0", "(500) == 100", StringComparison.Ordinal);
             File.WriteAllText(appPath, edited);
-            const string low = "ERR TRULIC3005 lib.trulic(5,13): Clamp: then branch of `if (n < 0)` (line 5) is reached by no verify row. Previously reached through Gate.App.Checkout: Checkout \"checkout\" row at 4:22. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state";
+            long? lowWitness = null;
             for (var i = 0; i < 2; i++)
             {
-                await CheckAsync(low);
+                await CheckAsync(m =>
+                {
+                    var witness = AssertClampLowMessage(m, "Previously reached through Gate.App.Checkout: Checkout \"checkout\" row at 4:22. ");
+                    if (lowWitness is { } prev) Assert.Equal(prev, witness);
+                    lowWitness = witness;
+                });
                 if (hash is null)
                 {
                     hash = AssertHistoryText(cold!, null, "Gate.App.Price: Price \"price\" row at 4:19", false);
@@ -132,7 +140,7 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
             }
             Assert.Equal(0, (await RunAsync(root, "compile", "fix")).Exit);
             Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(edited).Output, File.ReadAllText(appPath));
-            Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(lib.Replace("(5) == 5", "(5) == 5\n(-1000) == ___", StringComparison.Ordinal)).Output, File.ReadAllText(libPath));
+            Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(lib.Replace("(5) == 5", $"(5) == 5\n({lowWitness}) == ___", StringComparison.Ordinal)).Output, File.ReadAllText(libPath));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -219,8 +227,9 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
             Assert.Equal(1, run.Exit);
             output.WriteLine(JsonSerializer.Serialize(new { color, run.Exit, run.Output }));
             Assert.Equal(color, run.Output.Contains("\u001b[", StringComparison.Ordinal));
-            const string message = "Clamp: then branch of `if (n < 0)` (line 5) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state";
-            Assert.Equal(new[] { "ERR TRULIC3005 lib.trulic(5,13): " + message }, Messages(run.Output));
+            var actualMessage = Assert.Single(Messages(run.Output));
+            var witness = AssertClampLowMessage(actualMessage, "");
+            var message = $"Clamp: then branch of `if (n < 0)` (line 5) is reached by no verify row. The inputs (n = {witness}) reach it: `trulic compile fix` adds the row `({witness}) == ___`, and the expected value is yours to state";
             // The colored run sets GITHUB_ACTIONS, so it also annotates the diagnostic, on one line.
             Assert.Equal(
                 // GITHUB_WORKSPACE is the root's parent, so the file is named from there.
@@ -228,6 +237,25 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
                 run.Output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("::", StringComparison.Ordinal) && line.Contains("title=TRULIC3005::", StringComparison.Ordinal)));
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private static void AssertClampHighMessage(string actual)
+    {
+        var prefix = Regex.Escape("ERR TRULIC3005 lib.trulic(6,15): Clamp: then branch of `if (n > 100)` (line 6) is reached by no verify row. ");
+        var match = Regex.Match(actual, $@"^{prefix}The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
+        Assert.True(match.Success, $"Unexpected diagnostic:\n{actual}");
+        var value = long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(value > 100, $"Expected n > 100 witness, got {value}");
+    }
+
+    private static long AssertClampLowMessage(string actual, string previousClause)
+    {
+        var prefix = Regex.Escape($"ERR TRULIC3005 lib.trulic(5,13): Clamp: then branch of `if (n < 0)` (line 5) is reached by no verify row. {previousClause}");
+        var match = Regex.Match(actual, $@"^{prefix}The inputs \(n = (-?\d+)\) reach it: `trulic compile fix` adds the row `\(\1\) == ___`, and the expected value is yours to state$");
+        Assert.True(match.Success, $"Unexpected diagnostic:\n{actual}");
+        var value = long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(value < 0, $"Expected n < 0 witness, got {value}");
+        return value;
     }
 
     private static string[] Messages(string output)

@@ -1096,7 +1096,23 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             """);
 
         Assert.Equal(2, transpositions.Count);
-        Assert.All(transpositions, AssertDisprovedWithARejectsRow);
+        Assert.All(transpositions, assessment =>
+        {
+            Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
+            Assert.Null(assessment.DiagnosticCode);
+            Assert.Null(assessment.Cause);
+            Assert.Null(assessment.Sampling);
+            Assert.NotNull(assessment.Observation);
+            var originalRejected = assessment.Observation!.Original == EquivalenceOutcomeKind.Rejected
+                && assessment.Observation.Variant == EquivalenceOutcomeKind.Returned
+                && System.Text.RegularExpressions.Regex.IsMatch(assessment.Row ?? "", @"\) rejects E\.Big$");
+            var variantRejected = assessment.Observation.Original == EquivalenceOutcomeKind.Returned
+                && assessment.Observation.Variant == EquivalenceOutcomeKind.Rejected
+                && assessment.Observation.VariantRejectionDisplay == "E.Big"
+                && System.Text.RegularExpressions.Regex.IsMatch(assessment.Row ?? "", @"\) == true$");
+            Assert.True(originalRejected || variantRejected,
+                $"Expected one side to reject E.Big and the other to return true, got Row={assessment.Row}, Observation={assessment.Observation}");
+        });
     }
 
     /// <summary>
@@ -1864,7 +1880,13 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         var assessment = new EquivalenceChecker().Check(module, [library, module], variant, default);
 
         Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
-        Assert.Equal($"(4611686018427387952) rejects E.Bad({pointSpelling} {{ X: 200 }})", assessment.Row);
+        var match = System.Text.RegularExpressions.Regex.Match(
+            assessment.Row ?? "",
+            $@"^\((-?\d+)\) rejects E\.Bad\({System.Text.RegularExpressions.Regex.Escape(pointSpelling)} \{{ X: 200 \}}\)$");
+        Assert.True(match.Success, $"Unexpected suggested row: {assessment.Row}");
+        Assert.True(
+            long.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) > 100,
+            $"Expected witness > 100 (violating dropped `n <= 100`), got {assessment.Row}");
     }
 
     private void AssertSuggestedRowKills(

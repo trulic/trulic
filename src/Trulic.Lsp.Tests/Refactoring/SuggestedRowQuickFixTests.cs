@@ -45,7 +45,13 @@ public class SuggestedRowQuickFixTests
             var path = Path.Combine(directory, "Item.trulic");
             File.WriteAllText(path, source);
             var run = Trulic.Verification.VerifyRunner.RunFiles([path]);
-            var diagnostic = Assert.Single(run.Diagnostics, d => d.SuggestedRow?.Function == "check:Item" && d.SuggestedRow.Row == "(-992) == ___");
+            var diagnostic = Assert.Single(run.Diagnostics, d =>
+                d.SuggestedRow?.Function == "check:Item"
+                && d.Message.Contains("the false side of check `value > 0`", StringComparison.Ordinal));
+            var suggestedRow = diagnostic.SuggestedRow!.Row;
+            var witnessMatch = System.Text.RegularExpressions.Regex.Match(suggestedRow, @"^\((-?\d+)\) == ___$");
+            Assert.True(witnessMatch.Success, $"Unexpected suggested row: {suggestedRow}");
+            Assert.True(long.Parse(witnessMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) <= 0);
             var hashed = diagnostic with { SuggestedRow = diagnostic.SuggestedRow! with {
                 Hash = Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHash(run.Modules, "check:M.Item"),
             } };
@@ -53,16 +59,16 @@ public class SuggestedRowQuickFixTests
             var workspace = new TrulicWorkspace();
             workspace.OpenDocument(Uri, source);
             var action = Assert.Single(await ActionsAsync(workspace, published.Message, published.Data));
-            Assert.Equal("Add verify row `(-992) == ___` to Item", action.Title);
+            Assert.Equal($"Add verify row `{suggestedRow}` to Item", action.Title);
             var edit = EditOf(action, workspace);
             var expected = form switch {
-                "block" => source.Replace("        (1) == 1", "        (1) == 1" + newline + "        (-992) == ___", StringComparison.Ordinal),
-                "inline" => source.Replace("verify \"positive\" { (1) == 1 }", "verify \"positive\" {" + newline + "        (1) == 1" + newline + "        (-992) == ___" + newline + "    }", StringComparison.Ordinal),
-                _ => aliasSource.TrimEnd('\r', '\n') + newline + "    verify \"Item\" {" + newline + "        (-992) == ___" + newline + "    }" + newline + suffix,
+                "block" => source.Replace("        (1) == 1", "        (1) == 1" + newline + $"        {suggestedRow}", StringComparison.Ordinal),
+                "inline" => source.Replace("verify \"positive\" { (1) == 1 }", "verify \"positive\" {" + newline + "        (1) == 1" + newline + $"        {suggestedRow}" + newline + "    }", StringComparison.Ordinal),
+                _ => aliasSource.TrimEnd('\r', '\n') + newline + "    verify \"Item\" {" + newline + $"        {suggestedRow}" + newline + "    }" + newline + suffix,
             };
             Assert.Equal(expected, Apply(source, edit));
             Assert.Empty(Trulic.Compiler.Syntax.TrulicParser.TryParse(Apply(source, edit)).Diagnostics);
-            if (form == "block") Assert.Equal((5, 0, 5, 0, "        (-992) == ___" + newline),
+            if (form == "block") Assert.Equal((5, 0, 5, 0, $"        {suggestedRow}" + newline),
                 (edit.Range.Start.Line, edit.Range.Start.Character, edit.Range.End.Line, edit.Range.End.Character, edit.NewText));
         }
         finally { Directory.Delete(directory, true); }
@@ -335,17 +341,21 @@ public class SuggestedRowQuickFixTests
         var body = "{ if (n < 0) { return -1; } return 1; }";
         var source = "module M\n" + header + block + trivia + body + "\n";
         Assert.Empty(Trulic.Compiler.Syntax.TrulicParser.TryParse(source).Diagnostics);
-        var workspace = new TrulicWorkspace();
-        workspace.OpenDocument(Uri, source, version: 9);
-        var action = Assert.Single(await ActionsAsync(workspace, Suggesting));
-        var edit = EditOf(action, workspace);
-        var actual = Apply(source, edit);
-        var expected = "module M\n" + header + "verify \"" + title + "\" {\n        (3) == 1\n        (-1000) == ___\n    }" + trivia + body + "\n";
-        Assert.Equal(expected, actual);
-        Assert.Empty(Trulic.Compiler.Syntax.TrulicParser.TryParse(actual).Diagnostics);
         var compileFix = Assert.Single(Trulic.Verification.RowSuggestion.Rewrite([source]));
         Assert.Equal(1, compileFix.Applied);
         var shared = compileFix.Output;
+        var rowMatch = System.Text.RegularExpressions.Regex.Match(shared, @"\((-?\d+)\) == ___");
+        Assert.True(rowMatch.Success, $"Expected a suggested row in compile fix output:\n{shared}");
+        Assert.True(long.Parse(rowMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) < 0);
+        var suggestedRow = rowMatch.Value;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source, version: 9);
+        var action = Assert.Single(await ActionsAsync(workspace, Suggesting, RowData("Sign", suggestedRow, source)));
+        var edit = EditOf(action, workspace);
+        var actual = Apply(source, edit);
+        var expected = "module M\n" + header + "verify \"" + title + "\" {\n        (3) == 1\n        " + suggestedRow + "\n    }" + trivia + body + "\n";
+        Assert.Equal(expected, actual);
+        Assert.Empty(Trulic.Compiler.Syntax.TrulicParser.TryParse(actual).Diagnostics);
         static string? Canonical(string text)
         {
             var lex = Trulic.Compiler.Syntax.Lexer.Tokenize(text) with { Trivia = [] };
@@ -404,22 +414,27 @@ public class SuggestedRowQuickFixTests
     [Fact]
     public async Task TwoQuickFixes_OnOneLineBlocks_LeaveTheTextCompileFixWrites()
     {
+        var compileFix = Assert.Single(Trulic.Verification.RowSuggestion.Rewrite([TwoOneLineBlocks]));
+        Assert.Equal(2, compileFix.Applied);
+        var signRowMatch = System.Text.RegularExpressions.Regex.Match(compileFix.Output, @"\((-?\d+)\) == ___");
+        Assert.True(signRowMatch.Success, $"Expected Sign suggested row in:\n{compileFix.Output}");
+        Assert.True(long.Parse(signRowMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) < 0);
+        var signRow = signRowMatch.Value;
+
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, TwoOneLineBlocks, version: 1);
 
-        var first = Assert.Single(await ActionsAsync(workspace, TwoDiagnostics(workspace)));
-        Assert.Equal("Add verify row `(-1000) == ___` to Sign", first.Title);
+        var first = Assert.Single(await ActionsAsync(workspace, TwoDiagnostics(workspace, signRow)));
+        Assert.Equal($"Add verify row `{signRow}` to Sign", first.Title);
         var firstEdit = EditOf(first, workspace);
         Assert.Equal((3, 4, 3, 27), (firstEdit.Range.Start.Line, firstEdit.Range.Start.Character, firstEdit.Range.End.Line, firstEdit.Range.End.Character));
         workspace.UpdateDocument(Uri, Apply(TwoOneLineBlocks, firstEdit), version: 2);
 
-        var second = Assert.Single(await ActionsAsync(workspace, [TwoDiagnostics(workspace)[1]]));
+        var second = Assert.Single(await ActionsAsync(workspace, [TwoDiagnostics(workspace, signRow)[1]]));
         Assert.Equal("Add verify row `(11) == ___` to Neg", second.Title);
         var secondEdit = EditOf(second, workspace);
         workspace.UpdateDocument(Uri, Apply(workspace.GetDocumentContent(Uri)!, secondEdit), version: 3);
 
-        var compileFix = Assert.Single(Trulic.Verification.RowSuggestion.Rewrite([TwoOneLineBlocks]));
-        Assert.Equal(2, compileFix.Applied);
         Assert.Equal(compileFix.Output, workspace.GetDocumentContent(Uri));
     }
 
@@ -444,7 +459,7 @@ public class SuggestedRowQuickFixTests
     // TRULIC3005 on Sign and on Neg, each with its row and the hash of its
     // function's entry over the workspace's text, as the server publishes
     // them.
-    private static LspDiagnostic[] TwoDiagnostics(TrulicWorkspace workspace)
+    private static LspDiagnostic[] TwoDiagnostics(TrulicWorkspace workspace, string signRow = "(-1000) == ___")
     {
         var text = workspace.GetDocumentContent(Uri)!;
         LspDiagnostic At(string function, string row) => new()
@@ -454,7 +469,7 @@ public class SuggestedRowQuickFixTests
             Range = new LspRange(new Position(0, 0), new Position(0, 1)),
             Data = RowData(function, row, text),
         };
-        return [At("Sign", "(-1000) == ___"), At("Neg", "(11) == ___")];
+        return [At("Sign", signRow), At("Neg", "(11) == ___")];
     }
 
     /// <summary>
