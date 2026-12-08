@@ -348,7 +348,22 @@ jobs:
 
       - name: Windows CLI tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release
+        run: |
+          $windowsCliTests = @(
+            'CallerProvenanceTests.Messages_ActualProcessPresentation'
+            'CompileCommandTests.FailOn_NotAnArray_IsAConfigError'
+            'CompileCommandTests.FailedRow_StillRendersTheDocs_ThenFails'
+            'CompileFixCommandTests.Check_OnADeadOutcome_BesideAnErrorNotLowered_LeavesTheSystemAsWritten'
+            'DocsFolderTests.ASecondBuild_WaitsForTheDocsLock_ThenWritesItsDocs'
+            'DocsFolderTests.AnOldFolderThatCannotBeDeleted_Warns_AndTheBuildStillPasses'
+            'DocsFolderTests.AFailedSwap_IsAnError_AndLeavesTheOldFolderInPlace'
+            'GitHubActionsOutputTests.ARootInASubfolder_NamesTheAnnotatedFileFromTheCheckout'
+            'GitHubActionsOutputTests.AFileOutsideTheCheckout_KeepsItsPathFromTheRoot'
+            'ModuleNamesFolderModeTests.FolderMode_SiblingFolderCollisions_FollowTheFilesystem'
+            'ProofArtifactCommandTests.ProofArtifacts_WritesCheckedIntegerDecimalAndMultirowArtifacts'
+          )
+          $filter = ($windowsCliTests | ForEach-Object { "FullyQualifiedName=Trulic.Cli.Tests.$_" }) -join '|'
+          dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release --filter $filter
 
       - name: Windows lifecycle acceptance tests
         if: steps.changes.outputs.run == 'true'
