@@ -23,29 +23,35 @@ internal sealed class LinearSimplex
     private const int DefaultMaxPivots = 512;
     private const int DefaultMaxBranchNodes = 64;
 
+    private const byte FlagHasLower = 1 << 0;
+    private const byte FlagHasUpper = 1 << 1;
+    private const byte FlagIsBasic = 1 << 2;
+
     private readonly int _problemVarCount;
     private readonly bool[] _isInt;
     private readonly bool[] _isDecimal;
 
     // Total variables = problem vars [0.._problemVarCount-1] + slack vars [_problemVarCount.._varCount-1].
     private int _varCount;
-    private readonly List<bool> _hasLower;
-    private readonly List<DeltaRational> _lower;
-    private readonly List<bool> _hasUpper;
-    private readonly List<DeltaRational> _upper;
-    private readonly List<DeltaRational> _value;
-    private readonly List<bool> _isBasic;
+    private byte[] _flags;
+    private DeltaRational[] _lower;
+    private DeltaRational[] _upper;
+    private DeltaRational[] _value;
 
     // Lazily allocated only when a multi-variable linear row is registered; stays null on pure-interval queries.
-    private Dictionary<int, Dictionary<int, BigRational>>? _rows;
-    private Dictionary<int, HashSet<int>>? _colUse;
-    private Dictionary<string, int>? _slackByKey;
+    // Rows are kept sorted ascending by column id so Bland's rule picks the first movable entry and pivots merge linearly.
+    private List<(int Col, BigRational Coeff)>?[]? _rows;
+    private List<int>?[]? _colUse;
+    private List<(int Slack, int Hash, (int Var, BigRational Coeff)[] Terms)>? _registeredRows;
+    private List<int>? _affectedBuf;
+    private List<(int Col, BigRational Coeff)>? _mergeBuf;
 
-    // Undo trail for Push/Pop on bounds only (pivots remain valid across Pop).
+    // Undo trail allocated lazily only when Push() is used (pivots remain valid across Pop).
     private readonly record struct BoundUndo(int Var, bool WasUpper, bool HadOld, DeltaRational OldBound);
-    private readonly List<BoundUndo> _trail = new();
-    private readonly Stack<int> _trailMarks = new();
-    private readonly Stack<bool> _conflictMarks = new();
+    private List<BoundUndo>? _trail;
+    private Stack<int>? _trailMarks;
+    private Stack<bool>? _conflictMarks;
+    private int _pushDepth;
     private bool _conflict;
 
     public LinearSimplex(int problemVarCount, bool[] isInt, bool[] isDecimal)
@@ -53,42 +59,63 @@ internal sealed class LinearSimplex
         _problemVarCount = problemVarCount;
         _isInt = isInt;
         _isDecimal = isDecimal;
-        _hasLower = new List<bool>(problemVarCount);
-        _lower = new List<DeltaRational>(problemVarCount);
-        _hasUpper = new List<bool>(problemVarCount);
-        _upper = new List<DeltaRational>(problemVarCount);
-        _value = new List<DeltaRational>(problemVarCount);
-        _isBasic = new List<bool>(problemVarCount);
-        for (var i = 0; i < problemVarCount; i++)
-            AddVar(isBasic: false);
+        var cap = Math.Max(problemVarCount, 4);
+        _varCount = problemVarCount;
+        _flags = new byte[cap];
+        _lower = new DeltaRational[cap];
+        _upper = new DeltaRational[cap];
+        _value = new DeltaRational[cap];
+        Array.Fill(_value, DeltaRational.Zero, 0, problemVarCount);
     }
 
     internal bool UsesPureIntervalFastPath => _rows is null;
 
-    private void EnsureTableauInitialized()
+    private void EnsureCapacity(int required)
     {
-        if (_rows is not null) return;
-        _rows = new Dictionary<int, Dictionary<int, BigRational>>();
-        _colUse = new Dictionary<int, HashSet<int>>(_varCount);
-        _slackByKey = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var i = 0; i < _varCount; i++)
+        if (required <= _flags.Length) return;
+        var newCap = Math.Max(required, _flags.Length * 2);
+        Array.Resize(ref _flags, newCap);
+        Array.Resize(ref _lower, newCap);
+        Array.Resize(ref _upper, newCap);
+        Array.Resize(ref _value, newCap);
+        if (_rows is not null)
         {
-            if (!_isBasic[i])
-                _colUse[i] = new HashSet<int>();
+            Array.Resize(ref _rows, newCap);
+            Array.Resize(ref _colUse, newCap);
         }
     }
 
-    private int AddVar(bool isBasic)
+    private void EnsureTableauInitialized()
+    {
+        if (_rows is not null) return;
+        var cap = _flags.Length;
+        _rows = new List<(int Col, BigRational Coeff)>?[cap];
+        _colUse = new List<int>?[cap];
+        _registeredRows = new List<(int, int, (int, BigRational)[])>(4);
+        _affectedBuf = new List<int>(4);
+        _mergeBuf = new List<(int, BigRational)>(8);
+        for (var i = 0; i < _varCount; i++)
+        {
+            var f = _flags[i];
+            if ((f & FlagIsBasic) == 0)
+            {
+                _colUse[i] = new List<int>(2);
+                if ((f & FlagHasLower) != 0 && _value[i] < _lower[i])
+                    _value[i] = _lower[i];
+                else if ((f & FlagHasUpper) != 0 && _value[i] > _upper[i])
+                    _value[i] = _upper[i];
+            }
+        }
+    }
+
+    private int AddSlackVar()
     {
         var id = _varCount++;
-        _hasLower.Add(false);
-        _lower.Add(DeltaRational.Zero);
-        _hasUpper.Add(false);
-        _upper.Add(DeltaRational.Zero);
-        _value.Add(DeltaRational.Zero);
-        _isBasic.Add(isBasic);
-        if (!isBasic && _colUse is not null)
-            _colUse[id] = new HashSet<int>();
+        EnsureCapacity(_varCount);
+        _flags[id] = FlagIsBasic;
+        _lower[id] = DeltaRational.Zero;
+        _upper[id] = DeltaRational.Zero;
+        _value[id] = DeltaRational.Zero;
         return id;
     }
 
@@ -105,95 +132,119 @@ internal sealed class LinearSimplex
         }
         scale = BigRational.One;
         EnsureTableauInitialized();
-        var key = BuildRowKey(terms);
-        if (_slackByKey!.TryGetValue(key, out var existing))
-            return existing;
 
-        var slack = AddVar(isBasic: true);
-        var row = new Dictionary<int, BigRational>(terms.Length);
-        var val = DeltaRational.Zero;
+        var hash = ComputeTermsHash(terms);
+        var registered = _registeredRows!;
+        for (var i = 0; i < registered.Count; i++)
+        {
+            var entry = registered[i];
+            if (entry.Hash == hash && TermsEqual(entry.Terms, terms))
+                return entry.Slack;
+        }
+
+        var slack = AddSlackVar();
+        var row = new List<(int Col, BigRational Coeff)>(terms.Length + 2);
         for (var i = 0; i < terms.Length; i++)
         {
             var (v, c) = terms[i];
             if (c.IsZero) continue;
-            if (_isBasic[v])
+            if ((_flags[v] & FlagIsBasic) != 0)
             {
-                foreach (var (nb, nbc) in _rows![v])
-                    AddCoeff(row, nb, c * nbc);
+                var vRow = _rows![v]!;
+                for (var j = 0; j < vRow.Count; j++)
+                    AddSortedCoeff(row, vRow[j].Col, c * vRow[j].Coeff);
             }
             else
             {
-                AddCoeff(row, v, c);
+                AddSortedCoeff(row, v, c);
             }
         }
-        foreach (var (nb, nbc) in row)
+
+        var val = DeltaRational.Zero;
+        var colUse = _colUse!;
+        for (var i = 0; i < row.Count; i++)
         {
+            var (nb, nbc) = row[i];
             val += nbc * _value[nb];
-            _colUse![nb].Add(slack);
+            (colUse[nb] ??= new List<int>(2)).Add(slack);
         }
+
         _rows![slack] = row;
         _value[slack] = val;
-        _slackByKey[key] = slack;
+        registered.Add((slack, hash, terms.ToArray()));
         return slack;
     }
 
     public void Push()
     {
+        _trail ??= new List<BoundUndo>(8);
+        _trailMarks ??= new Stack<int>(4);
+        _conflictMarks ??= new Stack<bool>(4);
         _trailMarks.Push(_trail.Count);
         _conflictMarks.Push(_conflict);
+        _pushDepth++;
     }
 
     public void Pop()
     {
-        var mark = _trailMarks.Pop();
-        _conflict = _conflictMarks.Pop();
-        for (var i = _trail.Count - 1; i >= mark; i--)
+        _pushDepth--;
+        var mark = _trailMarks!.Pop();
+        _conflict = _conflictMarks!.Pop();
+        var trail = _trail!;
+        for (var i = trail.Count - 1; i >= mark; i--)
         {
-            var undo = _trail[i];
+            var undo = trail[i];
             if (undo.WasUpper)
             {
-                _hasUpper[undo.Var] = undo.HadOld;
+                if (undo.HadOld) _flags[undo.Var] |= FlagHasUpper;
+                else _flags[undo.Var] = (byte)(_flags[undo.Var] & ~FlagHasUpper);
                 _upper[undo.Var] = undo.OldBound;
             }
             else
             {
-                _hasLower[undo.Var] = undo.HadOld;
+                if (undo.HadOld) _flags[undo.Var] |= FlagHasLower;
+                else _flags[undo.Var] = (byte)(_flags[undo.Var] & ~FlagHasLower);
                 _lower[undo.Var] = undo.OldBound;
             }
         }
-        _trail.RemoveRange(mark, _trail.Count - mark);
+        trail.RemoveRange(mark, trail.Count - mark);
     }
 
     /// <summary>Asserts <c>var &lt;= bound</c> (or <c>var &gt;= bound</c>). Returns false on immediate contradiction.</summary>
     public bool AssertBound(int varId, bool isUpper, DeltaRational bound)
     {
         if (_conflict) return false;
+        var f = _flags[varId];
         if (isUpper)
         {
-            if (_hasUpper[varId] && bound >= _upper[varId]) return true;
-            if (_hasLower[varId] && bound < _lower[varId])
+            var hadUpper = (f & FlagHasUpper) != 0;
+            if (hadUpper && bound >= _upper[varId]) return true;
+            if ((f & FlagHasLower) != 0 && bound < _lower[varId])
             {
                 _conflict = true;
                 return false;
             }
-            _trail.Add(new BoundUndo(varId, true, _hasUpper[varId], _upper[varId]));
-            _hasUpper[varId] = true;
+            if (_pushDepth > 0)
+                _trail!.Add(new BoundUndo(varId, true, hadUpper, _upper[varId]));
+            _flags[varId] = (byte)(f | FlagHasUpper);
             _upper[varId] = bound;
-            if (_rows is not null && !_isBasic[varId] && _value[varId] > bound)
+            if (_rows is not null && (f & FlagIsBasic) == 0 && _value[varId] > bound)
                 UpdateNonBasic(varId, bound);
         }
         else
         {
-            if (_hasLower[varId] && bound <= _lower[varId]) return true;
-            if (_hasUpper[varId] && bound > _upper[varId])
+            var hadLower = (f & FlagHasLower) != 0;
+            if (hadLower && bound <= _lower[varId]) return true;
+            if ((f & FlagHasUpper) != 0 && bound > _upper[varId])
             {
                 _conflict = true;
                 return false;
             }
-            _trail.Add(new BoundUndo(varId, false, _hasLower[varId], _lower[varId]));
-            _hasLower[varId] = true;
+            if (_pushDepth > 0)
+                _trail!.Add(new BoundUndo(varId, false, hadLower, _lower[varId]));
+            _flags[varId] = (byte)(f | FlagHasLower);
             _lower[varId] = bound;
-            if (_rows is not null && !_isBasic[varId] && _value[varId] < bound)
+            if (_rows is not null && (f & FlagIsBasic) == 0 && _value[varId] < bound)
                 UpdateNonBasic(varId, bound);
         }
         return true;
@@ -213,14 +264,15 @@ internal sealed class LinearSimplex
             var needIncrease = false;
             for (var v = 0; v < _varCount; v++)
             {
-                if (!_isBasic[v]) continue;
-                if (_hasLower[v] && _value[v] < _lower[v])
+                var f = _flags[v];
+                if ((f & FlagIsBasic) == 0) continue;
+                if ((f & FlagHasLower) != 0 && _value[v] < _lower[v])
                 {
                     badBasic = v;
                     needIncrease = true;
                     break;
                 }
-                if (_hasUpper[v] && _value[v] > _upper[v])
+                if ((f & FlagHasUpper) != 0 && _value[v] > _upper[v])
                 {
                     badBasic = v;
                     needIncrease = false;
@@ -230,18 +282,25 @@ internal sealed class LinearSimplex
             if (badBasic < 0)
                 return SimplexStatus.Sat;
 
-            var row = _rows[badBasic];
+            var row = _rows[badBasic]!;
             var pivotCol = -1;
-            foreach (var (col, coeff) in row)
+            // Row is sorted by Col ascending, so the first movable column satisfies Bland's rule.
+            for (var i = 0; i < row.Count; i++)
             {
+                var (col, coeff) = row[i];
                 if (coeff.IsZero) continue;
+                var cf = _flags[col];
+                var sign = coeff.Sign;
                 var canMove = needIncrease
-                    ? (coeff.Sign > 0 && (!_hasUpper[col] || _value[col] < _upper[col]))
-                      || (coeff.Sign < 0 && (!_hasLower[col] || _value[col] > _lower[col]))
-                    : (coeff.Sign < 0 && (!_hasUpper[col] || _value[col] < _upper[col]))
-                      || (coeff.Sign > 0 && (!_hasLower[col] || _value[col] > _lower[col]));
-                if (canMove && (pivotCol < 0 || col < pivotCol))
+                    ? (sign > 0 && ((cf & FlagHasUpper) == 0 || _value[col] < _upper[col]))
+                      || (sign < 0 && ((cf & FlagHasLower) == 0 || _value[col] > _lower[col]))
+                    : (sign < 0 && ((cf & FlagHasUpper) == 0 || _value[col] < _upper[col]))
+                      || (sign > 0 && ((cf & FlagHasLower) == 0 || _value[col] > _lower[col]));
+                if (canMove)
+                {
                     pivotCol = col;
+                    break;
+                }
             }
 
             if (pivotCol < 0)
@@ -277,49 +336,62 @@ internal sealed class LinearSimplex
         var concrete = new BigRational[_problemVarCount];
         for (var i = 0; i < _problemVarCount; i++)
         {
+            var f = _flags[i];
+            var hasLo = (f & FlagHasLower) != 0;
+            var hasHi = (f & FlagHasUpper) != 0;
             if (_isInt[i])
             {
-                BigInteger? lo = _hasLower[i]
-                    ? (_lower[i].Eps.Sign > 0 ? _lower[i].Real.Floor() + BigInteger.One : _lower[i].Real.Ceiling())
-                    : null;
-                BigInteger? hi = _hasUpper[i]
-                    ? (_upper[i].Eps.Sign < 0 ? _upper[i].Real.Ceiling() - BigInteger.One : _upper[i].Real.Floor())
-                    : null;
-                if (lo is { } l && hi is { } h && l > h)
-                    return SimplexStatus.Unsat;
-
-                BigInteger chosen;
-                if ((lo is null || lo <= BigInteger.Zero) && (hi is null || hi >= BigInteger.Zero))
-                    chosen = BigInteger.Zero;
-                else if (lo is { } l2 && l2 > BigInteger.Zero)
-                    chosen = l2;
-                else if (hi is { } h2 && h2 < BigInteger.Zero)
-                    chosen = h2;
-                else
-                    chosen = lo ?? hi ?? BigInteger.Zero;
-                concrete[i] = BigRational.FromBigInteger(chosen);
-            }
-            else
-            {
-                if (_hasLower[i] && _hasUpper[i] && _lower[i] > _upper[i])
+                var lo = BigRational.Zero;
+                var hi = BigRational.Zero;
+                if (hasLo)
+                {
+                    var lr = _lower[i];
+                    lo = lr.Eps.Sign > 0
+                        ? lr.Real.FloorRational() + BigRational.One
+                        : lr.Real.CeilingRational();
+                }
+                if (hasHi)
+                {
+                    var ur = _upper[i];
+                    hi = ur.Eps.Sign < 0
+                        ? ur.Real.CeilingRational() - BigRational.One
+                        : ur.Real.FloorRational();
+                }
+                if (hasLo && hasHi && lo > hi)
                     return SimplexStatus.Unsat;
 
                 BigRational chosen;
-                if ((!_hasLower[i] || DeltaRational.Zero >= _lower[i])
-                    && (!_hasUpper[i] || DeltaRational.Zero <= _upper[i]))
+                if ((!hasLo || lo <= BigRational.Zero) && (!hasHi || hi >= BigRational.Zero))
+                    chosen = BigRational.Zero;
+                else if (hasLo && lo.Sign > 0)
+                    chosen = lo;
+                else if (hasHi && hi.Sign < 0)
+                    chosen = hi;
+                else
+                    chosen = hasLo ? lo : (hasHi ? hi : BigRational.Zero);
+                concrete[i] = chosen;
+            }
+            else
+            {
+                if (hasLo && hasHi && _lower[i] > _upper[i])
+                    return SimplexStatus.Unsat;
+
+                BigRational chosen;
+                if ((!hasLo || DeltaRational.Zero >= _lower[i])
+                    && (!hasHi || DeltaRational.Zero <= _upper[i]))
                 {
                     chosen = BigRational.Zero;
                 }
-                else if (!_hasUpper[i])
+                else if (!hasHi)
                 {
                     chosen = _lower[i].Eps.Sign > 0
-                        ? BigRational.FromBigInteger(_lower[i].Real.Floor() + BigInteger.One)
+                        ? _lower[i].Real.FloorRational() + BigRational.One
                         : _lower[i].Real;
                 }
-                else if (!_hasLower[i])
+                else if (!hasLo)
                 {
                     chosen = _upper[i].Eps.Sign < 0
-                        ? BigRational.FromBigInteger(_upper[i].Real.Ceiling() - BigInteger.One)
+                        ? _upper[i].Real.CeilingRational() - BigRational.One
                         : _upper[i].Real;
                 }
                 else if (_lower[i].Eps.IsZero)
@@ -336,11 +408,12 @@ internal sealed class LinearSimplex
                     // Prefer a clean power-of-10 step so Decimal witnesses stay exact.
                     var gap = _upper[i].Real - _lower[i].Real;
                     var step = BigRational.One;
+                    var ten = BigRational.FromInt64(10);
                     var found = false;
                     for (var k = 0; k <= 12; k++)
                     {
                         if (step < gap) { found = true; break; }
-                        step /= BigRational.FromInt64(10);
+                        step /= ten;
                     }
                     chosen = found ? _lower[i].Real + step : (_lower[i].Real + _upper[i].Real) / BigRational.FromInt64(2);
                 }
@@ -387,8 +460,8 @@ internal sealed class LinearSimplex
         if (++nodesUsed > maxBranchNodes)
             return SimplexStatus.Unknown;
 
-        var floorVal = BigRational.FromBigInteger(concrete[fracVar].Floor());
-        var ceilVal = BigRational.FromBigInteger(concrete[fracVar].Ceiling());
+        var floorVal = concrete[fracVar].FloorRational();
+        var ceilVal = concrete[fracVar].CeilingRational();
 
         var anyUnknown = false;
         Push();
@@ -416,47 +489,42 @@ internal sealed class LinearSimplex
     {
         var hasCap = false;
         var deltaCap = BigRational.One;
-
-        void Tighten(BigRational cap)
-        {
-            if (!hasCap || cap < deltaCap)
-            {
-                deltaCap = cap;
-                hasCap = true;
-            }
-        }
+        var two = BigRational.FromInt64(2);
 
         for (var v = 0; v < _varCount; v++)
         {
+            var f = _flags[v];
             var val = _value[v];
-            if (_hasUpper[v])
+            if ((f & FlagHasUpper) != 0)
             {
                 var u = _upper[v];
                 if (val.Real < u.Real && val.Eps > u.Eps)
                 {
                     var diff = u.Real - val.Real;
                     var denom = val.Eps - u.Eps;
-                    var cap = u.Eps.Sign < 0 ? diff / (BigRational.FromInt64(2) * denom) : diff / denom;
-                    Tighten(cap);
+                    var cap = u.Eps.Sign < 0 ? diff / (two * denom) : diff / denom;
+                    if (!hasCap || cap < deltaCap) { deltaCap = cap; hasCap = true; }
                 }
                 else if (val.Real < u.Real && u.Eps.Sign < 0 && val.Eps.Sign > 0)
                 {
-                    Tighten((u.Real - val.Real) / (BigRational.FromInt64(2) * val.Eps));
+                    var cap = (u.Real - val.Real) / (two * val.Eps);
+                    if (!hasCap || cap < deltaCap) { deltaCap = cap; hasCap = true; }
                 }
             }
-            if (_hasLower[v])
+            if ((f & FlagHasLower) != 0)
             {
                 var l = _lower[v];
                 if (val.Real > l.Real && val.Eps < l.Eps)
                 {
                     var diff = val.Real - l.Real;
                     var denom = l.Eps - val.Eps;
-                    var cap = l.Eps.Sign > 0 ? diff / (BigRational.FromInt64(2) * denom) : diff / denom;
-                    Tighten(cap);
+                    var cap = l.Eps.Sign > 0 ? diff / (two * denom) : diff / denom;
+                    if (!hasCap || cap < deltaCap) { deltaCap = cap; hasCap = true; }
                 }
                 else if (val.Real > l.Real && l.Eps.Sign > 0 && val.Eps.Sign < 0)
                 {
-                    Tighten((val.Real - l.Real) / (BigRational.FromInt64(2) * (-val.Eps)));
+                    var cap = (val.Real - l.Real) / (two * (-val.Eps));
+                    if (!hasCap || cap < deltaCap) { deltaCap = cap; hasCap = true; }
                 }
             }
         }
@@ -465,10 +533,11 @@ internal sealed class LinearSimplex
         if (hasCap && deltaCap < delta)
         {
             var pow10 = BigRational.One;
+            var ten = BigRational.FromInt64(10);
             var picked = false;
             for (var k = 1; k <= 12; k++)
             {
-                pow10 /= BigRational.FromInt64(10);
+                pow10 /= ten;
                 if (pow10 <= deltaCap)
                 {
                     delta = pow10;
@@ -491,104 +560,201 @@ internal sealed class LinearSimplex
         var delta = newVal - _value[col];
         _value[col] = newVal;
         if (delta == DeltaRational.Zero) return;
-        foreach (var basic in _colUse![col])
+        var users = _colUse![col];
+        if (users is null) return;
+        for (var i = 0; i < users.Count; i++)
         {
-            var coeff = _rows![basic][col];
+            var basic = users[i];
+            var coeff = GetCoeff(_rows![basic]!, col);
             _value[basic] += coeff * delta;
         }
     }
 
     private void PivotAndUpdate(int basic, int col, DeltaRational newBasicVal)
     {
-        var oldRow = _rows![basic];
-        var aij = oldRow[col];
-        var theta = (BigRational.One / aij) * (newBasicVal - _value[basic]);
+        var rows = _rows!;
+        var colUse = _colUse!;
+        var oldRow = rows[basic]!;
+        var aij = GetCoeff(oldRow, col);
+        var invAij = BigRational.One / aij;
+        var theta = invAij * (newBasicVal - _value[basic]);
 
         _value[basic] = newBasicVal;
         _value[col] += theta;
 
-        var affectedBasics = new List<int>(_colUse![col]);
-        foreach (var other in affectedBasics)
+        var affected = _affectedBuf!;
+        affected.Clear();
+        var colUsers = colUse[col]!;
+        for (var i = 0; i < colUsers.Count; i++)
         {
+            var other = colUsers[i];
             if (other == basic) continue;
-            var akj = _rows[other][col];
+            affected.Add(other);
+            var akj = GetCoeff(rows[other]!, col);
             _value[other] += akj * theta;
         }
 
-        foreach (var nb in oldRow.Keys)
-            _colUse[nb].Remove(basic);
-        _rows.Remove(basic);
+        for (var i = 0; i < oldRow.Count; i++)
+            colUse[oldRow[i].Col]?.Remove(basic);
+        rows[basic] = null;
 
-        var newRow = new Dictionary<int, BigRational>(oldRow.Count);
-        var invAij = BigRational.One / aij;
-        newRow[basic] = invAij;
-        foreach (var (m, aim) in oldRow)
+        // Build newRow (sorted by Col ascending) into _mergeBuf, then swap with oldRow to avoid allocation.
+        var newRow = _mergeBuf!;
+        newRow.Clear();
+        var insertedBasic = false;
+        for (var i = 0; i < oldRow.Count; i++)
         {
+            var (m, aim) = oldRow[i];
             if (m == col) continue;
-            var c = -(aim * invAij);
-            if (!c.IsZero) newRow[m] = c;
-        }
-
-        _isBasic[basic] = false;
-        _isBasic[col] = true;
-        _colUse.Remove(col);
-        _colUse[basic] = new HashSet<int>();
-        _rows[col] = newRow;
-        foreach (var nb in newRow.Keys)
-            _colUse[nb].Add(col);
-
-        foreach (var other in affectedBasics)
-        {
-            if (other == basic) continue;
-            var otherRow = _rows[other];
-            if (!otherRow.Remove(col, out var akj)) continue;
-            foreach (var (nb, c) in newRow)
+            if (!insertedBasic && basic < m)
             {
-                var prod = akj * c;
-                if (otherRow.TryGetValue(nb, out var prev))
+                newRow.Add((basic, invAij));
+                insertedBasic = true;
+            }
+            var c = -(aim * invAij);
+            if (!c.IsZero) newRow.Add((m, c));
+        }
+        if (!insertedBasic)
+            newRow.Add((basic, invAij));
+
+        _mergeBuf = oldRow;
+        _flags[basic] = (byte)(_flags[basic] & ~FlagIsBasic);
+        _flags[col] |= FlagIsBasic;
+
+        colUsers.Clear();
+        colUse[basic] = colUsers;
+        colUse[col] = null;
+        rows[col] = newRow;
+        for (var i = 0; i < newRow.Count; i++)
+            (colUse[newRow[i].Col] ??= new List<int>(2)).Add(col);
+
+        for (var a = 0; a < affected.Count; a++)
+        {
+            var other = affected[a];
+            var otherRow = rows[other]!;
+            if (!TryGetCoeff(otherRow, col, out var akj)) continue;
+
+            var merged = _mergeBuf!;
+            merged.Clear();
+            var i = 0;
+            var j = 0;
+            while (i < otherRow.Count && j < newRow.Count)
+            {
+                var (c1, v1) = otherRow[i];
+                if (c1 == col) { i++; continue; }
+                var (c2, v2) = newRow[j];
+                if (c1 < c2)
                 {
-                    var sum = prev + prod;
-                    if (sum.IsZero)
-                    {
-                        otherRow.Remove(nb);
-                        _colUse[nb].Remove(other);
-                    }
-                    else
-                    {
-                        otherRow[nb] = sum;
-                    }
+                    merged.Add((c1, v1));
+                    i++;
                 }
-                else if (!prod.IsZero)
+                else if (c2 < c1)
                 {
-                    otherRow[nb] = prod;
-                    _colUse[nb].Add(other);
+                    var prod = akj * v2;
+                    if (!prod.IsZero)
+                    {
+                        merged.Add((c2, prod));
+                        (colUse[c2] ??= new List<int>(2)).Add(other);
+                    }
+                    j++;
+                }
+                else
+                {
+                    var sum = v1 + akj * v2;
+                    if (sum.IsZero)
+                        colUse[c1]?.Remove(other);
+                    else
+                        merged.Add((c1, sum));
+                    i++;
+                    j++;
                 }
             }
+            while (i < otherRow.Count)
+            {
+                var (c1, v1) = otherRow[i++];
+                if (c1 != col) merged.Add((c1, v1));
+            }
+            while (j < newRow.Count)
+            {
+                var (c2, v2) = newRow[j++];
+                var prod = akj * v2;
+                if (!prod.IsZero)
+                {
+                    merged.Add((c2, prod));
+                    (colUse[c2] ??= new List<int>(2)).Add(other);
+                }
+            }
+
+            rows[other] = merged;
+            _mergeBuf = otherRow;
         }
     }
 
-    private static void AddCoeff(Dictionary<int, BigRational> row, int col, BigRational coeff)
+    private static BigRational GetCoeff(List<(int Col, BigRational Coeff)> row, int col)
     {
-        if (row.TryGetValue(col, out var prev))
+        for (var i = 0; i < row.Count; i++)
         {
-            var sum = prev + coeff;
-            if (sum.IsZero) row.Remove(col);
-            else row[col] = sum;
+            if (row[i].Col == col) return row[i].Coeff;
         }
-        else if (!coeff.IsZero)
-        {
-            row[col] = coeff;
-        }
+        return BigRational.Zero;
     }
 
-    private static string BuildRowKey(ReadOnlySpan<(int Var, BigRational Coeff)> terms)
+    private static bool TryGetCoeff(List<(int Col, BigRational Coeff)> row, int col, out BigRational coeff)
     {
-        var sb = new System.Text.StringBuilder(terms.Length * 12);
+        for (var i = 0; i < row.Count; i++)
+        {
+            if (row[i].Col == col)
+            {
+                coeff = row[i].Coeff;
+                return true;
+            }
+        }
+        coeff = BigRational.Zero;
+        return false;
+    }
+
+    private static void AddSortedCoeff(List<(int Col, BigRational Coeff)> row, int col, BigRational coeff)
+    {
+        if (coeff.IsZero) return;
+        for (var i = 0; i < row.Count; i++)
+        {
+            var cur = row[i].Col;
+            if (cur == col)
+            {
+                var sum = row[i].Coeff + coeff;
+                if (sum.IsZero) row.RemoveAt(i);
+                else row[i] = (col, sum);
+                return;
+            }
+            if (cur > col)
+            {
+                row.Insert(i, (col, coeff));
+                return;
+            }
+        }
+        row.Add((col, coeff));
+    }
+
+    private static int ComputeTermsHash(ReadOnlySpan<(int Var, BigRational Coeff)> terms)
+    {
+        var hc = new HashCode();
+        hc.Add(terms.Length);
         for (var i = 0; i < terms.Length; i++)
         {
-            if (i > 0) sb.Append(';');
-            sb.Append(terms[i].Var).Append(':').Append(terms[i].Coeff);
+            hc.Add(terms[i].Var);
+            hc.Add(terms[i].Coeff);
         }
-        return sb.ToString();
+        return hc.ToHashCode();
+    }
+
+    private static bool TermsEqual((int Var, BigRational Coeff)[] existing, ReadOnlySpan<(int Var, BigRational Coeff)> terms)
+    {
+        if (existing.Length != terms.Length) return false;
+        for (var i = 0; i < terms.Length; i++)
+        {
+            if (existing[i].Var != terms[i].Var || existing[i].Coeff != terms[i].Coeff)
+                return false;
+        }
+        return true;
     }
 }

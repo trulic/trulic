@@ -20,9 +20,9 @@ internal sealed class BoundedSolver : IDisposable
     private readonly Context _context;
     private readonly SolverExperiment? _experiment;
     private readonly bool _coreFallback;
-    private readonly CancellationTokenSource _disposeCancellation = new();
-    private readonly List<(BoolExpr Constraint, BoolExpr Literal)> _tracked = new();
-    private readonly Stack<int> _trackedFloors = new();
+    private CancellationTokenSource? _disposeCancellation;
+    private List<(BoolExpr Constraint, BoolExpr Literal)>? _tracked;
+    private Stack<int>? _trackedFloors;
     private SmtWorkerResponse? _last;
     private int _disposed;
 
@@ -48,51 +48,60 @@ internal sealed class BoundedSolver : IDisposable
 
     public IReadOnlyList<string> UnsatCore => _last?.UnsatCore ?? Array.Empty<string>();
 
+    public void Assert(BoolExpr constraint) => _builder.Assert(constraint);
+
     public void Assert(params BoolExpr[] constraints) => _builder.Assert(constraints);
 
     public void Track(BoolExpr constraint, BoolExpr trackingLiteral) =>
-        _tracked.Add((constraint, trackingLiteral));
+        (_tracked ??= new List<(BoolExpr, BoolExpr)>()).Add((constraint, trackingLiteral));
 
     public void Push()
     {
         _builder.Push();
-        _trackedFloors.Push(_tracked.Count);
+        (_trackedFloors ??= new Stack<int>()).Push(_tracked?.Count ?? 0);
     }
 
     public void Pop()
     {
         _builder.Pop();
-        var floor = _trackedFloors.Pop();
-        _tracked.RemoveRange(floor, _tracked.Count - floor);
+        var floor = _trackedFloors!.Pop();
+        if (_tracked is not null)
+            _tracked.RemoveRange(floor, _tracked.Count - floor);
     }
+
+    public Status Check() => Check(Array.Empty<Expr>(), needBindings: true);
 
     public Status Check(params Expr[] evaluations) => Check(evaluations, needBindings: true);
 
     internal Status Check(Expr[] evaluations, bool needBindings)
     {
         _last = null;
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
-            SolverBounds.CancellationToken, _disposeCancellation.Token);
-
         var assertionsList = _builder.AssertionList;
+        var hasTracked = _tracked is { Count: > 0 };
 
         // O(1) decision path for the internal pure-C# solver:
         // skips immediately on tracked assertions, experiments, or test worker hooks.
         var canTryInternal = !SolverBounds.InternalSolverDisabledForTests
-            && _tracked.Count == 0
+            && !hasTracked
             && _experiment is null
             && SolverBounds.WorkerDelayForTests <= 0
             && SolverBounds.WorkerStartObserverForTests is null;
 
         if (canTryInternal)
         {
+            var token = _disposeCancellation is null
+                ? SolverBounds.CancellationToken
+                : _disposeCancellation.Token;
+            if (Volatile.Read(ref _disposed) != 0)
+                throw new OperationCanceledException();
+
             var internalResponse = InternalSmtSolver.TrySolve(
-                assertionsList, evaluations, needBindings, cancellation.Token);
+                assertionsList, evaluations, needBindings, token);
             if (internalResponse is not null)
             {
                 if (SolverBounds.InternalSolverCrossCheckForTests)
                 {
-                    var z3Response = RunViaZ3(assertionsList, evaluations, needBindings, cancellation.Token);
+                    var z3Response = RunViaZ3(assertionsList, evaluations, needBindings);
                     if (z3Response.Status != Status.UNKNOWN && z3Response.Status != internalResponse.Status)
                     {
                         throw new InvalidOperationException(
@@ -104,24 +113,30 @@ internal sealed class BoundedSolver : IDisposable
             }
         }
 
-        _last = RunViaZ3(assertionsList, evaluations, needBindings, cancellation.Token);
+        _last = RunViaZ3(assertionsList, evaluations, needBindings);
         return _last.Status;
     }
 
     private SmtWorkerResponse RunViaZ3(
         IReadOnlyList<BoolExpr> assertionsList,
         Expr[] evaluations,
-        bool needBindings,
-        CancellationToken cancellationToken)
+        bool needBindings)
     {
+        var disposeCts = _disposeCancellation ??= CreateDisposeCts();
+        using var linked = SolverBounds.CancellationToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(SolverBounds.CancellationToken, disposeCts.Token)
+            : null;
+        var cancellationToken = linked?.Token ?? disposeCts.Token;
+
         string query;
         string[] assertions;
         SmtTrackedAssertion[] trackedAssertions;
         SmtEvaluationRequest[] requests;
         bool useQueryAssertions;
         string? canonicalUnsatQuery = null;
+        var trackedCount = _tracked?.Count ?? 0;
 
-        if (_tracked.Count == 0 && evaluations.Length == 0)
+        if (trackedCount == 0 && evaluations.Length == 0)
         {
             query = SmtLib2Emitter.EmitQuery(assertionsList);
             canonicalUnsatQuery = query;
@@ -130,7 +145,7 @@ internal sealed class BoundedSolver : IDisposable
             requests = Array.Empty<SmtEvaluationRequest>();
             useQueryAssertions = true;
         }
-        else if (_tracked.Count == 0)
+        else if (trackedCount == 0)
         {
             // Single-pass query: emit all declarations (including symbols only referenced in evaluations)
             // plus assertions ONCE; worker parses queryAssertions once and only parses evaluations!
@@ -143,23 +158,24 @@ internal sealed class BoundedSolver : IDisposable
         }
         else
         {
+            var tracked = _tracked!;
             requests = BuildEvaluationRequests(evaluations);
-            var extraRoots = new List<Expr>(_tracked.Count * 2 + evaluations.Length);
-            for (var i = 0; i < _tracked.Count; i++)
+            var extraRoots = new List<Expr>(trackedCount * 2 + evaluations.Length);
+            for (var i = 0; i < trackedCount; i++)
             {
-                extraRoots.Add(_tracked[i].Constraint);
-                extraRoots.Add(_tracked[i].Literal);
+                extraRoots.Add(tracked[i].Constraint);
+                extraRoots.Add(tracked[i].Literal);
             }
             extraRoots.AddRange(evaluations);
             // Emit declarations + base assertions; tracked assertions are parsed separately in worker.
             query = SmtLib2Emitter.EmitQuery(assertionsList, extraRoots, includeReflexiveExtraAssertions: false);
             assertions = Array.Empty<string>();
-            trackedAssertions = new SmtTrackedAssertion[_tracked.Count];
-            for (var i = 0; i < _tracked.Count; i++)
+            trackedAssertions = new SmtTrackedAssertion[trackedCount];
+            for (var i = 0; i < trackedCount; i++)
             {
                 trackedAssertions[i] = new SmtTrackedAssertion(
-                    SmtLib2Emitter.EmitExpr(_tracked[i].Constraint),
-                    SmtLib2Emitter.EmitExpr(_tracked[i].Literal));
+                    SmtLib2Emitter.EmitExpr(tracked[i].Constraint),
+                    SmtLib2Emitter.EmitExpr(tracked[i].Literal));
             }
             useQueryAssertions = true;
         }
@@ -172,6 +188,14 @@ internal sealed class BoundedSolver : IDisposable
             canonicalUnsatQuery: canonicalUnsatQuery,
             needBindings: needBindings,
             cancellationToken: cancellationToken);
+    }
+
+    private CancellationTokenSource CreateDisposeCts()
+    {
+        var cts = new CancellationTokenSource();
+        if (Volatile.Read(ref _disposed) != 0)
+            cts.Cancel();
+        return cts;
     }
 
     private static SmtEvaluationRequest[] BuildEvaluationRequests(Expr[] evaluations)
@@ -194,9 +218,13 @@ internal sealed class BoundedSolver : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        _disposeCancellation.Cancel();
+        var cts = _disposeCancellation;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
         _builder.Dispose();
-        _disposeCancellation.Dispose();
     }
 }
 

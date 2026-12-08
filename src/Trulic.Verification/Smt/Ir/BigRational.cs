@@ -5,8 +5,8 @@ using System.Numerics;
 namespace Trulic.Verification.Smt.Ir;
 
 /// <summary>
-/// Exact arbitrary-precision rational number with a zero-allocation <see cref="long"/> fast path
-/// (backed by <see cref="Int128"/> intermediates) and <see cref="BigInteger"/> fallback.
+/// Exact arbitrary-precision rational number with a compact 24-byte zero-allocation <see cref="long"/>
+/// fast path (backed by <see cref="Int128"/> intermediates) and boxed <see cref="BigInteger"/> fallback.
 /// Invariants: <see cref="Denominator"/> is always strictly positive and coprime with <see cref="Numerator"/>.
 /// </summary>
 internal readonly struct BigRational : IEquatable<BigRational>, IComparable<BigRational>
@@ -16,22 +16,35 @@ internal readonly struct BigRational : IEquatable<BigRational>, IComparable<BigR
     public static readonly BigRational MinusOne = new(-1, 1);
 
     private static readonly BigInteger DecimalMaxMantissa = new(79228162514264337593543950335m);
+    private static readonly Int128 DecimalMaxMantissaInt128 = (Int128)79228162514264337593543950335m;
+    private static readonly Int128[] Pow5Table = BuildPow5Table();
 
-    // When _isBig == false, the value is _numSmall / _denSmall with _denSmall > 0.
-    // When _isBig == true, the value is _numBig / _denBig with _denBig > 0.
+    private static Int128[] BuildPow5Table()
+    {
+        var table = new Int128[29];
+        table[0] = 1;
+        for (var i = 1; i < table.Length; i++)
+            table[i] = table[i - 1] * 5;
+        return table;
+    }
+
+    private sealed class BigPayload(BigInteger num, BigInteger den)
+    {
+        public readonly BigInteger Num = num;
+        public readonly BigInteger Den = den;
+    }
+
+    // When _big is null, the value is _numSmall / _denSmall with _denSmall > 0.
+    // When _big is non-null, the value is _big.Num / _big.Den with _big.Den > 0.
     private readonly long _numSmall;
     private readonly long _denSmall;
-    private readonly BigInteger _numBig;
-    private readonly BigInteger _denBig;
-    private readonly bool _isBig;
+    private readonly BigPayload? _big;
 
     private BigRational(long num, long den)
     {
         _numSmall = num;
         _denSmall = den;
-        _numBig = default;
-        _denBig = default;
-        _isBig = false;
+        _big = null;
     }
 
     private BigRational(BigInteger num, BigInteger den)
@@ -40,17 +53,13 @@ internal readonly struct BigRational : IEquatable<BigRational>, IComparable<BigR
         {
             _numSmall = (long)num;
             _denSmall = (long)den;
-            _numBig = default;
-            _denBig = default;
-            _isBig = false;
+            _big = null;
         }
         else
         {
             _numSmall = 0;
             _denSmall = 0;
-            _numBig = num;
-            _denBig = den;
-            _isBig = true;
+            _big = new BigPayload(num, den);
         }
     }
 
@@ -127,13 +136,13 @@ internal readonly struct BigRational : IEquatable<BigRational>, IComparable<BigR
         return new BigRational((BigInteger)num, (BigInteger)den);
     }
 
-    public bool IsZero => _isBig ? _numBig.IsZero : _numSmall == 0;
-    public bool IsOne => !_isBig && _numSmall == 1 && _denSmall == 1;
-    public bool IsInteger => _isBig ? _denBig.IsOne : _denSmall == 1;
-    public int Sign => _isBig ? _numBig.Sign : Math.Sign(_numSmall);
+    public bool IsZero => _big is not null ? _big.Num.IsZero : _numSmall == 0;
+    public bool IsOne => _big is null && _numSmall == 1 && _denSmall == 1;
+    public bool IsInteger => _big is not null ? _big.Den.IsOne : _denSmall == 1;
+    public int Sign => _big is not null ? _big.Num.Sign : Math.Sign(_numSmall);
 
-    public BigInteger Numerator => _isBig ? _numBig : new BigInteger(_numSmall);
-    public BigInteger Denominator => _isBig ? _denBig : new BigInteger(_denSmall);
+    public BigInteger Numerator => _big is not null ? _big.Num : new BigInteger(_numSmall);
+    public BigInteger Denominator => _big is not null ? _big.Den : new BigInteger(_denSmall);
 
     public static BigRational Parse(string text)
     {
@@ -189,28 +198,51 @@ internal readonly struct BigRational : IEquatable<BigRational>, IComparable<BigR
         return true;
     }
 
+    public bool TryGetInt64(out long value)
+    {
+        if (_big is null && _denSmall == 1)
+        {
+            value = _numSmall;
+            return true;
+        }
+        value = 0;
+        return false;
+    }
+
     public static BigRational operator -(BigRational a) =>
-        a._isBig
-            ? new BigRational(-a._numBig, a._denBig)
+        a._big is not null
+            ? new BigRational(-a._big.Num, a._big.Den)
             : new BigRational(-a._numSmall, a._denSmall);
 
     public static BigRational operator +(BigRational a, BigRational b)
     {
         if (a.IsZero) return b;
         if (b.IsZero) return a;
-        if (!a._isBig && !b._isBig)
+        if (a._big is null && b._big is null)
         {
             if (a._denSmall == b._denSmall)
             {
                 var n = (Int128)a._numSmall + b._numSmall;
+                if (a._denSmall == 1 && n >= long.MinValue + 1 && n <= long.MaxValue)
+                    return new BigRational((long)n, 1);
                 return CreateFromInt128(n, a._denSmall);
+            }
+            if (a._denSmall == 1)
+            {
+                var num = (Int128)a._numSmall * b._denSmall + b._numSmall;
+                return CreateFromInt128(num, b._denSmall);
+            }
+            if (b._denSmall == 1)
+            {
+                var num = (Int128)b._numSmall * a._denSmall + a._numSmall;
+                return CreateFromInt128(num, a._denSmall);
             }
             var g = Gcd(a._denSmall, b._denSmall);
             var aDen = a._denSmall / g;
             var bDen = b._denSmall / g;
-            var num = (Int128)a._numSmall * bDen + (Int128)b._numSmall * aDen;
+            var num2 = (Int128)a._numSmall * bDen + (Int128)b._numSmall * aDen;
             var den = (Int128)aDen * b._denSmall;
-            return CreateFromInt128(num, den);
+            return CreateFromInt128(num2, den);
         }
         return Create(a.Numerator * b.Denominator + b.Numerator * a.Denominator, a.Denominator * b.Denominator);
     }
@@ -222,10 +254,17 @@ internal readonly struct BigRational : IEquatable<BigRational>, IComparable<BigR
         if (a.IsZero || b.IsZero) return Zero;
         if (a.IsOne) return b;
         if (b.IsOne) return a;
-        if (!a._isBig && !b._isBig)
+        if (a._big is null && b._big is null)
         {
-            var g1 = Gcd(a._numSmall < 0 ? -a._numSmall : a._numSmall, b._denSmall);
-            var g2 = Gcd(b._numSmall < 0 ? -b._numSmall : b._numSmall, a._denSmall);
+            if (a._denSmall == 1 && b._denSmall == 1)
+            {
+                var p = (Int128)a._numSmall * b._numSmall;
+                if (p >= long.MinValue + 1 && p <= long.MaxValue)
+                    return new BigRational((long)p, 1);
+                return new BigRational((BigInteger)p, BigInteger.One);
+            }
+            var g1 = b._denSmall == 1 ? 1 : Gcd(a._numSmall < 0 ? -a._numSmall : a._numSmall, b._denSmall);
+            var g2 = a._denSmall == 1 ? 1 : Gcd(b._numSmall < 0 ? -b._numSmall : b._numSmall, a._denSmall);
             var num = (Int128)(a._numSmall / g1) * (b._numSmall / g2);
             var den = (Int128)(a._denSmall / g2) * (b._denSmall / g1);
             return CreateFromInt128(num, den);
@@ -238,7 +277,7 @@ internal readonly struct BigRational : IEquatable<BigRational>, IComparable<BigR
         if (b.IsZero) throw new DivideByZeroException();
         if (a.IsZero) return Zero;
         if (b.IsOne) return a;
-        if (!a._isBig && !b._isBig)
+        if (a._big is null && b._big is null)
         {
             var bNum = b._numSmall;
             var bDen = b._denSmall;
@@ -247,8 +286,8 @@ internal readonly struct BigRational : IEquatable<BigRational>, IComparable<BigR
                 bNum = -bNum;
                 bDen = -bDen;
             }
-            var g1 = Gcd(a._numSmall < 0 ? -a._numSmall : a._numSmall, bNum);
-            var g2 = Gcd(bDen < 0 ? -bDen : bDen, a._denSmall);
+            var g1 = bNum == 1 ? 1 : Gcd(a._numSmall < 0 ? -a._numSmall : a._numSmall, bNum);
+            var g2 = a._denSmall == 1 ? 1 : Gcd(bDen < 0 ? -bDen : bDen, a._denSmall);
             var num = (Int128)(a._numSmall / g1) * (bDen / g2);
             var den = (Int128)(a._denSmall / g2) * (bNum / g1);
             return CreateFromInt128(num, den);
@@ -258,31 +297,55 @@ internal readonly struct BigRational : IEquatable<BigRational>, IComparable<BigR
 
     public BigRational Abs() => Sign < 0 ? -this : this;
 
+    public BigRational FloorRational()
+    {
+        if (_big is null)
+        {
+            if (_denSmall == 1) return this;
+            var q = _numSmall / _denSmall;
+            var r = _numSmall % _denSmall;
+            return new BigRational(r < 0 ? q - 1 : q, 1);
+        }
+        return FromBigInteger(Floor());
+    }
+
+    public BigRational CeilingRational()
+    {
+        if (_big is null)
+        {
+            if (_denSmall == 1) return this;
+            var q = _numSmall / _denSmall;
+            var r = _numSmall % _denSmall;
+            return new BigRational(r > 0 ? q + 1 : q, 1);
+        }
+        return FromBigInteger(Ceiling());
+    }
+
     public BigInteger Floor()
     {
-        if (!_isBig)
+        if (_big is null)
         {
             if (_denSmall == 1) return _numSmall;
             var q = _numSmall / _denSmall;
             var r = _numSmall % _denSmall;
             return r < 0 ? q - 1 : q;
         }
-        if (_denBig.IsOne) return _numBig;
-        var qb = BigInteger.DivRem(_numBig, _denBig, out var rb);
+        if (_big.Den.IsOne) return _big.Num;
+        var qb = BigInteger.DivRem(_big.Num, _big.Den, out var rb);
         return rb.Sign < 0 ? qb - 1 : qb;
     }
 
     public BigInteger Ceiling()
     {
-        if (!_isBig)
+        if (_big is null)
         {
             if (_denSmall == 1) return _numSmall;
             var q = _numSmall / _denSmall;
             var r = _numSmall % _denSmall;
             return r > 0 ? q + 1 : q;
         }
-        if (_denBig.IsOne) return _numBig;
-        var qb = BigInteger.DivRem(_numBig, _denBig, out var rb);
+        if (_big.Den.IsOne) return _big.Num;
+        var qb = BigInteger.DivRem(_big.Num, _big.Den, out var rb);
         return rb.Sign > 0 ? qb + 1 : qb;
     }
 
@@ -293,8 +356,26 @@ internal readonly struct BigRational : IEquatable<BigRational>, IComparable<BigR
     /// </summary>
     public bool IsExactDecimal()
     {
-        var num = Numerator;
-        var den = Denominator;
+        if (_big is null)
+        {
+            if (_denSmall == 1) return true;
+            var restSmall = _denSmall;
+            var twosSmall = (int)long.TrailingZeroCount(restSmall);
+            restSmall >>= twosSmall;
+            var fivesSmall = 0;
+            while (restSmall % 5 == 0) { restSmall /= 5; fivesSmall++; }
+            if (restSmall != 1) return false;
+            var scaleSmall = Math.Max(twosSmall, fivesSmall);
+            if (scaleSmall > 28) return false;
+            var factor = twosSmall >= fivesSmall
+                ? Pow5Table[twosSmall - fivesSmall]
+                : (Int128)1 << (fivesSmall - twosSmall);
+            var absSmall = _numSmall < 0 ? -_numSmall : _numSmall;
+            return (Int128)absSmall <= DecimalMaxMantissaInt128 / factor;
+        }
+
+        var num = _big.Num;
+        var den = _big.Den;
         var twos = 0;
         var fives = 0;
         var rest = den;
@@ -311,7 +392,7 @@ internal readonly struct BigRational : IEquatable<BigRational>, IComparable<BigR
 
     public int CompareTo(BigRational other)
     {
-        if (!_isBig && !other._isBig)
+        if (_big is null && other._big is null)
         {
             if (_denSmall == other._denSmall) return _numSmall.CompareTo(other._numSmall);
             var lhs = (Int128)_numSmall * other._denSmall;
@@ -322,16 +403,16 @@ internal readonly struct BigRational : IEquatable<BigRational>, IComparable<BigR
     }
 
     public bool Equals(BigRational other) =>
-        !_isBig && !other._isBig
+        _big is null && other._big is null
             ? _numSmall == other._numSmall && _denSmall == other._denSmall
             : Numerator == other.Numerator && Denominator == other.Denominator;
 
     public override bool Equals(object? obj) => obj is BigRational other && Equals(other);
 
     public override int GetHashCode() =>
-        !_isBig
+        _big is null
             ? HashCode.Combine(_numSmall, _denSmall)
-            : HashCode.Combine(_numBig, _denBig);
+            : HashCode.Combine(_big.Num, _big.Den);
 
     public static bool operator ==(BigRational a, BigRational b) => a.Equals(b);
     public static bool operator !=(BigRational a, BigRational b) => !a.Equals(b);
@@ -342,7 +423,13 @@ internal readonly struct BigRational : IEquatable<BigRational>, IComparable<BigR
 
     public string ToSmtLib2Int()
     {
-        var n = Numerator;
+        if (_big is null)
+        {
+            return _numSmall < 0
+                ? string.Create(CultureInfo.InvariantCulture, $"(- {-_numSmall})")
+                : _numSmall.ToString(CultureInfo.InvariantCulture);
+        }
+        var n = _big.Num;
         return n.Sign < 0
             ? $"(- {BigInteger.Abs(n).ToString(CultureInfo.InvariantCulture)})"
             : n.ToString(CultureInfo.InvariantCulture);
@@ -350,8 +437,20 @@ internal readonly struct BigRational : IEquatable<BigRational>, IComparable<BigR
 
     public string ToSmtLib2Real()
     {
-        var n = Numerator;
-        var d = Denominator;
+        if (_big is null)
+        {
+            if (_denSmall == 1)
+            {
+                return _numSmall < 0
+                    ? string.Create(CultureInfo.InvariantCulture, $"(- {-_numSmall}.0)")
+                    : string.Create(CultureInfo.InvariantCulture, $"{_numSmall}.0");
+            }
+            return _numSmall < 0
+                ? string.Create(CultureInfo.InvariantCulture, $"(/ (- {-_numSmall}.0) {_denSmall}.0)")
+                : string.Create(CultureInfo.InvariantCulture, $"(/ {_numSmall}.0 {_denSmall}.0)");
+        }
+        var n = _big.Num;
+        var d = _big.Den;
         if (d.IsOne)
         {
             return n.Sign < 0
@@ -367,8 +466,14 @@ internal readonly struct BigRational : IEquatable<BigRational>, IComparable<BigR
     /// <summary>Renders in Z3's model output format accepted by <c>Z3Values.Render</c> and <c>Z3Values.Rational</c>.</summary>
     public string ToModelString()
     {
-        var n = Numerator;
-        var d = Denominator;
+        if (_big is null)
+        {
+            return _denSmall == 1
+                ? _numSmall.ToString(CultureInfo.InvariantCulture)
+                : string.Create(CultureInfo.InvariantCulture, $"{_numSmall}/{_denSmall}");
+        }
+        var n = _big.Num;
+        var d = _big.Den;
         if (d.IsOne)
             return n.ToString(CultureInfo.InvariantCulture);
         return $"{n.ToString(CultureInfo.InvariantCulture)}/{d.ToString(CultureInfo.InvariantCulture)}";

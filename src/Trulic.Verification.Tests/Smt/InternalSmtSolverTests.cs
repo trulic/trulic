@@ -336,4 +336,87 @@ public sealed class InternalSmtSolverTests
         Assert.NotNull(result);
         Assert.Equal(Status.UNSATISFIABLE, result!.Status);
     }
+
+    [Fact]
+    public void LinearSimplex_BoundsAssertedBeforeTableauInit_ClampNonBasicValues()
+    {
+        // Asserting single-variable bounds before registering a multi-variable row must keep
+        // non-basic variable values within their bounds once the tableau initializes.
+        var lower = new LinearSimplex(2, [true, true], [false, false]);
+        Assert.True(lower.AssertBound(0, isUpper: false, new DeltaRational(BigRational.FromInt64(10))));
+        Assert.True(lower.AssertBound(1, isUpper: false, new DeltaRational(BigRational.Zero)));
+        var sum = lower.RegisterLinearExpr([(0, BigRational.One), (1, BigRational.One)], out _);
+        Assert.True(lower.AssertBound(sum, isUpper: true, new DeltaRational(BigRational.FromInt64(9))));
+        Assert.Equal(SimplexStatus.Unsat, lower.CheckRelaxation());
+        Assert.Equal(SimplexStatus.Unsat, lower.CheckFull(out _));
+
+        var upper = new LinearSimplex(2, [true, true], [false, false]);
+        Assert.True(upper.AssertBound(0, isUpper: true, new DeltaRational(BigRational.FromInt64(-5))));
+        Assert.True(upper.AssertBound(1, isUpper: true, new DeltaRational(BigRational.Zero)));
+        var sum2 = upper.RegisterLinearExpr([(0, BigRational.One), (1, BigRational.One)], out _);
+        Assert.True(upper.AssertBound(sum2, isUpper: false, new DeltaRational(BigRational.FromInt64(-4))));
+        Assert.Equal(SimplexStatus.Unsat, upper.CheckRelaxation());
+        Assert.Equal(SimplexStatus.Unsat, upper.CheckFull(out _));
+    }
+
+    [Fact]
+    public void InternalSolver_UnitPruningPureLinearAndIteBranches_MatchZ3()
+    {
+        using var crossCheck = SolverBounds.UseInternalSolverCrossCheckForTests();
+        using var ctx = new IrContext();
+
+        // Decision-table reachability: unit equality tier == 15 prunes 15 prior negated arms,
+        // leaving a pure linear interval query with exact model verification.
+        var tier = ctx.MkIntConst("tier");
+        var amount = ctx.MkIntConst("amount");
+        var dtSolver = SolverBounds.NewSolver(ctx);
+        for (var i = 0; i < 15; i++)
+        {
+            dtSolver.Assert(ctx.MkNot(ctx.MkAnd(
+                ctx.MkEq(tier, ctx.MkInt(i)),
+                ctx.MkGe(amount, ctx.MkInt(100 + i)))));
+        }
+        dtSolver.Assert(ctx.MkEq(tier, ctx.MkInt(15)));
+        dtSolver.Assert(ctx.MkGe(amount, ctx.MkInt(115)));
+        Assert.Equal(Status.SATISFIABLE, dtSolver.Check(tier, amount));
+        Assert.Equal("15", dtSolver.Model.Eval(tier));
+        Assert.True(long.Parse(dtSolver.Model.Eval(amount), System.Globalization.CultureInfo.InvariantCulture) >= 115);
+
+        // Streamlined binary-clause ITE lifting on both SAT and UNSAT branches.
+        var x = ctx.MkIntConst("x");
+        var k = ctx.MkInt(10);
+        var abs = (Trulic.Verification.Smt.Ir.ArithExpr)ctx.MkITE(ctx.MkGe(x, k), ctx.MkSub(x, k), ctx.MkSub(k, x));
+
+        var unsatIte = SolverBounds.NewSolver(ctx);
+        unsatIte.Assert(ctx.MkLt(abs, ctx.MkInt(0)));
+        Assert.Equal(Status.UNSATISFIABLE, unsatIte.Check());
+
+        var satIte = SolverBounds.NewSolver(ctx);
+        satIte.Assert(ctx.MkEq(abs, ctx.MkInt(5)));
+        satIte.Assert(ctx.MkLt(x, k));
+        Assert.Equal(Status.SATISFIABLE, satIte.Check(x));
+        Assert.Equal("5", satIte.Model.Eval(x));
+    }
+
+    [Fact]
+    public void BigRational_FastPaths_PreserveExactDecimalAndRoundingSemantics()
+    {
+        Assert.True(BigRational.Zero.IsExactDecimal());
+        Assert.True(BigRational.FromInt64(long.MaxValue).IsExactDecimal());
+        Assert.True(BigRational.FromInt64(long.MinValue).IsExactDecimal());
+        Assert.True(BigRational.Create(3, 8).IsExactDecimal());
+        Assert.True(BigRational.Create(-1, 100).IsExactDecimal());
+        Assert.False(BigRational.Create(1, 3).IsExactDecimal());
+        Assert.False(BigRational.Create(1, 7).IsExactDecimal());
+        Assert.False(BigRational.Create(1, 1L << 29).IsExactDecimal());
+
+        var maxDec = BigRational.Parse("79228162514264337593543950335");
+        Assert.True(maxDec.IsExactDecimal());
+        Assert.False((maxDec + BigRational.One).IsExactDecimal());
+
+        Assert.Equal(BigRational.FromInt64(-2), BigRational.Create(-3, 2).FloorRational());
+        Assert.Equal(BigRational.FromInt64(-1), BigRational.Create(-3, 2).CeilingRational());
+        Assert.Equal(BigRational.FromInt64(1), BigRational.Create(3, 2).FloorRational());
+        Assert.Equal(BigRational.FromInt64(2), BigRational.Create(3, 2).CeilingRational());
+    }
 }
