@@ -91,6 +91,7 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic13RangeJudgmentWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment>
 {
+    public override bool HandleNull => true;
     public override global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
@@ -101,6 +102,7 @@ internal sealed class __Trulic13RangeJudgmentWireForm : global::System.Text.Json
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a RangeJudgment");
         __Write0(writer, value, options);
     }
 

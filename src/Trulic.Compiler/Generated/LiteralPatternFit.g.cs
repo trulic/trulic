@@ -94,6 +94,7 @@ public abstract record LiteralPatternFit : global::System.IComparable<LiteralPat
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic17LiteralPatternFitWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit>
 {
+    public override bool HandleNull => true;
     public override global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
@@ -104,6 +105,7 @@ internal sealed class __Trulic17LiteralPatternFitWireForm : global::System.Text.
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a LiteralPatternFit");
         __Write0(writer, value, options);
     }
 

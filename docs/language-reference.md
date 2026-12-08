@@ -3509,11 +3509,13 @@ cases").
 `if (p) { card } else { invoice }` is a `Payment` when `Payment` is the one
 visible union that lists both types as cases.
 
-**Host form and wire form.** A non-generic union with only inline cases
-reads and writes its `$type` tag beside the payload fields. For example,
-`{"$type":"North"}` has no payload and `{"$type":"Ahead","Steps":3}` has
-one field. The host's `JsonSerializer` raises `JsonException` if
-`Parse` refuses the tag or payload.
+**Host form and wire form.** A union with only inline cases, generic or
+not, reads and writes its `$type` tag beside the payload fields. For
+example, `{"$type":"North"}` has no payload and
+`{"$type":"Ahead","Steps":3}` has one field. The host's `JsonSerializer`
+raises `JsonException` if `Parse` refuses the tag or payload, including
+when JSON `null` enters a required field of that union. An `Option` field
+of an inline union still reads absent or `null` as `None`.
 
 When a resolver sets `PolymorphismOptions` for the union, the serializer
 raises `InvalidOperationException`. To keep a custom wire form, remove that assignment.
@@ -3542,10 +3544,13 @@ is the parse error `UnknownUnionTag`, which names the cases. A case over
 a type parameter is tagged as the union declares it, so a `Loaded<Integer>`
 holding a list is `{ "case": "List<T>", "value": [1, 2] }` and every
 instantiation reads the same tags (the host's default encoder writes `<`
-and `>` as `\u003C` and `\u003E`, which read the same). A generic
-union, as `Batch<T>`, reads its tagged form through `Parse` with a parser
-for each type argument. A concrete case record can use `JsonSerializer`
-for its fields (§3.9.6). A case whose type is a trait has no JSON form of its own:
+and `>` as `\u003C` and `\u003E`, which read the same). A generic union
+with type cases, as `Loaded<T>`, reads its tagged form through `Parse`
+with a parser for each type argument, and round-trips the same tagged
+form through `JsonSerializer` at concrete arguments (directly and
+through `List`, `Option`, `Map`, a generic record argument, or a union
+case field). A concrete case record can use `JsonSerializer` for its
+fields (§3.9.6). A case whose type is a trait has no JSON form of its own:
 its parser takes only a host value of the trait, and its writer writes the
 value as the host does.
 
@@ -4786,9 +4791,15 @@ checks are. The error does not hide a type error in the same statement.
 element, it reads an `Option` field as its value or as `None` if the field
 is absent or `null`. It writes `None` as `null`. A `List` field reads and
 writes a JSON array, including `[]`. A concrete record of a generic union
-case also uses these forms and the map form below for container fields
-that use a type parameter. When `Parse` refuses a container or its element,
-the field converter raises `JsonException`.
+case also uses these forms and the map form below for `Option`, `List` and
+`Map` fields, whether or not the field uses a type parameter. A required
+field whose declared type is an inline union, generic or not, refuses JSON
+`null` with `JsonException`; an `Option` field of that union still reads
+`null` as `None`. A generic union with type cases round-trips its tagged
+form through `JsonSerializer` at concrete arguments, directly and inside
+`List`, `Option`, `Map`, a generic record argument, or a union case field.
+When `Parse` refuses a container or its element, the field converter raises
+`JsonException`.
 
 For a direct `Integer` field, the CLR `long` type's `NumberHandling`
 setting takes precedence over the host options. For a `List<Integer>`

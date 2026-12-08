@@ -136,6 +136,7 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal sealed class __Trulic18HostSpellingLookupWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>
 {
+    public override bool HandleNull => true;
     public override global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
         using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
@@ -146,6 +147,7 @@ internal sealed class __Trulic18HostSpellingLookupWireForm : global::System.Text
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup value, global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a HostSpellingLookup");
         __Write0(writer, value, options);
     }
 
