@@ -589,6 +589,88 @@ public sealed class HirBinderTests
     }
 
     [Fact]
+    public void MatchOverRejectingReceiverAliasAndTemporal_CarriesHandling_WithoutAnAnalysisRun()
+    {
+        const string source = """
+            module Hir.MatchHandlingSubjects
+
+            error ParseError {
+              Empty
+            }
+
+            error NumError {
+              NotPositive
+            }
+
+            type PositiveInt: Integer
+              check it > 0 rejects NumError.NotPositive
+
+            pure Parse(s: String): Integer
+              rejects ParseError
+              check s.Length > 0 rejects ParseError.Empty
+              verify "ok" {
+                ("ab") == 2
+              }
+            {
+              return s.Length;
+            }
+
+            pure FromReceiver(text: String): Integer
+              verify "ok" {
+                ("ab") == 2
+              }
+            {
+              return match text.Parse() {
+                Empty => 0,
+                n => n
+              };
+            }
+
+            pure FromAlias(n: Integer): Integer
+              verify "ok" {
+                (1) == 1
+              }
+            {
+              return match PositiveInt(n) {
+                NotPositive => 0,
+                v => v
+              };
+            }
+
+            pure FromTemporal(dt: LocalDateTime, zone: Zone): Boolean
+              verify "ok" {
+                (LocalDateTime.Of(2026, 6, 1, 12, 0, 0), Zone.Utc) == true
+              }
+            {
+              return match dt.at(zone) {
+                AmbiguousByDaylightSaving => false,
+                SkippedByDaylightSaving => false,
+                _ => true
+              };
+            }
+            """;
+        var module = BindParsed(source);
+
+        var receiverMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "FromReceiver"))));
+        Assert.Equal("ParseError", receiverMatch.Handling?.Errors.Name);
+        Assert.Equal(["Empty"], receiverMatch.Handling!.Kinds);
+        Assert.Equal("Result<Integer, ParseError>", HirBinder.Unwrap(receiverMatch.Subject).Type?.Type.Format());
+        Assert.Equal("ParseError", receiverMatch.Arms[0].Pattern.Type?.Type.Format());
+
+        var aliasMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "FromAlias"))));
+        Assert.Equal("NumError", aliasMatch.Handling?.Errors.Name);
+        Assert.Equal(["NotPositive"], aliasMatch.Handling!.Kinds);
+        Assert.Equal("Result<PositiveInt, NumError>", HirBinder.Unwrap(aliasMatch.Subject).Type?.Type.Format());
+        Assert.Equal("NumError", aliasMatch.Arms[0].Pattern.Type?.Type.Format());
+
+        var temporalMatch = Assert.IsType<BoundMatch>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "FromTemporal"))));
+        Assert.Equal("DaylightSavingFault", temporalMatch.Handling?.Errors.Name);
+        Assert.Contains("AmbiguousByDaylightSaving", temporalMatch.Handling!.Kinds);
+        Assert.Contains("SkippedByDaylightSaving", temporalMatch.Handling!.Kinds);
+        Assert.Equal("DaylightSavingFault", temporalMatch.Arms[0].Pattern.Type?.Type.Format());
+    }
+
+    [Fact]
     public void DottedReceiverCall_InACheck_BindsItsReceiverAsATypedNodeOfItsOwn()
     {
         const string source = """

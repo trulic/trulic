@@ -5092,20 +5092,13 @@ internal sealed partial class Typer
                 _typed.RecordHandling(match, form);
             if (form is not null && subject is not null && errors is not null)
                 _typed.RecordType(match.Subject, _analysis.BuiltInType("Result", [subject, errors], match.Subject.Location));
-            else if (form is null && typer.Unmarked && subject is not null
-                     && match.Subject is CallExpr or ItExpr
-                     && _typed.SymbolOf(match.Subject is CallExpr subjectCall ? subjectCall.Target : match.Subject)
-                         is Symbol.Declaration declaration
-                     && typer.FunctionNamed(declaration.Module, declaration.Name) is { } callee
-                     && ExternContracts.ReturnsResult(callee)
-                     && _analysis.DomainsOfModule(declaration.Module) is { } calleeScope
-                     && RejectionSites.HandlingFormOf(
-                         callee, _analysis.CallEmits(match.Subject is CallExpr { Target: not ItExpr } called
-                             ? called.Target : new IdentifierExpr(callee.Name, match.Subject.Location)), calleeScope, out _) is { } unmarked
-                     && _analysis.BindTypeIn(unmarked.Errors, unmarked.ErrorsModule) is { } calleeErrors)
+            else if (form is null && typer.Unmarked && UnmarkedHandling(match) is { } unmarked)
             {
+                form = unmarked;
+                errors = _analysis.BindTypeIn(unmarked.Errors, unmarked.ErrorsModule);
                 _typed.RecordHandling(match, unmarked);
-                _typed.RecordType(match.Subject, _analysis.BuiltInType("Result", [subject, calleeErrors], match.Subject.Location));
+                if (subject is not null && errors is not null)
+                    _typed.RecordType(match.Subject, _analysis.BuiltInType("Result", [subject, errors], match.Subject.Location));
             }
             var holeSlot = expected;
             var untyped = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
@@ -5170,6 +5163,38 @@ internal sealed partial class Typer
             RetryAtJoin(untyped, match.Arms.Select(arm => arm.Body), match, expected);
             if (untyped.Count == 0)
                 MapsAtJoin(typedBodies, match, expected);
+        }
+
+        private RejectionHandling? UnmarkedHandling(MatchExpr match)
+        {
+            if (match.Subject is not (CallExpr or ItExpr))
+                return null;
+            var calleeDecl = match.Subject is CallExpr subjectCall
+                ? _typed.SymbolOf(subjectCall.Target) as Symbol.Declaration
+                    ?? (_typed.ReceiverFunctionOf(subjectCall) is { } receiverFn
+                        ? new Symbol.Declaration(receiverFn.Module, receiverFn.Name)
+                        : null)
+                : _typed.SymbolOf(match.Subject) as Symbol.Declaration;
+            if (calleeDecl is not null
+                && typer.FunctionNamed(calleeDecl.Module, calleeDecl.Name) is { } callee
+                && ExternContracts.ReturnsResult(callee)
+                && _analysis.DomainsOfModule(calleeDecl.Module) is { } calleeScope)
+                return RejectionSites.HandlingFormOf(
+                    callee, _analysis.FunctionEmits(calleeDecl.Module, calleeDecl.Name), calleeScope, out _);
+
+            if (match.Subject is not CallExpr call)
+                return null;
+            if (RejectionSites.HandlingFormOfAlias(call, _analysis, out _) is { } aliasForm)
+                return aliasForm;
+
+            var site = sites.Find(call) ?? _current;
+            var namedScope = site is { } found
+                ? found.Types.ToDictionary(
+                    pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _analysis), StringComparer.Ordinal)
+                : new Dictionary<string, string>(StringComparer.Ordinal);
+            return TemporalRejectionSites.RejectingMember(call, namedScope, _analysis, _typed) is { } member
+                ? RejectionSites.HandlingFormOf(member, call.Location)
+                : null;
         }
 
         private void MapsAtJoin(

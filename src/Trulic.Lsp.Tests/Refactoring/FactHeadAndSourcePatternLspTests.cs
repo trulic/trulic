@@ -542,4 +542,50 @@ public class FactHeadAndSourcePatternLspTests
         Assert.Equal("```trulic\nFault\n```", HoverProvider.GetHover(workspace, uri, checkLine, problemCol)?.Markdown);
         Assert.Equal("```trulic\nInteger\n```", HoverProvider.GetHover(workspace, uri, withLine, stepCol)?.Markdown);
     }
+
+    [Fact]
+    public void RenameAndReferences_OnBareErrorArmOfRejectingReceiverMatch_FindsAndRenamesTheArm()
+    {
+        const string uri = "file:///receiver-match.trulic";
+        const string source = """
+            module Lsp.ReceiverMatch
+
+            error ParseError {
+              Empty
+            }
+
+            pure Parse(s: String): Integer
+              rejects ParseError
+              check s.Length > 0 rejects ParseError.Empty
+              verify "ok" {
+                ("ab") == 2
+                ("") rejects ParseError.Empty
+              }
+            {
+              return s.Length;
+            }
+
+            pure Size(text: String): Integer
+              verify "ok" {
+                ("ab") == 2
+              }
+            {
+              return match text.Parse() {
+                Empty => 0,
+                n => n
+              };
+            }
+            """;
+        var workspace = Open((uri, source));
+        var (declLine, declCol) = At(source, 4, "Empty", 1);
+        var (armLine, armCol) = At(source, 24, "Empty", 1);
+
+        var refs = ReferencesResolver.Resolve(workspace, uri, declLine, declCol, includeDeclaration: true);
+        Assert.Contains(refs, r => r.Line == armLine && r.Column == armCol);
+
+        var outcome = RenameEngine.Rename(workspace, uri, declLine, declCol, "Blank");
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Contains(outcome.Edits, e => e.Line == armLine && e.Column == armCol);
+        AssertAnalysesClean(Apply(new Dictionary<string, string> { [uri] = source }, outcome.Edits));
+    }
 }
