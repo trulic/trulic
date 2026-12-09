@@ -16,7 +16,7 @@ internal sealed partial class HirBuilder
         if (_bySyntax.TryGetValue(pattern, out var known) && known is BoundPattern existing)
             return existing;
         var slot = _typed.PatternSlotOf(pattern) ?? inherited;
-        var type = _typed.TypeOf(pattern);
+        var type = TypeOf(pattern);
 
         var positions = ImmutableArray.CreateBuilder<BoundPatternPosition>();
         var below = new Dictionary<AstNode, BoundPattern>(ByReference.Instance);
@@ -25,7 +25,7 @@ internal sealed partial class HirBuilder
             foreach (var position in PatternPositions.Below(pattern, slot, null, _analysis))
             {
                 var child = pattern is BinaryExpr
-                    ? Register(new BoundValuePattern(position.Node, _typed.TypeOf(position.Node), position.Slot, ValueOf(position.Node)))
+                    ? Register(new BoundValuePattern(position.Node, TypeOf(position.Node), position.Slot, ValueOf(position.Node)))
                     : BindPattern(position.Node, position.Slot, null);
                 below[position.Node] = child;
                 positions.Add(new BoundPatternPosition(child, position.Field, position.Describes));
@@ -54,7 +54,7 @@ internal sealed partial class HirBuilder
                 pattern, type, slot, BindExpr(comparison.Left), comparison.Operator, Child(comparison.Right) is BoundValuePattern operand ? operand.Value : ValueOf(comparison.Right)),
             BindingPattern binding => new BoundAsPattern(
                 pattern, type, slot, Child(binding.Case),
-                Register(new BoundBinderPattern(binding.Name, _typed.TypeOf(binding.Name), slot, binding.Name.Name, SymbolOf(binding.Name)))),
+                Register(new BoundBinderPattern(binding.Name, TypeOf(binding.Name), slot, binding.Name.Name, SymbolOf(binding.Name)))),
             TypeCasePattern typeCase => new BoundTypeCasePattern(pattern, type, slot, BindWrittenType(typeCase.Type)),
             _ => new BoundValuePattern(pattern, type, slot, ValueOf(pattern)),
         };

@@ -108,7 +108,7 @@ internal sealed partial class HirBuilder
         foreach (var root in ExpressionRootEnumerator.Enumerate(_module))
         {
             var value = root.Node is FieldAssignment named ? named.Value : root.Node;
-            if (rootValues.ContainsKey(value.Location) || _typed.TypeOf(value) is null)
+            if (rootValues.ContainsKey(value.Location) || TypeOf(value) is null)
                 continue;
             rootValues[value.Location] = _bySyntax.TryGetValue(value, out var known) && known is BoundExpr expression
                 ? expression

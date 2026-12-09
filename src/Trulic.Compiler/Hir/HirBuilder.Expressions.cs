@@ -52,6 +52,8 @@ internal sealed partial class HirBuilder
         _ => null,
     };
 
+    private BoundType? TypeOf(AstNode node) => _typed.TypeOf(node) ?? _pipeline?.TypeOf(node);
+
     private BoundSymbol? SymbolOf(AstNode node) => SymbolFrom(_typed.SymbolOf(node) ?? _pipeline?.SymbolOf(node));
 
     private BoundSymbol? PathHeadOf(QualifiedIdentifierExpr path) =>
@@ -77,7 +79,7 @@ internal sealed partial class HirBuilder
 
     private BoundExpr BindCore(AstNode node)
     {
-        var type = _typed.TypeOf(node);
+        var type = TypeOf(node);
         switch (node)
         {
             case LiteralExpr literal:
@@ -95,7 +97,7 @@ internal sealed partial class HirBuilder
             case QualifiedIdentifierExpr path:
                 return new BoundPath(node, type, [.. path.Parts], PathHeadOf(path), SymbolOf(node));
             case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } self } member:
-                Register(new BoundFieldReference(self, _typed.TypeOf(self), "self", null, WrittenWithSelf: true));
+                Register(new BoundFieldReference(self, TypeOf(self), "self", null, WrittenWithSelf: true));
                 return Reference(node, type, member.MemberName, SymbolOf(node) ?? new BoundFieldSymbol(member.MemberName), writtenWithSelf: true);
             case MemberAccessExpr member:
                 return new BoundMemberAccess(node, type, BindExpr(member.Object), member.MemberName, SymbolOf(node));
@@ -216,7 +218,7 @@ internal sealed partial class HirBuilder
     {
         LetStatement let => new BoundLet(
             let, let.Name, let.TypeAnnotation is null ? null : BindDeclaredType(let.TypeAnnotation),
-            BindExpr(let.Value), _typed.TypeOf(let)),
+            BindExpr(let.Value), TypeOf(let)),
         ReturnStatement @return => new BoundReturn(@return, BindExpr(@return.Value)),
         RejectStatement reject => new BoundReject(reject, BindExpr(reject.Error)),
         EmitStatement emit => new BoundEmit(emit, BindExpr(emit.Event)),

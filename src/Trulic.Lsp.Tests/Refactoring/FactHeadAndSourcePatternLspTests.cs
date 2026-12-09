@@ -480,4 +480,15 @@ public class FactHeadAndSourcePatternLspTests
         var unfound = CrossExpected[newName].Where(p => !found.Contains(p)).ToList();
         Assert.True(unfound.Count == 0, $"references miss {string.Join(", ", unfound)}");
     }
+
+    [Fact]
+    public void Hover_OnADecoratingBlockWithValue_ReportsInferredType()
+    {
+        var workspace = Open([.. CrossModule.Select(pair => (pair.Key, pair.Value))]);
+        var (_, seenLine, seenCol) = In(DeskUri, 14, "Seen", 2);
+        var (_, oneLine, oneCol) = In(DeskUri, 14, "1", 1);
+
+        Assert.Equal("```trulic\nInteger\n```", HoverProvider.GetHover(workspace, DeskUri, seenLine, seenCol)?.Markdown);
+        Assert.Equal("```trulic\nInteger\n```", HoverProvider.GetHover(workspace, DeskUri, oneLine, oneCol)?.Markdown);
+    }
 }
