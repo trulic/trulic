@@ -1665,4 +1665,90 @@ public class TyperTests
             ["Integer", "Instant", "Uuid"],
             application.Arguments.Select(argument => Name(typed.TypeOf(argument))));
     }
+
+    [Fact]
+    public void DeepBinarySum_CompletesWithoutStackOverflow()
+    {
+        var body = string.Concat(Enumerable.Range(1, 200).Select(i =>
+            $"let q{i} = [Box {{ V: n }}]; let a{i} = q{i}.map(x => x.V).fold(0, acc => y => acc + y); "))
+            + "return " + string.Join(" + ", Enumerable.Range(1, 200).Select(i => $"a{i}")) + ";";
+        var source = $$"""
+            module Test.DeepSum
+
+            shape Box<T> {
+              V: T
+            }
+
+            private pure F(n: Integer): Integer {
+              {{body}}
+            }
+            """;
+        Assert.Empty(Errors(source));
+    }
+
+    [Fact]
+    public void NestedListReduce_TypesBothParametersAndRejectsIncompatibleResult()
+    {
+        var ok = Analyze("""
+            module Probe
+            shape Pair<T> { A: T, B: T }
+            private pure Expected(): List<Pair<Integer>> { return [Pair { A: 2, B: 2 }]; }
+            pure F(): List<Pair<Integer>> verify "selects last list" { () == Expected() }
+            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].reduce(a => b => if (a.Length == b.Length) { b } else { a }); }
+            """);
+        Assert.DoesNotContain(ok.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var (typed, module) = Table(ok, "Probe");
+        var reduce = Nodes(module).OfType<CallExpr>().Single(call => call.Target is MemberAccessExpr { MemberName: "reduce" });
+        var outer = Assert.IsType<LambdaExpr>(reduce.Arguments[0]);
+        var inner = Assert.IsType<LambdaExpr>(outer.Body);
+        Assert.True(typed.TryGetLambdaParameter(outer, out var aType));
+        Assert.True(typed.TryGetLambdaParameter(inner, out var bType));
+        Assert.Equal("List<Pair<Integer>>", Name(aType));
+        Assert.Equal("List<Pair<Integer>>", Name(bType));
+
+        var bad = Errors("""
+            module Probe
+            shape Pair<T> { A: T, B: T }
+            pure Broken(): List<Pair<Integer>> verify "row" { () == [Pair { A: 1, B: 1 }] }
+            { return [[Pair { A: 1, B: 1 }]].reduce(a => b => true); }
+            """);
+        Assert.Contains(bad, d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch && d.Location.Line == 4);
+    }
+
+    [Fact]
+    public void SeededFoldOverNestedGenericLists_RecordsInstantiatedElementTypeOnInnerLambda()
+    {
+        var result = Analyze("""
+            module ReviewFoldResidual
+            shape Pair<T> { A: T, B: T }
+            pure NestedGenericFold(): Integer
+              verify "lengths" { () == 2 }
+            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].fold(0, a => b => a + b.Length); }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var (typed, module) = Table(result, "ReviewFoldResidual");
+        var fold = Nodes(module).OfType<CallExpr>().Single(call => call.Target is MemberAccessExpr { MemberName: "fold" });
+        var outer = Assert.IsType<LambdaExpr>(fold.Arguments[1]);
+        var inner = Assert.IsType<LambdaExpr>(outer.Body);
+        Assert.True(typed.TryGetLambdaParameter(outer, out var accType));
+        Assert.True(typed.TryGetLambdaParameter(inner, out var elemType));
+        Assert.Equal("Integer", Name(accType));
+        Assert.Equal("List<Pair<Integer>>", Name(elemType));
+    }
+
+    [Fact]
+    public void GenericBraceVariant_ReportsPayloadTypingErrorBesideOutOfRangeSiblingLiteral()
+    {
+        var errors = Errors("""
+            module Probe
+
+            union Pair<T> { Full(V: T, N: Integer) }
+
+            private pure F(): Pair<Integer> {
+              return Pair.Full { V: "wrong", N: 9223372036854775808 };
+            }
+            """);
+        Assert.Contains(errors, d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch && d.Location.Line == 6);
+        Assert.Contains(errors, d => d.Code == DiagnosticCodes.IntegerCheckOutOfRange && d.Location.Line == 6);
+    }
 }

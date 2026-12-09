@@ -122,7 +122,7 @@ internal sealed class TypedModule
     internal IEnumerable<(Diagnostic Diagnostic, AstNode? BranchJoin)> DiagnosticsBeside(IReadOnlyList<Diagnostic> errors, ModuleAnalysis analysis) =>
         _holes.Where(hole => !errors.Any(error => hole.Causes.Any(cause => Within(error.Location, cause)
                 && !(hole.BesideJoins && (IsJoinRefusal(error, cause)
-                    || InAnotherResult(error.Location, hole.Diagnostic.Location, cause, errors, analysis))))))
+                    || InAnotherResult(error, hole.Diagnostic.Location, cause, errors, analysis))))))
             .Select(hole => (hole.Diagnostic, hole.BranchJoin));
 
     private bool IsJoinRefusal(Diagnostic error, AstNode within)
@@ -138,13 +138,19 @@ internal sealed class TypedModule
             || error.Code == DiagnosticCodes.ListLiteralNeedsElementType && MixedListAt(within, error.Location);
     }
 
-    private bool InAnotherResult(SourceLocation error, SourceLocation hole, AstNode within, IReadOnlyList<Diagnostic> errors,
+    private bool InAnotherResult(Diagnostic error, SourceLocation hole, AstNode within, IReadOnlyList<Diagnostic> errors,
         ModuleAnalysis analysis)
     {
+        var errorLocation = error.Location;
         IReadOnlyList<AstNode>? ResultsOf(AstNode node) => node switch
         {
-            ListExpr { Elements.Count: > 1 } list when SlotAt(list) is null && errors.Any(other =>
-                other.Code == DiagnosticCodes.ListLiteralNeedsElementType && other.Location == list.Location) => list.Elements,
+            ListExpr { Elements.Count: > 1 } list when error.Code == DiagnosticCodes.IntegerCheckOutOfRange
+                || SlotAt(list) is null && errors.Any(other =>
+                    other.Code == DiagnosticCodes.ListLiteralNeedsElementType && other.Location == list.Location) => list.Elements,
+            ConstructExpr { Assignments.Count: > 1 } construct when error.Code == DiagnosticCodes.IntegerCheckOutOfRange
+                => construct.Assignments.Select(assignment => assignment.Value).ToList(),
+            CallExpr { Arguments.Count: > 1 } call when error.Code == DiagnosticCodes.IntegerCheckOutOfRange
+                => call.Arguments,
             _ when JoinEntry(node) is { } entry && DisagreementAt(node, entry.Disagreement) is { } disagreement
                 && errors.Any(other => other.Location == disagreement.Result.Location) => [.. Typer.BranchResults(node)],
             _ => null,
@@ -159,14 +165,14 @@ internal sealed class TypedModule
                 && types.Any(type => !ModuleAnalysis.SameType(type!, first)) ? inner : null;
         }
         for (var results = ResultsOf(within); results is not null
-             && results.FirstOrDefault(result => Within(error, result)) is { } errorIn
+             && results.FirstOrDefault(result => Within(errorLocation, result)) is { } errorIn
              && results.FirstOrDefault(result => Within(hole, result)) is { } holeIn;)
         {
             if (!ReferenceEquals(errorIn, holeIn))
                 return true;
             results = Disagreeing(holeIn);
         }
-        return (within.End is null || Within(error, within) && Within(hole, within))
+        return (within.End is null || Within(errorLocation, within) && Within(hole, within))
             && AstWalk.Children(within).Any(child => InAnotherResult(error, hole, child, errors, analysis));
     }
 

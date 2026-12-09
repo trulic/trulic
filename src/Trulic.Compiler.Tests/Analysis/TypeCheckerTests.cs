@@ -1692,4 +1692,79 @@ public class TypeCheckerTests
 
         Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch && d.Message.Contains("'Integer'"));
     }
+
+    [Fact]
+    public void FunctionParameter_DuplicateOrMatchingCapability_ProducesTRULIC2003()
+    {
+        var capCollision = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Probe
+
+            contextual Echo(moment: String): String
+              using [Moment]
+              verify "ok" { ("ok", Moment: "2026-01-20T00:00:00Z") == "ok" }
+            {
+              return moment;
+            }
+            """)]);
+        var capError = Assert.Single(capCollision.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+        Assert.Equal(3, capError.Location.Line);
+        Assert.Contains("moment", capError.Message);
+        Assert.Contains("Moment", capError.Message);
+
+        var repeated = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Probe
+
+            pure Echo(reason: String, reason: String): String
+              verify "ok" { ("ok", "ok") == "ok" }
+            {
+              return reason;
+            }
+            """)]);
+        var dupError = Assert.Single(repeated.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+        Assert.Equal(3, dupError.Location.Line);
+        Assert.Contains("reason", dupError.Message);
+    }
+
+    [Fact]
+    public void DecoratingTransitionBlockCapability_CollidingWithUnionParameter_ProducesTRULIC2003()
+    {
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Probe
+
+            union St {
+              Off
+              On(Reason: String)
+              transitions {
+                Move(moment: String): Off => On(moment)
+              }
+            }
+
+            shape Box {
+              State: St
+              Tag: String
+              transitions on State {
+                using [Moment]
+                Move with { Tag: "x" }
+              }
+            }
+            """)]);
+        var error = Assert.Single(result.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+        Assert.Contains("Move", error.Message);
+        Assert.Contains("Moment", error.Message);
+        Assert.Contains("moment", error.Message);
+        Assert.Equal(7, error.Location.Line);
+
+        // Silence: distinct parameter names emit no TRULIC2003.
+        var clean = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Probe
+
+            contextual Echo(text: String): String
+              using [Moment]
+              verify "ok" { ("ok", Moment: "2026-01-20T00:00:00Z") == "ok" }
+            {
+              return text;
+            }
+            """)]);
+        Assert.Empty(clean.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+    }
 }

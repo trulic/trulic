@@ -1274,6 +1274,33 @@ public class CollectionMapIntrinsicsE2ETests
         Assert.Equal(TrulicList.Of("aftonbladet.se", "expressen.se"), result);
     }
 
+    [Fact]
+    public void NestedGenericListReduceAndFold_CompileAndExecute()
+    {
+        var reduceAsm = CompileToAssembly("""
+            module Probe
+            shape Pair<T> { A: T, B: T }
+            private pure Expected(): List<Pair<Integer>> { return [Pair { A: 2, B: 2 }]; }
+            pure F(): List<Pair<Integer>> verify "selects last list" { () == Expected() }
+            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].reduce(a => b => if (a.Length == b.Length) { b } else { a }); }
+            """);
+        var reduceResult = GetFunction(reduceAsm, "Probe", "F").Invoke(null, null)!;
+        var expectedList = (System.Collections.IEnumerable)reduceResult;
+        var items = expectedList.Cast<object>().ToList();
+        Assert.Single(items);
+        Assert.Equal(2L, items[0].GetType().GetProperty("A")!.GetValue(items[0]));
+
+        var foldAsm = CompileToAssembly("""
+            module ReviewFoldResidual
+            shape Pair<T> { A: T, B: T }
+            pure NestedGenericFold(): Integer
+              verify "lengths" { () == 2 }
+            { return [[Pair { A: 1, B: 1 }], [Pair { A: 2, B: 2 }]].fold(0, a => b => a + b.Length); }
+            """);
+        var foldResult = (long)GetFunction(foldAsm, "ReviewFoldResidual", "NestedGenericFold").Invoke(null, null)!;
+        Assert.Equal(2L, foldResult);
+    }
+
     private static object TrulicListOf(Type elementType, params object[] elements)
     {
         var array = Array.CreateInstance(elementType, elements.Length);

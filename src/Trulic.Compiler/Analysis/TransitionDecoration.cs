@@ -64,6 +64,27 @@ public static class TransitionDecoration
                             DiagnosticSeverity.Error,
                             parameters.First().Location));
                 }
+
+            var addedCapabilities = block.Capabilities.Where(Capabilities.Declared.Contains)
+                .Except(graph.Capabilities, StringComparer.Ordinal)
+                .ToLookup(CommonEmitter.CapabilityReference, StringComparer.Ordinal);
+            if (addedCapabilities.Count > 0)
+            {
+                var reported = new HashSet<(string Entry, string Name, string Capability)>();
+                foreach (var entry in graph.Entries.Where(d => !d.IsCreation))
+                    foreach (var parameters in entry.Params.GroupBy(p => p.Name, StringComparer.Ordinal))
+                    {
+                        var name = CommonEmitter.EscapeCSharpIdentifier(parameters.Key);
+                        foreach (var capability in addedCapabilities[name])
+                            if (reported.Add((entry.Name, name, capability)))
+                                yield return new ModuleDiagnostic(governor.UnionModule.Name, new Diagnostic(
+                                    DiagnosticCodes.DuplicateDeclaration,
+                                    $"Transition '{entry.Name}' of union '{union.Name}' already takes a parameter named '{parameters.Key}', "
+                                        + $"which collides with the capability '{capability}' of {KindOf(governor.Host)} '{governor.HostName}' as '{name}'. Rename this parameter.",
+                                    DiagnosticSeverity.Error,
+                                    parameters.First().Location));
+                    }
+            }
         }
     }
 

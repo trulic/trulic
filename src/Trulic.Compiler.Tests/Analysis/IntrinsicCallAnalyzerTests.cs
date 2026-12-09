@@ -1093,7 +1093,7 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Equal("TRULIC2117", diagnostic.Code);
         Assert.Equal(new Ast.SourceLocation(4, 51), diagnostic.Location);
         Assert.Equal(
-            "`List<Pair<Integer>> + List<Pair>` is not an operation this language defines. "
+            "`List<Pair<Integer>> + List<Pair<Integer>>` is not an operation this language defines. "
             + "`+` takes scalar operands, and `List<Pair<Integer>>` is not one.",
             diagnostic.Message);
     }
