@@ -2,9 +2,10 @@ module Test.MatchArmShadow
 
 /// Arm-binding shadowing (#596): a match-arm payload binding may legally
 /// re-use the name of an enclosing binding, but a C# pattern variable cannot
-/// shadow an enclosing local (CS0136) — the emitted pattern variable is
-/// renamed (`__armN_<name>`) and its references rewritten, while
-/// non-shadowing bindings keep their source spelling.
+/// shadow an enclosing local (CS0136) — a `let` or a binder whose name a
+/// parameter, a lambda parameter or an earlier local of its body takes is
+/// emitted as `<name>__<id>`, the id of its core IR local, while every other
+/// binding keeps its source spelling.
 union Shape {
     /// A circle with a radius.
     Circle(Radius: Integer)
@@ -103,7 +104,7 @@ pure Bucket(s: Shape, r: Integer): Integer
 }
 
 /// A `let` AFTER the match claims the name in the emitted C# block's
-/// declaration space, so the arm binding is renamed even though nothing is
+/// declaration space, so the later `let` is renamed even though nothing is
 /// in scope at the match itself.
 pure Later(s: Shape): Integer
     verify "arm binding vs a later let in the same block" {
@@ -119,9 +120,9 @@ pure Later(s: Shape): Integer
     return picked + r;
 }
 
-/// A `let` INSIDE the arm body re-binding the arm's name: the pattern
-/// variable is renamed; references before the let read the payload, after it
-/// the let's value.
+/// A `let` INSIDE the arm body re-binding the arm's name: the `let` is
+/// renamed; references before the let read the payload, after it the let's
+/// value.
 pure Rebound(s: Shape): Integer
     verify "arm binding vs a let in the arm body" {
         (Shape.Circle(4)) == 9
@@ -169,7 +170,7 @@ shape Box {
 /// A function's check guards share the emitted method block with the body's
 /// statements, and a C# local's declaration space is its whole block — so a
 /// check arm binder collides with a `let` anywhere in the body. The binder
-/// is renamed; the let keeps its name.
+/// keeps its name; the let is renamed.
 pure Gate(s: Shape): Integer
     verify "check binder collides with a body let" {
         (Shape.Circle(3)) == 8
@@ -187,9 +188,9 @@ pure Gate(s: Shape): Integer
     };
 }
 
-/// NO rename needed here, pinned: C# permits a lambda parameter to shadow
-/// the arm's pattern variable, so a guard lambda re-binding the arm binder
-/// keeps every plain spelling (#625 review round 2, refuted claim).
+/// A guard lambda re-binding the arm binder: the lambda parameter keeps its
+/// name, as every lambda parameter does, and the arm binder takes one of its
+/// own (#625).
 pure AnyBig(s: Shape, xs: List<Integer>): Boolean
     verify "guard lambda re-binds the arm binder legally" {
         (Shape.Circle(5), [0, 7]) == true

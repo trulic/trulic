@@ -198,6 +198,37 @@ public sealed class IndentedCodeWriterTests
         Assert.Equal("class__3_2", context.NameOf(locals[3]));
     }
 
+    [Fact]
+    public void ForBody_KeepsTheNamesOfLocalsThatKeepThem_AndNamesTheRestAroundThemAndTheReservedNames()
+    {
+        var module = LowerClean(Landing);
+        var locals = System.Collections.Immutable.ImmutableArray.Create(
+            new CoreLocal(0, "x", null, CoreLocalKind.LambdaParameter),
+            new CoreLocal(1, "y", null, CoreLocalKind.Let),
+            new CoreLocal(2, "x", null, CoreLocalKind.LambdaParameter),
+            new CoreLocal(3, "x", null, CoreLocalKind.Let),
+            new CoreLocal(4, "errors", null, CoreLocalKind.PatternBinder),
+            new CoreLocal(5, "y", null, CoreLocalKind.PatternBinder));
+
+        var context = new CoreEmitContext(module, new IndentedCodeWriter())
+            .ForBody(locals, reserved: ["errors"], keepsName: local => local.Kind == CoreLocalKind.LambdaParameter);
+
+        Assert.Equal(["x", "y", "x", "x__3", "errors__4", "y__5"], locals.Select(context.NameOf));
+    }
+
+    [Fact]
+    public void WriteRendered_AppendsWholeRenderedLinesAsTheyStand()
+    {
+        var writer = new IndentedCodeWriter(level: 1, newLine: "\n");
+        writer.WriteRendered(writer.CurrentIndent + "a();\n#line default\n");
+        writer.WriteRenderedLine("b(\n        c);");
+
+        Assert.Equal("    a();\n#line default\n    b(\n        c);\n", writer.ToString());
+        Assert.Throws<ArgumentException>(() => writer.WriteRendered("    d();"));
+        writer.Write("e");
+        Assert.Throws<InvalidOperationException>(() => writer.WriteRendered("    f();\n"));
+    }
+
     private static CoreModule LowerClean(string source)
     {
         var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);

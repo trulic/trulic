@@ -814,6 +814,152 @@ public class CodeGenCompilationTests
             ListSlotElementGridTests.RunRows([source], withActual: false));
     }
 
+    /// <summary>A <c>let</c> that shadows a <c>let</c>, a <c>match</c> binder that shadows a <c>let</c> or a parameter, and
+    /// a nested binder that shadows an outer binder each read the value the source binds, though C# refuses a local
+    /// that shadows one of an enclosing scope.</summary>
+    [Fact]
+    public void ShadowingLetsAndMatchBinders_RunTheirRows()
+    {
+        var source = """
+            module Test.Shadowing
+
+            union Shape {
+              Circle(Radius: Integer)
+              Square(Side: Integer)
+              Point
+            }
+
+            pure Measure(s: Shape, t: Shape, n: Integer): Integer
+              verify "inner" { (s: Shape.Circle(7), t: Shape.Circle(1), n: 2) == 18 }
+              verify "outer" { (s: Shape.Circle(7), t: Shape.Point, n: 2) == 14 }
+              verify "parameter" { (s: Shape.Square(3), t: Shape.Point, n: 3) == 22 }
+              verify "let" { (s: Shape.Point, t: Shape.Point, n: 2) == 13 }
+            {
+              let r = n * 2;
+              let r = r + 1;
+              let total = match s {
+                Circle(r) => match t {
+                  Circle(r) => r + 10
+                  _ => r
+                }
+                Square(n) => n + 9
+                _ => r + 1
+              };
+              return total + n + r;
+            }
+            """;
+
+        Assert.Equal(
+            ["inner: Pass", "outer: Pass", "parameter: Pass", "let: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
+    [Fact]
+    public void DottedReadsOfRenamedLocal_ReadTheInnerBinding()
+    {
+        var source = """
+            module Test.RenamedDottedRead
+
+            shape Box {
+              Value: Integer
+              Items: List<Integer>
+            }
+
+            pure Pick(p: Box): Integer
+              verify "inner" { (p: Box { Value: 1, Items: [1] }) == 11 }
+            {
+              let p = Box { Value: 9, Items: [10, 20] };
+              return p.Value + p.Items.Length;
+            }
+            """;
+
+        Assert.Equal(
+            ["inner: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
+    [Fact]
+    public void FactHandlerMatchBinder_ReservesSiblingFactBindings()
+    {
+        var source = """
+            module Test.SiblingFactBinding
+
+            union Phase {
+              Pending
+              Done
+            }
+
+            union Event {
+              Captured(Amount: Integer)
+            }
+
+            shape Ledger {
+              Status: Phase
+              Total: Integer
+
+              transitions on Status {
+                init { Status: Phase.Pending, Total: 0 }
+
+                Event {
+                  Captured c {
+                    Pending => Done with { Total: c.Amount }
+                  }
+                  Captured d {
+                    Done => Done with {
+                      Total: match Some(d.Amount) {
+                        Some(c) => Total + c
+                        None => Total
+                      }
+                    }
+                  }
+                }
+
+                verify "captures" {
+                  [Event.Captured(3), Event.Captured(4)] is { Status: Phase.Done, Total: 7 }
+                }
+              }
+            }
+            """;
+
+        Assert.Equal(
+            ["captures: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+        var emitted = CSharpEmitter.Emit(TrulicParser.Parse(source))
+            .Single(file => file.HintName.Contains("Ledger", StringComparison.Ordinal)).SourceText;
+        Assert.DoesNotContain("Value: long c }", emitted, StringComparison.Ordinal);
+        Assert.Contains("Value: long c__", emitted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StoredContainerLanding_CatchesElementRejectionThroughCaller()
+    {
+        var source = """
+            module Test.StoredContainerLanding
+
+            error Bad {
+              NonPositive
+            }
+
+            type Positive: Decimal
+              check value > 0 rejects Bad.NonPositive
+
+            pure ToPositives(xs: List<Integer>): List<Positive> rejects Bad
+              verify "valid" { (xs: [1, 2]) == [1, 2] }
+              verify "empty" { (xs: []) rejects Bad.NonPositive }
+              verify "invalid" { (xs: [1, -1]) rejects Bad.NonPositive }
+            {
+              if (xs.Length == 0) {
+                reject Bad.NonPositive;
+              }
+              return xs;
+            }
+            """;
+
+        Assert.Equal(
+            ["valid: Pass", "empty: Pass", "invalid: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
     [Fact]
     public void DoubleNegationInAnExpression_Compiles()
     {

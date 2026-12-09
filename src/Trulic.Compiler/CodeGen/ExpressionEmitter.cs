@@ -1689,11 +1689,12 @@ internal sealed partial class ExpressionEmitSession
 
     private int _tempCounter;
     private int _blockDepth;
-    private IReadOnlyDictionary<LetStatement, string>? _sourceBindingNames;
+    private CoreLocalNames _localNames = CoreLocalNames.Empty;
 
-    internal void SetSourceBindingNames(
-        IReadOnlyDictionary<LetStatement, string>? sourceBindingNames) =>
-        _sourceBindingNames = sourceBindingNames;
+    internal void SetLocalNames(CoreLocalNames localNames) => _localNames = localNames;
+
+    /// <summary>The C# name of the local <paramref name="name"/> declared or read at <paramref name="at"/>.</summary>
+    private string LocalName(SourceLocation at, string name) => _localNames.NameOf(at, name);
 
     private string EmitBlockCore(Block block, string indent,
         string? resultReturnType, string? resultErrorType,
@@ -1773,7 +1774,7 @@ internal sealed partial class ExpressionEmitSession
         switch (node)
         {
             case LetStatement let:
-                var letName = CSharpSpelling.EscapeCSharpIdentifier(let.Name);
+                var letName = LocalName(let.Location, let.Name);
                 string letType;
                 if (StatementRulePropagates(let.Value, resultErrorType, rejectingFunctions))
                 {
@@ -1836,11 +1837,7 @@ internal sealed partial class ExpressionEmitSession
                         sb.AppendLine($"{indent}{letType} {letName} = {held};");
                     }
                 }
-                var sourceBindingName = _sourceBindingNames is not null
-                    && _sourceBindingNames.TryGetValue(let, out var sourceName)
-                        ? sourceName
-                        : let.Name;
-                sb.Append(EmitBindingRecord(letName, letType, sourceBindingName, pii: false, indent));
+                sb.Append(EmitBindingRecord(letName, letType, let.Name, pii: false, indent));
                 break;
 
             case ReturnStatement ret:
@@ -2179,12 +2176,17 @@ internal sealed partial class ExpressionEmitSession
             var valueHeaded = _valueHeadedQualifiedNames?.Contains(
                 new Analysis.Binding.ValueHeadedQualifiedNames.Site(
                     qid.Location, qid.End, qid.Parts[0])) == true;
+            string? renamedLocal = null;
+            var renamedHead = (valueHeaded || qid.End is null)
+                && _localNames.TryRenamed(qid.Location, qid.Parts[0], out renamedLocal);
+            if (renamedHead)
+                valueHeaded = true;
             var parts = valueHeaded
                 ? StripImportQualifier(qid.Parts)
                 : EmittedPathParts(qid.Parts, _typeAnalysis, _importedTypesByQualifier);
             var stripped = qid.Parts.Count - parts.Count;
             path = valueHeaded
-                ? EmitName(parts[0])
+                ? (stripped == 0 && renamedLocal is not null ? renamedLocal : EmitName(parts[0]))
                 : parts.Count >= 2
                 && ResolveVariantFactory($"{parts[0]}.{parts[1]}") is not null
                     ? MapVariantOwner(parts[0])
@@ -2357,6 +2359,8 @@ internal sealed partial class ExpressionEmitSession
 
     private string EmitIdentifier(IdentifierExpr id)
     {
+        if (_localNames.TryRenamed(id.Location, id.Name, out var renamed))
+            return renamed;
         var symbol = _typeAnalysis?.Typed.SymbolOf(id);
         return symbol is Analysis.Binding.Symbol.LambdaParam
                 or Analysis.Binding.Symbol.Let or Analysis.Binding.Symbol.ArmBinder
@@ -4138,7 +4142,6 @@ internal sealed partial class ExpressionEmitSession
         var accepted = land ? AcceptedRecordPatterns(type) : [];
         if (accepted.Count == 0)
             return $"{built}.__Rechecked()";
-        _landingEmitted = true;
         return $"{built}.__Landed(static (object __k) => __k is {string.Join(" or ", accepted)})";
     }
 
@@ -4727,7 +4730,7 @@ internal sealed partial class ExpressionEmitSession
                 pattern, match.Subject, match.EmissionSubjectType as Analysis.BoundType);
         var valueMember = handling.SubjectEmits ? "Value.Result" : "Value";
         if (Analysis.RejectionSites.ValueBinding(handling, pattern) is { } binding)
-            return $"{{ IsError: false, {valueMember}: {BinderPattern(binding, CSharpSpelling.EscapeCSharpIdentifier(binding.Name))} }}";
+            return $"{{ IsError: false, {valueMember}: {BinderPattern(binding)} }}";
         if (!Analysis.RejectionSites.IsValueArm(handling, pattern, _typeAnalysis))
             return handling.Owners is null
                 ? $"{{ IsError: true, Error: {EmitPattern(pattern)} }}"
@@ -4742,8 +4745,7 @@ internal sealed partial class ExpressionEmitSession
             var inner = EmitPattern(caseCtor, primitive);
             for (var i = 0; i < handling.SuccessAliasHops; i++)
                 inner = $"{{ Value: {inner} }}";
-            var bound = BinderPattern(
-                recordBinding.Name, CSharpSpelling.EscapeCSharpIdentifier(recordBinding.Name.Name));
+            var bound = BinderPattern(recordBinding.Name);
             return $"{{ IsError: false, {valueMember}: {bound} and {inner} }}";
         }
         var value = EmitPattern(pattern, primitive);
@@ -4762,7 +4764,7 @@ internal sealed partial class ExpressionEmitSession
         IdentifierExpr { Name: "_" } => "_",
         // A lowercase name binds the value at its position (#1241, D16).
         IdentifierExpr id when Analysis.Binding.ExpressionTypes.IsBinder(id) =>
-            BinderPattern(id, CSharpSpelling.EscapeCSharpIdentifier(id.Name)),
+            BinderPattern(id),
         IdentifierExpr id => id.Name,
         BindingPattern binding => EmitBindingPattern(binding, target),
         QualifiedIdentifierExpr qid when SubjectInstance(target, qid.Parts) is { } instance =>
@@ -4854,7 +4856,7 @@ internal sealed partial class ExpressionEmitSession
             if (binding.Case is IdentifierExpr { Name: "_" }
                 || TypeUnionCaseInner(binding.Case, at.Union, at.Domain) is not { } matched)
                 return null;
-            return ValuePattern(at.Union, $"{matched} {CSharpSpelling.EscapeCSharpIdentifier(binding.Name.Name)}");
+            return ValuePattern(at.Union, $"{matched} {LocalName(binding.Name.Location, binding.Name.Name)}");
         }
         return TypeUnionCaseInner(pattern, at.Union, at.Domain) is { } inner
             ? ValuePattern(at.Union, inner)
@@ -5013,8 +5015,8 @@ internal sealed partial class ExpressionEmitSession
 
     private string EmitBindingPattern(BindingPattern binding, Analysis.BoundType? target)
     {
-        var name = CSharpSpelling.EscapeCSharpIdentifier(binding.Name.Name);
-        var declared = BinderPattern(binding.Name, name);
+        var name = LocalName(binding.Name.Location, binding.Name.Name);
+        var declared = BinderPattern(binding.Name);
         if (binding.Case is IdentifierExpr { Name: "_" })
             return declared;
         if (binding.Case is ConstructExpr scalarCase
@@ -5029,14 +5031,14 @@ internal sealed partial class ExpressionEmitSession
         return $"{declared} and {matched}";
     }
 
-    private string BinderPattern(IdentifierExpr binder, string name) =>
-        $"{EmittedTypeOf(binder)} {name}";
+    private string BinderPattern(IdentifierExpr binder) =>
+        $"{EmittedTypeOf(binder)} {LocalName(binder.Location, binder.Name)}";
 
     private string OptionPayloadPattern(
         AstNode payload, Analysis.BoundType? target) => payload switch
     {
         IdentifierExpr { Name: "_" } => "_",
-        IdentifierExpr id => BinderPattern(id, CSharpSpelling.EscapeCSharpIdentifier(id.Name)),
+        IdentifierExpr id => BinderPattern(id),
         _ => EmitPattern(payload, target),
     };
 
@@ -5113,7 +5115,7 @@ internal sealed partial class ExpressionEmitSession
                 ? analysis.ResolveBaseType(named)?.AliasHops ?? 0
                 : writtenHops;
             tests.Add($"{UnwrapAlias(value, Math.Max(0, writtenHops - nameHops))} is "
-                + BinderPattern(wholeName, CSharpSpelling.EscapeCSharpIdentifier(wholeName.Name)));
+                + BinderPattern(wholeName));
         }
         foreach (var assignment in ctor.Assignments)
         {
@@ -5127,7 +5129,7 @@ internal sealed partial class ExpressionEmitSession
             {
                 pattern = assignment.Value is IdentifierExpr binder
                           && Analysis.Binding.ExpressionTypes.IsBinder(binder)
-                    ? BinderPattern(binder, CSharpSpelling.EscapeCSharpIdentifier(binder.Name))
+                    ? BinderPattern(binder)
                     : EmitPattern(assignment.Value,
                         Analysis.ScalarMemberPatterns.MemberTypeOf(scalar, member, assignment.Location, analysis));
             }
@@ -5227,7 +5229,7 @@ internal sealed partial class ExpressionEmitSession
             var pattern = f.Pattern switch
             {
                 IdentifierExpr { Name: "_" } => "_",
-                IdentifierExpr id => BinderPattern(id, Emit(id)),
+                IdentifierExpr id => BinderPattern(id),
                 _ => EmitPattern(f.Pattern, target),
             };
             return $"{field}: {pattern}";
@@ -5348,7 +5350,6 @@ internal sealed partial class ExpressionEmitSession
         var accepted = AcceptedRecordPatterns(resolvedConstruct);
         if (accepted.Count > 0)
         {
-            _landingEmitted = true;
             if (resolvedConstruct is not null)
                 typeName = Common.SpellBoundType(inferred ?? resolvedConstruct, BoundTypeNamespace);
             assignments.Add($"__accepts: static (object __k) => __k is {string.Join(" or ", accepted)}");

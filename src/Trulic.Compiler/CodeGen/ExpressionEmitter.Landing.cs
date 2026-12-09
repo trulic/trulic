@@ -11,7 +11,6 @@ internal sealed partial class ExpressionEmitSession
 {
     private ChannelSet? _callerChannels;
     private bool _callerIsUnion;
-    private bool _landingEmitted;
     private int _lambdaDepth;
     private string? _emittingModuleName;
 
@@ -44,14 +43,6 @@ internal sealed partial class ExpressionEmitSession
     {
         _callerChannels = channels;
         _callerIsUnion = isUnion;
-        _landingEmitted = false;
-    }
-
-    internal bool TakeLandingEmitted()
-    {
-        var emitted = _landingEmitted;
-        _landingEmitted = false;
-        return emitted;
     }
 
     private AstNode? _handlingSubject;
@@ -108,7 +99,6 @@ internal sealed partial class ExpressionEmitSession
         var accepted = AcceptedLandingPatterns(landing);
         if (accepted.Count == 0)
             return cast;
-        _landingEmitted = true;
         var value = _typeAnalysis?.ResolveBaseType(landing) is { } resolved
             ? Common.SpellBoundType(resolved.Base, BoundTypeNamespace)
             : null;

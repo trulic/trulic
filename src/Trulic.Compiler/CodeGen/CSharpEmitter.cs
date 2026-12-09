@@ -44,7 +44,9 @@ public static class CSharpEmitter
         internal required IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType> SourceNumericListTargets { get; init; }
         internal required IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType> SourceExpressionTypes { get; init; }
         internal required IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundAliasCall> SourceAliasCalls { get; init; }
-        internal required IReadOnlyDictionary<LetStatement, string> SourceBindingNames { get; init; }
+        /// <summary>The module lowered to the core IR, from the written module.</summary>
+        internal required CoreIr.CoreModule Core { get; init; }
+        internal required CoreLocalNames LocalNames { get; init; }
         internal required ModuleAnalysis EmissionAnalysis { get; init; }
         internal required IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site> ValueHeadedQualifiedNames { get; init; }
         internal required IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site> BuiltInHeadedQualifiedNames { get; init; }
@@ -137,8 +139,7 @@ public static class CSharpEmitter
             source, sourceAnalysis);
         var sourceExpressionTypes = Analysis.Binding.ExpressionTypes.ForEmission(source, sourceAnalysis);
         var sourceAliasCalls = Analysis.Binding.ExpressionTypes.AliasCallsForEmission(source, sourceAnalysis);
-        var bindingRewrite = Analysis.Binding.MatchBindingShadowRenamer.RewriteModuleWithProvenance(module);
-        module = bindingRewrite.Module;
+        var core = CoreIr.CoreLowerer.Lower(Hir.HirBinder.Bind(source, allModules ?? [source]));
         var emissionScope = (allModules ?? [module])
             .Where(candidate => !string.Equals(candidate.Name, module.Name, StringComparison.Ordinal))
             .Prepend(module)
@@ -184,7 +185,8 @@ public static class CSharpEmitter
             SourceNumericListTargets = sourceNumericListTargets,
             SourceExpressionTypes = sourceExpressionTypes,
             SourceAliasCalls = sourceAliasCalls,
-            SourceBindingNames = bindingRewrite.SourceBindingNames,
+            Core = core,
+            LocalNames = CoreLocalNames.Of(core),
             EmissionAnalysis = emissionAnalysis,
             ValueHeadedQualifiedNames = valueHeaded,
             BuiltInHeadedQualifiedNames = builtInHeaded,
@@ -247,7 +249,8 @@ public static class CSharpEmitter
         var lookupForNamespaces = prepared.LookupForNamespaces;
         var boundTypeNamespaces = prepared.BoundTypeNamespaces;
         var emissionAnalysis = prepared.EmissionAnalysis;
-        session.Expressions.SetSourceBindingNames(prepared.SourceBindingNames);
+        session.Core = prepared.Core;
+        session.Expressions.SetLocalNames(prepared.LocalNames);
         session.Expressions.SetValueHeadedQualifiedNames(prepared.ValueHeadedQualifiedNames);
         session.Expressions.SetBuiltInHeadedQualifiedNames(prepared.BuiltInHeadedQualifiedNames);
         session.Expressions.SetConstructFieldTypes(prepared.ConstructFieldTypes);
@@ -379,7 +382,8 @@ public static class CSharpEmitter
         var boundTypeNamespaces = prepared.BoundTypeNamespaces;
         var docCrefs = prepared.DocCrefs;
         var emissionAnalysis = prepared.EmissionAnalysis;
-        session.Expressions.SetSourceBindingNames(prepared.SourceBindingNames);
+        session.Core = prepared.Core;
+        session.Expressions.SetLocalNames(prepared.LocalNames);
         session.Expressions.SetValueHeadedQualifiedNames(prepared.ValueHeadedQualifiedNames);
         session.Expressions.SetBuiltInHeadedQualifiedNames(prepared.BuiltInHeadedQualifiedNames);
         session.Expressions.SetConstructFieldTypes(prepared.ConstructFieldTypes);

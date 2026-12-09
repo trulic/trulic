@@ -127,9 +127,11 @@ internal enum CoreCheckFailure
 internal sealed record CoreLandingAlias(string Module, string Alias, ImmutableArray<string> AcceptedKinds);
 
 /// <summary>A landing: <see cref="Operand"/> enters <see cref="Aliases"/>, whose checks run here. <see cref="Failure"/>
-/// says whether a failed check throws or rejects through the caller.</summary>
+/// says whether a failed check throws or rejects through the caller. When <see cref="ContainerElements"/> is true,
+/// the aliases are landed per element while converting a stored container.</summary>
 internal sealed record CoreLanding(
-    CoreOrigin Origin, BoundType? Type, CoreExpr Operand, ImmutableArray<CoreLandingAlias> Aliases, CoreCheckFailure Failure)
+    CoreOrigin Origin, BoundType? Type, CoreExpr Operand, ImmutableArray<CoreLandingAlias> Aliases,
+    CoreCheckFailure Failure, bool ContainerElements = false)
     : CoreExpr(Origin, Type);
 
 /// <summary>A value built by calling an alias as a constructor, such as <c>Email(text)</c>. Its checks run here.</summary>

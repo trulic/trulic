@@ -21,7 +21,8 @@ internal sealed partial class CoreLowerer
             case BoundLanding landing:
             {
                 var aliases = landing.Aliases.Select(LandingAlias).ToImmutableArray();
-                return new CoreLanding(origin, type, LowerExpr(landing.Operand), aliases, FailureOf(aliases));
+                return new CoreLanding(
+                    origin, type, LowerExpr(landing.Operand), aliases, FailureOf(aliases), landing.ContainerElements);
             }
             case BoundLiteral literal:
                 return new CoreLiteral(origin, type, literal.Kind, literal.Value);

@@ -170,8 +170,11 @@ internal sealed record BoundConversion(AstNode Syntax, BoundType? Type, BoundExp
     : BoundExpr(Syntax, Type);
 
 /// <summary>A landing: the position where <see cref="Operand"/> enters the <see cref="Aliases"/> it fills, so their
-/// checks run there and can reject.</summary>
-internal sealed record BoundLanding(AstNode Syntax, BoundType? Type, BoundExpr Operand, ImmutableArray<BoundLandingAlias> Aliases)
+/// checks run there and can reject. When <see cref="ContainerElements"/> is true, the aliases are landed per element
+/// while converting a stored container rather than on the container value itself.</summary>
+internal sealed record BoundLanding(
+    AstNode Syntax, BoundType? Type, BoundExpr Operand, ImmutableArray<BoundLandingAlias> Aliases,
+    bool ContainerElements = false)
     : BoundExpr(Syntax, Type);
 
 /// <summary>Syntax in a value position that is not a value, such as a pattern written where an expression goes.</summary>
