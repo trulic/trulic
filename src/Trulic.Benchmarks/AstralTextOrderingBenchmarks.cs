@@ -1,5 +1,6 @@
 using BenchmarkDotNet.Attributes;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Benchmarks;
 

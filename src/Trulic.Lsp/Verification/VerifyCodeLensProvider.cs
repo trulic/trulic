@@ -1,6 +1,6 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
 
 namespace Trulic.Lsp.Verification;

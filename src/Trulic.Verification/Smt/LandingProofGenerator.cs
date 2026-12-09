@@ -1451,7 +1451,7 @@ internal static partial class LandingProofGenerator
             Reason: reason,
             Tier: VcTier.Fast,
             Help: help,
-            ClaimKind: Trulic.Runtime.Verification.ClaimKind.ModuleVc);
+            ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.ModuleVc);
 
     private static Diagnostic Error(Owed landing, VerificationFailureReason reason, string message, string help) =>
         new(reason == SureFailureReason ? DiagnosticCodes.SureLandingFailure : DiagnosticCodes.UnprovenLanding,

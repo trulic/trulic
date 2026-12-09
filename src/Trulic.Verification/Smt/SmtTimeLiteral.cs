@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using Trulic.Compiler.Analysis;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Verification.Smt;
 

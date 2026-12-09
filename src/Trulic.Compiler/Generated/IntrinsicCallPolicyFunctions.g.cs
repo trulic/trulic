@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
@@ -212,7 +213,7 @@ public static class IntrinsicCallPolicyFunctions
     {
         #line default
         #line 745 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-        return ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "sort")) && (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(arity, 2)));
+        return ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "sort")) && (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(arity, 2)));
         #line default
     }
 

@@ -68,11 +68,11 @@ public class ExpressionEmitterTests
     /// </summary>
     [Theory]
     [InlineData(new[] { "Zone", "Utc", "Text", "Length" },
-        "global::Trulic.Runtime.TrulicString.Length(global::Trulic.Runtime.TrulicText.Of(global::Trulic.Runtime.Zone.Utc))")]
+        "global::Trulic.Runtime.Internal.TrulicString.Length(global::Trulic.Runtime.Internal.TrulicText.Of(global::Trulic.Runtime.Zone.Utc))")]
     [InlineData(new[] { "Subject", "Sample", "Label", "Length" },
-        "global::Trulic.Runtime.TrulicString.Length(Subject.Sample.Label)")]
+        "global::Trulic.Runtime.Internal.TrulicString.Length(Subject.Sample.Label)")]
     [InlineData(new[] { "Subject", "Sample", "Label", "Reverse" },
-        "global::Trulic.Runtime.TrulicSequence.Reverse(Subject.Sample.Label)")]
+        "global::Trulic.Runtime.Internal.TrulicSequence.Reverse(Subject.Sample.Label)")]
     public void EverySegmentOfAPath_LowersAsAMemberAccess(string[] parts, string expected)
     {
         Assert.Equal(expected, ExpressionEmitter.Emit(new QualifiedIdentifierExpr(parts, new SourceLocation(1, 1))));
@@ -177,9 +177,9 @@ public class ExpressionEmitterTests
     }
 
     [Theory]
-    [InlineData("return x + x;", "global::Trulic.Runtime.TrulicMath.AddInteger(x, x)")]
-    [InlineData("return x - x;", "global::Trulic.Runtime.TrulicMath.SubtractInteger(x, x)")]
-    [InlineData("return x * x;", "global::Trulic.Runtime.TrulicMath.MultiplyInteger(x, x)")]
+    [InlineData("return x + x;", "global::Trulic.Runtime.Internal.TrulicMath.AddInteger(x, x)")]
+    [InlineData("return x - x;", "global::Trulic.Runtime.Internal.TrulicMath.SubtractInteger(x, x)")]
+    [InlineData("return x * x;", "global::Trulic.Runtime.Internal.TrulicMath.MultiplyInteger(x, x)")]
     public void IntegerArithmetic_IsGuardedWithChecked(string body, string expected)
     {
         // Overflow must throw, not silently wrap (the "guarded arithmetic"
@@ -239,7 +239,7 @@ public class ExpressionEmitterTests
         // An unmapped mode would emit a `/* Mode */` comment in place of the
         // rounding argument, producing C# that does not compile. Every mode
         // must route through the runtime helper.
-        Assert.Contains($"global::Trulic.Runtime.TrulicMath.Round(((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))), 2, global::Trulic.Runtime.TrulicRounding.{mode})", code);
+        Assert.Contains($"global::Trulic.Runtime.Internal.TrulicMath.Round(((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))), 2, global::Trulic.Runtime.Internal.TrulicRounding.{mode})", code);
         Assert.DoesNotContain("/*", code);
     }
 
@@ -249,7 +249,7 @@ public class ExpressionEmitterTests
         // `to 0` yields a whole number usable where an Integer is expected.
         var code = EmitRoundedBody("Rational", "return x / y rounded Ceiling to 0;");
 
-        Assert.Contains("global::Trulic.Runtime.TrulicMath.Round(((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))), 0, global::Trulic.Runtime.TrulicRounding.Ceiling)", code);
+        Assert.Contains("global::Trulic.Runtime.Internal.TrulicMath.Round(((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))), 0, global::Trulic.Runtime.Internal.TrulicRounding.Ceiling)", code);
     }
 
     [Fact]
@@ -258,7 +258,7 @@ public class ExpressionEmitterTests
         // `to N` (N > 0) is a Decimal: no integer cast, scale preserved.
         var code = EmitRoundedBody("Rational", "return x / y rounded HalfUp to 4;");
 
-        Assert.Contains("global::Trulic.Runtime.TrulicMath.Round(((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))), 4, global::Trulic.Runtime.TrulicRounding.HalfUp)", code);
+        Assert.Contains("global::Trulic.Runtime.Internal.TrulicMath.Round(((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))), 4, global::Trulic.Runtime.Internal.TrulicRounding.HalfUp)", code);
         Assert.DoesNotContain("(long)TrulicMath.Round", code);
     }
 
@@ -268,7 +268,7 @@ public class ExpressionEmitterTests
         // `by <increment>` snaps to the nearest multiple and stays Decimal.
         var code = EmitRoundedBody("Rational", "return x / y rounded HalfUp by 0.05;");
 
-        Assert.Contains("((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))).Round(((global::Trulic.Runtime.Rational)(global::Trulic.Runtime.Rational.ParseExact(\"0.05\"))), global::Trulic.Runtime.TrulicRounding.HalfUp)", code);
+        Assert.Contains("((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))).Round(((global::Trulic.Runtime.Rational)(global::Trulic.Runtime.Rational.ParseExact(\"0.05\"))), global::Trulic.Runtime.Internal.TrulicRounding.HalfUp)", code);
         Assert.DoesNotContain("TrulicMath.Round(", code);
     }
 
@@ -327,7 +327,7 @@ public class ExpressionEmitterTests
     {
         var code = EmitFunction("return x + 1;");
 
-        Assert.Contains("global::Trulic.Runtime.TrulicMath.AddInteger(x, 1)", code);
+        Assert.Contains("global::Trulic.Runtime.Internal.TrulicMath.AddInteger(x, 1)", code);
     }
 
     [Fact]
@@ -347,7 +347,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("(global::Trulic.Runtime.TrulicEquality.AreEqual<long>(a, b))", code);
+        Assert.Contains("(global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(a, b))", code);
         Assert.DoesNotContain("(a == b)", code);
     }
 
@@ -366,7 +366,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("(!global::Trulic.Runtime.TrulicEquality.AreEqual<long>(a, b))", code);
+        Assert.Contains("(!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(a, b))", code);
         Assert.DoesNotContain("(a != b)", code);
     }
 
@@ -486,7 +486,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("return global::Trulic.Runtime.Verification.VerificationContext.Exited<Order>(__call, __stage, __line, Submit(order, user));", code);
+        Assert.Contains("return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Order>(__call, __stage, __line, Submit(order, user));", code);
         Assert.DoesNotContain("order.Submit(user)", code);
     }
 
@@ -640,7 +640,7 @@ public class ExpressionEmitterTests
     /// called statically, so a user <c>First</c> or <c>Any</c> cannot capture
     /// the call (#1102).</summary>
     private const string OptionWrappedFirst =
-        "return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.Option<long>>(__call, __stage, __line, "
+        "return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<global::Trulic.Runtime.Option<long>>(__call, __stage, __line, "
         + "(items is global::System.Collections.Generic.IEnumerable<long> __seq0 && global::System.Linq.Enumerable.Any<long>(__seq0) "
         + "? global::Trulic.Runtime.Option.Some<long>(global::System.Linq.Enumerable.First<long>(__seq0)) : default));";
 
@@ -729,7 +729,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains(".Select<long, long>((long x) => global::Trulic.Runtime.TrulicMath.AddInteger(x, 1))", code);
+        Assert.Contains(".Select<long, long>((long x) => global::Trulic.Runtime.Internal.TrulicMath.AddInteger(x, 1))", code);
         Assert.Contains("TrulicList.From<long>(", code);
         Assert.DoesNotContain("ImmutableList", code);
     }
@@ -767,7 +767,7 @@ public class ExpressionEmitterTests
 
         // The return position targets the integer-literal seed at the declared
         // Integer width (see the fold-seed-width section below).
-        Assert.Contains(".Aggregate<long, long>((long)(100), (long acc, long x) => global::Trulic.Runtime.TrulicMath.AddInteger(acc, x))", code);
+        Assert.Contains(".Aggregate<long, long>((long)(100), (long acc, long x) => global::Trulic.Runtime.Internal.TrulicMath.AddInteger(acc, x))", code);
         Assert.DoesNotContain("acc => x =>", code);
     }
 
@@ -788,7 +788,7 @@ public class ExpressionEmitterTests
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.DoesNotContain("(x, x)", code);
-        Assert.Contains(".Aggregate<long, long>((long)(0), (long @__trulic_unused, long x) => global::Trulic.Runtime.TrulicMath.MultiplyInteger(x, 2))", code);
+        Assert.Contains(".Aggregate<long, long>((long)(0), (long @__trulic_unused, long x) => global::Trulic.Runtime.Internal.TrulicMath.MultiplyInteger(x, 2))", code);
     }
 
     [Fact]
@@ -804,7 +804,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains(".Aggregate<long>((long acc, long x) => global::Trulic.Runtime.TrulicMath.AddInteger(acc, x))", code);
+        Assert.Contains(".Aggregate<long>((long acc, long x) => global::Trulic.Runtime.Internal.TrulicMath.AddInteger(acc, x))", code);
         Assert.DoesNotContain("acc => x =>", code);
     }
 
@@ -825,7 +825,7 @@ public class ExpressionEmitterTests
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.Contains("(long @params) =>", code);
-        Assert.Contains("global::Trulic.Runtime.TrulicMath.AddInteger(@params, 1)", code);
+        Assert.Contains("global::Trulic.Runtime.Internal.TrulicMath.AddInteger(@params, 1)", code);
     }
 
     [Fact]
@@ -1052,7 +1052,7 @@ public class ExpressionEmitterTests
     // -----------------------------------------------------------------------
 
     [Theory]
-    [InlineData("Integer", "Integer", "(long)(0)", "long", "long", "global::Trulic.Runtime.TrulicMath.AddInteger(acc, x)")]
+    [InlineData("Integer", "Integer", "(long)(0)", "long", "long", "global::Trulic.Runtime.Internal.TrulicMath.AddInteger(acc, x)")]
     [InlineData("Decimal", "Rational", "0", "decimal", "global::Trulic.Runtime.Rational", "(((global::Trulic.Runtime.Rational)(acc)) + ((global::Trulic.Runtime.Rational)(x)))")]
     [InlineData("Rational", "Rational", "0", "global::Trulic.Runtime.Rational", "global::Trulic.Runtime.Rational", "(((global::Trulic.Runtime.Rational)(acc)) + ((global::Trulic.Runtime.Rational)(x)))")]
     public void FoldIntegerLiteralSeed_UsesInferredArithmeticWidth(string declared, string result, string seed, string element, string accumulator, string operation)
@@ -1079,11 +1079,11 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains(".Aggregate<long, long>((long)(checked(-(5))), (long acc, long x) => global::Trulic.Runtime.TrulicMath.AddInteger(acc, x))", code);
+        Assert.Contains(".Aggregate<long, long>((long)(checked(-(5))), (long acc, long x) => global::Trulic.Runtime.Internal.TrulicMath.AddInteger(acc, x))", code);
     }
 
     [Theory]
-    [InlineData("items.fold(seed, acc => x => acc + x)", "Integer", ".Aggregate<long, long>(seed, (long acc, long x) => global::Trulic.Runtime.TrulicMath.AddInteger(acc, x))")]
+    [InlineData("items.fold(seed, acc => x => acc + x)", "Integer", ".Aggregate<long, long>(seed, (long acc, long x) => global::Trulic.Runtime.Internal.TrulicMath.AddInteger(acc, x))")]
     [InlineData("items.fold(0.5, acc => x => acc + x)", "Rational", ".Aggregate<global::Trulic.Runtime.Rational, global::Trulic.Runtime.Rational>(global::Trulic.Runtime.Rational.ParseExact(\"0.5\"), (global::Trulic.Runtime.Rational acc, global::Trulic.Runtime.Rational x) => (((global::Trulic.Runtime.Rational)(acc)) + ((global::Trulic.Runtime.Rational)(x))))")]
     public void FoldNonPinnableSeed_TargetedReturn_KeepsTodaysEmit(string call, string declared, string expected)
     {
@@ -1108,7 +1108,7 @@ public class ExpressionEmitterTests
         var emitted = ExpressionEmitter.Emit(
             TrulicParser.ParseExpression("items.fold(0, acc => x => acc + x)"));
 
-        Assert.Equal("global::Trulic.Runtime.TrulicSequence.Elements(items).Aggregate(0, (acc, x) => checked(acc + x))", emitted);
+        Assert.Equal("global::Trulic.Runtime.Internal.TrulicSequence.Elements(items).Aggregate(0, (acc, x) => checked(acc + x))", emitted);
     }
 
     [Fact]
@@ -1120,7 +1120,7 @@ public class ExpressionEmitterTests
             TrulicParser.ParseExpression("items.fold(0, acc => x => acc + x)"),
             TypeRef.Simple("Money"));
 
-        Assert.Equal("global::Trulic.Runtime.TrulicSequence.Elements(items).Aggregate(0, (acc, x) => checked(acc + x))", emitted);
+        Assert.Equal("global::Trulic.Runtime.Internal.TrulicSequence.Elements(items).Aggregate(0, (acc, x) => checked(acc + x))", emitted);
     }
 
     [Fact]

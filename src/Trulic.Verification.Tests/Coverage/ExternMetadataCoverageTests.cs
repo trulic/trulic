@@ -46,7 +46,7 @@ public class ExternMetadataCoverageTests
         var expected = external ? checks ? new[] { "Test.Metadata.Pick" } : Array.Empty<string>()
             : new[] { "Test.Metadata.Pick", "check:Test.Metadata.Pick" };
         var call = new CallRecord("Test.Metadata.Pick", [rejected ? "0" : "1"], [], checks ? 1 : 0,
-            !external && !rejected, 0, rejected ? Trulic.Runtime.Verification.CallExit.Rejected : Trulic.Runtime.Verification.CallExit.Returned,
+            !external && !rejected, 0, rejected ? Trulic.Runtime.Internal.Verification.CallExit.Rejected : Trulic.Runtime.Internal.Verification.CallExit.Returned,
             rejected ? "Bad" : "1", 0, 0);
         var rows = new[] { new VerificationResult("row", "Metadata.trulic", 1, 1, state,
             TargetFunction: "Test.Metadata.Pick", Calls: [call], Subject: new CallSpan(0, 1)) };

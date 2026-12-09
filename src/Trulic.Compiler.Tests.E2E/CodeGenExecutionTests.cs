@@ -5,7 +5,8 @@ using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal;
+using Trulic.Runtime.Internal.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;
 

@@ -6,7 +6,7 @@ using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.VerificationPolicy;
-using RuntimeClaimKind = Trulic.Runtime.Verification.ClaimKind;
+using RuntimeClaimKind = Trulic.Runtime.Internal.Verification.ClaimKind;
 
 namespace Trulic.Verification.Smt;
 
@@ -217,7 +217,7 @@ public static class ProofConjectureDispatcher
                                 Message: $"refused by the proof tier: {refusal}",
                                 TargetFunction: targetFunction,
                                 Reason: VerificationFailureReason.RefusedOperator,
-                                ClaimKind: Trulic.Runtime.Verification.ClaimKind.Forall),
+                                ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall),
                             capturedSource.Name, VerifiedProofQuery: null, WasMiss: true)
                         : () => DischargeForall(
                             capturedBlock, capturedFn, capturedModule, analysis, externTaint,
@@ -449,7 +449,7 @@ public static class ProofConjectureDispatcher
             Witness: witness,
             ProofEvidence: state == VerificationState.Verified ? dischargeResult.ProofEvidence : null,
             CrossCheck: crossCheck,
-            ClaimKind: Trulic.Runtime.Verification.ClaimKind.Forall);
+            ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall);
         IReadOnlyList<OutcomeKey>? reached = null;
         if (state == VerificationState.Verified)
         {
@@ -512,7 +512,7 @@ public static class ProofConjectureDispatcher
             TargetFunction: targetFunction,
             Reason: sampleResult.Reason ?? reason,
             SampledCases: sampleResult.CasesRun,
-            ClaimKind: Trulic.Runtime.Verification.ClaimKind.Forall,
+            ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall,
             SolverRefusal: solverRefusal,
             ThrownValidation: sampleResult.ThrownValidation), state == VerificationState.Verified ? sampleResult.Taken : null);
     }

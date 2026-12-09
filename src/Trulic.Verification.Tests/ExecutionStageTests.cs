@@ -114,7 +114,7 @@ public sealed class ExecutionStageTests : IDisposable
     private static ExecutionStage.RunFragment RunStage(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> paths,
-        Func<Trulic.Runtime.Verification.VerifyEntry, bool>? entryFilter,
+        Func<Trulic.Runtime.Internal.Verification.VerifyEntry, bool>? entryFilter,
         Action<AssemblyLoadContext>? loadContextObserver = null)
     {
         return ExecutionStage.Run(
@@ -201,7 +201,7 @@ public sealed class ExecutionStageTests : IDisposable
         // Dispose must be a loud caller error, not a race with the unload.
         Assert.Throws<ObjectDisposedException>(() => load.Stage!.DiscoverManifestEntries());
         Assert.Throws<ObjectDisposedException>(
-            () => load.Stage!.Execute(Array.Empty<Trulic.Runtime.Verification.VerifyEntry>(), CancellationToken.None));
+            () => load.Stage!.Execute(Array.Empty<Trulic.Runtime.Internal.Verification.VerifyEntry>(), CancellationToken.None));
     }
 
     [Fact]

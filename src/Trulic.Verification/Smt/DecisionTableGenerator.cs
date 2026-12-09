@@ -7,6 +7,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Verification.Smt;
 

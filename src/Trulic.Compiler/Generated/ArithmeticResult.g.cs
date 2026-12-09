@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 
@@ -22,34 +23,34 @@ public abstract record ArithmeticResult : global::System.IComparable<ArithmeticR
     /// </summary>
     public static class Variants
     {
-        public sealed record Denotes(string TypeName) : ArithmeticResult, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Denotes(string TypeName) : ArithmeticResult, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Denotes? other)
             {
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual<string>(this.TypeName, other.TypeName);
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(this.TypeName, other.TypeName);
             }
 
             public override int GetHashCode()
             {
                 int hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<string>(this.TypeName));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<string>(this.TypeName));
                 return hash;
             }
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("TypeName = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.TypeName));
+                builder.Append("TypeName = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.TypeName));
                 return true;
             }
 
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("TypeName", this.TypeName) };
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("TypeName", this.TypeName) };
         }
-        public sealed record Refused() : ArithmeticResult, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Refused() : ArithmeticResult, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
     }
 
@@ -78,7 +79,7 @@ public abstract record ArithmeticResult : global::System.IComparable<ArithmeticR
 
         static int CompareVariant0(Variants.Denotes left, Variants.Denotes right)
         {
-            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.TypeName, right.TypeName);
+            int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<string>(left.TypeName, right.TypeName);
             if (comparison0 != 0) return comparison0;
             return 0;
         }

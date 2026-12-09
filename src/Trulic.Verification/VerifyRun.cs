@@ -69,7 +69,7 @@ public sealed record VerifyRun(
 public sealed record SkippedClaim(
     string EntryName,
     string TargetFunction,
-    Trulic.Runtime.Verification.ClaimKind Kind,
+    Trulic.Runtime.Internal.Verification.ClaimKind Kind,
     string SourceFile,
     int Line,
     int Column);

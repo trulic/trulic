@@ -1,4 +1,5 @@
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Tests.Runtime;
 
@@ -456,4 +457,76 @@ public class RuntimeAbiTests
         Assert.Throws<InvalidOperationException>(() => walk(invalid));
         Assert.Null(EntryVerify.For<TrulicList<int>>());
     }
+
+    /// <summary>The host-facing domain types; everything generated code and the
+    /// verification tooling need beyond them lives under <c>Trulic.Runtime.Internal</c>.</summary>
+    private static readonly string[] HostFacingTypes =
+    [
+        "Trulic.Runtime.AliasValidationException",
+        "Trulic.Runtime.CalendarDuration",
+        "Trulic.Runtime.CalendarShiftFault",
+        "Trulic.Runtime.Collation",
+        "Trulic.Runtime.DayOfWeek",
+        "Trulic.Runtime.DaylightSavingFault",
+        "Trulic.Runtime.DomainOutcome`1",
+        "Trulic.Runtime.Draft",
+        "Trulic.Runtime.Draft`1",
+        "Trulic.Runtime.ExternFault",
+        "Trulic.Runtime.IDomainEvent",
+        "Trulic.Runtime.IDomainIntent",
+        "Trulic.Runtime.LandingRejectionException",
+        "Trulic.Runtime.Locale",
+        "Trulic.Runtime.NoRejection",
+        "Trulic.Runtime.Option",
+        "Trulic.Runtime.Option`1",
+        "Trulic.Runtime.ParseError",
+        "Trulic.Runtime.ParseResult",
+        "Trulic.Runtime.ParseResult`1",
+        "Trulic.Runtime.Rational",
+        "Trulic.Runtime.RecordValidationException",
+        "Trulic.Runtime.Result",
+        "Trulic.Runtime.Result`2",
+        "Trulic.Runtime.TransitionRejection`2",
+        "Trulic.Runtime.TrulicBytes",
+        "Trulic.Runtime.TrulicList",
+        "Trulic.Runtime.TrulicList`1",
+        "Trulic.Runtime.TrulicMap",
+        "Trulic.Runtime.TrulicMap`2",
+        "Trulic.Runtime.TrulicTagAttribute",
+        "Trulic.Runtime.TrulicTags",
+        "Trulic.Runtime.Tzdb.ZoneDatabase",
+        "Trulic.Runtime.Tzdb.ZoneRules",
+        "Trulic.Runtime.ValidationError",
+        "Trulic.Runtime.ValidationResult",
+        "Trulic.Runtime.Zone",
+    ];
+
+    [Fact]
+    public void TopLevelNamespace_ExportsExactlyTheHostFacingDomainTypes()
+    {
+        var exported = typeof(Option).Assembly.GetExportedTypes()
+            .Where(type => !type.IsNested && !IsInternalNamespace(type.Namespace))
+            .Select(type => type.FullName!)
+            .OrderBy(name => name, StringComparer.Ordinal);
+
+        Assert.Equal(HostFacingTypes.OrderBy(name => name, StringComparer.Ordinal), exported);
+    }
+
+    [Fact]
+    public void InternalNamespace_HidesEveryTypeFromEditors()
+    {
+        var plumbing = typeof(Option).Assembly.GetExportedTypes()
+            .Where(type => !type.IsNested && IsInternalNamespace(type.Namespace))
+            .ToList();
+
+        Assert.Contains(typeof(TrulicString), plumbing);
+        Assert.Contains(typeof(Trulic.Runtime.Internal.Verification.VerificationContext), plumbing);
+        Assert.All(plumbing, type => Assert.Equal(
+            System.ComponentModel.EditorBrowsableState.Never,
+            Assert.Single(type.GetCustomAttributes(typeof(System.ComponentModel.EditorBrowsableAttribute), inherit: false)
+                .Cast<System.ComponentModel.EditorBrowsableAttribute>()).State));
+    }
+
+    private static bool IsInternalNamespace(string? ns) =>
+        ns is not null && (ns == "Trulic.Runtime.Internal" || ns.StartsWith("Trulic.Runtime.Internal.", StringComparison.Ordinal));
 }

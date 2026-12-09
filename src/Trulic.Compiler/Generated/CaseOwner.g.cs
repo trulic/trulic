@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 
@@ -23,21 +24,21 @@ public abstract record CaseOwner : global::System.IComparable<CaseOwner>
     /// </summary>
     public static class Variants
     {
-        public sealed record Variant() : CaseOwner, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Variant() : CaseOwner, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        public sealed record Member() : CaseOwner, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Member() : CaseOwner, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        public sealed record TypeCase() : CaseOwner, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record TypeCase() : CaseOwner, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        public sealed record Kind() : CaseOwner, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Kind() : CaseOwner, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
     }
 

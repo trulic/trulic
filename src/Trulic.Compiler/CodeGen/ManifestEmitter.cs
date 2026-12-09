@@ -3,7 +3,7 @@ using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using RowSlotKind = Trulic.Compiler.Analysis.Binding.RowSlotKind;
 
 namespace Trulic.Compiler.CodeGen;
@@ -364,7 +364,8 @@ internal sealed class ManifestEmitSession
         sb.AppendLine("#nullable enable");
         sb.AppendLine("using System.Linq;");
         sb.AppendLine("using Trulic.Runtime;");
-        sb.AppendLine("using Trulic.Runtime.Verification;");
+        sb.AppendLine("using Trulic.Runtime.Internal;");
+        sb.AppendLine("using Trulic.Runtime.Internal.Verification;");
         sb.AppendLine();
         sb.AppendLine($"namespace {emitNamespace}.{EmittedTypeNames.ManifestSubNamespace};");
         sb.AppendLine();

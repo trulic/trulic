@@ -1,6 +1,6 @@
 using System.Reflection;
 using System.Threading;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;

@@ -72,49 +72,49 @@ Trulic.Runtime.ExternFault.Variants.Unexpected.ExceptionType.init -> void
 Trulic.Runtime.ExternFault.Variants.Unexpected.Extern.get -> string!
 Trulic.Runtime.ExternFault.Variants.Unexpected.Extern.init -> void
 Trulic.Runtime.ExternFault.Variants.Unexpected.Unexpected(string! Extern, string! ExceptionType, string! Detail) -> void
-Trulic.Runtime.Verification.IVerificationRunContext
-Trulic.Runtime.Verification.IVerificationRunContext.CancellationToken.get -> System.Threading.CancellationToken
-Trulic.Runtime.Verification.IVerificationRunContext.CapturesBindings.get -> bool
-Trulic.Runtime.Verification.IVerificationRunContext.CauseId.get -> System.Guid
-Trulic.Runtime.Verification.IVerificationRunContext.Collation.get -> Trulic.Runtime.Collation!
-Trulic.Runtime.Verification.IVerificationRunContext.Fail(string! actual, string! expected, string? message = null) -> void
-Trulic.Runtime.Verification.IVerificationRunContext.RecordBinding(int bindingId, string! name, string! renderedValue, bool pii) -> void
-Trulic.Runtime.Verification.IVerificationRunContext.Now.get -> System.DateTimeOffset
-Trulic.Runtime.Verification.IVerificationRunContext.Pass() -> void
-Trulic.Runtime.Verification.IVerificationRunContext.RecordBranch(int branchId, int outcomeId) -> void
-Trulic.Runtime.Verification.IVerificationRunContext.Refused(string! reason) -> void
-Trulic.Runtime.Verification.IVerificationRunContext.Seed.get -> ulong
-Trulic.Runtime.Verification.IVerificationRunContext.Unverified(string! reason) -> void
-Trulic.Runtime.Verification.VerifyEntry
-Trulic.Runtime.Verification.VerifyEntry.Block.get -> string!
-Trulic.Runtime.Verification.VerifyEntry.Block.init -> void
-Trulic.Runtime.Verification.VerifyEntry.Column.get -> int
-Trulic.Runtime.Verification.VerifyEntry.Column.init -> void
-Trulic.Runtime.Verification.VerifyEntry.Line.get -> int
-Trulic.Runtime.Verification.VerifyEntry.Line.init -> void
-Trulic.Runtime.Verification.VerifyEntry.LogicHash.get -> ulong
-Trulic.Runtime.Verification.VerifyEntry.LogicHash.init -> void
-Trulic.Runtime.Verification.VerifyEntry.Name.get -> string!
-Trulic.Runtime.Verification.VerifyEntry.Name.init -> void
-Trulic.Runtime.Verification.VerifyEntry.Run.get -> System.Action<Trulic.Runtime.Verification.IVerificationRunContext!>!
-Trulic.Runtime.Verification.VerifyEntry.Run.init -> void
-Trulic.Runtime.Verification.VerifyEntry.SourceFile.get -> string!
-Trulic.Runtime.Verification.VerifyEntry.SourceFile.init -> void
-Trulic.Runtime.Verification.VerifyEntry.TargetFunction.get -> string!
-Trulic.Runtime.Verification.VerifyEntry.TargetFunction.init -> void
-Trulic.Runtime.Verification.VerifyEntry.VerifyEntry(string! Name, string! SourceFile, int Line, int Column, string! Block, ulong LogicHash, System.Action<Trulic.Runtime.Verification.IVerificationRunContext!>! Run, string! TargetFunction = "") -> void
-static Trulic.Runtime.Verification.VerificationContext.Current.get -> Trulic.Runtime.Verification.IVerificationRunContext?
-static Trulic.Runtime.Verification.VerificationContext.RecordBinding<T>(int bindingId, string! name, T value) -> void
-static Trulic.Runtime.Verification.VerificationContext.RecordBindingPii<T>(int bindingId, string! name, T value) -> void
-static Trulic.Runtime.Verification.VerificationContext.RecordBranch(int branchId, int outcomeId) -> void
-static Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(int branchId, int outcomeId) -> bool
-static Trulic.Runtime.Verification.VerificationContext.RecordGuard(int branchId, int falseOutcomeId, int trueOutcomeId, bool value) -> bool
-static Trulic.Runtime.Verification.VerificationContext.Disposing<TResource, T>(TResource resource, System.Func<TResource, T>! use) -> T
-static Trulic.Runtime.Verification.VerificationContext.IsActive.get -> bool
-static Trulic.Runtime.Verification.VerificationContext.SetCurrent(Trulic.Runtime.Verification.IVerificationRunContext? context) -> void
-static Trulic.Runtime.Verification.VerificationContext.WithBinding<T>(int bindingId, string! name, T value) -> T
-static Trulic.Runtime.Verification.VerificationContext.WithBranch<T>(int branchId, int outcomeId, T value) -> T
-Trulic.Runtime.Verification.VerificationContext
+Trulic.Runtime.Internal.Verification.IVerificationRunContext
+Trulic.Runtime.Internal.Verification.IVerificationRunContext.CancellationToken.get -> System.Threading.CancellationToken
+Trulic.Runtime.Internal.Verification.IVerificationRunContext.CapturesBindings.get -> bool
+Trulic.Runtime.Internal.Verification.IVerificationRunContext.CauseId.get -> System.Guid
+Trulic.Runtime.Internal.Verification.IVerificationRunContext.Collation.get -> Trulic.Runtime.Collation!
+Trulic.Runtime.Internal.Verification.IVerificationRunContext.Fail(string! actual, string! expected, string? message = null) -> void
+Trulic.Runtime.Internal.Verification.IVerificationRunContext.RecordBinding(int bindingId, string! name, string! renderedValue, bool pii) -> void
+Trulic.Runtime.Internal.Verification.IVerificationRunContext.Now.get -> System.DateTimeOffset
+Trulic.Runtime.Internal.Verification.IVerificationRunContext.Pass() -> void
+Trulic.Runtime.Internal.Verification.IVerificationRunContext.RecordBranch(int branchId, int outcomeId) -> void
+Trulic.Runtime.Internal.Verification.IVerificationRunContext.Refused(string! reason) -> void
+Trulic.Runtime.Internal.Verification.IVerificationRunContext.Seed.get -> ulong
+Trulic.Runtime.Internal.Verification.IVerificationRunContext.Unverified(string! reason) -> void
+Trulic.Runtime.Internal.Verification.VerifyEntry
+Trulic.Runtime.Internal.Verification.VerifyEntry.Block.get -> string!
+Trulic.Runtime.Internal.Verification.VerifyEntry.Block.init -> void
+Trulic.Runtime.Internal.Verification.VerifyEntry.Column.get -> int
+Trulic.Runtime.Internal.Verification.VerifyEntry.Column.init -> void
+Trulic.Runtime.Internal.Verification.VerifyEntry.Line.get -> int
+Trulic.Runtime.Internal.Verification.VerifyEntry.Line.init -> void
+Trulic.Runtime.Internal.Verification.VerifyEntry.LogicHash.get -> ulong
+Trulic.Runtime.Internal.Verification.VerifyEntry.LogicHash.init -> void
+Trulic.Runtime.Internal.Verification.VerifyEntry.Name.get -> string!
+Trulic.Runtime.Internal.Verification.VerifyEntry.Name.init -> void
+Trulic.Runtime.Internal.Verification.VerifyEntry.Run.get -> System.Action<Trulic.Runtime.Internal.Verification.IVerificationRunContext!>!
+Trulic.Runtime.Internal.Verification.VerifyEntry.Run.init -> void
+Trulic.Runtime.Internal.Verification.VerifyEntry.SourceFile.get -> string!
+Trulic.Runtime.Internal.Verification.VerifyEntry.SourceFile.init -> void
+Trulic.Runtime.Internal.Verification.VerifyEntry.TargetFunction.get -> string!
+Trulic.Runtime.Internal.Verification.VerifyEntry.TargetFunction.init -> void
+Trulic.Runtime.Internal.Verification.VerifyEntry.VerifyEntry(string! Name, string! SourceFile, int Line, int Column, string! Block, ulong LogicHash, System.Action<Trulic.Runtime.Internal.Verification.IVerificationRunContext!>! Run, string! TargetFunction = "") -> void
+static Trulic.Runtime.Internal.Verification.VerificationContext.Current.get -> Trulic.Runtime.Internal.Verification.IVerificationRunContext?
+static Trulic.Runtime.Internal.Verification.VerificationContext.RecordBinding<T>(int bindingId, string! name, T value) -> void
+static Trulic.Runtime.Internal.Verification.VerificationContext.RecordBindingPii<T>(int bindingId, string! name, T value) -> void
+static Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranch(int branchId, int outcomeId) -> void
+static Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(int branchId, int outcomeId) -> bool
+static Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(int branchId, int falseOutcomeId, int trueOutcomeId, bool value) -> bool
+static Trulic.Runtime.Internal.Verification.VerificationContext.Disposing<TResource, T>(TResource resource, System.Func<TResource, T>! use) -> T
+static Trulic.Runtime.Internal.Verification.VerificationContext.IsActive.get -> bool
+static Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(Trulic.Runtime.Internal.Verification.IVerificationRunContext? context) -> void
+static Trulic.Runtime.Internal.Verification.VerificationContext.WithBinding<T>(int bindingId, string! name, T value) -> T
+static Trulic.Runtime.Internal.Verification.VerificationContext.WithBranch<T>(int branchId, int outcomeId, T value) -> T
+Trulic.Runtime.Internal.Verification.VerificationContext
 *REMOVED*Trulic.Runtime.TrulicList<T>.Get(int index) -> T
 *REMOVED*Trulic.Runtime.TrulicList<T>.SetItem(int index, T value) -> Trulic.Runtime.TrulicList<T>
 *REMOVED*Trulic.Runtime.TrulicList<T>.UpdateItem(int index, System.Func<T, T>! update) -> Trulic.Runtime.TrulicList<T>
@@ -124,17 +124,17 @@ Trulic.Runtime.TrulicList<T>.Set(long index, T value) -> Trulic.Runtime.TrulicLi
 Trulic.Runtime.TrulicList<T>.this[long index].get -> T
 Trulic.Runtime.TrulicList<T>.SetItem(long index, T value) -> Trulic.Runtime.TrulicList<T>
 Trulic.Runtime.TrulicList<T>.UpdateItem(long index, System.Func<T, T>! update) -> Trulic.Runtime.TrulicList<T>
-Trulic.Runtime.TrulicMath
-Trulic.Runtime.TrulicRounding
-Trulic.Runtime.TrulicRounding.Away = 6 -> Trulic.Runtime.TrulicRounding
-Trulic.Runtime.TrulicRounding.Ceiling = 5 -> Trulic.Runtime.TrulicRounding
-Trulic.Runtime.TrulicRounding.Floor = 4 -> Trulic.Runtime.TrulicRounding
-Trulic.Runtime.TrulicRounding.HalfDown = 2 -> Trulic.Runtime.TrulicRounding
-Trulic.Runtime.TrulicRounding.HalfEven = 1 -> Trulic.Runtime.TrulicRounding
-Trulic.Runtime.TrulicRounding.HalfUp = 0 -> Trulic.Runtime.TrulicRounding
-Trulic.Runtime.TrulicRounding.Truncate = 3 -> Trulic.Runtime.TrulicRounding
-static Trulic.Runtime.TrulicMath.Round(Trulic.Runtime.Rational value, int decimals, Trulic.Runtime.TrulicRounding mode) -> Trulic.Runtime.Rational
-static Trulic.Runtime.TrulicMath.RoundToIncrement(Trulic.Runtime.Rational value, Trulic.Runtime.Rational increment, Trulic.Runtime.TrulicRounding mode) -> Trulic.Runtime.Rational
+Trulic.Runtime.Internal.TrulicMath
+Trulic.Runtime.Internal.TrulicRounding
+Trulic.Runtime.Internal.TrulicRounding.Away = 6 -> Trulic.Runtime.Internal.TrulicRounding
+Trulic.Runtime.Internal.TrulicRounding.Ceiling = 5 -> Trulic.Runtime.Internal.TrulicRounding
+Trulic.Runtime.Internal.TrulicRounding.Floor = 4 -> Trulic.Runtime.Internal.TrulicRounding
+Trulic.Runtime.Internal.TrulicRounding.HalfDown = 2 -> Trulic.Runtime.Internal.TrulicRounding
+Trulic.Runtime.Internal.TrulicRounding.HalfEven = 1 -> Trulic.Runtime.Internal.TrulicRounding
+Trulic.Runtime.Internal.TrulicRounding.HalfUp = 0 -> Trulic.Runtime.Internal.TrulicRounding
+Trulic.Runtime.Internal.TrulicRounding.Truncate = 3 -> Trulic.Runtime.Internal.TrulicRounding
+static Trulic.Runtime.Internal.TrulicMath.Round(Trulic.Runtime.Rational value, int decimals, Trulic.Runtime.Internal.TrulicRounding mode) -> Trulic.Runtime.Rational
+static Trulic.Runtime.Internal.TrulicMath.RoundToIncrement(Trulic.Runtime.Rational value, Trulic.Runtime.Rational increment, Trulic.Runtime.Internal.TrulicRounding mode) -> Trulic.Runtime.Rational
 static Trulic.Runtime.TrulicList.Repeat<T>(T item, long count) -> Trulic.Runtime.TrulicList<T>
 static Trulic.Runtime.TrulicList.From<T>(System.Collections.Generic.IEnumerable<T>! items) -> Trulic.Runtime.TrulicList<T>
 static Trulic.Runtime.TrulicList.Flatten<T>(Trulic.Runtime.TrulicList<Trulic.Runtime.TrulicList<T>> lists) -> Trulic.Runtime.TrulicList<T>
@@ -143,67 +143,67 @@ static Trulic.Runtime.TrulicList.Flatten<T>(Trulic.Runtime.TrulicList<Trulic.Run
 Trulic.Runtime.ValidationError.ValidationError(string! Path, string! Code, string? Message = null) -> void
 Trulic.Runtime.ValidationError.Message.get -> string?
 override Trulic.Runtime.ValidationError.ToString() -> string!
-Trulic.Runtime.TrulicString
-static Trulic.Runtime.TrulicString.EndsWith(string! value, string! suffix) -> bool
-static Trulic.Runtime.TrulicString.EqualsIgnoringCase(string! value, string! other) -> bool
-static Trulic.Runtime.TrulicString.Join(System.Collections.Generic.IEnumerable<string!>! parts, string! separator) -> string!
-static Trulic.Runtime.TrulicString.Length(string! value) -> long
-static Trulic.Runtime.TrulicString.Length<T>(T[]! array) -> long
-static Trulic.Runtime.TrulicString.Length<T>(Trulic.Runtime.TrulicList<T> list) -> long
-static Trulic.Runtime.TrulicString.Length<TKey, TValue>(Trulic.Runtime.TrulicMap<TKey, TValue> map) -> long
-static Trulic.Runtime.TrulicString.Nfc(string! value) -> string!
-static Trulic.Runtime.TrulicString.Replace(string! value, string! old, string! replacement) -> string!
-static Trulic.Runtime.TrulicString.Slice(string! value, long start, long count) -> string!
-static Trulic.Runtime.TrulicString.StartsWith(string! value, string! prefix) -> bool
-static Trulic.Runtime.TrulicString.Trim(string! value) -> string!
-static Trulic.Runtime.TrulicString.TryNfc(string! value, out string! normalized) -> bool
-Trulic.Runtime.TrulicSort
-static Trulic.Runtime.TrulicSort.TrulicSortBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> System.Collections.Generic.IEnumerable<TSource>!
-static Trulic.Runtime.TrulicSort.TrulicSortBy<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, string!>! keySelector, Trulic.Runtime.Collation! collation) -> System.Collections.Generic.IEnumerable<TSource>!
-Trulic.Runtime.TrulicEquality
-static Trulic.Runtime.TrulicEquality.AreEqual<T>(T? left, T? right) -> bool
-static Trulic.Runtime.TrulicEquality.HashOf<T>(T? value) -> int
-Trulic.Runtime.TrulicOrdering
-static Trulic.Runtime.TrulicOrdering.Compare<T>(T? left, T? right) -> int
-static Trulic.Runtime.TrulicOrdering.ComparerOf<T>() -> System.Collections.Generic.IComparer<T>!
-Trulic.Runtime.TrulicRender
-const Trulic.Runtime.TrulicRender.Absent = "none" -> string!
-static Trulic.Runtime.TrulicRender.Describe(object? value) -> string?
-static Trulic.Runtime.TrulicRender.DescribeCase(object? value) -> string?
-Trulic.Runtime.Verification.CanonicalCapabilityDefaults
-static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.CauseId -> System.Guid
-static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.Collation -> Trulic.Runtime.Collation!
-static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.Moment -> System.DateTimeOffset
-const Trulic.Runtime.Verification.CanonicalCapabilityDefaults.Seed = 13897790337926033421 -> ulong
-Trulic.Runtime.Verification.ClaimKind
-Trulic.Runtime.Verification.ClaimKind.Verify = 0 -> Trulic.Runtime.Verification.ClaimKind
-Trulic.Runtime.Verification.ClaimKind.Forall = 1 -> Trulic.Runtime.Verification.ClaimKind
-Trulic.Runtime.Verification.ClaimKind.ModuleVc = 2 -> Trulic.Runtime.Verification.ClaimKind
-Trulic.Runtime.Verification.ClaimDescriptor
-Trulic.Runtime.Verification.ClaimDescriptor.ClaimDescriptor(string! Name, string! SourceFile, int Line, int Column, string! Block, Trulic.Runtime.Verification.ClaimKind Kind, string! TargetFunction) -> void
-Trulic.Runtime.Verification.ClaimDescriptor.Block.get -> string!
-Trulic.Runtime.Verification.ClaimDescriptor.Block.init -> void
-Trulic.Runtime.Verification.ClaimDescriptor.Column.get -> int
-Trulic.Runtime.Verification.ClaimDescriptor.Column.init -> void
-Trulic.Runtime.Verification.ClaimDescriptor.Kind.get -> Trulic.Runtime.Verification.ClaimKind
-Trulic.Runtime.Verification.ClaimDescriptor.Kind.init -> void
-Trulic.Runtime.Verification.ClaimDescriptor.Line.get -> int
-Trulic.Runtime.Verification.ClaimDescriptor.Line.init -> void
-Trulic.Runtime.Verification.ClaimDescriptor.Name.get -> string!
-Trulic.Runtime.Verification.ClaimDescriptor.Name.init -> void
-Trulic.Runtime.Verification.ClaimDescriptor.SourceFile.get -> string!
-Trulic.Runtime.Verification.ClaimDescriptor.SourceFile.init -> void
-Trulic.Runtime.Verification.ClaimDescriptor.TargetFunction.get -> string!
-Trulic.Runtime.Verification.ClaimDescriptor.TargetFunction.init -> void
-Trulic.Runtime.TrulicText
-static Trulic.Runtime.TrulicText.Of(object? value) -> string!
-static Trulic.Runtime.TrulicText.OfEnum<TEnum>(TEnum value) -> string!
-Trulic.Runtime.TrulicTruncate
-static Trulic.Runtime.TrulicTruncate.TrulicDrop<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, long count) -> System.Collections.Generic.IEnumerable<TSource>!
-static Trulic.Runtime.TrulicTruncate.TrulicTake<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, long count) -> System.Collections.Generic.IEnumerable<TSource>!
-Trulic.Runtime.TrulicMapProjections
-static Trulic.Runtime.TrulicMapProjections.TrulicKeys<TKey, TValue>(this Trulic.Runtime.TrulicMap<TKey, TValue> map) -> System.Collections.Generic.IEnumerable<TKey>!
-static Trulic.Runtime.TrulicMapProjections.TrulicValues<TKey, TValue>(this Trulic.Runtime.TrulicMap<TKey, TValue> map) -> System.Collections.Generic.IEnumerable<TValue>!
+Trulic.Runtime.Internal.TrulicString
+static Trulic.Runtime.Internal.TrulicString.EndsWith(string! value, string! suffix) -> bool
+static Trulic.Runtime.Internal.TrulicString.EqualsIgnoringCase(string! value, string! other) -> bool
+static Trulic.Runtime.Internal.TrulicString.Join(System.Collections.Generic.IEnumerable<string!>! parts, string! separator) -> string!
+static Trulic.Runtime.Internal.TrulicString.Length(string! value) -> long
+static Trulic.Runtime.Internal.TrulicString.Length<T>(T[]! array) -> long
+static Trulic.Runtime.Internal.TrulicString.Length<T>(Trulic.Runtime.TrulicList<T> list) -> long
+static Trulic.Runtime.Internal.TrulicString.Length<TKey, TValue>(Trulic.Runtime.TrulicMap<TKey, TValue> map) -> long
+static Trulic.Runtime.Internal.TrulicString.Nfc(string! value) -> string!
+static Trulic.Runtime.Internal.TrulicString.Replace(string! value, string! old, string! replacement) -> string!
+static Trulic.Runtime.Internal.TrulicString.Slice(string! value, long start, long count) -> string!
+static Trulic.Runtime.Internal.TrulicString.StartsWith(string! value, string! prefix) -> bool
+static Trulic.Runtime.Internal.TrulicString.Trim(string! value) -> string!
+static Trulic.Runtime.Internal.TrulicString.TryNfc(string! value, out string! normalized) -> bool
+Trulic.Runtime.Internal.TrulicSort
+static Trulic.Runtime.Internal.TrulicSort.TrulicSortBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> System.Collections.Generic.IEnumerable<TSource>!
+static Trulic.Runtime.Internal.TrulicSort.TrulicSortBy<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, string!>! keySelector, Trulic.Runtime.Collation! collation) -> System.Collections.Generic.IEnumerable<TSource>!
+Trulic.Runtime.Internal.TrulicEquality
+static Trulic.Runtime.Internal.TrulicEquality.AreEqual<T>(T? left, T? right) -> bool
+static Trulic.Runtime.Internal.TrulicEquality.HashOf<T>(T? value) -> int
+Trulic.Runtime.Internal.TrulicOrdering
+static Trulic.Runtime.Internal.TrulicOrdering.Compare<T>(T? left, T? right) -> int
+static Trulic.Runtime.Internal.TrulicOrdering.ComparerOf<T>() -> System.Collections.Generic.IComparer<T>!
+Trulic.Runtime.Internal.TrulicRender
+const Trulic.Runtime.Internal.TrulicRender.Absent = "none" -> string!
+static Trulic.Runtime.Internal.TrulicRender.Describe(object? value) -> string?
+static Trulic.Runtime.Internal.TrulicRender.DescribeCase(object? value) -> string?
+Trulic.Runtime.Internal.Verification.CanonicalCapabilityDefaults
+static readonly Trulic.Runtime.Internal.Verification.CanonicalCapabilityDefaults.CauseId -> System.Guid
+static readonly Trulic.Runtime.Internal.Verification.CanonicalCapabilityDefaults.Collation -> Trulic.Runtime.Collation!
+static readonly Trulic.Runtime.Internal.Verification.CanonicalCapabilityDefaults.Moment -> System.DateTimeOffset
+const Trulic.Runtime.Internal.Verification.CanonicalCapabilityDefaults.Seed = 13897790337926033421 -> ulong
+Trulic.Runtime.Internal.Verification.ClaimKind
+Trulic.Runtime.Internal.Verification.ClaimKind.Verify = 0 -> Trulic.Runtime.Internal.Verification.ClaimKind
+Trulic.Runtime.Internal.Verification.ClaimKind.Forall = 1 -> Trulic.Runtime.Internal.Verification.ClaimKind
+Trulic.Runtime.Internal.Verification.ClaimKind.ModuleVc = 2 -> Trulic.Runtime.Internal.Verification.ClaimKind
+Trulic.Runtime.Internal.Verification.ClaimDescriptor
+Trulic.Runtime.Internal.Verification.ClaimDescriptor.ClaimDescriptor(string! Name, string! SourceFile, int Line, int Column, string! Block, Trulic.Runtime.Internal.Verification.ClaimKind Kind, string! TargetFunction) -> void
+Trulic.Runtime.Internal.Verification.ClaimDescriptor.Block.get -> string!
+Trulic.Runtime.Internal.Verification.ClaimDescriptor.Block.init -> void
+Trulic.Runtime.Internal.Verification.ClaimDescriptor.Column.get -> int
+Trulic.Runtime.Internal.Verification.ClaimDescriptor.Column.init -> void
+Trulic.Runtime.Internal.Verification.ClaimDescriptor.Kind.get -> Trulic.Runtime.Internal.Verification.ClaimKind
+Trulic.Runtime.Internal.Verification.ClaimDescriptor.Kind.init -> void
+Trulic.Runtime.Internal.Verification.ClaimDescriptor.Line.get -> int
+Trulic.Runtime.Internal.Verification.ClaimDescriptor.Line.init -> void
+Trulic.Runtime.Internal.Verification.ClaimDescriptor.Name.get -> string!
+Trulic.Runtime.Internal.Verification.ClaimDescriptor.Name.init -> void
+Trulic.Runtime.Internal.Verification.ClaimDescriptor.SourceFile.get -> string!
+Trulic.Runtime.Internal.Verification.ClaimDescriptor.SourceFile.init -> void
+Trulic.Runtime.Internal.Verification.ClaimDescriptor.TargetFunction.get -> string!
+Trulic.Runtime.Internal.Verification.ClaimDescriptor.TargetFunction.init -> void
+Trulic.Runtime.Internal.TrulicText
+static Trulic.Runtime.Internal.TrulicText.Of(object? value) -> string!
+static Trulic.Runtime.Internal.TrulicText.OfEnum<TEnum>(TEnum value) -> string!
+Trulic.Runtime.Internal.TrulicTruncate
+static Trulic.Runtime.Internal.TrulicTruncate.TrulicDrop<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, long count) -> System.Collections.Generic.IEnumerable<TSource>!
+static Trulic.Runtime.Internal.TrulicTruncate.TrulicTake<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, long count) -> System.Collections.Generic.IEnumerable<TSource>!
+Trulic.Runtime.Internal.TrulicMapProjections
+static Trulic.Runtime.Internal.TrulicMapProjections.TrulicKeys<TKey, TValue>(this Trulic.Runtime.TrulicMap<TKey, TValue> map) -> System.Collections.Generic.IEnumerable<TKey>!
+static Trulic.Runtime.Internal.TrulicMapProjections.TrulicValues<TKey, TValue>(this Trulic.Runtime.TrulicMap<TKey, TValue> map) -> System.Collections.Generic.IEnumerable<TValue>!
 Trulic.Runtime.Locale
 Trulic.Runtime.Locale.Variants
 Trulic.Runtime.Locale.Variants.Invariant
@@ -212,21 +212,21 @@ Trulic.Runtime.Locale.Variants.Lithuanian
 Trulic.Runtime.Locale.Variants.Lithuanian.Lithuanian() -> void
 Trulic.Runtime.Locale.Variants.Turkic
 Trulic.Runtime.Locale.Variants.Turkic.Turkic() -> void
-Trulic.Runtime.TrulicCase
+Trulic.Runtime.Internal.TrulicCase
 static readonly Trulic.Runtime.Locale.Invariant -> Trulic.Runtime.Locale!
 static readonly Trulic.Runtime.Locale.Lithuanian -> Trulic.Runtime.Locale!
 static readonly Trulic.Runtime.Locale.Turkic -> Trulic.Runtime.Locale!
-static Trulic.Runtime.TrulicCase.ToLower(string! value, Trulic.Runtime.Locale! locale) -> string!
-static Trulic.Runtime.TrulicCase.ToUpper(string! value, Trulic.Runtime.Locale! locale) -> string!
-Trulic.Runtime.TrulicDuration
-Trulic.Runtime.TrulicDuration.Verdict
-Trulic.Runtime.TrulicDuration.Verdict.CalendarSpan = 2 -> Trulic.Runtime.TrulicDuration.Verdict
-Trulic.Runtime.TrulicDuration.Verdict.DotNet = 1 -> Trulic.Runtime.TrulicDuration.Verdict
-Trulic.Runtime.TrulicDuration.Verdict.Iso = 0 -> Trulic.Runtime.TrulicDuration.Verdict
-Trulic.Runtime.TrulicDuration.Verdict.NotADuration = 3 -> Trulic.Runtime.TrulicDuration.Verdict
-static Trulic.Runtime.TrulicDuration.Classify(string? text) -> Trulic.Runtime.TrulicDuration.Verdict
-static Trulic.Runtime.TrulicDuration.Parse(string! text) -> System.TimeSpan
-static Trulic.Runtime.TrulicDuration.TryParse(string? text, out System.TimeSpan value) -> bool
+static Trulic.Runtime.Internal.TrulicCase.ToLower(string! value, Trulic.Runtime.Locale! locale) -> string!
+static Trulic.Runtime.Internal.TrulicCase.ToUpper(string! value, Trulic.Runtime.Locale! locale) -> string!
+Trulic.Runtime.Internal.TrulicDuration
+Trulic.Runtime.Internal.TrulicDuration.Verdict
+Trulic.Runtime.Internal.TrulicDuration.Verdict.CalendarSpan = 2 -> Trulic.Runtime.Internal.TrulicDuration.Verdict
+Trulic.Runtime.Internal.TrulicDuration.Verdict.DotNet = 1 -> Trulic.Runtime.Internal.TrulicDuration.Verdict
+Trulic.Runtime.Internal.TrulicDuration.Verdict.Iso = 0 -> Trulic.Runtime.Internal.TrulicDuration.Verdict
+Trulic.Runtime.Internal.TrulicDuration.Verdict.NotADuration = 3 -> Trulic.Runtime.Internal.TrulicDuration.Verdict
+static Trulic.Runtime.Internal.TrulicDuration.Classify(string? text) -> Trulic.Runtime.Internal.TrulicDuration.Verdict
+static Trulic.Runtime.Internal.TrulicDuration.Parse(string! text) -> System.TimeSpan
+static Trulic.Runtime.Internal.TrulicDuration.TryParse(string? text, out System.TimeSpan value) -> bool
 Trulic.Runtime.DayOfWeek
 Trulic.Runtime.DayOfWeek.Variants
 Trulic.Runtime.DayOfWeek.Variants.Friday
@@ -250,8 +250,8 @@ static readonly Trulic.Runtime.DayOfWeek.Sunday -> Trulic.Runtime.DayOfWeek!
 static readonly Trulic.Runtime.DayOfWeek.Thursday -> Trulic.Runtime.DayOfWeek!
 static readonly Trulic.Runtime.DayOfWeek.Tuesday -> Trulic.Runtime.DayOfWeek!
 static readonly Trulic.Runtime.DayOfWeek.Wednesday -> Trulic.Runtime.DayOfWeek!
-Trulic.Runtime.TrulicCivil
-static Trulic.Runtime.TrulicCivil.DayOfWeekOf(int hostDayOfWeek) -> Trulic.Runtime.DayOfWeek!
+Trulic.Runtime.Internal.TrulicCivil
+static Trulic.Runtime.Internal.TrulicCivil.DayOfWeekOf(int hostDayOfWeek) -> Trulic.Runtime.DayOfWeek!
 Trulic.Runtime.Zone
 Trulic.Runtime.Zone.Equals(Trulic.Runtime.Zone? other) -> bool
 Trulic.Runtime.Zone.Id.get -> string!
@@ -294,7 +294,7 @@ Trulic.Runtime.CalendarShiftFault
 Trulic.Runtime.CalendarShiftFault.Variants
 Trulic.Runtime.CalendarShiftFault.Variants.NoSuchDayInMonth
 Trulic.Runtime.CalendarShiftFault.Variants.NoSuchDayInMonth.NoSuchDayInMonth() -> void
-Trulic.Runtime.TrulicCalendar
+Trulic.Runtime.Internal.TrulicCalendar
 override Trulic.Runtime.CalendarDuration.Equals(object? obj) -> bool
 override Trulic.Runtime.CalendarDuration.GetHashCode() -> int
 override Trulic.Runtime.CalendarDuration.ToString() -> string!
@@ -305,9 +305,9 @@ static Trulic.Runtime.CalendarDuration.OfYears(long years) -> Trulic.Runtime.Cal
 static Trulic.Runtime.CalendarDuration.operator !=(Trulic.Runtime.CalendarDuration left, Trulic.Runtime.CalendarDuration right) -> bool
 static Trulic.Runtime.CalendarDuration.operator ==(Trulic.Runtime.CalendarDuration left, Trulic.Runtime.CalendarDuration right) -> bool
 static Trulic.Runtime.CalendarShiftFault.NoSuchDayInMonth.get -> Trulic.Runtime.CalendarShiftFault!
-static Trulic.Runtime.TrulicCalendar.Between(System.DateTime from, System.DateTime to) -> Trulic.Runtime.CalendarDuration
-static Trulic.Runtime.TrulicCalendar.Clamp(System.DateTime label, Trulic.Runtime.CalendarDuration span) -> System.DateTime
-static Trulic.Runtime.TrulicCalendar.Plus(System.DateTime label, Trulic.Runtime.CalendarDuration span) -> Trulic.Runtime.Result<System.DateTime, Trulic.Runtime.CalendarShiftFault!>
+static Trulic.Runtime.Internal.TrulicCalendar.Between(System.DateTime from, System.DateTime to) -> Trulic.Runtime.CalendarDuration
+static Trulic.Runtime.Internal.TrulicCalendar.Clamp(System.DateTime label, Trulic.Runtime.CalendarDuration span) -> System.DateTime
+static Trulic.Runtime.Internal.TrulicCalendar.Plus(System.DateTime label, Trulic.Runtime.CalendarDuration span) -> Trulic.Runtime.Result<System.DateTime, Trulic.Runtime.CalendarShiftFault!>
 Trulic.Runtime.TrulicBytes
 Trulic.Runtime.TrulicBytes.TrulicBytes() -> void
 static Trulic.Runtime.TrulicBytes.Empty.get -> Trulic.Runtime.TrulicBytes
@@ -332,26 +332,26 @@ static Trulic.Runtime.TrulicBytes.operator ==(Trulic.Runtime.TrulicBytes left, T
 static Trulic.Runtime.TrulicBytes.operator !=(Trulic.Runtime.TrulicBytes left, Trulic.Runtime.TrulicBytes right) -> bool
 override Trulic.Runtime.TrulicBytes.ToString() -> string!
 Trulic.Runtime.TrulicBytes.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
-static Trulic.Runtime.TrulicString.Length(Trulic.Runtime.TrulicBytes bytes) -> long
-Trulic.Runtime.TrulicAggregate
-static Trulic.Runtime.TrulicAggregate.TrulicSum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, long>! selector) -> long
-static Trulic.Runtime.TrulicAggregate.TrulicSum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, decimal>! selector) -> Trulic.Runtime.Rational
-static Trulic.Runtime.TrulicAggregate.TrulicCount<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, bool>! predicate) -> long
-static Trulic.Runtime.TrulicAggregate.TrulicMinBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> Trulic.Runtime.Option<TSource>
-static Trulic.Runtime.TrulicAggregate.TrulicMaxBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> Trulic.Runtime.Option<TSource>
-static Trulic.Runtime.TrulicSequence.Drop(string! value, long count) -> string!
-static Trulic.Runtime.TrulicSequence.Drop<T>(System.Collections.Generic.IEnumerable<T>! source, long count) -> Trulic.Runtime.TrulicList<T>
-static Trulic.Runtime.TrulicSequence.Elements(string! value) -> System.Collections.Generic.IEnumerable<string!>!
-static Trulic.Runtime.TrulicSequence.Elements<T>(System.Collections.Generic.IEnumerable<T>! source) -> System.Collections.Generic.IEnumerable<T>!
-static Trulic.Runtime.TrulicSequence.Reverse(string! value) -> string!
-static Trulic.Runtime.TrulicSequence.Reverse<T>(System.Collections.Generic.IEnumerable<T>! source) -> Trulic.Runtime.TrulicList<T>
-static Trulic.Runtime.TrulicSequence.Take(string! value, long count) -> string!
-static Trulic.Runtime.TrulicSequence.Take<T>(System.Collections.Generic.IEnumerable<T>! source, long count) -> Trulic.Runtime.TrulicList<T>
-Trulic.Runtime.TrulicSequence
-Trulic.Runtime.TrulicEnumAliasAttribute
-Trulic.Runtime.TrulicEnumAliasAttribute.TrulicEnumAliasAttribute(string! alias) -> void
-Trulic.Runtime.TrulicEnumAliasAttribute.Alias.get -> string!
-static Trulic.Runtime.TrulicEnumAliasAttribute.TextOf(System.Enum! value) -> string!
+static Trulic.Runtime.Internal.TrulicString.Length(Trulic.Runtime.TrulicBytes bytes) -> long
+Trulic.Runtime.Internal.TrulicAggregate
+static Trulic.Runtime.Internal.TrulicAggregate.TrulicSum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, long>! selector) -> long
+static Trulic.Runtime.Internal.TrulicAggregate.TrulicSum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, decimal>! selector) -> Trulic.Runtime.Rational
+static Trulic.Runtime.Internal.TrulicAggregate.TrulicCount<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, bool>! predicate) -> long
+static Trulic.Runtime.Internal.TrulicAggregate.TrulicMinBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> Trulic.Runtime.Option<TSource>
+static Trulic.Runtime.Internal.TrulicAggregate.TrulicMaxBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> Trulic.Runtime.Option<TSource>
+static Trulic.Runtime.Internal.TrulicSequence.Drop(string! value, long count) -> string!
+static Trulic.Runtime.Internal.TrulicSequence.Drop<T>(System.Collections.Generic.IEnumerable<T>! source, long count) -> Trulic.Runtime.TrulicList<T>
+static Trulic.Runtime.Internal.TrulicSequence.Elements(string! value) -> System.Collections.Generic.IEnumerable<string!>!
+static Trulic.Runtime.Internal.TrulicSequence.Elements<T>(System.Collections.Generic.IEnumerable<T>! source) -> System.Collections.Generic.IEnumerable<T>!
+static Trulic.Runtime.Internal.TrulicSequence.Reverse(string! value) -> string!
+static Trulic.Runtime.Internal.TrulicSequence.Reverse<T>(System.Collections.Generic.IEnumerable<T>! source) -> Trulic.Runtime.TrulicList<T>
+static Trulic.Runtime.Internal.TrulicSequence.Take(string! value, long count) -> string!
+static Trulic.Runtime.Internal.TrulicSequence.Take<T>(System.Collections.Generic.IEnumerable<T>! source, long count) -> Trulic.Runtime.TrulicList<T>
+Trulic.Runtime.Internal.TrulicSequence
+Trulic.Runtime.Internal.TrulicEnumAliasAttribute
+Trulic.Runtime.Internal.TrulicEnumAliasAttribute.TrulicEnumAliasAttribute(string! alias) -> void
+Trulic.Runtime.Internal.TrulicEnumAliasAttribute.Alias.get -> string!
+static Trulic.Runtime.Internal.TrulicEnumAliasAttribute.TextOf(System.Enum! value) -> string!
 Trulic.Runtime.NoRejection
 Trulic.Runtime.TransitionRejection<TState, TError>
 Trulic.Runtime.TransitionRejection<TState, TError>.IsNotAllowed.get -> bool
@@ -369,56 +369,56 @@ Trulic.Runtime.TransitionRejection<TState, TError>.Rejected.Error.init -> void
 override Trulic.Runtime.TransitionRejection<TState, TError>.NotAllowed.ToString() -> string!
 override Trulic.Runtime.TransitionRejection<TState, TError>.Rejected.ToString() -> string!
 Trulic.Runtime.AliasValidationException.Rejection.get -> object?
-Trulic.Runtime.Landing
-static Trulic.Runtime.Landing.Land<TValue, TAlias>(TValue value, System.Func<TValue, TAlias>! land, System.Func<object!, bool>! accepts) -> TAlias
+Trulic.Runtime.Internal.Landing
+static Trulic.Runtime.Internal.Landing.Land<TValue, TAlias>(TValue value, System.Func<TValue, TAlias>! land, System.Func<object!, bool>! accepts) -> TAlias
 Trulic.Runtime.LandingRejectionException
 Trulic.Runtime.LandingRejectionException.LandingRejectionException(object! kind, Trulic.Runtime.AliasValidationException! failure) -> void
 Trulic.Runtime.LandingRejectionException.LandingRejectionException(object! kind, Trulic.Runtime.RecordValidationException! failure) -> void
 Trulic.Runtime.LandingRejectionException.Kind.get -> object!
-Trulic.Runtime.IRejectionUnion
-Trulic.Runtime.IRejectionUnion.Kind.get -> object!
-Trulic.Runtime.Verification.CallExit
-Trulic.Runtime.Verification.CallExit.Rejected = 1 -> Trulic.Runtime.Verification.CallExit
-Trulic.Runtime.Verification.CallExit.Returned = 0 -> Trulic.Runtime.Verification.CallExit
-Trulic.Runtime.Verification.CallExit.Threw = 2 -> Trulic.Runtime.Verification.CallExit
-Trulic.Runtime.Verification.IVerificationRunContext.EnterCall(string! function, int checks, object?[]! arguments, string![]! capabilityNames, object?[]! capabilities) -> int
-Trulic.Runtime.Verification.IVerificationRunContext.ExitCall(int call, int stage, int line, Trulic.Runtime.Verification.CallExit exit, object? value) -> void
-static Trulic.Runtime.Verification.VerificationContext.EnterCall(string! function, int checks, object?[]! arguments) -> long
-static Trulic.Runtime.Verification.VerificationContext.EnterCall(string! function, int checks, object?[]! arguments, string![]! capabilityNames, object?[]! capabilities) -> long
-static Trulic.Runtime.Verification.VerificationContext.Exited<T, E>(long call, long stage, long line, Trulic.Runtime.Result<T, E> value) -> Trulic.Runtime.Result<T, E>
-static Trulic.Runtime.Verification.VerificationContext.Exited<T>(long call, long stage, long line, T value) -> T
-static Trulic.Runtime.Verification.VerificationContext.Threw(long call, long stage, long line, System.Exception! exception) -> bool
-Trulic.Runtime.Verification.IVerificationSubjectRecorder
-Trulic.Runtime.Verification.IVerificationSubjectRecorder.BeginSubject(string? function) -> void
-Trulic.Runtime.Verification.IVerificationSubjectRecorder.EndSubject() -> void
-Trulic.Runtime.Verification.IVerificationSubjectRecorder.TransitionBegins(bool pins) -> void
-static Trulic.Runtime.Verification.VerificationContext.BeginSubject(string? function) -> bool
-static Trulic.Runtime.Verification.VerificationContext.CaptureThrowingCheck<T>(string! function, System.Func<T>! subject) -> object?
-static Trulic.Runtime.Verification.VerificationContext.EnterThrowingCheck(string! function) -> object?
-static Trulic.Runtime.Verification.VerificationContext.ThrowingCheck(object? subject, object! rejection) -> System.InvalidOperationException!
-static Trulic.Runtime.Verification.VerificationContext.ThrowingCheck<T>(object? subject, T rejection, System.Func<T, object!>! unwrap) -> System.InvalidOperationException!
-static Trulic.Runtime.Verification.VerificationContext.EndSubject<T>(bool begun, T value) -> T
-static Trulic.Runtime.Verification.VerificationContext.ReplayBegins() -> void
-static Trulic.Runtime.Verification.VerificationContext.TransitionBegins() -> void
+Trulic.Runtime.Internal.IRejectionUnion
+Trulic.Runtime.Internal.IRejectionUnion.Kind.get -> object!
+Trulic.Runtime.Internal.Verification.CallExit
+Trulic.Runtime.Internal.Verification.CallExit.Rejected = 1 -> Trulic.Runtime.Internal.Verification.CallExit
+Trulic.Runtime.Internal.Verification.CallExit.Returned = 0 -> Trulic.Runtime.Internal.Verification.CallExit
+Trulic.Runtime.Internal.Verification.CallExit.Threw = 2 -> Trulic.Runtime.Internal.Verification.CallExit
+Trulic.Runtime.Internal.Verification.IVerificationRunContext.EnterCall(string! function, int checks, object?[]! arguments, string![]! capabilityNames, object?[]! capabilities) -> int
+Trulic.Runtime.Internal.Verification.IVerificationRunContext.ExitCall(int call, int stage, int line, Trulic.Runtime.Internal.Verification.CallExit exit, object? value) -> void
+static Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall(string! function, int checks, object?[]! arguments) -> long
+static Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall(string! function, int checks, object?[]! arguments, string![]! capabilityNames, object?[]! capabilities) -> long
+static Trulic.Runtime.Internal.Verification.VerificationContext.Exited<T, E>(long call, long stage, long line, Trulic.Runtime.Result<T, E> value) -> Trulic.Runtime.Result<T, E>
+static Trulic.Runtime.Internal.Verification.VerificationContext.Exited<T>(long call, long stage, long line, T value) -> T
+static Trulic.Runtime.Internal.Verification.VerificationContext.Threw(long call, long stage, long line, System.Exception! exception) -> bool
+Trulic.Runtime.Internal.Verification.IVerificationSubjectRecorder
+Trulic.Runtime.Internal.Verification.IVerificationSubjectRecorder.BeginSubject(string? function) -> void
+Trulic.Runtime.Internal.Verification.IVerificationSubjectRecorder.EndSubject() -> void
+Trulic.Runtime.Internal.Verification.IVerificationSubjectRecorder.TransitionBegins(bool pins) -> void
+static Trulic.Runtime.Internal.Verification.VerificationContext.BeginSubject(string? function) -> bool
+static Trulic.Runtime.Internal.Verification.VerificationContext.CaptureThrowingCheck<T>(string! function, System.Func<T>! subject) -> object?
+static Trulic.Runtime.Internal.Verification.VerificationContext.EnterThrowingCheck(string! function) -> object?
+static Trulic.Runtime.Internal.Verification.VerificationContext.ThrowingCheck(object? subject, object! rejection) -> System.InvalidOperationException!
+static Trulic.Runtime.Internal.Verification.VerificationContext.ThrowingCheck<T>(object? subject, T rejection, System.Func<T, object!>! unwrap) -> System.InvalidOperationException!
+static Trulic.Runtime.Internal.Verification.VerificationContext.EndSubject<T>(bool begun, T value) -> T
+static Trulic.Runtime.Internal.Verification.VerificationContext.ReplayBegins() -> void
+static Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins() -> void
 Trulic.Runtime.RecordValidationException
 Trulic.Runtime.RecordValidationException.RecordValidationException(Trulic.Runtime.ValidationError! error, string! rejectionKind, string? checkLabel, string? paramName = null, string? message = null, object? rejection = null) -> void
 Trulic.Runtime.RecordValidationException.CheckLabel.get -> string?
 Trulic.Runtime.RecordValidationException.Error.get -> Trulic.Runtime.ValidationError!
 Trulic.Runtime.RecordValidationException.RejectionKind.get -> string!
 Trulic.Runtime.RecordValidationException.Rejection.get -> object?
-Trulic.Runtime.IDeclaredVariant
-Trulic.Runtime.IDeclaredVariant.Payload.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, object?>>!
-Trulic.Runtime.IRechecked
-Trulic.Runtime.IStringAlias
-Trulic.Runtime.IStringAlias.Text.get -> string!
-Trulic.Runtime.IRechecked.Recheck() -> void
-Trulic.Runtime.EntryVerify
-static Trulic.Runtime.EntryVerify.For<T>() -> System.Action<T>?
-static Trulic.Runtime.EntryVerify.Value(object? value) -> void
+Trulic.Runtime.Internal.IDeclaredVariant
+Trulic.Runtime.Internal.IDeclaredVariant.Payload.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, object?>>!
+Trulic.Runtime.Internal.IRechecked
+Trulic.Runtime.Internal.IStringAlias
+Trulic.Runtime.Internal.IStringAlias.Text.get -> string!
+Trulic.Runtime.Internal.IRechecked.Recheck() -> void
+Trulic.Runtime.Internal.EntryVerify
+static Trulic.Runtime.Internal.EntryVerify.For<T>() -> System.Action<T>?
+static Trulic.Runtime.Internal.EntryVerify.Value(object? value) -> void
 
-Trulic.Runtime.Verification.IVerificationCheckRecorder
-Trulic.Runtime.Verification.IVerificationCheckRecorder.EnterCheckCall(string! owner, int clause) -> int
-static Trulic.Runtime.Verification.VerificationContext.EnterCheckCall(string! owner, int clause) -> long
+Trulic.Runtime.Internal.Verification.IVerificationCheckRecorder
+Trulic.Runtime.Internal.Verification.IVerificationCheckRecorder.EnterCheckCall(string! owner, int clause) -> int
+static Trulic.Runtime.Internal.Verification.VerificationContext.EnterCheckCall(string! owner, int clause) -> long
 Trulic.Runtime.Rational
 Trulic.Runtime.Rational.Rational() -> void
 Trulic.Runtime.Rational.Rational(System.Numerics.BigInteger numerator) -> void
@@ -447,59 +447,59 @@ static Trulic.Runtime.Rational.operator >=(Trulic.Runtime.Rational a, Trulic.Run
 
 static Trulic.Runtime.Rational.implicit operator Trulic.Runtime.Rational(long value) -> Trulic.Runtime.Rational
 static Trulic.Runtime.Rational.implicit operator Trulic.Runtime.Rational(decimal value) -> Trulic.Runtime.Rational
-Trulic.Runtime.Rational.Round(Trulic.Runtime.Rational grid, Trulic.Runtime.TrulicRounding mode) -> Trulic.Runtime.Rational
+Trulic.Runtime.Rational.Round(Trulic.Runtime.Rational grid, Trulic.Runtime.Internal.TrulicRounding mode) -> Trulic.Runtime.Rational
 Trulic.Runtime.Rational.IsOnGrid(Trulic.Runtime.Rational grid) -> bool
 
 override Trulic.Runtime.Rational.ToString() -> string!
 
-static Trulic.Runtime.TrulicAggregate.TrulicSum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, Trulic.Runtime.Rational>! selector) -> Trulic.Runtime.Rational
+static Trulic.Runtime.Internal.TrulicAggregate.TrulicSum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, Trulic.Runtime.Rational>! selector) -> Trulic.Runtime.Rational
 
-static Trulic.Runtime.TrulicMath.AddInteger(long left, long right) -> long
-static Trulic.Runtime.TrulicMath.SubtractInteger(long left, long right) -> long
-static Trulic.Runtime.TrulicMath.MultiplyInteger(long left, long right) -> long
-static Trulic.Runtime.TrulicMath.ModInteger(long left, long right) -> long
-static Trulic.Runtime.TrulicMath.RemInteger(long left, long right) -> long
-static Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(System.Exception! exception) -> bool
+static Trulic.Runtime.Internal.TrulicMath.AddInteger(long left, long right) -> long
+static Trulic.Runtime.Internal.TrulicMath.SubtractInteger(long left, long right) -> long
+static Trulic.Runtime.Internal.TrulicMath.MultiplyInteger(long left, long right) -> long
+static Trulic.Runtime.Internal.TrulicMath.ModInteger(long left, long right) -> long
+static Trulic.Runtime.Internal.TrulicMath.RemInteger(long left, long right) -> long
+static Trulic.Runtime.Internal.Verification.VerificationContext.IsOperationalFailure(System.Exception! exception) -> bool
 
-Trulic.Runtime.TrulicAliasValidatorAttribute
-Trulic.Runtime.TrulicAliasValidatorAttribute.TrulicAliasValidatorAttribute() -> void
-Trulic.Runtime.TrulicJson
-static Trulic.Runtime.TrulicJson.ArgumentOptions(System.Text.Json.JsonSerializerOptions! options, System.Type! type, bool civilTime) -> System.Text.Json.JsonSerializerOptions!
-static Trulic.Runtime.TrulicJson.ExactOptions(System.Text.Json.JsonSerializerOptions! options) -> System.Text.Json.JsonSerializerOptions!
-static Trulic.Runtime.TrulicJson.FormatInstant(System.DateTimeOffset value) -> string!
-static Trulic.Runtime.TrulicJson.InstantStyles.get -> System.Globalization.DateTimeStyles
-static Trulic.Runtime.TrulicJson.OptionsFor(System.Text.Json.JsonSerializerOptions! options, System.Type! type, bool civilTime) -> System.Text.Json.JsonSerializerOptions!
-static Trulic.Runtime.TrulicJson.TryCivilTime<T>(string? text, out T value) -> bool
-static Trulic.Runtime.TrulicJson.TryDecimal(object? raw, out decimal value) -> bool
-static Trulic.Runtime.TrulicJson.TryInstant(object? raw, out System.DateTimeOffset value, out string! code) -> bool
-static Trulic.Runtime.TrulicJson.TryLocalDateTime(object? raw, out System.DateTime value) -> bool
-static Trulic.Runtime.TrulicJson.TryRational(object? raw, out Trulic.Runtime.Rational value) -> bool
-Trulic.Runtime.TrulicJson.CivilTimeOperation
-Trulic.Runtime.TrulicJson.CivilTimeOperation.Dispose() -> void
-static Trulic.Runtime.TrulicJson.BeginOperation(bool civilTime) -> Trulic.Runtime.TrulicJson.CivilTimeOperation
-Trulic.Runtime.TrulicJson.CivilTimeOperation.CivilTimeOperation() -> void
-static Trulic.Runtime.TrulicJson.WriteInteger(System.Text.Json.Utf8JsonWriter! writer, long value, System.Text.Json.JsonSerializerOptions! options, bool listElement = false) -> void
-Trulic.Runtime.TrulicParseSupport
-static Trulic.Runtime.TrulicParseSupport.AsList(object? raw, out System.Collections.Generic.IReadOnlyList<object?>! list) -> bool
-static Trulic.Runtime.TrulicParseSupport.AsMap(object? raw, out System.Collections.Generic.IReadOnlyDictionary<string!, object?>! map) -> bool
-static Trulic.Runtime.TrulicParseSupport.Combine(string! path, string! seg) -> string!
-static Trulic.Runtime.TrulicParseSupport.Index(string! path, int i) -> string!
-static Trulic.Runtime.TrulicParseSupport.IsNull(object? raw) -> bool
-static Trulic.Runtime.TrulicParseSupport.Key(string! path, string! key) -> string!
-static Trulic.Runtime.TrulicParseSupport.KeyValue(string! key) -> object?
-static Trulic.Runtime.TrulicParseSupport.MetaActual(object? raw) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
-static Trulic.Runtime.TrulicParseSupport.Redact(Trulic.Runtime.ParseError! e) -> Trulic.Runtime.ParseError!
-static Trulic.Runtime.TrulicParseSupport.TryBool(object? raw, out bool value) -> bool
-static Trulic.Runtime.TrulicParseSupport.TryBytes(object? raw, out Trulic.Runtime.TrulicBytes value) -> bool
-static Trulic.Runtime.TrulicParseSupport.TryDateTime(object? raw, out System.DateTime value) -> bool
-static Trulic.Runtime.TrulicParseSupport.TryDateTimeOffset(object? raw, out System.DateTimeOffset value, out string! code) -> bool
-static Trulic.Runtime.TrulicParseSupport.TryDecimal(object? raw, out decimal value) -> bool
-static Trulic.Runtime.TrulicParseSupport.TryDuration(object? raw, out System.TimeSpan value) -> bool
-static Trulic.Runtime.TrulicParseSupport.TryGuid(object? raw, out System.Guid value) -> bool
-static Trulic.Runtime.TrulicParseSupport.TryLong(object? raw, out long value) -> bool
-static Trulic.Runtime.TrulicParseSupport.TryRational(object? raw, out Trulic.Runtime.Rational value) -> bool
-static Trulic.Runtime.TrulicParseSupport.TryString(object? raw, out string! value) -> bool
-static Trulic.Runtime.TrulicParseSupport.Unwrap(object? raw) -> object?
-Trulic.Runtime.Verification.IVerificationExceptionRecorder
-Trulic.Runtime.Verification.IVerificationExceptionRecorder.RecordException(System.Exception! exception) -> void
-static Trulic.Runtime.Verification.VerificationContext.RecordException(System.Exception! exception) -> void
+Trulic.Runtime.Internal.TrulicAliasValidatorAttribute
+Trulic.Runtime.Internal.TrulicAliasValidatorAttribute.TrulicAliasValidatorAttribute() -> void
+Trulic.Runtime.Internal.TrulicJson
+static Trulic.Runtime.Internal.TrulicJson.ArgumentOptions(System.Text.Json.JsonSerializerOptions! options, System.Type! type, bool civilTime) -> System.Text.Json.JsonSerializerOptions!
+static Trulic.Runtime.Internal.TrulicJson.ExactOptions(System.Text.Json.JsonSerializerOptions! options) -> System.Text.Json.JsonSerializerOptions!
+static Trulic.Runtime.Internal.TrulicJson.FormatInstant(System.DateTimeOffset value) -> string!
+static Trulic.Runtime.Internal.TrulicJson.InstantStyles.get -> System.Globalization.DateTimeStyles
+static Trulic.Runtime.Internal.TrulicJson.OptionsFor(System.Text.Json.JsonSerializerOptions! options, System.Type! type, bool civilTime) -> System.Text.Json.JsonSerializerOptions!
+static Trulic.Runtime.Internal.TrulicJson.TryCivilTime<T>(string? text, out T value) -> bool
+static Trulic.Runtime.Internal.TrulicJson.TryDecimal(object? raw, out decimal value) -> bool
+static Trulic.Runtime.Internal.TrulicJson.TryInstant(object? raw, out System.DateTimeOffset value, out string! code) -> bool
+static Trulic.Runtime.Internal.TrulicJson.TryLocalDateTime(object? raw, out System.DateTime value) -> bool
+static Trulic.Runtime.Internal.TrulicJson.TryRational(object? raw, out Trulic.Runtime.Rational value) -> bool
+Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation
+Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation.Dispose() -> void
+static Trulic.Runtime.Internal.TrulicJson.BeginOperation(bool civilTime) -> Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation
+Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation.CivilTimeOperation() -> void
+static Trulic.Runtime.Internal.TrulicJson.WriteInteger(System.Text.Json.Utf8JsonWriter! writer, long value, System.Text.Json.JsonSerializerOptions! options, bool listElement = false) -> void
+Trulic.Runtime.Internal.TrulicParseSupport
+static Trulic.Runtime.Internal.TrulicParseSupport.AsList(object? raw, out System.Collections.Generic.IReadOnlyList<object?>! list) -> bool
+static Trulic.Runtime.Internal.TrulicParseSupport.AsMap(object? raw, out System.Collections.Generic.IReadOnlyDictionary<string!, object?>! map) -> bool
+static Trulic.Runtime.Internal.TrulicParseSupport.Combine(string! path, string! seg) -> string!
+static Trulic.Runtime.Internal.TrulicParseSupport.Index(string! path, int i) -> string!
+static Trulic.Runtime.Internal.TrulicParseSupport.IsNull(object? raw) -> bool
+static Trulic.Runtime.Internal.TrulicParseSupport.Key(string! path, string! key) -> string!
+static Trulic.Runtime.Internal.TrulicParseSupport.KeyValue(string! key) -> object?
+static Trulic.Runtime.Internal.TrulicParseSupport.MetaActual(object? raw) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+static Trulic.Runtime.Internal.TrulicParseSupport.Redact(Trulic.Runtime.ParseError! e) -> Trulic.Runtime.ParseError!
+static Trulic.Runtime.Internal.TrulicParseSupport.TryBool(object? raw, out bool value) -> bool
+static Trulic.Runtime.Internal.TrulicParseSupport.TryBytes(object? raw, out Trulic.Runtime.TrulicBytes value) -> bool
+static Trulic.Runtime.Internal.TrulicParseSupport.TryDateTime(object? raw, out System.DateTime value) -> bool
+static Trulic.Runtime.Internal.TrulicParseSupport.TryDateTimeOffset(object? raw, out System.DateTimeOffset value, out string! code) -> bool
+static Trulic.Runtime.Internal.TrulicParseSupport.TryDecimal(object? raw, out decimal value) -> bool
+static Trulic.Runtime.Internal.TrulicParseSupport.TryDuration(object? raw, out System.TimeSpan value) -> bool
+static Trulic.Runtime.Internal.TrulicParseSupport.TryGuid(object? raw, out System.Guid value) -> bool
+static Trulic.Runtime.Internal.TrulicParseSupport.TryLong(object? raw, out long value) -> bool
+static Trulic.Runtime.Internal.TrulicParseSupport.TryRational(object? raw, out Trulic.Runtime.Rational value) -> bool
+static Trulic.Runtime.Internal.TrulicParseSupport.TryString(object? raw, out string! value) -> bool
+static Trulic.Runtime.Internal.TrulicParseSupport.Unwrap(object? raw) -> object?
+Trulic.Runtime.Internal.Verification.IVerificationExceptionRecorder
+Trulic.Runtime.Internal.Verification.IVerificationExceptionRecorder.RecordException(System.Exception! exception) -> void
+static Trulic.Runtime.Internal.Verification.VerificationContext.RecordException(System.Exception! exception) -> void

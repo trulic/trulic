@@ -375,6 +375,7 @@ public static class CommonEmitter
         """
         using System.Linq;
         using Trulic.Runtime;
+        using Trulic.Runtime.Internal;
         """;
 
     public static string WrapInNamespace(string ns, string body)

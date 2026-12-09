@@ -113,15 +113,15 @@ public static class ScalarLiteralTextRules
 
     private static Diagnostic? CheckDuration(string text, string position, SourceLocation location)
     {
-        var verdict = Runtime.TrulicDuration.Classify(text);
-        if (verdict is Runtime.TrulicDuration.Verdict.Iso
-            or Runtime.TrulicDuration.Verdict.DotNet)
+        var verdict = Runtime.Internal.TrulicDuration.Classify(text);
+        if (verdict is Runtime.Internal.TrulicDuration.Verdict.Iso
+            or Runtime.Internal.TrulicDuration.Verdict.DotNet)
         {
             return null;
         }
 
         var explanation =
-            verdict == Runtime.TrulicDuration.Verdict.CalendarSpan
+            verdict == Runtime.Internal.TrulicDuration.Verdict.CalendarSpan
                 ? "a year and a month are not fixed lengths — a month is 28, 29, 30 or 31 days " +
                   "depending on where it starts — so write the span in days, hours, minutes or seconds"
                 : "write an ISO 8601 duration such as \"P180D\", \"PT1H30M\" or \"P1DT2H\", " +

@@ -143,7 +143,7 @@ public class DocClaimStatusMapTests
             """);
         var claim = Fn(module).ForallBlocks.Single();
         var skipped = new SkippedClaim(
-            "forall_F_identity", "T.F", Trulic.Runtime.Verification.ClaimKind.Forall,
+            "forall_F_identity", "T.F", Trulic.Runtime.Internal.Verification.ClaimKind.Forall,
             "T.trulic", claim.Location.Line, claim.Location.Column);
 
         var map = DocClaimStatusMap.Build(new[] { module }, Array.Empty<VerificationResult>(), new[] { skipped });

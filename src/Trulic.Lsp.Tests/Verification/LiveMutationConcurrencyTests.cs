@@ -12,7 +12,7 @@ using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Lsp.Handlers;
 using Trulic.Lsp.Verification;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Testing;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;

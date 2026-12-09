@@ -7,7 +7,7 @@ using Trulic.Compiler.Docs;
 using Trulic.Testing;
 using Trulic.Verification.Coverage;
 using Xunit;
-using CallExit = Trulic.Runtime.Verification.CallExit;
+using CallExit = Trulic.Runtime.Internal.Verification.CallExit;
 
 namespace Trulic.Verification.Tests.Coverage;
 

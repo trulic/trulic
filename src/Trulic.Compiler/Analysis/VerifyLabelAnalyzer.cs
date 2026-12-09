@@ -3,7 +3,7 @@ using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 
 namespace Trulic.Compiler.Analysis;
 

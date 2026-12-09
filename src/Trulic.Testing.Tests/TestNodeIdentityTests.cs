@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Testing.Platform.Extensions.Messages;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Testing.Internal;
 using Trulic.Testing.Tests.Fixtures;
 using Xunit;

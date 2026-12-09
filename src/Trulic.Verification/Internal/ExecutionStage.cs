@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification.Internal;

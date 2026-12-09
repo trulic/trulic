@@ -1,6 +1,6 @@
 using System;
 using System.Threading;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -16,7 +16,7 @@ public class VerificationExecutorTests
     [Fact]
     public void Run_Returns_Empty_For_Empty_Input()
     {
-        var results = VerificationExecutor.Run(System.Array.Empty<Trulic.Runtime.Verification.VerifyEntry>());
+        var results = VerificationExecutor.Run(System.Array.Empty<Trulic.Runtime.Internal.Verification.VerifyEntry>());
 
         Assert.Empty(results);
     }
@@ -26,11 +26,11 @@ public class VerificationExecutorTests
     {
         var entries = new[]
         {
-            new Trulic.Runtime.Verification.VerifyEntry(
+            new Trulic.Runtime.Internal.Verification.VerifyEntry(
                 "First", "f.trulic", 1, 1, "blk", 0UL, ctx => ctx.Pass()),
-            new Trulic.Runtime.Verification.VerifyEntry(
+            new Trulic.Runtime.Internal.Verification.VerifyEntry(
                 "Second", "f.trulic", 2, 1, "blk", 0UL, ctx => ctx.Pass()),
-            new Trulic.Runtime.Verification.VerifyEntry(
+            new Trulic.Runtime.Internal.Verification.VerifyEntry(
                 "Third", "f.trulic", 3, 1, "blk", 0UL, ctx => ctx.Pass()),
         };
 

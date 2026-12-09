@@ -64,6 +64,8 @@ Generated JSON converters apply the boundary rules in [§3.9.6](language-referen
 
 `Trulic.Runtime` ships the hand-written types that generated code and host code both depend on. Examples: `Option<T>`, `Result<T, E>`, `TrulicList<T>`, `TrulicMap<TKey, TValue>`, `ValidationError`, `DomainOutcome<T>`, the `IDomainIntent` / `IDomainEvent` markers, `TrulicTagAttribute`, and the `Verification` types the manifest binds against. This list gives examples only. The two pinned files below are the complete surface. Because every consumer's C# binds against these types, an accidental change to their public surface is a breaking change for the whole ecosystem.
 
+The top-level `Trulic.Runtime` namespace holds only host-facing domain types. The helpers generated code calls (`TrulicString`, `TrulicJson`, `TrulicParseSupport`, `Landing`, `EntryVerify`, and their peers), the marker interfaces and attributes it implements, and the verification plumbing the manifest binds against (`Trulic.Runtime.Internal.Verification`) live under `Trulic.Runtime.Internal`, hidden from editors with `[EditorBrowsable(EditorBrowsableState.Never)]`. They are public only because generated code in another assembly calls them; a host does not. `RuntimeAbiTests` pins which types the top-level namespace exports.
+
 The public surface is pinned with [`Microsoft.CodeAnalysis.PublicApiAnalyzers`](https://github.com/dotnet/roslyn-analyzers/blob/main/src/PublicApiAnalyzers/PublicApiAnalyzers.Help.md). Two checked-in files declare the API:
 
 - **`PublicAPI.Shipped.txt`** — the surface released in a shipped version.

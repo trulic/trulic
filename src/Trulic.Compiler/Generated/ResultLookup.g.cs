@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
@@ -18,34 +19,34 @@ public abstract record ResultLookup : global::System.IComparable<ResultLookup>
     /// </summary>
     public static class Variants
     {
-        public sealed record Found(ResultContract Value) : ResultLookup, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Found(ResultContract Value) : ResultLookup, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Found? other)
             {
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual<ResultContract>(this.Value, other.Value);
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<ResultContract>(this.Value, other.Value);
             }
 
             public override int GetHashCode()
             {
                 int hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<ResultContract>(this.Value));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<ResultContract>(this.Value));
                 return hash;
             }
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Value = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Value));
+                builder.Append("Value = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value));
                 return true;
             }
 
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
         }
-        public sealed record Unknown() : ResultLookup, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Unknown() : ResultLookup, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
     }
 
@@ -74,7 +75,7 @@ public abstract record ResultLookup : global::System.IComparable<ResultLookup>
 
         static int CompareVariant0(Variants.Found left, Variants.Found right)
         {
-            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<ResultContract>(left.Value, right.Value);
+            int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<ResultContract>(left.Value, right.Value);
             if (comparison0 != 0) return comparison0;
             return 0;
         }

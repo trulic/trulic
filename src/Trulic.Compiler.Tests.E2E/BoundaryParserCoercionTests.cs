@@ -35,10 +35,10 @@ public sealed class BoundaryParserCoercionTests
         Assert.All(sites, site => Assert.Equal(BranchSiteKind.Check, site.Kind));
         Assert.Equal(new[] { (3, 9), (4, 9) }, sites.Select(site => (site.Location.Line, site.Location.Column)));
         var context = new CheckContext();
-        Trulic.Runtime.Verification.VerificationContext.SetCurrent(context);
+        Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(context);
         object result;
         try { result = assembly.GetType(owner[6..])!.GetMethod("Parse")!.Invoke(null, [input])!; }
-        finally { Trulic.Runtime.Verification.VerificationContext.SetCurrent(null); }
+        finally { Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(null); }
         Assert.Equal(expectedCodes.Length == 0 ? Array.Empty<ParseError>() : [new ParseError("", expectedCodes, input == 5 ? "five" : "range")],
             ((IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!).Cast<ParseError>());
         if (expectedCodes.Length == 0)
@@ -80,10 +80,10 @@ public sealed class BoundaryParserCoercionTests
         if (scenario == "missing-earlier") input.Remove("N");
         var draft = scenario.StartsWith("draft", StringComparison.Ordinal);
         var context = new CheckContext();
-        Trulic.Runtime.Verification.VerificationContext.SetCurrent(context);
+        Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(context);
         object result;
         try { result = assembly.GetType(owner[6..])!.GetMethod(draft ? "ParseDraft" : "Parse")!.Invoke(null, [input])!; }
-        finally { Trulic.Runtime.Verification.VerificationContext.SetCurrent(null); }
+        finally { Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(null); }
         var errors = ((IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!).Cast<ParseError>();
         var expectedErrors = scenario switch {
             "failed" => new[] { new ParseError("N", "OutOfRange", "positive"), new ParseError("", "Custom:Cross", "ordered") },
@@ -123,16 +123,16 @@ public sealed class BoundaryParserCoercionTests
         Assert.Equal(Enumerable.Repeat(owner, expected.Length == 0 ? 0 : expected.Split(',').Length), context.Entered);
         Assert.Equal(context.Entered.Count, context.Exited);
         Assert.Empty(context.Stack);
-        var row = Trulic.Verification.VerificationExecutor.RunSingle(new Trulic.Runtime.Verification.VerifyEntry(
+        var row = Trulic.Verification.VerificationExecutor.RunSingle(new Trulic.Runtime.Internal.Verification.VerifyEntry(
             "parser", "Parser.trulic", 1, 1, "parser", 0, ctx => {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(ctx);
                 try { assembly.GetType(owner[6..])!.GetMethod(draft ? "ParseDraft" : "Parse")!.Invoke(null, [input]); ctx.Pass(); }
-                finally { Trulic.Runtime.Verification.VerificationContext.SetCurrent(null); }
+                finally { Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(null); }
             }, owner));
         Assert.Equal(Trulic.Verification.VerificationState.Verified, row.State);
         var clauses = expected.Length == 0 ? [] : expected.Split(',').Select(step => int.Parse(step.Split(':')[0], System.Globalization.CultureInfo.InvariantCulture)).ToArray();
         Assert.Equal(clauses.Select((clause, index) => (owner, Clause: (int?)clause, Checks: 1, Body: false, Line: 0,
-                Exit: (Trulic.Runtime.Verification.CallExit?)Trulic.Runtime.Verification.CallExit.Returned, Parent: -1, From: index, To: index + 1)),
+                Exit: (Trulic.Runtime.Internal.Verification.CallExit?)Trulic.Runtime.Internal.Verification.CallExit.Returned, Parent: -1, From: index, To: index + 1)),
             (row.Calls ?? []).Select(call => (call.Function, call.CheckClause, call.ChecksReached, call.BodyEntered, call.LastLine, call.Exit, call.Parent, call.PathFrom, call.PathTo)));
         Assert.All(row.Calls ?? [], call => { Assert.Empty(call.Arguments); Assert.Empty(call.Capabilities); });
         var executed = expected.Length == 0 ? [] : expected.Split(',').Select(step => int.Parse(step.Split(':')[0], System.Globalization.CultureInfo.InvariantCulture)).Distinct().ToArray();
@@ -187,7 +187,7 @@ public sealed class BoundaryParserCoercionTests
         return (Assembly.Load(pe.ToArray()), tables, module);
     }
 
-    private sealed class CheckContext : Trulic.Runtime.Verification.IVerificationRunContext
+    private sealed class CheckContext : Trulic.Runtime.Internal.Verification.IVerificationRunContext
     {
         public List<string> Entered { get; } = [];
         public List<string> Stack { get; } = [];
@@ -207,8 +207,8 @@ public sealed class BoundaryParserCoercionTests
         public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) { }
         public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities)
         { Entered.Add(function); Stack.Add(function); return Entered.Count - 1; }
-        public void ExitCall(int call, int stage, int line, Trulic.Runtime.Verification.CallExit exit, object? value)
-        { Assert.Equal(Trulic.Runtime.Verification.CallExit.Returned, exit); Assert.IsType<bool>(value); Exited++; Stack.RemoveAt(Stack.Count - 1); }
+        public void ExitCall(int call, int stage, int line, Trulic.Runtime.Internal.Verification.CallExit exit, object? value)
+        { Assert.Equal(Trulic.Runtime.Internal.Verification.CallExit.Returned, exit); Assert.IsType<bool>(value); Exited++; Stack.RemoveAt(Stack.Count - 1); }
     }
 
     private const string Fixture = """

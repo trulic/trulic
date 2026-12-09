@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Ast;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Testing;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;

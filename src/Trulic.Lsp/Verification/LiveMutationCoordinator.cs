@@ -10,7 +10,7 @@ using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;

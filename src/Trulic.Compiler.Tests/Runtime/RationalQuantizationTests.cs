@@ -1,5 +1,6 @@
 using System.Numerics;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Tests.Runtime;
 

@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.ObligationPolicy;
 
@@ -24,44 +25,44 @@ public abstract record HappyPathObligation : global::System.IComparable<HappyPat
         /// <summary>
         /// Nothing is owed.
         /// </summary>
-        public sealed record Satisfied() : HappyPathObligation, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Satisfied() : HappyPathObligation, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         /// <summary>
         /// No row guards the body (TRULIC3001).
         /// </summary>
-        public sealed record MissingHappyPath() : HappyPathObligation, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record MissingHappyPath() : HappyPathObligation, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         /// <summary>
         /// Outcomes no row, proof or sample takes (one TRULIC3005 each).
         /// </summary>
-        public sealed record UntakenOutcomes(long Count) : HappyPathObligation, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record UntakenOutcomes(long Count) : HappyPathObligation, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(UntakenOutcomes? other)
             {
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.Count, other.Count);
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(this.Count, other.Count);
             }
 
             public override int GetHashCode()
             {
                 int hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.Count));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<long>(this.Count));
                 return hash;
             }
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Count = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Count));
+                builder.Append("Count = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Count));
                 return true;
             }
 
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Count", this.Count) };
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Count", this.Count) };
         }
     }
 
@@ -92,7 +93,7 @@ public abstract record HappyPathObligation : global::System.IComparable<HappyPat
 
         static int CompareVariant2(Variants.UntakenOutcomes left, Variants.UntakenOutcomes right)
         {
-            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(left.Count, right.Count);
+            int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<long>(left.Count, right.Count);
             if (comparison0 != 0) return comparison0;
             return 0;
         }

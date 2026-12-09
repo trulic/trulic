@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 
@@ -22,34 +23,34 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
     /// </summary>
     public static class Variants
     {
-        public sealed record Dropped() : OverrideEffect, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Dropped() : OverrideEffect, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        public sealed record Adjusted(RenderedSeverity Severity) : OverrideEffect, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Adjusted(RenderedSeverity Severity) : OverrideEffect, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Adjusted? other)
             {
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual<RenderedSeverity>(this.Severity, other.Severity);
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<RenderedSeverity>(this.Severity, other.Severity);
             }
 
             public override int GetHashCode()
             {
                 int hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<RenderedSeverity>(this.Severity));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<RenderedSeverity>(this.Severity));
                 return hash;
             }
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Severity = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Severity));
+                builder.Append("Severity = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Severity));
                 return true;
             }
 
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Severity", this.Severity) };
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Severity", this.Severity) };
         }
     }
 
@@ -78,7 +79,7 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
 
         static int CompareVariant1(Variants.Adjusted left, Variants.Adjusted right)
         {
-            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<RenderedSeverity>(left.Severity, right.Severity);
+            int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<RenderedSeverity>(left.Severity, right.Severity);
             if (comparison0 != 0) return comparison0;
             return 0;
         }

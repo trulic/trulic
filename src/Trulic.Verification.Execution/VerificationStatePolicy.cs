@@ -1,5 +1,5 @@
 using System;
-using RuntimeClaimKind = Trulic.Runtime.Verification.ClaimKind;
+using RuntimeClaimKind = Trulic.Runtime.Internal.Verification.ClaimKind;
 using PolicyState = Trulic.Verification.VerificationPolicy.VerificationState;
 
 namespace Trulic.Verification;

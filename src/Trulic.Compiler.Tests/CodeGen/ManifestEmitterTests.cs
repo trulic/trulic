@@ -65,7 +65,7 @@ public class ManifestEmitterTests
 
         Assert.Contains("__TrulicVerificationManifest", code);
         Assert.Contains("VerifyEntries", code);
-        Assert.Contains("Trulic.Runtime.Verification", code);
+        Assert.Contains("Trulic.Runtime.Internal.Verification", code);
     }
 
     // -----------------------------------------------------------------------
@@ -172,11 +172,11 @@ public class ManifestEmitterTests
             """);
 
         Assert.Contains(
-            "global::Trulic.Runtime.TrulicOrdering.Compare<long>((long)(__comparisonActual), (long)(__expected)) <= 0",
+            "global::Trulic.Runtime.Internal.TrulicOrdering.Compare<long>((long)(__comparisonActual), (long)(__expected)) <= 0",
             code);
         // The ordering operator must not fall back to the equality path.
         Assert.DoesNotContain(
-            "global::Trulic.Runtime.TrulicEquality.AreEqual",
+            "global::Trulic.Runtime.Internal.TrulicEquality.AreEqual",
             code);
     }
 
@@ -296,7 +296,7 @@ public class ManifestEmitterTests
         // array declaration `new VerifyEntry[]`.
         var occurrences = 0;
         var index = 0;
-        while ((index = code.IndexOf("new global::Trulic.Runtime.Verification.VerifyEntry(", index, System.StringComparison.Ordinal)) != -1)
+        while ((index = code.IndexOf("new global::Trulic.Runtime.Internal.Verification.VerifyEntry(", index, System.StringComparison.Ordinal)) != -1)
         {
             occurrences++;
             index++;
@@ -477,7 +477,7 @@ public class ManifestEmitterTests
         Assert.Contains("Status.Variants.Cancelled", code);
         Assert.Contains("Reason: string", code);
         Assert.Contains(
-            "global::Trulic.Runtime.TrulicEquality.AreEqual<string>(reason, \"x\")",
+            "global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(reason, \"x\")",
             code);
         // The subject's field is not read.
         Assert.DoesNotContain("__value.Reason", code);
@@ -736,7 +736,7 @@ public class ManifestEmitterTests
             """);
 
         Assert.Contains(
-            "global::Trulic.Runtime.TrulicOrdering.Compare<object?>"
+            "global::Trulic.Runtime.Internal.TrulicOrdering.Compare<object?>"
             + "((object?)__actual, (object?)__expected) > 0",
             code,
             StringComparison.Ordinal);
@@ -868,7 +868,7 @@ public class ManifestEmitterTests
 
         foreach (var locale in new[] { "sv-SE", "de", "da" })
             Assert.Equal(1, Count(code,
-                $"global::Trulic.Runtime.Verification.VerificationContext.Disposing(global::Trulic.Runtime.Collation.For(\"{locale}\"), "));
+                $"global::Trulic.Runtime.Internal.Verification.VerificationContext.Disposing(global::Trulic.Runtime.Collation.For(\"{locale}\"), "));
         Assert.DoesNotContain("collation: global::Trulic.Runtime.Collation.For(", code);
         Assert.Equal(1, Count(code, "collation: ctx.Collation)"));
 
@@ -883,7 +883,7 @@ public class ManifestEmitterTests
             { return value; }
             """);
 
-        Assert.Equal(2, Count(nested, "global::Trulic.Runtime.Verification.VerificationContext.Disposing("));
+        Assert.Equal(2, Count(nested, "global::Trulic.Runtime.Internal.Verification.VerificationContext.Disposing("));
         Assert.DoesNotContain("collation: global::Trulic.Runtime.Collation.For(", nested);
     }
 

@@ -2,7 +2,7 @@ using System;
 using System.Globalization;
 using System.Text;
 using Microsoft.Testing.Platform.Extensions.Messages;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
 using PolicyFunctions = Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions;
 

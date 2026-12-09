@@ -7,7 +7,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
 using Diagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;

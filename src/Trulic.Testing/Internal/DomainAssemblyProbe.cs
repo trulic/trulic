@@ -12,7 +12,7 @@ namespace Trulic.Testing.Internal;
 internal static class DomainAssemblyProbe
 {
     internal static readonly string RuntimeAssemblyName =
-        AssemblyNameOf(typeof(Runtime.Verification.VerifyEntry));
+        AssemblyNameOf(typeof(Runtime.Internal.Verification.VerifyEntry));
 
     private static readonly string[] OwnAssemblies =
     {

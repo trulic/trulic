@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
@@ -22,38 +23,38 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
     /// </summary>
     public static class Variants
     {
-        public sealed record Found(string Member) : HostSpellingLookup, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Found(string Member) : HostSpellingLookup, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Found? other)
             {
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual<string>(this.Member, other.Member);
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(this.Member, other.Member);
             }
 
             public override int GetHashCode()
             {
                 int hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<string>(this.Member));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<string>(this.Member));
                 return hash;
             }
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Member = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Member));
+                builder.Append("Member = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Member));
                 return true;
             }
 
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Member", this.Member) };
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Member", this.Member) };
         }
-        public sealed record NoTrulicMember() : HostSpellingLookup, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record NoTrulicMember() : HostSpellingLookup, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        public sealed record Unknown() : HostSpellingLookup, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Unknown() : HostSpellingLookup, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
     }
 
@@ -84,7 +85,7 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
 
         static int CompareVariant0(Variants.Found left, Variants.Found right)
         {
-            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.Member, right.Member);
+            int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<string>(left.Member, right.Member);
             if (comparison0 != 0) return comparison0;
             return 0;
         }

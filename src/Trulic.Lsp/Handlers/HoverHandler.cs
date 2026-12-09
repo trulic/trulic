@@ -3,7 +3,7 @@ using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
 
 namespace Trulic.Lsp.Handlers;

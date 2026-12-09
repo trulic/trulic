@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
 using Xunit;

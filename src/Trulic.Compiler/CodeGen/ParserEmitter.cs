@@ -891,26 +891,26 @@ public static class ParserEmitter
         [{{EmittedFrameworkTypeNames.ExcludeFromCodeCoverageAttribute}}]
         internal static class __TrulicParseSupport
         {
-            internal static string Combine(string path, string seg) => global::Trulic.Runtime.TrulicParseSupport.Combine(path, seg);
-            internal static string Index(string path, int i) => global::Trulic.Runtime.TrulicParseSupport.Index(path, i);
-            internal static string Key(string path, string key) => global::Trulic.Runtime.TrulicParseSupport.Key(path, key);
-            internal static {{EmittedTypeNames.ParseError}} Redact({{EmittedTypeNames.ParseError}} e) => global::Trulic.Runtime.TrulicParseSupport.Redact(e);
-            internal static {{EmittedFrameworkTypeNames.IReadOnlyDictionary}}<string, string> MetaActual(object? raw) => global::Trulic.Runtime.TrulicParseSupport.MetaActual(raw);
-            internal static object? KeyValue(string key) => global::Trulic.Runtime.TrulicParseSupport.KeyValue(key);
-            internal static bool IsNull(object? raw) => global::Trulic.Runtime.TrulicParseSupport.IsNull(raw);
-            internal static bool AsMap(object? raw, out {{EmittedFrameworkTypeNames.IReadOnlyDictionary}}<string, object?> map) => global::Trulic.Runtime.TrulicParseSupport.AsMap(raw, out map);
-            internal static object? Unwrap(object? raw) => global::Trulic.Runtime.TrulicParseSupport.Unwrap(raw);
-            internal static bool AsList(object? raw, out {{EmittedFrameworkTypeNames.IReadOnlyList}}<object?> list) => global::Trulic.Runtime.TrulicParseSupport.AsList(raw, out list);
-            internal static bool TryString(object? raw, out string value) => global::Trulic.Runtime.TrulicParseSupport.TryString(raw, out value);
-            internal static bool TryLong(object? raw, out long value) => global::Trulic.Runtime.TrulicParseSupport.TryLong(raw, out value);
-            internal static bool TryRational(object? raw, out global::Trulic.Runtime.Rational value) => global::Trulic.Runtime.TrulicParseSupport.TryRational(raw, out value);
-            internal static bool TryDecimal(object? raw, out decimal value) => global::Trulic.Runtime.TrulicParseSupport.TryDecimal(raw, out value);
-            internal static bool TryBool(object? raw, out bool value) => global::Trulic.Runtime.TrulicParseSupport.TryBool(raw, out value);
-            internal static bool TryDuration(object? raw, out {{EmittedFrameworkTypeNames.TimeSpan}} value) => global::Trulic.Runtime.TrulicParseSupport.TryDuration(raw, out value);
-            internal static bool TryGuid(object? raw, out {{EmittedFrameworkTypeNames.Guid}} value) => global::Trulic.Runtime.TrulicParseSupport.TryGuid(raw, out value);
-            internal static bool TryDateTimeOffset(object? raw, out {{EmittedFrameworkTypeNames.DateTimeOffset}} value, out string code) => global::Trulic.Runtime.TrulicParseSupport.TryDateTimeOffset(raw, out value, out code);
-            internal static bool TryDateTime(object? raw, out {{EmittedFrameworkTypeNames.DateTime}} value) => global::Trulic.Runtime.TrulicParseSupport.TryDateTime(raw, out value);
-            internal static bool TryBytes(object? raw, out {{EmittedTypeNames.TrulicBytes}} value) => global::Trulic.Runtime.TrulicParseSupport.TryBytes(raw, out value);
+            internal static string Combine(string path, string seg) => global::Trulic.Runtime.Internal.TrulicParseSupport.Combine(path, seg);
+            internal static string Index(string path, int i) => global::Trulic.Runtime.Internal.TrulicParseSupport.Index(path, i);
+            internal static string Key(string path, string key) => global::Trulic.Runtime.Internal.TrulicParseSupport.Key(path, key);
+            internal static {{EmittedTypeNames.ParseError}} Redact({{EmittedTypeNames.ParseError}} e) => global::Trulic.Runtime.Internal.TrulicParseSupport.Redact(e);
+            internal static {{EmittedFrameworkTypeNames.IReadOnlyDictionary}}<string, string> MetaActual(object? raw) => global::Trulic.Runtime.Internal.TrulicParseSupport.MetaActual(raw);
+            internal static object? KeyValue(string key) => global::Trulic.Runtime.Internal.TrulicParseSupport.KeyValue(key);
+            internal static bool IsNull(object? raw) => global::Trulic.Runtime.Internal.TrulicParseSupport.IsNull(raw);
+            internal static bool AsMap(object? raw, out {{EmittedFrameworkTypeNames.IReadOnlyDictionary}}<string, object?> map) => global::Trulic.Runtime.Internal.TrulicParseSupport.AsMap(raw, out map);
+            internal static object? Unwrap(object? raw) => global::Trulic.Runtime.Internal.TrulicParseSupport.Unwrap(raw);
+            internal static bool AsList(object? raw, out {{EmittedFrameworkTypeNames.IReadOnlyList}}<object?> list) => global::Trulic.Runtime.Internal.TrulicParseSupport.AsList(raw, out list);
+            internal static bool TryString(object? raw, out string value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryString(raw, out value);
+            internal static bool TryLong(object? raw, out long value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryLong(raw, out value);
+            internal static bool TryRational(object? raw, out global::Trulic.Runtime.Rational value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryRational(raw, out value);
+            internal static bool TryDecimal(object? raw, out decimal value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryDecimal(raw, out value);
+            internal static bool TryBool(object? raw, out bool value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryBool(raw, out value);
+            internal static bool TryDuration(object? raw, out {{EmittedFrameworkTypeNames.TimeSpan}} value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryDuration(raw, out value);
+            internal static bool TryGuid(object? raw, out {{EmittedFrameworkTypeNames.Guid}} value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryGuid(raw, out value);
+            internal static bool TryDateTimeOffset(object? raw, out {{EmittedFrameworkTypeNames.DateTimeOffset}} value, out string code) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryDateTimeOffset(raw, out value, out code);
+            internal static bool TryDateTime(object? raw, out {{EmittedFrameworkTypeNames.DateTime}} value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryDateTime(raw, out value);
+            internal static bool TryBytes(object? raw, out {{EmittedTypeNames.TrulicBytes}} value) => global::Trulic.Runtime.Internal.TrulicParseSupport.TryBytes(raw, out value);
 
         """;
 

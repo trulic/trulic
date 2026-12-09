@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
@@ -18,34 +19,34 @@ public sealed record IntrinsicSignature(
     {
         if (other is null) return false;
         if (object.ReferenceEquals(this, other)) return true;
-        return global::Trulic.Runtime.TrulicEquality.AreEqual<ReceiverContract>(this.Receiver, other.Receiver)
-            && global::Trulic.Runtime.TrulicEquality.AreEqual<global::Trulic.Runtime.TrulicList<ArgumentContract>>(this.Arguments, other.Arguments)
-            && global::Trulic.Runtime.TrulicEquality.AreEqual<ResultContract>(this.Returns, other.Returns)
-            && global::Trulic.Runtime.TrulicEquality.AreEqual<bool>(this.AllowsProperty, other.AllowsProperty)
-            && global::Trulic.Runtime.TrulicEquality.AreEqual<bool>(this.RequiresDeclaredEquality, other.RequiresDeclaredEquality)
-            && global::Trulic.Runtime.TrulicEquality.AreEqual<MutationContract>(this.Mutation, other.Mutation);
+        return global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<ReceiverContract>(this.Receiver, other.Receiver)
+            && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<global::Trulic.Runtime.TrulicList<ArgumentContract>>(this.Arguments, other.Arguments)
+            && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<ResultContract>(this.Returns, other.Returns)
+            && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<bool>(this.AllowsProperty, other.AllowsProperty)
+            && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<bool>(this.RequiresDeclaredEquality, other.RequiresDeclaredEquality)
+            && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<MutationContract>(this.Mutation, other.Mutation);
     }
 
     public override int GetHashCode()
     {
         int hash = 17;
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<ReceiverContract>(this.Receiver));
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<global::Trulic.Runtime.TrulicList<ArgumentContract>>(this.Arguments));
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<ResultContract>(this.Returns));
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<bool>(this.AllowsProperty));
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<bool>(this.RequiresDeclaredEquality));
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<MutationContract>(this.Mutation));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<ReceiverContract>(this.Receiver));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<global::Trulic.Runtime.TrulicList<ArgumentContract>>(this.Arguments));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<ResultContract>(this.Returns));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<bool>(this.AllowsProperty));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<bool>(this.RequiresDeclaredEquality));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<MutationContract>(this.Mutation));
         return hash;
     }
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Receiver = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Receiver));
-        builder.Append(", Arguments = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Arguments));
-        builder.Append(", Returns = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Returns));
-        builder.Append(", AllowsProperty = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.AllowsProperty));
-        builder.Append(", RequiresDeclaredEquality = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.RequiresDeclaredEquality));
-        builder.Append(", Mutation = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Mutation));
+        builder.Append("Receiver = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Receiver));
+        builder.Append(", Arguments = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Arguments));
+        builder.Append(", Returns = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Returns));
+        builder.Append(", AllowsProperty = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.AllowsProperty));
+        builder.Append(", RequiresDeclaredEquality = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.RequiresDeclaredEquality));
+        builder.Append(", Mutation = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Mutation));
         return true;
     }
 
@@ -53,17 +54,17 @@ public sealed record IntrinsicSignature(
     int global::System.IComparable<IntrinsicSignature>.CompareTo(IntrinsicSignature? other)
     {
         if (other is null) return 1;
-        int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<ReceiverContract>(this.Receiver, other.Receiver);
+        int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<ReceiverContract>(this.Receiver, other.Receiver);
         if (comparison0 != 0) return comparison0;
-        int comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare<global::Trulic.Runtime.TrulicList<ArgumentContract>>(this.Arguments, other.Arguments);
+        int comparison1 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<global::Trulic.Runtime.TrulicList<ArgumentContract>>(this.Arguments, other.Arguments);
         if (comparison1 != 0) return comparison1;
-        int comparison2 = global::Trulic.Runtime.TrulicOrdering.Compare<ResultContract>(this.Returns, other.Returns);
+        int comparison2 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<ResultContract>(this.Returns, other.Returns);
         if (comparison2 != 0) return comparison2;
-        int comparison3 = global::Trulic.Runtime.TrulicOrdering.Compare<bool>(this.AllowsProperty, other.AllowsProperty);
+        int comparison3 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<bool>(this.AllowsProperty, other.AllowsProperty);
         if (comparison3 != 0) return comparison3;
-        int comparison4 = global::Trulic.Runtime.TrulicOrdering.Compare<bool>(this.RequiresDeclaredEquality, other.RequiresDeclaredEquality);
+        int comparison4 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<bool>(this.RequiresDeclaredEquality, other.RequiresDeclaredEquality);
         if (comparison4 != 0) return comparison4;
-        int comparison5 = global::Trulic.Runtime.TrulicOrdering.Compare<MutationContract>(this.Mutation, other.Mutation);
+        int comparison5 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<MutationContract>(this.Mutation, other.Mutation);
         if (comparison5 != 0) return comparison5;
         return 0;
     }

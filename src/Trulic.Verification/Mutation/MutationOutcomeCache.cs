@@ -10,7 +10,7 @@ using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Internal;
 
 namespace Trulic.Verification.Mutation;

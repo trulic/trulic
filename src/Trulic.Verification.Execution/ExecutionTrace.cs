@@ -13,7 +13,7 @@ public sealed record CallRecord(
     int ChecksReached,
     bool BodyEntered,
     int LastLine,
-    Trulic.Runtime.Verification.CallExit? Exit,
+    Trulic.Runtime.Internal.Verification.CallExit? Exit,
     string? Result,
     int PathFrom,
     int PathTo,

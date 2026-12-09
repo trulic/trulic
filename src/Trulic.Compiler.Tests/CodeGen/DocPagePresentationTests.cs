@@ -579,7 +579,7 @@ public class DocPagePresentationTests
             .Replace("doubling is even", "doubling is" + (lineBreak.Length == 0 ? " " : lineBreak) + "even", StringComparison.Ordinal);
         ModuleDecl[] modules = [TrulicParser.Parse(source), TrulicParser.Parse(Other)];
         Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var claimEntry = VerifyEntryNaming.ClaimEntryName(Trulic.Runtime.Verification.ClaimKind.Forall, "Rate",
+        var claimEntry = VerifyEntryNaming.ClaimEntryName(Trulic.Runtime.Internal.Verification.ClaimKind.Forall, "Rate",
             modules[0].Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single().Name);
         var flip = modules[0].Declarations.OfType<UnionDecl>().Single().Transitions!.Entries.Single().Arrows;
         DocEvidenceReference Row(string target, string entry) => new(target, entry, DocEvidenceReferenceKind.Row);

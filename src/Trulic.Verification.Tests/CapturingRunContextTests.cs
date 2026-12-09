@@ -1,5 +1,5 @@
 using System.Threading;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -285,8 +285,8 @@ public class CapturingRunContextTests
         ctx.RecordBranch(0, 1);
         var callee = ctx.EnterCall("M.G", 0, [], [], []);
         ctx.RecordBranch(5, 0);
-        ctx.ExitCall(callee, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, 0L);
-        ctx.ExitCall(first, 0, 4, Trulic.Runtime.Verification.CallExit.Returned, 1L);
+        ctx.ExitCall(callee, 0, 3, Trulic.Runtime.Internal.Verification.CallExit.Returned, 0L);
+        ctx.ExitCall(first, 0, 4, Trulic.Runtime.Internal.Verification.CallExit.Returned, 1L);
         ctx.EnterCall("M.F", 0, [7L], [], []);
         ctx.RecordBranch(0, 0);
         ctx.Pass();
@@ -308,7 +308,7 @@ public class CapturingRunContextTests
             DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None);
         ctx.EnterCall("M.F", 1, [1L], [], []);
         var thrown = ctx.EnterCall("M.G", 0, [], [], []);
-        ctx.ExitCall(thrown, 0, 0, Trulic.Runtime.Verification.CallExit.Threw, new InvalidOperationException("none"));
+        ctx.ExitCall(thrown, 0, 0, Trulic.Runtime.Internal.Verification.CallExit.Threw, new InvalidOperationException("none"));
         ctx.Pass();
 
         var result = ctx.ToResult(CreateEntry("Open", _ => { }), exceptionMessage: null);
@@ -333,7 +333,7 @@ public class CapturingRunContextTests
         var moment = new CountedRender("now");
         var value = new CountedRender("out");
         var call = ctx.EnterCall("M.F", 0, [argument], ["Moment"], [moment]);
-        ctx.ExitCall(call, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, value);
+        ctx.ExitCall(call, 0, 3, Trulic.Runtime.Internal.Verification.CallExit.Returned, value);
         ctx.Pass();
         Assert.Equal((0, 0, 0), (argument.Renders, moment.Renders, value.Renders));
 
@@ -356,7 +356,7 @@ public class CapturingRunContextTests
         var argument = new CountedRender("arg");
         var value = new CountedRender("out");
         var call = ctx.EnterCall("M.F", 0, [argument], [], []);
-        ctx.ExitCall(call, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, value);
+        ctx.ExitCall(call, 0, 3, Trulic.Runtime.Internal.Verification.CallExit.Returned, value);
         ctx.RecordBranch(0, 1);
         ctx.Pass();
 
@@ -380,9 +380,9 @@ public class CapturingRunContextTests
             CreateEntry("Passes", ctx =>
             {
                 var returned = ctx.EnterCall("M.F", 0, [new ThrowingRender()], ["Moment"], [new ThrowingRender()]);
-                ctx.ExitCall(returned, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, new ThrowingRender());
+                ctx.ExitCall(returned, 0, 3, Trulic.Runtime.Internal.Verification.CallExit.Returned, new ThrowingRender());
                 var threw = ctx.EnterCall("M.G", 0, [], [], []);
-                ctx.ExitCall(threw, 0, 4, Trulic.Runtime.Verification.CallExit.Threw, new ThrowingMessage());
+                ctx.ExitCall(threw, 0, 4, Trulic.Runtime.Internal.Verification.CallExit.Threw, new ThrowingMessage());
                 ctx.Pass();
             }),
             CreateEntry("Next", ctx => ctx.Pass()),
@@ -410,7 +410,7 @@ public class CapturingRunContextTests
                 var call = ctx.EnterCall("M.F", 0, [argument], [], []);
                 ctx.RecordBranch(0, 1);
                 ctx.RecordBinding(0, "n", "7", pii: false);
-                ctx.ExitCall(call, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, 7L);
+                ctx.ExitCall(call, 0, 3, Trulic.Runtime.Internal.Verification.CallExit.Returned, 7L);
                 ctx.Fail("7", "8");
             }),
         ]));

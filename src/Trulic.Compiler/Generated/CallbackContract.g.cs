@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
@@ -18,87 +19,87 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
     /// </summary>
     public static class Variants
     {
-        public sealed record NoCallback() : CallbackContract, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record NoCallback() : CallbackContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        public sealed record Element(long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Element(long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Element? other)
             {
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.ArgumentIndex, other.ArgumentIndex);
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(this.ArgumentIndex, other.ArgumentIndex);
             }
 
             public override int GetHashCode()
             {
                 int hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.ArgumentIndex));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<long>(this.ArgumentIndex));
                 return hash;
             }
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.ArgumentIndex));
+                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.ArgumentIndex));
                 return true;
             }
 
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
         }
-        public sealed record Fold(long SeedIndex, long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Fold(long SeedIndex, long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Fold? other)
             {
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.SeedIndex, other.SeedIndex)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.ArgumentIndex, other.ArgumentIndex);
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(this.SeedIndex, other.SeedIndex)
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(this.ArgumentIndex, other.ArgumentIndex);
             }
 
             public override int GetHashCode()
             {
                 int hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.SeedIndex));
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.ArgumentIndex));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<long>(this.SeedIndex));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<long>(this.ArgumentIndex));
                 return hash;
             }
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("SeedIndex = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.SeedIndex));
-                builder.Append(", ArgumentIndex = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.ArgumentIndex));
+                builder.Append("SeedIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.SeedIndex));
+                builder.Append(", ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.ArgumentIndex));
                 return true;
             }
 
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("SeedIndex", this.SeedIndex), new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("SeedIndex", this.SeedIndex), new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
         }
-        public sealed record Reduce(long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Reduce(long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Reduce? other)
             {
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.ArgumentIndex, other.ArgumentIndex);
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(this.ArgumentIndex, other.ArgumentIndex);
             }
 
             public override int GetHashCode()
             {
                 int hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.ArgumentIndex));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<long>(this.ArgumentIndex));
                 return hash;
             }
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.ArgumentIndex));
+                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.ArgumentIndex));
                 return true;
             }
 
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
         }
     }
 
@@ -133,23 +134,23 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
 
         static int CompareVariant1(Variants.Element left, Variants.Element right)
         {
-            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
+            int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
 
         static int CompareVariant2(Variants.Fold left, Variants.Fold right)
         {
-            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(left.SeedIndex, right.SeedIndex);
+            int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<long>(left.SeedIndex, right.SeedIndex);
             if (comparison0 != 0) return comparison0;
-            int comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
+            int comparison1 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
             if (comparison1 != 0) return comparison1;
             return 0;
         }
 
         static int CompareVariant3(Variants.Reduce left, Variants.Reduce right)
         {
-            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
+            int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
             if (comparison0 != 0) return comparison0;
             return 0;
         }

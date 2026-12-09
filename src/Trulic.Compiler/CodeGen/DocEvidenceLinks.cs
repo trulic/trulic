@@ -1,6 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Docs;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 
 namespace Trulic.Compiler.CodeGen;
 

@@ -209,7 +209,7 @@ internal static class InvariantPreservationGenerator
             Witness: check.Witness,
             Tier: VcTier.Background,
             Help: check.Help,
-            ClaimKind: Trulic.Runtime.Verification.ClaimKind.ModuleVc);
+            ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.ModuleVc);
     }
 
     private static HashSet<string> CollectAssignedFields(

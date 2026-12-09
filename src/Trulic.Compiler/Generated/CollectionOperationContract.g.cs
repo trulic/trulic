@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
@@ -17,31 +18,31 @@ public sealed record CollectionOperationContract(
     {
         if (other is null) return false;
         if (object.ReferenceEquals(this, other)) return true;
-        return global::Trulic.Runtime.TrulicEquality.AreEqual<CollectionReceiverContract>(this.Receiver, other.Receiver)
-            && global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.Arity, other.Arity)
-            && global::Trulic.Runtime.TrulicEquality.AreEqual<CallbackContract>(this.Callback, other.Callback)
-            && global::Trulic.Runtime.TrulicEquality.AreEqual<CollectionResultContract>(this.Returns, other.Returns)
-            && global::Trulic.Runtime.TrulicEquality.AreEqual<bool>(this.AllowsProperty, other.AllowsProperty);
+        return global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<CollectionReceiverContract>(this.Receiver, other.Receiver)
+            && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(this.Arity, other.Arity)
+            && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<CallbackContract>(this.Callback, other.Callback)
+            && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<CollectionResultContract>(this.Returns, other.Returns)
+            && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<bool>(this.AllowsProperty, other.AllowsProperty);
     }
 
     public override int GetHashCode()
     {
         int hash = 17;
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<CollectionReceiverContract>(this.Receiver));
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.Arity));
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<CallbackContract>(this.Callback));
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<CollectionResultContract>(this.Returns));
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<bool>(this.AllowsProperty));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<CollectionReceiverContract>(this.Receiver));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<long>(this.Arity));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<CallbackContract>(this.Callback));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<CollectionResultContract>(this.Returns));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<bool>(this.AllowsProperty));
         return hash;
     }
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Receiver = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Receiver));
-        builder.Append(", Arity = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Arity));
-        builder.Append(", Callback = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Callback));
-        builder.Append(", Returns = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Returns));
-        builder.Append(", AllowsProperty = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.AllowsProperty));
+        builder.Append("Receiver = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Receiver));
+        builder.Append(", Arity = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Arity));
+        builder.Append(", Callback = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Callback));
+        builder.Append(", Returns = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Returns));
+        builder.Append(", AllowsProperty = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.AllowsProperty));
         return true;
     }
 
@@ -49,15 +50,15 @@ public sealed record CollectionOperationContract(
     int global::System.IComparable<CollectionOperationContract>.CompareTo(CollectionOperationContract? other)
     {
         if (other is null) return 1;
-        int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<CollectionReceiverContract>(this.Receiver, other.Receiver);
+        int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<CollectionReceiverContract>(this.Receiver, other.Receiver);
         if (comparison0 != 0) return comparison0;
-        int comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(this.Arity, other.Arity);
+        int comparison1 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<long>(this.Arity, other.Arity);
         if (comparison1 != 0) return comparison1;
-        int comparison2 = global::Trulic.Runtime.TrulicOrdering.Compare<CallbackContract>(this.Callback, other.Callback);
+        int comparison2 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<CallbackContract>(this.Callback, other.Callback);
         if (comparison2 != 0) return comparison2;
-        int comparison3 = global::Trulic.Runtime.TrulicOrdering.Compare<CollectionResultContract>(this.Returns, other.Returns);
+        int comparison3 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<CollectionResultContract>(this.Returns, other.Returns);
         if (comparison3 != 0) return comparison3;
-        int comparison4 = global::Trulic.Runtime.TrulicOrdering.Compare<bool>(this.AllowsProperty, other.AllowsProperty);
+        int comparison4 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<bool>(this.AllowsProperty, other.AllowsProperty);
         if (comparison4 != 0) return comparison4;
         return 0;
     }
@@ -180,7 +181,7 @@ internal sealed class __Trulic27CollectionOperationContract5ArityForm : global::
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        global::Trulic.Runtime.TrulicJson.WriteInteger(writer, value, options);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value, options);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)

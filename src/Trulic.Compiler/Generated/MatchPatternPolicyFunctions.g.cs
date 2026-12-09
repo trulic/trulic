@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 
@@ -307,7 +308,7 @@ public static class MatchPatternPolicyFunctions
     {
         #line default
         #line 300 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-        return global::Trulic.Runtime.TrulicString.EqualsIgnoringCase(binder, caseName);
+        return global::Trulic.Runtime.Internal.TrulicString.EqualsIgnoringCase(binder, caseName);
         #line default
     }
 

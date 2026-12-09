@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 using Trulic.Runtime.Tzdb;
 
 namespace Trulic.Compiler.Tests.Runtime;
