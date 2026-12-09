@@ -52,17 +52,17 @@ internal sealed class CoreEmitContext
         var names = ImmutableDictionary.CreateBuilder<int, string>();
         foreach (var local in locals)
         {
-            var name = local.Kind is CoreLocalKind.Scrutinee or CoreLocalKind.Temporary
+            var raw = local.Kind is CoreLocalKind.Scrutinee or CoreLocalKind.Temporary
                 ? $"__{local.SourceName}{local.Id}"
-                : CSharpSpelling.EscapeCSharpIdentifier(local.SourceName);
-            if (!taken.Add(name))
+                : local.SourceName;
+            if (!taken.Add(raw))
             {
-                var stem = $"{name}__{local.Id}";
-                name = stem;
-                for (var n = 2; !taken.Add(name); n++)
-                    name = $"{stem}_{n}";
+                var stem = $"{raw}__{local.Id}";
+                raw = stem;
+                for (var n = 2; !taken.Add(raw); n++)
+                    raw = $"{stem}_{n}";
             }
-            names[local.Id] = name;
+            names[local.Id] = CSharpSpelling.EscapeCSharpIdentifier(raw);
         }
         return new CoreEmitContext(Module, Writer, Names, names.ToImmutable(), new BranchIds(), landing: null);
     }

@@ -48,6 +48,7 @@ internal static class CoreText
         CoreOptionValue option => $"{Of(option.Option)}.value",
         CoreResultValue result => $"{Of(result.Result)}.ok",
         CoreResultError error => $"{Of(error.Result)}.error",
+        CoreRejectionKind kind => $"{Of(kind.Rejection)}.kind",
         CoreNarrowed narrowed => $"({Of(narrowed.Value)} as {Name(narrowed.Type)})",
         CoreDecision decision =>
             $"{decision.Kind.ToString().ToLowerInvariant()} ({List(decision.Scrutinees)}) {{ {string.Join("; ", decision.Branches.Select(Of))} }}",

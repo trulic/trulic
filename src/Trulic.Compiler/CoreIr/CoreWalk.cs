@@ -254,6 +254,9 @@ internal static class CoreWalk
             case CoreResultError error:
                 yield return error.Result;
                 break;
+            case CoreRejectionKind kind:
+                yield return kind.Rejection;
+                break;
             case CoreNarrowed narrowed:
                 yield return narrowed.Value;
                 break;

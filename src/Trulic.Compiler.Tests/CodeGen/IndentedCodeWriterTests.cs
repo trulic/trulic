@@ -180,6 +180,24 @@ public sealed class IndentedCodeWriterTests
             $"{EmittedTypeNames.Result}.Error<long, E>(E.From(k))", new LandingFrame("long", "E", ErrorIsUnion: true).Rejection("k"));
     }
 
+    [Fact]
+    public void CoreEmitContext_CollisionCheck_ComparesUnescapedKeywordIdentifiers()
+    {
+        var module = LowerClean(Landing);
+        var locals = System.Collections.Immutable.ImmutableArray.Create(
+            new CoreLocal(0, "class", null, CoreLocalKind.Parameter),
+            new CoreLocal(1, "class__3", null, CoreLocalKind.Parameter),
+            new CoreLocal(2, "other", null, CoreLocalKind.Parameter),
+            new CoreLocal(3, "class", null, CoreLocalKind.PatternBinder));
+
+        var context = new CoreEmitContext(module, new IndentedCodeWriter()).ForBody(locals);
+
+        Assert.Equal("@class", context.NameOf(locals[0]));
+        Assert.Equal("class__3", context.NameOf(locals[1]));
+        Assert.Equal("other", context.NameOf(locals[2]));
+        Assert.Equal("class__3_2", context.NameOf(locals[3]));
+    }
+
     private static CoreModule LowerClean(string source)
     {
         var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);

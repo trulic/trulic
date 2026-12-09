@@ -43,10 +43,11 @@ internal sealed partial class CoreLowerer
     private CoreHandling HandlingOf(RejectionHandling handling) => new(
         _analysis.BindType(handling.Success),
         _analysis.BindTypeIn(handling.Errors, handling.ErrorsModule) ?? _analysis.BindType(handling.Errors),
-        [.. handling.Kinds], handling.SuccessAliasHops, handling.SubjectEmits);
+        [.. handling.Kinds], handling.SuccessAliasHops, handling.SubjectEmits,
+        handling.Owners is { Count: > 0 } owners ? [.. owners.Select(HandlingOf)] : []);
 
     /// <summary>An arm of a <c>match</c> over a rejecting call: a wildcard takes every result, a value arm tests the
-    /// success value, and a kind arm tests the rejection.</summary>
+    /// success value, and a kind arm tests the rejection (or its <c>Kind</c> when an alias combines error owners).</summary>
     private (CoreTest Test, ImmutableArray<CoreBinding> Bindings) HandledArm(
         BoundPattern pattern, CoreExpr result, RejectionHandling form, CoreHandling handling)
     {
@@ -55,11 +56,36 @@ internal sealed partial class CoreLowerer
             return (new CoreTrue(origin), []);
         var valueArm = RejectionSites.ValueBinding(form, pattern.Syntax) is not null
             || RejectionSites.IsValueArm(form, pattern.Syntax, _analysis);
-        CoreExpr inner = valueArm
-            ? new CoreResultValue(origin, handling.Success, result, handling.SuccessAliasHops)
-            : new CoreResultError(origin, handling.Errors, result);
+        CoreExpr inner;
+        if (valueArm)
+        {
+            inner = new CoreResultValue(origin, handling.Success, result, handling.SuccessAliasHops);
+        }
+        else
+        {
+            CoreExpr error = new CoreResultError(origin, handling.Errors, result);
+            inner = handling.Owners.Length > 0
+                ? new CoreRejectionKind(origin, MultiOwnerKindType(pattern, handling), error)
+                : error;
+        }
         var (test, bindings) = Test(pattern, inner);
         return (All(origin, [new CoreResultTest(origin, result, IsError: !valueArm), test]), bindings);
+    }
+
+    private static BoundType? MultiOwnerKindType(BoundPattern pattern, CoreHandling handling)
+    {
+        var casePattern = pattern.Case;
+        if (casePattern is BoundVariantPattern variant)
+        {
+            if (OwnerOf(variant.Symbol) is { } symbolOwner)
+                return symbolOwner;
+            if (variant.UnionOwner is { } unionName
+                && handling.Owners.FirstOrDefault(owner => owner.Errors?.Type.Name == unionName) is { Errors: { } matched })
+                return matched;
+            if (handling.Owners.FirstOrDefault(owner => owner.Kinds.Contains(variant.Variant)) is { Errors: { } byKind })
+                return byKind;
+        }
+        return casePattern.Slot ?? pattern.Slot;
     }
 
     private CoreDecision LowerTable(BoundTable table)
@@ -120,12 +146,22 @@ internal sealed partial class CoreLowerer
             case BoundWildcardPattern:
                 return;
             case BoundBinderPattern binder:
-                bindings.Add(new CoreBinding(origin, DeclareBinder(binder, value.Type), value));
+                bindings.Add(new CoreBinding(origin, DeclareBinder(binder, binder.Type ?? binder.Slot ?? value.Type), value));
                 return;
             case BoundAsPattern @as:
+            {
                 Collect(@as.Inner, value, tests, bindings);
-                bindings.Add(new CoreBinding(origin, DeclareBinder(@as.Binder, @as.Inner.Slot ?? @as.Slot ?? value.Type), value));
+                var binderType = @as.Binder.Type
+                    ?? (@as.Inner is BoundTypeCasePattern typeCase ? typeCase.CaseType.Type : null)
+                    ?? @as.Inner.Slot ?? @as.Slot ?? value.Type;
+                var boundValue = @as.Inner is BoundTypeCasePattern
+                    || binderType?.Identity is BoundTypeIdentity.Case
+                    || (binderType is not null && value.Type is not null && !ModuleAnalysis.SameType(binderType, value.Type))
+                        ? new CoreNarrowed(origin, binderType, value)
+                        : value;
+                bindings.Add(new CoreBinding(origin, DeclareBinder(@as.Binder, binderType), boundValue));
                 return;
+            }
             case BoundLiteralPattern literal:
                 tests.Add(new CoreEqualsTest(origin, value, LowerExpr(literal.Value)));
                 return;
@@ -229,7 +265,7 @@ internal sealed partial class CoreLowerer
 
     private CoreLocal DeclareBinder(BoundBinderPattern binder, BoundType? type)
     {
-        var local = Declare(binder.Name, binder.Slot ?? binder.Type ?? type, CoreLocalKind.PatternBinder, binder.Syntax);
+        var local = Declare(binder.Name, type ?? binder.Type ?? binder.Slot, CoreLocalKind.PatternBinder, binder.Syntax);
         if (binder.Symbol is BoundPatternBinderSymbol { Binder: var declared })
             _scope.Alias(declared, local);
         return local;
@@ -288,11 +324,76 @@ internal sealed partial class CoreLowerer
             var fieldResolution = fieldType is null ? null : _analysis.ResolveBaseType(fieldType);
             var fieldBase = fieldResolution?.Base ?? fieldType;
             CoreExpr current = UnwrapAliasIfNeeded(at, fieldBase, fieldResolution, new CoreMember(at, fieldType, receiver, name));
+            var statements = ImmutableArray.CreateBuilder<CoreStmt>();
             var nested = new List<Update>();
+            var indexedRun = new List<Update>();
+
+            void FlushNested()
+            {
+                if (nested.Count == 0)
+                    return;
+                current = BuildUpdate(at, fieldBase, current, nested, RecheckOf(fieldBase, land: false));
+                nested.Clear();
+            }
+
+            void FlushIndexed()
+            {
+                if (indexedRun.Count == 0)
+                    return;
+                var (isMap, element) = CollectionElement(fieldBase);
+                var batches = GroupIndexedItems(indexedRun);
+                for (var batchIndex = 0; batchIndex < batches.Count; batchIndex++)
+                {
+                    var batch = batches[batchIndex];
+                    var first = batch[0];
+                    var elemAt = CoreOrigin.Of(first.Written);
+                    var position = LowerExpr(first.Path[0].Index!);
+                    CoreExpr replacement;
+                    if (first.Path.Length == 1)
+                    {
+                        replacement = LowerExpr(first.Value);
+                    }
+                    else
+                    {
+                        // Bind the collection and index to temporaries so element reads and updates share references
+                        // rather than duplicating subtrees.
+                        if (current is not CoreLocalRef)
+                        {
+                            var colLocal = Declare("collection", fieldBase ?? current.Type, CoreLocalKind.Temporary, key: null);
+                            statements.Add(new CoreLet(at, colLocal, current));
+                            current = new CoreLocalRef(at, colLocal.Type, colLocal);
+                        }
+                        if (position is not (CoreLocalRef or CoreLiteral))
+                        {
+                            var idxLocal = Declare("index", position.Type, CoreLocalKind.Temporary, key: null);
+                            statements.Add(new CoreLet(elemAt, idxLocal, position));
+                            position = new CoreLocalRef(elemAt, idxLocal.Type, idxLocal);
+                        }
+                        var elemResolution = element is null ? null : _analysis.ResolveBaseType(element);
+                        var elemBase = elemResolution?.Base ?? element;
+                        var elemRead = UnwrapAliasIfNeeded(elemAt, elemBase, elemResolution, new CoreIndex(elemAt, element, current, position));
+                        var subUpdates = batch.Select(item => item with { Path = item.Path.RemoveAt(0) }).ToList();
+                        var elemUpdate = BuildUpdate(elemAt, elemBase, elemRead, subUpdates, RecheckOf(elemBase, land: false));
+                        replacement = WrapAliasIfNeeded(elemAt, element, elemResolution, elemUpdate);
+                    }
+                    current = isMap
+                        ? new CoreMapUpdate(elemAt, fieldBase, current, position, replacement)
+                        : new CoreListUpdate(elemAt, fieldBase, current, position, replacement);
+                    if (batchIndex + 1 < batches.Count)
+                    {
+                        var nextCol = Declare("collection", fieldBase ?? current.Type, CoreLocalKind.Temporary, key: null);
+                        statements.Add(new CoreLet(elemAt, nextCol, current));
+                        current = new CoreLocalRef(elemAt, nextCol.Type, nextCol);
+                    }
+                }
+                indexedRun.Clear();
+            }
+
             foreach (var item in items)
             {
-                if (item.Path[0].Index is not { } index)
+                if (item.Path[0].Index is null)
                 {
+                    FlushIndexed();
                     if (item.Path.Length == 1)
                     {
                         current = UnwrapAliasIfNeeded(at, fieldBase, fieldResolution, LowerExpr(item.Value));
@@ -304,35 +405,14 @@ internal sealed partial class CoreLowerer
                     }
                     continue;
                 }
-                if (nested.Count > 0)
-                {
-                    current = BuildUpdate(at, fieldBase, current, nested, RecheckOf(fieldBase, land: false));
-                    nested.Clear();
-                }
-                var (isMap, element) = CollectionElement(fieldBase);
-                var position = LowerExpr(index);
-                CoreExpr replacement;
-                if (item.Path.Length == 1)
-                {
-                    replacement = LowerExpr(item.Value);
-                }
-                else
-                {
-                    var elemAt = CoreOrigin.Of(item.Written);
-                    var elemResolution = element is null ? null : _analysis.ResolveBaseType(element);
-                    var elemBase = elemResolution?.Base ?? element;
-                    var elemRead = UnwrapAliasIfNeeded(elemAt, elemBase, elemResolution, new CoreIndex(at, element, current, position));
-                    var elemUpdate = BuildUpdate(
-                        elemAt, elemBase, elemRead, [item with { Path = item.Path.RemoveAt(0) }], RecheckOf(elemBase, land: false));
-                    replacement = WrapAliasIfNeeded(elemAt, element, elemResolution, elemUpdate);
-                }
-                current = isMap
-                    ? new CoreMapUpdate(CoreOrigin.Of(item.Written), fieldBase, current, position, replacement)
-                    : new CoreListUpdate(CoreOrigin.Of(item.Written), fieldBase, current, position, replacement);
+                FlushNested();
+                indexedRun.Add(item);
             }
-            if (nested.Count > 0)
-                current = BuildUpdate(at, fieldBase, current, nested, RecheckOf(fieldBase, land: false));
+            FlushNested();
+            FlushIndexed();
             current = WrapAliasIfNeeded(at, fieldType, fieldResolution, current);
+            if (statements.Count > 0)
+                current = new CoreBlock(at, fieldType ?? current.Type, statements.ToImmutable(), current);
             fields.Add(new CoreFieldValue(at, name, fieldType ?? current.Type, current));
         }
         var updated = fields.Select(field => field.Field).ToImmutableHashSet();
@@ -357,6 +437,37 @@ internal sealed partial class CoreLowerer
             EntityDecl entity => entity.Fields.Select(field => field.Name),
             _ => [],
         };
+    }
+
+    private static List<List<Update>> GroupIndexedItems(IReadOnlyList<Update> items)
+    {
+        var grouped = new List<(List<Update> Updates, int Last)>();
+        for (var at = 0; at < items.Count; at++)
+        {
+            var item = items[at];
+            var match = item.Path.Length == 1
+                ? -1
+                : grouped.FindIndex(other =>
+                    other.Updates[0].Path.Length > 1
+                    && FieldNameAnalyzer.SameIndex(other.Updates[0].Path[0].Index?.Syntax, item.Path[0].Index?.Syntax)
+                    && !other.Updates.Exists(existing => SubpathsOverlap(existing.Path, item.Path)));
+            if (match < 0)
+                grouped.Add(([item], at));
+            else
+                grouped[match] = ([.. grouped[match].Updates, item], at);
+        }
+        return [.. grouped.OrderBy(entry => entry.Last).Select(entry => entry.Updates)];
+    }
+
+    private static bool SubpathsOverlap(
+        ImmutableArray<(string Field, BoundExpr? Index)> a, ImmutableArray<(string Field, BoundExpr? Index)> b)
+    {
+        for (var i = 1; i < a.Length && i < b.Length; i++)
+        {
+            if (a[i].Field != b[i].Field || a[i].Index is not null || b[i].Index is not null)
+                return false;
+        }
+        return true;
     }
 
     private static (bool IsMap, BoundType? Element) CollectionElement(BoundType? collection) => collection switch

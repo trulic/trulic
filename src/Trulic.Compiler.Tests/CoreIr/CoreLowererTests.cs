@@ -529,7 +529,7 @@ public sealed class CoreLowererTests
         Assert.Equal("Event", dispatch.Union?.Type.Format());
         Assert.Equal(
             [
-                "fact#1 is Event.Added let evt#2 = fact#1 | Added(self#0): _ => self#0 with { Total: (self#0.Total + evt#2.Amount), Count: (self#0.Count + 1) } keeps []",
+                "fact#1 is Event.Added let evt#2 = (fact#1 as Event.Added) | Added(self#0): _ => self#0 with { Total: (self#0.Total + evt#2.Amount), Count: (self#0.Count + 1) } keeps []",
                 "fact#1 is Event.Cleared | Cleared(self#0): _ => self#0 with { Total: 0 } keeps [Count]",
                 "fact#1 is Event.Noted | Noted(self#0): _ => self#0",
             ],
@@ -700,7 +700,8 @@ public sealed class CoreLowererTests
         var moveStop = Declaration<CoreFunction>(module, "MoveStop");
         Assert.False(moveStop.Body!.NeedsLandingCatch);
         var stopOuter = Assert.IsType<CoreRecordUpdate>(Returned(moveStop));
-        var stopList = Assert.IsType<CoreListUpdate>(stopOuter.Updates.Single().Value);
+        var stopBlock = Assert.IsType<CoreBlock>(stopOuter.Updates.Single().Value);
+        var stopList = Assert.IsType<CoreListUpdate>(stopBlock.Result);
         var stopInner = Assert.IsType<CoreRecordUpdate>(stopList.Value);
         Assert.Equal(CoreCheckFailure.Throws, stopInner.Recheck.Failure);
 
@@ -789,7 +790,8 @@ public sealed class CoreLowererTests
         var module = Lower(source);
 
         var namedOuter = Assert.IsType<CoreRecordUpdate>(Returned(Declaration<CoreFunction>(module, "BumpNamed")));
-        var mapUpdate = Assert.IsType<CoreMapUpdate>(namedOuter.Updates.Single().Value);
+        var namedBlock = Assert.IsType<CoreBlock>(namedOuter.Updates.Single().Value);
+        var mapUpdate = Assert.IsType<CoreMapUpdate>(namedBlock.Result);
         Assert.Equal("Map<String, Bucket>", mapUpdate.Type?.Type.Format());
         var mapInner = Assert.IsType<CoreRecordUpdate>(mapUpdate.Value);
         Assert.Equal("Bucket", mapInner.Type?.Type.Format());
@@ -797,19 +799,218 @@ public sealed class CoreLowererTests
         Assert.Equal(CoreCheckFailure.Throws, mapInner.Recheck.Failure);
 
         var orderedOuter = Assert.IsType<CoreRecordUpdate>(Returned(Declaration<CoreFunction>(module, "BumpOrdered")));
-        var landing = Assert.IsType<CoreLanding>(orderedOuter.Updates.Single().Value);
+        var orderedBlock = Assert.IsType<CoreBlock>(orderedOuter.Updates.Single().Value);
+        var landing = Assert.IsType<CoreLanding>(orderedBlock.Result);
         Assert.Equal("Buckets", landing.Type?.Type.Format());
         Assert.Equal(CoreCheckFailure.Throws, landing.Failure);
         var toAlias = Assert.IsType<CoreConversion>(landing.Operand);
         Assert.Equal(new BoundConversionKind.ToAlias(1), toAlias.Conversion);
         var listUpdate = Assert.IsType<CoreListUpdate>(toAlias.Operand);
         Assert.Equal("List<Bucket>", listUpdate.Type?.Type.Format());
-        var unwrapped = Assert.IsType<CoreConversion>(listUpdate.List);
+        var colLet = Assert.IsType<CoreLet>(Assert.Single(orderedBlock.Statements));
+        var unwrapped = Assert.IsType<CoreConversion>(colLet.Value);
         Assert.IsType<BoundConversionKind.ToBase>(unwrapped.Conversion);
         var listInner = Assert.IsType<CoreRecordUpdate>(listUpdate.Value);
         Assert.Equal("Bucket", listInner.Type?.Type.Format());
         Assert.Equal(["Tag"], listInner.Copied.ToArray());
         Assert.Equal(CoreCheckFailure.Throws, listInner.Recheck.Failure);
+    }
+
+    [Fact]
+    public void MultiOwnerAliasMatch_UnwrapsRejectionKindBeforeCaseTests()
+    {
+        const string source = """
+            module Core.MultiOwnerAlias
+
+            error LowError {
+              TooLow
+            }
+
+            error HighError {
+              TooHigh
+            }
+
+            type Score: Integer
+              check value >= 0 rejects LowError.TooLow
+              check value <= 100 rejects HighError.TooHigh
+
+            pure Clamp(n: Integer): Integer
+              verify "ok" {
+                (-1) == 0
+                (101) == 100
+                (50) == 50
+              }
+            {
+              return match Score(n) {
+                TooLow => 0,
+                TooHigh => 100,
+                v => v
+              };
+            }
+            """;
+        var decision = Assert.IsType<CoreDecision>(Returned(Function(source, "Clamp")));
+        Assert.NotNull(decision.Handling);
+        Assert.Equal(2, decision.Handling!.Owners.Length);
+        Assert.Equal<string?>(["LowError", "HighError"], decision.Handling.Owners.Select(o => o.Errors?.Type.Name));
+
+        var lowAll = Assert.IsType<CoreAll>(decision.Branches[0].Test);
+        var lowCase = Assert.IsType<CoreCaseTest>(lowAll.Tests[1]);
+        var lowKind = Assert.IsType<CoreRejectionKind>(lowCase.Value);
+        Assert.IsType<CoreResultError>(lowKind.Rejection);
+        Assert.Equal(("LowError", "TooLow"), (lowCase.Owner?.Type.Name, lowCase.Case));
+
+        var highAll = Assert.IsType<CoreAll>(decision.Branches[1].Test);
+        var highCase = Assert.IsType<CoreCaseTest>(highAll.Tests[1]);
+        var highKind = Assert.IsType<CoreRejectionKind>(highCase.Value);
+        Assert.IsType<CoreResultError>(highKind.Rejection);
+        Assert.Equal(("HighError", "TooHigh"), (highCase.Owner?.Type.Name, highCase.Case));
+    }
+
+    [Fact]
+    public void TypeUnionCaseBinder_NarrowsHeldValue()
+    {
+        const string source = """
+            module Core.TypeUnionBinder
+
+            shape Card {
+              Number: String
+            }
+
+            union Pay(Card, Integer)
+
+            pure Label(pay: Pay): String
+              verify "ok" {
+                (Card { Number: "4111" }) == "4111"
+                (7) == "int"
+              }
+            {
+              return match pay {
+                Card c => c.Number,
+                Integer n => "int"
+              };
+            }
+            """;
+        var decision = Assert.IsType<CoreDecision>(Returned(Function(source, "Label")));
+        var cardBinding = Assert.Single(decision.Branches[0].Bindings);
+        Assert.Equal("Card", cardBinding.Local.Type?.Type.Format());
+        var narrowedCard = Assert.IsType<CoreNarrowed>(cardBinding.Value);
+        Assert.Equal("Card", narrowedCard.Type?.Type.Format());
+
+        var intBinding = Assert.Single(decision.Branches[1].Bindings);
+        Assert.Equal("Integer", intBinding.Local.Type?.Type.Format());
+        var narrowedInt = Assert.IsType<CoreNarrowed>(intBinding.Value);
+        Assert.Equal("Integer", narrowedInt.Type?.Type.Format());
+    }
+
+    [Fact]
+    public void SameIndexFieldUpdates_MergeIntoOneElementRebuild_AndChainLinearly()
+    {
+        const string source = """
+            module Core.MergedIndexWith
+
+            error RangeError {
+              Inverted
+            }
+
+            shape Range {
+              Low: Integer
+              High: Integer
+
+              check Low <= High rejects RangeError.Inverted
+            }
+
+            shape Sheet {
+              Items: List<Range>
+            }
+
+            pure ShiftBoth(sheet: Sheet): Sheet
+              verify "ok" {
+                (Sheet { Items: [Range { Low: 1, High: 2 }] }) is { Items: [Range { Low: 10, High: 20 }] }
+              }
+            {
+              return sheet with { Items[0].Low: 10, Items[0].High: 20 };
+            }
+            """;
+        var outer = Assert.IsType<CoreRecordUpdate>(Returned(Function(source, "ShiftBoth")));
+        var block = Assert.IsType<CoreBlock>(outer.Updates.Single().Value);
+        var listUpdates = CoreWalk.DescendantsAndSelf(block).OfType<CoreListUpdate>().ToList();
+        var merged = Assert.Single(listUpdates);
+        var elemUpdate = Assert.IsType<CoreRecordUpdate>(merged.Value);
+        Assert.Equal<string?>(["Low", "High"], elemUpdate.Updates.Select(u => u.Field));
+        Assert.Empty(elemUpdate.Copied);
+        Assert.Equal(CoreCheckFailure.Throws, elemUpdate.Recheck.Failure);
+
+        var chainEntries = string.Join(", ", Enumerable.Range(0, 25).Select(i => $"Items[{i}].Low: {i}"));
+        var chainSource = $$"""
+            module Core.ChainedIndexWith
+
+            shape Item {
+              Low: Integer
+              High: Integer
+            }
+
+            shape Sheet {
+              Items: List<Item>
+            }
+
+            pure Many(sheet: Sheet): Sheet
+              verify "ok" {
+                (Sheet { Items: [] }) is { Items: [] }
+              }
+            {
+              return sheet with { {{chainEntries}} };
+            }
+            """;
+        var many = Function(chainSource, "Many");
+        var nodes = CoreWalk.DescendantsAndSelf(many.Body!).Count();
+        Assert.True(nodes < 1000, $"expected linear core tree for 25 chained updates, got {nodes} nodes");
+    }
+
+    [Fact]
+    public void TableScrutinee_DoesNotShadowAuthoredColumnParameter()
+    {
+        const string source = """
+            module Core.TableScrutineeScope
+
+            pure Pick(column0: Integer, n: Integer): Integer
+              verify "ok" {
+                (42, 1) == 42
+              }
+            {
+              return table (n, n) {
+                (_, _) => column0
+              };
+            }
+            """;
+        var fn = Function(source, "Pick");
+        var decision = Assert.IsType<CoreDecision>(Returned(fn));
+        var read = Assert.IsType<CoreLocalRef>(decision.Branches.Single().Body);
+        Assert.Equal(fn.Parameters[0], read.Local);
+        Assert.Equal(CoreLocalKind.Parameter, read.Local.Kind);
+    }
+
+    [Fact]
+    public void GenericStateMachineOwner_PreservesTypeArgumentsForStateType()
+    {
+        const string source = """
+            module Core.GenericMachine
+
+            union Gate {
+              Open
+              Closed
+            }
+
+            shape Container<T> {
+              Item: T
+              Status: Gate
+
+              transitions on Status {
+                Close: Open => Closed
+              }
+            }
+            """;
+        var container = Declaration<CoreShape>(Lower(source), "Container");
+        Assert.Equal("Gate", container.Transitions!.StateType?.Type.Format());
     }
 
     private static CoreStateMachine? StateMachineOf(CoreDecl declaration) => declaration switch

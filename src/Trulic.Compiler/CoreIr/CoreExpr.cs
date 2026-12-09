@@ -244,6 +244,9 @@ internal sealed record CoreResultValue(CoreOrigin Origin, BoundType? Type, CoreE
 /// <summary>The rejection of a result known to be an error.</summary>
 internal sealed record CoreResultError(CoreOrigin Origin, BoundType? Type, CoreExpr Result) : CoreExpr(Origin, Type);
 
+/// <summary>The contained error kind of a multi-owner rejection wrapper (<c>Error.Kind</c>).</summary>
+internal sealed record CoreRejectionKind(CoreOrigin Origin, BoundType? Type, CoreExpr Rejection) : CoreExpr(Origin, Type);
+
 /// <summary>A value known to be of <see cref="CoreExpr.Type"/> by an enclosing type-case test.</summary>
 internal sealed record CoreNarrowed(CoreOrigin Origin, BoundType? Type, CoreExpr Value) : CoreExpr(Origin, Type);
 
@@ -283,9 +286,15 @@ internal sealed record CoreBranch(
 internal sealed record CoreBinding(CoreOrigin Origin, CoreLocal Local, CoreExpr Value) : CoreNode(Origin);
 
 /// <summary>The rejection handling of a <c>match</c> over a call that rejects: the scrutinee is the call's result, and
-/// each branch tests whether it is ok or an error first.</summary>
+/// each branch tests whether it is ok or an error first. <see cref="Owners"/> holds the per-owner channels when an alias
+/// constructor combines checks from more than one error owner.</summary>
 internal sealed record CoreHandling(
-    BoundType? Success, BoundType? Errors, ImmutableArray<string> Kinds, int SuccessAliasHops, bool SubjectEmits);
+    BoundType? Success,
+    BoundType? Errors,
+    ImmutableArray<string> Kinds,
+    int SuccessAliasHops,
+    bool SubjectEmits,
+    ImmutableArray<CoreHandling> Owners);
 
 /// <summary>A node the lowering could not give an explicit form, with the reason.</summary>
 internal sealed record CoreUnresolved(CoreOrigin Origin, BoundType? Type, string Reason, ImmutableArray<CoreExpr> Children)

@@ -222,8 +222,28 @@ internal sealed partial class CoreLowerer
         return channels is { HasProblem: false, Groups.Count: > 0, Kinds.Count: > 0 } ? channels : null;
     }
 
-    private BoundType? DeclaredType(BoundDecl declaration) =>
-        _analysis.BindType(TypeRef.Simple(declaration.Name));
+    private BoundType? DeclaredType(BoundDecl declaration)
+    {
+        var typeParameters = declaration switch
+        {
+            BoundRecordDecl record => record.TypeParameters,
+            BoundUnionDecl union => union.TypeParameters,
+            _ => ImmutableArray<string>.Empty,
+        };
+        if (typeParameters.IsEmpty)
+            return _analysis.BindType(TypeRef.Simple(declaration.Name, declaration.Location));
+        var typeArgs = typeParameters
+            .Select(parameter => new BoundType(
+                TypeRef.Simple(parameter, declaration.Location),
+                new BoundTypeIdentity.TypeParameter(_module.Name, declaration.Name, parameter),
+                []))
+            .ToArray();
+        var written = new TypeRef(
+            declaration.Name,
+            [.. typeParameters.Select(parameter => TypeRef.Simple(parameter, declaration.Location))],
+            declaration.Location);
+        return new BoundType(written, new BoundTypeIdentity.Declared(_module.Name, declaration.Name), typeArgs);
+    }
 
     private BodyScope.Restore Enter(BodyScope scope)
     {
@@ -268,7 +288,8 @@ internal sealed partial class CoreLowerer
         {
             var local = new CoreLocal(_locals.Count, name, type, kind);
             _locals.Add(local);
-            _frames[_frames.Count - 1][name] = local;
+            if (kind is not (CoreLocalKind.Scrutinee or CoreLocalKind.Temporary))
+                _frames[_frames.Count - 1][name] = local;
             if (key is not null)
                 _byDeclaration[key] = local;
             return local;

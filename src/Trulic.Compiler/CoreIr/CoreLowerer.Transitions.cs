@@ -241,7 +241,23 @@ internal sealed partial class CoreLowerer
             ? Test(pattern, factValue)
             : (new CoreTrue(origin), ImmutableArray<CoreBinding>.Empty);
         if (fact.Binding is { } name && !bindings.Any(binding => binding.Local.SourceName == name))
-            bindings = bindings.Add(new CoreBinding(origin, Declare(name, group.Union.Type, CoreLocalKind.PatternBinder, key: null), factValue));
+        {
+            var bindingType = fact.HeadPattern switch
+            {
+                BoundTypeCasePattern typeCase => typeCase.CaseType.Type,
+                BoundVariantPattern variant when group.Union.Type?.Identity is BoundTypeIdentity.Declared declared =>
+                    new BoundType(
+                        TypeRef.Simple($"{declared.Name}.{variant.Variant}", origin.Location),
+                        new BoundTypeIdentity.Case(declared.ModuleName, declared.Name, variant.Variant),
+                        group.Union.Type.TypeArguments),
+                _ => group.Union.Type,
+            };
+            CoreExpr boundFact = bindingType is not null && group.Union.Type is not null
+                && !ModuleAnalysis.SameType(bindingType, group.Union.Type)
+                ? new CoreNarrowed(origin, bindingType, factValue)
+                : factValue;
+            bindings = bindings.Add(new CoreBinding(origin, Declare(name, bindingType, CoreLocalKind.PatternBinder, key: null), boundFact));
+        }
         var parameters = fact.Parameters
             .Select(parameter => Declare(parameter.Name, parameter.Type.Type, CoreLocalKind.Parameter, parameter.Syntax))
             .ToImmutableArray();
