@@ -2231,6 +2231,143 @@ public class EmittedCodeExecutionTests
         Assert.Equal(false, itemsOdd.GetType().GetProperty("IsOk")!.GetValue(itemsOdd));
     }
 
+    [Fact]
+    public void IntegerTableAndMatchPatterns_ExecuteDirectLongAndExactMixedNumericComparisons()
+    {
+        var assembly = LoadAssembly("""
+            module Test.IntegerPatternExec
+
+            type Band: Integer check value >= 1 rejects Bad("band")
+
+            union Box {
+              Wide(W: Integer)
+              Empty
+            }
+
+            pure ClassifyTable(band: Integer, code: String): Integer
+              verify "classifies bands" {
+                (1, "ANY") == 10
+              }
+            {
+              return table (band, code) {
+                (1, _)                     => 10
+                (2, "KEEP")                => 20
+                (-9223372036854775808, _)  => 30
+                (-0xFF, _)                 => 40
+                (>= 100, _)                => 50
+                (_, _)                     => 0
+              };
+            }
+
+            pure ClassifyOptionBand(opt: Option<Band>): Integer
+              verify "classifies option band" {
+                (None) == 0
+              }
+            {
+              return match opt {
+                Some(1)    => 1
+                Some(>= 5) => 2
+                Some(_)    => 3
+                None       => 0
+              };
+            }
+
+            pure ClassifyBox(b: Box): Integer
+              verify "classifies box" {
+                (Box.Empty) == 0
+              }
+            {
+              return match b {
+                Wide { W: _ > 10 } => 1
+                Wide { W: -1 }     => 2
+                _                  => 0
+              };
+            }
+
+            pure MixedTable(band: Integer, rate: Decimal): Integer
+              verify "classifies mixed table" {
+                (1, 0.5) == 1
+              }
+            {
+              return table (band, rate) {
+                (1, >= 0.5) => 1
+                (2, 1)      => 2
+                (_, _)      => 0
+              };
+            }
+
+            pure PreciseDecimal(d: Decimal): Integer
+              verify "classifies decimal" {
+                (0.5) == 1
+              }
+            {
+              return match d {
+                > 0.1234567890123456789012345678 => 1
+                _ => 0
+              };
+            }
+
+            pure ExactRational(r: Rational): Integer
+              verify "classifies rational" {
+                (0.5) == 2
+              }
+            {
+              return match r {
+                1 / 3 => 1
+                > 0.123456789012345678901234567891 => 2
+                _ => 0
+              };
+            }
+            """);
+
+        var functions = assembly.GetType("Test.IntegerPatternExec.IntegerPatternExecFunctions")!;
+        var classifyTable = functions.GetMethod("ClassifyTable", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal(10L, classifyTable.Invoke(null, [1L, "ANY"]));
+        Assert.Equal(20L, classifyTable.Invoke(null, [2L, "KEEP"]));
+        Assert.Equal(0L, classifyTable.Invoke(null, [2L, "OTHER"]));
+        Assert.Equal(30L, classifyTable.Invoke(null, [long.MinValue, ""]));
+        Assert.Equal(40L, classifyTable.Invoke(null, [-255L, ""]));
+        Assert.Equal(50L, classifyTable.Invoke(null, [100L, ""]));
+        Assert.Equal(50L, classifyTable.Invoke(null, [long.MaxValue, ""]));
+        Assert.Equal(0L, classifyTable.Invoke(null, [99L, ""]));
+
+        var bandType = assembly.GetType("Test.IntegerPatternExec.Band")!;
+        var createBand = bandType.GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!;
+        object MakeBand(long v)
+        {
+            var res = createBand.Invoke(null, [v])!;
+            return res.GetType().GetProperty("Value")!.GetValue(res)!;
+        }
+        var optionSome = typeof(Trulic.Runtime.Option).GetMethod("Some")!.MakeGenericMethod(bandType);
+        var optionNone = typeof(Trulic.Runtime.Option).GetMethod("None")!.MakeGenericMethod(bandType);
+        var classifyOptionBand = functions.GetMethod("ClassifyOptionBand", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal(1L, classifyOptionBand.Invoke(null, [optionSome.Invoke(null, [MakeBand(1L)])]));
+        Assert.Equal(2L, classifyOptionBand.Invoke(null, [optionSome.Invoke(null, [MakeBand(5L)])]));
+        Assert.Equal(3L, classifyOptionBand.Invoke(null, [optionSome.Invoke(null, [MakeBand(3L)])]));
+        Assert.Equal(0L, classifyOptionBand.Invoke(null, [optionNone.Invoke(null, null)]));
+
+        var boxType = assembly.GetType("Test.IntegerPatternExec.Box")!;
+        var wide = boxType.GetMethod("Wide", BindingFlags.Public | BindingFlags.Static)!;
+        var classifyBox = functions.GetMethod("ClassifyBox", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal(1L, classifyBox.Invoke(null, [wide.Invoke(null, [11L])]));
+        Assert.Equal(2L, classifyBox.Invoke(null, [wide.Invoke(null, [-1L])]));
+        Assert.Equal(0L, classifyBox.Invoke(null, [wide.Invoke(null, [10L])]));
+
+        var mixedTable = functions.GetMethod("MixedTable", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal(1L, mixedTable.Invoke(null, [1L, 0.5m]));
+        Assert.Equal(0L, mixedTable.Invoke(null, [1L, 0.49m]));
+        Assert.Equal(2L, mixedTable.Invoke(null, [2L, 1.00m]));
+
+        var preciseDecimal = functions.GetMethod("PreciseDecimal", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal(1L, preciseDecimal.Invoke(null, [0.1234567890123456789012345679m]));
+        Assert.Equal(0L, preciseDecimal.Invoke(null, [0.1234567890123456789012345678m]));
+
+        var exactRational = functions.GetMethod("ExactRational", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal(1L, exactRational.Invoke(null, [new Rational(1, 3)]));
+        Assert.Equal(2L, exactRational.Invoke(null, [Rational.ParseExact("0.123456789012345678901234567892")]));
+        Assert.Equal(0L, exactRational.Invoke(null, [Rational.ParseExact("0.123456789012345678901234567891")]));
+    }
+
     private static MethodInfo LoadFunction(string source, string functionsTypeName, string methodName)
     {
         var assembly = LoadAssembly(source);

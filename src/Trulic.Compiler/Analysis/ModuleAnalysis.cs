@@ -2266,7 +2266,7 @@ internal sealed class ModuleAnalysis
         {
             here = null;
         }
-        return here is null || here.Identity == declared
+        return here?.Identity == declared
             ? declared.Name
             : QualifiedTypeName(declared.ModuleName, declared.Name);
     }

@@ -560,7 +560,8 @@ public class RejectingCallHandlingFormE2ETests
             var emitted = string.Concat(CodeGenPipeline
                 .EmitProject([TrulicParser.Parse(source)], ["Alias.trulic"], config: null)
                 .Select(e => e.SourceText));
-            Assert.Contains("IsError: false, Value: { Value: { Value: long __m", emitted, StringComparison.Ordinal);
+            Assert.Contains("IsError: false, Value: { Value: { Value: 4L } }", emitted, StringComparison.Ordinal);
+            Assert.Contains("IsError: false, Value: { Value: { Value: > 4L } }", emitted, StringComparison.Ordinal);
         }
         var assembly = Load([TrulicParser.Parse(source)], ["Alias.trulic"], $"{aliasId}/{host}");
         var answers = alias.HostInputs.Zip(alias.HostAnswers).ToList();

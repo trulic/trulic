@@ -148,6 +148,47 @@ pure HalfRate(o: Order): Decimal
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 
+    [Theory]
+    [InlineData("Total")]
+    [InlineData("Amount")]
+    [InlineData("Value")]
+    public void IntegerField_NamedTotalAmountOrValue_VerifiesOverIntegers(string fieldName)
+    {
+        var trueClaim = Discharge($$"""
+            module T
+
+            shape Order {
+              {{fieldName}}: Integer
+            }
+
+            pure DoubleField(o: Order): Integer
+              verify "doubled integer is never one" forall (o) where o.{{fieldName}} >= -1000 && o.{{fieldName}} <= 1000 {
+                (o) != 1
+              }
+            {
+              return o.{{fieldName}} * 2;
+            }
+            """);
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, trueClaim.Outcome);
+
+        var falseClaim = Discharge($$"""
+            module T
+
+            shape Order {
+              {{fieldName}}: Integer
+            }
+
+            pure DoubleField(o: Order): Integer
+              verify "doubled integer is never two" forall (o) where o.{{fieldName}} >= -1000 && o.{{fieldName}} <= 1000 {
+                (o) != 2
+              }
+            {
+              return o.{{fieldName}} * 2;
+            }
+            """);
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, falseClaim.Outcome);
+    }
+
     // ----------------------------------------------------------------------
     // #424: a wide counter-example reports how many bindings were omitted.
     // ----------------------------------------------------------------------

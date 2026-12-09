@@ -1295,9 +1295,6 @@ internal sealed class SmtExprEncoder
             _domainAxioms.Add(_ctx.MkLe(length, _ctx.MkInt(int.MaxValue)));
     }
 
-    private static bool IsSizeProjection(string memberName) =>
-        memberName is "Length" or "count" or "Count" or "size" or "Size";
-
     private (Sort Sort, bool NonNegative, IntWidth Width, string? BaseType) ResolveProjectionRange(
         string declaringType, string memberName)
     {
@@ -1312,11 +1309,15 @@ internal sealed class SmtExprEncoder
                     fieldBaseType);
         }
 
-        return memberName switch
+        if (SmtEncodingPolicy.SmtEncodingPolicyFunctions.SizeHasHostWidth(declaringType, memberName))
         {
-            "Total" or "Amount" or "Value" => (_ctx.RealSort, NonNegative: false, IntWidth.Unset, null),
-            _ => (_ctx.IntSort, IsSizeProjection(memberName), IntWidth.Unset, null),
-        };
+            return (_ctx.IntSort, NonNegative: true, IntWidth.Bits64, "Integer");
+        }
+
+        throw new EncoderRefusalException(
+            $"`{declaringType}.{memberName}` is refused: the encoder cannot determine the declared type "
+            + $"of `{memberName}` on `{declaringType}`",
+            VerificationFailureReason.RefusedOperator);
     }
 
     public static IntWidth WidthForBaseType(string baseTypeName) => baseTypeName switch

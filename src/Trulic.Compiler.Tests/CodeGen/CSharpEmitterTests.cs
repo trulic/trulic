@@ -777,8 +777,7 @@ public class CSharpEmitterTests
             }
             """);
 
-        // Each arm is one ordered test: the subject bound at its host type,
-        // compared exactly with the literal's value.
+        // Integer arms compare `long` directly; Decimal arms compare via exact Rational.
         string[] TestsFor(string methodName, string host)
         {
             var method = emitted
@@ -796,7 +795,14 @@ public class CSharpEmitterTests
                 .ToArray();
         }
 
-        Assert.Equal(["-1", "-9223372036854775808", "-255", "true"], TestsFor("Whole", "long"));
+        Assert.Equal(
+            [
+                "@__trulic_match_subject0 is -1L",
+                "@__trulic_match_subject0 is long.MinValue",
+                "@__trulic_match_subject0 is -255L",
+                "true",
+            ],
+            TestsFor("Whole", "long"));
         Assert.Equal(["-1.5", "true"], TestsFor("Fraction", "decimal"));
     }
 
@@ -930,17 +936,30 @@ public class CSharpEmitterTests
             """);
         var trees = files.Select(file => CSharpSyntaxTree.ParseText(file.SourceText)).ToArray();
         Assert.Empty(trees.SelectMany(tree => tree.GetDiagnostics()));
-        var exact = $"(((global::Trulic.Runtime.Rational)(__m)) > global::Trulic.Runtime.Rational.ParseExact(\"{literal}\"))";
-        var tests = trees.SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<IfStatementSyntax>())
+        var conditions = trees.SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<IfStatementSyntax>())
             .Select(test => System.Text.RegularExpressions.Regex.Replace(test.Condition.ToString(), @"__m\d+", "__m"))
-            .Where(test => test.Contains("Trulic.Runtime.Rational.ParseExact", StringComparison.Ordinal))
+            .Where(test => test.StartsWith("@__trulic_match_subject", StringComparison.Ordinal))
             .ToArray();
-        Assert.Equal(
-            [
-                $"@__trulic_match_subject0 is {host} __m && {exact}",
-                $"@__trulic_match_subject1 is Box.Variants.Wide {{ W: {host} __m }} && {exact}",
-            ],
-            tests);
+        if (numeric == "Integer")
+        {
+            Assert.DoesNotContain(conditions, test => test.Contains("Rational.ParseExact", StringComparison.Ordinal));
+            Assert.Equal(
+                [
+                    $"@__trulic_match_subject0 > {literal}L",
+                    $"@__trulic_match_subject1 is Box.Variants.Wide {{ W: > {literal}L }}",
+                ],
+                conditions);
+        }
+        else
+        {
+            var exact = $"(((global::Trulic.Runtime.Rational)(__m)) > global::Trulic.Runtime.Rational.ParseExact(\"{literal}\"))";
+            Assert.Equal(
+                [
+                    $"@__trulic_match_subject0 is {host} __m && {exact}",
+                    $"@__trulic_match_subject1 is Box.Variants.Wide {{ W: {host} __m }} && {exact}",
+                ],
+                conditions);
+        }
     }
 
     // =========================================================================
@@ -1597,5 +1616,105 @@ public class CSharpEmitterTests
 
         Assert.Contains("return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, Helper(x))", output);
         Assert.DoesNotContain("LocalFunctions.Helper", output);
+    }
+
+    [Fact]
+    public void IntegerTableAndMatchPatterns_EmitDirectLongComparisonsWithoutRationalParseExact()
+    {
+        var files = EmitAll("""
+            module Test.IntegerPatterns
+
+            type Band: Integer check value >= 1 rejects Invalid("band")
+
+            pure TableDirect(band: Integer, code: String): Boolean {
+              return table (band, code) {
+                (1, _)           => false
+                (2, "KEEP")      => true
+                (-5, _)          => true
+                (-9223372036854775808, _) => true
+                (>= 10, _)       => true
+                (_, _)           => false
+              };
+            }
+
+            pure MatchDirect(n: Integer): Integer {
+              return match n {
+                0   => 10
+                -1  => 20
+                0xFF => 30
+                -0xFF => 40
+                >= 100 => 50
+                _   => 0
+              };
+            }
+
+            pure AliasTable(b: Band): Boolean {
+              return table (b) {
+                (1)    => true
+                (>= 2) => false
+                (_)    => false
+              };
+            }
+            """);
+
+        var functionsFile = files.Single(f => f.HintName.EndsWith("Functions.g.cs", StringComparison.Ordinal)).SourceText;
+        foreach (var file in files)
+            Assert.Empty(CSharpSyntaxTree.ParseText(file.SourceText).GetDiagnostics());
+
+        Assert.DoesNotContain("Rational.ParseExact", functionsFile, StringComparison.Ordinal);
+        Assert.DoesNotContain("Trulic.Runtime.Rational", functionsFile, StringComparison.Ordinal);
+        Assert.Contains("is 1L", functionsFile, StringComparison.Ordinal);
+        Assert.Contains("is 2L", functionsFile, StringComparison.Ordinal);
+        Assert.Contains("is -5L", functionsFile, StringComparison.Ordinal);
+        Assert.Contains("is long.MinValue", functionsFile, StringComparison.Ordinal);
+        Assert.Contains(">= 10L", functionsFile, StringComparison.Ordinal);
+        Assert.Contains("is 255L", functionsFile, StringComparison.Ordinal);
+        Assert.Contains("is -255L", functionsFile, StringComparison.Ordinal);
+        Assert.Contains(">= 100L", functionsFile, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MixedNumericAndFractionalPatterns_KeepExactRationalComparisons()
+    {
+        var files = EmitAll("""
+            module Test.MixedNumericPatterns
+
+            pure MixedTable(band: Integer, rate: Decimal): Boolean {
+              return table (band, rate) {
+                (1, >= 0.5) => true
+                (2, 1)      => true
+                (_, _)      => false
+              };
+            }
+
+            pure DecimalMatch(d: Decimal): Integer {
+              return match d {
+                > 0.123456789012345678901234567891 => 1
+                1 => 2
+                _ => 0
+              };
+            }
+
+            pure RationalMatch(r: Rational): Integer {
+              return match r {
+                1 / 3 => 1
+                >= 0.5 => 2
+                1 => 3
+                _ => 0
+              };
+            }
+            """);
+
+        var combined = string.Join("\n", files.Select(f => f.SourceText));
+        foreach (var file in files)
+            Assert.Empty(CSharpSyntaxTree.ParseText(file.SourceText).GetDiagnostics());
+
+        // Integer column compares long directly without Rational.ParseExact("1") / ("2") on band.
+        Assert.Contains("@__trulic_match_column0 is 1L && @__trulic_match_column1 is decimal __m0", combined, StringComparison.Ordinal);
+        Assert.Contains("@__trulic_match_column0 is 2L && @__trulic_match_column1 is decimal __m1", combined, StringComparison.Ordinal);
+        // Decimal and Rational columns/matches stay exact via Rational.ParseExact / Rational arithmetic.
+        Assert.Contains("Rational.ParseExact(\"0.5\")", combined, StringComparison.Ordinal);
+        Assert.Contains("Rational.ParseExact(\"0.123456789012345678901234567891\")", combined, StringComparison.Ordinal);
+        Assert.Contains("Rational.ParseExact(\"1\")", combined, StringComparison.Ordinal);
     }
 }

@@ -132,27 +132,27 @@ public static class ConfigSeverityPolicyFunctions
         long @__trulic_match_column3 = band;
         string @__trulic_match_column4 = code;
         {
-            if (@__trulic_match_column3 is long __m0 && (((global::Trulic.Runtime.Rational)(__m0)) == global::Trulic.Runtime.Rational.ParseExact("1")))
+            if (@__trulic_match_column3 is 1L)
                 return false;
         }
         {
-            if (@__trulic_match_column3 is long __m1 && @__trulic_match_column4 is "TRULIC2030" && (((global::Trulic.Runtime.Rational)(__m1)) == global::Trulic.Runtime.Rational.ParseExact("2")))
+            if (@__trulic_match_column3 is 2L && @__trulic_match_column4 is "TRULIC2030")
                 return true;
         }
         {
-            if (@__trulic_match_column3 is long __m2 && @__trulic_match_column4 is "TRULIC2051" && (((global::Trulic.Runtime.Rational)(__m2)) == global::Trulic.Runtime.Rational.ParseExact("2")))
+            if (@__trulic_match_column3 is 2L && @__trulic_match_column4 is "TRULIC2051")
                 return true;
         }
         {
-            if (@__trulic_match_column3 is long __m3 && @__trulic_match_column4 is "TRULIC2086" && (((global::Trulic.Runtime.Rational)(__m3)) == global::Trulic.Runtime.Rational.ParseExact("2")))
+            if (@__trulic_match_column3 is 2L && @__trulic_match_column4 is "TRULIC2086")
                 return true;
         }
         {
-            if (@__trulic_match_column3 is long __m4 && @__trulic_match_column4 is "TRULIC2102" && (((global::Trulic.Runtime.Rational)(__m4)) == global::Trulic.Runtime.Rational.ParseExact("2")))
+            if (@__trulic_match_column3 is 2L && @__trulic_match_column4 is "TRULIC2102")
                 return true;
         }
         {
-            if (@__trulic_match_column3 is long __m5 && (((global::Trulic.Runtime.Rational)(__m5)) == global::Trulic.Runtime.Rational.ParseExact("2")))
+            if (@__trulic_match_column3 is 2L)
                 return false;
         }
         {
