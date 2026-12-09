@@ -10,9 +10,9 @@ internal static class CrossModuleGraph
         string Name,
         IReadOnlyList<string> ReferencedBy);
 
-    internal static IReadOnlyList<ReferenceEdge> Build(IReadOnlyList<ModuleDecl> modules)
+    internal static IReadOnlyList<ReferenceEdge> Build(
+        IReadOnlyList<ModuleDecl> modules, Func<ModuleDecl, ModuleAnalysis> analysisOf)
     {
-
         var edges = new Dictionary<(string Module, string Name), SortedSet<string>>();
         void Add(string definingModule, string name, string referrer)
         {
@@ -31,12 +31,9 @@ internal static class CrossModuleGraph
 
         var unique = modules.GroupBy(m => m.Name, StringComparer.Ordinal).Where(g => g.Count() == 1)
             .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
-        var analyses = new Dictionary<string, ModuleAnalysis>(StringComparer.Ordinal);
-        ModuleAnalysis Analysis(ModuleDecl module) => analyses.TryGetValue(module.Name, out var known) ? known
-            : analyses[module.Name] = ModuleAnalysis.Build(module, modules);
         foreach (var module in unique.Values)
         {
-            var analysis = Analysis(module);
+            var analysis = analysisOf(module);
             (ModuleDecl Module, UnionDecl Union)? UnionNamed(TypeRef type)
             {
                 var bound = analysis.VisibleTypeHead(type);
@@ -44,7 +41,7 @@ internal static class CrossModuleGraph
                     ? (declaration.Module, union) : null;
             }
             foreach (var written in CollectReferencedTypeNames(module, scope, UnionNamed))
-                if (Analysis(written.In ?? module).VisibleTypeHead(written.Type) is { } bound) AddBound(bound);
+                if (analysisOf(written.In ?? module).VisibleTypeHead(written.Type) is { } bound) AddBound(bound);
             foreach (var type in analysis.Typed.ReferencedTypes) AddBound(type);
             foreach (var function in module.Declarations.OfType<FunctionDecl>().Where(f => f.Rejects is not null))
                 foreach (var channel in RejectionChannels.Of(function, analysis.RejectionDomains).Entries)

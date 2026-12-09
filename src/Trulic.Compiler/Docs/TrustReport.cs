@@ -8,17 +8,17 @@ namespace Trulic.Compiler.Docs;
 
 public static class TrustReport
 {
-    public static IReadOnlyList<TrustEntry> For(
+    internal static IReadOnlyList<TrustEntry> For(
         ModuleDecl module,
-        IReadOnlyList<ModuleDecl> visibleModules,
+        ModuleAnalysis analysis,
         ExternTaintAnalyzer externTaint,
         IReadOnlyList<ModuleTrustEntry>? buildEntries)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
-        if (visibleModules is null) throw new ArgumentNullException(nameof(visibleModules));
+        if (analysis is null) throw new ArgumentNullException(nameof(analysis));
         if (externTaint is null) throw new ArgumentNullException(nameof(externTaint));
 
-        var typed = ModuleAnalysis.Build(module, visibleModules).Typed;
+        var typed = analysis.Typed;
         var entries = new List<TrustEntry>();
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {

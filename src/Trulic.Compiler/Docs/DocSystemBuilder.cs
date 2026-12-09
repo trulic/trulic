@@ -65,7 +65,7 @@ public static partial class DocSystemBuilder
         foreach (var module in modules)
             built.Add(BuildModule(context, module, diagnostics));
 
-        built = Relationships(modules, built);
+        built = Relationships(modules, built, context.AnalysisOf);
         var system = new DocSystem(
             DocSystem.ArtifactVersion,
             DocSystem.ExactNumericModel,
@@ -105,6 +105,13 @@ public static partial class DocSystemBuilder
         public HashSet<string> RedactingFunctions { get; } = RedactingReturns(modules, DocRedaction.CollectRedactingTagNames(modules));
 
         public IReadOnlyDictionary<string, ModuleDecl> ModuleLookup { get; } = UfcsRewriter.BuildModuleLookup(modules);
+
+        private readonly Dictionary<AstNode, ModuleAnalysis> _analyses = new(ByReference.Instance);
+
+        /// <summary>The one analysis of <paramref name="module"/> over this build's modules, which every page,
+        /// trust entry and relationship of the build reads.</summary>
+        public ModuleAnalysis AnalysisOf(ModuleDecl module) =>
+            _analyses.TryGetValue(module, out var known) ? known : _analyses[module] = ModuleAnalysis.Build(module, Modules);
     }
 
     private sealed class ModuleScope(Context context, ModuleDecl module, ModuleAnalysis analysis)
@@ -135,7 +142,7 @@ public static partial class DocSystemBuilder
 
     private static DocModule BuildModule(Context context, ModuleDecl module, List<DocDiagnostic> diagnostics)
     {
-        var scope = new ModuleScope(context, module, ModuleAnalysis.Build(module, context.Modules));
+        var scope = new ModuleScope(context, module, context.AnalysisOf(module));
         var run = context.Run;
         var evidence = run.Evidence;
         var declarations = module.Declarations;
@@ -182,7 +189,7 @@ public static partial class DocSystemBuilder
             [.. declarations.OfType<EntityDecl>().Select(entity => Entity(scope, entity))],
             [.. declarations.OfType<FunctionDecl>().Select(function => Function(
                 scope, function, obligations.TryGetValue(function.Name, out var owed) ? owed : null))],
-            TrustReport.For(module, context.Modules, context.ExternTaint, run.BuildTrust),
+            TrustReport.For(module, context.AnalysisOf(module), context.ExternTaint, run.BuildTrust),
             // #407: a module the rollup leaves out declares no claim.
             run.ModuleBadges is null ? null
                 : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims);
