@@ -1,23 +1,16 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Docs;
 
 public sealed class DocInferredTypes
 {
-    private readonly Dictionary<string, (TypedModule Typed, IReadOnlyDictionary<SourceLocation, (AstNode Node, BoundType Type)> Values)> _byModule;
-    private readonly Dictionary<string, ModuleAnalysis> _analyses;
+    private readonly Dictionary<string, BoundModule> _byModule;
 
-    private DocInferredTypes(
-        Dictionary<string, (TypedModule, IReadOnlyDictionary<SourceLocation, (AstNode, BoundType)>)> byModule,
-        Dictionary<string, ModuleAnalysis>? analyses = null)
-    {
-        _byModule = byModule;
-        _analyses = analyses ?? new Dictionary<string, ModuleAnalysis>(StringComparer.Ordinal);
-    }
+    private DocInferredTypes(Dictionary<string, BoundModule> byModule) => _byModule = byModule;
 
-    public static DocInferredTypes None { get; } = new([]);
+    public static DocInferredTypes None { get; } = new(new Dictionary<string, BoundModule>(StringComparer.Ordinal));
 
     internal Func<AstNode, string?> RejectionErrors(IReadOnlyList<ModuleDecl> modules)
     {
@@ -28,44 +21,38 @@ public sealed class DocInferredTypes
                     .Concat(block.Entries.SelectMany(entry => entry.Clauses?.Checks.Select(check => check.RejectsExpr) ?? []))
                     .Concat(block.Handles.SelectMany(TransitionRejections.FactPayloads)))
                     if (!owners.ContainsKey(payload)) owners[payload] = module.Name;
-        return payload => owners.TryGetValue(payload, out var module) && _analyses.TryGetValue(module, out var analysis)
-            ? TransitionRejections.ValueErrorSpelling(payload, analysis)
+        return payload => owners.TryGetValue(payload, out var module) && _byModule.TryGetValue(module, out var bound)
+            ? bound.ValueErrorSpelling(payload)
             : null;
     }
 
     internal string? FactErrorOf(string module, HandlesGroup group) =>
-        _analyses.TryGetValue(module, out var analysis) && TransitionRejections.FactError(group, analysis) is { } error
-            ? TransitionRejections.Spelling(error, analysis)
+        _byModule.TryGetValue(module, out var bound) && TransitionRejections.FactError(group, bound.Analysis) is { } error
+            ? TransitionRejections.Spelling(error, bound.Analysis)
             : null;
 
-    public static DocInferredTypes From(AnalysisResult result)
+    public static DocInferredTypes From(AnalysisResult result) =>
+        result is null ? throw new ArgumentNullException(nameof(result)) : From(result.Hir);
+
+    internal static DocInferredTypes From(IReadOnlyList<BoundModule> modules)
     {
-        var byModule = new Dictionary<string, (TypedModule, IReadOnlyDictionary<SourceLocation, (AstNode, BoundType)>)>(StringComparer.Ordinal);
-        var byName = new Dictionary<string, ModuleAnalysis>(StringComparer.Ordinal);
-        if (result.Analyses is not { } analyses) return new(byModule);
-        foreach (var module in analyses.Modules)
-        {
-            if (byModule.ContainsKey(module.Name)) continue;
-            var analysis = analyses.For(module);
-            byName[module.Name] = analysis;
-            byModule[module.Name] = (analysis.Typed, InferredTypes.RootValues(module, analysis.Typed));
-        }
-        return new(byModule, byName);
+        var byModule = new Dictionary<string, BoundModule>(StringComparer.Ordinal);
+        foreach (var module in modules)
+            if (!byModule.ContainsKey(module.Name))
+                byModule[module.Name] = module;
+        return new(byModule);
     }
 
     internal string? TypeOf(string module, AstNode value) =>
-        Find(module, value) is { } found ? InferredTypes.Spell(found.Type) : null;
+        Find(module, value) is { Type: { } type } ? HirInferredTypes.Spell(type) : null;
 
     internal string? InferredOf(string module, AstNode value) =>
-        Find(module, value) is { } found && !InferredTypes.SpellsItsType(Written(value), found.Node, found.Typed)
-            ? InferredTypes.Spell(found.Type)
+        Find(module, value) is { Type: { } type } found && !HirInferredTypes.SpellsItsType(Written(value), found)
+            ? HirInferredTypes.Spell(type)
             : null;
 
-    private (TypedModule Typed, AstNode Node, BoundType Type)? Find(string module, AstNode value) =>
-        _byModule.TryGetValue(module, out var entry)
-        && entry.Values.TryGetValue(Written(value).Location, out var found)
-            ? (entry.Typed, found.Node, found.Type)
-            : null;
+    private BoundExpr? Find(string module, AstNode value) =>
+        _byModule.TryGetValue(module, out var bound) ? bound.RootValueAt(Written(value).Location) : null;
 
     private static AstNode Written(AstNode value) => value is FieldAssignment named ? named.Value : value;
 

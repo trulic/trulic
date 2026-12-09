@@ -93,11 +93,12 @@ public static class CompletionProvider
 
     private static List<CompletionItem>? ArmCases(
         TrulicWorkspace workspace, string uri, IReadOnlyList<Token> tokens, int line, int column) =>
-        workspace.ReadTyped(uri, (module, analysis) =>
+        workspace.ReadHir(uri, module =>
         {
-            MatchExpr? match = null;
-            foreach (var root in ExpressionRootEnumerator.Enumerate(module))
-                match = InnermostMatch(root.Node, line, column) ?? match;
+            var bound = module.AllNodes().OfType<BoundMatch>()
+                .Where(candidate => Within(candidate.Syntax, line, column))
+                .LastOrDefault();
+            var match = bound?.Syntax as MatchExpr;
             if (match?.Subject.End is not { } subjectEnd
                 || line < subjectEnd.Line || (line == subjectEnd.Line && column <= subjectEnd.Column)
                 || match.Arms.Any(arm => Within(arm.Body, line, column) || arm.Guard is not null && Within(arm.Guard, line, column)))
@@ -110,8 +111,9 @@ public static class CompletionProvider
                 previous = token;
             }
             var atHead = previous is null || previous.Kind == TokenKind.LBrace || previous.Line < line;
+            var analysis = module.Analysis;
             if (!atHead
-                || analysis.Typed.TypeOf(match.Subject) is not { } subject
+                || HirBuilder.Unwrap(bound!.Subject).Type is not { } subject
                 || analysis.VariantDomainOf(subject, analysis.VariantInjectionScope()) is not { } domain)
                 return null;
             return domain.EffectiveVariants
@@ -120,15 +122,6 @@ public static class CompletionProvider
                     : new CompletionItem(variant.Name, CompletionItemKind.EnumMember, $"case of {domain.Name}"))
                 .ToList();
         });
-
-    private static MatchExpr? InnermostMatch(AstNode node, int line, int column)
-    {
-        if (node.End is not null && !Within(node, line, column)) return null;
-        MatchExpr? inner = null;
-        foreach (var child in AstWalk.Children(node))
-            inner = InnermostMatch(child, line, column) ?? inner;
-        return inner ?? (node is MatchExpr match && Within(match, line, column) ? match : null);
-    }
 
     private static bool Within(AstNode node, int line, int column)
     {
@@ -320,13 +313,11 @@ public static class CompletionProvider
         if (symbolTable is null)
             return;
 
-        var cached = workspace.ReadTyped(uri, static (typedModule, typedAnalysis) =>
-            Tuple.Create(typedModule, typedAnalysis));
-        var module = cached?.Item1 ?? workspace.GetDocumentModule(uri);
-        if (module is null)
+        var hir = workspace.ReadHir(uri, static bound => bound);
+        if (hir is null)
             return;
-
-        var analysis = cached?.Item2 ?? ModuleAnalysis.Build(module, workspace.GetAllModules());
+        var module = hir.Syntax;
+        var analysis = hir.Analysis;
 
         TypeRef? receiverType = null;
 
@@ -361,9 +352,9 @@ public static class CompletionProvider
             }
         }
 
-        var typedReceiver = TypedReceiverAt(module, analysis, prev!);
+        var typedReceiver = TypedReceiverAt(hir, prev!);
         var receiverBoundType = typedReceiver
-            ?? ReceiverTypeAt(module, analysis, identBeforeDot, line, column)
+            ?? ReceiverTypeAt(hir, identBeforeDot, line, column)
             ?? (receiverType is null ? null : analysis.BindType(receiverType));
         receiverType = receiverBoundType?.Type ?? receiverType;
 
@@ -494,56 +485,38 @@ public static class CompletionProvider
         };
     }
 
-    private static BoundType? TypedReceiverAt(ModuleDecl module, ModuleAnalysis analysis, Token dot)
+    private static BoundType? TypedReceiverAt(BoundModule module, Token dot)
     {
-        AstNode? receiver = null;
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-        {
-            var pending = new Stack<AstNode>();
-            pending.Push(root.Node);
-            while (pending.Count > 0)
-            {
-                var node = pending.Pop();
-                if (node.End is { } end && end.Line == dot.Line && end.Column == dot.Column
-                    && node is IdentifierExpr or MemberAccessExpr or CallExpr or IndexExpr
-                    && (receiver is null || Before(node.Location, receiver.Location)))
-                    receiver = node;
-                foreach (var child in AstWalk.Children(node))
-                    pending.Push(child);
-            }
-        }
-        return receiver is null ? null : analysis.Typed.TypeOf(receiver);
+        BoundNode? receiver = null;
+        foreach (var node in module.AllNodes())
+            if (node.End is { } end && end.Line == dot.Line && end.Column == dot.Column
+                && node.Syntax is IdentifierExpr or MemberAccessExpr or CallExpr or IndexExpr
+                && node is BoundExpr and not (BoundConversion or BoundLanding)
+                && (receiver is null || Before(node.Location, receiver.Location)))
+                receiver = node;
+        return BoundModule.TypeOf(receiver);
 
         static bool Before(SourceLocation a, SourceLocation b) =>
             a.Line < b.Line || a.Line == b.Line && a.Column < b.Column;
     }
 
-    private static BoundType? ReceiverTypeAt(
-        ModuleDecl module,
-        ModuleAnalysis analysis,
-        Token receiver,
-        int line,
-        int column)
+    private static BoundType? ReceiverTypeAt(BoundModule module, Token receiver, int line, int column)
     {
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        foreach (var node in module.AllNodes())
         {
-            foreach (var site in BoundSites.Collect(root, analysis, node =>
-                node.Location.Line == receiver.Line
-                && node.Location.Column == receiver.Column
-                && node switch
+            if (node.Location.Line != receiver.Line || node.Location.Column != receiver.Column
+                || node.Syntax switch
                 {
-                    IdentifierExpr id => id.Name == receiver.Value,
-                    QualifiedIdentifierExpr { Parts.Count: > 0 } path => path.Parts[0] == receiver.Value,
-                    _ => false,
-                }))
-            {
-                if (site.BoundTypes.TryGetValue(receiver.Value, out var type)
-                    && site.Node.Location.Line <= line
-                    && site.Node.Location.Column < column)
-                {
-                    return type;
-                }
-            }
+                    IdentifierExpr id => id.Name != receiver.Value,
+                    QualifiedIdentifierExpr { Parts.Count: > 0 } path => path.Parts[0] != receiver.Value,
+                    _ => true,
+                })
+                continue;
+            if (module.ScopeAt(node.Syntax) is { } scope
+                && scope.BoundTypes.TryGetValue(receiver.Value, out var type)
+                && node.Location.Line <= line
+                && node.Location.Column < column)
+                return type;
         }
         return null;
     }

@@ -1,4 +1,3 @@
-using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Lsp.Handlers;
 
@@ -9,43 +8,38 @@ public sealed record RedundantAnnotation(int Line, int Column, int EndLine, int 
 public static class InferredTypeProvider
 {
     public static HoverResult? HoverAt(TrulicWorkspace workspace, string uri, int line, int column) =>
-        workspace.ReadTyped<HoverResult>(uri, (module, analysis) =>
+        workspace.ReadHir<HoverResult>(uri, module =>
         {
-            var typed = analysis.Typed;
-            AstNode? found = null;
-            foreach (var root in ExpressionRootEnumerator.Enumerate(module))
-                found = Innermost(root.Node, typed, line, column) ?? found;
-            foreach (var pattern in module.Declarations.SelectMany(TransitionPatterns.AllPatterns))
-                found = Innermost(pattern, typed, line, column) ?? found;
-            if (found is null || typed.TypeOf(found) is not { } type) return null;
-            var text = InferredTypes.Spell(type);
+            var found = Innermost(module, line, column);
+            if (found is null || BoundModule.TypeOf(found) is not { } type) return null;
+            var text = HirInferredTypes.Spell(type);
             return new HoverResult(found switch
             {
-                LetStatement let => $"```trulic\nlet {Written(workspace, uri, let) ?? let.Name}: {text}\n```",
-                LambdaExpr lambda when type.TypeArguments.Count == 2 =>
+                BoundLet let => $"```trulic\nlet {Written(workspace, uri, let.Written) ?? let.Name}: {text}\n```",
+                BoundLambda lambda when type.TypeArguments.Count == 2 =>
                     $"```trulic\n({TokenAt(workspace.GetTokens(uri), lambda.Location)?.Value ?? lambda.Parameter}: "
-                    + $"{InferredTypes.Spell(type.TypeArguments[0])}) => {InferredTypes.Spell(type.TypeArguments[1])}\n```",
+                    + $"{HirInferredTypes.Spell(type.TypeArguments[0])}) => {HirInferredTypes.Spell(type.TypeArguments[1])}\n```",
                 _ => $"```trulic\n{text}\n```",
             });
         });
 
     public static IReadOnlyList<LetTypeHint> LetHints(TrulicWorkspace workspace, string uri) =>
-        workspace.ReadTyped(uri, (module, analysis) =>
+        workspace.ReadHir(uri, module =>
         {
             var tokens = workspace.GetTokens(uri);
             var hints = new List<LetTypeHint>();
-            foreach (var (let, type) in InferredTypes.Unannotated(module, analysis.Typed))
-                if (NameToken(tokens, let) is { } name)
-                    hints.Add(new LetTypeHint(name.Line, name.EndColumn, ": " + InferredTypes.Spell(type)));
+            foreach (var let in module.UnannotatedLets())
+                if (NameToken(tokens, let.Written) is { } name)
+                    hints.Add(new LetTypeHint(name.Line, name.EndColumn, ": " + HirInferredTypes.Spell(let.Type!)));
             return hints;
         }) ?? [];
 
     public static IReadOnlyList<RedundantAnnotation> RedundantAnnotations(TrulicWorkspace workspace, string uri) =>
-        workspace.ReadTyped(uri, (module, analysis) =>
+        workspace.ReadHir(uri, module =>
         {
             var tokens = workspace.GetTokens(uri);
             var spans = new List<RedundantAnnotation>();
-            foreach (var let in InferredTypes.RedundantAnnotations(module, analysis))
+            foreach (var let in module.RedundantAnnotations())
             {
                 if (NameToken(tokens, let) is not { } name) continue;
                 var index = IndexOf(tokens, name) + 1;
@@ -60,17 +54,28 @@ public static class InferredTypeProvider
             return spans;
         }) ?? [];
 
-    private static AstNode? Innermost(AstNode node, TypedModule typed, int line, int column)
+    /// <summary>The innermost typed value, pattern or <c>let</c> whose span holds the position. A name counts even
+    /// untyped, so a call head with no type does not show the call's type.</summary>
+    private static BoundNode? Innermost(BoundModule module, int line, int column)
     {
-        var contains = Contains(node, line, column);
-        if (node.End is not null && !contains) return null;
-        foreach (var child in AstWalk.Children(node))
-            if (Innermost(child, typed, line, column) is { } inner)
-                return inner;
-        // A call head can have no type entry; its missing answer must not inherit the call's type.
-        return contains && (typed.TryGetType(node, out _) || node is IdentifierExpr or QualifiedIdentifierExpr)
-            ? node : null;
+        BoundNode? found = null;
+        foreach (var node in module.AllNodes())
+        {
+            if (node is not (BoundExpr or BoundPattern or BoundLet) || node is BoundConversion or BoundLanding
+                || BoundModule.TypeOf(node) is null && node.Syntax is not (IdentifierExpr or QualifiedIdentifierExpr)
+                || !Contains(node.Syntax, line, column))
+                continue;
+            if (found is null || Within(node.Syntax, found.Syntax))
+                found = node;
+        }
+        return found;
     }
+
+    private static bool Within(AstNode inner, AstNode outer) =>
+        Compare(inner.Location, outer.Location) >= 0 && Compare(inner.End!, outer.End!) <= 0;
+
+    private static int Compare(SourceLocation a, SourceLocation b) =>
+        a.Line != b.Line ? a.Line.CompareTo(b.Line) : a.Column.CompareTo(b.Column);
 
     private static bool Contains(AstNode node, int line, int column)
     {

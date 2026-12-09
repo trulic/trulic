@@ -209,13 +209,13 @@ public static class ExtractEngine
 
         // The selected text must parse as an expression
         var selectedText = ExtractText(lines, startLine, startColumn, endLine, endColumn);
-        var analysis = ModuleAnalysis.Build(module, workspace.GetAllModules());
-        var site = CodeRootEnumerator.Enumerate(module, enclosing, workspace.GetAllModules())
-            .Where(root => root.Kind == CodeRootKind.FunctionBody)
-            .SelectMany(root => BoundSites.Collect(root, analysis, node => node.End is not null))
-            .Where(candidate => candidate.Node.End is { } end
-                && MatchesSelection(candidate.Node.WrittenLocation ?? candidate.Node.Location, end))
-            .Cast<BoundSite?>().FirstOrDefault();
+        var hir = workspace.ReadHir(uri, static bound => bound);
+        var body = (hir?.Node(enclosing) as BoundFunctionDecl)?.Body;
+        var selected = body is null ? null : HirWalk.DescendantsAndSelf(body)
+            .Where(candidate => candidate is not (BoundConversion or BoundLanding) && candidate.End is { } end
+                && MatchesSelection(candidate.Syntax.WrittenLocation ?? candidate.Location, end))
+            .FirstOrDefault();
+        var scope = selected is null ? null : hir!.ScopeAt(selected.Syntax);
         bool MatchesSelection(SourceLocation start, SourceLocation end)
         {
             var text = ExtractText(lines, start.Line, start.Column, end.Line, end.Column);
@@ -225,7 +225,7 @@ public static class ExtractEngine
                 + text.Length - text.TrimStart().Length;
             return candidateOffset == selectedOffset && text.Trim() == selectedText.Trim();
         }
-        var expression = site?.Node;
+        var expression = scope is null ? null : selected?.Syntax;
         if (expression is null)
         {
             return ExtractOutcome.Refused(new RenameRefusal(
@@ -240,9 +240,9 @@ public static class ExtractEngine
 
         var capabilities = enclosing.Capabilities.Where(orderedDistinct.Contains).ToList();
 
-        var paramTypes = site!.Value.Types.ToDictionary(pair => pair.Key, pair => (string?)pair.Value.Format());
+        var paramTypes = scope!.Types.ToDictionary(pair => pair.Key, pair => (string?)pair.Value.Format());
         var freeVariables = orderedDistinct
-            .Where(name => site.Value.Binders.Contains(name) && !capabilities.Contains(name))
+            .Where(name => scope.Binders.Contains(name) && !capabilities.Contains(name))
             .ToList();
 
         var untyped = freeVariables.FirstOrDefault(name => !paramTypes.TryGetValue(name, out var type) || type is null);
@@ -257,9 +257,7 @@ public static class ExtractEngine
         // Build the new function
         var kind = capabilities.Count > 0 ? "contextual" : "pure";
         var paramList = string.Join(", ", freeVariables.Select(v => $"{v}: {paramTypes[v]}"));
-        var bound = site!.Value;
-        var returnType = ExpressionTypes.Read(expression, bound.Scope, bound.Types,
-            bound.BoundTypes, analysis, bound.Binders)?.Type.Format();
+        var returnType = (selected as BoundExpr)?.Type?.Type.Format();
         if (returnType is null)
         {
             return ExtractOutcome.Refused(new RenameRefusal(

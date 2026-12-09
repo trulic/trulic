@@ -1,0 +1,178 @@
+using System.Collections.Immutable;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Hir;
+
+/// <summary>A value. <see cref="Type"/> is the type the binder gives the value itself, before any
+/// <see cref="BoundConversion"/> to its slot; it is null when the binder cannot type it.</summary>
+internal abstract record BoundExpr(AstNode Syntax, BoundType? Type) : BoundNode(Syntax);
+
+internal sealed record BoundLiteral(AstNode Syntax, BoundType? Type, LiteralKind Kind, string Value) : BoundExpr(Syntax, Type);
+
+/// <summary><c>it</c>: the subject of a verify row. <see cref="Applied"/> is the function a row applies it to.</summary>
+internal sealed record BoundIt(AstNode Syntax, BoundType? Type, BoundSymbol? Applied) : BoundExpr(Syntax, Type);
+
+/// <summary>A bare name. The subclass says what the name resolved to.</summary>
+internal abstract record BoundReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol) : BoundExpr(Syntax, Type);
+
+internal sealed record BoundParameterReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
+    : BoundReference(Syntax, Type, Name, Symbol);
+
+internal sealed record BoundLocalReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
+    : BoundReference(Syntax, Type, Name, Symbol);
+
+/// <summary>A lambda parameter, a pattern binder, or a <c>forall</c> binder.</summary>
+internal sealed record BoundBinderReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
+    : BoundReference(Syntax, Type, Name, Symbol);
+
+/// <summary>A read of a field of the declaration in scope. <see cref="WrittenWithSelf"/> holds for <c>self.Field</c>,
+/// which the binder normalizes to the same node as the bare name.</summary>
+internal sealed record BoundFieldReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol, bool WrittenWithSelf)
+    : BoundReference(Syntax, Type, Name, Symbol)
+{
+    /// <summary>For <c>self.Field</c> written as a dotted name: what the binder resolves its head to.</summary>
+    public BoundSymbol? PathHead { get; init; }
+}
+
+internal sealed record BoundCapabilityReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
+    : BoundReference(Syntax, Type, Name, Symbol);
+
+internal sealed record BoundFunctionReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
+    : BoundReference(Syntax, Type, Name, Symbol);
+
+/// <summary>A name of a type declaration, such as the head of a construction.</summary>
+internal sealed record BoundTypeNameReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
+    : BoundReference(Syntax, Type, Name, Symbol);
+
+internal sealed record BoundVariantReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
+    : BoundReference(Syntax, Type, Name, Symbol);
+
+internal sealed record BoundEnumMemberReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
+    : BoundReference(Syntax, Type, Name, Symbol);
+
+internal sealed record BoundExampleReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
+    : BoundReference(Syntax, Type, Name, Symbol);
+
+internal sealed record BoundMemberReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
+    : BoundReference(Syntax, Type, Name, Symbol);
+
+internal sealed record BoundTransitionReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
+    : BoundReference(Syntax, Type, Name, Symbol);
+
+internal sealed record BoundIntrinsicReference(AstNode Syntax, BoundType? Type, string Name, BoundSymbol? Symbol)
+    : BoundReference(Syntax, Type, Name, Symbol);
+
+/// <summary>A name the binder resolves to nothing.</summary>
+internal sealed record BoundUnresolvedReference(AstNode Syntax, BoundType? Type, string Name)
+    : BoundReference(Syntax, Type, Name, null);
+
+/// <summary>A dotted name such as <c>Status.Active</c> or <c>order.Total</c>. <see cref="Head"/> is what the first
+/// part resolves to; <see cref="Symbol"/> is what the whole path resolves to.</summary>
+internal sealed record BoundPath(
+    AstNode Syntax, BoundType? Type, ImmutableArray<string> Parts, BoundSymbol? Head, BoundSymbol? Symbol)
+    : BoundExpr(Syntax, Type);
+
+internal sealed record BoundMemberAccess(AstNode Syntax, BoundType? Type, BoundExpr Object, string Member, BoundSymbol? Symbol)
+    : BoundExpr(Syntax, Type);
+
+internal sealed record BoundBinary(AstNode Syntax, BoundType? Type, BoundExpr Left, string Operator, BoundExpr Right)
+    : BoundExpr(Syntax, Type);
+
+internal sealed record BoundUnary(AstNode Syntax, BoundType? Type, string Operator, BoundExpr Operand) : BoundExpr(Syntax, Type);
+
+/// <summary>A call. For a receiver call (<c>x.F(y)</c> calling <c>F(x, y)</c>), <see cref="Receiver"/> is <c>x</c>,
+/// <see cref="ReceiverType"/> its type, and <see cref="Arguments"/> holds only the written arguments.</summary>
+internal sealed record BoundCall(
+    AstNode Syntax,
+    BoundType? Type,
+    BoundExpr Callee,
+    ImmutableArray<BoundExpr> Arguments,
+    BoundSymbol? Target,
+    BoundExpr? Receiver,
+    BoundType? ReceiverType) : BoundExpr(Syntax, Type)
+{
+    public bool IsReceiverCall => Receiver is not null;
+
+    public ImmutableArray<BoundExpr> AllArguments => Receiver is null ? Arguments : Arguments.Insert(0, Receiver);
+}
+
+internal sealed record BoundIndex(AstNode Syntax, BoundType? Type, BoundExpr Collection, BoundExpr Index) : BoundExpr(Syntax, Type);
+
+/// <summary>A field initializer or update, <c>Path: Value</c>, or a map entry <c>Key: Value</c>.</summary>
+internal sealed record BoundFieldInit(AstNode Syntax, BoundType? Type, ImmutableArray<string> Path, BoundExpr? Key, BoundExpr Value)
+    : BoundExpr(Syntax, Type)
+{
+    public bool IsMapEntry => Key is not null;
+}
+
+internal sealed record BoundPathSegment(AstNode Syntax, string Field, BoundExpr? Index) : BoundNode(Syntax);
+
+/// <summary>An update of a nested position, such as <c>Lines[0].Qty: 2</c>.</summary>
+internal sealed record BoundIndexedFieldUpdate(AstNode Syntax, BoundType? Type, ImmutableArray<BoundPathSegment> Segments, BoundExpr Value)
+    : BoundExpr(Syntax, Type);
+
+/// <summary><c>base with { … }</c>.</summary>
+internal sealed record BoundWith(AstNode Syntax, BoundType? Type, BoundExpr Base, ImmutableArray<BoundExpr> Updates)
+    : BoundExpr(Syntax, Type);
+
+/// <summary>A <c>match</c>. <see cref="Handling"/> is set when the subject is a call that rejects and the arms
+/// take its rejections.</summary>
+internal sealed record BoundMatch(
+    AstNode Syntax,
+    BoundType? Type,
+    BoundExpr Subject,
+    ImmutableArray<BoundMatchArm> Arms,
+    RejectionHandling? Handling,
+    bool SubjectIsBoolean,
+    bool SubjectIsScalar) : BoundExpr(Syntax, Type);
+
+internal sealed record BoundMatchArm(AstNode Syntax, BoundPattern Pattern, BoundExpr? Guard, BoundExpr Body) : BoundNode(Syntax);
+
+/// <summary>A decision <c>table</c>: its input columns and its rows, each a pattern per column and a result.</summary>
+internal sealed record BoundTable(AstNode Syntax, BoundType? Type, ImmutableArray<BoundExpr> Inputs, ImmutableArray<BoundTableRow> Rows)
+    : BoundExpr(Syntax, Type);
+
+internal sealed record BoundTableRow(AstNode Syntax, ImmutableArray<BoundPattern> Patterns, BoundExpr Result) : BoundNode(Syntax);
+
+/// <summary>A construction <c>Type { Field: value }</c>. <see cref="Bare"/> holds when the type is left to the slot.</summary>
+internal sealed record BoundRecord(AstNode Syntax, BoundType? Type, BoundTypeRef Written, ImmutableArray<BoundFieldInit> Fields, bool Bare)
+    : BoundExpr(Syntax, Type);
+
+/// <summary>A map literal <c>Map&lt;K, V&gt; { key: value }</c>.</summary>
+internal sealed record BoundMap(AstNode Syntax, BoundType? Type, BoundTypeRef Written, ImmutableArray<BoundFieldInit> Entries)
+    : BoundExpr(Syntax, Type);
+
+internal sealed record BoundSome(AstNode Syntax, BoundType? Type, BoundExpr Value) : BoundExpr(Syntax, Type);
+
+internal sealed record BoundNone(AstNode Syntax, BoundType? Type) : BoundExpr(Syntax, Type);
+
+/// <summary>An <c>if</c> expression.</summary>
+internal sealed record BoundConditional(AstNode Syntax, BoundType? Type, BoundExpr Condition, BoundExpr Then, BoundExpr Else)
+    : BoundExpr(Syntax, Type);
+
+internal sealed record BoundList(AstNode Syntax, BoundType? Type, ImmutableArray<BoundExpr> Elements) : BoundExpr(Syntax, Type);
+
+internal sealed record BoundLambda(AstNode Syntax, BoundType? Type, string Parameter, BoundType? ParameterType, BoundExpr Body)
+    : BoundExpr(Syntax, Type);
+
+internal sealed record BoundRounded(
+    AstNode Syntax, BoundType? Type, BoundExpr Operand, string Mode, int DecimalPlaces, BoundExpr? Increment)
+    : BoundExpr(Syntax, Type);
+
+/// <summary>A block in a value position: its statements, then the value it ends with.</summary>
+internal sealed record BoundBlock(AstNode Syntax, BoundType? Type, ImmutableArray<BoundStmt> Statements, BoundExpr? Result)
+    : BoundExpr(Syntax, Type);
+
+/// <summary>The implicit conversion of <see cref="Operand"/> to the slot it fills. <see cref="BoundExpr.Type"/> is
+/// the slot's type; the operand keeps its own.</summary>
+internal sealed record BoundConversion(AstNode Syntax, BoundType? Type, BoundExpr Operand, BoundConversionKind Conversion)
+    : BoundExpr(Syntax, Type);
+
+/// <summary>A landing: the position where <see cref="Operand"/> enters the <see cref="Aliases"/> it fills, so their
+/// checks run there and can reject.</summary>
+internal sealed record BoundLanding(AstNode Syntax, BoundType? Type, BoundExpr Operand, ImmutableArray<BoundLandingAlias> Aliases)
+    : BoundExpr(Syntax, Type);
+
+/// <summary>Syntax in a value position that is not a value, such as a pattern written where an expression goes.</summary>
+internal sealed record BoundErrorExpr(AstNode Syntax, BoundType? Type, ImmutableArray<BoundExpr> Children) : BoundExpr(Syntax, Type);

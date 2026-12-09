@@ -1,7 +1,7 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Formatting;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.Docs;
@@ -30,7 +30,7 @@ public static partial class DocSystemBuilder
                     {
                         var bound = new HashSet<string>(StringComparer.Ordinal);
                         var cells = row.Patterns.Select((pattern, column) =>
-                            disclosure.Pattern(pattern, scope.Analysis.Typed.TypeOf(table.InputVars[column]), hidden[column], bound)).ToList();
+                            disclosure.Pattern(pattern, hidden[column], bound)).ToList();
                         return new DocRuleRow(cells, disclosure.Result(row.Result, bound, Expression),
                             Outcome(target, table.Location, BranchSiteKind.Table, ordinal));
                     })]);
@@ -38,13 +38,12 @@ public static partial class DocSystemBuilder
             case MatchExpr match:
             {
                 var hidden = disclosure.Reads(match.Subject, []);
-                var subject = scope.Analysis.Typed.TypeOf(match.Subject);
                 return new DocRule.Cases(
                     hidden && !IsNamePath(match.Subject) ? new DocValue.Redacted() : disclosure.Shown(match.Subject, Expression),
                     [.. match.Arms.Select((arm, ordinal) =>
                     {
                         var bound = new HashSet<string>(StringComparer.Ordinal);
-                        var pattern = disclosure.Pattern(arm.Pattern, subject, hidden, bound);
+                        var pattern = disclosure.Pattern(arm.Pattern, hidden, bound);
                         return new DocRuleCase(
                             pattern,
                             arm.Guard is null ? null : disclosure.Value(arm.Guard, bound, Expression),
@@ -79,7 +78,7 @@ public static partial class DocSystemBuilder
     private sealed class RuleDisclosure(ModuleScope scope, FunctionDecl function)
     {
         private readonly Context _context = scope.Context;
-        private readonly ModuleAnalysis _analysis = scope.Analysis;
+        private readonly BoundModule _hir = scope.Hir;
         private readonly HashSet<string> _parameters = DocRowDisclosure.RedactingParameters(function, scope.Context.RedactingTagNames);
         private readonly bool _result = DocRowDisclosure.RedactsResult(function, scope.Context.RedactingTagNames);
 
@@ -96,10 +95,9 @@ public static partial class DocSystemBuilder
                 {
                     if (ReadsUnder(match.Subject, hidden))
                         return true;
-                    var subject = _analysis.Typed.TypeOf(match.Subject);
                     return match.Arms.Any(arm =>
                     {
-                        var inner = With(hidden, Binders(arm.Pattern, subject));
+                        var inner = With(hidden, Binders(arm.Pattern));
                         return ReadsUnder(arm.Pattern, hidden) || arm.Guard is { } guard && ReadsUnder(guard, inner) || ReadsUnder(arm.Body, inner);
                     });
                 }
@@ -114,7 +112,7 @@ public static partial class DocSystemBuilder
                         {
                             if (ReadsUnder(row.Patterns[column], hidden))
                                 return true;
-                            inner.UnionWith(Binders(row.Patterns[column], _analysis.Typed.TypeOf(table.InputVars[column])));
+                            inner.UnionWith(Binders(row.Patterns[column]));
                         }
                         return ReadsUnder(row.Result, inner);
                     });
@@ -133,40 +131,42 @@ public static partial class DocSystemBuilder
             return joined;
         }
 
-        public HashSet<string> Binders(AstNode pattern, BoundType? slot)
+        /// <summary>The names a pattern binds below a field whose tags redact it, or below a case whose spelling the
+        /// page redacts.</summary>
+        public HashSet<string> Binders(AstNode pattern)
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
-            void Walk(AstNode node, BoundType? at)
+            void Walk(BoundPattern node)
             {
-                var below = PatternPositions.Below(node, at, null, _analysis);
-                var destructures = node is CallExpr or ConstructExpr or SomeExpr;
-                var spelled = destructures && below.Any(position => position.Field is null)
-                    && !ReferenceEquals(_context.TaggedFields.Redact(node), node);
-                foreach (var position in below)
+                var destructures = node.Syntax is CallExpr or ConstructExpr or SomeExpr;
+                var spelled = destructures && node.Positions.Any(position => position.Field is null)
+                    && !ReferenceEquals(_context.TaggedFields.Redact(node.Syntax), node.Syntax);
+                foreach (var position in node.Positions)
                 {
                     var tagged = position.Field is { } field
                         ? DocRedaction.ShouldRedact(field.Tags, _context.RedactingTagNames)
                         : spelled;
                     if (tagged)
-                        names.UnionWith(ExpressionTypes.ArmBindingIdentifiers(position.Node).Select(binder => binder.Name));
+                        names.UnionWith(position.Pattern.Binders.Select(binder => binder.Name));
                     else
-                        Walk(position.Node, position.Slot);
+                        Walk(position.Pattern);
                 }
             }
-            Walk(pattern, _analysis.Typed.PatternSlotOf(pattern) ?? slot);
+            if (_hir.Pattern(pattern) is { } bound)
+                Walk(bound);
             return names;
         }
 
-        public DocValue Pattern(AstNode pattern, BoundType? slot, bool hidden, HashSet<string> bound)
+        public DocValue Pattern(AstNode pattern, bool hidden, HashSet<string> bound)
         {
             if (pattern is IdentifierExpr { Name: "_" })
                 return Shown(pattern, Formatter.FormatPattern);
             if (hidden)
             {
-                bound.UnionWith(ExpressionTypes.ArmBindingIdentifiers(pattern).Select(binder => binder.Name));
+                bound.UnionWith(_hir.Pattern(pattern)?.Binders.Select(binder => binder.Name) ?? []);
                 return new DocValue.Redacted();
             }
-            bound.UnionWith(Binders(pattern, slot));
+            bound.UnionWith(Binders(pattern));
             return Shown(pattern, Formatter.FormatPattern);
         }
 

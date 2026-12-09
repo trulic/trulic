@@ -299,7 +299,9 @@ public static class EntityIdentityAnalyzer
         return idx >= 0 ? name[..idx] : name;
     }
 
-    public static IReadOnlyList<string> ResolveForCodeGen(EntityDecl decl)
+    /// <summary>The fields an entity's identity is made of: the declared ones when all exist; without a declaration, the one
+    /// field named <c>Id</c> or <c>&lt;Name&gt;Id</c>; otherwise none.</summary>
+    public static IReadOnlyList<string> IdentityFieldsOf(EntityDecl decl)
     {
         if (decl.ExplicitIdentityFields is not null)
         {

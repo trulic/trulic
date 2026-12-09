@@ -1,0 +1,59 @@
+using System;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Hir;
+
+/// <summary>Whether a value as written already shows the type the binder gives it, so a reader needs no inferred
+/// type beside it.</summary>
+internal static class HirInferredTypes
+{
+    public static string Spell(BoundType type) => type.Type.Format();
+
+    /// <summary>True when <paramref name="written"/> names its own type: a literal, a construction with all its type
+    /// arguments, a case or example under a non-generic owner, or a list or <c>Some</c> of such values.</summary>
+    public static bool SpellsItsType(AstNode written, BoundExpr value)
+    {
+        value = HirBuilder.Unwrap(value);
+        return written switch
+        {
+            LiteralExpr => true,
+            UnaryExpr { Operand: LiteralExpr } => true,
+            ConstructExpr { Bare: false } construct =>
+                value.Type is { } type && type.TypeArguments.Count == construct.Type.TypeArgs.Count,
+            QualifiedIdentifierExpr or MemberAccessExpr => NamesItsOwner(value) || QualifiedByItsType(written, value),
+            CallExpr { Target: QualifiedIdentifierExpr or MemberAccessExpr } =>
+                (value is BoundCall call && NamesItsOwner(HirBuilder.Unwrap(call.Callee))) || QualifiedByItsType(written, value),
+            ListExpr { Elements.Count: > 0 } list => value is BoundList typedList
+                && typedList.Elements.Length == list.Elements.Count
+                && value.Type is { Type.Name: "List", TypeArguments: [var element] }
+                && list.Elements.Select((item, i) => (item, HirBuilder.Unwrap(typedList.Elements[i])))
+                    .All(pair => SpellsItsType(pair.item, pair.Item2) && Holds(pair.Item2, element)),
+            SomeExpr some => value is BoundSome typedSome
+                && value.Type is { Type.Name: "Option", TypeArguments: [var payload] }
+                && SpellsItsType(some.Value, typedSome.Value) && Holds(HirBuilder.Unwrap(typedSome.Value), payload),
+            WithExpr with => value is BoundWith typedWith && SpellsItsType(with.Base, typedWith.Base),
+            _ => false,
+        };
+    }
+
+    private static bool Holds(BoundExpr value, BoundType type) =>
+        value.Type is { } own && ModuleAnalysis.SameType(own, type);
+
+    private static bool QualifiedByItsType(AstNode written, BoundExpr value)
+    {
+        var head = written is CallExpr { Target: var target } ? target : written;
+        var owner = head switch
+        {
+            QualifiedIdentifierExpr qualified when qualified.Parts.Count == 2 => qualified.Parts[0],
+            MemberAccessExpr { Object: IdentifierExpr { Name: var name } } => name,
+            _ => null,
+        };
+        return owner is not null && value.Type is { TypeArguments.Count: 0 } type
+            && string.Equals(type.Type.Name, owner, StringComparison.Ordinal);
+    }
+
+    private static bool NamesItsOwner(BoundExpr name) =>
+        BoundModule.SymbolOf(name) is BoundVariantSymbol { Owner.TypeArguments.Count: 0 } or BoundExampleSymbol { Owner.TypeArguments.Count: 0 };
+}

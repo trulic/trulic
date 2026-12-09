@@ -77,7 +77,16 @@ internal sealed class SubjectMemberBindings
         AstNode root,
         IReadOnlyDictionary<string, TypeRef> members,
         ModuleAnalysis analysis,
-        TypedModule? typed = null)
+        TypedModule? typed = null) =>
+        Collect(root, members, analysis, typed is null ? null : node => typed.SymbolOf(node) is Symbol.Variant);
+
+    /// <summary>The member reads of a predicate. <paramref name="namesACase"/> says whether a bare name reads a case
+    /// rather than a member; without it, no name does.</summary>
+    public static SubjectMemberBindings Collect(
+        AstNode root,
+        IReadOnlyDictionary<string, TypeRef> members,
+        ModuleAnalysis analysis,
+        Func<AstNode, bool>? namesACase)
     {
         var sites = BoundSites.Collect(
             root,
@@ -89,7 +98,7 @@ internal sealed class SubjectMemberBindings
             members.TryGetValue(head, out var type)
             && !(node is QualifiedIdentifierExpr { Parts.Count: >= 2 } path
                  && ColorColorCalls.StaticReading(head, path.Parts[1], type, analysis) != ColorColorCalls.StaticMember.None)
-            && !(node is IdentifierExpr && typed?.SymbolOf(node) is Symbol.Variant);
+            && !(node is IdentifierExpr && namesACase?.Invoke(node) == true);
         // A runtime predicate can enter declarations in other modules with identical source spans.
         var identity = RejectionSites.ReferenceComparer<AstNode>.Instance;
         var membersRead = new HashSet<AstNode>(identity);

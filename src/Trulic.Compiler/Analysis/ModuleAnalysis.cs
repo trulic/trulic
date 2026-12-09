@@ -698,7 +698,7 @@ internal sealed class ModuleAnalysis
                 fields.Select(f => (f.Name, RenderTypeRef(f.Type))).ToList(),
                 entity is null
                     ? Array.Empty<string>()
-                    : EntityIdentityAnalyzer.ResolveForCodeGen(entity));
+                    : EntityIdentityAnalyzer.IdentityFieldsOf(entity));
             if (equalityModels.TryGetValue(name, out var existing))
             {
                 if (!existing.SameModelAs(model)) ambiguousAggregates.Add(name);
@@ -2466,8 +2466,8 @@ internal sealed class ModuleAnalysis
         };
         if (bound is null || named is null || bound.GetType() != named.GetType()) return false;
         if (bound is EntityDecl boundEntity && named is EntityDecl namedEntity
-            && !EntityIdentityAnalyzer.ResolveForCodeGen(boundEntity)
-                .SequenceEqual(EntityIdentityAnalyzer.ResolveForCodeGen(namedEntity), StringComparer.Ordinal))
+            && !EntityIdentityAnalyzer.IdentityFieldsOf(boundEntity)
+                .SequenceEqual(EntityIdentityAnalyzer.IdentityFieldsOf(namedEntity), StringComparer.Ordinal))
             return false;
         var (boundFields, boundArity) = Shape(bound);
         var (namedFields, namedArity) = Shape(named);

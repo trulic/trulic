@@ -1,0 +1,288 @@
+using System.Collections.Immutable;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Hir;
+
+/// <summary>A top-level declaration. <see cref="Doc"/> is its doc comment as written.</summary>
+internal abstract record BoundDecl(AstNode Syntax, string Name, Visibility Visibility, string? Doc) : BoundNode(Syntax);
+
+/// <summary>A shape or an entity: fields, checks, transitions, examples, tags and trait implementations.</summary>
+internal abstract record BoundRecordDecl(
+    AstNode Syntax,
+    string Name,
+    Visibility Visibility,
+    string? Doc,
+    ImmutableArray<string> TypeParameters,
+    ImmutableArray<BoundTypeRef> Traits,
+    ImmutableArray<BoundField> Fields,
+    ImmutableArray<BoundCheck> Checks,
+    BoundTransitions? Transitions,
+    ImmutableArray<BoundExample> Examples,
+    ImmutableArray<BoundTag> Tags,
+    ImmutableArray<BoundImplementation> Implementations) : BoundDecl(Syntax, Name, Visibility, Doc);
+
+internal sealed record BoundShapeDecl(
+    AstNode Syntax,
+    string Name,
+    Visibility Visibility,
+    string? Doc,
+    ImmutableArray<string> TypeParameters,
+    ImmutableArray<BoundTypeRef> Traits,
+    ImmutableArray<BoundField> Fields,
+    ImmutableArray<BoundCheck> Checks,
+    BoundTransitions? Transitions,
+    ImmutableArray<BoundExample> Examples,
+    ImmutableArray<BoundTag> Tags,
+    ImmutableArray<BoundImplementation> Implementations)
+    : BoundRecordDecl(Syntax, Name, Visibility, Doc, TypeParameters, Traits, Fields, Checks, Transitions, Examples, Tags, Implementations);
+
+/// <summary>An entity. <see cref="IdentityFields"/> are the identity fields as written, when stated; <see cref="Identity"/>
+/// is the fields its identity is made of.</summary>
+internal sealed record BoundEntityDecl(
+    AstNode Syntax,
+    string Name,
+    Visibility Visibility,
+    string? Doc,
+    ImmutableArray<string> TypeParameters,
+    ImmutableArray<BoundTypeRef> Traits,
+    ImmutableArray<BoundField> Fields,
+    ImmutableArray<BoundCheck> Checks,
+    BoundTransitions? Transitions,
+    ImmutableArray<BoundExample> Examples,
+    ImmutableArray<BoundTag> Tags,
+    ImmutableArray<BoundImplementation> Implementations,
+    ImmutableArray<string>? IdentityFields,
+    ImmutableArray<string> Identity)
+    : BoundRecordDecl(Syntax, Name, Visibility, Doc, TypeParameters, Traits, Fields, Checks, Transitions, Examples, Tags, Implementations);
+
+internal sealed record BoundUnionDecl(
+    AstNode Syntax,
+    string Name,
+    Visibility Visibility,
+    string? Doc,
+    ImmutableArray<string> TypeParameters,
+    ImmutableArray<BoundVariant> Variants,
+    ImmutableArray<BoundTypeRef> TypeCases,
+    BoundTransitions? Transitions) : BoundDecl(Syntax, Name, Visibility, Doc);
+
+internal sealed record BoundErrorDecl(AstNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundVariant> Variants)
+    : BoundDecl(Syntax, Name, Visibility, Doc);
+
+internal sealed record BoundEnumDecl(AstNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundEnumMember> Members)
+    : BoundDecl(Syntax, Name, Visibility, Doc);
+
+internal sealed record BoundTypeAliasDecl(
+    AstNode Syntax,
+    string Name,
+    Visibility Visibility,
+    string? Doc,
+    BoundTypeRef Base,
+    ImmutableArray<BoundCheck> Checks,
+    ImmutableArray<BoundVerify> Verify) : BoundDecl(Syntax, Name, Visibility, Doc);
+
+internal sealed record BoundTraitDecl(AstNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundField> Fields)
+    : BoundDecl(Syntax, Name, Visibility, Doc);
+
+internal sealed record BoundTagDecl(
+    AstNode Syntax, string Name, bool Propagates, ImmutableArray<string> Blocks, ImmutableArray<BoundField> Fields)
+    : BoundDecl(Syntax, Name, Visibility.Public, null);
+
+/// <summary>A function, including an <c>extern</c> one (<see cref="FunctionKind.Extern"/>, no body).
+/// <see cref="Because"/> is its <c>because</c> clause and <see cref="Fulfills"/> the requirements it names.</summary>
+internal sealed record BoundFunctionDecl(
+    AstNode Syntax,
+    string Name,
+    Visibility Visibility,
+    string? Doc,
+    FunctionKind Kind,
+    ImmutableArray<BoundParameter> Parameters,
+    BoundTypeRef ReturnType,
+    ImmutableArray<BoundTag> ReturnTags,
+    ImmutableArray<BoundTypeRef> Rejects,
+    ImmutableArray<string> Capabilities,
+    ImmutableArray<BoundCheck> Checks,
+    ImmutableArray<BoundVerify> Verify,
+    ImmutableArray<BoundForall> Forall,
+    BoundBlock? Body,
+    ImmutableArray<string> Fulfills,
+    string? Because) : BoundDecl(Syntax, Name, Visibility, Doc)
+{
+    public bool IsExtern => Kind == FunctionKind.Extern;
+
+    public FunctionDecl Written => (FunctionDecl)Syntax;
+}
+
+internal sealed record BoundProjectionDecl(
+    AstNode Syntax,
+    string Name,
+    BoundTypeRef EventUnion,
+    BoundTypeRef? Rejects,
+    BoundBlock Init,
+    ImmutableArray<BoundWhenHandler> Handlers,
+    ImmutableArray<BoundVerify> Verify) : BoundDecl(Syntax, Name, Visibility.Public, null);
+
+internal sealed record BoundWhenHandler(AstNode Syntax, string Variant, string Binding, BoundBlock Body) : BoundNode(Syntax);
+
+/// <summary>A declaration kind this binder does not model.</summary>
+internal sealed record BoundUnknownDecl(AstNode Syntax) : BoundDecl(Syntax, "", Visibility.Public, null);
+
+internal sealed record BoundField(
+    AstNode Syntax, string Name, BoundTypeRef Type, ImmutableArray<BoundTag> Tags, string? Doc, BoundExpr? Default) : BoundNode(Syntax)
+{
+    public FieldDecl Written => (FieldDecl)Syntax;
+}
+
+internal sealed record BoundParameter(AstNode Syntax, string Name, BoundTypeRef Type, ImmutableArray<BoundTag> Tags) : BoundNode(Syntax)
+{
+    public ParamDecl Written => (ParamDecl)Syntax;
+}
+
+internal sealed record BoundVariant(AstNode Syntax, string Name, ImmutableArray<BoundField> Fields, string? Doc) : BoundNode(Syntax);
+
+internal sealed record BoundEnumMember(AstNode Syntax, string Name, long Value, string? Alias, string? Doc) : BoundNode(Syntax);
+
+internal sealed record BoundImplementation(AstNode Syntax, string Trait, ImmutableArray<(string TraitField, ImmutableArray<string> Source)> Mappings)
+    : BoundNode(Syntax);
+
+/// <summary>A <c>check</c>: the <see cref="Condition"/> a value holds, else the rejection <see cref="Rejects"/> names,
+/// with its label and <c>because</c> clause.</summary>
+internal sealed record BoundCheck(AstNode Syntax, string? Label, BoundExpr Condition, BoundExpr Rejects, string? Because)
+    : BoundNode(Syntax);
+
+/// <summary>A named <c>example</c> value of a declaration.</summary>
+internal sealed record BoundExample(AstNode Syntax, string Name, BoundTypeRef? Type, ImmutableArray<BoundFieldInit> Fields, string? Doc)
+    : BoundNode(Syntax);
+
+/// <summary>A <c>verify</c> block: its rows, the requirements it <c>fulfills</c>, and its doc comment.</summary>
+internal sealed record BoundVerify(AstNode Syntax, string Name, ImmutableArray<BoundVerifyRow> Rows, ImmutableArray<string> Fulfills, string? Doc)
+    : BoundNode(Syntax);
+
+/// <summary>One row of a <c>verify</c> or <c>forall</c> block: the inputs, each with the slot it binds into, and the
+/// expectation. <see cref="Slots"/> lists every slot the row fills in declaration order, including the arguments of a
+/// transition row's call.</summary>
+internal sealed record BoundVerifyRow(
+    AstNode Syntax,
+    ImmutableArray<BoundRowInput> Inputs,
+    ImmutableArray<BoundRowSlot> Slots,
+    BoundExpectation Expectation,
+    bool SubjectExplicit,
+    bool StartsFromState)
+    : BoundNode(Syntax)
+{
+    public VerifyAssertion Written => (VerifyAssertion)Syntax;
+
+    /// <summary>The slot of a written input, by the input's syntax or, for a positional input, its location.</summary>
+    public BoundRowSlot? SlotOf(AstNode input)
+    {
+        foreach (var candidate in Inputs)
+            if (ReferenceEquals(candidate.Syntax, input))
+                return candidate.Slot;
+        return null;
+    }
+}
+
+internal sealed record BoundRowInput(AstNode Syntax, BoundExpr Value, BoundRowSlot? Slot) : BoundNode(Syntax);
+
+internal enum BoundRowSlotKind
+{
+    Parameter,
+    Receiver,
+    Capability,
+}
+
+/// <summary>The parameter, receiver, or capability a row input binds into.</summary>
+internal sealed record BoundRowSlot(string Name, BoundRowSlotKind Kind, TypeRef? Declared, BoundType? Type);
+
+/// <summary>What a row expects: a value (<see cref="Comparison"/> with <see cref="Equality"/>), an <c>is { … }</c>
+/// pattern, a rejection, emitted events, or tags.</summary>
+internal sealed record BoundExpectation(
+    AstNode Syntax,
+    BoundExpr? Equality,
+    string Comparison,
+    ImmutableArray<BoundExpectationItem>? PatternItems,
+    BoundExpr? Rejects,
+    ImmutableArray<BoundExpr>? Emits,
+    ImmutableArray<BoundTag>? TaggedWith,
+    bool NotTagged) : BoundNode(Syntax);
+
+internal sealed record BoundExpectationItem(AstNode Syntax, BoundFieldInit? Field, BoundExpr? Predicate, ImmutableArray<string>? BoundPath)
+    : BoundNode(Syntax);
+
+/// <summary>A <c>forall</c> block: typed binders, the <c>where</c> filter, and the rows that hold for every binding.</summary>
+internal sealed record BoundForall(
+    AstNode Syntax,
+    string Name,
+    ImmutableArray<BoundForallBinding> Bindings,
+    BoundExpr? Where,
+    ImmutableArray<BoundVerifyRow> Rows,
+    ImmutableArray<string> Fulfills) : BoundNode(Syntax);
+
+/// <summary>A <c>forall</c> binder. <see cref="Declared"/> is its type as written or inherited from the parameter of the
+/// same name.</summary>
+internal sealed record BoundForallBinding(AstNode Syntax, string Name, TypeRef? Declared, BoundType? Type) : BoundNode(Syntax);
+
+/// <summary>A <c>transitions</c> block of a shape, an entity, or a union.</summary>
+internal sealed record BoundTransitions(
+    AstNode Syntax,
+    string? TargetField,
+    ImmutableArray<string> Capabilities,
+    string? InitState,
+    ImmutableArray<BoundFieldInit>? InitRecord,
+    ImmutableArray<BoundTransitionEntry> Entries,
+    ImmutableArray<BoundNeverTransition> Never,
+    ImmutableArray<BoundHandlesGroup> Handles,
+    ImmutableArray<BoundVerify> Verify,
+    ImmutableArray<BoundForall> Forall,
+    bool WholeRecord,
+    bool Decorated,
+    bool Decorating) : BoundNode(Syntax)
+{
+    public TransitionsBlock Written => (TransitionsBlock)Syntax;
+}
+
+/// <summary>A transition or a fact: its parameters and its arrows, with the stated rationale. <see cref="Clauses"/> holds
+/// the checks and updates a decorating block adds to every arrow of the transition.</summary>
+internal sealed record BoundTransitionEntry(
+    AstNode Syntax,
+    string Name,
+    ImmutableArray<BoundParameter> Parameters,
+    ImmutableArray<BoundTransitionArrow> Arrows,
+    BoundTransitionArrow? Clauses,
+    string? Doc,
+    string? Rationale,
+    BoundExpr? OtherwiseRejects,
+    BoundPattern? HeadPattern,
+    string? Binding) : BoundNode(Syntax)
+{
+    public bool IsCreation => ((TransitionEntry)Syntax).IsCreation;
+}
+
+/// <summary>One arrow <c>Sources =&gt; Target</c>: its guard, checks, field updates, rationale and <c>fulfills</c> links.</summary>
+internal sealed record BoundTransitionArrow(
+    AstNode Syntax,
+    ImmutableArray<string> Sources,
+    ImmutableArray<BoundPattern> SourcePatterns,
+    BoundExpr? Target,
+    BoundExpr? Guard,
+    ImmutableArray<BoundCheck> Checks,
+    ImmutableArray<BoundFieldInit> Updates,
+    ImmutableArray<string> Fulfills,
+    string? Rationale,
+    string? EnteredCase,
+    bool FromInit,
+    bool FromAny) : BoundNode(Syntax)
+{
+    public bool IsUnchanged => Target is null;
+}
+
+/// <summary>A <c>never</c> entry, with its <c>because</c> clause.</summary>
+internal sealed record BoundNeverTransition(
+    AstNode Syntax, ImmutableArray<string> Sources, string Target, string? Because, bool Ever, bool FromInit) : BoundNode(Syntax);
+
+/// <summary>A <c>handles</c> group of facts. <see cref="ChannelType"/> is the declared type of the error its facts reject
+/// with, when they name one.</summary>
+internal sealed record BoundHandlesGroup(AstNode Syntax, BoundTypeRef Union, ImmutableArray<BoundTransitionEntry> Facts, BoundType? ChannelType)
+    : BoundNode(Syntax);
+
+internal sealed record BoundImport(AstNode Syntax, string Module, string? Alias, ImmutableArray<string> Types) : BoundNode(Syntax);

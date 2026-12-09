@@ -14,6 +14,31 @@ public record AnalysisResult(
     internal ModuleAnalysisSet? Analyses { get; init; }
 
     internal IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? PreconditionRewrites { get; init; }
+
+    /// <summary>The modules as the caller passed them to the analysis, before any rewrite.</summary>
+    internal IReadOnlyList<ModuleDecl>? Inputs { get; init; }
+
+    private sealed record HirCache(IReadOnlyList<ModuleDecl> Inputs, IReadOnlyList<Hir.BoundModule> Bound);
+
+    private HirCache? _hir;
+
+    /// <summary>The typed IR of each module the caller passed, in order, bound over the same set and built once for
+    /// this result.</summary>
+    internal IReadOnlyList<Hir.BoundModule> Hir
+    {
+        get
+        {
+            var inputs = Inputs ?? Modules;
+            var built = System.Threading.Volatile.Read(ref _hir);
+            if (built is not null && ReferenceEquals(built.Inputs, inputs))
+                return built.Bound;
+            var fresh = new HirCache(inputs, Trulic.Compiler.Hir.HirBuilder.Build(this, inputs));
+            var raced = System.Threading.Interlocked.CompareExchange(ref _hir, fresh, built);
+            return !ReferenceEquals(raced, built) && raced is not null && ReferenceEquals(raced.Inputs, inputs)
+                ? raced.Bound
+                : fresh.Bound;
+        }
+    }
 }
 
 public record ModuleDiagnostic(string? ModuleName, Diagnostic Diagnostic);
@@ -1275,6 +1300,7 @@ public sealed class SemanticAnalyzer
 
         var (resolvedModules, identityDiagnostics) =
             ModuleIdentityResolver.Resolve(modules, modulePaths ?? System.Array.Empty<string>(), config, configDirectory);
+        var inputs = resolvedModules;
         modules = resolvedModules;
         moduleDiagnostics.AddRange(identityDiagnostics);
 
@@ -1819,7 +1845,7 @@ public sealed class SemanticAnalyzer
         }
 
         return new AnalysisResult(primaryTable, moduleDiagnostics.Select(d => d.Diagnostic).ToList(),
-            moduleDiagnostics, annotated) { Analyses = analyses, PreconditionRewrites = preconditionRewrites };
+            moduleDiagnostics, annotated) { Analyses = analyses, PreconditionRewrites = preconditionRewrites, Inputs = inputs };
     }
 
     private static string? FindMovedModule(

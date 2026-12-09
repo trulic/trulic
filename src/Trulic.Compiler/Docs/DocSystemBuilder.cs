@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
@@ -56,16 +57,16 @@ public static partial class DocSystemBuilder
         DocRunFacts? run)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
-        var context = new Context(modules, inferred,
-            DocOutcomeOwners.Complexities(analysis ?? SemanticAnalyzer.Analyze(modules, config)),
-            config ?? TrulicProjectConfig.Empty, run ?? new DocRunFacts());
+        var analysed = analysis ?? SemanticAnalyzer.Analyze(modules, config);
+        var context = new Context(modules, inferred, DocOutcomeOwners.Complexities(analysed),
+            HirOver(analysed, modules), config ?? TrulicProjectConfig.Empty, run ?? new DocRunFacts());
 
         var diagnostics = new List<DocDiagnostic>();
         var built = new List<DocModule>();
         foreach (var module in modules)
             built.Add(BuildModule(context, module, diagnostics));
 
-        built = Relationships(modules, built, context.AnalysisOf);
+        built = Relationships(modules, built, context.HirOf);
         var system = new DocSystem(
             DocSystem.ArtifactVersion,
             DocSystem.ExactNumericModel,
@@ -81,9 +82,19 @@ public static partial class DocSystemBuilder
         return new DocBuild(system, diagnostics);
     }
 
+    /// <summary>The typed IR of <paramref name="modules"/>: the analysis's own when it analysed these very modules,
+    /// else bound once here over them.</summary>
+    private static IReadOnlyList<BoundModule> HirOver(AnalysisResult analysis, IReadOnlyList<ModuleDecl> modules)
+    {
+        var inputs = analysis.Inputs ?? analysis.Modules;
+        return inputs.Count == modules.Count && inputs.Select((module, i) => ReferenceEquals(module, modules[i])).All(same => same)
+            ? analysis.Hir
+            : HirBuilder.Build(modules);
+    }
+
     private sealed class Context(
         IReadOnlyList<ModuleDecl> modules, DocInferredTypes inferred, IReadOnlyDictionary<string, int> complexities,
-        TrulicProjectConfig config, DocRunFacts run)
+        IReadOnlyList<BoundModule> hir, TrulicProjectConfig config, DocRunFacts run)
     {
         public IReadOnlyList<ModuleDecl> Modules { get; } = modules;
 
@@ -106,19 +117,29 @@ public static partial class DocSystemBuilder
 
         public IReadOnlyDictionary<string, ModuleDecl> ModuleLookup { get; } = UfcsRewriter.BuildModuleLookup(modules);
 
-        private readonly Dictionary<AstNode, ModuleAnalysis> _analyses = new(ByReference.Instance);
+        private readonly Dictionary<AstNode, BoundModule> _hirOf = HirByModule(modules, hir);
 
-        /// <summary>The one analysis of <paramref name="module"/> over this build's modules, which every page,
-        /// trust entry and relationship of the build reads.</summary>
-        public ModuleAnalysis AnalysisOf(ModuleDecl module) =>
-            _analyses.TryGetValue(module, out var known) ? known : _analyses[module] = ModuleAnalysis.Build(module, Modules);
+        /// <summary>The typed IR of <paramref name="module"/> over this build's modules, which every page, trust entry
+        /// and relationship of the build reads.</summary>
+        public BoundModule HirOf(ModuleDecl module) =>
+            _hirOf.TryGetValue(module, out var known) ? known : _hirOf[module] = HirBuilder.Build(module, Modules);
+
+        private static Dictionary<AstNode, BoundModule> HirByModule(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<BoundModule> hir)
+        {
+            var byModule = new Dictionary<AstNode, BoundModule>(ByReference.Instance);
+            for (var i = 0; i < modules.Count; i++)
+                if (!byModule.ContainsKey(modules[i]))
+                    byModule[modules[i]] = hir[i];
+            return byModule;
+        }
     }
 
-    private sealed class ModuleScope(Context context, ModuleDecl module, ModuleAnalysis analysis)
+    private sealed class ModuleScope(Context context, ModuleDecl module, BoundModule hir)
     {
         public Context Context { get; } = context;
         public ModuleDecl Module { get; } = module;
-        public ModuleAnalysis Analysis { get; } = analysis;
+        public BoundModule Hir { get; } = hir;
+        public ModuleAnalysis Analysis => Hir.Analysis;
         public string Name => Module.Name;
 
         public Dictionary<AstNode, List<Diagnostic>> Diagnostics { get; } = new(ByReference.Instance);
@@ -142,7 +163,7 @@ public static partial class DocSystemBuilder
 
     private static DocModule BuildModule(Context context, ModuleDecl module, List<DocDiagnostic> diagnostics)
     {
-        var scope = new ModuleScope(context, module, context.AnalysisOf(module));
+        var scope = new ModuleScope(context, module, context.HirOf(module));
         var run = context.Run;
         var evidence = run.Evidence;
         var declarations = module.Declarations;
@@ -189,7 +210,7 @@ public static partial class DocSystemBuilder
             [.. declarations.OfType<EntityDecl>().Select(entity => Entity(scope, entity))],
             [.. declarations.OfType<FunctionDecl>().Select(function => Function(
                 scope, function, obligations.TryGetValue(function.Name, out var owed) ? owed : null))],
-            TrustReport.For(module, scope.Analysis, context.ExternTaint, run.BuildTrust),
+            TrustReport.For(scope.Hir, context.ExternTaint, run.BuildTrust),
             // #407: a module the rollup leaves out declares no claim.
             run.ModuleBadges is null ? null
                 : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims);
@@ -345,7 +366,7 @@ public static partial class DocSystemBuilder
             entity.TypeParams.ToList(),
             [.. entity.TraitImpls.Select(t => t.Format())],
             TagUses(scope.Context, entity.Tags),
-            EntityIdentityAnalyzer.ResolveForCodeGen(entity).ToList(),
+            ((BoundEntityDecl)scope.Hir.Node(entity)!).Identity.ToList(),
             [.. entity.Fields.Select(field => Field(scope.Context, field))],
             Checks(scope.Context, entity.Checks, "/entities/" + entity.Name, entity.Name),
             ImplementBlocks(entity.ImplementBlocks),
@@ -391,7 +412,9 @@ public static partial class DocSystemBuilder
         var diagnostics = scope.DiagnosticsOf(function);
         var run = scope.Context.Run;
         var redaction = new RowRedaction(
-            assertion => DocRowDisclosure.RedactedInputs(function, scope.Context.RedactingTagNames, assertion, scope.Analysis.Typed.RowSlotOf),
+            assertion => scope.Hir.Row(assertion) is { } bound
+                ? DocRowDisclosure.RedactedInputs(function, scope.Context.RedactingTagNames, assertion, bound)
+                : DocRowDisclosure.RedactedInputs(function, scope.Context.RedactingTagNames, assertion, rowSlotOf: static _ => null),
             DocRowDisclosure.RedactsResult(function, scope.Context.RedactingTagNames));
 
         var effectiveRejects = ExternContracts.GetEffectiveRejects(function);

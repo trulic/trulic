@@ -851,7 +851,7 @@ public sealed partial class ConjectureSampler
 
     internal static IReadOnlyList<string> EqualityFieldsOf(AstNode declaration) => declaration switch
     {
-        EntityDecl entity => EntityIdentityAnalyzer.ResolveForCodeGen(entity),
+        EntityDecl entity => EntityIdentityAnalyzer.IdentityFieldsOf(entity),
         ShapeDecl shape => shape.Fields.Select(f => f.Name).ToList(),
         _ => [],
     };

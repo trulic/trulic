@@ -180,22 +180,23 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 continue;
             }
 
-            var typedActions = _workspace.ReadTyped(uri, (typedModule, analysis) =>
+            var typedActions = _workspace.ReadHir(uri, module =>
             {
                 var result = new List<CommandOrCodeAction>();
-                foreach (var function in typedModule.Declarations.OfType<FunctionDecl>())
+                foreach (var function in module.DeclarationsOf<BoundFunctionDecl>())
                 {
-                    var rows = function.VerifyBlocks.SelectMany(block => block.Assertions)
-                        .Concat(function.ForallBlocks.SelectMany(block => block.Assertions));
-                    foreach (var row in rows)
+                    var rows = function.Verify.SelectMany(block => block.Rows)
+                        .Concat(function.Forall.SelectMany(block => block.Rows));
+                    foreach (var bound in rows)
                     {
+                        var row = bound.Written;
                         var first = row.Inputs.FirstOrDefault(input =>
                             input is not FieldAssignment
                             && input.Location.Line == line
                             && input.Location.Column == column);
                         if (first is null)
                             continue;
-                        var edits = VerifyRowLabelFixPlan.Suffix(row, first, analysis.Typed)
+                        var edits = VerifyRowLabelFixPlan.Suffix(row, first, input => bound.SlotOf(input)?.Name)
                             .Select(edit => new TextEdit
                             {
                                 Range = At(edit.Location),

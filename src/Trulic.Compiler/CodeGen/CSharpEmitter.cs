@@ -596,7 +596,7 @@ public static class CSharpEmitter
         foreach (var decl in entities)
         {
             var gp = GenericParameterEmission.For(decl, parserRegistry is not null);
-            var identityFields = EntityIdentityAnalyzer.ResolveForCodeGen(decl);
+            var identityFields = EntityIdentityAnalyzer.IdentityFieldsOf(decl);
             var body = EmitRecordWithTransitions(decl.Name, decl.Visibility, decl.TypeParams, decl.Fields, decl.Transitions, gp,
                 nested => EntityEmitter.Emit(decl, identityFields, traits, tagLookup, parserRegistry, docCrefs, emitContext, gp, nested,
                     rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope), session),

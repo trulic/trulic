@@ -480,4 +480,66 @@ public class FactHeadAndSourcePatternLspTests
         var unfound = CrossExpected[newName].Where(p => !found.Contains(p)).ToList();
         Assert.True(unfound.Count == 0, $"references miss {string.Join(", ", unfound)}");
     }
+
+    [Fact]
+    public void Hover_OnADecoratingBlockWithValue_ReportsInferredType()
+    {
+        var workspace = Open([.. CrossModule.Select(pair => (pair.Key, pair.Value))]);
+        var (_, seenLine, seenCol) = In(DeskUri, 14, "Seen", 2);
+        var (_, oneLine, oneCol) = In(DeskUri, 14, "1", 1);
+
+        Assert.Equal("```trulic\nInteger\n```", HoverProvider.GetHover(workspace, DeskUri, seenLine, seenCol)?.Markdown);
+        Assert.Equal("```trulic\nInteger\n```", HoverProvider.GetHover(workspace, DeskUri, oneLine, oneCol)?.Markdown);
+    }
+
+    [Fact]
+    public void DecoratingClauses_KeepMemberCompletionAndValueRejectionHover()
+    {
+        const string uri = "file:///decorating-clauses.trulic";
+        const string source = """
+            module Lsp.DecoratingClauses
+
+            error Fault {
+              Blocked
+            }
+
+            shape Preferences {
+              Step: Integer
+            }
+
+            union Gate {
+              Open
+              Closed
+
+              transitions {
+                init Open
+                Go: Open => Closed
+              }
+            }
+
+            shape Desk {
+              Gate: Gate
+              Seen: Integer
+              Options: Preferences
+              Problem: Fault
+              Active: Boolean
+
+              transitions on Gate {
+                init { Gate: Gate.Open, Seen: 0, Options: Preferences { Step: 1 }, Problem: Fault.Blocked, Active: true }
+                Go
+                  check Active rejects Problem
+                  with { Seen: Options.Step }
+              }
+            }
+            """;
+        var workspace = Open((uri, source));
+        var (withLine, optionsCol) = At(source, 32, "Options", 1);
+        var completions = CompletionProvider.GetCompletions(workspace, uri, withLine, optionsCol + "Options.".Length);
+        Assert.Contains(completions, item => item.Label == "Step");
+
+        var (checkLine, problemCol) = At(source, 31, "Problem", 1);
+        var (_, stepCol) = At(source, 32, "Step", 1);
+        Assert.Equal("```trulic\nFault\n```", HoverProvider.GetHover(workspace, uri, checkLine, problemCol)?.Markdown);
+        Assert.Equal("```trulic\nInteger\n```", HoverProvider.GetHover(workspace, uri, withLine, stepCol)?.Markdown);
+    }
 }
