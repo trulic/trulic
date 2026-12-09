@@ -436,7 +436,10 @@ public class NameQualifierAliasPatternTests
             """);
         var matchErr = Assert.Single(matchErrors);
         var tableErr = Assert.Single(tableErrors);
-        Assert.Equal(tableErr.Code, matchErr.Code);
+        Assert.Equal(DiagnosticCodes.UndeclaredMember, matchErr.Code);
+        Assert.Equal(DiagnosticCodes.UndeclaredMember, tableErr.Code);
+        Assert.Contains("Nope", matchErr.Message, StringComparison.Ordinal);
+        Assert.Contains("Nope", tableErr.Message, StringComparison.Ordinal);
     }
 
     // #1516 Comment 1: Full(Some(Tone.Loud)) over Box<Option<Tone>>
@@ -758,5 +761,51 @@ public class NameQualifierAliasPatternTests
             }
             """);
         Assert.Contains(unknown, d => d.Code == DiagnosticCodes.UnknownVariantPattern);
+    }
+
+    // Opus review #1644: whole-record binding over a shape alias in a handling match.
+    [Fact]
+    public void Opus1644_WholeRecordBindingOverShapeAlias_InHandlingMatch_CompilesAndRuns()
+    {
+        AssertCompilesClean(
+            """
+            module HandlingAliasBind
+
+            error Fault { Bad }
+
+            shape Pair {
+              A: Integer
+              B: String
+            }
+
+            type Copy: Pair
+
+            pure MakeCopy(n: Integer): Copy
+              rejects Fault
+              verify "make" {
+                (2) == Copy(Pair { A: 2, B: "hit" })
+                (3) == Copy(Pair { A: 3, B: "miss" })
+                (0) rejects Fault.Bad
+              }
+            {
+              if (n == 0) { reject Fault.Bad; }
+              if (n == 2) { return Copy(Pair { A: 2, B: "hit" }); }
+              return Copy(Pair { A: 3, B: "miss" });
+            }
+
+            pure Describe(n: Integer): String
+              verify "describe" {
+                (2) == "hit"
+                (3) == "other"
+                (0) == "bad"
+              }
+            {
+              return match MakeCopy(n) {
+                Fault.Bad => "bad"
+                Pair whole { A: 2 } => whole.Value.B
+                _ => "other"
+              };
+            }
+            """);
     }
 }

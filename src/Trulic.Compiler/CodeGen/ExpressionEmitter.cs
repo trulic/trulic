@@ -5036,6 +5036,18 @@ public static partial class ExpressionEmitter
                 : $"{{ IsError: true, Error: {{ Kind: {EmitPattern(pattern)} }} }}";
         var success = _typeAnalysis?.BindType(handling.Success);
         var primitive = success is null ? null : _typeAnalysis?.ResolveBaseType(success)?.Base;
+        if (handling.SuccessAliasHops > 0
+            && pattern is BindingPattern { Case: ConstructExpr caseCtor } recordBinding
+            && primitive is not null && _typeAnalysis?.IsRecord(primitive) == true
+            && _typeAnalysis.Typed.ScalarPatternOf(caseCtor) is null)
+        {
+            var inner = EmitPattern(caseCtor, primitive);
+            for (var i = 0; i < handling.SuccessAliasHops; i++)
+                inner = $"{{ Value: {inner} }}";
+            var bound = BinderPattern(
+                recordBinding.Name, CommonEmitter.EscapeCSharpIdentifier(recordBinding.Name.Name));
+            return $"{{ IsError: false, Value: {bound} and {inner} }}";
+        }
         var value = EmitPattern(pattern, primitive);
         for (var i = 0; i < handling.SuccessAliasHops; i++)
             value = $"{{ Value: {value} }}";
