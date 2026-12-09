@@ -56,6 +56,13 @@ public static class VerificationContext
     public static bool IsOperationalFailure(Exception exception) =>
         exception is OutOfMemoryException or OperationCanceledException or TimeoutException;
 
+    /// <summary>Records the typed exception caught by a generated verify row.</summary>
+    public static void RecordException(Exception exception)
+    {
+        if (exception is not null)
+            (Active as IVerificationExceptionRecorder)?.RecordException(exception);
+    }
+
     /// <summary>
     /// Sets the active context for the current async flow. The manifest's
     /// <c>Run</c> delegate calls this with the executor-supplied context

@@ -42,7 +42,8 @@ public sealed partial class ConjectureSampler
         Decline? Declined = null,
         IReadOnlyList<Coverage.OutcomeKey>? Taken = null,
         bool LandingThrew = false,
-        VerificationFailureReason? Reason = null);
+        VerificationFailureReason? Reason = null,
+        ThrownValidation? ThrownValidation = null);
 
     public static Result Sample(
         ForallBlock conjecture,
@@ -246,10 +247,17 @@ public sealed partial class ConjectureSampler
                         + FormatAssignment(assignment) + Excluded(filterUnevaluated, recordExhausted),
                         seed, casesRun);
                 case CaseKind.LandingThrew:
+                {
+                    var thrown = (LandingThrewException)verdict.Escape!;
+                    var validation = new ThrownValidation(
+                        thrown.Type.Name,
+                        thrown.Check.RejectsExpr is not null ? TrulicExpressionFormatter.Format(thrown.Check.RejectsExpr) : thrown.Type.Name,
+                        thrown.Check.Label);
                     return new Result(Outcome.Failed,
-                        $"counter-example at case {caseIdx}: {verdict.Escape!.Message}; "
+                        $"counter-example at case {caseIdx}: {thrown.Message}; "
                         + FormatAssignment(assignment) + Excluded(filterUnevaluated, recordExhausted),
-                        seed, casesRun + 1, LandingThrew: true);
+                        seed, casesRun + 1, LandingThrew: true, ThrownValidation: validation);
+                }
                 default:
                     return EscapedSample(
                         verdict.Escape!, seed, casesRun + (verdict.Counted ? 1 : 0), verdict.Counted,

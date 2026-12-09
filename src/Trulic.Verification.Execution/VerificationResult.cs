@@ -46,6 +46,12 @@ public enum CrossCheckKind
 
 public sealed record CrossCheck(CrossCheckKind Kind, string Detail, int? Cases = null);
 
+public sealed record ThrownValidation(
+    string OwnerName,
+    string RejectionKind,
+    string? CheckLabel = null,
+    string? ErrorMessage = null);
+
 public sealed record VerificationResult(
     string EntryName,
     string SourceFile,
@@ -69,7 +75,11 @@ public sealed record VerificationResult(
     int? SampledCases = null,
     IReadOnlyList<CallRecord>? Calls = null,
     CallSpan? Subject = null,
-    CrossCheck? CrossCheck = null)
+    CrossCheck? CrossCheck = null,
+    string? Help = null,
+    Trulic.Runtime.Verification.ClaimKind? ClaimKind = null,
+    string? SolverRefusal = null,
+    ThrownValidation? ThrownValidation = null)
 {
     public bool Equals(VerificationResult? other)
     {
@@ -89,8 +99,16 @@ public sealed record VerificationResult(
             && Equals(Witness, other.Witness)
             && Tier == other.Tier
             && SampledCases == other.SampledCases
+            && Equals(Subject, other.Subject)
             && Equals(CrossCheck, other.CrossCheck)
+            && Help == other.Help
+            && ClaimKind == other.ClaimKind
+            && SolverRefusal == other.SolverRefusal
+            && Equals(ThrownValidation, other.ThrownValidation)
             && TraceHashesEqual(TraceHashes, other.TraceHashes)
+            && SequenceEqual(BranchPath, other.BranchPath)
+            && TraceEqual(Trace, other.Trace)
+            && CallsEqual(Calls, other.Calls)
             && ConsumedRefsBagEqual(ConsumedSymbols, other.ConsumedSymbols)
             && ConsumedRefsBagEqual(ConsumedProofs, other.ConsumedProofs)
             && ProofEvidenceEqual(ProofEvidence, other.ProofEvidence);
@@ -113,11 +131,37 @@ public sealed record VerificationResult(
         hash.Add(Witness);
         hash.Add(Tier);
         hash.Add(SampledCases);
+        hash.Add(Subject);
         hash.Add(CrossCheck);
+        hash.Add(Help);
+        hash.Add(ClaimKind);
+        hash.Add(SolverRefusal);
+        hash.Add(ThrownValidation);
         if (TraceHashes is not null)
         {
             foreach (var h in TraceHashes)
                 hash.Add(h);
+        }
+        if (BranchPath is not null)
+        {
+            hash.Add(BranchPath.Count);
+            foreach (var step in BranchPath)
+                hash.Add(step);
+        }
+        if (Trace is not null)
+        {
+            hash.Add(Trace.Bindings.Count);
+            foreach (var b in Trace.Bindings)
+                hash.Add(b);
+            hash.Add(Trace.Branches.Count);
+            foreach (var step in Trace.Branches)
+                hash.Add(step);
+        }
+        if (Calls is not null)
+        {
+            hash.Add(Calls.Count);
+            foreach (var call in Calls)
+                AddCallHash(ref hash, call);
         }
         hash.Add(ConsumedRefsBagHash(ConsumedSymbols));
         hash.Add(ConsumedRefsBagHash(ConsumedProofs));
@@ -137,6 +181,58 @@ public sealed record VerificationResult(
             }
         }
         return hash.ToHashCode();
+    }
+
+    private static bool TraceEqual(ExecutionTrace? a, ExecutionTrace? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null) return false;
+        return SequenceEqual(a.Bindings, b.Bindings) && SequenceEqual(a.Branches, b.Branches);
+    }
+
+    private static bool CallsEqual(IReadOnlyList<CallRecord>? a, IReadOnlyList<CallRecord>? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null || a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+        {
+            var left = a[i];
+            var right = b[i];
+            if (left.Function != right.Function
+                || left.ChecksReached != right.ChecksReached
+                || left.BodyEntered != right.BodyEntered
+                || left.LastLine != right.LastLine
+                || left.Exit != right.Exit
+                || left.Result != right.Result
+                || left.PathFrom != right.PathFrom
+                || left.PathTo != right.PathTo
+                || left.Parent != right.Parent
+                || left.CheckClause != right.CheckClause
+                || left.RejectionType != right.RejectionType
+                || !SequenceEqual(left.Arguments, right.Arguments)
+                || !SequenceEqual(left.Capabilities, right.Capabilities))
+                return false;
+        }
+        return true;
+    }
+
+    private static void AddCallHash(ref HashCode hash, CallRecord call)
+    {
+        hash.Add(call.Function);
+        hash.Add(call.ChecksReached);
+        hash.Add(call.BodyEntered);
+        hash.Add(call.LastLine);
+        hash.Add(call.Exit);
+        hash.Add(call.Result);
+        hash.Add(call.PathFrom);
+        hash.Add(call.PathTo);
+        hash.Add(call.Parent);
+        hash.Add(call.CheckClause);
+        hash.Add(call.RejectionType);
+        hash.Add(call.Arguments.Count);
+        foreach (var arg in call.Arguments) hash.Add(arg);
+        hash.Add(call.Capabilities.Count);
+        foreach (var cap in call.Capabilities) hash.Add(cap);
     }
 
     private static bool SequenceEqual<T>(IReadOnlyList<T>? a, IReadOnlyList<T>? b)

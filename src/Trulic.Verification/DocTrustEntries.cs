@@ -30,7 +30,7 @@ public static class DocTrustEntries
                 var rows = byTarget[module.Name + "." + owner].ToList();
                 foreach (var claim in blocks)
                 {
-                    var row = rows.FirstOrDefault(r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal)
+                    var row = rows.FirstOrDefault(r => VerificationStatePolicy.IsForall(r)
                         && r.Line == claim.Location.Line && r.Column == claim.Location.Column);
                     if (row is null) continue;
                     if (row.State == VerificationState.Refused)
@@ -38,23 +38,18 @@ public static class DocTrustEntries
                             TrustKind.Refused, owner, claim.Name, row.Message ?? "no reason recorded")));
                     else if (row.State == VerificationState.Verified && row.SampledCases is { } cases)
                         entries.Add(new ModuleTrustEntry(module.Name, new TrustEntry(
-                            TrustKind.Sampled, owner, claim.Name, SampledReason(row.Message, cases))));
+                            TrustKind.Sampled, owner, claim.Name, SampledReason(row, cases))));
                 }
             }
         }
         return entries;
     }
 
-    private static string SampledReason(string? message, int cases)
+    private static string SampledReason(VerificationResult row, int cases)
     {
         var held = $"held on {cases} sampled case(s)";
-        if (message is null) return held;
-        var at = message.IndexOf(ProofConjectureDispatcher.Z3RefusalMarker, StringComparison.Ordinal);
-        if (at < 0) return held;
-        var refusal = message[(at + ProofConjectureDispatcher.Z3RefusalMarker.Length)..];
-        // The marker opens a parenthesis the message closes once.
-        if (refusal.EndsWith(')')) refusal = refusal[..^1];
-        return $"{held}; Z3 refused to prove it: {refusal}";
+        var refusal = row.SolverRefusal ?? ProofConjectureDispatcher.ExtractLegacyRefusal(row.Message);
+        return refusal is null ? held : $"{held}; Z3 refused to prove it: {refusal}";
     }
 
     internal static IReadOnlyList<ModuleTrustEntry> SampledEquivalences(

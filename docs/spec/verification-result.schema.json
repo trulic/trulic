@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/verification-result.schema.json",
   "title": "Trulic Verification Result",
-  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.14; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
-  "schemaVersion": "0.14",
+  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.15; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
+  "schemaVersion": "0.15",
   "type": "object",
   "required": ["EntryName", "SourceFile", "Line", "Column", "State", "TargetFunction", "Claim"],
   "additionalProperties": false,
@@ -126,6 +126,28 @@
         { "$ref": "#/$defs/crossCheck" }
       ],
       "description": "What the sampler's interpreter said about a `verify … forall` claim Z3 answered (#1049): Z3's counterexample replayed, or the proven claim sampled. Null on a claim Z3 did not answer, on a verify row and on a module VC."
+    },
+    "Help": {
+      "type": ["string", "null"],
+      "description": "Optional structured guidance or ordered remedies accompanying `Message`. Null when absent."
+    },
+    "ClaimKind": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/claimKind" }
+      ],
+      "description": "Explicit claim family (`Verify`, `Forall`, `ModuleVc`). Null only on legacy or hand-built results."
+    },
+    "SolverRefusal": {
+      "type": ["string", "null"],
+      "description": "Structured detail of why Z3 refused to prove a `verify … forall` claim before sampling ran. Null when Z3 did not refuse."
+    },
+    "ThrownValidation": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/thrownValidation" }
+      ],
+      "description": "Typed alias or record validation failure caught during row execution or sampling. Null when no validation exception was thrown."
     }
   },
   "$defs": {
@@ -456,6 +478,35 @@
         }
       },
       "description": "One capability a contextual call ran with (#1281)."
+    },
+    "claimKind": {
+      "type": "string",
+      "enum": ["Verify", "Forall", "ModuleVc"],
+      "description": "Explicit verification claim family matching `Trulic.Runtime.Verification.ClaimKind`."
+    },
+    "thrownValidation": {
+      "type": "object",
+      "required": ["OwnerName", "RejectionKind"],
+      "additionalProperties": false,
+      "properties": {
+        "OwnerName": {
+          "type": "string",
+          "description": "Simple name of the alias or checked record whose validation threw."
+        },
+        "RejectionKind": {
+          "type": "string",
+          "description": "Declared rejection identity reported by the thrown validation exception."
+        },
+        "CheckLabel": {
+          "type": ["string", "null"],
+          "description": "Optional label of the failing check clause."
+        },
+        "ErrorMessage": {
+          "type": ["string", "null"],
+          "description": "Optional failure detail from the check's ValidationError."
+        }
+      },
+      "description": "Structured payload of a caught `AliasValidationException`, `RecordValidationException`, or sampled landing failure."
     }
   }
 }

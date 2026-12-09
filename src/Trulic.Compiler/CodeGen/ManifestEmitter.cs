@@ -606,6 +606,7 @@ internal sealed class ManifestEmitSession
         sb.AppendLine("                }");
             sb.AppendLine($"                catch ({EmittedFrameworkTypeNames.Exception} __ex) when (!{EmittedTypeNames.VerificationContext}.IsOperationalFailure(__ex))");
         sb.AppendLine("                {");
+        sb.AppendLine($"                    {EmittedTypeNames.VerificationContext}.RecordException(__ex);");
         sb.AppendLine("                    ctx.Unverified(__ex.Message);");
         sb.AppendLine("                }");
         sb.AppendLine("                finally");

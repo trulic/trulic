@@ -43,6 +43,7 @@ public static class VerificationStatePolicy
     public static VerificationPolicy.ClaimKind ClaimKindOf(VerificationResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
+        if (result.ClaimKind is { } explicitKind) return explicitKind.ToPolicy();
         if (result.Claim != ModuleVcClaim.None) return VerificationPolicy.ClaimKind.ModuleVc;
         if (result.EntryName.StartsWith("forall_", StringComparison.Ordinal)) return VerificationPolicy.ClaimKind.Forall;
         return VerificationPolicy.ClaimKind.Verify;

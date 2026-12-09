@@ -24,7 +24,10 @@ public static class VerifyDiagnosticsConverter
                         : DiagnosticCodes.UnprovenLanding,
                     Message: result.Message ?? "cannot prove this alias landing",
                     Severity: Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                    Location: new SourceLocation(result.Line, result.Column));
+                    Location: new SourceLocation(result.Line, result.Column))
+                {
+                    Help = result.Help,
+                };
         }
 
         var choice = VerificationStatePolicy.ClaimKindOf(result).DiagnosticFor(

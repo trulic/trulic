@@ -6,7 +6,8 @@ using Trulic.Runtime.Verification;
 
 namespace Trulic.Verification.Internal;
 
-internal sealed class CapturingRunContext : IVerificationRunContext, IVerificationSubjectRecorder, IVerificationCheckRecorder
+internal sealed class CapturingRunContext
+    : IVerificationRunContext, IVerificationSubjectRecorder, IVerificationCheckRecorder, IVerificationExceptionRecorder
 {
     internal const string NoOutcomeMessage = "Run delegate did not report an outcome.";
 
@@ -16,6 +17,7 @@ internal sealed class CapturingRunContext : IVerificationRunContext, IVerificati
     private string? _actual;
     private string? _expected;
     private bool _branchRecorded;
+    private ThrownValidation? _thrownValidation;
 
     private readonly bool _captureBindings;
     private readonly List<BranchStep> _branchPath = new();
@@ -71,6 +73,36 @@ internal sealed class CapturingRunContext : IVerificationRunContext, IVerificati
 
     public void Refused(string reason) =>
         SetOutcome(VerificationState.Refused, reason, null, null);
+
+    public void RecordException(Exception exception) =>
+        _thrownValidation ??= ExtractThrownValidation(exception);
+
+    internal static ThrownValidation? ExtractThrownValidation(Exception? exception)
+    {
+        if (exception is Trulic.Runtime.LandingRejectionException landing)
+            exception = landing.InnerException;
+        switch (exception)
+        {
+            case Trulic.Runtime.AliasValidationException aliasEx:
+            {
+                var owner = aliasEx.TargetSite?.DeclaringType?.Name;
+                if (!string.IsNullOrEmpty(owner))
+                {
+                    var tick = owner.IndexOf('`');
+                    if (tick > 0) owner = owner[..tick];
+                }
+                else
+                {
+                    owner = aliasEx.Error.Path;
+                }
+                return new ThrownValidation(owner, aliasEx.RejectionKind, aliasEx.CheckLabel, aliasEx.Error.Message);
+            }
+            case Trulic.Runtime.RecordValidationException recordEx:
+                return new ThrownValidation(recordEx.Error.Path, recordEx.RejectionKind, recordEx.CheckLabel, recordEx.Error.Message);
+            default:
+                return null;
+        }
+    }
 
     public void RecordBranch(int branchId, int outcomeId)
     {
@@ -244,7 +276,8 @@ internal sealed class CapturingRunContext : IVerificationRunContext, IVerificati
     }
 
     public VerificationResult ToResult(VerifyEntry entry, string? exceptionMessage,
-        VerificationFailureReason? exceptionReason = null)
+        VerificationFailureReason? exceptionReason = null,
+        ThrownValidation? thrownValidation = null)
     {
         var state = _state ?? VerificationState.Unverified;
         var message = _message;
@@ -281,6 +314,8 @@ internal sealed class CapturingRunContext : IVerificationRunContext, IVerificati
             Trace: trace,
             Calls: _calls.Count > 0 ? _calls.ConvertAll(c => c.ToRecord(_branchPath.Count)) : null,
             Subject: Subject(),
-            Reason: exceptionReason);
+            Reason: exceptionReason,
+            ClaimKind: ClaimKind.Verify,
+            ThrownValidation: thrownValidation ?? _thrownValidation);
     }
 }

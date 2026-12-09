@@ -217,12 +217,10 @@ public static class DocClaimStatusMap
         string Module, string Target, string Kind, int Line, int Column, VerificationState? State,
         int? SampledCases = null);
 
-    private static bool IsKind(VerificationResult r, string kind)
-    {
-        var name = r.EntryName;
-        if (name.StartsWith("forall_", StringComparison.Ordinal)) return kind == DocVerificationStatus.Forall;
-        return kind == DocVerificationStatus.Verify;
-    }
+    private static bool IsKind(VerificationResult r, string kind) =>
+        VerificationStatePolicy.IsForall(r)
+            ? kind == DocVerificationStatus.Forall
+            : kind == DocVerificationStatus.Verify;
 
     private static bool At(VerificationResult r, SourceLocation loc) =>
         r.Line == loc.Line && r.Column == loc.Column;

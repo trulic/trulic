@@ -101,7 +101,7 @@ public class VerificationResultSchemaTests
         // Mirrors DocArtifactSchemaTests.SchemaVersion_IsTheModelVersionAndHeadsTheChangelog:
         // a version bump without a CHANGELOG entry must be visible in review.
         using var doc = LoadSchemaDoc();
-        Assert.Equal("0.14", doc.RootElement.GetProperty("schemaVersion").GetString());
+        Assert.Equal("0.15", doc.RootElement.GetProperty("schemaVersion").GetString());
     }
 
     // ---- Structural drift: property-name bijections ------------------------
@@ -156,6 +156,7 @@ public class VerificationResultSchemaTests
     [InlineData(typeof(CallCapability), "callCapability")]
     [InlineData(typeof(CallSpan), "callSpan")]
     [InlineData(typeof(CrossCheck), "crossCheck")]
+    [InlineData(typeof(ThrownValidation), "thrownValidation")]
     public void NestedRecordProperties_MirrorSchemaDef(Type recordType, string defName)
     {
         using var doc = LoadSchemaDoc();

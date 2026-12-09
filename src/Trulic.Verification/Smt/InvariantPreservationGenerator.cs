@@ -202,14 +202,14 @@ internal static class InvariantPreservationGenerator
             Line: subject.Line,
             Column: subject.Column,
             State: check.State,
-            Message: check.Message is null
-                ? $"Z3 proves the update keeps check #{checkIndex}"
-                : check.Help is null ? check.Message : check.Message + "\n" + check.Help,
+            Message: check.Message ?? $"Z3 proves the update keeps check #{checkIndex}",
             TargetFunction: subject.TargetFunction,
             Claim: ModuleVcClaim.InvariantPreservation,
             Reason: check.Reason,
             Witness: check.Witness,
-            Tier: VcTier.Background);
+            Tier: VcTier.Background,
+            Help: check.Help,
+            ClaimKind: Trulic.Runtime.Verification.ClaimKind.ModuleVc);
     }
 
     private static HashSet<string> CollectAssignedFields(

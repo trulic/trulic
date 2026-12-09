@@ -24,6 +24,16 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
+## 0.15 — Structured Help, ClaimKind, SolverRefusal, and ThrownValidation
+
+Replaces string-encoded IPC across verification boundaries with structured optional fields on `VerificationResult`:
+
+- **`Help` (new, nullable string).** Carries remedies and guidance separately from `Message` instead of concatenating `Message + "\n" + Help`.
+- **`ClaimKind` (new, nullable `claimKind`).** Carries explicit `Verify`, `Forall`, or `ModuleVc` identity so consumers do not rely on `EntryName.StartsWith("forall_")`.
+- **`SolverRefusal` (new, nullable string).** Carries the reason Z3 refused a `verify … forall` claim before sampling ran so consumers do not parse `Message` substrings.
+- **`ThrownValidation` (new, nullable `thrownValidation`).** Carries typed owner, rejection kind, check label, and error message from `AliasValidationException`, `RecordValidationException`, and sampled landing failures, retiring `VerifyRunner.ThrownLanding` regex scraping.
+- **Complete value equality.** `VerificationResult.Equals` and `GetHashCode` now include all fields (`BranchPath`, `Trace`, `Calls`, `Subject`, and the four new fields).
+
 ## 0.14 — Operational resource loss
 
 `OperationalResourceFailure` identifies execution stopped by allocation, cancellation

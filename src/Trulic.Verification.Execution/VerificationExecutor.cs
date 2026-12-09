@@ -62,6 +62,7 @@ public static class VerificationExecutor
 
         string? exceptionMessage = null;
         VerificationFailureReason? exceptionReason = null;
+        ThrownValidation? thrownValidation = null;
         try
         {
             entry.Run(ctx);
@@ -73,10 +74,11 @@ public static class VerificationExecutor
         catch (Exception ex)
         {
             exceptionMessage = ex.ToString();
+            thrownValidation = CapturingRunContext.ExtractThrownValidation(ex);
             if (VerificationContext.IsOperationalFailure(ex))
                 exceptionReason = VerificationFailureReason.OperationalResourceFailure;
         }
 
-        return ctx.ToResult(entry, exceptionMessage, exceptionReason);
+        return ctx.ToResult(entry, exceptionMessage, exceptionReason, thrownValidation);
     }
 }
