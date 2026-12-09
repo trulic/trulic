@@ -68,13 +68,15 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             imports.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
         var members = MemberSpellingRewriter.Rewrite(
             valueNames.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
-        var guardModules = members.Select(r => TrulicParser.Parse(r.Output)).ToArray();
+        var letMatches = LetMatchRejectionRewriter.Rewrite(
+            members.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
+        var guardModules = letMatches.Select(r => TrulicParser.Parse(r.Output)).ToArray();
         var guards = SemanticAnalyzer.Analyze(guardModules, system.Config, systemPaths, system.Directory);
         var preconditions = new IfRejectRewriter.RewriteResult[guardModules.Length];
         for (var i = 0; i < guardModules.Length; i++)
         {
             var rewrites = guards.PreconditionRewrites?[i] ?? [];
-            var result = IfRejectRewriter.Rewrite(members[i].Output, guardModules[i], rewrites, options);
+            var result = IfRejectRewriter.Rewrite(letMatches[i].Output, guardModules[i], rewrites, options);
             if (result.Output is null)
             {
                 var path = systemPaths[i];
@@ -85,7 +87,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             preconditions[i] = result;
         }
         var rowLabels = VerifyRowLabelRewriter.Rewrite(
-            preconditions.Select((result, i) => result.Output ?? members[i].Output).ToList(),
+            preconditions.Select((result, i) => result.Output ?? letMatches[i].Output).ToList(),
             system.Config, systemPaths, system.Directory);
         var deadOutcomes = Trulic.Verification.DeadOutcomeRemoval.Rewrite(
             rowLabels.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, cancellationToken);
@@ -98,7 +100,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         for (var i = 0; i < systemPaths.Count; i++)
             spellingByPath[systemPaths[i]] =
                 (rows[i].Output,
-                 forallBindings[i].Applied + imports[i].Applied + valueNames[i].Applied + members[i].Applied + deadOutcomes[i].Applied
+                 forallBindings[i].Applied + imports[i].Applied + valueNames[i].Applied + members[i].Applied + letMatches[i].Applied + deadOutcomes[i].Applied
                  + preconditions[i].Applied + rowLabels[i].Applied
                  + rows[i].Applied);
 

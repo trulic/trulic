@@ -63,28 +63,31 @@ public sealed partial class TypeChecker
         foreach (var root in Binding.ExpressionRootEnumerator.EmittedSpecificationRoots(decl))
             foreach (var value in root.PayloadOnly ? AstWalk.EvaluatedChildren(root.Node) : [root.Node])
                 RefuseEffectfulCallsInValue(value, $"A `verify` row of '{name}'", "a row",
-                    decl as FunctionDecl, module, functionsByName, matchSubject: false);
+                    decl as FunctionDecl, module, functionsByName, matchSubject: false, inVerifyRow: true);
         foreach (var root in Binding.ExpressionRootEnumerator.ExampleValueRoots(decl))
             RefuseEffectfulCallsInValue(root.Node, $"An `example` value of '{name}'", "an example value",
-                null, module, functionsByName, matchSubject: false);
+                null, module, functionsByName, matchSubject: false, inVerifyRow: false);
     }
 
     private void RefuseEffectfulCallsInValue(
         AstNode node, string host, string position, FunctionDecl? underTest, ModuleDecl module,
-        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool unhandledMatchSubject = false)
+        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool inVerifyRow,
+        bool unhandledMatchSubject = false)
     {
         var applied = SubjectApplicationLowerer.AppliedFunction(node, underTest);
-        if (EffectOf(node, null, module, functionsByName, matchSubject, anyRejection: true, applied) is { } effect)
+        if (EffectOf(node, null, module, functionsByName, matchSubject, anyRejection: true, applied,
+                handlesEmits: inVerifyRow && matchSubject) is { } effect)
         {
             var rejectsRow = CallsTheFunctionUnderTest(node, applied, underTest, module, functionsByName)
                              && ExternContracts.GetEffectiveRejects(underTest!) is not null
                 ? "; to test that it rejects, write a `rejects` row"
                 : "";
+            var emitLimit = inVerifyRow ? "" : " and does not emit";
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.EffectfulCallInCheckClause,
                 $"{host} calls {effect.Description}; {position} has no channel for a rejection or an intent; "
-                + "write the value the call returns, or a `match` over it (§4.2) when it rejects on one "
-                + "owner and does not emit" + rejectsRow
+                + $"write the value the call returns, or a `match` over it (§4.2) when it rejects on one owner{emitLimit}"
+                + rejectsRow
                 + (unhandledMatchSubject && effect.MatchLimit is { } limit ? "; " + limit : ""),
                 DiagnosticSeverity.Error,
                 node.Location));
@@ -95,6 +98,7 @@ public sealed partial class TypeChecker
         foreach (var child in children)
             RefuseEffectfulCallsInValue(child, host, position, underTest, module, functionsByName,
                 matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject),
+                inVerifyRow: inVerifyRow,
                 unhandledMatchSubject: node is MatchExpr { Handling: null } unhandled && ReferenceEquals(child, unhandled.Subject));
     }
 
@@ -294,7 +298,7 @@ public sealed partial class TypeChecker
     private CallEffect? EffectOf(
         AstNode node, FunctionDecl? caller, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool anyRejection = false,
-        FunctionDecl? applied = null)
+        FunctionDecl? applied = null, bool handlesEmits = false)
     {
         if (node is CallExpr conversion && _conversions is not null && _conversions.TryGetValue(conversion, out var member))
         {
@@ -335,7 +339,7 @@ public sealed partial class TypeChecker
                 || (callerRejects is not null
                     && IncompatibleChannel(callerRejects, calleeRejects, declaringModule) is null));
         // RejectionSites.WhyNoHandlingForm owns whether a match handles this call.
-        var emits = _activeAnalysis!.CallEmits(spelling);
+        var emits = !handlesEmits && _activeAnalysis!.CallEmits(spelling);
         // The whole clause, `E | Late`, where the first channel's name would hide the rest.
         var rejected = propagatesRejection && ChannelsOf(callee, declaringModule).Spelling is { Length: > 0 } clause
             ? clause
@@ -349,8 +353,8 @@ public sealed partial class TypeChecker
             _ => null,
         };
         return description is null ? null : new CallEffect(description,
-            _activeAnalysis.DomainsOfModule(declaringModule ?? module.Name) is { } calleeScope
-                ? RejectionSites.Describe(RejectionSites.WhyNoHandlingForm(callee, emits, calleeScope))
+            _activeAnalysis!.DomainsOfModule(declaringModule ?? module.Name) is { } calleeScope
+                ? RejectionSites.Describe(RejectionSites.WhyNoHandlingForm(callee, calleeScope))
                 : null);
     }
 }

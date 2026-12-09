@@ -6680,13 +6680,20 @@ names a member of an owner the checks never reject with, such as
 `MathError.DivideByZero` where the checks name only `MathError.Overflow`, is
 **`TRULIC2100`**, as it is over any rejecting call.
 
-Three subjects that reject are not the handling form:
+A call to a callee that both rejects (on one owner) and emits is also the
+handling form: its kind arms see no intents (§7.2.1 rule 3: a rejection emits
+nothing, while intents the caller emitted before the call remain), and on
+success the callee's intents merge into the caller's stream at the position of
+the call before the success arm runs. Because the call still emits, it remains
+refused in conditional positions such as a lambda body or `if` expression
+branch (**`TRULIC2139`**) and in non-row value positions such as a `check`
+clause (**`TRULIC2141`**).
+
+Two subjects that reject are not the handling form:
 
 - a call to a function whose clause names more than one owner
   (`rejects E | F`), which has no handling form yet (a decision on handling
   such a call is prepared);
-- a call to a callee that both rejects and emits, whose outcome no arm can
-  name (`probes/860-b-a-match-over-a-rejecting-and-emitting-call`);
 - a name bound by a `let` from a rejecting call, which propagates at the
   `let` (§4.3).
 
@@ -6699,7 +6706,9 @@ pattern as over any value of the success type (§4.7.6). Over a success value
 with no variants, such as an `Integer`, a qualified head (`E.Zero`,
 `E.Bad(why)`) is **`TRULIC2131`** and a bare one (`Zero`) is **`TRULIC2098`**.
 Over a success value of another union, both are **`TRULIC2098`**. The message
-says why the call is not the handling form (`ErrorMemberPatternGridTests`).
+says why the call is not the handling form — including, for a `let`-bound
+subject, that the rejection already propagated at the `let` (`trulic compile
+fix` rewrites single-use bindings to match the call directly).
 
 The subject keyword in a `verify`, `verify … forall` row calls the
 function under test: `it(args)`, or a bare `it` when that function takes no
@@ -9695,7 +9704,7 @@ The emitted event stream is the **write-side output** of the domain — hosts co
    - A failing `check` with a declared or effective rejection channel returns the error *before the body runs*. Its lowered rejection expression may call an emitting function; the rejection discards those intents (§7.4).
    - A `reject` statement in the body discards any events emitted before it.
 
-   The success path keeps every event emitted before it returns.
+   The success path keeps every event emitted before it returns. When a caller handles a callee's rejection in a `match` (§4.2), only the callee's intents are discarded; events the caller emitted before the call remain unless the caller itself rejects.
 
 These guarantees are pinned by executing round-trip tests (`EmitsContractTests`): emitted code is compiled, run, and its resulting intent list asserted for exact order, exact multiplicity, emptiness on the `reject` path, and emptiness on the failing-`check` path.
 

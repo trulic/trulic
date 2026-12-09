@@ -9,7 +9,7 @@ namespace Trulic.Compiler.CodeGen;
 
 public static partial class ExpressionEmitter
 {
-    private readonly record struct OrderedSubject(string Type, string Name, string Value);
+    private readonly record struct OrderedSubject(string Type, string Name, string Value, string? AfterBind = null);
 
     private readonly record struct OrderedArm(int Index, Func<string> Test, AstNode Body);
 
@@ -21,7 +21,11 @@ public static partial class ExpressionEmitter
         sb.Append($"((global::System.Func<{resultType}>)(() =>\n");
         sb.AppendLine("        {");
         foreach (var subject in subjects)
+        {
             sb.AppendLine($"            {subject.Type} {subject.Name} = {subject.Value};");
+            if (subject.AfterBind is not null)
+                sb.AppendLine($"            {subject.AfterBind}");
+        }
         foreach (var arm in arms)
         {
             var test = arm.Test();
@@ -44,7 +48,11 @@ public static partial class ExpressionEmitter
     {
         var sb = new StringBuilder();
         foreach (var subject in subjects)
+        {
             sb.AppendLine($"{indent}{subject.Type} {subject.Name} = {subject.Value};");
+            if (subject.AfterBind is not null)
+                sb.AppendLine($"{indent}{subject.AfterBind}");
+        }
         foreach (var arm in arms)
         {
             var test = arm.Test();
@@ -67,7 +75,11 @@ public static partial class ExpressionEmitter
     {
         var sb = new StringBuilder();
         foreach (var subject in subjects)
+        {
             sb.AppendLine($"{indent}{subject.Type} {subject.Name} = {subject.Value};");
+            if (subject.AfterBind is not null)
+                sb.AppendLine($"{indent}{subject.AfterBind}");
+        }
         sb.AppendLine($"{indent}bool {matchedName} = false;");
         foreach (var arm in arms)
         {

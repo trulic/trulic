@@ -249,7 +249,7 @@ public static class ForeignVariantPatternAnalyzer
             {
                 var matchSubject = ValuePathSubjectOf(
                     match.Subject, site, analysis, symbols, functions, conversions, injectionScope);
-                var cause = CallCause.Of(match.Subject, site.Scope, symbols, functions, analysis);
+                var cause = CallCause.Of(match.Subject, site.Scope, symbols, functions, conversions, analysis);
                 foreach (var arm in match.Arms)
                     CheckValuePaths(
                         arm.Pattern, match.Subject, matchSubject, site.Binders, analysis, symbols,
@@ -267,7 +267,7 @@ public static class ForeignVariantPatternAnalyzer
                         foreach (var arm in match.Arms)
                         {
                             if (isOption)
-                                CheckQualifiedRejection(arm.Pattern, analysis, diagnostics);
+                                CheckQualifiedRejection(arm.Pattern, analysis, diagnostics, cause);
                             CheckBareName(
                                 arm.Pattern, noVariants, match.Subject, Site.MatchArm, analysis, symbols, diagnostics, cause);
                             CheckSubPattern(
@@ -334,7 +334,7 @@ public static class ForeignVariantPatternAnalyzer
     }
 
     private static void CheckQualifiedRejection(
-        AstNode pattern, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+        AstNode pattern, ModuleAnalysis analysis, List<Diagnostic> diagnostics, CallCause? cause = null)
     {
         if (ExpressionTypes.CaseOf(pattern) is not QualifiedIdentifierExpr head)
             return;
@@ -351,7 +351,7 @@ public static class ForeignVariantPatternAnalyzer
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ForeignUnionVariantPattern,
                 $"Pattern '{string.Join(".", head.Parts)}' names a rejection that this match does not handle. "
-                + "The arm can never match.",
+                + (cause?.For(pattern, analysis) is { } why ? $"The arm can never match. {why}" : "The arm can never match."),
                 DiagnosticSeverity.Error, head.Location));
     }
 
@@ -690,6 +690,111 @@ public static class ForeignVariantPatternAnalyzer
                     && analysis.ResolveBaseType(read)?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "Result" });
     }
 
+    internal sealed record LetRejectionOrigin(
+        LetStatement Binding,
+        CallExpr Call,
+        string CalleeDescription,
+        IReadOnlyList<VariantDomain> Owners,
+        string? NoHandlingReason)
+    {
+        public bool HasHandlingForm => NoHandlingReason is null;
+
+        public bool MatchesPattern(AstNode pattern, ModuleAnalysis analysis) =>
+            PatternNamesOwner(pattern, Owners, analysis);
+    }
+
+    internal static LetRejectionOrigin? LetRejectionOriginOf(
+        AstNode subject,
+        IReadOnlyDictionary<string, string> scope,
+        SymbolTable symbols,
+        IReadOnlyDictionary<string, FunctionDecl> functions,
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
+        ModuleAnalysis analysis)
+    {
+        if (subject is not IdentifierExpr)
+            return null;
+        LetStatement? binding = null;
+        var current = subject;
+        var visited = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        while (current is IdentifierExpr && visited.Add(current) && analysis.Typed.LetReadBy(current) is { } letStmt)
+        {
+            binding = letStmt;
+            current = letStmt.Value;
+        }
+        if (binding is null || current is not CallExpr initCall)
+            return null;
+
+        if (conversions.TryGetValue(initCall, out var member)
+            && member.Rejects is { } temporalRejects
+            && VariantDomains.BuiltInErrorDomains.FirstOrDefault(d =>
+                string.Equals(d.Name, temporalRejects, StringComparison.Ordinal)) is { } temporalDomain)
+        {
+            return new LetRejectionOrigin(
+                binding, initCall, TemporalRejection.Describe(member), [temporalDomain], NoHandlingReason: null);
+        }
+
+        if (IsMemberCall(initCall, scope))
+            return null;
+
+        if (analysis.AliasCall(initCall.Target) is { } plan
+            && analysis.DeclarationOf(plan.AliasType) is { Declaration: TypeAliasDecl alias } decl
+            && AliasRejectionKinds.HandledOwners(alias, decl.Module, analysis) is { Count: > 0 } aliasOwners)
+        {
+            return new LetRejectionOrigin(
+                binding, initCall, $"'{alias.Name}'", aliasOwners, NoHandlingReason: null);
+        }
+
+        var (qualifier, name) = CalleeNameOf(initCall, analysis, functions);
+        if (name is null
+            || RejectionSites.ResolveCallee(qualifier, name, symbols, functions, out var declaring) is not { } callee
+            || ExternContracts.GetEffectiveRejects(callee) is null
+            || declaring is null
+            || analysis.DomainsOfModule(declaring) is not { } calleeScope)
+            return null;
+
+        var channels = RejectionChannels.Of(callee, calleeScope);
+        if (channels.Groups.Count == 0)
+            return null;
+
+        var written = qualifier is null ? name : qualifier + "." + name;
+        var noHandling = RejectionSites.Describe(RejectionSites.WhyNoHandlingForm(callee, calleeScope));
+        return new LetRejectionOrigin(binding, initCall, $"'{written}'", channels.Groups, noHandling);
+    }
+
+    private static bool PatternNamesOwner(
+        AstNode pattern, IReadOnlyList<VariantDomain> owners, ModuleAnalysis analysis)
+    {
+        pattern = ExpressionTypes.CaseOf(pattern);
+        if (MatchArmSubsumption.VariantName(pattern) is not { } member)
+            return false;
+        var head = pattern is CallExpr call ? call.Target : pattern;
+        BoundType? owner;
+        switch (head)
+        {
+            case QualifiedIdentifierExpr qualified:
+                owner = analysis.Typed.SymbolOf(qualified) is Symbol.Variant variant
+                    ? variant.Owner
+                    : analysis.BindPatternQualifier(qualified);
+                break;
+            case ConstructExpr { Bare: false } construct when construct.Type.Name.LastIndexOf('.') is var dot and > 0:
+                owner = analysis.ConstructType(
+                    new TypeRef(construct.Type.Name[..dot], [], construct.Type.Location));
+                break;
+            default:
+                return owners.Any(o => o.Declares(member));
+        }
+        if (owner is null)
+            return false;
+        if (analysis.VariantDomainOf(owner, analysis.VariantInjectionScope()) is { } domain
+            && owners.Any(o => string.Equals(o.Name, domain.Name, StringComparison.Ordinal)
+                && string.Equals(o.DeclaringModule, domain.DeclaringModule, StringComparison.Ordinal)))
+            return true;
+        return analysis.DeclarationOf(owner) is { Declaration: TypeAliasDecl alias } decl
+            && owners.Any(o => o.IsAliasRejection
+                && string.Equals(o.Name, alias.Name, StringComparison.Ordinal)
+                && string.Equals(o.DeclaringModule, decl.Module.Name, StringComparison.Ordinal));
+    }
+
     private sealed record CallCause(string Text, IReadOnlyList<VariantDomain> Owners)
     {
         public static CallCause? Of(
@@ -697,17 +802,27 @@ public static class ForeignVariantPatternAnalyzer
             IReadOnlyDictionary<string, string> scope,
             SymbolTable symbols,
             IReadOnlyDictionary<string, FunctionDecl> functions,
+            IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
             ModuleAnalysis analysis)
         {
+            if (subject is IdentifierExpr subjectId
+                && LetRejectionOriginOf(subject, scope, symbols, functions, conversions, analysis) is { } origin)
+            {
+                var propagated =
+                    $"The rejection of {origin.CalleeDescription} already propagated at `let {origin.Binding.Name}` "
+                    + $"(line {origin.Binding.Location.Line}), so '{subjectId.Name}' holds only the success value";
+                var guidance = origin.NoHandlingReason is { } noHandling
+                    ? ". " + char.ToUpperInvariant(noHandling[0]) + noHandling[1..] + "; remove the arm."
+                    : $"; match `{TransitionAnalyzer.DescribeSubject(origin.Call)}` directly to handle it.";
+                return new CallCause(propagated + guidance, origin.Owners);
+            }
             if (subject is not (CallExpr or ItExpr) || IsMemberCall(subject, scope))
                 return null;
             var (qualifier, name) = CalleeNameOf(subject, analysis, functions);
             if (name is null
                 || RejectionSites.ResolveCallee(qualifier, name, symbols, functions, out var declaring) is not { } callee
                 || declaring is null || analysis.DomainsOfModule(declaring) is not { } calleeScope
-                || RejectionSites.Describe(RejectionSites.WhyNoHandlingForm(
-                    callee, analysis.CallEmits(subject is CallExpr { Target: not ItExpr } called
-                        ? called.Target : new IdentifierExpr(name, subject.Location)), calleeScope)) is not { } reason)
+                || RejectionSites.Describe(RejectionSites.WhyNoHandlingForm(callee, calleeScope)) is not { } reason)
                 return null;
             var written = qualifier is null ? name : qualifier + "." + name;
             return new CallCause(
@@ -716,32 +831,8 @@ public static class ForeignVariantPatternAnalyzer
                 RejectionChannels.Of(callee, calleeScope).Groups);
         }
 
-        public string? For(AstNode pattern, ModuleAnalysis analysis)
-        {
-            pattern = ExpressionTypes.CaseOf(pattern);
-            if (MatchArmSubsumption.VariantName(pattern) is not { } member)
-                return null;
-            var head = pattern is CallExpr call ? call.Target : pattern;
-            BoundType? owner;
-            switch (head)
-            {
-                case QualifiedIdentifierExpr qualified:
-                    owner = analysis.Typed.SymbolOf(qualified) is Symbol.Variant variant ? variant.Owner : null;
-                    break;
-                case ConstructExpr { Bare: false } construct when construct.Type.Name.LastIndexOf('.') is var dot and > 0:
-                    owner = analysis.ConstructType(
-                        new TypeRef(construct.Type.Name[..dot], [], construct.Type.Location));
-                    break;
-                default:
-                    return Owners.Any(o => o.Declares(member)) ? Text : null;
-            }
-            return owner is not null
-                && analysis.VariantDomainOf(owner, analysis.VariantInjectionScope()) is { } domain
-                && Owners.Any(o => string.Equals(o.Name, domain.Name, StringComparison.Ordinal)
-                    && string.Equals(o.DeclaringModule, domain.DeclaringModule, StringComparison.Ordinal))
-                    ? Text
-                    : null;
-        }
+        public string? For(AstNode pattern, ModuleAnalysis analysis) =>
+            PatternNamesOwner(pattern, Owners, analysis) ? Text : null;
     }
 
     private static (string? Qualifier, string? Name) CalleeNameOf(
@@ -853,6 +944,10 @@ public static class ForeignVariantPatternAnalyzer
             _ => null,
         };
         var owners = UnionsDeclaring(name.Name, symbols);
+        if (owners.Count == 0 && cause is not null)
+            foreach (var owner in cause.Owners)
+                if (owner.Declares(name.Name))
+                    owners.Add(owner.Name);
         if (owners.Count == 0 && matched is CallExpr
             && (analysis.FunctionsByName.ContainsKey(name.Name)
                 || SymbolTable.IsBuiltInTypeName(name.Name)))

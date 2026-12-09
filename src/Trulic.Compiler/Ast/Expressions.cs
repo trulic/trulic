@@ -135,6 +135,8 @@ public sealed record RejectionHandling(
 
     public string? ErrorsNamespace { get; init; }
 
+    public bool SubjectEmits { get; init; }
+
     public IReadOnlyList<RejectionHandling>? Owners { get; init; }
 
     public bool Equals(RejectionHandling? other) =>
@@ -145,12 +147,13 @@ public sealed record RejectionHandling(
         && string.Equals(ErrorsNamespace, other.ErrorsNamespace, System.StringComparison.Ordinal)
         && System.Linq.Enumerable.SequenceEqual(Kinds, other.Kinds)
         && SuccessAliasHops == other.SuccessAliasHops
+        && SubjectEmits == other.SubjectEmits
         && (Owners is null
             ? other.Owners is null
             : other.Owners is not null && System.Linq.Enumerable.SequenceEqual(Owners, other.Owners));
 
     public override int GetHashCode() =>
-        unchecked((Success.GetHashCode() * 397) ^ Errors.GetHashCode() ^ Kinds.Count);
+        unchecked((Success.GetHashCode() * 397) ^ Errors.GetHashCode() ^ Kinds.Count ^ (SubjectEmits ? 1 : 0));
 }
 
 public record MatchArm(
