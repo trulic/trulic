@@ -152,6 +152,43 @@ public class InferredTypeHoverTests
         Assert.Null(HoverProvider.GetHover(workspace, Uri, 1, 1));
     }
 
+    /// <summary>A field written bare as the receiver of a call in a <c>check</c> shows the field's type, and the call
+    /// shows its result.</summary>
+    [Theory]
+    [InlineData(10, "String")]
+    [InlineData(17, "Integer")]
+    public void Hover_OnABareFieldReceiverInACheck_ShowsTheFieldType(int column, string type)
+    {
+        const string source = """
+            module Test.ReceiverHover
+
+            error NameFault {
+              Short
+            }
+
+            pure Len(s: String): Integer
+              verify "len" {
+                ("ab") == 2
+              }
+            {
+              return s.Length;
+            }
+
+            shape Name {
+              Text: String
+
+              check Text.Len() > 0 rejects NameFault.Short
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+
+        var hover = HoverProvider.GetHover(workspace, Uri, 18, column);
+
+        Assert.NotNull(hover);
+        Assert.Equal($"```trulic\n{type}\n```", hover.Markdown);
+    }
+
     [Fact]
     public void InlayHints_FollowEachLetThatWritesNoType()
     {

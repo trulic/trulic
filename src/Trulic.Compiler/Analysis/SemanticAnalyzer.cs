@@ -22,6 +22,9 @@ public record AnalysisResult(
 
     private HirCache? _hir;
 
+    /// <summary>The typed IR the analysis bound and ran its passes over, one per module the caller passed.</summary>
+    internal IReadOnlyList<Hir.BoundModule>? Bound { get; init; }
+
     /// <summary>The typed IR of each module the caller passed, in order, bound over the same set and built once for
     /// this result.</summary>
     internal IReadOnlyList<Hir.BoundModule> Hir
@@ -29,10 +32,12 @@ public record AnalysisResult(
         get
         {
             var inputs = Inputs ?? Modules;
+            if (Bound is { } bound && ReferenceEquals(inputs, Inputs) && bound.Count == inputs.Count)
+                return bound;
             var built = System.Threading.Volatile.Read(ref _hir);
             if (built is not null && ReferenceEquals(built.Inputs, inputs))
                 return built.Bound;
-            var fresh = new HirCache(inputs, Trulic.Compiler.Hir.HirBuilder.Build(this, inputs));
+            var fresh = new HirCache(inputs, Trulic.Compiler.Hir.HirBinder.Bind(this, inputs));
             var raced = System.Threading.Interlocked.CompareExchange(ref _hir, fresh, built);
             return !ReferenceEquals(raced, built) && raced is not null && ReferenceEquals(raced.Inputs, inputs)
                 ? raced.Bound
@@ -1303,6 +1308,8 @@ public sealed class SemanticAnalyzer
         var inputs = resolvedModules;
         modules = resolvedModules;
         moduleDiagnostics.AddRange(identityDiagnostics);
+        AnalysisResult? analysed = null;
+        var hir = Hir.HirBinder.Bind(inputs, () => analysed?.ModuleDiagnostics ?? []);
 
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.TableRowWidths(module));
@@ -1623,8 +1630,8 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, EntityIdentityAnalyzer.Analyze(module, out _));
         }
 
-        foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, TypeUnionAnalyzer.Analyze(module, analyses.For(module)));
+        foreach (var bound in hir)
+            AddModuleDiagnostics(bound.Name, TypeUnionAnalyzer.Analyze(bound));
 
         foreach (var module in rewrittenModules)
         {
@@ -1634,12 +1641,8 @@ public sealed class SemanticAnalyzer
                 HostMemberNameAnalyzer.Analyze(module, governedUnions, check => RejectionForms.DeclaredOwner(check, analysis)));
         }
 
-        foreach (var module in rewrittenModules)
-        {
-            var typed = analyses.For(module).Typed;
-            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.ForallBindings(
-                module, binding => typed.TypeOf(binding) is not null || typed.UsedAtTwoTypes(binding)));
-        }
+        foreach (var bound in hir)
+            AddModuleDiagnostics(bound.Name, SurfaceRulesAnalyzer.ForallBindings(bound));
 
         ModuleDecl RewrittenOf(ModuleDecl original)
         {
@@ -1648,8 +1651,9 @@ public sealed class SemanticAnalyzer
             return original;
         }
         var eventUnions = IntentInferrer.InferEventUnionNames(rewrittenModules, analyses.For, out var eventUnionsKnown);
-        foreach (var module in modules)
+        for (var moduleIndex = 0; moduleIndex < modules.Count; moduleIndex++)
         {
+            var module = modules[moduleIndex];
             var rewrittenAnalysis = analyses.For(RewrittenOf(module));
             AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, rewrittenAnalysis, modules));
             AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.EventValues(
@@ -1657,8 +1661,7 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, RejectionRowAnalyzer.Analyze(module, modules, rewrittenAnalysis));
             AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.VerifyExpectations(module));
             AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.SubjectKeywords(module));
-            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.VerifyRowLabels(
-                module, rewrittenAnalysis.Typed));
+            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.VerifyRowLabels(hir[moduleIndex]));
         }
 
         foreach (var module in rewrittenModules)
@@ -1844,8 +1847,9 @@ public sealed class SemanticAnalyzer
             }
         }
 
-        return new AnalysisResult(primaryTable, moduleDiagnostics.Select(d => d.Diagnostic).ToList(),
-            moduleDiagnostics, annotated) { Analyses = analyses, PreconditionRewrites = preconditionRewrites, Inputs = inputs };
+        analysed = new AnalysisResult(primaryTable, moduleDiagnostics.Select(d => d.Diagnostic).ToList(),
+            moduleDiagnostics, annotated) { Analyses = analyses, PreconditionRewrites = preconditionRewrites, Inputs = inputs, Bound = hir };
+        return analysed;
     }
 
     private static string? FindMovedModule(

@@ -11,7 +11,7 @@ The Trulic tooling **is** a **.NET Source Generator** (v0.1 implementation in `s
    - **Structural Verification**: Validates type safety, contract completeness, and semantic correctness via AST analysis.
    - **Cyclomatic Complexity**: Strict McCabe over the Trulic AST (`CyclomaticComplexity.Of`). It measures paths; the outcome obligation (TRULIC3005), judged after the rows run, decides which rows a function needs.
    - **Contract Validation**: Ensures all declared rejection kinds are demonstrated and no undeclared rejections occur.
-   - **Typed IR** (`src/Trulic.Compiler/Hir/`): An immutable, typed tree of each module that keeps the domain constructs (`match`, `table`, `transitions`, `check`, `verify`) as written, with every name resolved and every implicit conversion and alias landing explicit. Living documentation and the language server read it; [the compiler guide](agents/compiler.md#compiler) states its contract.
+   - **Typed IR** (`src/Trulic.Compiler/Hir/`): An immutable, typed tree of each module that keeps the domain constructs (`match`, `table`, `transitions`, `check`, `verify`) as written, with every name resolved and every implicit conversion and alias landing explicit. The binder builds it from the parsed modules with one typing pass per module. Living documentation, the language server and some semantic analysis passes read it. [The compiler guide](agents/compiler.md#compiler) states its contract.
 3. **Backend (Code Generation)**: Uses string-based C# generation to emit two artifacts:
 
 - **Domain Code**: Safe, idiomatic host-language implementation of the Trulic logic.

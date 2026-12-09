@@ -17,29 +17,28 @@ internal sealed class BoundModule
     private readonly IReadOnlyDictionary<SourceLocation, BoundExpr> _rootValues;
     private readonly Lazy<IReadOnlyList<LetStatement>> _redundantAnnotations;
     private readonly Lazy<BoundScopes> _scopes;
+    private readonly Lazy<ImmutableArray<Diagnostic>> _diagnostics;
 
     internal BoundModule(
         ModuleDecl syntax,
         ImmutableArray<BoundImport> imports,
         ImmutableArray<BoundDecl> declarations,
-        ImmutableArray<Diagnostic> diagnostics,
+        Func<ImmutableArray<Diagnostic>> diagnostics,
         ImmutableArray<BoundType> referencedTypes,
         ModuleAnalysis analysis,
         Dictionary<AstNode, BoundNode> bySyntax,
-        IReadOnlyDictionary<SourceLocation, BoundExpr> rootValues,
-        ModuleAnalysis? pipelineAnalysis = null)
+        IReadOnlyDictionary<SourceLocation, BoundExpr> rootValues)
     {
         Syntax = syntax;
         Imports = imports;
         Declarations = declarations;
-        Diagnostics = diagnostics;
+        _diagnostics = new(diagnostics);
         ReferencedTypes = referencedTypes;
         Analysis = analysis;
-        PipelineAnalysis = pipelineAnalysis;
         _bySyntax = bySyntax;
         _rootValues = rootValues;
         _redundantAnnotations = new(() => [.. InferredTypes.RedundantAnnotations(syntax, analysis)]);
-        _scopes = new(() => BoundScopes.Of(syntax, analysis, pipelineAnalysis));
+        _scopes = new(() => BoundScopes.Of(analysis));
     }
 
     public ModuleDecl Syntax { get; }
@@ -57,24 +56,18 @@ internal sealed class BoundModule
     public ImmutableArray<BoundDecl> Declarations { get; }
 
     /// <summary>The diagnostics the analysis reported for this module.</summary>
-    public ImmutableArray<Diagnostic> Diagnostics { get; }
+    public ImmutableArray<Diagnostic> Diagnostics => _diagnostics.Value;
 
     /// <summary>Every type the module's values and declarations name.</summary>
     public ImmutableArray<BoundType> ReferencedTypes { get; }
 
-    /// <summary>The analysis the module was bound from. Analysis-owned decisions that take a module and its analysis,
-    /// such as rejection channels or outcome owners, read it; a fact about a node is read from the node.</summary>
+    /// <summary>The analysis the module was typed with, over the module with its decorating blocks folded in.
+    /// Analysis-owned decisions that take a module and its analysis, such as rejection channels or outcome owners, read
+    /// it; a fact about a node is read from the node.</summary>
     public ModuleAnalysis Analysis { get; }
 
-    /// <summary>The expanded pipeline analysis when this module was bound from an <see cref="AnalysisResult"/>,
-    /// carrying decorating-clause types and scopes.</summary>
-    internal ModuleAnalysis? PipelineAnalysis { get; }
-
-    /// <summary>The spelled error type of a value rejection payload (such as a field holding an error value),
-    /// checking the expanded pipeline analysis for decorating-block clauses too.</summary>
-    public string? ValueErrorSpelling(AstNode payload) =>
-        TransitionRejections.ValueErrorSpelling(payload, Analysis)
-        ?? (PipelineAnalysis is { } pipeline ? TransitionRejections.ValueErrorSpelling(payload, pipeline) : null);
+    /// <summary>The spelled error type of a value rejection payload, such as a field holding an error value.</summary>
+    public string? ValueErrorSpelling(AstNode payload) => TransitionRejections.ValueErrorSpelling(payload, Analysis);
 
     public IEnumerable<T> DeclarationsOf<T>() where T : BoundDecl => Declarations.OfType<T>();
 
@@ -119,6 +112,7 @@ internal sealed class BoundModule
     {
         BoundPath path => path.Head,
         BoundFieldReference field => field.PathHead,
+        BoundMemberAccess { Object: var receiver } => SymbolOf(HirBinder.Unwrap(receiver)),
         _ => null,
     };
 

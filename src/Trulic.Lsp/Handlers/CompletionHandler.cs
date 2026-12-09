@@ -113,7 +113,7 @@ public static class CompletionProvider
             var atHead = previous is null || previous.Kind == TokenKind.LBrace || previous.Line < line;
             var analysis = module.Analysis;
             if (!atHead
-                || HirBuilder.Unwrap(bound!.Subject).Type is not { } subject
+                || HirBinder.Unwrap(bound!.Subject).Type is not { } subject
                 || analysis.VariantDomainOf(subject, analysis.VariantInjectionScope()) is not { } domain)
                 return null;
             return domain.EffectiveVariants

@@ -60,7 +60,7 @@ public sealed class SymbolGraph
         var modules = documents.Select(document => document.Module!).ToList();
         var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
         var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
-        var unanalysed = new Lazy<IReadOnlyList<BoundModule>>(() => HirBuilder.Build(modules));
+        var unanalysed = new Lazy<IReadOnlyList<BoundModule>>(() => HirBinder.Bind(modules));
 
         for (var index = 0; index < documents.Count; index++)
         {

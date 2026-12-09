@@ -420,6 +420,17 @@ internal sealed class TypedModule
         _typesAt[SiteKey.Of(node)] = type;
     }
 
+    private readonly Dictionary<AstNode, RejectionHandling> _handlings = new(ByReference.Instance);
+
+    /// <summary>Records the rejection handling a <c>match</c> over a rejecting call takes: the form a rewrite marked
+    /// on it, or the form its callee's contract gives an unmarked one.</summary>
+    internal void RecordHandling(MatchExpr match, RejectionHandling handling) => _handlings[match] = handling;
+
+    internal RejectionHandling? HandlingOf(MatchExpr match) =>
+        _primary is not null
+            ? _primary.HandlingOf(match) ?? (AllowsFallback(match) ? _fallback!.HandlingOf(match) : null)
+            : _handlings.TryGetValue(match, out var handling) ? handling : null;
+
     private readonly Dictionary<AstNode, BoundType?> _patternSlots = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, BoundType?> _patternSlotsAt = new();
 
@@ -779,6 +790,16 @@ internal sealed class TypedModule
         _receivers[call] = receiver;
         _receiversAt[SiteKey.Of(call)] = receiver;
     }
+
+    private readonly Dictionary<AstNode, Symbol.Declaration> _receiverFunctions = new(ByReference.Instance);
+
+    /// <summary>The function a receiver call applies, with the receiver as its first argument.</summary>
+    internal Symbol.Declaration? ReceiverFunctionOf(AstNode call) =>
+        _primary is not null
+            ? _primary.ReceiverFunctionOf(call) ?? (AllowsFallback(call) ? _fallback!.ReceiverFunctionOf(call) : null)
+            : _receiverFunctions.TryGetValue(call, out var function) ? function : null;
+
+    internal void RecordReceiverFunction(AstNode call, Symbol.Declaration function) => _receiverFunctions[call] = function;
 
     internal BoundType? PathPrefixTypeOf(SourceLocation at, int parts) =>
         _primary is not null

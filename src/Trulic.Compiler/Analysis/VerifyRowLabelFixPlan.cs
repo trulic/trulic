@@ -35,9 +35,9 @@ internal static class VerifyRowLabelFixPlan
         return edits;
     }
 
-    internal static string Render(VerifyAssertion row, AstNode first, TypedModule typed)
+    internal static string Render(VerifyAssertion row, AstNode first, Func<AstNode, string?> slotName)
     {
-        var labels = Suffix(row, first, typed);
+        var labels = Suffix(row, first, slotName);
         var rendered = new List<string>(row.Inputs.Count);
         foreach (var input in row.Inputs)
         {

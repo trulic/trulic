@@ -15,7 +15,7 @@ internal static class HirInferredTypes
     /// arguments, a case or example under a non-generic owner, or a list or <c>Some</c> of such values.</summary>
     public static bool SpellsItsType(AstNode written, BoundExpr value)
     {
-        value = HirBuilder.Unwrap(value);
+        value = HirBinder.Unwrap(value);
         return written switch
         {
             LiteralExpr => true,
@@ -24,15 +24,15 @@ internal static class HirInferredTypes
                 value.Type is { } type && type.TypeArguments.Count == construct.Type.TypeArgs.Count,
             QualifiedIdentifierExpr or MemberAccessExpr => NamesItsOwner(value) || QualifiedByItsType(written, value),
             CallExpr { Target: QualifiedIdentifierExpr or MemberAccessExpr } =>
-                (value is BoundCall call && NamesItsOwner(HirBuilder.Unwrap(call.Callee))) || QualifiedByItsType(written, value),
+                (value is BoundCall call && NamesItsOwner(HirBinder.Unwrap(call.Callee))) || QualifiedByItsType(written, value),
             ListExpr { Elements.Count: > 0 } list => value is BoundList typedList
                 && typedList.Elements.Length == list.Elements.Count
                 && value.Type is { Type.Name: "List", TypeArguments: [var element] }
-                && list.Elements.Select((item, i) => (item, HirBuilder.Unwrap(typedList.Elements[i])))
+                && list.Elements.Select((item, i) => (item, HirBinder.Unwrap(typedList.Elements[i])))
                     .All(pair => SpellsItsType(pair.item, pair.Item2) && Holds(pair.Item2, element)),
             SomeExpr some => value is BoundSome typedSome
                 && value.Type is { Type.Name: "Option", TypeArguments: [var payload] }
-                && SpellsItsType(some.Value, typedSome.Value) && Holds(HirBuilder.Unwrap(typedSome.Value), payload),
+                && SpellsItsType(some.Value, typedSome.Value) && Holds(HirBinder.Unwrap(typedSome.Value), payload),
             WithExpr with => value is BoundWith typedWith && SpellsItsType(with.Base, typedWith.Base),
             _ => false,
         };
