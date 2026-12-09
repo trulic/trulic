@@ -68,9 +68,8 @@ internal static class DocRowDisclosure
         return hidden;
     }
 
-    public static bool ReadsHiddenAt(AstNode node, ISet<string> names, ISet<string> functions)
+    public static bool ReadsHiddenAt(AstNode node, ISet<string> names, ISet<string> functions, DocTaggedFields? fields = null)
     {
-        var fields = DocTaggedFields.Current;
         return node switch
         {
             IdentifierExpr id => names.Contains(id.Name),

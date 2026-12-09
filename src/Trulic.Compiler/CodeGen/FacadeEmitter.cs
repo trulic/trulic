@@ -7,7 +7,12 @@ public static class FacadeEmitter
 {
     public static string? Emit(IReadOnlyList<FunctionDecl> functions, IReadOnlyList<TypeAliasDecl> typeAliases,
         string? functionsClassName = null, EmitContext? context = null,
-        IReadOnlyDictionary<string, string>? inferredEmits = null, string? emittedNamespace = null)
+        IReadOnlyDictionary<string, string>? inferredEmits = null, string? emittedNamespace = null) =>
+        Emit(functions, typeAliases, functionsClassName, context, inferredEmits, emittedNamespace, new CodeGenSession());
+
+    internal static string? Emit(IReadOnlyList<FunctionDecl> functions, IReadOnlyList<TypeAliasDecl> typeAliases,
+        string? functionsClassName, EmitContext? context,
+        IReadOnlyDictionary<string, string>? inferredEmits, string? emittedNamespace, CodeGenSession session)
     {
         // Build lookup of type alias → base type
         var aliasMap = new Dictionary<string, TypeAliasDecl>();
@@ -47,7 +52,7 @@ public static class FacadeEmitter
 
             var emits = inferredEmits is not null && inferredEmits.ContainsKey(func.Name);
             EmitFacadeMethod(sb, func, aliasParams, aliasMap, functionsClassName, context, emits,
-                emittedNamespace);
+                emittedNamespace, session);
         }
 
         if (hasContent)
@@ -64,16 +69,17 @@ public static class FacadeEmitter
         string? functionsClassName,
         EmitContext? context,
         bool emits,
-        string? emittedNamespace)
+        string? emittedNamespace,
+        CodeGenSession session)
     {
         var parameters = new List<string>();
         foreach (var p in func.Params)
         {
-            var tagAttrs = CommonEmitter.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
+            var tagAttrs = session.Common.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
             var name = CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(p.Name));
             var paramType = aliasMap.TryGetValue(p.Type.Name, out var alias)
-                ? CommonEmitter.ResolveType(alias.BaseType, context)
-                : CommonEmitter.ResolveType(p.Type, context);
+                ? session.Common.ResolveType(alias.BaseType, context)
+                : session.Common.ResolveType(p.Type, context);
             parameters.Add($"{tagAttrs}{paramType} {name}");
         }
 
@@ -83,12 +89,12 @@ public static class FacadeEmitter
                 parameters.Add(CommonEmitter.CapabilityParameter(cap));
         }
 
-        var returnType = CommonEmitter.ResolveType(func.ReturnType, context);
+        var returnType = session.Common.ResolveType(func.ReturnType, context);
         var successType = emits ? $"{EmittedTypeNames.DomainOutcome}<{returnType}>" : returnType;
         var hasValidatedAliasParam = aliasParams.Any(ap => ap.Alias.Checks.Count > 0);
         string errorType;
         if (func.Rejects is not null)
-            errorType = hasValidatedAliasParam ? "object" : FunctionEmitter.ErrorTypeOf(func, context)!;
+            errorType = hasValidatedAliasParam ? "object" : FunctionEmitter.ErrorTypeOf(session, func, context)!;
         else
             errorType = "string";
         var fullReturnType = $"{EmittedTypeNames.Result}<{successType}, {errorType}>";
@@ -136,7 +142,7 @@ public static class FacadeEmitter
 
         if (func.Rejects is not null)
         {
-            sb.AppendLine($"        {FunctionEmitter.ReturnTypeOf(func, emits, context)} result = {callExpr};");
+            sb.AppendLine($"        {FunctionEmitter.ReturnTypeOf(session, func, emits, context)} result = {callExpr};");
             sb.AppendLine("        if (result.IsError)");
             sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{successType}, {errorType}>(result.Error);");
             sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{successType}, {errorType}>(result.Value);");

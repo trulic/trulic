@@ -21,9 +21,9 @@ public static class CSharpEmitter
         TrulicProjectConfig? config = null,
         string? sourceFile = null,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null) =>
-        CommonEmitter.EnumerateWithOwnedContext(EmitCore(
+        EmitCore(
             allModules is null ? Analysis.TransitionDecoration.Expand([module])[0] : module,
-            allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits));
+            allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits);
 
     internal sealed class PreparedModule
     {
@@ -210,8 +210,12 @@ public static class CSharpEmitter
         return prepared;
     }
 
-    internal static IEnumerable<(string HintName, string SourceText)> EmitPrepared(PreparedModule prepared) =>
-        CommonEmitter.EnumerateWithOwnedContext(EmitPreparedCore(prepared));
+    internal static IEnumerable<(string HintName, string SourceText)> EmitPrepared(
+        PreparedModule prepared,
+        BranchTableSession? branches = null,
+        bool isProductionEmit = false,
+        bool keepAllCheckParameters = false) =>
+        EmitPreparedCore(prepared, branches, isProductionEmit, keepAllCheckParameters);
 
     private static readonly IReadOnlyDictionary<string, string> EmptyDocCrefs =
         new Dictionary<string, string>(0, StringComparer.Ordinal);
@@ -226,7 +230,8 @@ public static class CSharpEmitter
         string? sourceFile,
         IReadOnlyDictionary<(string Module, string Function), bool> calleeEmits,
         IReadOnlyDictionary<string, string>? rejectingFunctions = null,
-        EmitContext? sharedEmitContext = null)
+        EmitContext? sharedEmitContext = null,
+        bool keepAllCheckParameters = false)
     {
         var prepared = Prepare(
             module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
@@ -236,123 +241,113 @@ public static class CSharpEmitter
             .FirstOrDefault(f => string.Equals(f.Name, functionName, StringComparison.Ordinal));
         if (decl is null) return null;
 
-        ExpressionEmitter.SetProductionEmit(true);
-        ExpressionEmitter.ResetSeqCounter();
-        try
+        var session = new CodeGenSession(isProductionEmit: true, keepAllCheckParameters: keepAllCheckParameters);
+        var lookupForNamespaces = prepared.LookupForNamespaces;
+        var boundTypeNamespaces = prepared.BoundTypeNamespaces;
+        var emissionAnalysis = prepared.EmissionAnalysis;
+        session.Expressions.SetSourceBindingNames(prepared.SourceBindingNames);
+        session.Expressions.SetValueHeadedQualifiedNames(prepared.ValueHeadedQualifiedNames);
+        session.Expressions.SetBuiltInHeadedQualifiedNames(prepared.BuiltInHeadedQualifiedNames);
+        session.Expressions.SetConstructFieldTypes(prepared.ConstructFieldTypes);
+        session.Expressions.SetScalarLiteralSpellings(prepared.Spellings);
+        session.Expressions.SetScalarLiteralOperandTypes(prepared.Operands);
+        session.Expressions.SetTemporalMemberShapes(prepared.TimeComponents);
+        session.Expressions.SetTemporalMemberRejections(prepared.TimeRejections);
+        session.Expressions.SetBytesMemberShapes(prepared.BytesMembers);
+        session.Expressions.SetIntrinsicOperations(prepared.SourceIntrinsicOperations);
+        session.Expressions.SetNumericListElementTargets(prepared.SourceNumericListTargets);
+        session.Expressions.SetExpressionTypes(
+            prepared.SourceAnalysis, prepared.SourceExpressionTypes, prepared.EmissionExpressionTypes);
+        session.Expressions.SetAliasCalls(prepared.SourceAliasCalls);
+        session.Expressions.SetBoundTypeNamespaces(boundTypeNamespaces);
+        session.Expressions.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
+        session.Common.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
+        session.Common.SetTypeAnalysis(
+            emissionAnalysis, boundTypeNamespaces,
+            memberNames: prepared.MemberNames);
+        var visibleDeclaredTypes = UfcsRewriter.VisibleDeclarations(
+                rewritten, allModules, lookupForNamespaces)
+            .Where(entry => entry.Decl is TypeAliasDecl or ShapeDecl or EntityDecl)
+            .GroupBy(entry => entry.Decl switch
+            {
+                TypeAliasDecl alias => alias.Name,
+                ShapeDecl shape => shape.Name,
+                EntityDecl entity => entity.Name,
+                _ => string.Empty,
+            }, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => session.Common.ResolveTypeName(group.Key),
+                StringComparer.Ordinal);
+        foreach (var aliasName in UfcsRewriter.VisibleDeclarations(
+                     rewritten, allModules, lookupForNamespaces)
+                 .Where(entry => entry.Decl is TypeAliasDecl)
+                 .Select(entry => ((TypeAliasDecl)entry.Decl).Name)
+                 .Distinct(StringComparer.Ordinal))
         {
-            var lookupForNamespaces = prepared.LookupForNamespaces;
-            var boundTypeNamespaces = prepared.BoundTypeNamespaces;
-            var emissionAnalysis = prepared.EmissionAnalysis;
-            ExpressionEmitter.SetSourceBindingNames(prepared.SourceBindingNames);
-            ExpressionEmitter.SetValueHeadedQualifiedNames(prepared.ValueHeadedQualifiedNames);
-            ExpressionEmitter.SetBuiltInHeadedQualifiedNames(prepared.BuiltInHeadedQualifiedNames);
-            ExpressionEmitter.SetConstructFieldTypes(prepared.ConstructFieldTypes);
-            ExpressionEmitter.SetScalarLiteralSpellings(prepared.Spellings);
-            ExpressionEmitter.SetScalarLiteralOperandTypes(prepared.Operands);
-            ExpressionEmitter.SetTemporalMemberShapes(prepared.TimeComponents);
-            ExpressionEmitter.SetTemporalMemberRejections(prepared.TimeRejections);
-            ExpressionEmitter.SetBytesMemberShapes(prepared.BytesMembers);
-            ExpressionEmitter.SetIntrinsicOperations(prepared.SourceIntrinsicOperations);
-            ExpressionEmitter.SetNumericListElementTargets(prepared.SourceNumericListTargets);
-            ExpressionEmitter.SetExpressionTypes(
-                prepared.SourceAnalysis, prepared.SourceExpressionTypes, prepared.EmissionExpressionTypes);
-            ExpressionEmitter.SetAliasCalls(prepared.SourceAliasCalls);
-            ExpressionEmitter.SetBoundTypeNamespaces(boundTypeNamespaces);
-            ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
-            CommonEmitter.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
-            CommonEmitter.SetTypeAnalysis(
-                emissionAnalysis, boundTypeNamespaces,
-                memberNames: prepared.MemberNames);
-            var visibleDeclaredTypes = UfcsRewriter.VisibleDeclarations(
-                    rewritten, allModules, lookupForNamespaces)
-                .Where(entry => entry.Decl is TypeAliasDecl or ShapeDecl or EntityDecl)
-                .GroupBy(entry => entry.Decl switch
-                {
-                    TypeAliasDecl alias => alias.Name,
-                    ShapeDecl shape => shape.Name,
-                    EntityDecl entity => entity.Name,
-                    _ => string.Empty,
-                }, StringComparer.Ordinal)
-                .ToDictionary(
-                    group => group.Key,
-                    group => CommonEmitter.ResolveTypeName(group.Key),
-                    StringComparer.Ordinal);
-            foreach (var aliasName in UfcsRewriter.VisibleDeclarations(
-                         rewritten, allModules, lookupForNamespaces)
-                     .Where(entry => entry.Decl is TypeAliasDecl)
-                     .Select(entry => ((TypeAliasDecl)entry.Decl).Name)
-                     .Distinct(StringComparer.Ordinal))
-            {
-                CommonEmitter.AddAliasReachableDeclaredTypeNames(
-                    visibleDeclaredTypes, TypeRef.Simple(aliasName));
-            }
-            ExpressionEmitter.SetDeclaredTypeNames(visibleDeclaredTypes);
-            var variantScopeModules = new List<ModuleDecl> { rewritten };
-            if (lookupForNamespaces is not null)
-                foreach (var import in rewritten.Imports)
-                    if (lookupForNamespaces.TryGetValue(import.ModulePath, out var imported)
-                        && !ReferenceEquals(imported, rewritten))
-                        variantScopeModules.Add(imported);
-            var variantIndex = ExpressionEmitter.SetVariantScope(
-                Analysis.VariantDomains.BuildIndex(rewritten, allModules, lookupForNamespaces),
-                Analysis.VariantDomains.BuildIndex(allModules, owner: null),
-                variantScopeModules);
-            ExpressionEmitter.SetVariantOwnerCSharpNames(
-                ExpressionEmitter.BuildVariantOwnerCSharpNames(variantIndex));
-            ExpressionEmitter.SetImportedTypesByQualifier(
-                ExpressionEmitter.BuildImportedTypesByQualifier(rewritten, lookupForNamespaces),
-                ExpressionEmitter.BuildHiddenTypesByQualifier(rewritten, lookupForNamespaces));
-            ExpressionEmitter.SetCalleeParams(ExpressionEmitter.BuildCalleeParams(
-                UfcsRewriter.VisibleDeclarations(rewritten, allModules, lookupForNamespaces),
-                rewritten, allModules, lookupForNamespaces));
-
-            var ns = EmitNamespaceResolver.Resolve(rewritten, config);
-            var emitContext = sharedEmitContext ?? EmitContext.Build(allModules);
-            var tagTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
-            var moduleLookupForTags = lookupForNamespaces ?? BuildModuleLookup([rewritten]);
-            foreach (var tagName in emitContext.TagDecls.Keys)
-            {
-                var declaring = VariantDomains.TypeDeclaringModule(rewritten, tagName, moduleLookupForTags);
-                if (declaring is null) continue;
-                var emittedTag = EmittedTypeNames.ForTag(tagName);
-                var declaringNamespace = EmitNamespaceResolver.Resolve(declaring, config);
-                tagTypeNames[tagName] = string.Equals(declaring.Name, rewritten.Name, StringComparison.Ordinal)
-                    ? emittedTag
-                    : $"global::{declaringNamespace}.{emittedTag}";
-            }
-            CommonEmitter.SetTagTypeNames(tagTypeNames);
-
-            var calleeCapabilities =
-                UfcsRewriter.VisibleCalleeCapabilities(rewritten, allModules, lookupForNamespaces);
-            IReadOnlyDictionary<string, string> effectiveRejecting;
-            if (rejectingFunctions is not null)
-            {
-                effectiveRejecting = rejectingFunctions;
-            }
-            else
-            {
-                var map = new Dictionary<string, string>();
-                foreach (var f in allModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()))
-                {
-                    var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
-                    if (effectiveRejects is not null && !map.ContainsKey(f.Name))
-                        map[f.Name] = effectiveRejects.Name;
-                }
-                effectiveRejecting = map;
-            }
-
-            var className = EmittedTypeNames.FunctionsClass(rewritten.Name);
-            var methodSource = FunctionEmitter.Emit(
-                decl, effectiveRejecting, EmptyDocCrefs, emitContext, rewritten.Name, sourceFile,
-                calleeCapabilities, EmptyDocCrefs);
-            return (ns, className, methodSource);
+            session.Common.AddAliasReachableDeclaredTypeNames(
+                visibleDeclaredTypes, TypeRef.Simple(aliasName));
         }
-        finally
+        session.Expressions.SetDeclaredTypeNames(visibleDeclaredTypes);
+        var variantScopeModules = new List<ModuleDecl> { rewritten };
+        if (lookupForNamespaces is not null)
+            foreach (var import in rewritten.Imports)
+                if (lookupForNamespaces.TryGetValue(import.ModulePath, out var imported)
+                    && !ReferenceEquals(imported, rewritten))
+                    variantScopeModules.Add(imported);
+        var variantIndex = session.Expressions.SetVariantScope(
+            Analysis.VariantDomains.BuildIndex(rewritten, allModules, lookupForNamespaces),
+            Analysis.VariantDomains.BuildIndex(allModules, owner: null),
+            variantScopeModules);
+        session.Expressions.SetVariantOwnerCSharpNames(
+            session.Expressions.BuildVariantOwnerCSharpNames(variantIndex));
+        session.Expressions.SetImportedTypesByQualifier(
+            ExpressionEmitSession.BuildImportedTypesByQualifier(rewritten, lookupForNamespaces),
+            ExpressionEmitSession.BuildHiddenTypesByQualifier(rewritten, lookupForNamespaces));
+        session.Expressions.SetCalleeScope(
+            UfcsRewriter.VisibleDeclarations(rewritten, allModules, lookupForNamespaces),
+            rewritten, allModules, lookupForNamespaces);
+
+        var ns = EmitNamespaceResolver.Resolve(rewritten, config);
+        var emitContext = sharedEmitContext ?? EmitContext.Build(allModules);
+        var tagTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        var moduleLookupForTags = lookupForNamespaces ?? BuildModuleLookup([rewritten]);
+        foreach (var tagName in emitContext.TagDecls.Keys)
         {
-            ExpressionEmitter.SetProductionEmit(false);
-            ExpressionEmitter.ClearRegistries();
-            CommonEmitter.ClearEmissionContext();
+            var declaring = VariantDomains.TypeDeclaringModule(rewritten, tagName, moduleLookupForTags);
+            if (declaring is null) continue;
+            var emittedTag = EmittedTypeNames.ForTag(tagName);
+            var declaringNamespace = EmitNamespaceResolver.Resolve(declaring, config);
+            tagTypeNames[tagName] = string.Equals(declaring.Name, rewritten.Name, StringComparison.Ordinal)
+                ? emittedTag
+                : $"global::{declaringNamespace}.{emittedTag}";
         }
+        session.Common.SetTagTypeNames(tagTypeNames);
+
+        var calleeCapabilities =
+            UfcsRewriter.VisibleCalleeCapabilities(rewritten, allModules, lookupForNamespaces);
+        IReadOnlyDictionary<string, string> effectiveRejecting;
+        if (rejectingFunctions is not null)
+        {
+            effectiveRejecting = rejectingFunctions;
+        }
+        else
+        {
+            var map = new Dictionary<string, string>();
+            foreach (var f in allModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()))
+            {
+                var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
+                if (effectiveRejects is not null && !map.ContainsKey(f.Name))
+                    map[f.Name] = effectiveRejects.Name;
+            }
+            effectiveRejecting = map;
+        }
+
+        var className = EmittedTypeNames.FunctionsClass(rewritten.Name);
+        var methodSource = FunctionEmitter.Emit(
+            decl, effectiveRejecting, EmptyDocCrefs, emitContext, rewritten.Name, sourceFile,
+            calleeCapabilities, EmptyDocCrefs, session);
+        return (ns, className, methodSource);
     }
 
     private static IEnumerable<(string HintName, string SourceText)> EmitCore(
@@ -363,11 +358,16 @@ public static class CSharpEmitter
         TrulicProjectConfig? config,
         string? sourceFile,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits) =>
-        EmitPreparedCore(Prepare(module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits));
+        EmitPreparedCore(Prepare(module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits),
+            branches: null, isProductionEmit: false, keepAllCheckParameters: false);
 
-    private static IEnumerable<(string HintName, string SourceText)> EmitPreparedCore(PreparedModule prepared)
+    private static IEnumerable<(string HintName, string SourceText)> EmitPreparedCore(
+        PreparedModule prepared,
+        BranchTableSession? branches,
+        bool isProductionEmit,
+        bool keepAllCheckParameters)
     {
-        ExpressionEmitter.ResetSeqCounter();
+        var session = new CodeGenSession(branches, isProductionEmit, keepAllCheckParameters);
         var module = prepared.Module;
         var allModules = prepared.AllModules;
         var lookupForNamespaces = prepared.LookupForNamespaces;
@@ -377,24 +377,24 @@ public static class CSharpEmitter
         var boundTypeNamespaces = prepared.BoundTypeNamespaces;
         var docCrefs = prepared.DocCrefs;
         var emissionAnalysis = prepared.EmissionAnalysis;
-        ExpressionEmitter.SetSourceBindingNames(prepared.SourceBindingNames);
-        ExpressionEmitter.SetValueHeadedQualifiedNames(prepared.ValueHeadedQualifiedNames);
-        ExpressionEmitter.SetBuiltInHeadedQualifiedNames(prepared.BuiltInHeadedQualifiedNames);
-        ExpressionEmitter.SetConstructFieldTypes(prepared.ConstructFieldTypes);
-        ExpressionEmitter.SetScalarLiteralSpellings(prepared.Spellings);
-        ExpressionEmitter.SetScalarLiteralOperandTypes(prepared.Operands);
-        ExpressionEmitter.SetTemporalMemberShapes(prepared.TimeComponents);
-        ExpressionEmitter.SetTemporalMemberRejections(prepared.TimeRejections);
-        ExpressionEmitter.SetBytesMemberShapes(prepared.BytesMembers);
-        ExpressionEmitter.SetIntrinsicOperations(prepared.SourceIntrinsicOperations);
-        ExpressionEmitter.SetNumericListElementTargets(prepared.SourceNumericListTargets);
-        ExpressionEmitter.SetExpressionTypes(
+        session.Expressions.SetSourceBindingNames(prepared.SourceBindingNames);
+        session.Expressions.SetValueHeadedQualifiedNames(prepared.ValueHeadedQualifiedNames);
+        session.Expressions.SetBuiltInHeadedQualifiedNames(prepared.BuiltInHeadedQualifiedNames);
+        session.Expressions.SetConstructFieldTypes(prepared.ConstructFieldTypes);
+        session.Expressions.SetScalarLiteralSpellings(prepared.Spellings);
+        session.Expressions.SetScalarLiteralOperandTypes(prepared.Operands);
+        session.Expressions.SetTemporalMemberShapes(prepared.TimeComponents);
+        session.Expressions.SetTemporalMemberRejections(prepared.TimeRejections);
+        session.Expressions.SetBytesMemberShapes(prepared.BytesMembers);
+        session.Expressions.SetIntrinsicOperations(prepared.SourceIntrinsicOperations);
+        session.Expressions.SetNumericListElementTargets(prepared.SourceNumericListTargets);
+        session.Expressions.SetExpressionTypes(
             prepared.SourceAnalysis, prepared.SourceExpressionTypes, prepared.EmissionExpressionTypes);
-        ExpressionEmitter.SetAliasCalls(prepared.SourceAliasCalls);
-        ExpressionEmitter.SetBoundTypeNamespaces(boundTypeNamespaces);
-        ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
-        CommonEmitter.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
-        CommonEmitter.SetTypeAnalysis(
+        session.Expressions.SetAliasCalls(prepared.SourceAliasCalls);
+        session.Expressions.SetBoundTypeNamespaces(boundTypeNamespaces);
+        session.Expressions.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
+        session.Common.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
+        session.Common.SetTypeAnalysis(
             emissionAnalysis, boundTypeNamespaces,
             memberNames: prepared.MemberNames);
         var visibleDeclaredTypes = UfcsRewriter.VisibleDeclarations(
@@ -409,7 +409,7 @@ public static class CSharpEmitter
             }, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,
-                group => CommonEmitter.ResolveTypeName(group.Key),
+                group => session.Common.ResolveTypeName(group.Key),
                 StringComparer.Ordinal);
         foreach (var aliasName in UfcsRewriter.VisibleDeclarations(
                      module, allModules, lookupForNamespaces)
@@ -417,10 +417,10 @@ public static class CSharpEmitter
                  .Select(entry => ((TypeAliasDecl)entry.Decl).Name)
                  .Distinct(StringComparer.Ordinal))
         {
-            CommonEmitter.AddAliasReachableDeclaredTypeNames(
+            session.Common.AddAliasReachableDeclaredTypeNames(
                 visibleDeclaredTypes, TypeRef.Simple(aliasName));
         }
-        ExpressionEmitter.SetDeclaredTypeNames(visibleDeclaredTypes);
+        session.Expressions.SetDeclaredTypeNames(visibleDeclaredTypes);
         var variantScopeModules = new List<ModuleDecl> { module };
         if (lookupForNamespaces is not null)
             foreach (var import in module.Imports)
@@ -428,18 +428,18 @@ public static class CSharpEmitter
                     && !ReferenceEquals(imported, module))
                     variantScopeModules.Add(imported);
         var variantModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
-        var variantIndex = ExpressionEmitter.SetVariantScope(
+        var variantIndex = session.Expressions.SetVariantScope(
             Analysis.VariantDomains.BuildIndex(module, variantModules, lookupForNamespaces),
             Analysis.VariantDomains.BuildIndex(variantModules, owner: null),
             variantScopeModules);
-        ExpressionEmitter.SetVariantOwnerCSharpNames(
-            ExpressionEmitter.BuildVariantOwnerCSharpNames(variantIndex));
-        ExpressionEmitter.SetImportedTypesByQualifier(
-            ExpressionEmitter.BuildImportedTypesByQualifier(module, lookupForNamespaces),
-            ExpressionEmitter.BuildHiddenTypesByQualifier(module, lookupForNamespaces));
-        ExpressionEmitter.SetCalleeParams(ExpressionEmitter.BuildCalleeParams(
+        session.Expressions.SetVariantOwnerCSharpNames(
+            session.Expressions.BuildVariantOwnerCSharpNames(variantIndex));
+        session.Expressions.SetImportedTypesByQualifier(
+            ExpressionEmitSession.BuildImportedTypesByQualifier(module, lookupForNamespaces),
+            ExpressionEmitSession.BuildHiddenTypesByQualifier(module, lookupForNamespaces));
+        session.Expressions.SetCalleeScope(
             UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces),
-            module, allModules, lookupForNamespaces));
+            module, allModules, lookupForNamespaces);
 
         var ns = EmitNamespaceResolver.Resolve(module, config);
 
@@ -464,11 +464,11 @@ public static class CSharpEmitter
                 ? emittedTag
                 : $"global::{declaringNamespace}.{emittedTag}";
         }
-        CommonEmitter.SetTagTypeNames(tagTypeNames);
+        session.Common.SetTagTypeNames(tagTypeNames);
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         var enums = module.Declarations.OfType<EnumDecl>().ToList();
         var parserModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
-        var parserRegistry = ParserEmitter.Registry.Build(module, parserModules, config);
+        var parserRegistry = ParserEmitter.Registry.Build(module, parserModules, config, session);
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         var entities = module.Declarations.OfType<EntityDecl>().ToList();
@@ -482,7 +482,7 @@ public static class CSharpEmitter
         {
             var chainTypes = VariantDomains.AliasBaseChain(decl.Name, module, aliasChainLookup)
                 .Skip(1)
-                .Select(hop => CommonEmitter.ResolveType(hop.Base, context: null, head =>
+                .Select(hop => session.Common.ResolveType(hop.Base, context: null, head =>
                 {
                     var declaring = VariantDomains.TypeDeclaringModule(
                         hop.Scope, head, aliasChainLookup);
@@ -500,14 +500,15 @@ public static class CSharpEmitter
                 docCrefs,
                 chainTypes,
                 rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope),
-                boxValue: ExpressionEmitter.TypeAnalysis is { } layout
-                    && SurfaceRulesAnalyzer.HoldsItselfInline(decl, layout));
+                boxValue: session.Expressions.TypeAnalysis is { } layout
+                    && SurfaceRulesAnalyzer.HoldsItselfInline(decl, layout),
+                session);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
         foreach (var decl in module.Declarations.OfType<TraitDecl>())
         {
-            var body = TraitEmitter.Emit(decl, docCrefs);
+            var body = TraitEmitter.Emit(decl, docCrefs, session);
             yield return ($"{EmittedTypeNames.ForTrait(decl.Name)}.g.cs", Wrap(body));
         }
 
@@ -532,23 +533,24 @@ public static class CSharpEmitter
         {
             var qualified = module.Name + "." + decl.Name;
             var statusColumn = TransitionOwnership.IsStatusColumn(decl, governors.ContainsKey(qualified));
-            var commands = TransitionEmitter.EmitCommands(decl.TypeParams, decl.Transitions, emitContext, decl.Name, parserRegistry);
+            var commands = session.Transitions.EmitCommands(decl.TypeParams, decl.Transitions, emitContext, decl.Name, parserRegistry);
             var sb = new StringBuilder(UnionEmitter.EmitUnion(
                 decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs,
                 isTrait: type => (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
                     .Any(visible => visible.Declarations.OfType<TraitDecl>()
                         .Any(trait => string.Equals(trait.Name, type.Name.Split('.')[^1], StringComparison.Ordinal))),
                 statusColumn: statusColumn,
-                nestedMembers: commands.Members));
+                nestedMembers: commands.Members,
+                session: session));
             sb.Append(commands.Classes);
             if (decl.Transitions is not null)
-                AppendTransitionsClass(sb, decl.Visibility, decl.Name, TransitionEmitter.Emit(decl, emitContext, calleeCapabilities));
+                AppendTransitionsClass(sb, decl.Visibility, decl.Name, session.Transitions.Emit(decl, emitContext, calleeCapabilities));
             yield return ($"{decl.Name}.g.cs", Wrap(sb.ToString()));
         }
 
         // Emit enums (#353): a C# enum plus its Boundary companion.
         foreach (var decl in enums)
-            yield return ($"{decl.Name}.g.cs", Wrap(EnumEmitter.Emit(decl, parserRegistry, docCrefs)));
+            yield return ($"{decl.Name}.g.cs", Wrap(EnumEmitter.Emit(decl, parserRegistry, docCrefs, session)));
 
         var injected = ExternContracts.InjectedErrors(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
         var errorFields = new List<FieldDecl>();
@@ -556,7 +558,7 @@ public static class CSharpEmitter
         {
             var effective = BuildEffectiveErrorDecl(injected, module.Name, decl);
             errorFields.AddRange(effective.Variants.SelectMany(variant => variant.Fields));
-            var body = UnionEmitter.EmitError(effective, docCrefs, parserRegistry);
+            var body = UnionEmitter.EmitError(effective, docCrefs, parserRegistry, session);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -569,7 +571,7 @@ public static class CSharpEmitter
             TransitionsBlock? transitions, IReadOnlyDictionary<string, string> genericParameterNames,
             Func<string, string> emitBody, Func<UnionDecl?, string> emitTransitions)
         {
-            var commands = TransitionEmitter.EmitCommands(typeParams, transitions, emitContext, name, parserRegistry);
+            var commands = session.Transitions.EmitCommands(typeParams, transitions, emitContext, name, parserRegistry);
             var sb = new StringBuilder();
             sb.Append(emitBody(commands.Members));
             sb.Append(commands.Classes);
@@ -584,8 +586,8 @@ public static class CSharpEmitter
             var gp = GenericParameterEmission.For(decl, parserRegistry is not null);
             var body = EmitRecordWithTransitions(decl.Name, decl.Visibility, decl.TypeParams, decl.Fields, decl.Transitions, gp,
                 nested => ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry, docCrefs, emitContext, gp, nested,
-                    rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope)),
-                governed => TransitionEmitter.Emit(decl, emitContext, calleeCapabilities, gp, governed));
+                    rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope), session),
+                governed => session.Transitions.Emit(decl, emitContext, calleeCapabilities, gp, governed));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -595,8 +597,8 @@ public static class CSharpEmitter
             var identityFields = EntityIdentityAnalyzer.ResolveForCodeGen(decl);
             var body = EmitRecordWithTransitions(decl.Name, decl.Visibility, decl.TypeParams, decl.Fields, decl.Transitions, gp,
                 nested => EntityEmitter.Emit(decl, identityFields, traits, tagLookup, parserRegistry, docCrefs, emitContext, gp, nested,
-                    rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope)),
-                governed => TransitionEmitter.Emit(decl, emitContext, calleeCapabilities, gp, governed));
+                    rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope), session),
+                governed => session.Transitions.Emit(decl, emitContext, calleeCapabilities, gp, governed));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -626,29 +628,29 @@ public static class CSharpEmitter
             sb.AppendLine("{");
             foreach (var decl in functions)
             {
-                if (FunctionEmitter.ChannelsOf(decl) is { Groups.Count: > 1 } channels)
+                if (FunctionEmitter.ChannelsOf(session, decl) is { Groups.Count: > 1 } channels)
                 {
                     sb.Append(RejectionUnionEmitter.Emit(
                         FunctionEmitter.RejectionUnionName(decl),
                         channels.Groups
                             .Select(group => new RejectionUnionEmitter.Group(
-                                group.Name, ExpressionEmitter.GroupTypeName(group, emitContext, qualified: true)))
+                                group.Name, session.Expressions.GroupTypeName(group, emitContext, qualified: true)))
                             .ToList(),
                         $"The rejections {decl.Name} declares: {channels.Spelling}.",
                         "    ",
                         decl.Visibility.CSharpAccessibility(),
-                        $"{ExpressionEmitter.FunctionsClassSpelling(module.Name)}.{FunctionEmitter.RejectionUnionName(decl)}"));
+                        $"{session.Expressions.FunctionsClassSpelling(module.Name)}.{FunctionEmitter.RejectionUnionName(decl)}"));
                     sb.AppendLine();
                 }
                 sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name, sourceFile,
-                    calleeCapabilities, docCrefs));
+                    calleeCapabilities, docCrefs, session));
                 sb.AppendLine();
             }
             sb.AppendLine("}");
             yield return ($"{className}.g.cs", Wrap(sb.ToString()));
 
             var facadeBody = FacadeEmitter.Emit(
-                functions, types, className, emitContext, inferredEmits, emittedNamespace: ns);
+                functions, types, className, emitContext, inferredEmits, emittedNamespace: ns, session);
             if (facadeBody is not null)
                 yield return ($"{EmittedTypeNames.FacadeClass(className)}.g.cs", Wrap(facadeBody));
         }
@@ -656,7 +658,7 @@ public static class CSharpEmitter
         // Emit tags as attribute classes
         foreach (var decl in tags)
         {
-            var body = TagEmitter.Emit(decl);
+            var body = TagEmitter.Emit(decl, session);
             yield return ($"{EmittedTypeNames.ForTag(decl.Name)}.g.cs", Wrap(body));
         }
 

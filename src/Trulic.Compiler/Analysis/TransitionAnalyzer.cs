@@ -40,40 +40,20 @@ public static class TransitionAnalyzer
         public Dictionary<BoundType, MatchArmSubsumption.CoverageDomain> Domains { get; } =
             new(CoverageTypeComparer.Instance);
     }
-    [ThreadStatic]
-    private static IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
-
-    [ThreadStatic]
-    private static string? _consumingModule;
-
-    [ThreadStatic]
-    private static VariantDomains.InjectionScope? _injectionScope;
-
-    private readonly struct AliasContext : IDisposable
+    private sealed class AliasContext(
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        string? consumingModule,
+        VariantDomains.InjectionScope? injectionScope = null)
     {
-        private readonly IReadOnlyDictionary<string, ModuleDecl>? _previousLookup;
-        private readonly string? _previousModule;
-        private readonly VariantDomains.InjectionScope? _previousScope;
+        public static readonly AliasContext Empty = new(null, null);
 
-        internal AliasContext(
-            IReadOnlyDictionary<string, ModuleDecl>? lookup,
-            string? consumingModule,
-            VariantDomains.InjectionScope? injectionScope = null)
-        {
-            _previousLookup = _moduleLookup;
-            _previousModule = _consumingModule;
-            _previousScope = _injectionScope;
-            _moduleLookup = lookup;
-            _consumingModule = consumingModule;
-            _injectionScope = injectionScope;
-        }
+        public IReadOnlyDictionary<string, ModuleDecl>? ModuleLookup { get; } = moduleLookup;
+        public string? ConsumingModule { get; } = consumingModule;
 
-        public void Dispose()
-        {
-            _moduleLookup = _previousLookup;
-            _consumingModule = _previousModule;
-            _injectionScope = _previousScope;
-        }
+        private VariantDomains.InjectionScope? _injectionScope = injectionScope;
+
+        public VariantDomains.InjectionScope GetOrBuildInjectionScope() =>
+            _injectionScope ??= VariantDomains.InjectionScope.Build([.. ModuleLookup!.Values]);
     }
 
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
@@ -680,14 +660,14 @@ public static class TransitionAnalyzer
     internal static UnionDecl? ResolveThroughAliases(
         string typeName, SymbolTable symbols, IReadOnlyDictionary<string, SymbolTable>? tables = null)
     {
-        var step = ScopedStep<UnionDecl>(symbols, (entry, _) => entry.Declaration as UnionDecl);
+        var step = ScopedStep<UnionDecl>(symbols, (entry, _) => entry.Declaration as UnionDecl, AliasContext.Empty);
         return VariantDomains.ResolveThroughAliases<UnionDecl>(
             typeName,
             consumingModule: symbols.ModuleName,
             stepAtHome: name => step(name, null),
             stepInDeclaringModule: (name, scopeModule) =>
                 tables is not null && tables.TryGetValue(scopeModule, out var declaring)
-                    ? ScopedStep<UnionDecl>(declaring, (entry, _) => entry.Declaration as UnionDecl)(name, null)
+                    ? ScopedStep<UnionDecl>(declaring, (entry, _) => entry.Declaration as UnionDecl, AliasContext.Empty)(name, null)
                     : step(name, scopeModule),
             out _);
     }
@@ -1181,8 +1161,8 @@ public static class TransitionAnalyzer
         if (module is null) throw new System.ArgumentNullException(nameof(module));
 
         var diagnostics = new List<Diagnostic>();
-        using var context = allModules is null
-            ? new AliasContext(null, null)
+        var context = allModules is null
+            ? AliasContext.Empty
             : new AliasContext(analysis.ModuleLookup, module.Name, analysis.VariantInjectionScope());
 
         var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver).ToList();
@@ -1204,7 +1184,7 @@ public static class TransitionAnalyzer
                 binderSites[(MatchExpr)site.Node] = site;
 
             CheckMatchesIn(
-                sites[0].Root, root.Scope, symbols, diagnostics, analysis, binderSites,
+                sites[0].Root, root.Scope, symbols, diagnostics, context, analysis, binderSites,
                 proofRoots.TryGetValue(root.Node, out var proofRoot) ? proofRoot : null);
         }
         return diagnostics;
@@ -1217,14 +1197,14 @@ public static class TransitionAnalyzer
         if (module is null) throw new System.ArgumentNullException(nameof(module));
 
         var diagnostics = new List<Diagnostic>();
-        using var context = allModules is null
-            ? new AliasContext(null, null)
+        var context = allModules is null
+            ? AliasContext.Empty
             : new AliasContext(analysis.ModuleLookup, module.Name, analysis.VariantInjectionScope());
 
         foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
             foreach (var site in Binding.BoundSites.Collect(
                          root, analysis, static n => n is TableExpr))
-                CheckTableCells((TableExpr)site.Node, site, symbols, analysis, diagnostics);
+                CheckTableCells((TableExpr)site.Node, site, symbols, analysis, diagnostics, context);
         return diagnostics;
     }
 
@@ -1233,7 +1213,8 @@ public static class TransitionAnalyzer
         Binding.BoundSite site,
         SymbolTable symbols,
         ModuleAnalysis analysis,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        AliasContext context)
     {
         var anyLiteral = false;
         foreach (var row in table.Rows)
@@ -1248,7 +1229,7 @@ public static class TransitionAnalyzer
         {
             var input = table.InputVars[col];
             columns[col] = (
-                DomainAtBinderSite(input, null, symbols, analysis, site),
+                DomainAtBinderSite(input, null, symbols, analysis, site, context),
                 DescribeSubject(
                     Binding.ExpressionTypes.PeelValueAccess(input, site.Scope, analysis)));
         }
@@ -1261,7 +1242,7 @@ public static class TransitionAnalyzer
                 ReportLiteralPatternTyping(
                     patterns[col], columns[col].Domain, columns[col].Text,
                     new PatternPosition($"Table row {row + 1}, column {col + 1}", "row"),
-                    analysis, symbols, diagnostics);
+                    analysis, symbols, context, diagnostics);
         }
     }
 
@@ -1269,10 +1250,9 @@ public static class TransitionAnalyzer
         FunctionDecl func, SymbolTable symbols)
     {
         var diagnostics = new List<Diagnostic>();
-        using var context = new AliasContext(null, null);
         var paramTypes = FieldScope(func.Params.Select(p => (p.Name, p.Type.Name)));
         foreach (var root in FunctionCodeRoots(func))
-            CheckMatchesIn(root, paramTypes, symbols, diagnostics);
+            CheckMatchesIn(root, paramTypes, symbols, diagnostics, AliasContext.Empty);
         return diagnostics;
     }
 
@@ -1280,10 +1260,9 @@ public static class TransitionAnalyzer
         IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields, SymbolTable symbols)
     {
         var diagnostics = new List<Diagnostic>();
-        using var context = new AliasContext(null, null);
         var fieldTypes = FieldScope(fields.Select(f => (f.Name, f.Type.Name)));
         foreach (var root in CheckClauseRoots(checks))
-            CheckMatchesIn(root, fieldTypes, symbols, diagnostics);
+            CheckMatchesIn(root, fieldTypes, symbols, diagnostics, AliasContext.Empty);
         return diagnostics;
     }
 
@@ -1292,6 +1271,7 @@ public static class TransitionAnalyzer
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         List<Diagnostic> diagnostics,
+        AliasContext context,
         ModuleAnalysis? analysis = null,
         Dictionary<MatchExpr, Binding.BoundSite>? binderSites = null,
         Binding.CodeRoot? proofRoot = null)
@@ -1301,7 +1281,7 @@ public static class TransitionAnalyzer
             Binding.BoundSite? binderSite = null;
             if (binderSites is not null && binderSites.TryGetValue(match, out var found))
                 binderSite = found;
-            CheckMatch(match, paramTypes, symbols, diagnostics, analysis, binderSite, inLambdaBody, proofRoot);
+            CheckMatch(match, paramTypes, symbols, diagnostics, context, analysis, binderSite, inLambdaBody, proofRoot);
         }
     }
 
@@ -1345,6 +1325,7 @@ public static class TransitionAnalyzer
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         List<Diagnostic> diagnostics,
+        AliasContext context,
         ModuleAnalysis? analysis,
         Binding.BoundSite? binderSite,
         bool inLambdaBody,
@@ -1352,14 +1333,14 @@ public static class TransitionAnalyzer
     {
         if (RejectionSites.HandlingOf(match) is { } handling)
         {
-            CheckHandlingMatch(match, handling, symbols, diagnostics, analysis);
+            CheckHandlingMatch(match, handling, symbols, diagnostics, context, analysis);
             return;
         }
 
         if (inLambdaBody && binderSite is null)
         {
             CheckArmReachability(match, diagnostics, analysis);
-            CheckLiteralPatternTyping(match, () => null, analysis, symbols, diagnostics);
+            CheckLiteralPatternTyping(match, () => null, analysis, symbols, context, diagnostics);
             return;
         }
 
@@ -1371,7 +1352,7 @@ public static class TransitionAnalyzer
                           && analysis is not null
                           && LeftToGuardCoverProof(match, site, analysis, root);
         var domain = CheckMatchRules(
-            match, scope, symbols, diagnostics, analysis, binderSite, leftToProof);
+            match, scope, symbols, diagnostics, context, analysis, binderSite, leftToProof);
         if (!leftToProof && !match.Arms.Any(arm => RefusesAHead(arm.Pattern, analysis)))
             CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore, analysis);
     }
@@ -1386,6 +1367,7 @@ public static class TransitionAnalyzer
         RejectionHandling handling,
         SymbolTable symbols,
         List<Diagnostic> diagnostics,
+        AliasContext context,
         ModuleAnalysis? analysis)
     {
         CheckMatchReachability(match, diagnostics, analysis);
@@ -1414,13 +1396,13 @@ public static class TransitionAnalyzer
         CheckLiteralPatternCollisions(match, diagnostics, analysis);
 
         var union = handling.Owners is null
-            ? BoundVariantDomain(handling.Errors.Name, handling.ErrorsModule, symbols)
+            ? BoundVariantDomain(handling.Errors.Name, handling.ErrorsModule, symbols, context)
             : analysis?.ErrorDomainOf(handling);
         var kinds = union is null
             ? null
             : SubjectDomain.Union(union.Name, handling.Kinds, handling.ErrorsModule);
         var value = analysis?.BindType(handling.Success) is { } bound
-            ? DomainOfBoundType(bound, analysis, symbols)
+            ? DomainOfBoundType(bound, analysis, symbols, context)
             : null;
         var subjectText = DescribeSubject(match.Subject);
         foreach (var (arm, i) in analysis is null
@@ -1433,7 +1415,7 @@ public static class TransitionAnalyzer
                 RejectionSites.IsValueArm(handling, arm.Pattern, analysis) ? value : kinds,
                 subjectText,
                 new PatternPosition($"Match arm {i + 1}", "arm"),
-                analysis, symbols, diagnostics);
+                analysis, symbols, context, diagnostics);
         }
 
         if (wildcardIndex >= 0 || union is null)
@@ -1466,7 +1448,7 @@ public static class TransitionAnalyzer
             });
         }
         var everySuccess = valueIndex >= 0
-            || CoversHandlingSuccessValue(match, handling, value, symbols, analysis);
+            || CoversHandlingSuccessValue(match, handling, value, symbols, context, analysis);
         if (!everySuccess)
         {
             diagnostics.Add(new Diagnostic(
@@ -1497,6 +1479,7 @@ public static class TransitionAnalyzer
         RejectionHandling handling,
         SubjectDomain? value,
         SymbolTable symbols,
+        AliasContext context,
         ModuleAnalysis? analysis)
     {
         var valueArms = match with
@@ -1508,7 +1491,7 @@ public static class TransitionAnalyzer
                 valueArms, null, subjectIsBoolean: false, subjectDomain: option, analysis: analysis);
 
         if (value?.UnionName is not { } name
-            || BoundVariantDomain(name, value.UnionDeclaringModule, symbols)
+            || BoundVariantDomain(name, value.UnionDeclaringModule, symbols, context)
                 is not { IsEnum: false, IsError: false, EffectiveVariants.Count: > 0 } union)
             return false;
 
@@ -1529,6 +1512,7 @@ public static class TransitionAnalyzer
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         List<Diagnostic> diagnostics,
+        AliasContext context,
         ModuleAnalysis? analysis,
         Binding.BoundSite? binderSite,
         bool leftToProof)
@@ -1540,7 +1524,7 @@ public static class TransitionAnalyzer
 
         var subject = hasUnguardedWildcard
             ? null
-            : ResolveMatchSubject(match, paramTypes, symbols);
+            : ResolveMatchSubject(match, paramTypes, symbols, context);
 
         SubjectDomain? domain = null;
         var domainResolved = false;
@@ -1550,7 +1534,7 @@ public static class TransitionAnalyzer
             {
                 domainResolved = true;
                 domain = ResolveSubjectDomain(
-                    match, subject, paramTypes, symbols, analysis, binderSite);
+                    match, subject, paramTypes, symbols, context, analysis, binderSite);
             }
             return domain;
         }
@@ -1573,13 +1557,13 @@ public static class TransitionAnalyzer
         var modeledSubject = binderSite is { } ownedSite
                              && analysis is not null
                              && ModeledSubjectOf(match.Subject, ownedSite, analysis);
-        var matchedUnion = MatchedUnion(subject, Domain, symbols, !modeledSubject);
+        var matchedUnion = MatchedUnion(subject, Domain, symbols, context, !modeledSubject);
         var payloadOf = PayloadDomains(matchedUnion, Domain);
 
         if (!leftToProof)
             CheckGuardedArmTotality(match, Domain, payloadOf, diagnostics, analysis);
 
-        CheckLiteralPatternTyping(match, Domain, analysis, symbols, diagnostics);
+        CheckLiteralPatternTyping(match, Domain, analysis, symbols, context, diagnostics);
 
         if (hasUnguardedWildcard || leftToProof)
             return Domain;
@@ -1625,6 +1609,7 @@ public static class TransitionAnalyzer
         VariantDomain? subject,
         Func<SubjectDomain?> resolveDomain,
         SymbolTable symbols,
+        AliasContext context,
         bool allowLegacySubject)
     {
         VariantDomain? union = null;
@@ -1637,7 +1622,7 @@ public static class TransitionAnalyzer
                 resolved = true;
                 var bound = resolveDomain();
                 union = bound?.UnionName is { Length: > 0 } named
-                    ? BoundVariantDomain(named, bound.UnionDeclaringModule, symbols)
+                    ? BoundVariantDomain(named, bound.UnionDeclaringModule, symbols, context)
                     : allowLegacySubject ? subject : null;
             }
 
@@ -1682,26 +1667,25 @@ public static class TransitionAnalyzer
         };
 
     private static VariantDomain? BoundVariantDomain(
-        string name, string? declaringModule, SymbolTable symbols)
+        string name, string? declaringModule, SymbolTable symbols, AliasContext context)
     {
         if (declaringModule is { Length: > 0 } owner
-            && _moduleLookup is not null
-            && _moduleLookup.TryGetValue(owner, out var module)
+            && context.ModuleLookup is not null
+            && context.ModuleLookup.TryGetValue(owner, out var module)
             && module.Declarations.FirstOrDefault(d =>
                 (d is UnionDecl u && string.Equals(u.Name, name, StringComparison.Ordinal))
                 || (d is EnumDecl en && string.Equals(en.Name, name, StringComparison.Ordinal))
                 || (d is ErrorDecl e && string.Equals(e.Name, name, StringComparison.Ordinal)))
                 is { } declaration)
         {
-            _injectionScope ??= VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
-            return VariantDomains.DomainOf(owner, declaration, _injectionScope);
+            return VariantDomains.DomainOf(owner, declaration, context.GetOrBuildInjectionScope());
         }
 
         if (string.Equals(declaringModule, VariantDomains.BuiltInModule, StringComparison.Ordinal))
             return BuiltInDomain(name);
 
         return VariantDomains.DomainOf(symbols.ResolveType(name, includeErrorTypes: true), symbols)
-            ?? AliasedVariantDomain(name, symbols)
+            ?? AliasedVariantDomain(name, symbols, context)
             ?? BuiltInDomain(name);
     }
 
@@ -1795,6 +1779,7 @@ public static class TransitionAnalyzer
         Func<SubjectDomain?> resolveDomain,
         ModuleAnalysis? analysis,
         SymbolTable symbols,
+        AliasContext context,
         List<Diagnostic> diagnostics)
     {
         var anyLiteral = false;
@@ -1812,7 +1797,7 @@ public static class TransitionAnalyzer
             ReportLiteralPatternTyping(
                 arm.Pattern, domain, subjectText,
                 new PatternPosition($"Match arm {i + 1}", "arm"),
-                analysis, symbols, diagnostics);
+                analysis, symbols, context, diagnostics);
         }
     }
 
@@ -1825,6 +1810,7 @@ public static class TransitionAnalyzer
         PatternPosition position,
         ModuleAnalysis? analysis,
         SymbolTable symbols,
+        AliasContext context,
         List<Diagnostic> diagnostics)
     {
         if (LiteralPatternKind(pattern) is not null)
@@ -1834,7 +1820,7 @@ public static class TransitionAnalyzer
         }
 
         var sites = new List<(AstNode Node, SubjectDomain? Domain, string? Describes)>();
-        CollectLiteralSites(pattern, domain, null, analysis, symbols, sites);
+        CollectLiteralSites(pattern, domain, null, analysis, symbols, context, sites);
 
         foreach (var (node, siteDomain, describes) in sites)
             ReportLiteralSite(node, siteDomain, describes, subjectText, position, diagnostics);
@@ -1948,6 +1934,7 @@ public static class TransitionAnalyzer
         string? describes,
         ModuleAnalysis? analysis,
         SymbolTable symbols,
+        AliasContext context,
         List<(AstNode Node, SubjectDomain? Domain, string? Describes)> sites)
     {
         var positions = new List<Binding.PatternPosition>();
@@ -1960,7 +1947,7 @@ public static class TransitionAnalyzer
                 AtTheTop(position.Node, pattern)
                     ? domain
                     : position.Slot is { } held && analysis is not null
-                        ? DomainOfBoundType(held, analysis, symbols)
+                        ? DomainOfBoundType(held, analysis, symbols, context)
                         : null,
                 position.Describes ?? describes));
     }
@@ -2135,22 +2122,18 @@ public static class TransitionAnalyzer
         VariantDomain? subject,
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
+        AliasContext context,
         ModuleAnalysis? analysis,
         Binding.BoundSite? binderSite)
     {
         if (binderSite is { } site && analysis is not null)
-            return DomainAtBinderSite(match.Subject, subject, symbols, analysis, site);
+            return DomainAtBinderSite(match.Subject, subject, symbols, analysis, site, context);
 
         var declared = ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
         if (declared is null)
             return null;
 
-        if (_moduleLookup is not null && _consumingModule is not null)
-        {
-            return DomainOfDeclaredType(declared, subject, symbols);
-        }
-
-        return DomainOfDeclaredType(declared, subject, symbols);
+        return DomainOfDeclaredType(declared, subject, symbols, context);
     }
 
     private static SubjectDomain? DomainAtBinderSite(
@@ -2158,34 +2141,37 @@ public static class TransitionAnalyzer
         VariantDomain? subjectUnion,
         SymbolTable symbols,
         ModuleAnalysis analysis,
-        Binding.BoundSite site)
+        Binding.BoundSite site,
+        AliasContext context)
     {
         var node = Binding.ExpressionTypes.PeelValueAccess(subject, site.Scope, analysis);
         var bound = Binding.ExpressionTypes.Read(
             node, site.Scope, site.Types, site.BoundTypes, analysis);
         if (bound is not null)
-            return DomainOfBoundType(bound, analysis, symbols);
+            return DomainOfBoundType(bound, analysis, symbols, context);
 
-        if (_moduleLookup is not null)
+        if (context.ModuleLookup is not null)
             return null;
 
         var supplied = ResolveBinderSubjectTypeName(subject, analysis, site.Scope);
         return supplied is null
             ? null
-            : DomainOfDeclaredType(supplied, subjectUnion, symbols);
+            : DomainOfDeclaredType(supplied, subjectUnion, symbols, context);
     }
 
     private static SubjectDomain? DomainOfBoundType(
         BoundType bound,
         ModuleAnalysis analysis,
-        SymbolTable symbols) =>
+        SymbolTable symbols,
+        AliasContext context) =>
         DomainOfBoundType(
-            bound, analysis, symbols, new HashSet<BoundType>(CoverageTypeComparer.Instance));
+            bound, analysis, symbols, context, new HashSet<BoundType>(CoverageTypeComparer.Instance));
 
     private static SubjectDomain? DomainOfBoundType(
         BoundType bound,
         ModuleAnalysis analysis,
         SymbolTable symbols,
+        AliasContext context,
         HashSet<BoundType> visiting)
     {
         var resolved = analysis.ResolveBaseType(bound);
@@ -2202,7 +2188,7 @@ public static class TransitionAnalyzer
                 case BoundTypeIdentity.BuiltIn builtIn:
                 {
                     var domain = BoundVariantDomain(
-                        builtIn.Name, VariantDomains.BuiltInModule, symbols);
+                        builtIn.Name, VariantDomains.BuiltInModule, symbols, context);
                     var subject = domain is null
                         ? SubjectDomain.OwnedTerminal(
                             builtIn.Name,
@@ -2220,7 +2206,7 @@ public static class TransitionAnalyzer
                         ? subject with
                         {
                             OptionPayload = DomainOfBoundType(
-                                resolved.Base.TypeArguments[0], analysis, symbols, visiting),
+                                resolved.Base.TypeArguments[0], analysis, symbols, context, visiting),
                         }
                         : subject;
                 }
@@ -2230,7 +2216,7 @@ public static class TransitionAnalyzer
                     var declaration = analysis.DeclarationOf(resolved.Base)?.Declaration;
                     if (declaration is UnionDecl or EnumDecl or ErrorDecl)
                     {
-                        var domain = BoundVariantDomain(declared.Name, declared.ModuleName, symbols);
+                        var domain = BoundVariantDomain(declared.Name, declared.ModuleName, symbols, context);
                         return domain is null
                             ? null
                             : SubjectDomain.Union(
@@ -2359,12 +2345,12 @@ public static class TransitionAnalyzer
     }
 
     private static SubjectDomain? DomainOfDeclaredType(
-        string declared, VariantDomain? subject, SymbolTable symbols)
+        string declared, VariantDomain? subject, SymbolTable symbols, AliasContext context)
     {
-        if (_moduleLookup is not null && _consumingModule is not null)
+        if (context.ModuleLookup is not null && context.ConsumingModule is not null)
         {
             var viaOwner = VariantDomains.DomainThroughAliases(
-                declared, symbols, _moduleLookup, _consumingModule, out var scopedTerminal);
+                declared, symbols, context.ModuleLookup, context.ConsumingModule, out var scopedTerminal);
             if (viaOwner is not null)
             {
                 return SubjectDomain.Union(
@@ -2379,7 +2365,7 @@ public static class TransitionAnalyzer
                 : SubjectDomain.Terminal(scoped.Name, scoped.IsBuiltIn);
         }
 
-        var baseName = ResolveAliasChain(declared, symbols);
+        var baseName = ResolveAliasChain(declared, symbols, context);
         if (baseName is null)
             return null;
 
@@ -2404,9 +2390,9 @@ public static class TransitionAnalyzer
         return SubjectDomain.Terminal(baseName, entry.Declaration is BuiltInMarker);
     }
 
-    private static string? ResolveAliasChain(string typeName, SymbolTable symbols)
+    private static string? ResolveAliasChain(string typeName, SymbolTable symbols, AliasContext context)
     {
-        var step = ScopedStep<string>(symbols, (_, name) => name);
+        var step = ScopedStep<string>(symbols, (_, name) => name, context);
         return VariantDomains.ResolveThroughAliases<string>(
             typeName,
             consumingModule: symbols.ModuleName,
@@ -2416,7 +2402,7 @@ public static class TransitionAnalyzer
     }
 
     private static Func<string, string?, (T? Terminal, TypeRef? AliasBase, string? DeclaringModule)>
-        ScopedStep<T>(SymbolTable symbols, Func<SymbolEntry, string, T?> terminal)
+        ScopedStep<T>(SymbolTable symbols, Func<SymbolEntry, string, T?> terminal, AliasContext context)
         where T : class
     {
         return (name, scopeModule) =>
@@ -2426,7 +2412,7 @@ public static class TransitionAnalyzer
                 return (null, null, null);
             if (scopeModule is not null
                 && !string.Equals(entry.ModuleName, scopeModule, StringComparison.Ordinal)
-                && !BuiltInSurvivesIn(scopeModule, name, entry))
+                && !BuiltInSurvivesIn(scopeModule, name, entry, context))
             {
                 return (null, null, null);
             }
@@ -2436,11 +2422,11 @@ public static class TransitionAnalyzer
         };
     }
 
-    private static bool BuiltInSurvivesIn(string scopeModule, string name, SymbolEntry entry) =>
+    private static bool BuiltInSurvivesIn(string scopeModule, string name, SymbolEntry entry, AliasContext context) =>
         string.Equals(entry.ModuleName, VariantDomains.BuiltInModule, StringComparison.Ordinal)
-        && _moduleLookup is not null
-        && _moduleLookup.TryGetValue(scopeModule, out var owner)
-        && !VariantDomains.BindsTypeName(owner, name, _moduleLookup);
+        && context.ModuleLookup is not null
+        && context.ModuleLookup.TryGetValue(scopeModule, out var owner)
+        && !VariantDomains.BindsTypeName(owner, name, context.ModuleLookup);
 
     internal static string DescribeSubject(AstNode subject) => subject switch
     {
@@ -2459,13 +2445,13 @@ public static class TransitionAnalyzer
         _ => false,
     };
 
-    private static VariantDomain? AliasedVariantDomain(string declaredTypeName, SymbolTable symbols)
+    private static VariantDomain? AliasedVariantDomain(string declaredTypeName, SymbolTable symbols, AliasContext context)
     {
-        if (_moduleLookup is not null && _consumingModule is not null)
+        if (context.ModuleLookup is not null && context.ConsumingModule is not null)
             return VariantDomains.DomainThroughAliases(
-                declaredTypeName, symbols, _moduleLookup, _consumingModule);
+                declaredTypeName, symbols, context.ModuleLookup, context.ConsumingModule);
 
-        var baseName = ResolveAliasChain(declaredTypeName, symbols);
+        var baseName = ResolveAliasChain(declaredTypeName, symbols, context);
         return baseName is null || string.Equals(baseName, declaredTypeName, StringComparison.Ordinal)
             ? null
             : VariantDomains.DomainOf(
@@ -2475,7 +2461,8 @@ public static class TransitionAnalyzer
     private static VariantDomain? ResolveMatchSubject(
         MatchExpr match,
         IReadOnlyDictionary<string, string> paramTypes,
-        SymbolTable symbols)
+        SymbolTable symbols,
+        AliasContext context)
     {
         var declaredTypeName = ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
         if (declaredTypeName is not null)
@@ -2484,7 +2471,7 @@ public static class TransitionAnalyzer
             var subject = VariantDomains.DomainOf(entry, symbols);
             if (subject is not null) return subject;
 
-            var viaAlias = AliasedVariantDomain(declaredTypeName, symbols);
+            var viaAlias = AliasedVariantDomain(declaredTypeName, symbols, context);
             if (viaAlias is not null) return viaAlias;
 
             if (entry is not null) return null;

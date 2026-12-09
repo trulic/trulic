@@ -88,7 +88,7 @@ public static partial class DocSystemBuilder
 
         private bool ReadsUnder(AstNode node, HashSet<string> hidden)
         {
-            if (DocRowDisclosure.ReadsHiddenAt(node, hidden, _context.RedactingFunctions))
+            if (DocRowDisclosure.ReadsHiddenAt(node, hidden, _context.RedactingFunctions, _context.TaggedFields))
                 return true;
             switch (node)
             {
@@ -141,7 +141,7 @@ public static partial class DocSystemBuilder
                 var below = PatternPositions.Below(node, at, null, _analysis);
                 var destructures = node is CallExpr or ConstructExpr or SomeExpr;
                 var spelled = destructures && below.Any(position => position.Field is null)
-                    && DocTaggedFields.Current is { } fields && !ReferenceEquals(fields.Redact(node), node);
+                    && !ReferenceEquals(_context.TaggedFields.Redact(node), node);
                 foreach (var position in below)
                 {
                     var tagged = position.Field is { } field
@@ -178,7 +178,7 @@ public static partial class DocSystemBuilder
 
         public DocValue Shown(AstNode node, Func<AstNode, string> format)
         {
-            var disclosed = DocTaggedFields.Current?.Redact(node, scope.ProtectedArguments) ?? node;
+            var disclosed = _context.TaggedFields.Redact(node, scope.ProtectedArguments);
             return DocRowDisclosure.IsPlaceholder(disclosed) ? new DocValue.Redacted() : new DocValue.Shown(format(disclosed), null);
         }
     }

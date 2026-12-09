@@ -106,21 +106,17 @@ internal static class ExpressionTypes
     public static bool IsWildcard(AstNode pattern) =>
         pattern is IdentifierExpr { Name: "_" };
 
-    [ThreadStatic] private static Func<AstNode, BoundType?>? _known;
-
-    internal static IDisposable KnownTypes(Func<AstNode, BoundType?> known)
+    internal static IDisposable KnownTypes(ModuleAnalysis analysis, Func<AstNode, BoundType?> known)
     {
-        var outer = _known;
-        _known = known;
-        return new Restore(outer);
+        var outer = analysis.TypingKnownTypes;
+        analysis.TypingKnownTypes = known;
+        return new Restore(analysis, outer);
     }
 
-    private sealed class Restore(Func<AstNode, BoundType?>? outer) : IDisposable
+    private sealed class Restore(ModuleAnalysis analysis, Func<AstNode, BoundType?>? outer) : IDisposable
     {
-        public void Dispose() => _known = outer;
+        public void Dispose() => analysis.TypingKnownTypes = outer;
     }
-
-    internal static bool KnownTypesOpen => _known is not null;
 
     internal static BoundType? Read(
         AstNode node,
@@ -134,8 +130,7 @@ internal static class ExpressionTypes
             return Synthesize(node, scope, types, boundTypes, analysis, binders);
         var typed = analysis.Typed;
         if (typed.TryGetType(node, out var type)) return type;
-        using (KnownTypes(typed.TypeOf))
-            return Synthesize(node, scope, types, boundTypes, analysis, binders);
+        return Synthesize(node, scope, types, boundTypes, analysis, binders, typed.TypeOf);
     }
 
     internal static BoundType? Synthesize(
@@ -144,9 +139,11 @@ internal static class ExpressionTypes
         IReadOnlyDictionary<string, TypeRef> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
-        ISet<string>? binders = null)
+        ISet<string>? binders = null,
+        Func<AstNode, BoundType?>? knownTypes = null)
     {
-        if (_known?.Invoke(node) is { } known)
+        var lookupKnown = knownTypes ?? analysis.TypingKnownTypes;
+        if (lookupKnown?.Invoke(node) is { } known)
             return known;
         if (node is LiteralExpr literal)
             return DefaultLiteralTypeName(literal.Kind) is { } name

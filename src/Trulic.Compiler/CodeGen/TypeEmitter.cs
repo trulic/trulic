@@ -61,10 +61,21 @@ public static class TypeEmitter
         IReadOnlyDictionary<string, string>? docCrefs = null,
         IReadOnlyList<string>? chainConversionTypes = null,
         Func<AstNode, string?>? rejectionIdentity = null,
-        bool boxValue = false)
+        bool boxValue = false) =>
+        Emit(decl, parserRegistry, docCrefs, chainConversionTypes, rejectionIdentity, boxValue,
+            parserRegistry?.Session ?? new CodeGenSession());
+
+    internal static string Emit(
+        TypeAliasDecl decl,
+        ParserEmitter.Registry? parserRegistry,
+        IReadOnlyDictionary<string, string>? docCrefs,
+        IReadOnlyList<string>? chainConversionTypes,
+        Func<AstNode, string?>? rejectionIdentity,
+        bool boxValue,
+        CodeGenSession session)
     {
         var sb = new StringBuilder();
-        var baseType = CommonEmitter.ResolveType(decl.BaseType);
+        var baseType = session.Common.ResolveType(decl.BaseType);
         var name = decl.Name;
 
         sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
@@ -73,13 +84,13 @@ public static class TypeEmitter
         var converter = parsers is not null ? WireFormWriter.AliasConverter(decl, parserRegistry) : null;
         if (converter is { } wireForm)
             sb.AppendLine(wireForm.Attribute);
-        var recheck = ExpressionEmitter.EmitAliasRecheck(decl);
-        var stringHops = ExpressionEmitter.StringAliasHops(decl.BaseType);
+        var recheck = session.Expressions.EmitAliasRecheck(decl);
+        var stringHops = session.Expressions.StringAliasHops(decl.BaseType);
         sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>"
-            + (recheck.Length > 0 ? $", {ExpressionEmitter.RecheckedInterface}" : "")
+            + (recheck.Length > 0 ? $", {ExpressionEmitSession.RecheckedInterface}" : "")
             + (stringHops is not null ? $", {EmittedTypeNames.IStringAlias}" : ""));
         sb.AppendLine("{");
-        CheckOwnerEmitter.Emit(sb, name, [("value", baseType)], decl.Checks);
+        CheckOwnerEmitter.Emit(session, sb, name, [("value", baseType)], decl.Checks);
         EmitValueMember(sb, decl, name, baseType, boxValue);
         if (stringHops is { } hops)
         {
@@ -88,12 +99,12 @@ public static class TypeEmitter
         }
         sb.Append(recheck);
 
-        var createError = EmitRejectionTypes(sb, decl);
-        EmitCreateMethod(sb, decl, name, baseType, createError);
-        EmitCheckedMethod(sb, decl, name, baseType, rejectionIdentity);
+        var createError = EmitRejectionTypes(session, sb, decl);
+        EmitCreateMethod(session, sb, decl, name, baseType, createError);
+        EmitCheckedMethod(session, sb, decl, name, baseType, rejectionIdentity);
 
         // Validate method
-        EmitValidateMethod(sb, decl, name, baseType);
+        EmitValidateMethod(session, sb, decl, name, baseType);
 
         sb.AppendLine($"    public static implicit operator {baseType}({name} self) => self.Value;");
         sb.AppendLine($"    public static implicit operator {name}({baseType} value) => {FactoryOf(decl)}(value);");
@@ -149,38 +160,38 @@ public static class TypeEmitter
     private static string FactoryOf(TypeAliasDecl decl) =>
         decl.Checks.Count == 0 ? "Create" : "Checked";
 
-    internal static RejectionForm? NamedRejectionOf(CheckClause check) =>
+    internal static RejectionForm? NamedRejectionOf(CodeGenSession session, CheckClause check) =>
         RejectionForms.Resolve(check.RejectsExpr) is { } form
         && (form.Owner is null
-            || ExpressionEmitter.EmittingDomains is not { } index
+            || session.Expressions.EmittingDomains is not { } index
             || RejectionForms.ErrorDomainFor(form.OwnerType!, index) is not null)
             ? form
             : null;
 
-    internal static string RejectionValueOf(CheckClause check, string name) =>
+    internal static string RejectionValueOf(CodeGenSession session, CheckClause check, string name) =>
         check.RejectsExpr is not ConstructExpr && RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
-            ? $"{(CommonEmitter.MemberHides(name) ? ExpressionEmitter.QualifiedInEmittingModule(name) : name)}"
+            ? $"{(session.Common.MemberHides(name) ? session.Expressions.QualifiedInEmittingModule(name) : name)}"
               + $".{CommonEmitter.EscapeCSharpIdentifier(form.Variant)}"
-            : ExpressionEmitter.OwnedAliasRejectionWithMessage(check.RejectsExpr) ?? ExpressionEmitter.Emit(check.RejectsExpr);
+            : session.Expressions.OwnedAliasRejectionWithMessage(check.RejectsExpr) ?? session.Expressions.Emit(check.RejectsExpr);
 
-    private static string? EmitRejectionTypes(StringBuilder sb, TypeAliasDecl decl)
+    private static string? EmitRejectionTypes(CodeGenSession session, StringBuilder sb, TypeAliasDecl decl)
     {
         if (decl.Checks.Count == 0)
             return null;
 
         EmitInlineRejections(sb, decl.Name, decl.Checks);
-        return EmitCreateRejection(sb, decl.Name, decl.Checks);
+        return EmitCreateRejection(session, sb, decl.Name, decl.Checks);
     }
 
     internal static string AsCreateError(string createError, string value) =>
         createError.EndsWith("CreateRejection", StringComparison.Ordinal) ? $"({createError}){value}" : value;
 
-    internal static string EmitCreateRejection(StringBuilder sb, string owner, IReadOnlyList<CheckClause> checks)
+    internal static string EmitCreateRejection(CodeGenSession session, StringBuilder sb, string owner, IReadOnlyList<CheckClause> checks)
     {
-        var ownKey = ExpressionEmitter.WrittenOwnerTypeName(new RejectionForm(string.Empty, owner, null, null));
+        var ownKey = session.Expressions.WrittenOwnerTypeName(new RejectionForm(string.Empty, owner, null, null));
         var (named, unnamed) = AliasRejectionKinds.CreateRejectionOwners(ownKey, checks,
-            check => NamedRejectionOf(check) is { } form
-                ? (form, form.Owner is null ? string.Empty : ExpressionEmitter.WrittenOwnerTypeName(form))
+            check => NamedRejectionOf(session, check) is { } form
+                ? (form, form.Owner is null ? string.Empty : session.Expressions.WrittenOwnerTypeName(form))
                 : null);
         if (unnamed)
             return named.Count == 0 ? "string" : "object";
@@ -193,13 +204,13 @@ public static class TypeEmitter
             return owners[0].Type;
         if (owners.Any(o => o.Variant == InlineRejectionType))
             owners = owners.Select(o => o.Type == InlineRejectionType
-                ? o with { Type = $"{ExpressionEmitter.QualifiedInEmittingModule(owner)}.{InlineRejectionType}" }
+                ? o with { Type = $"{session.Expressions.QualifiedInEmittingModule(owner)}.{InlineRejectionType}" }
                 : o).ToList();
 
         sb.Append(RejectionUnionEmitter.Emit(
             CreateRejectionName, owners,
             $"The rejections {owner}'s checks name, of more than one owner.", "    ",
-            qualifiedName: $"{ExpressionEmitter.QualifiedInEmittingModule(owner)}.{CreateRejectionName}"));
+            qualifiedName: $"{session.Expressions.QualifiedInEmittingModule(owner)}.{CreateRejectionName}"));
         sb.AppendLine();
         return CreateRejectionName;
     }
@@ -256,6 +267,7 @@ public static class TypeEmitter
     }
 
     private static void EmitCreateMethod(
+        CodeGenSession session,
         StringBuilder sb,
         TypeAliasDecl decl,
         string name,
@@ -284,8 +296,8 @@ public static class TypeEmitter
         for (var clause = 0; clause < decl.Checks.Count; clause++)
         {
             var check = decl.Checks[clause];
-            sb.AppendLine($"        if (!({CheckOwnerEmitter.Condition(check, clause, [("value", baseType)])}))");
-            sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{name}, {createError}>({AsCreateError(createError, RejectionValueOf(check, name))});");
+            sb.AppendLine($"        if (!({CheckOwnerEmitter.Condition(session, check, clause, [("value", baseType)])}))");
+            sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{name}, {createError}>({AsCreateError(createError, RejectionValueOf(session, check, name))});");
         }
         sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{name}, {createError}>(new {name}(value, __checked: true));");
         sb.AppendLine("    }");
@@ -293,6 +305,7 @@ public static class TypeEmitter
     }
 
     private static void EmitCheckedMethod(
+        CodeGenSession session,
         StringBuilder sb,
         TypeAliasDecl decl,
         string name,
@@ -310,7 +323,7 @@ public static class TypeEmitter
         for (var clause = 0; clause < decl.Checks.Count; clause++)
         {
             var check = decl.Checks[clause];
-            var condition = CheckOwnerEmitter.Condition(check, clause, [("value", baseType)]);
+            var condition = CheckOwnerEmitter.Condition(session, check, clause, [("value", baseType)]);
             var failure = CheckFailureDescriptor.Of(
                 check, name, decl.BaseType, allowInference: true, rejectionIdentity);
             var message = failure.Message is null
@@ -327,7 +340,7 @@ public static class TypeEmitter
             sb.AppendLine($"                new {EmittedTypeNames.ValidationError}(\"value\", \"{CommonEmitter.EscapeStringLiteral(failure.Code)}\", {message}),");
             sb.AppendLine($"                \"{CommonEmitter.EscapeStringLiteral(failure.RejectionKind)}\", {label}, nameof(value),");
             sb.AppendLine($"                $\"Value '{{value}}' is not a valid {name}{said}\",");
-            sb.AppendLine($"                rejection: {(RejectionForms.Resolve(check.RejectsExpr) is null ? "null" : RejectionValueOf(check, name))});");
+            sb.AppendLine($"                rejection: {(RejectionForms.Resolve(check.RejectsExpr) is null ? "null" : RejectionValueOf(session, check, name))});");
         }
         sb.AppendLine("        return value;");
         sb.AppendLine("    }");
@@ -379,7 +392,7 @@ public static class TypeEmitter
         sb.AppendLine();
     }
 
-    private static void EmitValidateMethod(StringBuilder sb, TypeAliasDecl decl, string name, string baseType)
+    private static void EmitValidateMethod(CodeGenSession session, StringBuilder sb, TypeAliasDecl decl, string name, string baseType)
     {
         sb.AppendLine($"    [{EmittedTypeNames.TrulicAliasValidatorAttribute}]");
         sb.AppendLine($"    public static bool Validate({baseType} value)");
@@ -389,7 +402,7 @@ public static class TypeEmitter
         for (var clause = 0; clause < decl.Checks.Count; clause++)
         {
             var check = decl.Checks[clause];
-            var condition = CheckOwnerEmitter.Condition(check, clause, [("value", baseType)]);
+            var condition = CheckOwnerEmitter.Condition(session, check, clause, [("value", baseType)]);
             sb.AppendLine($"        if (!({condition})) return false;");
         }
         sb.AppendLine("        return true;");

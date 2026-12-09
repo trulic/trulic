@@ -16,26 +16,37 @@ public static class ParserEmitter
     {
         private readonly ModuleAnalysis _analysis;
         private readonly IReadOnlyDictionary<string, string> _namespaces;
+        internal CodeGenSession Session { get; }
 
         private Registry(
             ModuleAnalysis analysis,
-            IReadOnlyDictionary<string, string> namespaces)
+            IReadOnlyDictionary<string, string> namespaces,
+            CodeGenSession session)
         {
             _analysis = analysis;
             _namespaces = namespaces;
+            Session = session;
         }
 
         public static Registry Build(
             ModuleDecl module,
             IReadOnlyList<ModuleDecl> modules,
             TrulicProjectConfig? config = null) =>
+            Build(module, modules, config, new CodeGenSession());
+
+        internal static Registry Build(
+            ModuleDecl module,
+            IReadOnlyList<ModuleDecl> modules,
+            TrulicProjectConfig? config,
+            CodeGenSession session) =>
             new(
                 ModuleAnalysis.Build(module, modules),
                 modules.GroupBy(candidate => candidate.Name, StringComparer.Ordinal)
                     .ToDictionary(
                         group => group.Key,
                         group => EmitNamespaceResolver.Resolve(group.First(), config),
-                        StringComparer.Ordinal));
+                        StringComparer.Ordinal),
+                session);
 
         internal BoundType? Bind(TypeRef type) => _analysis.BindType(type);
 
@@ -67,9 +78,9 @@ public static class ParserEmitter
         internal string Render(TypeRef type, Func<string, string?>? substituteTypeParameter = null) =>
             Bind(type) is { } bound
                 ? Render(bound, substituteTypeParameter)
-                : CommonEmitter.ResolveType(type, context: null, substituteTypeParameter);
+                : Session.Common.ResolveType(type, context: null, substituteTypeParameter);
 
-        internal string Render(BoundType type, Func<string, string?>? substituteTypeParameter) => CommonEmitter.SpellBoundType(
+        internal string Render(BoundType type, Func<string, string?>? substituteTypeParameter) => Session.Common.SpellBoundType(
             type,
             moduleName => _namespaces.TryGetValue(moduleName, out var resolved)
                 ? resolved
@@ -106,7 +117,7 @@ public static class ParserEmitter
         ShapeDecl s => EmitShapeLike(s.Name, s.TypeParams, s.Fields, s.Checks, registry, genericParameterNames),
         EntityDecl e => EmitShapeLike(e.Name, e.TypeParams, e.Fields, e.Checks, registry, genericParameterNames),
         UnionDecl u => EmitUnion(u, registry),
-        EnumDecl en => EmitEnum(en),
+        EnumDecl en => EmitEnum(en, registry),
         _ => null,
     };
 
@@ -128,7 +139,7 @@ public static class ParserEmitter
         for (var index = 0; index < decl.Checks.Count; index++)
         {
             var check = decl.Checks[index];
-            var condition = CheckOwnerEmitter.Condition(check, index, [("value", CommonEmitter.ResolveType(decl.BaseType))]);
+            var condition = CheckOwnerEmitter.Condition(registry.Session, check, index, [("value", registry.Session.Common.ResolveType(decl.BaseType))]);
             var failure = CheckFailureDescriptor.Of(check, name, decl.BaseType, allowInference: true);
             var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
             sb.AppendLine($"        if (!({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
@@ -188,7 +199,7 @@ public static class ParserEmitter
             if (singleFieldChecks.TryGetValue(field.Name, out var fchecks))
                 foreach (var check in fchecks)
                 {
-                    var condition = CheckOwnerEmitter.Condition(check, checkIndices[check], checkParameters);
+                    var condition = CheckOwnerEmitter.Condition(registry.Session, check, checkIndices[check], checkParameters);
                     var failure = CheckFailureDescriptor.Of(check, null, fieldTypes[field.Name], allowInference: true);
                     var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
                     sb.AppendLine($"        if ({OkVar(field.Name)} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}({CombineExpr("path", field.Name)}, {Quote(failure.Code)}{message}));");
@@ -199,7 +210,7 @@ public static class ParserEmitter
         {
             var refs = ReferencedFields(check.Condition, fieldNames);
             var gate = refs.Count == 0 ? "true" : string.Join(" && ", refs.OrderBy(r => r, StringComparer.Ordinal).Select(OkVar));
-            var condition = CheckOwnerEmitter.Condition(check, checkIndices[check], checkParameters);
+            var condition = CheckOwnerEmitter.Condition(registry.Session, check, checkIndices[check], checkParameters);
             var failure = CheckFailureDescriptor.Of(check, null, null, allowInference: false);
             var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
             sb.AppendLine($"        if (!draft && {gate} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
@@ -522,7 +533,7 @@ public static class ParserEmitter
         var tpDecl = decl.TypeParams.Count > 0 ? $"<{string.Join(", ", decl.TypeParams)}>" : "";
         var resultType = $"{name}{tpDecl}";
         var tpSet = new HashSet<string>(decl.TypeParams, StringComparer.Ordinal);
-        var factoryOwner = FactoryOwner(name, tpDecl);
+        var factoryOwner = FactoryOwner(registry, name, tpDecl);
         var delegateParams = string.Concat(decl.TypeParams
             .Select(tp => $", {EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{tp}>> {DelegateName(tp)}"));
         var delegateArgs = string.Concat(decl.TypeParams.Select(tp => $", {DelegateName(tp)}"));
@@ -618,8 +629,8 @@ public static class ParserEmitter
     private static string NoneOf(TypeRef option, Registry registry) =>
         $"{EmittedTypeNames.Option}.None<{registry.Render(option.TypeArgs[0])}>()";
 
-    private static string FactoryOwner(string name, string typeParameters) =>
-        ExpressionEmitter.QualifiedInEmittingModule(name) + typeParameters;
+    private static string FactoryOwner(Registry registry, string name, string typeParameters) =>
+        registry.Session.Expressions.QualifiedInEmittingModule(name) + typeParameters;
 
     private static string EmitUnion(UnionDecl decl, Registry registry)
     {
@@ -629,7 +640,7 @@ public static class ParserEmitter
         var tpDecl = decl.TypeParams.Count > 0 ? $"<{string.Join(", ", decl.TypeParams)}>" : "";
         var resultType = $"{name}{tpDecl}";
         var tpSet = new HashSet<string>(decl.TypeParams, StringComparer.Ordinal);
-        var factoryOwner = FactoryOwner(name, tpDecl);
+        var factoryOwner = FactoryOwner(registry, name, tpDecl);
 
         var delegateParams = string.Concat(decl.TypeParams
             .Select(tp => $", {EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{tp}>> {DelegateName(tp)}"));
@@ -670,9 +681,9 @@ public static class ParserEmitter
         return sb.ToString();
     }
 
-    private static string EmitEnum(EnumDecl decl)
+    private static string EmitEnum(EnumDecl decl, Registry registry)
     {
-        var name = EnumEmitter.SelfInBoundary(decl);
+        var name = EnumEmitter.SelfInBoundary(decl, registry.Session);
         var available = string.Join(", ", decl.Members
             .SelectMany(m => m.Alias is null || string.Equals(m.Alias, m.Name, StringComparison.Ordinal)
                 ? new[] { m.Name }

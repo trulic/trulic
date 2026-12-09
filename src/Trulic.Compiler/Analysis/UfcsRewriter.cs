@@ -4,112 +4,47 @@ using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Analysis;
 
-internal static class UfcsRewriter
+internal sealed class UfcsRewriter
 {
+    private UfcsRewriter() { }
+
     private static readonly TypeRef UnknownLambdaParameterType = TypeRef.Simple("UnknownLambdaParam");
 
     private static readonly TypeRef UnresolvedArmBindingType = TypeRef.Simple("UnresolvedArmBinding");
 
-    [ThreadStatic]
-    private static IReadOnlyDictionary<string, string>? _importedFunctionClasses;
-
-    [ThreadStatic]
-    private static IReadOnlyDictionary<(string Alias, string Function), string>? _aliasQualifiedFunctionClasses;
-
-    [ThreadStatic]
-    private static IReadOnlyDictionary<string, string>? _declaringNamespaces;
-
-    [ThreadStatic]
-    private static string? _localFunctionClass;
-
-    [ThreadStatic]
-    private static HashSet<string>? _localFunctionNames;
-
-    [ThreadStatic]
-    private static bool _qualifyLocalCalls;
-
-    [ThreadStatic]
-    private static Dictionary<string, HashSet<string>>? _unionVariants;
-
-    [ThreadStatic]
-    private static VariantDomainIndex? _variantDomains;
-
-    [ThreadStatic]
-    private static ImportBindings? _importBindings;
-
-    [ThreadStatic]
-    private static HashSet<string>? _visibleModuleQualifiers;
-
-    [ThreadStatic]
-    private static bool _codeGenPath;
-
-    [ThreadStatic]
-    private static bool _codeGenPathSensitive;
-
-    internal static bool LastRewriteWasCodeGenPathSensitive => _codeGenPathSensitive;
-
-    [ThreadStatic]
-    private static bool _csharpEmissionPath;
-
-    [ThreadStatic]
-    private static bool _hoistedRoot;
-
-    [ThreadStatic]
-    private static ModuleAnalysis? _moduleAnalysis;
-
-    [ThreadStatic]
-    private static IReadOnlyDictionary<string, ModuleDecl>? _handlingScope;
-
-    [ThreadStatic]
-    private static IReadOnlyDictionary<SourceLocation, BareVariantValue>? _bareVariantValues;
-
-    [ThreadStatic]
-    private static IReadOnlyDictionary<SourceLocation, string>? _bareConstructions;
-
-    [ThreadStatic]
-    private static IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? _guardedPaths;
-
-    [ThreadStatic]
-    private static Dictionary<string, AliasEntry>? _aliasBaseByName;
-
-    [ThreadStatic]
-    private static Dictionary<TypeRef, AliasEntry>? _aliasByTypeRef;
-
-    [ThreadStatic]
-    private static HashSet<TypeRef>? _notAliasByTypeRef;
-
-    [ThreadStatic]
-    private static Dictionary<TypeRef, IReadOnlyList<FieldDecl>>? _fieldsByTypeRef;
-
-    [ThreadStatic]
-    private static Dictionary<TypeRef, VariantSubjectDomain>? _caseBinderDomains;
-
-    [ThreadStatic]
-    private static Dictionary<string, TypeRef>? _exampleTypes;
-
-    [ThreadStatic]
-    private static IReadOnlyDictionary<(string Module, string Function), bool>? _calleeEmits;
-
-    [ThreadStatic]
-    private static Dictionary<FunctionDecl, string>? _calleeOwners;
-
-    [ThreadStatic]
-    private static Dictionary<string, VariantDomainIndex>? _domainsByModule;
-
-    [ThreadStatic]
-    private static IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
-
-    [ThreadStatic]
-    private static string? _rewrittenModuleName;
-
-    [ThreadStatic]
-    private static IReadOnlyDictionary<string, TypeRef>? _patternValueNames;
-
-    [ThreadStatic]
-    private static HashSet<string>? _transitionFieldRefs;
-
-    [ThreadStatic]
-    private static FunctionDecl? _subjectFunction;
+    private IReadOnlyDictionary<string, string>? _importedFunctionClasses;
+    private IReadOnlyDictionary<(string Alias, string Function), string>? _aliasQualifiedFunctionClasses;
+    private IReadOnlyDictionary<string, string>? _declaringNamespaces;
+    private string? _localFunctionClass;
+    private HashSet<string>? _localFunctionNames;
+    private bool _qualifyLocalCalls;
+    private Dictionary<string, HashSet<string>>? _unionVariants;
+    private VariantDomainIndex? _variantDomains;
+    private ImportBindings? _importBindings;
+    private HashSet<string>? _visibleModuleQualifiers;
+    private bool _codeGenPath;
+    private bool _codeGenPathSensitive;
+    private bool _csharpEmissionPath;
+    private bool _hoistedRoot;
+    private ModuleAnalysis? _moduleAnalysis;
+    private IReadOnlyDictionary<string, ModuleDecl>? _handlingScope;
+    private IReadOnlyDictionary<SourceLocation, BareVariantValue>? _bareVariantValues;
+    private IReadOnlyDictionary<SourceLocation, string>? _bareConstructions;
+    private IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? _guardedPaths;
+    private Dictionary<string, AliasEntry>? _aliasBaseByName;
+    private Dictionary<TypeRef, AliasEntry>? _aliasByTypeRef;
+    private HashSet<TypeRef>? _notAliasByTypeRef;
+    private Dictionary<TypeRef, IReadOnlyList<FieldDecl>>? _fieldsByTypeRef;
+    private Dictionary<TypeRef, VariantSubjectDomain>? _caseBinderDomains;
+    private Dictionary<string, TypeRef>? _exampleTypes;
+    private IReadOnlyDictionary<(string Module, string Function), bool>? _calleeEmits;
+    private Dictionary<FunctionDecl, string>? _calleeOwners;
+    private Dictionary<string, VariantDomainIndex>? _domainsByModule;
+    private IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
+    private string? _rewrittenModuleName;
+    private IReadOnlyDictionary<string, TypeRef>? _patternValueNames;
+    private HashSet<string>? _transitionFieldRefs;
+    private FunctionDecl? _subjectFunction;
 
     public static IReadOnlyDictionary<string, ModuleDecl> BuildModuleLookup(IReadOnlyList<ModuleDecl> modules)
     {
@@ -187,7 +122,28 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<SourceLocation, string>? bareConstructions = null,
         IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guardedPaths = null,
         ModuleAnalysis? precomputedAnalysis = null,
-        int onlyDeclarationIndex = -1)
+        int onlyDeclarationIndex = -1) =>
+        RewriteModuleWithAnalysis(
+            module, symbols, allModules, moduleLookup, importedFunctionClasses, aliasQualifiedFunctionClasses,
+            declaringNamespaces, csharpEmission, calleeEmits, bareVariantValues, bareConstructions, guardedPaths,
+            precomputedAnalysis, onlyDeclarationIndex, out _);
+
+    internal static ModuleDecl RewriteModuleWithAnalysis(
+        ModuleDecl module,
+        SymbolTable? symbols,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        IReadOnlyDictionary<string, string>? importedFunctionClasses,
+        IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses,
+        IReadOnlyDictionary<string, string>? declaringNamespaces,
+        bool csharpEmission,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
+        IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariantValues,
+        IReadOnlyDictionary<SourceLocation, string>? bareConstructions,
+        IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guardedPaths,
+        ModuleAnalysis? precomputedAnalysis,
+        int onlyDeclarationIndex,
+        out bool codeGenPathSensitive)
     {
         var canCacheDefault = symbols is null
             && !csharpEmission
@@ -202,15 +158,16 @@ internal static class UfcsRewriter
             && (allModules is not null || moduleLookup is null);
         if (canCacheDefault)
         {
+            codeGenPathSensitive = false;
             return PreRewriteCache.GetOrAddDefaultRewrite(module, allModules, moduleLookup, () =>
             {
                 var pre = PreRewriteCache.Resolve(module, allModules, moduleLookup, calleeEmits);
-                return ExecuteRewrite(
+                return new UfcsRewriter().ExecuteRewrite(
                     module, symbols: null, allModules, moduleLookup,
                     importedFunctionClasses: null, aliasQualifiedFunctionClasses: null,
                     declaringNamespaces: null, csharpEmission: false, calleeEmits,
                     pre.BareVariants, pre.BareConstructions, pre.GuardedPaths, precomputedAnalysis: null,
-                    onlyDeclarationIndex: -1);
+                    onlyDeclarationIndex: -1, out _);
             });
         }
 
@@ -221,14 +178,50 @@ internal static class UfcsRewriter
         var bareVariants = bareVariantValues ?? pre?.BareVariants;
         var bareConstructs = bareConstructions ?? pre?.BareConstructions;
         var guarded = guardedPaths ?? pre?.GuardedPaths;
-        return ExecuteRewrite(
+        return new UfcsRewriter().ExecuteRewrite(
             module, symbols, allModules, moduleLookup,
             importedFunctionClasses, aliasQualifiedFunctionClasses,
             declaringNamespaces, csharpEmission, calleeEmits,
-            bareVariants, bareConstructs, guarded, precomputedAnalysis, onlyDeclarationIndex);
+            bareVariants, bareConstructs, guarded, precomputedAnalysis, onlyDeclarationIndex,
+            out codeGenPathSensitive);
     }
 
-    private static ModuleDecl ExecuteRewrite(
+    internal static ModuleDecl RewriteModuleWithAnalysis(
+        ModuleDecl module,
+        SymbolTable? symbols,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
+        ModuleAnalysis? precomputedAnalysis,
+        int onlyDeclarationIndex,
+        out bool codeGenPathSensitive) =>
+        RewriteModuleWithAnalysis(
+            module, symbols, allModules, moduleLookup,
+            importedFunctionClasses: null, aliasQualifiedFunctionClasses: null,
+            declaringNamespaces: null, csharpEmission: false, calleeEmits,
+            bareVariantValues: null, bareConstructions: null, guardedPaths: null,
+            precomputedAnalysis, onlyDeclarationIndex, out codeGenPathSensitive);
+
+    internal static ModuleDecl RewriteModuleWithAnalysis(
+        ModuleDecl module,
+        SymbolTable? symbols,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
+        IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariantValues,
+        IReadOnlyDictionary<SourceLocation, string>? bareConstructions,
+        IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guardedPaths,
+        ModuleAnalysis? precomputedAnalysis,
+        int onlyDeclarationIndex,
+        out bool codeGenPathSensitive) =>
+        RewriteModuleWithAnalysis(
+            module, symbols, allModules, moduleLookup,
+            importedFunctionClasses: null, aliasQualifiedFunctionClasses: null,
+            declaringNamespaces: null, csharpEmission: false, calleeEmits,
+            bareVariantValues, bareConstructions, guardedPaths,
+            precomputedAnalysis, onlyDeclarationIndex, out codeGenPathSensitive);
+
+    private ModuleDecl ExecuteRewrite(
         ModuleDecl module,
         SymbolTable? symbols,
         IReadOnlyList<ModuleDecl>? allModules,
@@ -242,7 +235,8 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<SourceLocation, string>? bareConstructs,
         IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guarded,
         ModuleAnalysis? precomputedAnalysis,
-        int onlyDeclarationIndex = -1)
+        int onlyDeclarationIndex,
+        out bool codeGenPathSensitive)
     {
         _bareVariantValues = bareVariants;
         _bareConstructions = bareConstructs;
@@ -251,46 +245,12 @@ internal static class UfcsRewriter
         _aliasQualifiedFunctionClasses = aliasQualifiedFunctionClasses;
         _declaringNamespaces = declaringNamespaces;
         _csharpEmissionPath = csharpEmission;
-        try
-        {
-            return RewriteModuleCore(module, symbols, allModules, moduleLookup, calleeEmits, precomputedAnalysis, onlyDeclarationIndex);
-        }
-        finally
-        {
-            _importedFunctionClasses = null;
-            _aliasQualifiedFunctionClasses = null;
-            _declaringNamespaces = null;
-            _unionVariants = null;
-            _variantDomains = null;
-            _importBindings = null;
-            _visibleModuleQualifiers = null;
-            _codeGenPath = false;
-            _csharpEmissionPath = false;
-            _hoistedRoot = false;
-            _transitionFieldRefs = null;
-            _aliasBaseByName = null;
-            _aliasByTypeRef = null;
-            _notAliasByTypeRef = null;
-            _fieldsByTypeRef = null;
-            _caseBinderDomains = null;
-            _exampleTypes = null;
-            _calleeEmits = null;
-            _calleeOwners = null;
-            _domainsByModule = null;
-            _moduleLookup = null;
-            _rewrittenModuleName = null;
-            _localFunctionClass = null;
-            _localFunctionNames = null;
-            _qualifyLocalCalls = false;
-            _moduleAnalysis = null;
-            _handlingScope = null;
-            _bareVariantValues = null;
-            _bareConstructions = null;
-            _guardedPaths = null;
-        }
+        var rewritten = RewriteModuleCore(module, symbols, allModules, moduleLookup, calleeEmits, precomputedAnalysis, onlyDeclarationIndex);
+        codeGenPathSensitive = _codeGenPathSensitive;
+        return rewritten;
     }
 
-    private static ModuleDecl RewriteModuleCore(
+    private ModuleDecl RewriteModuleCore(
         ModuleDecl module,
         SymbolTable? symbols,
         IReadOnlyList<ModuleDecl>? allModules,
@@ -424,7 +384,7 @@ internal static class UfcsRewriter
         return module with { Declarations = declarations };
     }
 
-    private static AstNode RewriteDeclaration(
+    private AstNode RewriteDeclaration(
         AstNode decl,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
@@ -471,7 +431,7 @@ internal static class UfcsRewriter
         return scope;
     }
 
-    private static FunctionDecl RewriteFunctionDecl(
+    private FunctionDecl RewriteFunctionDecl(
         FunctionDecl func,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
@@ -515,7 +475,7 @@ internal static class UfcsRewriter
         };
     }
 
-    private static ForallBlock RewriteForallBlock(
+    private ForallBlock RewriteForallBlock(
         ForallBlock block,
         FunctionDecl enclosingFunction,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -543,7 +503,7 @@ internal static class UfcsRewriter
         return scope;
     }
 
-    private static VerifyBlock RewriteVerifyBlock(
+    private VerifyBlock RewriteVerifyBlock(
         VerifyBlock block,
         IReadOnlyDictionary<string, TypeRef> subjectScope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -555,7 +515,7 @@ internal static class UfcsRewriter
         return block with { Assertions = assertions };
     }
 
-    private static Dictionary<string, TypeRef> BuildSubjectScope(
+    private Dictionary<string, TypeRef> BuildSubjectScope(
         TypeRef? subjectType,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
@@ -570,7 +530,7 @@ internal static class UfcsRewriter
         return scope;
     }
 
-    private static VerifyAssertion RewriteVerifyAssertion(
+    private VerifyAssertion RewriteVerifyAssertion(
         VerifyAssertion assertion,
         Dictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -584,7 +544,7 @@ internal static class UfcsRewriter
         return assertion with { Inputs = inputs, Expected = expected };
     }
 
-    private static VerifyAssertion RewriteTransitionRow(
+    private VerifyAssertion RewriteTransitionRow(
         VerifyAssertion assertion,
         Dictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -600,7 +560,7 @@ internal static class UfcsRewriter
         return rest with { Inputs = [head with { Arguments = arguments }, .. rest.Inputs] };
     }
 
-    private static AstNode RewriteRejection(
+    private AstNode RewriteRejection(
         AstNode value,
         Dictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -633,7 +593,7 @@ internal static class UfcsRewriter
         }
     }
 
-    private static VerifyExpectation RewriteVerifyExpectation(
+    private VerifyExpectation RewriteVerifyExpectation(
         VerifyExpectation expected,
         Dictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -659,7 +619,7 @@ internal static class UfcsRewriter
         };
     }
 
-    private static ShapeDecl RewriteShapeDecl(
+    private ShapeDecl RewriteShapeDecl(
         ShapeDecl shape,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
@@ -689,7 +649,7 @@ internal static class UfcsRewriter
         };
     }
 
-    private static EntityDecl RewriteEntityDecl(
+    private EntityDecl RewriteEntityDecl(
         EntityDecl entity,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
@@ -719,7 +679,7 @@ internal static class UfcsRewriter
         };
     }
 
-    private static CheckClause RewriteCheckClause(
+    private CheckClause RewriteCheckClause(
         CheckClause check,
         IReadOnlyDictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -733,7 +693,7 @@ internal static class UfcsRewriter
         };
     }
 
-    private static ExampleBlock RewriteExampleBlock(
+    private ExampleBlock RewriteExampleBlock(
         ExampleBlock example,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
@@ -745,7 +705,7 @@ internal static class UfcsRewriter
         return example with { Assignments = assignments };
     }
 
-    private static TransitionsBlock RewriteTransitionsBlock(
+    private TransitionsBlock RewriteTransitionsBlock(
         TransitionsBlock transitions,
         string hostTypeName,
         IReadOnlyDictionary<string, TypeRef> shapeFieldScope,
@@ -804,7 +764,7 @@ internal static class UfcsRewriter
         };
     }
 
-    private static TransitionEntry RewriteFact(
+    private TransitionEntry RewriteFact(
         TransitionEntry fact,
         HandlesGroup group,
         string hostTypeName,
@@ -837,7 +797,7 @@ internal static class UfcsRewriter
         return rewritten;
     }
 
-    private static TransitionEntry RewriteTransitionEntry(
+    private TransitionEntry RewriteTransitionEntry(
         TransitionEntry entry,
         string hostTypeName,
         IReadOnlyDictionary<string, TypeRef> shapeFieldScope,
@@ -885,7 +845,7 @@ internal static class UfcsRewriter
         return entry with { Arrows = arrows, OtherwiseRejects = otherwise, HeadPattern = head };
     }
 
-    private static bool RootsOnTransitionField(
+    private bool RootsOnTransitionField(
         IReadOnlyList<string> parts, Dictionary<string, TypeRef> scope) =>
         _transitionFieldRefs is not null
         && _transitionFieldRefs.Contains(parts[0])
@@ -893,7 +853,7 @@ internal static class UfcsRewriter
             && Binding.ValueHeadedQualifiedNames.KeepsTheStaticReading(
                 parts, scope.TryGetValue(parts[0], out var type) ? type : null, _moduleAnalysis));
 
-    private static TransitionArrow RewriteTransitionArrow(
+    private TransitionArrow RewriteTransitionArrow(
         TransitionArrow arrow,
         IReadOnlyDictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -924,7 +884,7 @@ internal static class UfcsRewriter
         }
     }
 
-    private static VariantSubjectDomain? TransitionDomain(TypeRef union, out BoundType? bound)
+    private VariantSubjectDomain? TransitionDomain(TypeRef union, out BoundType? bound)
     {
         bound = _moduleAnalysis?.BindType(union);
         var resolved = bound is null ? null : _moduleAnalysis!.ResolveBaseType(bound);
@@ -933,7 +893,7 @@ internal static class UfcsRewriter
             : ResolveVariantDomain(union, SubjectAlias.None);
     }
 
-    private static TransitionArrow RewriteArrowClauses(
+    private TransitionArrow RewriteArrowClauses(
         TransitionArrow arrow,
         IReadOnlyDictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -985,7 +945,7 @@ internal static class UfcsRewriter
         return arrow with { TargetVariant = target, Guard = guard, Checks = checks, WithUpdates = withUpdates };
     }
 
-    private static Block RewriteHoistedRoot(
+    private Block RewriteHoistedRoot(
         Block block,
         Dictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -1003,10 +963,10 @@ internal static class UfcsRewriter
         }
     }
 
-    private static IReadOnlyList<FieldDecl>? LookupVariantFields(string unionName, string variantName)
+    private IReadOnlyList<FieldDecl>? LookupVariantFields(string unionName, string variantName)
         => _variantDomains?.DomainOf(unionName)?.PayloadOf(variantName);
 
-    private static TypeAliasDecl RewriteTypeAliasDecl(
+    private TypeAliasDecl RewriteTypeAliasDecl(
         TypeAliasDecl alias,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
@@ -1022,7 +982,7 @@ internal static class UfcsRewriter
         return alias with { Checks = checks, VerifyBlocks = verifyBlocks };
     }
 
-    private static Block RewriteBlock(
+    private Block RewriteBlock(
         Block block,
         Dictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -1039,7 +999,7 @@ internal static class UfcsRewriter
         return block with { Statements = statements, TrailingExpr = trailingExpr };
     }
 
-    private static AstNode RewriteStatement(
+    private AstNode RewriteStatement(
         AstNode statement,
         Dictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -1080,7 +1040,7 @@ internal static class UfcsRewriter
         }
     }
 
-    private static AstNode RewriteExpr(
+    private AstNode RewriteExpr(
         AstNode expr,
         Dictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -1564,7 +1524,7 @@ internal static class UfcsRewriter
         }
     }
 
-    private static AstNode RewriteLambda(
+    private AstNode RewriteLambda(
         LambdaExpr lambda,
         TypeRef parameterType,
         Dictionary<string, TypeRef> scope,
@@ -1584,7 +1544,7 @@ internal static class UfcsRewriter
         }
     }
 
-    private static AstNode RewriteCallbackLambda(
+    private AstNode RewriteCallbackLambda(
         LambdaExpr lambda,
         IReadOnlyList<TypeRef> parameters,
         Dictionary<string, TypeRef> scope,
@@ -1612,7 +1572,7 @@ internal static class UfcsRewriter
         }
     }
 
-    private static (int Index, IReadOnlyList<TypeRef> Parameters) CallbackParameterTypes(
+    private (int Index, IReadOnlyList<TypeRef> Parameters) CallbackParameterTypes(
         CallExpr call,
         Dictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -1657,7 +1617,7 @@ internal static class UfcsRewriter
         };
     }
 
-    private static bool TryRewriteUfcsCall(
+    private bool TryRewriteUfcsCall(
         CallExpr written,
         MemberAccessExpr memberAccess,
         List<AstNode> arguments,
@@ -1707,7 +1667,7 @@ internal static class UfcsRewriter
 
     private readonly record struct OwnedTypeResolution(bool IsAuthoritative, BoundType? Type);
 
-    private static OwnedTypeResolution ResolveOwnedResult(
+    private OwnedTypeResolution ResolveOwnedResult(
         AstNode expr,
         IReadOnlyDictionary<string, TypeRef> scope)
     {
@@ -1718,7 +1678,7 @@ internal static class UfcsRewriter
         return ResolveOwnedType(expr, scope) with { IsAuthoritative = true };
     }
 
-    private static CallExpr? HiddenVariantConstruction(ConstructExpr construct)
+    private CallExpr? HiddenVariantConstruction(ConstructExpr construct)
     {
         var parts = construct.Type.Name.Split('.');
         if (!_codeGenPath
@@ -1748,13 +1708,13 @@ internal static class UfcsRewriter
             construct.Location);
     }
 
-    private static TypeRef? ModuleQualifiedVariantType(AstNode value, IReadOnlyDictionary<string, TypeRef> scope) =>
+    private TypeRef? ModuleQualifiedVariantType(AstNode value, IReadOnlyDictionary<string, TypeRef> scope) =>
         value is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 3 } }
             or QualifiedIdentifierExpr { Parts.Count: >= 3 }
             ? ResolveOwnedType(value, scope).Type?.Type
             : null;
 
-    private static OwnedTypeResolution ResolveOwnedType(
+    private OwnedTypeResolution ResolveOwnedType(
         AstNode expr,
         IReadOnlyDictionary<string, TypeRef> scope)
     {
@@ -1770,7 +1730,7 @@ internal static class UfcsRewriter
         return new OwnedTypeResolution(resolvedType is not null, resolvedType);
     }
 
-    private static TypeRef? TryResolveExprType(
+    private TypeRef? TryResolveExprType(
         AstNode expr,
         IReadOnlyDictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -1837,7 +1797,7 @@ internal static class UfcsRewriter
         }
     }
 
-    private static bool ConstructsAVariantPath(
+    private bool ConstructsAVariantPath(
         QualifiedIdentifierExpr path, IReadOnlyDictionary<string, TypeRef> scope)
     {
         if (path.Parts.Count < 2 || _variantDomains is null) return false;
@@ -1855,7 +1815,7 @@ internal static class UfcsRewriter
         return domain is not null && domain.Declares(path.Parts[^1]);
     }
 
-    private static TypeRef? CallResultType(FunctionDecl callee)
+    private TypeRef? CallResultType(FunctionDecl callee)
     {
         var location = callee.ReturnType.Location;
         var success = ExternContracts.GetSuccessType(callee);
@@ -1876,7 +1836,7 @@ internal static class UfcsRewriter
         return new TypeRef("Result", [inner ?? success, rejects], location);
     }
 
-    private static RejectionHandling? HandlingFormOfSubject(
+    private RejectionHandling? HandlingFormOfSubject(
         AstNode subject,
         IReadOnlyDictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -1918,7 +1878,7 @@ internal static class UfcsRewriter
         return conversion;
     }
 
-    private static VariantSubjectDomain? CalleeResultDomain(
+    private VariantSubjectDomain? CalleeResultDomain(
         AstNode subject,
         IReadOnlyDictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName)
@@ -1933,7 +1893,7 @@ internal static class UfcsRewriter
         return LookupDomain(ownerModule, returned.Name);
     }
 
-    private static RejectionHandling? AliasCallHandling(CallExpr call, out VariantSubjectDomain? errors)
+    private RejectionHandling? AliasCallHandling(CallExpr call, out VariantSubjectDomain? errors)
     {
         errors = null;
         if (_moduleAnalysis is null
@@ -1975,7 +1935,7 @@ internal static class UfcsRewriter
         };
     }
 
-    private static string? EmittedNamespaceOf(string? moduleName) =>
+    private string? EmittedNamespaceOf(string? moduleName) =>
         moduleName is not null && _declaringNamespaces is not null
         && _declaringNamespaces.TryGetValue(moduleName, out var ns)
             ? ns
@@ -1991,7 +1951,7 @@ internal static class UfcsRewriter
                 domain.DeclaringModule,
                 domain);
 
-    private static FunctionDecl? CalledFunction(
+    private FunctionDecl? CalledFunction(
         CallExpr call,
         IReadOnlyDictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName)
@@ -2011,7 +1971,7 @@ internal static class UfcsRewriter
         }
     }
 
-    private static IReadOnlyList<FieldDecl> InstantiatedFields(
+    private IReadOnlyList<FieldDecl> InstantiatedFields(
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<string> typeParams,
         TypeRef instantiation,
@@ -2040,7 +2000,7 @@ internal static class UfcsRewriter
             .ToList();
     }
 
-    private static TypeRef? FieldTypeOf(
+    private TypeRef? FieldTypeOf(
         TypeRef? objectType,
         string memberName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
@@ -2068,7 +2028,7 @@ internal static class UfcsRewriter
             : new TypeRef(component.Value.Result, [], objectType.Location);
     }
 
-    private static TypeRef? TryResolveQualifiedPath(
+    private TypeRef? TryResolveQualifiedPath(
         QualifiedIdentifierExpr path,
         IReadOnlyDictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
@@ -2115,7 +2075,7 @@ internal static class UfcsRewriter
         _ => null,
     };
 
-    private static TypeRef? BinderType(AstNode pattern, TypeRef? type, string name)
+    private TypeRef? BinderType(AstNode pattern, TypeRef? type, string name)
     {
         switch (pattern)
         {
@@ -2148,14 +2108,14 @@ internal static class UfcsRewriter
         }
     }
 
-    private static IReadOnlyList<FieldDecl>? VariantFieldsFor(AstNode pattern, TypeRef? type)
+    private IReadOnlyList<FieldDecl>? VariantFieldsFor(AstNode pattern, TypeRef? type)
     {
         var variant = MatchArmSubsumption.VariantName(pattern);
         var owner = ExpressionTypes.PatternUnionOwner(pattern, _moduleAnalysis) ?? type?.Name;
         return owner is null || variant is null ? null : LookupVariantFields(owner, variant);
     }
 
-    private static TypeRef? VariantValueUnionType(
+    private TypeRef? VariantValueUnionType(
         IReadOnlyList<string> parts,
         IReadOnlyDictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
@@ -2176,7 +2136,7 @@ internal static class UfcsRewriter
         return TypeRef.Simple(union);
     }
 
-    private static string? ColorColorVariantOwner(
+    private string? ColorColorVariantOwner(
         IReadOnlyList<string> parts, Dictionary<string, TypeRef> scope)
     {
         if (!_csharpEmissionPath
@@ -2195,7 +2155,7 @@ internal static class UfcsRewriter
         return $"global::{declaringNamespace}.{parts[0]}";
     }
 
-    private static VariantSubjectDomain? AliasVariantValue(
+    private VariantSubjectDomain? AliasVariantValue(
         IReadOnlyList<string> parts,
         Dictionary<string, TypeRef> scope)
     {
@@ -2209,7 +2169,7 @@ internal static class UfcsRewriter
         return domain is not null && domain.Variants.Contains(parts[1]) ? domain : null;
     }
 
-    private static AstNode QualifyVariantPattern(AstNode pattern, VariantSubjectDomain? domain)
+    private AstNode QualifyVariantPattern(AstNode pattern, VariantSubjectDomain? domain)
     {
         if (domain is null)
             return pattern;
@@ -2302,7 +2262,7 @@ internal static class UfcsRewriter
         return pattern;
     }
 
-    private static AstNode QualifyPayloadPattern(
+    private AstNode QualifyPayloadPattern(
         AstNode pattern, VariantSubjectDomain? domain, BoundType? subject)
     {
         if (pattern is BindingPattern binding)
@@ -2326,7 +2286,7 @@ internal static class UfcsRewriter
             : pattern;
     }
 
-    private static ConstructExpr QualifyAggregatePattern(ConstructExpr ctor, BoundType aggregate)
+    private ConstructExpr QualifyAggregatePattern(ConstructExpr ctor, BoundType aggregate)
     {
         if (_moduleAnalysis is not { } analysis)
             return ctor;
@@ -2383,7 +2343,7 @@ internal static class UfcsRewriter
     private static bool IsCaseName(AstNode node) =>
         node is IdentifierExpr { Name: not "_" } id && !Binding.ExpressionTypes.IsValueName(id.Name);
 
-    private static AstNode QualifySubPattern(AstNode subPattern, TypeRef? fieldType)
+    private AstNode QualifySubPattern(AstNode subPattern, TypeRef? fieldType)
     {
         if (fieldType is null || _moduleAnalysis is null)
             return subPattern;
@@ -2394,7 +2354,7 @@ internal static class UfcsRewriter
             : subPattern;
     }
 
-    private static AstNode QualifySubPattern(AstNode subPattern, BoundType fieldType)
+    private AstNode QualifySubPattern(AstNode subPattern, BoundType fieldType)
     {
         if (_moduleAnalysis?.ResolveBaseType(fieldType) is not { } resolved)
             return subPattern;
@@ -2430,16 +2390,16 @@ internal static class UfcsRewriter
         return _csharpEmissionPath ? ThroughAliasValue(qualified, resolved, subPattern) : qualified;
     }
 
-    private static bool HiddenOnEmission(string unionName, string? declaringModule) =>
+    private bool HiddenOnEmission(string unionName, string? declaringModule) =>
         _codeGenPath && HiddenHere(unionName, declaringModule);
 
-    private static bool HiddenHere(string unionName, string? declaringModule) =>
+    private bool HiddenHere(string unionName, string? declaringModule) =>
         declaringModule is not null
         && !string.Equals(declaringModule, _rewrittenModuleName, StringComparison.Ordinal)
         && !string.Equals(
             _variantDomains?.DomainOf(unionName)?.DeclaringModule, declaringModule, StringComparison.Ordinal);
 
-    private static string EmittedUnionName(
+    private string EmittedUnionName(
         string unionName, string? declaringModule)
     {
         var shadowed = _patternValueNames?.ContainsKey(unionName) == true;
@@ -2454,7 +2414,7 @@ internal static class UfcsRewriter
         return $"global::{declaringNamespace}.{unionName}";
     }
 
-    private static VariantSubjectDomain? ResolveVariantDomain(TypeRef? type, SubjectAlias viaAlias)
+    private VariantSubjectDomain? ResolveVariantDomain(TypeRef? type, SubjectAlias viaAlias)
     {
         if (type is null || _unionVariants is null)
             return null;
@@ -2472,7 +2432,7 @@ internal static class UfcsRewriter
         return TerminalDomain(viaAlias.Entry);
     }
 
-    private static VariantSubjectDomain? ColumnDomain(
+    private VariantSubjectDomain? ColumnDomain(
         AstNode input, TypeRef? type, IReadOnlyDictionary<string, TypeRef> scope)
     {
         var byName = ResolveVariantDomain(type, SubjectAliasEntry(type));
@@ -2484,7 +2444,7 @@ internal static class UfcsRewriter
             : byName;
     }
 
-    private static VariantSubjectDomain? ResolveVariantDomain(ResolvedBoundType? resolved)
+    private VariantSubjectDomain? ResolveVariantDomain(ResolvedBoundType? resolved)
     {
         if (resolved is null || _unionVariants is null)
             return null;
@@ -2510,7 +2470,7 @@ internal static class UfcsRewriter
         return null;
     }
 
-    private static VariantSubjectDomain? TerminalDomain(AliasEntry? entry)
+    private VariantSubjectDomain? TerminalDomain(AliasEntry? entry)
     {
         if (entry is null || string.IsNullOrEmpty(entry.UltimateBase.Name))
             return null;
@@ -2519,7 +2479,7 @@ internal static class UfcsRewriter
         return terminal is null ? null : terminal with { AliasHops = entry.Depth };
     }
 
-    private static VariantSubjectDomain? LookupDomain(ModuleDecl scopeModule, string name)
+    private VariantSubjectDomain? LookupDomain(ModuleDecl scopeModule, string name)
     {
         var index = string.Equals(scopeModule.Name, _rewrittenModuleName, StringComparison.Ordinal)
             ? _variantDomains
@@ -2535,7 +2495,7 @@ internal static class UfcsRewriter
                 found);
     }
 
-    private static VariantDomainIndex? DomainsVisibleIn(string moduleName)
+    private VariantDomainIndex? DomainsVisibleIn(string moduleName)
     {
         if (_moduleAnalysis?.DomainsOfModule(moduleName) is { } shared)
             return shared;
@@ -2554,7 +2514,7 @@ internal static class UfcsRewriter
         string UnionName, HashSet<string> Variants, int AliasHops, string? DeclaringModule,
         VariantDomain? Owner = null, bool Handling = false, IReadOnlyList<VariantSubjectDomain>? Parts = null);
 
-    private static Dictionary<string, TypeRef> ArmScope(
+    private Dictionary<string, TypeRef> ArmScope(
         Dictionary<string, TypeRef> scope, AstNode pattern, VariantSubjectDomain? domain,
         TypeRef? subjectType = null)
     {
@@ -2623,7 +2583,7 @@ internal static class UfcsRewriter
         return armScope;
     }
 
-    private static TypeRef? CaseBinderType(AstNode matched, VariantSubjectDomain? domain, TypeRef? subjectType)
+    private TypeRef? CaseBinderType(AstNode matched, VariantSubjectDomain? domain, TypeRef? subjectType)
     {
         if (matched is IdentifierExpr { Name: "_" } or SomeExpr or NoneExpr or ConstructExpr { Bare: true })
             return subjectType;
@@ -2640,7 +2600,7 @@ internal static class UfcsRewriter
         return caseType;
     }
 
-    private static AstNode MaybeUnwrapMatchSubject(
+    private AstNode MaybeUnwrapMatchSubject(
         MatchExpr match,
         AstNode loweredSubject,
         TypeRef? subjectType,
@@ -2672,14 +2632,14 @@ internal static class UfcsRewriter
         return loweredSubject;
     }
 
-    private static bool HoldsTheWholeValue(AstNode pattern, ResolvedBoundType? subject = null) =>
+    private bool HoldsTheWholeValue(AstNode pattern, ResolvedBoundType? subject = null) =>
         Binding.ExpressionTypes.TopBinder(pattern) is not null
         || pattern is BindingPattern { Case: ConstructExpr }
            && (subject is null || _moduleAnalysis?.IsRecord(subject.Base) == true)
         || pattern is BindingPattern { Case: var @case }
            && _moduleAnalysis?.Typed.ScalarPatternOf(@case) is not null;
 
-    private static AstNode ThroughAliasValue(AstNode pattern, ResolvedBoundType subject, AstNode? source = null)
+    private AstNode ThroughAliasValue(AstNode pattern, ResolvedBoundType subject, AstNode? source = null)
     {
         source ??= pattern;
         if (_moduleAnalysis is { } analysis
@@ -2726,7 +2686,7 @@ internal static class UfcsRewriter
         _ => false,
     };
 
-    private static AliasEntry? AliasChainOf(TypeRef? type) => SubjectAliasEntry(type).Entry;
+    private AliasEntry? AliasChainOf(TypeRef? type) => SubjectAliasEntry(type).Entry;
 
     private static AstNode UnwrapAlias(AstNode subject, int depth, SourceLocation location)
     {
@@ -2741,7 +2701,7 @@ internal static class UfcsRewriter
     private sealed record AliasEntry(
         TypeRef Base, TypeRef UltimateBase, int Depth, ModuleDecl Owner, ModuleDecl UltimateOwner);
 
-    private static Dictionary<string, AliasEntry> BuildVisibleAliasIndex(
+    private Dictionary<string, AliasEntry> BuildVisibleAliasIndex(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
@@ -3065,7 +3025,7 @@ internal static class UfcsRewriter
     private static TypeRef BooleanType(SourceLocation location) =>
         TypeRef.Simple("Boolean", location);
 
-    private static SubjectAlias SubjectAliasEntry(TypeRef? subjectType)
+    private SubjectAlias SubjectAliasEntry(TypeRef? subjectType)
     {
         if (subjectType is not null && _aliasByTypeRef is not null
             && _aliasByTypeRef.TryGetValue(subjectType, out var byIdentity))
@@ -3106,7 +3066,7 @@ internal static class UfcsRewriter
         && string.Equals(a.UltimateBase.Name, b.UltimateBase.Name, StringComparison.Ordinal)
         && string.Equals(a.UltimateOwner.Name, b.UltimateOwner.Name, StringComparison.Ordinal);
 
-    private static (AstNode Left, AstNode Right) UnwrapAliasComparisonOperands(
+    private (AstNode Left, AstNode Right) UnwrapAliasComparisonOperands(
         BinaryExpr binary,
         AstNode left,
         AstNode right,
@@ -3138,7 +3098,7 @@ internal static class UfcsRewriter
         ComparisonPatterns.IsLeadingOperatorPattern(pattern)
         || pattern is LiteralExpr;
 
-    private static (AstNode Var, int Hops) RewriteTableInputVar(
+    private (AstNode Var, int Hops) RewriteTableInputVar(
         AstNode inputVar, Dictionary<string, TypeRef> scope)
     {
         if (!_codeGenPath || _aliasBaseByName is null)
@@ -3155,7 +3115,7 @@ internal static class UfcsRewriter
         return (inputVar, 0);
     }
 
-    private static bool QualifierNamesOwner(AstNode pattern, VariantSubjectDomain domain) =>
+    private bool QualifierNamesOwner(AstNode pattern, VariantSubjectDomain domain) =>
         _moduleAnalysis is not null
         && (_csharpEmissionPath || HiddenOnEmission(domain.UnionName, domain.DeclaringModule)
             ? _moduleAnalysis.HandlingQualifierNames(pattern, domain.UnionName, domain.DeclaringModule)
@@ -3190,7 +3150,7 @@ internal static class UfcsRewriter
         }
     }
 
-    private static List<string>? ShadowTransitionFields(IEnumerable<AstNode> patterns, string? valueBinding = null)
+    private List<string>? ShadowTransitionFields(IEnumerable<AstNode> patterns, string? valueBinding = null)
     {
         if (_transitionFieldRefs is null)
             return null;
@@ -3208,7 +3168,7 @@ internal static class UfcsRewriter
         return removed;
     }
 
-    private static void RestoreShadowedTransitionFields(List<string>? removed)
+    private void RestoreShadowedTransitionFields(List<string>? removed)
     {
         if (removed is null)
             return;
@@ -3275,7 +3235,7 @@ internal static class UfcsRewriter
             map.TryGetValue(name, out var existing) ? existing | kind : kind;
     }
 
-    private static CallExpr QualifyCrossModuleCall(
+    private CallExpr QualifyCrossModuleCall(
         CallExpr call, Dictionary<string, TypeRef> scope)
     {
         switch (call.Target)
@@ -3316,12 +3276,12 @@ internal static class UfcsRewriter
         }
     }
 
-    private static bool IsBareRejectionHead(AstNode node) =>
+    private bool IsBareRejectionHead(AstNode node) =>
         _bareVariantValues is { Count: > 0 } resolved
         && resolved.TryGetValue(TypeChecker.BareVariantNameLocation(node), out var value)
         && value.RejectionHead;
 
-    private static VariantDomain? BareVariantUnion(AstNode node) =>
+    private VariantDomain? BareVariantUnion(AstNode node) =>
         _bareVariantValues is { Count: > 0 } resolved
         && TypeChecker.BareVariantSpelling(node) is { } name
         && resolved.TryGetValue(TypeChecker.BareVariantNameLocation(node), out var value)

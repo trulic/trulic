@@ -7,13 +7,13 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-public static partial class ExpressionEmitter
+internal sealed partial class ExpressionEmitSession
 {
     private readonly record struct OrderedSubject(string Type, string Name, string Value, string? AfterBind = null);
 
     private readonly record struct OrderedArm(int Index, Func<string> Test, AstNode Body);
 
-    private static string EmitOrderedValue(
+    private string EmitOrderedValue(
         IReadOnlyList<OrderedSubject> subjects, IReadOnlyList<OrderedArm> arms,
         string resultType, int branchId, Func<AstNode, string>? emitBody)
     {
@@ -42,7 +42,7 @@ public static partial class ExpressionEmitter
         return sb.ToString();
     }
 
-    private static string EmitOrderedReturn(
+    private string EmitOrderedReturn(
         IReadOnlyList<OrderedSubject> subjects, IReadOnlyList<OrderedArm> arms, string indent,
         int branchId, string? resultReturnType, string? resultErrorType)
     {
@@ -69,7 +69,7 @@ public static partial class ExpressionEmitter
         return sb.ToString();
     }
 
-    private static string EmitOrderedAssignment(
+    private string EmitOrderedAssignment(
         IReadOnlyList<OrderedSubject> subjects, IReadOnlyList<OrderedArm> arms, string target,
         string matchedName, string indent, int branchId, Func<AstNode, string> emitArm)
     {
@@ -98,7 +98,7 @@ public static partial class ExpressionEmitter
         return sb.ToString();
     }
 
-    private static IReadOnlyList<OrderedArm> MatchArms(
+    private IReadOnlyList<OrderedArm> MatchArms(
         MatchExpr match, IReadOnlyList<(MatchArm Arm, int Index)> liveArms, string subjectName) =>
         [.. liveArms.Select(live => new OrderedArm(live.Index, () =>
         {
@@ -114,24 +114,24 @@ public static partial class ExpressionEmitter
                 ? $"{subject} {op} {pattern[(op.Length + 1)..]}"
                 : $"{subject} is {pattern}";
 
-    private static IReadOnlyList<(TableRow Row, int Index)> LiveRows(TableExpr table) =>
+    private IReadOnlyList<(TableRow Row, int Index)> LiveRows(TableExpr table) =>
         MatchArmSubsumption.LiveRows(table, _typeAnalysis);
 
-    private static void RecordTableSite(int branchId, TableExpr table, IReadOnlyList<(TableRow Row, int Index)> liveRows) =>
-        BranchTableCollector.Record(new EmittedBranchSite(branchId, BranchSiteKind.Table, table.Location,
+    private void RecordTableSite(int branchId, TableExpr table, IReadOnlyList<(TableRow Row, int Index)> liveRows) =>
+        Branches.Record(new EmittedBranchSite(branchId, BranchSiteKind.Table, table.Location,
             [.. liveRows.Select(live => new BranchOutcome(live.Index, live.Row.Result.Location, live.Row.Result.End))]));
 
-    private static BoundType? ColumnType(TableExpr table, int column) =>
+    private BoundType? ColumnType(TableExpr table, int column) =>
         table.EmissionColumnTypes?[column] as BoundType ?? PatternSubjectTypeOf(table.InputVars[column]);
 
-    private static string ColumnTypeName(TableExpr table, int column) =>
+    private string ColumnTypeName(TableExpr table, int column) =>
         table.EmissionColumnTypes?[column] is BoundType unwrapped
-            ? CommonEmitter.SpellBoundType(unwrapped, BoundTypeNamespace)
+            ? Common.SpellBoundType(unwrapped, BoundTypeNamespace)
             : PatternSubjectTypeOf(table.InputVars[column]) is { } bound
-                ? CommonEmitter.ResolveType(bound)
+                ? Common.ResolveType(bound)
                 : "var";
 
-    private static List<OrderedSubject> TableSubjects(TableExpr table)
+    private List<OrderedSubject> TableSubjects(TableExpr table)
     {
         var subjects = new List<OrderedSubject>();
         for (var i = 0; i < table.InputVars.Count; i++)
@@ -142,7 +142,7 @@ public static partial class ExpressionEmitter
         return subjects;
     }
 
-    private static IReadOnlyList<OrderedArm> TableRows(
+    private IReadOnlyList<OrderedArm> TableRows(
         TableExpr table, IReadOnlyList<(TableRow Row, int Index)> liveRows, IReadOnlyList<OrderedSubject> subjects) =>
         [.. liveRows.Select(live => new OrderedArm(live.Index, () =>
         {
@@ -178,7 +178,7 @@ public static partial class ExpressionEmitter
         return values.SetEquals(["true", "false"]);
     }
 
-    private static string EmitTable(TableExpr table, Func<AstNode, string>? emitResult = null,
+    private string EmitTable(TableExpr table, Func<AstNode, string>? emitResult = null,
         string? orderedResultType = null)
     {
         var slot = TakeBranchSlot() ?? (emitResult is null ? UntargetedJoinOf(table) : null);
@@ -199,12 +199,12 @@ public static partial class ExpressionEmitter
 
         var subjects = TableSubjects(table);
         var resultType = orderedResultType ?? (slot is { } target
-            ? CommonEmitter.SpellBoundType(MatchLocalResultType(target), BoundTypeNamespace)
+            ? Common.SpellBoundType(MatchLocalResultType(target), BoundTypeNamespace)
             : BranchResultType(table, [.. liveRows.Select(live => live.Row.Result)]));
         return EmitOrderedValue(subjects, TableRows(table, liveRows, subjects), resultType, branchId, emitResult);
     }
 
-    private static string EmitTableReturn(
+    private string EmitTableReturn(
         TableExpr table, string indent, string? resultReturnType, string? resultErrorType)
     {
         var branchId = _emitBranchTracking ? NextBranchId() : 0;
@@ -215,7 +215,7 @@ public static partial class ExpressionEmitter
             subjects, TableRows(table, liveRows, subjects), indent, branchId, resultReturnType, resultErrorType);
     }
 
-    private static string EmitTableAssignment(
+    private string EmitTableAssignment(
         TableExpr table, string target, string indent, Func<AstNode, string> emitRow)
     {
         var branchId = _emitBranchTracking ? NextBranchId() : 0;

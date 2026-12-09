@@ -5,7 +5,9 @@ namespace Trulic.Compiler.CodeGen;
 
 public static class TagEmitter
 {
-    public static string Emit(TagDecl decl)
+    public static string Emit(TagDecl decl) => Emit(decl, new CodeGenSession());
+
+    internal static string Emit(TagDecl decl, CodeGenSession session)
     {
         var sb = new StringBuilder();
         var name = decl.Name;
@@ -16,9 +18,9 @@ public static class TagEmitter
         if (decl.Fields.Count > 0)
         {
             var paramList = string.Join(", ", decl.Fields.Select(f =>
-                $"{CommonEmitter.ResolveType(f.Type)} {CommonEmitter.ToCamelCase(f.Name)}"));
+                $"{session.Common.ResolveType(f.Type)} {CommonEmitter.ToCamelCase(f.Name)}"));
             var propAssignments = decl.Fields.Select(f =>
-                $"    public {CommonEmitter.ResolveType(f.Type)} {f.Name} {{ get; }} = {CommonEmitter.ToCamelCase(f.Name)};");
+                $"    public {session.Common.ResolveType(f.Type)} {f.Name} {{ get; }} = {CommonEmitter.ToCamelCase(f.Name)};");
 
             sb.AppendLine($"public sealed class {EmittedTypeNames.ForTag(name)}({paramList}) : {EmittedFrameworkTypeNames.Attribute}");
             sb.AppendLine("{");

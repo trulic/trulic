@@ -5,23 +5,9 @@ namespace Trulic.Compiler.CodeGen;
 
 internal static class DocRejections
 {
-    [ThreadStatic] private static Func<AstNode, string?>? _errorOf;
-
-    public static IDisposable Use(Func<AstNode, string?> errorOf)
-    {
-        var previous = _errorOf;
-        _errorOf = errorOf;
-        return new Scope(previous);
-    }
-
-    public static string Text(AstNode payload)
+    public static string Text(AstNode payload, Func<AstNode, string?>? errorOf = null)
     {
         var text = TrulicExpressionFormatter.Format(payload);
-        return _errorOf?.Invoke(payload) is { } error ? $"{text}: {error}" : text;
-    }
-
-    private sealed class Scope(Func<AstNode, string?>? previous) : IDisposable
-    {
-        public void Dispose() => _errorOf = previous;
+        return errorOf?.Invoke(payload) is { } error ? $"{text}: {error}" : text;
     }
 }

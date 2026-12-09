@@ -121,8 +121,8 @@ internal static class PreRewriteCache
             module, table, allModules: scope, moduleLookup: lookup,
             calleeEmits: calleeEmits,
             precomputedAnalysis: preAnalysis,
-            onlyDeclarationIndex: onlyDeclarationIndex);
-        var firstCodeGenSensitive = UfcsRewriter.LastRewriteWasCodeGenPathSensitive;
+            onlyDeclarationIndex: onlyDeclarationIndex,
+            out var firstCodeGenSensitive);
         var scopeWithFirst = ReplaceInScope(scope, module, firstRewritten);
         var firstAnalysis = baseModuleAnalysis is not null
             ? baseModuleAnalysis.WithRewrittenSingleFunction(firstRewritten, scopeWithFirst, replacedFunction, paramsPermuted)

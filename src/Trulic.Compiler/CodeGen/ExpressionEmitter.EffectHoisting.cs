@@ -6,28 +6,21 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-public static partial class ExpressionEmitter
+internal sealed partial class ExpressionEmitSession
 {
-    [System.ThreadStatic]
-    private static Dictionary<AstNode, string>? _hoisted;
+    private Dictionary<AstNode, string>? _hoisted;
+    private bool _intentsBagInScope;
+    private IReadOnlyDictionary<string, string>? _ownEmits;
+    private HashSet<string>? _visibleEmits;
 
-    [System.ThreadStatic]
-    private static bool _intentsBagInScope;
+    internal void SetIntentsBagInScope(bool inScope) => _intentsBagInScope = inScope;
 
-    [System.ThreadStatic]
-    private static IReadOnlyDictionary<string, string>? _ownEmits;
+    internal void SetOwnEmits(IReadOnlyDictionary<string, string>? emits) => _ownEmits = emits;
 
-    [System.ThreadStatic]
-    private static HashSet<string>? _visibleEmits;
-
-    internal static void SetIntentsBagInScope(bool inScope) => _intentsBagInScope = inScope;
-
-    internal static void SetOwnEmits(IReadOnlyDictionary<string, string>? emits) => _ownEmits = emits;
-
-    private static string? HoistedTextOf(AstNode node) =>
+    private string? HoistedTextOf(AstNode node) =>
         _hoisted is { } hoisted && hoisted.TryGetValue(node, out var text) ? text : null;
 
-    private static bool IsEmittingCall(AstNode value)
+    private bool IsEmittingCall(AstNode value)
     {
         if (value is not CallExpr call)
             return false;
@@ -38,7 +31,7 @@ public static partial class ExpressionEmitter
                || _ownEmits?.ContainsKey(name) == true;
     }
 
-    private static List<AstNode> EmitHoistPrelude(
+    private List<AstNode> EmitHoistPrelude(
         StringBuilder sb, AstNode root, string indent,
         string? resultReturnType, string? resultErrorType,
         IReadOnlyDictionary<string, string>? rejectingFunctions,
@@ -50,7 +43,7 @@ public static partial class ExpressionEmitter
         return registered;
     }
 
-    private static void Hoist(
+    private void Hoist(
         StringBuilder sb, AstNode root, AstNode node, string indent,
         string? resultReturnType, string? resultErrorType,
         IReadOnlyDictionary<string, string>? rejectingFunctions,
@@ -130,7 +123,7 @@ public static partial class ExpressionEmitter
         registered.Add(call);
     }
 
-    private static bool RejectsOnAnyChannel(CallExpr call,
+    private bool RejectsOnAnyChannel(CallExpr call,
         IReadOnlyDictionary<string, string>? rejectingFunctions)
     {
         if (call.Target is MemberAccessExpr && TemporalRejectsOf(call) is not null)
@@ -143,7 +136,7 @@ public static partial class ExpressionEmitter
         return rejectingFunctions?.ContainsKey(name) == true;
     }
 
-    private static void ReleaseHoisted(List<AstNode> registered)
+    private void ReleaseHoisted(List<AstNode> registered)
     {
         if (_hoisted is null)
             return;
@@ -151,7 +144,7 @@ public static partial class ExpressionEmitter
             _hoisted.Remove(node);
     }
 
-    private static bool StatementRulePropagates(AstNode value,
+    private bool StatementRulePropagates(AstNode value,
         string? resultErrorType, IReadOnlyDictionary<string, string>? rejectingFunctions) =>
         value is CallExpr call
         && IsSameTypeRejectingCall(call, resultErrorType, rejectingFunctions)

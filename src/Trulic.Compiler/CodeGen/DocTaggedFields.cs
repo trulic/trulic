@@ -6,8 +6,6 @@ namespace Trulic.Compiler.CodeGen;
 
 internal sealed class DocTaggedFields
 {
-    [ThreadStatic] private static DocTaggedFields? _current;
-
     private readonly HashSet<string> _names = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<int>> _positions = new(StringComparer.Ordinal);
 
@@ -78,20 +76,6 @@ internal sealed class DocTaggedFields
     }
 
     public bool IsEmpty => _names.Count == 0;
-
-    public static DocTaggedFields? Current => _current;
-
-    public static IDisposable Use(DocTaggedFields fields)
-    {
-        var previous = _current;
-        _current = fields;
-        return new Scope(previous);
-    }
-
-    private sealed class Scope(DocTaggedFields? previous) : IDisposable
-    {
-        public void Dispose() => _current = previous;
-    }
 
     public VerifyAssertion Redact(VerifyAssertion assertion, Func<CallExpr, IReadOnlyCollection<int>?>? protectedArguments = null)
     {

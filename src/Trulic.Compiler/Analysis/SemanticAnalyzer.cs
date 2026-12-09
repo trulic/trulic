@@ -189,8 +189,8 @@ public sealed class SemanticAnalyzer
                     bareConstructions: pre.BareConstructions,
                     guardedPaths: pre.GuardedPaths,
                     precomputedAnalysis: preAnalysis,
-                    onlyDeclarationIndex: declIndex);
-                codeGenSensitive = UfcsRewriter.LastRewriteWasCodeGenPathSensitive;
+                    onlyDeclarationIndex: declIndex,
+                    out codeGenSensitive);
             }
             var rewrittenFn = (FunctionDecl)rewrittenMod.Declarations[declIndex];
             var rewrittenModules = (ModuleDecl[])BaselineModules.Clone();
@@ -551,8 +551,8 @@ public sealed class SemanticAnalyzer
                 bareConstructions: pre.BareConstructions,
                 guardedPaths: pre.GuardedPaths,
                 precomputedAnalysis: skelBaseAnalysis,
-                onlyDeclarationIndex: changedDeclIdx);
-            codeGenPathSensitive = UfcsRewriter.LastRewriteWasCodeGenPathSensitive;
+                onlyDeclarationIndex: changedDeclIdx,
+                out codeGenPathSensitive);
         }
         var onlyRewrittenMod = rewrittenSkelMod with { Declarations = [rewrittenSkelMod.Declarations[changedDeclIdx]] };
 

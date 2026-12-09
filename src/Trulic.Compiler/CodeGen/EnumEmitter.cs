@@ -13,15 +13,25 @@ public static class EnumEmitter
     internal static readonly IReadOnlyCollection<string> EmittedMemberNames =
         ["Format", "TryParse", "Parse", "ParseDraft", "ParseAt"];
 
-    internal static string SelfInBoundary(EnumDecl decl) =>
-        EmittedMemberNames.Contains(decl.Name) ? ExpressionEmitter.QualifiedInEmittingModule(decl.Name) : decl.Name;
+    internal static string SelfInBoundary(EnumDecl decl, CodeGenSession? session = null) =>
+        EmittedMemberNames.Contains(decl.Name)
+            ? (session?.Expressions.QualifiedInEmittingModule(decl.Name) ?? decl.Name)
+            : decl.Name;
 
     public static string Emit(
         EnumDecl decl,
         ParserEmitter.Registry? parserRegistry = null,
-        IReadOnlyDictionary<string, string>? docCrefs = null)
+        IReadOnlyDictionary<string, string>? docCrefs = null) =>
+        Emit(decl, parserRegistry, docCrefs, parserRegistry?.Session);
+
+    internal static string Emit(
+        EnumDecl decl,
+        ParserEmitter.Registry? parserRegistry,
+        IReadOnlyDictionary<string, string>? docCrefs,
+        CodeGenSession? session)
     {
         if (decl is null) throw new System.ArgumentNullException(nameof(decl));
+        session ??= parserRegistry?.Session;
 
         var sb = new StringBuilder();
         sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
@@ -47,9 +57,9 @@ public static class EnumEmitter
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} static class {EmittedTypeNames.ForEnumBoundary(decl.Name)}");
         sb.AppendLine("{");
-        EmitFormat(sb, decl);
+        EmitFormat(sb, decl, session);
         sb.AppendLine();
-        EmitTryParse(sb, decl);
+        EmitTryParse(sb, decl, session);
         if (parserRegistry is not null)
         {
             sb.AppendLine();
@@ -61,9 +71,9 @@ public static class EnumEmitter
 
     private static string Quote(string s) => "\"" + CommonEmitter.EscapeStringLiteral(s) + "\"";
 
-    private static void EmitFormat(StringBuilder sb, EnumDecl decl)
+    private static void EmitFormat(StringBuilder sb, EnumDecl decl, CodeGenSession? session)
     {
-        var self = SelfInBoundary(decl);
+        var self = SelfInBoundary(decl, session);
         sb.AppendLine("    /// <summary>The wire string of <paramref name=\"value\"/>: its declared alias, else its member name.</summary>");
         sb.AppendLine($"    public static string Format({self} value) => value switch");
         sb.AppendLine("    {");
@@ -74,9 +84,9 @@ public static class EnumEmitter
         sb.AppendLine("    };");
     }
 
-    private static void EmitTryParse(StringBuilder sb, EnumDecl decl)
+    private static void EmitTryParse(StringBuilder sb, EnumDecl decl, CodeGenSession? session)
     {
-        var self = SelfInBoundary(decl);
+        var self = SelfInBoundary(decl, session);
         sb.AppendLine("    /// <summary>The member whose name or alias is <paramref name=\"text\"/>, or <c>None</c>.</summary>");
         sb.AppendLine($"    public static {EmittedTypeNames.Option}<{self}> TryParse(string text) => text switch");
         sb.AppendLine("    {");

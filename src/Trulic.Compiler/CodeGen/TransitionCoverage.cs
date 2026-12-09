@@ -33,7 +33,9 @@ internal static class TransitionCoverage
         string command,
         string target,
         IReadOnlyCollection<string>? uncertifiedArrows,
-        (UnionDecl Decl, string Target)? union = null, DocEvidenceReport? evidence = null)
+        (UnionDecl Decl, string Target)? union = null,
+        DocEvidenceReport? evidence = null,
+        Func<AstNode, string?>? rejectionErrorOf = null)
     {
         var fromInit = string.Equals(state, TransitionGraph.Entry, StringComparison.Ordinal);
         var entries = block.Entries
@@ -73,7 +75,7 @@ internal static class TransitionCoverage
             if (otherwise is null && chain.Count > 0 && chain.All(arrow => arrow.Guard is not null)
                 && entry.OtherwiseRejects is { } rejects)
             {
-                otherwise = DocRejections.Text(rejects);
+                otherwise = DocRejections.Text(rejects, rejectionErrorOf);
             }
         }
         return new Cell(state, command, steps, otherwise, uncertified);
@@ -89,11 +91,13 @@ internal static class TransitionCoverage
         IReadOnlyList<string> states,
         string target,
         IReadOnlyCollection<string>? uncertifiedArrows,
-        (UnionDecl Decl, string Target)? union = null, DocEvidenceReport? evidence = null)
+        (UnionDecl Decl, string Target)? union = null,
+        DocEvidenceReport? evidence = null,
+        Func<AstNode, string?>? rejectionErrorOf = null)
     {
         foreach (var state in Rows(block, states))
             foreach (var command in Commands(block))
-                if (CellOf(block, state, command, target, uncertifiedArrows, union, evidence) is { } cell)
+                if (CellOf(block, state, command, target, uncertifiedArrows, union, evidence, rejectionErrorOf) is { } cell)
                     yield return cell;
     }
 

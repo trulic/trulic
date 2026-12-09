@@ -8,11 +8,14 @@ namespace Trulic.Compiler.Analysis.Binding;
 
 internal static partial class ConversionLattice
 {
-    public static Conversion? Between(BoundType value, BoundType slot, ModuleAnalysis analysis)
+    public static Conversion? Between(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
+        Between(value, slot, analysis, inCaseFit: false);
+
+    private static Conversion? Between(BoundType value, BoundType slot, ModuleAnalysis analysis, bool inCaseFit)
     {
         if (Siblings(value, slot, analysis) is not null)
             return null;
-        if (!ModuleAnalysis.SameType(value, slot) && TypeCaseFit(value, slot, analysis) is { } fit)
+        if (!inCaseFit && !ModuleAnalysis.SameType(value, slot) && TypeCaseFit(value, slot, analysis) is { } fit)
         {
             switch (fit.Fit)
             {
@@ -126,37 +129,25 @@ internal static partial class ConversionLattice
     internal static (Policy.CaseFit Fit, IReadOnlyList<(string Case, BoundType Type, Conversion Step)> Cases)? TypeCaseFit(
         BoundType value, BoundType slot, ModuleAnalysis analysis)
     {
-        if (_inCaseFit
-            || analysis.ResolveBaseType(slot) is not { AliasHops: 0, Base: var union }
+        if (analysis.ResolveBaseType(slot) is not { AliasHops: 0, Base: var union }
             || analysis.VariantDomainOf(union, analysis.VariantInjectionScope()) is not { HasTypeCases: true } domain)
         {
             return null;
         }
         var cases = new List<(string Case, BoundType Type, Conversion Step)>();
-        _inCaseFit = true;
-        try
+        foreach (var typeCase in domain.EffectiveVariants.Where(variant => UnionCases.TypeOf(variant) is not null))
         {
-            foreach (var typeCase in domain.EffectiveVariants.Where(variant => UnionCases.TypeOf(variant) is not null))
-            {
-                if (analysis.CaseTypeOf(union, typeCase.Name, analysis.VariantInjectionScope()) is not { } caseType)
-                    continue;
-                if (ModuleAnalysis.SameType(value, caseType))
-                    cases.Add((typeCase.Name, caseType, Conversion.None.Instance));
-                else if (Between(value, caseType, analysis) is { } step && IsOneStep(step))
-                    cases.Add((typeCase.Name, caseType, step));
-            }
-        }
-        finally
-        {
-            _inCaseFit = false;
+            if (analysis.CaseTypeOf(union, typeCase.Name, analysis.VariantInjectionScope()) is not { } caseType)
+                continue;
+            if (ModuleAnalysis.SameType(value, caseType))
+                cases.Add((typeCase.Name, caseType, Conversion.None.Instance));
+            else if (Between(value, caseType, analysis, inCaseFit: true) is { } step && IsOneStep(step))
+                cases.Add((typeCase.Name, caseType, step));
         }
         var own = cases.Count(c => c.Step is Conversion.None);
         var fit = Policy.ConversionLatticePolicyFunctions.CaseFitOf(own, cases.Count - own);
         return (fit, cases);
     }
-
-    [ThreadStatic]
-    private static bool _inCaseFit;
 
     private static bool IsOneStep(Conversion step) => step is not (Conversion.Path or Conversion.ToCase);
 

@@ -68,6 +68,10 @@ internal sealed class ModuleAnalysis
 
     private int _typingThread;
 
+    internal Func<AstNode, BoundType?>? TypingKnownTypes { get; set; }
+
+    internal IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? TypingLets { get; set; }
+
     internal Binding.TypedModule Typed
     {
         get
@@ -78,8 +82,7 @@ internal sealed class ModuleAnalysis
             lock (_typingGate)
             {
                 if (_typed is not null) return _typed;
-                var shares = !Binding.ExpressionTypes.KnownTypesOpen;
-                if (shares && Binding.TypedTables.Find(this) is { } shared)
+                if (Binding.TypedTables.Find(this) is { } shared)
                 {
                     AdoptBoundTypes(shared.BoundTypes);
                     System.Threading.Volatile.Write(ref _typed, shared.Table);
@@ -89,18 +92,17 @@ internal sealed class ModuleAnalysis
                 try
                 {
                     var typed = Binding.Typer.Type(_module, this);
-                    if (shares)
-                    {
-                        var kept = Binding.TypedTables.Keep(this, new(typed, BoundTypesSnapshot()));
-                        if (!ReferenceEquals(kept.Table, typed))
-                            AdoptBoundTypes(kept.BoundTypes);
-                        typed = kept.Table;
-                    }
+                    var kept = Binding.TypedTables.Keep(this, new(typed, BoundTypesSnapshot()));
+                    if (!ReferenceEquals(kept.Table, typed))
+                        AdoptBoundTypes(kept.BoundTypes);
+                    typed = kept.Table;
                     System.Threading.Volatile.Write(ref _typed, typed);
                     return typed;
                 }
                 finally
                 {
+                    TypingKnownTypes = null;
+                    TypingLets = null;
                     _typingThread = 0;
                 }
             }
