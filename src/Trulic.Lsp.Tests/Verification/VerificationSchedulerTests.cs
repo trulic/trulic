@@ -508,6 +508,62 @@ public class VerificationSchedulerTests
             driver.ListEntries().Select(e => $"{e.Name}:{e.Kind}"));
     }
 
+    [Fact]
+    public async Task RunDiagnostics_HaveShardWideOwnership_AcrossBothLanesAndExecuteAll()
+    {
+        var lib = Parse("""
+            module Sched.Lib
+
+            pure Helper(n: Integer): Integer
+            {
+              return n + 1;
+            }
+            """);
+        var app = Parse("""
+            module Sched.App
+            import Sched.Lib
+
+            pure Run(n: Integer): Integer
+              verify "row" { (1) == 2 }
+              verify "proof" forall (n) where n >= 0 && n <= 10 { (n) == n + 1 }
+            {
+              return Helper(n);
+            }
+            """);
+        var published = new ConcurrentQueue<IReadOnlyList<string>>();
+        var driver = IncrementalDriver.Create(
+            [("lib.trulic", lib), ("app.trulic", app)], configuredSeverities: null);
+        using var scheduler = VerificationScheduler.Create(
+            driver,
+            publishRunDiagnostics: (files, _) => published.Enqueue(files.OrderBy(f => f, StringComparer.Ordinal).ToList()),
+            shardFiles: ["lib.trulic", "app.trulic"]);
+
+        await scheduler.ExecuteAllAsync();
+        await scheduler.WorkIdle.WaitAsync(HangGuard.Bound);
+
+        // Both instant and async lanes in ExecuteAllAsync publish for the whole shard.
+        var allRuns = published.ToArray();
+        Assert.True(allRuns.Length >= 2);
+        Assert.All(allRuns, files => Assert.Equal(["app.trulic", "lib.trulic"], files));
+
+        published.Clear();
+        var editedLib = Parse("""
+            module Sched.Lib
+
+            pure Helper(n: Integer): Integer
+            {
+              return n + 2;
+            }
+            """);
+        await scheduler.ApplyEditAsync("lib.trulic", editedLib);
+        await scheduler.WorkIdle.WaitAsync(HangGuard.Bound);
+
+        // Editing one shard file publishes shard-wide diagnostics from both lanes.
+        var editRuns = published.ToArray();
+        Assert.True(editRuns.Length >= 2);
+        Assert.All(editRuns, files => Assert.Equal(["app.trulic", "lib.trulic"], files));
+    }
+
     private static ModuleDecl Parse(string source)
     {
         var (module, diagnostics) = TrulicParser.TryParse(source);

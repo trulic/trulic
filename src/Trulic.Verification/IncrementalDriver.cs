@@ -216,6 +216,7 @@ public sealed class IncrementalDriver : IIncrementalDriver, IMutationBaselineSou
         {
             DeadOutcomes = deadReports,
             ClaimOutcomes = claimOutcomes,
+            BranchTables = _loaded.BranchTables,
         };
     }
 
@@ -896,6 +897,9 @@ public sealed record DriverRun(
 
     public IReadOnlyDictionary<string, IReadOnlyList<Coverage.OutcomeKey>> ClaimOutcomes { get; init; } =
         new Dictionary<string, IReadOnlyList<Coverage.OutcomeKey>>(StringComparer.Ordinal);
+
+    public IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> BranchTables { get; init; } =
+        new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(StringComparer.Ordinal);
 
     public CompilerDiagnostic? StoppedBy { get; init; }
 }

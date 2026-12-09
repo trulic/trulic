@@ -17,6 +17,7 @@ using Trulic.Compiler.Formatting;
 using Trulic.Lsp.Handlers;
 using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
+using Trulic.Verification.Mutation;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 
@@ -2168,12 +2169,11 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
         var configChanged = false;
         var resultsChanged = false;
         var trulicChangedCount = 0;
-        var hostChanged = false;
         string? lastChangedTrulicUri = null;
-        HashSet<string>? boundImplFiles = null;
-        var pathComparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
+        var changedHostFiles = new HashSet<string>(
+            OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal);
 
         foreach (var change in request.Changes)
         {
@@ -2193,9 +2193,7 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
 
             if (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             {
-                boundImplFiles ??= ResolveBoundHostImplFiles(_workspace, pathComparison);
-                if (boundImplFiles.Contains(Path.GetFullPath(path)))
-                    hostChanged = true;
+                changedHostFiles.Add(Path.GetFullPath(path));
                 continue;
             }
 
@@ -2273,12 +2271,19 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
             _progressMonitor()?.Refresh();
             _liveMutation()?.OnWorkspaceChanged(_workspace, checkHostStamps: true);
         }
-        else if (trulicChangedCount > 0 || hostChanged)
+        else
         {
-            _liveMutation()?.OnWorkspaceChanged(
-                _workspace,
-                editedUri: trulicChangedCount == 1 ? lastChangedTrulicUri : null,
-                checkHostStamps: hostChanged);
+            var affectedExternUris = ResolveAffectedExternUris(changedHostFiles);
+            if (coordinator is not null && affectedExternUris.Count > 0)
+                await coordinator.ReverifyHostFilesAsync(affectedExternUris, cancellationToken).ConfigureAwait(false);
+
+            if (trulicChangedCount > 0 || affectedExternUris.Count > 0)
+            {
+                _liveMutation()?.OnWorkspaceChanged(
+                    _workspace,
+                    editedUri: trulicChangedCount == 1 ? lastChangedTrulicUri : null,
+                    checkHostStamps: affectedExternUris.Count > 0);
+            }
         }
 
         if (configChanged || resultsChanged)
@@ -2294,14 +2299,20 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
         return Unit.Value;
     }
 
-    private static HashSet<string> ResolveBoundHostImplFiles(TrulicWorkspace workspace, StringComparison comparison)
+    private List<string> ResolveAffectedExternUris(HashSet<string> changedHostFiles)
     {
-        var comparer = comparison == StringComparison.OrdinalIgnoreCase
-            ? StringComparer.OrdinalIgnoreCase
-            : StringComparer.Ordinal;
-        var snapshot = workspace.CaptureAnalysisSnapshot();
-        var bound = Trulic.Verification.Mutation.LiveMutationPlanner.BoundImplFilesOf(
-            snapshot.AnalyzedModules, snapshot.ModuleUris);
-        return new HashSet<string>(bound, comparer);
+        if (changedHostFiles.Count == 0) return [];
+
+        var snapshot = _workspace.CaptureAnalysisSnapshot();
+        var affected = new List<string>();
+        for (var i = 0; i < snapshot.AnalyzedModules.Count; i++)
+        {
+            var module = snapshot.AnalyzedModules[i];
+            var uri = snapshot.ModuleUris[i];
+            if (module.ImplPaths.Count > 0
+                && LiveMutationPlanner.BoundImplFilesOf([module], [uri]).Any(changedHostFiles.Contains))
+                affected.Add(uri);
+        }
+        return affected;
     }
 }

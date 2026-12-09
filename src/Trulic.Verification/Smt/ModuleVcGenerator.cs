@@ -152,12 +152,15 @@ public static class ModuleVcGenerator
     private static readonly IReadOnlySet<string> EmptyWitnesses = new HashSet<string>(0);
 
     internal static Diagnostic EncoderInternalDiagnostic(
-        string claim, string subject, string detail, SourceLocation location)
+        string claim, string subject, string detail, SourceLocation location, string? sourceFile = null)
         => new(
             DiagnosticCodes.EncoderInternalFailure,
             $"Encoder failure while discharging {claim} VC for `{subject}`: {detail}",
             DiagnosticSeverity.Warning,
-            location);
+            location)
+        {
+            SourceFile = sourceFile,
+        };
 
     internal static VerificationFailureReason RefusalReasonFor(EncoderUnknownException ex)
         => ex switch

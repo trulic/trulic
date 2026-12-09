@@ -108,6 +108,34 @@ public sealed class ProofArtifactCommandTests : IDisposable
     }
 
     [Fact]
+    public void ProofArtifacts_ChecksQuarterProof()
+    {
+        WriteSource("""
+            module Test.Quarter
+
+            pure Quarter(n: Decimal): Rational
+              verify "concrete case" { (2.0) == 0.5 }
+              verify "a quarter is a division by four" forall (n) where n >= -0.75 && n <= 0.75 {
+                (n) == n / 4.0
+              }
+            {
+              return n * 0.25;
+            }
+            """);
+        var outputDirectory = Path.Combine(_workspace, "artifacts");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(
+            _workspace, "compile", "--report", $"proofs={outputDirectory}");
+
+        Assert.True(exit == 0, output);
+        var resultPath = Assert.Single(Directory.GetFiles(outputDirectory, "check-result.json", SearchOption.AllDirectories));
+        var result = JsonNode.Parse(File.ReadAllText(resultPath))!.AsObject();
+        Assert.Equal("Checked", result["status"]!.GetValue<string>());
+        Assert.Equal("Test.Quarter", result["module"]!.GetValue<string>());
+        Assert.Equal("Quarter", result["function"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void ProofArtifacts_FailsSeparatelyWhenNoVerifiedProofQueryExists()
     {
         WriteSource("""

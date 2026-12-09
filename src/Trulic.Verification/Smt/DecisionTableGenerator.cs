@@ -183,7 +183,7 @@ internal static class DecisionTableGenerator
         {
             if (ex is EncoderResourceException) throw;
             diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
-                "decision-table coverage", subject.TargetFunction, ex.Message, table.Location));
+                "decision-table coverage", subject.TargetFunction, ex.Message, table.Location, subject.SourceFile));
             return EncoderError(subject, ModuleVcClaim.DecisionTableCoverage, ex.Message);
         }
     }
@@ -373,7 +373,7 @@ internal static class DecisionTableGenerator
             if (ex is EncoderResourceException) throw;
             diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
                 "decision-table reachability", subject.TargetFunction, ex.Message,
-                table.Rows[rowIndex].Location));
+                table.Rows[rowIndex].Location, subject.SourceFile));
             return EncoderError(subject, ModuleVcClaim.DecisionTableReachability, ex.Message);
         }
     }

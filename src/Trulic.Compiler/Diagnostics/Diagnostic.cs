@@ -47,6 +47,8 @@ public record Diagnostic(
 
     public MissingImport? MissingImport { get; init; }
 
+    public string? SourceFile { get; init; }
+
     internal SourceFix? Fix { get; init; }
 
     public override string ToString() =>

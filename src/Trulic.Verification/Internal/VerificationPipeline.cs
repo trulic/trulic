@@ -80,7 +80,10 @@ internal static class VerificationPipeline
                         "but absolute paths are not allowed. " +
                         "The 'impl' path must be relative to the declaring .trulic file.",
                         Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                        module.Location));
+                        module.Location)
+                    {
+                        SourceFile = modulePaths[i],
+                    });
                     continue;
                 }
 
@@ -94,7 +97,10 @@ internal static class VerificationPipeline
                         "but that path resolves outside the declaring .trulic file's directory. " +
                         "The 'impl' path must be relative and stay within the library source tree.",
                         Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                        module.Location));
+                        module.Location)
+                    {
+                        SourceFile = modulePaths[i],
+                    });
                     continue;
                 }
 
@@ -106,7 +112,10 @@ internal static class VerificationPipeline
                         $"but no such file was found (looked in '{baseDir}'). " +
                         "The 'impl' path is resolved relative to the declaring .trulic file.",
                         Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                        module.Location));
+                        module.Location)
+                    {
+                        SourceFile = modulePaths[i],
+                    });
                     continue;
                 }
 
@@ -119,7 +128,10 @@ internal static class VerificationPipeline
                         "but it resolves (via a symbolic link) to a target outside the " +
                         "declaring .trulic file's directory.",
                         Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                        module.Location));
+                        module.Location)
+                    {
+                        SourceFile = modulePaths[i],
+                    });
                     continue;
                 }
 
@@ -141,7 +153,10 @@ internal static class VerificationPipeline
                         $"extern module '{module.Name}' binds implementation '{rel}', " +
                         $"but the file could not be read: {ex.Message}",
                         Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                        module.Location));
+                        module.Location)
+                    {
+                        SourceFile = modulePaths[i],
+                    });
                 }
             }
         }
@@ -298,7 +313,10 @@ internal static class VerificationPipeline
                         Code: Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratedCodeCompileFailure,
                         Message: $"Generated C# compilation failed in {path}({line},{col}): {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}",
                         Severity: Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                        Location: new SourceLocation(line, col));
+                        Location: new SourceLocation(line, col))
+                    {
+                        SourceFile = string.IsNullOrEmpty(span.Path) ? null : span.Path,
+                    };
                 }));
         }
 

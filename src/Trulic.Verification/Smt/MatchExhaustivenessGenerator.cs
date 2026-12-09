@@ -223,7 +223,7 @@ internal static class MatchExhaustivenessGenerator
                 Reason: VerificationFailureReason.EncoderError,
                 Tier: VcTier.Fast);
             diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
-                "match exhaustiveness", target, ex.Message, match.Location));
+                "match exhaustiveness", target, ex.Message, match.Location, sourceFile));
         }
 
         return result!;
