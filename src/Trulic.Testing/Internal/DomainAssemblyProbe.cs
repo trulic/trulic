@@ -5,6 +5,7 @@ using System.IO;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using System.Runtime.Loader;
 
 namespace Trulic.Testing.Internal;
 
@@ -88,7 +89,7 @@ internal static class DomainAssemblyProbe
 
             try
             {
-                loaded.Add(Assembly.LoadFrom(path));
+                loaded.Add(LoadIntoDefaultContext(path));
             }
             catch (Exception ex) when (
                 ex is BadImageFormatException or FileLoadException or FileNotFoundException)
@@ -103,6 +104,19 @@ internal static class DomainAssemblyProbe
         }
 
         return loaded;
+    }
+
+    private static Assembly LoadIntoDefaultContext(string path)
+    {
+        var assemblyName = AssemblyName.GetAssemblyName(path);
+        try
+        {
+            return AssemblyLoadContext.Default.LoadFromAssemblyName(assemblyName);
+        }
+        catch (FileNotFoundException)
+        {
+            return AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(path));
+        }
     }
 
     private static string Unreadable(Exception ex) => string.Format(

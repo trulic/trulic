@@ -212,6 +212,27 @@ public class TestExplorerHierarchyTests
         }
     }
 
+    [Fact]
+    public async Task TreeNodeFilter_SelectsOnlyMatchingRowsForRunAndDiscover()
+    {
+        var framework = new TrulicTestFramework(Base);
+        await framework.CreateTestSessionAsync(MtpHarness.CreateSessionContext());
+#pragma warning disable TPEXP
+        var filter = MtpHarness.TreeFilter($"/*/Fixture.Alpha/Compute/{ManifestFixture.VerifiedName}");
+#pragma warning restore TPEXP
+
+        var runNodes = await MtpHarness.RunAsync(framework, filter);
+        var discoveredNodes = await MtpHarness.DiscoverAsync(framework, filter);
+
+        var runEntries = runNodes.Where(n => !n.Uid.Value.StartsWith("trulic-discovery:", StringComparison.Ordinal)).ToList();
+        var discoveredEntries = discoveredNodes.Where(n => !n.Uid.Value.StartsWith("trulic-discovery:", StringComparison.Ordinal)).ToList();
+
+        var runNode = Assert.Single(runEntries);
+        var discoveredNode = Assert.Single(discoveredEntries);
+        Assert.Equal($"{ManifestFixture.Alpha}:{ManifestFixture.VerifiedName}", runNode.Uid.Value);
+        Assert.Equal(runNode.Uid.Value, discoveredNode.Uid.Value);
+    }
+
     private static TestMethodIdentifierProperty Identifier(TestNode node) =>
         node.Properties.Single<TestMethodIdentifierProperty>();
 

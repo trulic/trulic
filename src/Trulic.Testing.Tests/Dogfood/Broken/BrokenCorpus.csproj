@@ -2,6 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Dogfood.BrokenCorpus</AssemblyName>
     <RootNamespace>Dogfood.BrokenCorpus</RootNamespace>
+    <TrulicProductionEmit>false</TrulicProductionEmit>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\Trulic.Runtime\Trulic.Runtime.csproj"

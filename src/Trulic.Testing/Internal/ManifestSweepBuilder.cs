@@ -26,16 +26,30 @@ internal static class ManifestSweepBuilder
         var entries = new List<VerifyEntry>();
         var descriptors = new List<ClaimDescriptor>();
         var problems = new List<DiscoveryProblem>(probeProblems);
+        var assemblyNames = new Dictionary<string, string>(StringComparer.Ordinal);
 
         foreach (var assembly in assemblies)
         {
+            var assemblyName = assembly.GetName().Name ?? string.Empty;
             var discovery = ManifestLoader.Discover(assembly);
-            entries.AddRange(discovery.Entries);
-            descriptors.AddRange(discovery.Descriptors);
+            foreach (var entry in discovery.Entries)
+            {
+                entries.Add(entry);
+                var uid = VerificationNodes.Uid(entry.TargetFunction, entry.Name);
+                if (!assemblyNames.ContainsKey(uid))
+                    assemblyNames[uid] = assemblyName;
+            }
+            foreach (var descriptor in discovery.Descriptors)
+            {
+                descriptors.Add(descriptor);
+                var uid = VerificationNodes.Uid(descriptor.TargetFunction, descriptor.Name);
+                if (!assemblyNames.ContainsKey(uid))
+                    assemblyNames[uid] = assemblyName;
+            }
             foreach (var problem in discovery.Problems)
                 problems.Add(new DiscoveryProblem(problem.ManifestType, problem.Message));
         }
 
-        return new ManifestSweep(directory, entries, descriptors, problems);
+        return new ManifestSweep(directory, entries, descriptors, problems, assemblyNames);
     }
 }

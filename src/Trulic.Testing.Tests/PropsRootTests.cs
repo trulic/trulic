@@ -77,4 +77,37 @@ public sealed class PropsRootTests : IDisposable
         Assert.Equal("", ConfigDirectoryWith(checkout =>
             File.WriteAllText(Path.Combine(checkout, ".git"), "gitdir: /elsewhere/.git/worktrees/checkout\n")));
     }
+
+    [Theory]
+    [InlineData("Release", "", "true")]
+    [InlineData("Debug", "", "")]
+    [InlineData("Release", "false", "false")]
+    public void ProductionEmit_DefaultsToTrueInRelease_AndRespectsExplicitOverride(
+        string configuration, string explicitValue, string expected)
+    {
+        var project = Path.Combine(_above, "prod-emit-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(project);
+        var props = Path.Combine(
+            DotnetCli.Recorded("TrulicRepositoryRoot"), "src", "Trulic.SourceGenerator", "build", "Trulic.SourceGenerator.props");
+        File.WriteAllText(Path.Combine(project, "Probe.proj"), $"""
+            <Project>
+              <PropertyGroup>
+                <Configuration>{configuration}</Configuration>
+              </PropertyGroup>
+              <Import Project="{props}" />
+              <Target Name="Show">
+                <Message Importance="high" Text="prod=[$(TrulicProductionEmit)]" />
+              </Target>
+            </Project>
+            """);
+
+        var extra = string.IsNullOrEmpty(explicitValue) ? "" : $" -p:TrulicProductionEmit={explicitValue}";
+        var run = DotnetCli.Run($"msbuild Probe.proj -nologo -t:Show{extra}", project);
+
+        Assert.True(run.ExitCode == 0, run.Output);
+        var start = run.Output.IndexOf("prod=[", StringComparison.Ordinal);
+        Assert.True(start >= 0, run.Output);
+        var end = run.Output.IndexOf(']', start);
+        Assert.Equal(expected, run.Output[(start + "prod=[".Length)..end]);
+    }
 }

@@ -49,9 +49,27 @@ internal static class MtpHarness
         return await ExecuteAsync(framework, request).ConfigureAwait(false);
     }
 
-    public static async Task<IReadOnlyList<TestNode>> DiscoverAsync(TrulicTestFramework framework) =>
-        await ExecuteAsync(framework, new DiscoverTestExecutionRequest(SessionContext()))
-            .ConfigureAwait(false);
+    public static async Task<IReadOnlyList<TestNode>> DiscoverAsync(
+        TrulicTestFramework framework, ITestExecutionFilter? filter = null)
+    {
+        var request = filter is null
+            ? new DiscoverTestExecutionRequest(SessionContext())
+            : new DiscoverTestExecutionRequest(SessionContext(), filter);
+        return await ExecuteAsync(framework, request).ConfigureAwait(false);
+    }
+
+#pragma warning disable TPEXP
+    public static TreeNodeFilter TreeFilter(string expression)
+    {
+        var ctor = typeof(TreeNodeFilter).GetConstructor(
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
+            binder: null,
+            types: [typeof(string)],
+            modifiers: null)
+            ?? throw new InvalidOperationException("TreeNodeFilter(string) constructor not found.");
+        return (TreeNodeFilter)ctor.Invoke([expression]);
+    }
+#pragma warning restore TPEXP
 
     public static async Task<IReadOnlyList<TestNode>> ExecuteAsync(
         TrulicTestFramework framework, IRequest request)

@@ -46,17 +46,22 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             return Location.None;
 
         var start = 0;
+        var length = 0;
         if (sourceText != null && line - 1 < sourceText.Lines.Count)
         {
             var textLine = sourceText.Lines[line - 1];
-            start = textLine.Start + System.Math.Min(column - 1, textLine.Span.Length);
+            var colOffset = System.Math.Min(column - 1, textLine.Span.Length);
+            start = textLine.Start + colOffset;
+            if (diag.Length > 0)
+                length = System.Math.Min(diag.Length, textLine.Span.Length - colOffset);
         }
 
-        var pos = new Microsoft.CodeAnalysis.Text.LinePosition(line - 1, column - 1);
+        var startPos = new Microsoft.CodeAnalysis.Text.LinePosition(line - 1, column - 1);
+        var endPos = new Microsoft.CodeAnalysis.Text.LinePosition(line - 1, column - 1 + length);
         return Location.Create(
             filePath: filePath ?? string.Empty,
-            textSpan: new Microsoft.CodeAnalysis.Text.TextSpan(start, 0),
-            lineSpan: new Microsoft.CodeAnalysis.Text.LinePositionSpan(pos, pos));
+            textSpan: new Microsoft.CodeAnalysis.Text.TextSpan(start, length),
+            lineSpan: new Microsoft.CodeAnalysis.Text.LinePositionSpan(startPos, endPos));
     }
 
     private static bool IsAtOrAboveProject(string configPath, string? projectDirectory)
@@ -137,16 +142,19 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             var allDiagnostics = new System.Collections.Generic.List<(CompilerDiagnostic Diag, string? Path, Microsoft.CodeAnalysis.Text.SourceText? Text)>();
             var parsedModules = new System.Collections.Generic.List<ModuleDecl>();
             var modulePaths = new System.Collections.Generic.List<string>();
+            var moduleTexts = new System.Collections.Generic.List<Microsoft.CodeAnalysis.Text.SourceText?>();
 
             Trulic.Compiler.Config.TrulicProjectConfig? config = null;
             string? configDirectory = null;
             string? sourceRoot = null;
-            var rootEntry = configEntries
-                .Where(entry => IsAtOrAboveProject(entry.Path, projectDir))
-                .OrderBy(static entry => System.IO.Path.GetDirectoryName(entry.Path)?.Length ?? 0)
+            var eligibleConfigs = configEntries
+                .Where(entry => IsAtOrAboveProject(entry.Path, projectDir));
+            var rootEntry = (projectDir is not null
+                    ? eligibleConfigs.OrderByDescending(static entry => System.IO.Path.GetDirectoryName(entry.Path)?.Length ?? 0)
+                    : eligibleConfigs.OrderBy(static entry => System.IO.Path.GetDirectoryName(entry.Path)?.Length ?? 0))
                 .ThenBy(static entry => entry.Path, System.StringComparer.Ordinal)
                 .FirstOrDefault();
-            var nestedConfigs = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+            var nestedConfigs = new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
             if (rootEntry.Path is not null)
             {
                 foreach (var diag in rootEntry.Diagnostics)
@@ -192,6 +200,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                 {
                     parsedModules.Add(entry.Module);
                     modulePaths.Add(entry.Path);
+                    moduleTexts.Add(entry.Text);
                 }
             }
 
@@ -200,8 +209,23 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             {
                 var result = SemanticAnalyzer.Analyze(parsedModules, config, modulePaths, configDirectory);
                 modulesToEmit = result.Modules;
-                foreach (var diag in result.Diagnostics)
-                    allDiagnostics.Add((diag, null, null));
+                var moduleSources = new System.Collections.Generic.Dictionary<string, (string Path, Microsoft.CodeAnalysis.Text.SourceText? Text)>(
+                    System.StringComparer.Ordinal);
+                for (var i = 0; i < parsedModules.Count; i++)
+                {
+                    var source = (modulePaths[i], moduleTexts[i]);
+                    if (i < result.Modules.Count && !moduleSources.ContainsKey(result.Modules[i].Name))
+                        moduleSources[result.Modules[i].Name] = source;
+                    if (!moduleSources.ContainsKey(parsedModules[i].Name))
+                        moduleSources[parsedModules[i].Name] = source;
+                }
+                foreach (var modDiag in result.ModuleDiagnostics)
+                {
+                    if (modDiag.ModuleName is not null && moduleSources.TryGetValue(modDiag.ModuleName, out var source))
+                        allDiagnostics.Add((modDiag.Diagnostic, source.Path, source.Text));
+                    else
+                        allDiagnostics.Add((modDiag.Diagnostic, null, null));
+                }
             }
 
             var hasErrors = rootEntry.Diagnostics?.Any(static d => d.Severity == CompilerSeverity.Error) == true;

@@ -2,6 +2,8 @@
   <PropertyGroup>
     <AssemblyName>Adopter.Domain</AssemblyName>
     <RootNamespace>Adopter.Domain</RootNamespace>
+    <!-- Test fixture exercises Trulic.Testing manifest discovery in both Debug and Release runs. -->
+    <TrulicProductionEmit>false</TrulicProductionEmit>
   </PropertyGroup>
   <ItemGroup>
     <!-- The wiring every adopter uses: the source generator compiles the

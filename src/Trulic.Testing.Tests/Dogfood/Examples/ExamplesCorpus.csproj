@@ -5,6 +5,7 @@
     <!-- The corpus lives outside this folder, so it is listed by hand; the
          repository's trulic.json still applies. -->
     <EnableDefaultTrulicItems>false</EnableDefaultTrulicItems>
+    <TrulicProductionEmit>false</TrulicProductionEmit>
   </PropertyGroup>
   <ItemGroup>
     <!-- The wiring every adopter uses: the source generator compiles the

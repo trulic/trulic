@@ -24,6 +24,9 @@
   -->
   <PropertyGroup>
     <EnableDefaultTrulicItems Condition="'$(EnableDefaultTrulicItems)' == ''">true</EnableDefaultTrulicItems>
+    <!-- Release builds omit verification manifests and branch instrumentation unless
+         the project explicitly sets TrulicProductionEmit=false. -->
+    <TrulicProductionEmit Condition="'$(TrulicProductionEmit)' == '' and '$(Configuration)' == 'Release'">true</TrulicProductionEmit>
     <_TrulicConfigDirectory>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', 'trulic.json'))</_TrulicConfigDirectory>
     <!-- A git work tree's .git directory always holds HEAD; a worktree or a
          submodule has a .git file instead, which the second lookup finds (a

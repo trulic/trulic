@@ -640,4 +640,39 @@ public partial class CodegenPathParityTests
 
         public override SourceText GetText(CancellationToken cancellationToken = default) => _text;
     }
+
+    [Fact]
+    public void SourceGenerator_AttributesSemanticDiagnosticsToModuleFilePathAndSpan()
+    {
+        const string alphaPath = "/workspace/src/Alpha.trulic";
+        const string betaPath = "/workspace/src/Beta.trulic";
+        const string alphaSource = """
+            module Alpha
+
+            pure Good(x: Integer): Integer {
+              return x + 1;
+            }
+            """;
+        const string betaSource = """
+            module Beta
+
+            pure Bad(x: Integer): Integer {
+              return unknownName;
+            }
+            """;
+
+        var (_, diagnostics) = RunGenerator(
+            [(alphaPath, alphaSource), (betaPath, betaSource)],
+            ("/workspace/trulic.json", "{}"));
+
+        var undefinedRef = Assert.Single(diagnostics, d => d.Id == "TRULIC2002");
+        var betaSpan = undefinedRef.Location.GetLineSpan();
+        Assert.Equal(betaPath, betaSpan.Path);
+        Assert.Equal(4, betaSpan.StartLinePosition.Line + 1);
+        Assert.Equal(10, betaSpan.StartLinePosition.Character + 1);
+        Assert.True(undefinedRef.Location.SourceSpan.Start > 0);
+
+        var alphaVerify = Assert.Single(diagnostics, d => d.Id == "TRULIC3001" && d.Location.GetLineSpan().Path == alphaPath);
+        Assert.Equal(3, alphaVerify.Location.GetLineSpan().StartLinePosition.Line + 1);
+    }
 }
