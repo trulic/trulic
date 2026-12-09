@@ -156,10 +156,11 @@ public sealed class CoreLoweringCorpusTests
             """;
         var parsed = new[] { TrulicParser.Parse(fixture) };
         var lowered = CoreLowerer.Lower(HirBinder.Bind(parsed));
-        AssertLandingCatchesMatch(parsed, ["landing-parity.trulic"], null, lowered);
+        var fixtureCatches = AssertLandingCatchesMatch(parsed, ["landing-parity.trulic"], null, lowered);
+        Assert.Equal(["Core.LandingParity.Builds", "Core.LandingParity.Direct"], fixtureCatches.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
     }
 
-    private static void AssertLandingCatchesMatch(
+    private static Dictionary<string, int> AssertLandingCatchesMatch(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> paths,
         TrulicProjectConfig? config,
@@ -167,6 +168,7 @@ public sealed class CoreLoweringCorpusTests
     {
         var emitted = CodeGenPipeline.EmitProject(modules, paths, config).ToList();
         var catchText = $"catch ({EmittedTypeNames.LandingRejectionException} __landing)";
+        // Generated functions emit as public static methods; catches inside a module belong to the preceding public method.
         var methodHeader = new Regex(@"^\s*public\s+static\s+.+?\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]+>)?\s*\(", RegexOptions.Compiled);
         var namespaceHeader = new Regex(@"^\s*namespace\s+([A-Za-z0-9_.]+)", RegexOptions.Compiled);
 
@@ -202,6 +204,7 @@ public sealed class CoreLoweringCorpusTests
         Assert.Equal(
             writtenByMethod.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToList(),
             flaggedByMethod.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToList());
+        return writtenByMethod;
     }
 
     private static IEnumerable<(string Name, ImmutableArray<CoreLocal> Locals, IEnumerable<CoreNode> Roots)> LocalOwners(CoreModule module)

@@ -289,16 +289,14 @@ internal sealed partial class CoreLowerer
             var fieldBase = fieldResolution?.Base ?? fieldType;
             CoreExpr current = UnwrapAliasIfNeeded(at, fieldBase, fieldResolution, new CoreMember(at, fieldType, receiver, name));
             var nested = new List<Update>();
-            var replacedDirect = false;
             foreach (var item in items)
             {
                 if (item.Path[0].Index is not { } index)
                 {
                     if (item.Path.Length == 1)
                     {
-                        current = LowerExpr(item.Value);
+                        current = UnwrapAliasIfNeeded(at, fieldBase, fieldResolution, LowerExpr(item.Value));
                         nested.Clear();
-                        replacedDirect = true;
                     }
                     else
                     {
@@ -310,11 +308,6 @@ internal sealed partial class CoreLowerer
                 {
                     current = BuildUpdate(at, fieldBase, current, nested, RecheckOf(fieldBase, land: false));
                     nested.Clear();
-                }
-                if (replacedDirect)
-                {
-                    current = UnwrapAliasIfNeeded(at, fieldBase, fieldResolution, current);
-                    replacedDirect = false;
                 }
                 var (isMap, element) = CollectionElement(fieldBase);
                 var position = LowerExpr(index);
@@ -339,8 +332,7 @@ internal sealed partial class CoreLowerer
             }
             if (nested.Count > 0)
                 current = BuildUpdate(at, fieldBase, current, nested, RecheckOf(fieldBase, land: false));
-            if (!replacedDirect)
-                current = WrapAliasIfNeeded(at, fieldType, fieldResolution, current);
+            current = WrapAliasIfNeeded(at, fieldType, fieldResolution, current);
             fields.Add(new CoreFieldValue(at, name, fieldType ?? current.Type, current));
         }
         var updated = fields.Select(field => field.Field).ToImmutableHashSet();
@@ -386,13 +378,15 @@ internal sealed partial class CoreLowerer
     {
         if (declaredType is null || resolution is not { AliasHops: > 0 })
             return value;
+        CoreExpr converted = new CoreConversion(
+            origin, declaredType, value, new BoundConversionKind.ToAlias(resolution.AliasHops));
         var aliases = ImmutableArray.CreateBuilder<CoreLandingAlias>(resolution.AliasHops);
-        for (var i = 0; i < resolution.AliasHops; i++)
-            if (resolution.AliasPath[i].Identity is BoundTypeIdentity.Declared declared)
+        for (var i = resolution.AliasHops - 1; i >= 0; i--)
+            if (resolution.AliasPath[i].Identity is BoundTypeIdentity.Declared declared
+                && DeclarationNamed(declared.ModuleName, declared.Name) is TypeAliasDecl { Checks.Count: > 0 })
                 aliases.Add(new CoreLandingAlias(declared.ModuleName, declared.Name, []));
         if (aliases.Count == 0)
-            return value;
-        var built = aliases.ToImmutable();
-        return new CoreLanding(origin, declaredType, value, built, FailureOf(built));
+            return converted;
+        return new CoreLanding(origin, declaredType, converted, aliases.ToImmutable(), CoreCheckFailure.Throws);
     }
 }

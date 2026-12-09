@@ -623,6 +623,9 @@ public sealed class CoreLowererTests
             type VerifiedAddress: Address
               check value.Zip != "" rejects AddressError.BadBackup
 
+            type PrimaryAddress: VerifiedAddress
+              check value.City != "Unknown" rejects AddressError.Blank
+
             union Mode {
               Open
               Closed
@@ -630,7 +633,7 @@ public sealed class CoreLowererTests
 
             shape Person {
               Home: Address
-              Backup: VerifiedAddress
+              Backup: PrimaryAddress
               Stops: List<Address>
             }
 
@@ -685,11 +688,14 @@ public sealed class CoreLowererTests
         Assert.False(moveBackup.Body!.NeedsLandingCatch);
         var backupOuter = Assert.IsType<CoreRecordUpdate>(Returned(moveBackup));
         var backupLanding = Assert.IsType<CoreLanding>(backupOuter.Updates.Single().Value);
-        Assert.Equal("VerifiedAddress", backupLanding.Type?.Type.Format());
+        Assert.Equal("PrimaryAddress", backupLanding.Type?.Type.Format());
+        Assert.Equal(["VerifiedAddress", "PrimaryAddress"], backupLanding.Aliases.Select(a => a.Alias).ToArray());
         Assert.Equal(CoreCheckFailure.Throws, backupLanding.Failure);
-        var backupInner = Assert.IsType<CoreRecordUpdate>(backupLanding.Operand);
+        var backupToAlias = Assert.IsType<CoreConversion>(backupLanding.Operand);
+        Assert.Equal(new BoundConversionKind.ToAlias(2), backupToAlias.Conversion);
+        var backupInner = Assert.IsType<CoreRecordUpdate>(backupToAlias.Operand);
         Assert.Equal(CoreCheckFailure.Throws, backupInner.Recheck.Failure);
-        Assert.IsType<CoreConversion>(backupInner.Receiver);
+        Assert.Equal(new BoundConversionKind.ToBase(2), Assert.IsType<CoreConversion>(backupInner.Receiver).Conversion);
 
         var moveStop = Declaration<CoreFunction>(module, "MoveStop");
         Assert.False(moveStop.Body!.NeedsLandingCatch);
@@ -794,7 +800,9 @@ public sealed class CoreLowererTests
         var landing = Assert.IsType<CoreLanding>(orderedOuter.Updates.Single().Value);
         Assert.Equal("Buckets", landing.Type?.Type.Format());
         Assert.Equal(CoreCheckFailure.Throws, landing.Failure);
-        var listUpdate = Assert.IsType<CoreListUpdate>(landing.Operand);
+        var toAlias = Assert.IsType<CoreConversion>(landing.Operand);
+        Assert.Equal(new BoundConversionKind.ToAlias(1), toAlias.Conversion);
+        var listUpdate = Assert.IsType<CoreListUpdate>(toAlias.Operand);
         Assert.Equal("List<Bucket>", listUpdate.Type?.Type.Format());
         var unwrapped = Assert.IsType<CoreConversion>(listUpdate.List);
         Assert.IsType<BoundConversionKind.ToBase>(unwrapped.Conversion);
