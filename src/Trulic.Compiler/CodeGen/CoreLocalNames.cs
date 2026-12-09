@@ -73,8 +73,19 @@ internal sealed class CoreLocalNames
             Name(context, renamed, init.Locals, [init], reserved);
         foreach (var operation in machine.Operations)
             Name(context, renamed, operation.Locals, [operation], reserved);
-        foreach (var handler in machine.Facts.SelectMany(dispatch => dispatch.Handlers))
-            Name(context, renamed, handler.Operation.Locals, [handler], [.. reserved, "event"]);
+        foreach (var dispatch in machine.Facts)
+        {
+            foreach (var variantHandlers in dispatch.Handlers.GroupBy(handler => handler.Operation.Name, StringComparer.Ordinal))
+            {
+                // TransitionEmitter.EmitFacts hoists whole fact bindings from every handler of a variant into one case block.
+                var variantReserved = reserved
+                    .Concat(["event"])
+                    .Concat(variantHandlers.SelectMany(handler => handler.Bindings).Select(binding => binding.Local.SourceName))
+                    .ToArray();
+                foreach (var handler in variantHandlers)
+                    Name(context, renamed, handler.Operation.Locals, [handler], variantReserved);
+            }
+        }
     }
 
     private static IEnumerable<string> CapabilityNames(IEnumerable<string> capabilities) =>

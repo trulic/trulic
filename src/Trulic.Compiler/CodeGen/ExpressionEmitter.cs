@@ -2176,12 +2176,17 @@ internal sealed partial class ExpressionEmitSession
             var valueHeaded = _valueHeadedQualifiedNames?.Contains(
                 new Analysis.Binding.ValueHeadedQualifiedNames.Site(
                     qid.Location, qid.End, qid.Parts[0])) == true;
+            string? renamedLocal = null;
+            var renamedHead = (valueHeaded || qid.End is null)
+                && _localNames.TryRenamed(qid.Location, qid.Parts[0], out renamedLocal);
+            if (renamedHead)
+                valueHeaded = true;
             var parts = valueHeaded
                 ? StripImportQualifier(qid.Parts)
                 : EmittedPathParts(qid.Parts, _typeAnalysis, _importedTypesByQualifier);
             var stripped = qid.Parts.Count - parts.Count;
             path = valueHeaded
-                ? EmitName(parts[0])
+                ? (stripped == 0 && renamedLocal is not null ? renamedLocal : EmitName(parts[0]))
                 : parts.Count >= 2
                 && ResolveVariantFactory($"{parts[0]}.{parts[1]}") is not null
                     ? MapVariantOwner(parts[0])

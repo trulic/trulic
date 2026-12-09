@@ -31,10 +31,16 @@ internal sealed partial class HirBinder
         var wrapped = bound;
         if (_typed.HasConversionEntry(node) && ConversionOf(_typed.ConversionAt(node)) is { } conversion)
             wrapped = new BoundConversion(node, _typed.SlotAt(node) ?? bound.Type, wrapped, conversion);
+        var elementLandings = LandingSites.StoredContainerLandingsAt(node, _analysis);
+        if (elementLandings.Count > 0)
+            wrapped = new BoundLanding(
+                node, _typed.SlotAt(node) ?? _typed.MisfitSlotAt(node) ?? wrapped.Type, wrapped,
+                [.. elementLandings.Select(landing => new BoundLandingAlias(landing.Declaring.Name, landing.Alias.Name))],
+                ContainerElements: true);
         var landings = LandingSites.ConversionLandingsAt(node, _analysis);
         if (landings.Count > 0)
             wrapped = new BoundLanding(
-                node, _typed.SlotAt(node) ?? wrapped.Type, wrapped,
+                node, _typed.SlotAt(node) ?? _typed.MisfitSlotAt(node) ?? wrapped.Type, wrapped,
                 [.. landings.Select(landing => new BoundLandingAlias(landing.Declaring.Name, landing.Alias.Name))]);
         return wrapped;
     }

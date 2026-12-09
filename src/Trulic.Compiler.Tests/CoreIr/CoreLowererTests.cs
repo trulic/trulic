@@ -1013,6 +1013,39 @@ public sealed class CoreLowererTests
         Assert.Equal("Gate", container.Transitions!.StateType?.Type.Format());
     }
 
+    [Fact]
+    public void StoredContainerElementLanding_LowersAsContainerElementsAndSetsNeedsLandingCatch()
+    {
+        const string source = """
+            module Core.ContainerLanding
+
+            error Bad {
+              NonPositive
+            }
+
+            type Positive: Decimal
+              check value > 0 rejects Bad.NonPositive
+
+            pure ToPositives(xs: List<Integer>): List<Positive> rejects Bad
+              verify "ok" {
+                ([1]) == [1]
+              }
+              verify "empty" {
+                ([]) rejects Bad.NonPositive
+              }
+              check xs.Length > 0 rejects Bad.NonPositive
+            {
+              return xs;
+            }
+            """;
+        var fn = Function(source, "ToPositives");
+        Assert.True(fn.Body!.NeedsLandingCatch);
+        var landing = Assert.IsType<CoreLanding>(Returned(fn));
+        Assert.True(landing.ContainerElements);
+        Assert.Equal(CoreCheckFailure.RejectsToCaller, landing.Failure);
+        Assert.Equal("land-elements(xs#0 -> Positive, RejectsToCaller)", CoreText.Of(landing));
+    }
+
     private static CoreStateMachine? StateMachineOf(CoreDecl declaration) => declaration switch
     {
         CoreRecordDecl record => record.Transitions,

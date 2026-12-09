@@ -21,7 +21,8 @@ internal static class CoreText
         CoreUnary unary => $"({(unary.Operator == CoreUnaryOperator.Not ? "!" : "-")}{Of(unary.Operand)})",
         CoreRounding rounding => $"round({Of(rounding.Operand)}, {rounding.Mode}, {rounding.DecimalPlaces})",
         CoreConversion conversion => $"convert({Of(conversion.Operand)} -> {Name(conversion.Type)})",
-        CoreLanding landing => $"land({Of(landing.Operand)} -> {string.Join("|", landing.Aliases.Select(a => a.Alias))}, {landing.Failure})",
+        CoreLanding landing =>
+            $"{(landing.ContainerElements ? "land-elements" : "land")}({Of(landing.Operand)} -> {string.Join("|", landing.Aliases.Select(a => a.Alias))}, {landing.Failure})",
         CoreAliasCreate create => $"create({create.Alias.Alias}, {Of(create.Argument)}, {create.Failure})",
         CoreCall call => $"{call.Name}({List(call.Arguments)})",
         CoreIndirectCall call => $"{Of(call.Callee)}({List(call.Arguments)})",

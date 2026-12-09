@@ -855,6 +855,112 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
+    public void DottedReadsOfRenamedLocal_ReadTheInnerBinding()
+    {
+        var source = """
+            module Test.RenamedDottedRead
+
+            shape Box {
+              Value: Integer
+              Items: List<Integer>
+            }
+
+            pure Pick(p: Box): Integer
+              verify "inner" { (p: Box { Value: 1, Items: [1] }) == 11 }
+            {
+              let p = Box { Value: 9, Items: [10, 20] };
+              return p.Value + p.Items.Length;
+            }
+            """;
+
+        Assert.Equal(
+            ["inner: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
+    [Fact]
+    public void FactHandlerMatchBinder_ReservesSiblingFactBindings()
+    {
+        var source = """
+            module Test.SiblingFactBinding
+
+            union Phase {
+              Pending
+              Done
+            }
+
+            union Event {
+              Captured(Amount: Integer)
+            }
+
+            shape Ledger {
+              Status: Phase
+              Total: Integer
+
+              transitions on Status {
+                init { Status: Phase.Pending, Total: 0 }
+
+                Event {
+                  Captured c {
+                    Pending => Done with { Total: c.Amount }
+                  }
+                  Captured d {
+                    Done => Done with {
+                      Total: match Some(d.Amount) {
+                        Some(c) => Total + c
+                        None => Total
+                      }
+                    }
+                  }
+                }
+
+                verify "captures" {
+                  [Event.Captured(3), Event.Captured(4)] is { Status: Phase.Done, Total: 7 }
+                }
+              }
+            }
+            """;
+
+        Assert.Equal(
+            ["captures: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+        var emitted = CSharpEmitter.Emit(TrulicParser.Parse(source))
+            .Single(file => file.HintName.Contains("Ledger", StringComparison.Ordinal)).SourceText;
+        Assert.DoesNotContain("Value: long c }", emitted, StringComparison.Ordinal);
+        Assert.Contains("Value: long c__", emitted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StoredContainerLanding_CatchesElementRejectionThroughCaller()
+    {
+        var source = """
+            module Test.StoredContainerLanding
+
+            error Bad {
+              NonPositive
+            }
+
+            type Positive: Decimal
+              check value > 0 rejects Bad.NonPositive
+
+            pure ToPositives(xs: List<Integer>): List<Positive> rejects Bad
+              verify "valid" { (xs: [1, 2]) == [1, 2] }
+              verify "empty" { (xs: []) rejects Bad.NonPositive }
+              verify "invalid" { (xs: [1, -1]) rejects Bad.NonPositive }
+            {
+              if (xs.Length == 0) {
+                reject Bad.NonPositive;
+              }
+              return xs;
+            }
+            """;
+
+        Assert.Equal(
+            ["valid: Pass", "empty: Pass", "invalid: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
+    [Fact]
     public void DoubleNegationInAnExpression_Compiles()
     {
         AssertEmittedCodeCompiles("""
