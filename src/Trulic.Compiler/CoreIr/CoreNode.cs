@@ -41,8 +41,9 @@ internal enum CoreLocalKind
 }
 
 /// <summary>A local of one lowered body. <see cref="Id"/> is unique within the body or operation that declares it,
-/// so a shadowing <c>let</c>, a pattern binder, a lambda parameter and a synthetic scrutinee never share a name.</summary>
-internal sealed record CoreLocal(int Id, string SourceName, BoundType? Type, CoreLocalKind Kind)
+/// so a shadowing <c>let</c>, a pattern binder, a lambda parameter and a synthetic scrutinee never share a name.
+/// <see cref="Declared"/> is where the source declares it, or null for a local the lowering names.</summary>
+internal sealed record CoreLocal(int Id, string SourceName, BoundType? Type, CoreLocalKind Kind, SourceLocation? Declared = null)
 {
     public override string ToString() => $"{SourceName}#{Id}";
 }

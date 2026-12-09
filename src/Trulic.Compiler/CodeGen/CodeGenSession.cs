@@ -23,6 +23,9 @@ internal sealed class CodeGenSession
 
     public BranchTableSession Branches { get; }
 
+    /// <summary>The core IR of the module being emitted.</summary>
+    public CoreIr.CoreModule? Core { get; set; }
+
     public bool IsProductionEmit { get; set; }
 
     public bool KeepAllCheckParameters { get; set; }

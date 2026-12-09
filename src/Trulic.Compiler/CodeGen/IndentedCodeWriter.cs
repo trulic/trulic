@@ -49,6 +49,42 @@ internal sealed class IndentedCodeWriter
         return this;
     }
 
+    /// <summary>The text of the current indentation, for an emitter that renders lines at a given indentation.</summary>
+    public string CurrentIndent
+    {
+        get
+        {
+            var indent = new StringBuilder(_unit.Length * Level);
+            for (var i = 0; i < Level; i++)
+                indent.Append(_unit);
+            return indent.ToString();
+        }
+    }
+
+    /// <summary>Appends whole lines an emitter rendered at <see cref="CurrentIndent"/>, as they stand.</summary>
+    public IndentedCodeWriter WriteRendered(string lines)
+    {
+        if (lines.Length == 0)
+            return this;
+        if (!_atLineStart)
+            throw new InvalidOperationException("rendered lines start their own line");
+        if (lines[lines.Length - 1] != '\n')
+            throw new ArgumentException("rendered lines end with a line break", nameof(lines));
+        _text.Append(lines);
+        return this;
+    }
+
+    /// <summary>Ends a line that starts at the current indentation with <paramref name="text"/>, an emitter's rendering
+    /// whose continuation lines carry their own indentation.</summary>
+    public IndentedCodeWriter WriteRenderedLine(string text)
+    {
+        if (_atLineStart)
+            WriteIndent();
+        _text.Append(text).Append(_newLine);
+        _atLineStart = true;
+        return this;
+    }
+
     /// <summary>Writes a preprocessor line such as <c>#line 12</c> at column zero, as C# reads it at any level.</summary>
     public IndentedCodeWriter WriteDirective(string directive)
     {

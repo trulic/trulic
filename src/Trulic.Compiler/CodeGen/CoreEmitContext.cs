@@ -44,14 +44,28 @@ internal sealed class CoreEmitContext
     /// <summary>The frame a landing that rejects through the caller returns from, or null outside one.</summary>
     public LandingFrame? Landing { get; }
 
-    /// <summary>A context for one body that declares <paramref name="locals"/>. Each local takes its source name, escaped;
-    /// a local whose name an earlier local of the body took, or a synthetic one, takes a name suffixed with its id.</summary>
-    public CoreEmitContext ForBody(ImmutableArray<CoreLocal> locals)
+    /// <summary>A context for one body that declares <paramref name="locals"/>. A name of <paramref name="reserved"/> is
+    /// one the body's frame declares outside its locals, such as a capability parameter. Each local for which
+    /// <paramref name="keepsName"/> holds takes its source name, escaped, even when another local takes it too: the
+    /// emitter declares it in a scope of its own. Every other local takes its source name unless a reserved name, a
+    /// local that keeps its name or an earlier local took it, and else that name suffixed with its id; a synthetic local
+    /// takes a name suffixed with its id.</summary>
+    public CoreEmitContext ForBody(
+        ImmutableArray<CoreLocal> locals, IEnumerable<string>? reserved = null, Func<CoreLocal, bool>? keepsName = null)
     {
-        var taken = new HashSet<string>(StringComparer.Ordinal);
+        var taken = new HashSet<string>(reserved ?? [], StringComparer.Ordinal);
         var names = ImmutableDictionary.CreateBuilder<int, string>();
         foreach (var local in locals)
         {
+            if (keepsName?.Invoke(local) != true)
+                continue;
+            taken.Add(local.SourceName);
+            names[local.Id] = CSharpSpelling.EscapeCSharpIdentifier(local.SourceName);
+        }
+        foreach (var local in locals)
+        {
+            if (names.ContainsKey(local.Id))
+                continue;
             var raw = local.Kind is CoreLocalKind.Scrutinee or CoreLocalKind.Temporary
                 ? $"__{local.SourceName}{local.Id}"
                 : local.SourceName;

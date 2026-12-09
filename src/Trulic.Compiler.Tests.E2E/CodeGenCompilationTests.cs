@@ -814,6 +814,46 @@ public class CodeGenCompilationTests
             ListSlotElementGridTests.RunRows([source], withActual: false));
     }
 
+    /// <summary>A <c>let</c> that shadows a <c>let</c>, a <c>match</c> binder that shadows a <c>let</c> or a parameter, and
+    /// a nested binder that shadows an outer binder each read the value the source binds, though C# refuses a local
+    /// that shadows one of an enclosing scope.</summary>
+    [Fact]
+    public void ShadowingLetsAndMatchBinders_RunTheirRows()
+    {
+        var source = """
+            module Test.Shadowing
+
+            union Shape {
+              Circle(Radius: Integer)
+              Square(Side: Integer)
+              Point
+            }
+
+            pure Measure(s: Shape, t: Shape, n: Integer): Integer
+              verify "inner" { (s: Shape.Circle(7), t: Shape.Circle(1), n: 2) == 18 }
+              verify "outer" { (s: Shape.Circle(7), t: Shape.Point, n: 2) == 14 }
+              verify "parameter" { (s: Shape.Square(3), t: Shape.Point, n: 3) == 22 }
+              verify "let" { (s: Shape.Point, t: Shape.Point, n: 2) == 13 }
+            {
+              let r = n * 2;
+              let r = r + 1;
+              let total = match s {
+                Circle(r) => match t {
+                  Circle(r) => r + 10
+                  _ => r
+                }
+                Square(n) => n + 9
+                _ => r + 1
+              };
+              return total + n + r;
+            }
+            """;
+
+        Assert.Equal(
+            ["inner: Pass", "outer: Pass", "parameter: Pass", "let: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
     [Fact]
     public void DoubleNegationInAnExpression_Compiles()
     {

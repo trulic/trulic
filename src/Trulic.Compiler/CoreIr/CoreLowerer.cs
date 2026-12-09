@@ -286,7 +286,7 @@ internal sealed partial class CoreLowerer
 
         public CoreLocal Declare(string name, BoundType? type, CoreLocalKind kind, object? key)
         {
-            var local = new CoreLocal(_locals.Count, name, type, kind);
+            var local = new CoreLocal(_locals.Count, name, type, kind, (key as AstNode)?.Location);
             _locals.Add(local);
             if (kind is not (CoreLocalKind.Scrutinee or CoreLocalKind.Temporary))
                 _frames[_frames.Count - 1][name] = local;
