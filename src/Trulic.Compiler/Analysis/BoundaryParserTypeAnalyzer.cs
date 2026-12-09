@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -107,7 +108,7 @@ public static class BoundaryParserTypeAnalyzer
             return null;
         }
 
-        if (CodeGen.ParserEmitter.ParserDeclarationOf(bound, analysis) is { } declaration)
+        if (ParserSurface.ParserDeclarationOf(bound, analysis) is { } declaration)
         {
             if (declaration.Arity == 0 || type.TypeArgs.Count == 0) return null;
             // A wrong argument count is TRULIC2019's; no parser claim is made.
@@ -127,10 +128,10 @@ public static class BoundaryParserTypeAnalyzer
         if (bound.Identity is BoundTypeIdentity.TypeParameter)
             return null;
         if (bound.Identity is BoundTypeIdentity.BuiltIn)
-            return CodeGen.ParserEmitter.HasScalarParser(arg.Name) ? null
+            return ParserSurface.HasScalarParser(arg.Name) ? null
                 : arg.Name is "List" or "Map" or "Option" ? new(arg, "is a container, " + NotComposable)
                 : new(arg, "is a built-in type, which has no boundary parser");
-        if (CodeGen.ParserEmitter.ParserDeclarationOf(bound, analysis) is { } parserDeclaration)
+        if (ParserSurface.ParserDeclarationOf(bound, analysis) is { } parserDeclaration)
         {
             if (parserDeclaration.Arity == 0 || arg.TypeArgs.Count == 0) return null;
             if (arg.TypeArgs.Count != parserDeclaration.Arity) return null;

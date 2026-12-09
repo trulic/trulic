@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis;
 

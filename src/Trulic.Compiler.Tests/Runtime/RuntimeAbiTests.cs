@@ -1,4 +1,6 @@
+using System.Reflection;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Tests.Runtime;
 
@@ -387,8 +389,8 @@ public class RuntimeAbiTests
     /// existed and rendered as nothing — a wrong answer that looks fine, and one
     /// a verify row comparing against <c>""</c> would even pass. The null is
     /// reachable: a host that defeats the generated nullable annotations can
-    /// put one where a <c>String</c> belongs. Part of the ABI because a host
-    /// calls this directly.
+    /// put one where a <c>String</c> belongs, and generated code passes it on
+    /// here.
     /// </summary>
     [Fact]
     public void TrulicText_OnNull_IsADefect() =>
@@ -456,4 +458,149 @@ public class RuntimeAbiTests
         Assert.Throws<InvalidOperationException>(() => walk(invalid));
         Assert.Null(EntryVerify.For<TrulicList<int>>());
     }
+
+    /// <summary>The host-facing domain types; everything generated code and the
+    /// verification tooling need beyond them lives under <c>Trulic.Runtime.Internal</c>.</summary>
+    private static readonly string[] HostFacingTypes =
+    [
+        "Trulic.Runtime.AliasValidationException",
+        "Trulic.Runtime.CalendarDuration",
+        "Trulic.Runtime.CalendarShiftFault",
+        "Trulic.Runtime.Collation",
+        "Trulic.Runtime.DayOfWeek",
+        "Trulic.Runtime.DaylightSavingFault",
+        "Trulic.Runtime.DomainOutcome`1",
+        "Trulic.Runtime.Draft",
+        "Trulic.Runtime.Draft`1",
+        "Trulic.Runtime.ExternFault",
+        "Trulic.Runtime.IDomainEvent",
+        "Trulic.Runtime.IDomainIntent",
+        "Trulic.Runtime.LandingRejectionException",
+        "Trulic.Runtime.Locale",
+        "Trulic.Runtime.NoRejection",
+        "Trulic.Runtime.Option",
+        "Trulic.Runtime.Option`1",
+        "Trulic.Runtime.ParseError",
+        "Trulic.Runtime.ParseResult",
+        "Trulic.Runtime.ParseResult`1",
+        "Trulic.Runtime.Rational",
+        "Trulic.Runtime.RecordValidationException",
+        "Trulic.Runtime.Result",
+        "Trulic.Runtime.Result`2",
+        "Trulic.Runtime.TransitionRejection`2",
+        "Trulic.Runtime.TrulicBytes",
+        "Trulic.Runtime.TrulicList",
+        "Trulic.Runtime.TrulicList`1",
+        "Trulic.Runtime.TrulicMap",
+        "Trulic.Runtime.TrulicMap`2",
+        "Trulic.Runtime.TrulicRounding",
+        "Trulic.Runtime.TrulicTagAttribute",
+        "Trulic.Runtime.TrulicTags",
+        "Trulic.Runtime.Tzdb.ZoneDatabase",
+        "Trulic.Runtime.Tzdb.ZoneRules",
+        "Trulic.Runtime.ValidationError",
+        "Trulic.Runtime.ValidationResult",
+        "Trulic.Runtime.Zone",
+    ];
+
+    [Fact]
+    public void TopLevelNamespace_ExportsExactlyTheHostFacingDomainTypes()
+    {
+        var exported = typeof(Option).Assembly.GetExportedTypes()
+            .Where(type => !type.IsNested && !IsInternalNamespace(type.Namespace))
+            .Select(type => type.FullName!)
+            .OrderBy(name => name, StringComparer.Ordinal);
+
+        Assert.Equal(HostFacingTypes.OrderBy(name => name, StringComparer.Ordinal), exported);
+    }
+
+    [Fact]
+    public void InternalNamespace_HidesEveryTypeFromEditors()
+    {
+        var plumbing = typeof(Option).Assembly.GetExportedTypes()
+            .Where(type => IsInternalNamespace(type.Namespace))
+            .ToList();
+
+        Assert.Contains(typeof(TrulicString), plumbing);
+        Assert.Contains(typeof(TrulicJson.CivilTimeOperation), plumbing);
+        Assert.Contains(typeof(Trulic.Runtime.Internal.Verification.VerificationContext), plumbing);
+        Assert.All(plumbing, type => Assert.Equal(
+            System.ComponentModel.EditorBrowsableState.Never,
+            Assert.Single(type.GetCustomAttributes(typeof(System.ComponentModel.EditorBrowsableAttribute), inherit: false)
+                .Cast<System.ComponentModel.EditorBrowsableAttribute>()).State));
+    }
+
+    [Fact]
+    public void HostFacingTypes_ExposeNoInternalTypeInTheirSignatures()
+    {
+        const BindingFlags members = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
+            | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var leaks = new List<string>();
+        foreach (var type in typeof(Option).Assembly.GetExportedTypes().Where(type => !IsInternalNamespace(type.Namespace)))
+        {
+            void Check(string where, Type? referenced)
+            {
+                if (referenced is not null && ReferencesInternal(referenced))
+                    leaks.Add($"{type.FullName}.{where}: {referenced}");
+            }
+
+            Check("base type", type.BaseType);
+            foreach (var implemented in type.GetInterfaces().Where(implemented => implemented.IsVisible))
+                Check("interface", implemented);
+            foreach (var argument in type.IsGenericTypeDefinition ? type.GetGenericArguments() : [])
+                foreach (var constraint in argument.GetGenericParameterConstraints())
+                    Check("constraint", constraint);
+            foreach (var member in type.GetMembers(members).Where(IsHostVisible))
+            {
+                switch (member)
+                {
+                    case MethodBase method:
+                        if (method is MethodInfo info)
+                            Check(info.Name, info.ReturnType);
+                        foreach (var parameter in method.GetParameters())
+                            Check(method.Name, parameter.ParameterType);
+                        foreach (var argument in method.IsGenericMethodDefinition ? method.GetGenericArguments() : [])
+                            foreach (var constraint in argument.GetGenericParameterConstraints())
+                                Check(method.Name, constraint);
+                        break;
+                    case PropertyInfo property:
+                        Check(property.Name, property.PropertyType);
+                        foreach (var index in property.GetIndexParameters())
+                            Check(property.Name, index.ParameterType);
+                        break;
+                    case FieldInfo field:
+                        Check(field.Name, field.FieldType);
+                        break;
+                    case EventInfo @event:
+                        Check(@event.Name, @event.EventHandlerType);
+                        break;
+                }
+            }
+        }
+
+        Assert.Empty(leaks);
+    }
+
+    private static bool IsHostVisible(MemberInfo member) => member switch
+    {
+        MethodBase method => method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly,
+        FieldInfo field => field.IsPublic || field.IsFamily || field.IsFamilyOrAssembly,
+        PropertyInfo property => property.GetAccessors(nonPublic: true).Any(IsHostVisible),
+        EventInfo @event => @event.AddMethod is { } add && IsHostVisible(add),
+        _ => false,
+    };
+
+    private static bool ReferencesInternal(Type type)
+    {
+        if (type.HasElementType)
+            return ReferencesInternal(type.GetElementType()!);
+        if (type.IsGenericParameter)
+            return false;
+        if (IsInternalNamespace(type.Namespace) && type.Assembly == typeof(Option).Assembly)
+            return true;
+        return type.IsGenericType && type.GetGenericArguments().Any(ReferencesInternal);
+    }
+
+    private static bool IsInternalNamespace(string? ns) =>
+        ns is not null && (ns == "Trulic.Runtime.Internal" || ns.StartsWith("Trulic.Runtime.Internal.", StringComparison.Ordinal));
 }

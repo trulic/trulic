@@ -1,6 +1,8 @@
 using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -166,7 +168,7 @@ internal static class WireFormWriter
     {
         var reading = ReadingOf(type, analysis);
         var readsField = type.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
-            && TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter(name, genericCase)
+            && Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsBoundaryFieldConverter(name, genericCase)
             && reading.ParserReads;
         var readsUnion = reading.NeedsUnionConverter && reading.ParserReads;
         var plainInlineUnion = InlineUnionOf(type, analysis) is { TypeParams.Count: 0 };
@@ -267,7 +269,7 @@ internal static class WireFormWriter
 
     private static bool IsConstrainedScalar(BoundType alias, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(alias) is { Base: { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 } }
-        && ParserEmitter.HasScalarParser(name) && analysis.AliasChecksOf(alias).Count > 0;
+        && ParserSurface.HasScalarParser(name) && analysis.AliasChecksOf(alias).Count > 0;
 
     private static void EmitConverterClass(
         StringBuilder sb, string className, string self, string parseCall, string errorLabel,
@@ -314,18 +316,18 @@ internal static class WireFormWriter
         {
             case BoundTypeIdentity.TypeParameter:
                 return new(
-                    NeedsBaseConverter: TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(type.Type.Name, opaque: true),
+                    NeedsBaseConverter: Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(type.Type.Name, opaque: true),
                     HoldsTime: false,
                     ParserReads: true);
             case BoundTypeIdentity.BuiltIn { Name: var name } when type.TypeArguments.Count == 0:
             {
-                var isTime = TypeMappingPolicy.TypeMappingPolicyFunctions.IsTimeScalar(name);
-                var needsBase = !isTime && TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(name, opaque: false);
-                return new(needsBase, isTime, ParserEmitter.HasScalarParser(name));
+                var isTime = Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.IsTimeScalar(name);
+                var needsBase = !isTime && Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(name, opaque: false);
+                return new(needsBase, isTime, ParserSurface.HasScalarParser(name));
             }
             case BoundTypeIdentity.BuiltIn { Name: var name }:
             {
-                var needsBase = TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(name, opaque: false);
+                var needsBase = Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(name, opaque: false);
                 return ArgumentsOf(type, analysis, activeAliases, needsBase, reads: name is "Option" or "List" or "Map");
             }
         }
@@ -334,7 +336,7 @@ internal static class WireFormWriter
         {
             var needsUnion = declaration?.Declaration is UnionDecl { TypeParams.Count: > 0 };
             return ArgumentsOf(type, analysis, activeAliases, needsBase: false,
-                reads: ParserEmitter.ParserDeclarationOf(type, analysis) is not null,
+                reads: ParserSurface.ParserDeclarationOf(type, analysis) is not null,
                 needsUnion: needsUnion);
         }
         if (!activeAliases.Add(type.Identity))
@@ -707,7 +709,7 @@ internal static class WireFormWriter
         {
             foreach (var field in variant.Fields)
             {
-                var member = $"{held}.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}";
+                var member = $"{held}.{CSharpSpelling.EscapeCSharpIdentifier(field.Name)}";
                 sb.AppendLine($"{ind}writer.WritePropertyName({Quote(field.Name)});");
                 if (_analysis.BindTypeIn(field.Type, module) is { } bound)
                 {
@@ -727,7 +729,7 @@ internal static class WireFormWriter
             sb.AppendLine($"{ind}writer.WriteStartObject();");
             foreach (var field in fields)
             {
-                var member = $"value.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}";
+                var member = $"value.{CSharpSpelling.EscapeCSharpIdentifier(field.Name)}";
                 sb.AppendLine($"{ind}writer.WritePropertyName({Quote(field.Name)});");
                 var declaredField = declaredFields ? _analysis.BindTypeIn(field.Type, module)
                     : declaredType is null ? null : _analysis.MemberTypeOf(declaredType, field.Name);

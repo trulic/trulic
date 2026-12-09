@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Tests.E2E;
 

@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.VisibilityPolicy;
 
@@ -15,7 +16,7 @@ public static class VisibilityPolicyFunctions
     {
         #line default
         #line 18 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
-        return (!global::Trulic.Runtime.TrulicEquality.AreEqual<DeclarationVisibility>(value, DeclarationVisibility.Private));
+        return (!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<DeclarationVisibility>(value, DeclarationVisibility.Private));
         #line default
     }
 
@@ -26,7 +27,7 @@ public static class VisibilityPolicyFunctions
     {
         #line default
         #line 29 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
-        return (global::Trulic.Runtime.TrulicEquality.AreEqual<DeclarationVisibility>(value, DeclarationVisibility.Public));
+        return (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<DeclarationVisibility>(value, DeclarationVisibility.Public));
         #line default
     }
 

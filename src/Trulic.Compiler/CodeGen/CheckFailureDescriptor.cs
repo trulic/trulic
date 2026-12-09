@@ -22,7 +22,7 @@ internal sealed record CheckFailureDescriptor(
         bool allowInference,
         Func<AstNode, string?>? rejectionIdentity = null)
     {
-        var kind = CommonEmitter.ResolveVariantName(check.RejectsExpr);
+        var kind = TransitionGraph.ResolveVariantName(check.RejectsExpr);
         var code = StandardCodes.Contains(kind)
             ? kind
             : aliasName is not null && string.Equals(kind, "Invalid" + aliasName, StringComparison.Ordinal)

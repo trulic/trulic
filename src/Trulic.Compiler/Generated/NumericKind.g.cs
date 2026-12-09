@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 
@@ -22,13 +23,13 @@ public abstract record NumericKind : global::System.IComparable<NumericKind>
     /// </summary>
     public static class Variants
     {
-        public sealed record Integer() : NumericKind, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Integer() : NumericKind, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        public sealed record Decimal() : NumericKind, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Decimal() : NumericKind, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
     }
 

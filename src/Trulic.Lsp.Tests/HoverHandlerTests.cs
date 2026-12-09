@@ -1,8 +1,8 @@
-using Trulic.Compiler.CodeGen;
 using Trulic.Lsp.Handlers;
 using Trulic.Lsp.Verification;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Lsp.Tests;
 

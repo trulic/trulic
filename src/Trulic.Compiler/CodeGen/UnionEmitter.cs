@@ -1,5 +1,6 @@
 using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -30,9 +31,9 @@ public static class UnionEmitter
         var variants = decl.Variants;
         var declared = new List<string> { "Variants" };
         if (parserRegistry is not null)
-            declared.AddRange(ParserMemberNames);
+            declared.AddRange(ReservedMemberNames.ParserMemberNames);
         if (decl.Transitions is { } block && Analysis.TransitionOwnership.GeneratesCommands(block, decl.TypeParams))
-            declared.AddRange(TransitionEmitter.ReservedCommandNames);
+            declared.AddRange(ReservedMemberNames.CommandReservedNames);
         // The walk an entry point re-checks a host's value with (Q1 = B).
         if (session.Expressions.EmittingModuleName is { } module)
         {
@@ -150,9 +151,9 @@ public static class UnionEmitter
                 if (variant!.Fields.Count > 0)
                 {
                     var paramList = string.Join(", ", variant.Fields.Select(f =>
-                        $"{session.Common.ResolveType(f.Type)} {CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(f.Name))}"));
+                        $"{session.Common.ResolveType(f.Type)} {CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(f.Name))}"));
                     var argList = string.Join(", ", variant.Fields.Select(f =>
-                        CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(f.Name))));
+                        CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(f.Name))));
                     sb.AppendLine($"    public static {self} {variant.Name}({paramList}) => new {self}({i}, new Variants.{variant.Name}({argList}));");
                 }
                 else
@@ -238,7 +239,7 @@ public static class UnionEmitter
         sb.AppendLine("        return _case switch");
         sb.AppendLine("        {");
         for (var i = 0; i < cases.Count; i++)
-            sb.AppendLine($"            {i} => {CommonEmitter.OrderingCall(cases[i].Type, $"({cases[i].Type})_value!", $"({cases[i].Type})other._value!")},");
+            sb.AppendLine($"            {i} => {CSharpSpelling.OrderingCall(cases[i].Type, $"({cases[i].Type})_value!", $"({cases[i].Type})other._value!")},");
         sb.AppendLine("            _ => 0,");
         sb.AppendLine("        };");
         sb.AppendLine("    }");
@@ -295,42 +296,13 @@ public static class UnionEmitter
         return sb.ToString();
     }
 
-    internal static readonly IReadOnlyCollection<string> ParserMemberNames = ["Parse", "ParseDraft", "ParseAt"];
-
-    internal static readonly HashSet<string> WrapperMemberNames = new(StringComparer.Ordinal)
-    {
-        "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
-        "Parse", "ParseDraft", "ParseAt",
-    };
-
-    internal static readonly IReadOnlyCollection<string> WrapperMethodNames = ["TryGet", .. ParserMemberNames];
-
-    internal static readonly IReadOnlyCollection<string> ReservedTypeUnionNames = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
-        "Parse", "ParseDraft", "ParseAt", "Variants",
-    };
-
-    internal static readonly IReadOnlyCollection<string> ReservedUnionNames = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract",
-        "Parse", "ParseDraft", "ParseAt", "Variants",
-    };
-
-    internal static IReadOnlyCollection<string> ReservedStatusColumnNames => Analysis.TransitionOwnership.StatusColumnMembers;
-
-    internal static readonly IReadOnlyCollection<string> ReservedErrorNames = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Variants",
-    };
-
     internal static IEnumerable<string> EmittedMemberNames(UnionDecl decl, bool statusColumn) =>
-        (decl.TypeCases.Count > 0 ? ReservedTypeUnionNames.Concat(WireFormMemberNames) : ReservedUnionNames)
-            .Concat(statusColumn ? ReservedStatusColumnNames : [])
+        (decl.TypeCases.Count > 0 ? ReservedMemberNames.TypeUnionReservedNames.Concat(WireFormMemberNames) : ReservedMemberNames.UnionReservedNames)
+            .Concat(statusColumn ? ReservedMemberNames.StatusColumnReservedNames : [])
             .Concat(decl.Variants.Select(variant => variant.Name));
 
     internal static IEnumerable<string> EmittedMemberNames(ErrorDecl decl) =>
-        ReservedErrorNames.Concat(decl.Variants.Select(variant => variant.Name));
+        ReservedMemberNames.ErrorReservedNames.Concat(decl.Variants.Select(variant => variant.Name));
 
     private static readonly string[] WireFormMemberNames =
         ["Read", "Write", "CanConvert", "HandleNull", "Type", "ReadAsPropertyName", "WriteAsPropertyName"];
@@ -451,9 +423,9 @@ public static class UnionEmitter
             if (variant.Fields.Count > 0)
             {
                 var paramList = string.Join(", ", variant.Fields.Select(f =>
-                    $"{session.Common.ResolveType(f.Type)} {CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(f.Name))}"));
+                    $"{session.Common.ResolveType(f.Type)} {CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(f.Name))}"));
                 var argList = string.Join(", ", variant.Fields.Select(f =>
-                    CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(f.Name))));
+                    CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(f.Name))));
                 sb.AppendLine($"    public static {name}{typeParamStr} {variant.Name}({paramList}) => new Variants.{variant.Name}({argList});");
             }
             else
@@ -513,7 +485,7 @@ public static class UnionEmitter
             {
                 var field = variant.Fields[i];
                 var local = $"comparison{i}";
-                sb.AppendLine($"            int {local} = {CommonEmitter.OrderingCall(session.Common.ResolveType(field.Type), $"left.{field.Name}", $"right.{field.Name}")};");
+                sb.AppendLine($"            int {local} = {CSharpSpelling.OrderingCall(session.Common.ResolveType(field.Type), $"left.{field.Name}", $"right.{field.Name}")};");
                 sb.AppendLine($"            if ({local} != 0) return {local};");
             }
             sb.AppendLine("            return 0;");

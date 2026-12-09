@@ -1,5 +1,5 @@
 using System;
-using Canonical = Trulic.Runtime.Verification.CanonicalCapabilityDefaults;
+using Canonical = Trulic.Runtime.Internal.Verification.CanonicalCapabilityDefaults;
 
 namespace Trulic.Verification;
 

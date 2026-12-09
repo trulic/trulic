@@ -70,7 +70,7 @@ public class FormatterTests
         var arms = ((Trulic.Compiler.Ast.MatchExpr)((Trulic.Compiler.Ast.ReturnStatement)body.Statements[0]).Value).Arms;
         Assert.Equal(
             ["Box { N: 1, In.A: 3, In.B: 2, Out.X.Y: 4 }", "{ In.A: 5 }", "Wrap.Boxed { B.In.A: 6 }"],
-            arms.Take(3).Select(arm => Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(arm.Pattern)).ToArray());
+            arms.Take(3).Select(arm => Trulic.Compiler.Syntax.TrulicExpressionFormatter.Format(arm.Pattern)).ToArray());
     }
 
     /// <summary>
@@ -91,7 +91,7 @@ public class FormatterTests
         Assert.Equal(Fmt(source), Fmt(Fmt(source)));
         var body = Trulic.Compiler.Syntax.TrulicParser.Parse(source).Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single().Body!;
         var arm = ((Trulic.Compiler.Ast.MatchExpr)((Trulic.Compiler.Ast.ReturnStatement)body.Statements[0]).Value).Arms[0];
-        Assert.Equal(pattern, Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(arm.Pattern));
+        Assert.Equal(pattern, Trulic.Compiler.Syntax.TrulicExpressionFormatter.Format(arm.Pattern));
     }
 
     [Fact]

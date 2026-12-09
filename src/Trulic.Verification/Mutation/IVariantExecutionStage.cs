@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Ast;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Internal;
 
 namespace Trulic.Verification.Mutation;

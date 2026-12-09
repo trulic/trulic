@@ -18,6 +18,7 @@ Read this before changing compiler semantics, language constructs, dogfooded mod
   - `Trulic.Verification.Tests` — verification engine tests
   - `Trulic.BuildTools` - repository build tooling: mutation report scans and publication policy; no CLI or LSP dependency
   - `Trulic.Benchmarks` — BenchmarkDotNet with [MemoryDiagnoser]
+- Inside `Trulic.Compiler`, `Analysis/` and `Docs/` never reference `CodeGen/`. A fact that both a rule and the emitter need lives in a shared folder instead: `Naming/` holds how generated C# spells names and types (emitted type names, reserved members, host type mapping), and `Lowering/` holds decisions about the lowered form (fall-off points, entry re-checks, the members a function, a `transitions` block or a manifest lowers to, branch sites). `Analysis/`, `Docs/` and `CodeGen/` all read them, and they in turn read `Analysis/` for the semantics they decide from; only `CodeGen/` writes C#.
 - `Trulic.Compiler`, `Trulic.Runtime`, and `Trulic.SourceGenerator` target netstandard2.0 (for source generator compatibility); all other projects target net10.0 via `Directory.Build.props`
 
 ## Expression binder (single owner of scope/typing/traversal)

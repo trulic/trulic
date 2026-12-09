@@ -3,6 +3,8 @@ using System.Linq;
 using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -49,9 +51,9 @@ public static class FunctionEmitter
             sb.AppendLine($"    {decl.Visibility.CSharpAccessibility()} static {returnType} {decl.Name}({paramStr})");
             sb.AppendLine("    {");
             EmitEntryCheck(session, sb, decl, entryChecked, emitsType is not null, context, "        ");
-            var args = FunctionArguments(decl).Select(argument => argument.Kind == FunctionArgumentKind.Parameter
-                ? CommonEmitter.EscapeCSharpIdentifier(decl.Params[argument.Index].Name)
-                : CommonEmitter.CapabilityReference(decl.Capabilities[argument.Index]));
+            var args = FunctionSurface.FunctionArguments(decl).Select(argument => argument.Kind == FunctionSurface.FunctionArgumentKind.Parameter
+                ? CSharpSpelling.EscapeCSharpIdentifier(decl.Params[argument.Index].Name)
+                : CSharpSpelling.CapabilityReference(decl.Capabilities[argument.Index]));
             sb.AppendLine($"        return {bodyName}({string.Join(", ", args)});");
             sb.AppendLine("    }");
             sb.AppendLine();
@@ -113,11 +115,12 @@ public static class FunctionEmitter
     private static List<string> BuildParameterList(CodeGenSession session, FunctionDecl decl, EmitContext? context, bool receiver = true)
     {
         var parameters = new List<string>();
-        var emitsThis = receiver && EmitsAsExtensionMethod(session, decl, context);
+        var emitsThis = receiver
+            && FunctionSurface.EmitsAsExtensionMethod(decl, context, type => session.Common.ResolveType(type, context));
         var isFirstParam = true;
-        foreach (var argument in FunctionArguments(decl))
+        foreach (var argument in FunctionSurface.FunctionArguments(decl))
         {
-            if (argument.Kind == FunctionArgumentKind.Capability)
+            if (argument.Kind == FunctionSurface.FunctionArgumentKind.Capability)
             {
                 parameters.Add(CommonEmitter.CapabilityParameter(decl.Capabilities[argument.Index]));
                 continue;
@@ -126,25 +129,12 @@ public static class FunctionEmitter
             var paramType = session.Common.ResolveType(p.Type, context);
             var thisPrefix = isFirstParam && emitsThis ? "this " : "";
             var tagAttrs = session.Common.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
-            parameters.Add($"{tagAttrs}{thisPrefix}{paramType} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
+            parameters.Add($"{tagAttrs}{thisPrefix}{paramType} {CSharpSpelling.EscapeCSharpIdentifier(p.Name)}");
             isFirstParam = false;
         }
 
         return parameters;
     }
-
-    internal enum FunctionArgumentKind { Parameter, Capability }
-
-    internal static IEnumerable<(FunctionArgumentKind Kind, int Index)> FunctionArguments(FunctionDecl decl)
-    {
-        for (var i = 0; i < decl.Params.Count; i++)
-            yield return (FunctionArgumentKind.Parameter, i);
-        if (decl.Kind == FunctionKind.Contextual)
-            for (var i = 0; i < decl.Capabilities.Count; i++)
-                yield return (FunctionArgumentKind.Capability, i);
-    }
-
-    internal static bool EmitsParameterlessMethod(FunctionDecl decl) => !FunctionArguments(decl).Any();
 
     private static string BuildReturnType(
         CodeGenSession session,
@@ -221,7 +211,7 @@ public static class FunctionEmitter
         string indent)
     {
         string Walks(string at) => string.Concat(entryChecked.Select(entry => session.Expressions.EntryWalk(
-            entry.Type, CommonEmitter.EscapeCSharpIdentifier(entry.Param.Name), at)));
+            entry.Type, CSharpSpelling.EscapeCSharpIdentifier(entry.Param.Name), at)));
 
         var channels = decl.Rejects is null ? null : ChannelsOf(session, decl);
         var errorType = decl.Rejects is null ? null : ErrorTypeOf(session, decl, context);
@@ -268,8 +258,8 @@ public static class FunctionEmitter
         string? moduleName,
         IReadOnlyDictionary<string, string>? rejectingFunctions)
     {
-        var args = string.Join(", ", decl.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
-        var externName = CommonEmitter.EscapeStringLiteral(
+        var args = string.Join(", ", decl.Params.Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name)));
+        var externName = CSharpSpelling.EscapeStringLiteral(
             string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}");
         var resultWalk = session.Expressions.TypeAnalysis?.BindType(decl.ReturnType) is { } resultType
             ? session.Expressions.EntryWalk(resultType, "__result", indent + "    ")
@@ -354,7 +344,7 @@ public static class FunctionEmitter
         {
             if (decl.Rejects is null && decl.Checks.Count > 0)
             {
-                var target = CommonEmitter.EscapeStringLiteral(targetFqn);
+                var target = CSharpSpelling.EscapeStringLiteral(targetFqn);
                 sb.AppendLine($"{indent}object? __checkSubject = {EmittedTypeNames.VerificationContext}.EnterThrowingCheck(\"{target}\");");
             }
             if (trackBranches)
@@ -390,7 +380,7 @@ public static class FunctionEmitter
     {
         foreach (var p in decl.Params)
         {
-            var csharpName = CommonEmitter.EscapeCSharpIdentifier(p.Name);
+            var csharpName = CSharpSpelling.EscapeCSharpIdentifier(p.Name);
             var pii = p.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
             sb.Append(session.Expressions.EmitBindingRecord(
                 csharpName, session.Common.ResolveType(p.Type, context), p.Name, pii, indent));
@@ -406,12 +396,12 @@ public static class FunctionEmitter
         EmitParameterNormalization(sb, decl, indent);
         var arguments = decl.Params.Count == 0
             ? "global::System.Array.Empty<object?>()"
-            : $"new object?[] {{ {string.Join(", ", decl.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)))} }}";
+            : $"new object?[] {{ {string.Join(", ", decl.Params.Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name)))} }}";
         var capabilities = decl.Kind == FunctionKind.Contextual && decl.Capabilities.Count > 0
-            ? $", new string[] {{ {string.Join(", ", decl.Capabilities.Select(c => $"\"{CommonEmitter.EscapeStringLiteral(c)}\""))} }}"
-              + $", new object?[] {{ {string.Join(", ", decl.Capabilities.Select(CommonEmitter.CapabilityReference))} }}"
+            ? $", new string[] {{ {string.Join(", ", decl.Capabilities.Select(c => $"\"{CSharpSpelling.EscapeStringLiteral(c)}\""))} }}"
+              + $", new object?[] {{ {string.Join(", ", decl.Capabilities.Select(CSharpSpelling.CapabilityReference))} }}"
             : "";
-        sb.AppendLine($"{indent}long __call = {vc}.IsActive ? {vc}.EnterCall(\"{CommonEmitter.EscapeStringLiteral(targetFqn)}\", {decl.Checks.Count}, {arguments}{capabilities}) : -1;");
+        sb.AppendLine($"{indent}long __call = {vc}.IsActive ? {vc}.EnterCall(\"{CSharpSpelling.EscapeStringLiteral(targetFqn)}\", {decl.Checks.Count}, {arguments}{capabilities}) : -1;");
         sb.AppendLine($"{indent}long __stage = 0;");
         sb.AppendLine($"{indent}long __line = 0;");
         sb.AppendLine($"{indent}try");
@@ -582,15 +572,4 @@ public static class FunctionEmitter
 
         sb.Append(session.Expressions.ResetLineMapping(indent));
     }
-
-    public static bool EmitsAsExtensionMethod(FunctionDecl decl, EmitContext? context = null) =>
-        EmitsAsExtensionMethod(session: null, decl, context);
-
-    private static bool EmitsAsExtensionMethod(CodeGenSession? session, FunctionDecl decl, EmitContext? context) =>
-        decl.Kind != FunctionKind.Extern
-        && decl.Params.Count > 0
-        && IsEligibleForThisModifier((session?.Common ?? CommonEmitContext.Empty).ResolveType(decl.Params[0].Type, context));
-
-    private static bool IsEligibleForThisModifier(string resolvedCSharpType) =>
-        !CommonEmitter.IsHostScalarType(resolvedCSharpType);
 }

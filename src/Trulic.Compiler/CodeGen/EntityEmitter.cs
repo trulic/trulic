@@ -1,13 +1,12 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
 public static class EntityEmitter
 {
-    internal static readonly IReadOnlyCollection<string> ReservedNames = ShapeEmitter.ReservedNames;
-
     internal static IEnumerable<string> EmittedMemberNames(EntityDecl decl) =>
-        ShapeEmitter.RecordMemberNames(ReservedNames, decl.Name, decl.Fields, decl.Checks, decl.Examples);
+        ShapeEmitter.RecordMemberNames(ReservedMemberNames.EntityReservedNames, decl.Name, decl.Fields, decl.Checks, decl.Examples);
 
     public static string Emit(
         EntityDecl decl,

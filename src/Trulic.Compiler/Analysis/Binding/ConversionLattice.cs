@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
 using Policy = Trulic.Compiler.Analysis.ConversionLatticePolicy;
 
 namespace Trulic.Compiler.Analysis.Binding;
@@ -158,7 +159,7 @@ internal static partial class ConversionLattice
         analysis.ResolveBaseType(type)?.Base.Type.Name ?? type.Type.Name;
 
     private static readonly HashSet<string> Scalars =
-        new(CodeGen.CommonEmitter.HostMappedScalarNames, StringComparer.Ordinal);
+        new(HostTypeMapping.HostMappedScalarNames, StringComparer.Ordinal);
 
     public static IReadOnlyCollection<string> ScalarNames => Scalars;
 

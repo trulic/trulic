@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Tests.Runtime;
 

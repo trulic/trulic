@@ -415,7 +415,7 @@ only. A zone-data difference changes which day a payment falls on.
   (ADR-0018).
 - The tiers land in #794, #795, #796, #797 and #798, in that order.
 - `CalendarDuration` gains a `TypeMappingPolicy.CsType` row, because it is a
-  parameter type in emitted C#. That puts it on `CommonEmitter.HostMappedScalarNames`,
+  parameter type in emitted C#. That puts it on `HostTypeMapping.HostMappedScalarNames`,
   which is the derived operand axis of both grid oracles, so both counts move.
   `DaylightSavingFault` took no such row and moved neither.
 

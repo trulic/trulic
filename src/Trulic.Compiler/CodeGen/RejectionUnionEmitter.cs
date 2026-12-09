@@ -1,4 +1,5 @@
 using System.Text;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -7,7 +8,7 @@ internal static class RejectionUnionEmitter
     internal readonly record struct Group(string Variant, string Type);
 
     private static readonly string[] RecordMemberNames =
-        ["Value", "Kind", .. CommonEmitter.PositionalRecordMembers, .. CommonEmitter.HiddenObjectMembers];
+        ["Value", "Kind", .. ReservedMemberNames.PositionalRecordMembers, .. ReservedMemberNames.HiddenObjectMembers];
 
     private static List<Group> WithRecordNames(IReadOnlyList<Group> groups)
     {

@@ -1,4 +1,5 @@
 using System.Reflection;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Tests.Docs;

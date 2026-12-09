@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -3183,7 +3184,7 @@ internal sealed class UfcsRewriter
         function.Params.Count > 0
         && function.Kind != FunctionKind.Extern
         && (function.Kind == FunctionKind.Pure
-            || !CodeGen.FunctionEmitter.EmitsAsExtensionMethod(function));
+            || !FunctionSurface.EmitsAsExtensionMethod(function));
 
     internal static bool LowersUfcsCall(FunctionDecl function, TypeRef receiverType) =>
         LowersUfcsCallee(function)
@@ -3199,13 +3200,13 @@ internal sealed class UfcsRewriter
 
     internal static bool ResolvesOnReceiver(
         FunctionDecl function, TypeRef receiverType, IReadOnlyList<TypeRef> receiverTraits,
-        CodeGen.EmitContext emitContext)
+        Naming.EmitContext emitContext)
     {
         if (LowersUfcsCall(function, receiverType))
             return true;
         if (function.Kind == FunctionKind.Extern || function.Params.Count == 0)
             return false;
-        if (!CodeGen.FunctionEmitter.EmitsAsExtensionMethod(function, emitContext))
+        if (!FunctionSurface.EmitsAsExtensionMethod(function, emitContext))
             return false;
         if (TypeMatches(receiverType, function.Params[0].Type))
             return true;
@@ -3220,7 +3221,7 @@ internal sealed class UfcsRewriter
         IReadOnlyList<TypeRef> receiverTraits,
         IReadOnlyList<FieldDecl> receiverFields,
         IEnumerable<FunctionDecl> visibleFunctions,
-        CodeGen.EmitContext emitContext)
+        Naming.EmitContext emitContext)
     {
         var members = new Dictionary<string, ReceiverMember>(StringComparer.Ordinal);
         foreach (var field in receiverFields)

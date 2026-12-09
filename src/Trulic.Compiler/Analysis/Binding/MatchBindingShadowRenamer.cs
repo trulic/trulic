@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -247,7 +248,7 @@ internal static class MatchBindingShadowRenamer
         foreach (var cap in capabilities)
         {
             bound.Add(cap);
-            bound.Add(CodeGen.CommonEmitter.ToCamelCase(cap));
+            bound.Add(CSharpSpelling.ToCamelCase(cap));
         }
     }
 

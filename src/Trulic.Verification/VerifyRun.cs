@@ -22,8 +22,8 @@ public sealed record VerifyRun(
 
     public IReadOnlyList<string> ModulePaths { get; init; } = System.Array.Empty<string>();
 
-    public IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>> BranchTables { get; init; } =
-        new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>();
+    public IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>> BranchTables { get; init; } =
+        new Dictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>>();
 
     public IReadOnlyList<SkippedClaim> SkippedClaims { get; init; } = System.Array.Empty<SkippedClaim>();
 
@@ -69,7 +69,7 @@ public sealed record VerifyRun(
 public sealed record SkippedClaim(
     string EntryName,
     string TargetFunction,
-    Trulic.Runtime.Verification.ClaimKind Kind,
+    Trulic.Runtime.Internal.Verification.ClaimKind Kind,
     string SourceFile,
     int Line,
     int Column);

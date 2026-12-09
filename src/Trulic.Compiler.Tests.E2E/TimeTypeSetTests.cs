@@ -9,7 +9,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;
 

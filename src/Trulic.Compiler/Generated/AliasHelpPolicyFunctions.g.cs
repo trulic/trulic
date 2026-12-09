@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.AliasHelpPolicy;
 
@@ -128,7 +129,7 @@ public static class AliasHelpPolicyFunctions
         }
         {
             if (@__trulic_match_subject0 is AliasAdvice.NoEquality)
-                return global::Trulic.Runtime.TrulicString.Join(global::Trulic.Runtime.TrulicList.Of<string>("these values cannot be compared: their raw values are ", reason, ", which have no equality"), "");
+                return global::Trulic.Runtime.Internal.TrulicString.Join(global::Trulic.Runtime.TrulicList.Of<string>("these values cannot be compared: their raw values are ", reason, ", which have no equality"), "");
         }
         {
             if (@__trulic_match_subject0 is AliasAdvice.UnwrapBase)
@@ -156,7 +157,7 @@ public static class AliasHelpPolicyFunctions
         }
         {
             if (@__trulic_match_subject0 is AliasAdvice.UseExpected)
-                return global::Trulic.Runtime.TrulicString.Join(global::Trulic.Runtime.TrulicList.Of<string>("use a value of the expected alias; ", reason), "");
+                return global::Trulic.Runtime.Internal.TrulicString.Join(global::Trulic.Runtime.TrulicList.Of<string>("use a value of the expected alias; ", reason), "");
         }
         {
             if (@__trulic_match_subject0 is AliasAdvice.PassOrRevalidate)
@@ -168,7 +169,7 @@ public static class AliasHelpPolicyFunctions
         }
         {
             if (@__trulic_match_subject0 is AliasAdvice.PassExpected)
-                return global::Trulic.Runtime.TrulicString.Join(global::Trulic.Runtime.TrulicList.Of<string>("pass a value of the parameter's alias; ", reason), "");
+                return global::Trulic.Runtime.Internal.TrulicString.Join(global::Trulic.Runtime.TrulicList.Of<string>("pass a value of the parameter's alias; ", reason), "");
         }
         throw new global::System.InvalidOperationException("Non-exhaustive match");
         #line default

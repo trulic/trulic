@@ -1,4 +1,3 @@
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Docs;
@@ -6,6 +5,7 @@ using Trulic.Compiler.Syntax;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Mutation;
 using Xunit;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Verification.Tests.Mutation;
 

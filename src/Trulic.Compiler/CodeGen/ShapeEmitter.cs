@@ -1,18 +1,14 @@
 using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Docs;
 
 namespace Trulic.Compiler.CodeGen;
 
 public static class ShapeEmitter
 {
-    internal static readonly IReadOnlyCollection<string> ReservedNames = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
-        "Parse", "ParseDraft", "ParseAt", "Create",
-    };
-
     internal static IEnumerable<string> EmittedMemberNames(ShapeDecl decl) =>
-        RecordMemberNames(ReservedNames, decl.Name, decl.Fields, decl.Checks, decl.Examples);
+        RecordMemberNames(ReservedMemberNames.ShapeReservedNames, decl.Name, decl.Fields, decl.Checks, decl.Examples);
 
     internal static IEnumerable<string> RecordMemberNames(
         IReadOnlyCollection<string> reserved,
@@ -22,7 +18,7 @@ public static class ShapeEmitter
         IReadOnlyList<ExampleBlock> examples) =>
         reserved
             .Concat(examples.Select(example => example.Name))
-            .Concat(TypeEmitter.RejectionMemberNames(name, checks))
+            .Concat(ReservedMemberNames.RejectionMemberNames(name, checks))
             .Concat(fields
                 .Where(field => !(field.Type.TypeArgs.Count == 0
                     && string.Equals(field.Type.Name, field.Name, StringComparison.Ordinal)))
@@ -253,7 +249,7 @@ public static class ShapeEmitter
             var local = $"comparison{i}";
             sb.AppendLine(
                 $"        int {local} = "
-                + $"{CommonEmitter.OrderingCall(field.Type, $"this.{field.Name}", $"other.{field.Name}")};");
+                + $"{CSharpSpelling.OrderingCall(field.Type, $"this.{field.Name}", $"other.{field.Name}")};");
             sb.AppendLine($"        if ({local} != 0) return {local};");
         }
         sb.AppendLine("        return 0;");

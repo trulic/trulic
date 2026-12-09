@@ -7,7 +7,7 @@ using Trulic.Compiler.Docs;
 using Trulic.Testing;
 using Trulic.Verification.Coverage;
 using Xunit;
-using CallExit = Trulic.Runtime.Verification.CallExit;
+using CallExit = Trulic.Runtime.Internal.Verification.CallExit;
 
 namespace Trulic.Verification.Tests.Coverage;
 
@@ -77,7 +77,7 @@ public class TrulicCoverageTests : IDisposable
         if (nested)
             Assert.Equal($"{(facts ? "Fact group" : "Transition")} '{target}' has cyclomatic complexity {expected}, above the configured maximum of {baseline}.", findings[0].Message);
         var coverage = TrulicCoverage.Compute(analysis.Modules, [Path.Combine(_dir, "Fallback.trulic")],
-            Array.Empty<VerificationResult>(), new Dictionary<string, IReadOnlyList<Compiler.CodeGen.EmittedBranchSite>>(), semantic: analysis);
+            Array.Empty<VerificationResult>(), new Dictionary<string, IReadOnlyList<Compiler.Lowering.EmittedBranchSite>>(), semantic: analysis);
         Assert.Equal(new int?[] { expected }, coverage.Select(o => o.CyclomaticComplexity));
         var rendered = CoberturaExporter.ToCoberturaXml(coverage, _dir);
         var expectedLines = (facts ? new[] { 10, 12 } : new[] { 10 }).Concat(secondArrow ? new[] { 11 } : []).Order().ToArray();
@@ -155,7 +155,7 @@ public class TrulicCoverageTests : IDisposable
         var owner = Assert.Single(TrulicCoverage.Compute(run), owner => owner.Target == "Test.DecoratedOwner.Item.Go");
         var declaration = run.Modules.Single(module => module.Name == "Test.DecoratedOwner").Declarations.OfType<Compiler.Ast.ShapeDecl>().Single();
         var entry = declaration.Transitions!.Entries.Single(entry => entry.Name == "Go");
-        var site = Assert.Single(run.BranchTables[owner.Target], site => site.Kind == Compiler.CodeGen.BranchSiteKind.Arrow);
+        var site = Assert.Single(run.BranchTables[owner.Target], site => site.Kind == Compiler.Lowering.BranchSiteKind.Arrow);
         Assert.Equal(ownClauses ? entry.Location : declaration.Transitions.Location, site.Location);
         Assert.All(site.Outcomes, outcome => Assert.True(outcome.End is not { } end || end.Line > outcome.Location.Line
             || end.Line == outcome.Location.Line && end.Column >= outcome.Location.Column));
@@ -297,7 +297,7 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(full ? 6 : 5, owner.Outcomes.Count(o => o.MeetsObligation));
         var missing = OutcomeObligationRule.Check(run.Modules, [owner]);
         Assert.Equal(full ? 0 : 1, missing.Count);
-        Assert.All(missing, finding => Assert.Equal(Compiler.CodeGen.BranchSiteKind.Guard, finding.Key!.Value.Kind));
+        Assert.All(missing, finding => Assert.Equal(Compiler.Lowering.BranchSiteKind.Guard, finding.Key!.Value.Kind));
     }
 
     [Theory]
@@ -480,7 +480,7 @@ public class TrulicCoverageTests : IDisposable
         var closed = Owned($"match s {{ {head} {{ Length: n }} => n, _ => 0 }}", out var run, out var target);
         Assert.Single(run.Diagnostics, d => d.Code == Compiler.Diagnostics.DiagnosticCodes.UnreachableMatchArm);
         Assert.Equal(plain, closed);
-        Assert.Equal([0], run.BranchTables[target].Where(site => site.Kind == Compiler.CodeGen.BranchSiteKind.Match)
+        Assert.Equal([0], run.BranchTables[target].Where(site => site.Kind == Compiler.Lowering.BranchSiteKind.Match)
             .SelectMany(site => site.Outcomes).Select(outcome => outcome.OutcomeId));
     }
 
@@ -609,7 +609,7 @@ public class TrulicCoverageTests : IDisposable
         var guard = new Compiler.Ast.SourceLocation(12, 12);
 
         Assert.Empty(FallOffOutcomes.Of(fn, analysis, run.BranchTables["Test.FallOff.Pick"]));
-        Assert.Equal(new[] { OutcomeKey.At(guard, Compiler.CodeGen.BranchSiteKind.Guard, 0) }, FallOffOutcomes.Of(fn, analysis, []));
+        Assert.Equal(new[] { OutcomeKey.At(guard, Compiler.Lowering.BranchSiteKind.Guard, 0) }, FallOffOutcomes.Of(fn, analysis, []));
     }
 
     /// <summary>
@@ -644,9 +644,9 @@ public class TrulicCoverageTests : IDisposable
             """.ReplaceLineEndings("\n");
         var run = RunSource("ExitArm.trulic", source);
         var sites = run.BranchTables["Test.ExitArm.Pick"];
-        var reached = sites.Where(site => site.Kind == Compiler.CodeGen.BranchSiteKind.If)
+        var reached = sites.Where(site => site.Kind == Compiler.Lowering.BranchSiteKind.If)
             .Select(site => OutcomeKey.At(site.Location, site.Kind, 1))
-            .Concat(sites.Where(site => site.Kind == Compiler.CodeGen.BranchSiteKind.Match)
+            .Concat(sites.Where(site => site.Kind == Compiler.Lowering.BranchSiteKind.Match)
                 .SelectMany(site => site.Outcomes.Select(outcome => OutcomeKey.At(site.Location, site.Kind, outcome.OutcomeId))))
             .ToHashSet();
         var sampled = new ClaimCredit("Test.ExitArm.Pick", reached, Sampled: true) { Name = "positive" };
@@ -734,9 +734,9 @@ public class TrulicCoverageTests : IDisposable
             """.ReplaceLineEndings("\n");
         var run = RunSource("MatchExit.trulic", source);
         var sites = run.BranchTables["Test.MatchExit.Pick"];
-        var reached = sites.Where(site => site.Kind == Compiler.CodeGen.BranchSiteKind.If)
+        var reached = sites.Where(site => site.Kind == Compiler.Lowering.BranchSiteKind.If)
             .Select(site => OutcomeKey.At(site.Location, site.Kind, 1))
-            .Concat(sites.Where(site => site.Kind == Compiler.CodeGen.BranchSiteKind.Match)
+            .Concat(sites.Where(site => site.Kind == Compiler.Lowering.BranchSiteKind.Match)
                 .SelectMany(site => site.Outcomes.Select(outcome => OutcomeKey.At(site.Location, site.Kind, outcome.OutcomeId))))
             .ToHashSet();
         var sampled = new ClaimCredit("Test.MatchExit.Pick", reached, Sampled: true) { Name = "positive" };
@@ -818,14 +818,14 @@ public class TrulicCoverageTests : IDisposable
             var coverage = TrulicCoverage.Compute(run);
             var findings = OutcomeObligationRule.Check(run.Modules, coverage);
             Assert.Equal(full ? 0 : 2, findings.Count);
-            Assert.Equal(full ? [] : new[] { Compiler.CodeGen.BranchSiteKind.If, Compiler.CodeGen.BranchSiteKind.Check }.OrderBy(k => k),
+            Assert.Equal(full ? [] : new[] { Compiler.Lowering.BranchSiteKind.If, Compiler.Lowering.BranchSiteKind.Check }.OrderBy(k => k),
                 findings.Select(f => f.Key!.Value.Kind).OrderBy(k => k));
             var checkedOwner = Assert.Single(coverage, f => f.Target == "check:Test.OwnerIdentity.Item");
-            var functionOwner = Assert.Single(coverage, f => f.Outcomes.Any(o => o.Key.Kind == Compiler.CodeGen.BranchSiteKind.If));
+            var functionOwner = Assert.Single(coverage, f => f.Outcomes.Any(o => o.Key.Kind == Compiler.Lowering.BranchSiteKind.If));
             Assert.Equal(new[] { "check:Test.OwnerIdentity.Item", "Test.OwnerIdentity." + (collision ? "Item" : "Choose") },
                 new[] { checkedOwner.Target, functionOwner.Target });
             Assert.Equal(new[] { 4, functionCheck ? 4 : 2 }, new[] { checkedOwner.Outcomes.Count(), functionOwner.Outcomes.Count() });
-            Assert.Equal(functionCheck ? 2 : 0, functionOwner.Outcomes.Count(outcome => outcome.Key.Kind == Compiler.CodeGen.BranchSiteKind.Check));
+            Assert.Equal(functionCheck ? 2 : 0, functionOwner.Outcomes.Count(outcome => outcome.Key.Kind == Compiler.Lowering.BranchSiteKind.Check));
             Assert.Equal(new[] { full ? 4 : 3, (full ? 2 : 1) + (functionCheck ? 2 : 0) }, new[] { checkedOwner.Outcomes.Count(o => o.MeetsObligation), functionOwner.Outcomes.Count(o => o.MeetsObligation) });
             Assert.Equal(new[] { 0, full ? 2 : 1 }, new[] { checkedOwner.RowsThatRanBody, functionOwner.RowsThatRanBody });
             Assert.Equal((full ? 5 : 3) + (functionCheck ? 1 : 0), run.Results.Count(r => RowOutcomes.Ran(r) && r.State == VerificationState.Verified));
@@ -835,10 +835,10 @@ public class TrulicCoverageTests : IDisposable
                 var aliasBlock = module.Declarations.OfType<Compiler.Ast.TypeAliasDecl>().Single().VerifyBlocks.Single();
                 var functionBlock = module.Declarations.OfType<Compiler.Ast.FunctionDecl>().Single().VerifyBlocks.Single();
                 var measured = DocClaimStatusMap.Build(run.Modules, run.Results);
-                Assert.Equal(new Compiler.Docs.ClaimResult.Verified(), measured.Results[Compiler.CodeGen.DocVerificationStatus.KeyFor(checkedOwner.Target, "verify", aliasBlock.Location.Line, aliasBlock.Location.Column)]);
+                Assert.Equal(new Compiler.Docs.ClaimResult.Verified(), measured.Results[Compiler.Docs.DocVerificationStatus.KeyFor(checkedOwner.Target, "verify", aliasBlock.Location.Line, aliasBlock.Location.Column)]);
                 var statuses = DocRender.Claims(new Dictionary<string, Compiler.Docs.ClaimResult> {
-                    [Compiler.CodeGen.DocVerificationStatus.KeyFor(checkedOwner.Target, "verify", aliasBlock.Location.Line, aliasBlock.Location.Column)] = new Compiler.Docs.ClaimResult.Verified(),
-                    [Compiler.CodeGen.DocVerificationStatus.KeyFor(functionOwner.Target, "verify", functionBlock.Location.Line, functionBlock.Location.Column)] = new Compiler.Docs.ClaimResult.Failed(),
+                    [Compiler.Docs.DocVerificationStatus.KeyFor(checkedOwner.Target, "verify", aliasBlock.Location.Line, aliasBlock.Location.Column)] = new Compiler.Docs.ClaimResult.Verified(),
+                    [Compiler.Docs.DocVerificationStatus.KeyFor(functionOwner.Target, "verify", functionBlock.Location.Line, functionBlock.Location.Column)] = new Compiler.Docs.ClaimResult.Failed(),
                 });
                 using var document = System.Text.Json.JsonDocument.Parse(DocRender.Json(run.Modules, run.Analysis!, claims: statuses));
                 var jsonModule = document.RootElement.GetProperty("modules")[0];

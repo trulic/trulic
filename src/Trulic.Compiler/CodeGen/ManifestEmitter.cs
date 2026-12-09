@@ -3,7 +3,10 @@ using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 using RowSlotKind = Trulic.Compiler.Analysis.Binding.RowSlotKind;
 
 namespace Trulic.Compiler.CodeGen;
@@ -14,35 +17,6 @@ internal sealed class ManifestEmitSession
     private CommonEmitContext Common => _session.Common;
     private ExpressionEmitSession Expressions => _session.Expressions;
     private TransitionEmitSession Transitions => _session.Transitions;
-
-    internal static bool HasVerifyRows(ModuleDecl module) =>
-        module.Declarations.OfType<FunctionDecl>().Any(f => f.VerifyBlocks.Count > 0)
-        || module.Declarations.OfType<TypeAliasDecl>().Any(a => a.VerifyBlocks.Count > 0)
-        || TransitionDeclsWithVerify(module).Any();
-
-    internal static bool EmitsManifest(ModuleDecl module, IReadOnlyList<ModuleDecl> modules) =>
-        EmitsManifest(module, () => ModuleAnalysis.Build(
-            module, [module, .. modules.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal))]));
-
-    private static bool EmitsManifest(ModuleDecl module, Func<ModuleAnalysis?> analysis) =>
-        HasVerifyRows(module) || ClaimOwners(module).Any() || ValueJudgements(module, analysis).Any();
-
-    private static IEnumerable<(string Owner, IReadOnlyList<ForallBlock> Blocks)> ClaimOwners(ModuleDecl module)
-    {
-        foreach (var declaration in module.Declarations)
-        {
-            var (owner, blocks) = declaration switch
-            {
-                FunctionDecl f => (f.Name, f.ForallBlocks),
-                ShapeDecl { Transitions: { } t } s => (s.Name, t.ForallBlocks),
-                EntityDecl { Transitions: { } t } e => (e.Name, t.ForallBlocks),
-                UnionDecl { Transitions: { } t } u => (u.Name, t.ForallBlocks),
-                _ => (null, null),
-            };
-            if (owner is not null && blocks is { Count: > 0 })
-                yield return (owner, blocks);
-        }
-    }
 
     internal IEnumerable<(string HintName, string SourceText)> Emit(
         ModuleDecl module,
@@ -59,10 +33,10 @@ internal sealed class ManifestEmitSession
                 ? importedModules
                 : [module, .. importedModules];
 
-        if (!HasVerifyRows(module) && !ClaimOwners(module).Any())
+        if (!ManifestSurface.HasVerifyRows(module) && !ManifestSurface.ClaimOwners(module).Any())
         {
             var checkAnalysis = prepared?.SourceAnalysis ?? ModuleAnalysis.Build(module, rewriteScope ?? [module]);
-            if (!ValueJudgements(module, () => checkAnalysis).Any())
+            if (!ManifestSurface.ValueJudgements(module, () => checkAnalysis).Any())
                 yield break;
         }
 
@@ -198,7 +172,7 @@ internal sealed class ManifestEmitSession
         Expressions.SetVariantOwnerCSharpNames(
             Expressions.BuildVariantOwnerCSharpNames(variantIndex));
         Expressions.SetImportedTypesByQualifier(
-            ExpressionEmitSession.BuildImportedTypesByQualifier(module, importLookup),
+            ImportQualifiers.BuildImportedTypesByQualifier(module, importLookup),
             ExpressionEmitSession.BuildHiddenTypesByQualifier(module, importLookup));
 
         var inferredEmits = IntentInferrer.InferEmits(module, importedModules, importLookup);
@@ -209,13 +183,13 @@ internal sealed class ManifestEmitSession
         var aliases = module.Declarations.OfType<TypeAliasDecl>()
             .Where(a => a.VerifyBlocks.Count > 0).ToList();
 
-        var transitionsWithVerify = TransitionDeclsWithVerify(module).ToList();
+        var transitionsWithVerify = ManifestSurface.TransitionDeclsWithVerify(module).ToList();
 
-        var claimOwners = ClaimOwners(module).ToList();
+        var claimOwners = ManifestSurface.ClaimOwners(module).ToList();
 
-        var judgedValues = ValueJudgements(module, () => _aliases).ToList();
+        var judgedValues = ManifestSurface.ValueJudgements(module, () => _aliases).ToList();
 
-        if (!EmitsManifest(module, () => _aliases))
+        if (!ManifestSurface.EmitsManifest(module, () => _aliases))
             yield break;
 
         var sb = new StringBuilder();
@@ -272,43 +246,8 @@ internal sealed class ManifestEmitSession
         yield return (hintName, sb.ToString());
     }
 
-    private sealed record ValueJudgement(string OwnerName, ExampleBlock? Example, SourceLocation At);
-
-    private static IEnumerable<ValueJudgement> ValueJudgements(ModuleDecl module, Func<ModuleAnalysis?> analysis)
-    {
-        ModuleAnalysis? built = null;
-        var asked = false;
-        ModuleAnalysis? Analysis()
-        {
-            if (!asked)
-            {
-                built = analysis();
-                asked = true;
-            }
-            return built;
-        }
-
-        foreach (var declaration in module.Declarations)
-        {
-            var (name, typeParams, examples, transitions) = declaration switch
-            {
-                ShapeDecl shape => (shape.Name, shape.TypeParams, shape.Examples, shape.Transitions),
-                EntityDecl entity => (entity.Name, entity.TypeParams, entity.Examples, entity.Transitions),
-                _ => (null, null, null, null),
-            };
-            if (name is null || typeParams is null || examples is null)
-                continue;
-            foreach (var example in examples)
-                if (LandingConstantJudge.NeedsRunJudgement(declaration, example.Assignments, Analysis()))
-                    yield return new ValueJudgement(name, example, example.Location);
-            if (transitions?.InitRecord is { Count: > 0 } seed && typeParams.Count == 0
-                && LandingConstantJudge.NeedsRunJudgement(declaration, seed, Analysis()))
-                yield return new ValueJudgement(name, null, seed[0].Location);
-        }
-    }
-
     private void EmitValueJudgementEntry(
-        StringBuilder sb, ValueJudgement judged, ModuleDecl module,
+        StringBuilder sb, ManifestSurface.ValueJudgement judged, ModuleDecl module,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes)
     {
         var target = $"{module.Name}.{judged.OwnerName}";
@@ -323,7 +262,7 @@ internal sealed class ManifestEmitSession
                 if (judged.Example is { } read)
                 {
                     var owner = Common.ResolveDeclaredTypeName(module.Name, judged.OwnerName);
-                    sb.AppendLine($"                    _ = {owner}.{CommonEmitter.EscapeCSharpIdentifier(read.Name)};");
+                    sb.AppendLine($"                    _ = {owner}.{CSharpSpelling.EscapeCSharpIdentifier(read.Name)};");
                     sb.AppendLine("                    ctx.Pass();");
                 }
                 else
@@ -334,23 +273,6 @@ internal sealed class ManifestEmitSession
                     sb.AppendLine("                    ctx.Pass();");
                 }
             });
-    }
-
-    private static IEnumerable<(string Name, TransitionsBlock Transitions)> TransitionDeclsWithVerify(
-        ModuleDecl module)
-    {
-        foreach (var decl in module.Declarations)
-        {
-            var (name, transitions) = decl switch
-            {
-                ShapeDecl s => (s.Name, s.Transitions),
-                EntityDecl e => (e.Name, e.Transitions),
-                UnionDecl u => (u.Name, u.Transitions),
-                _ => (null, null),
-            };
-            if (name is not null && transitions is { VerifyBlocks.Count: > 0 })
-                yield return (name, transitions);
-        }
     }
 
     private static void EmitFileHeader(
@@ -364,7 +286,8 @@ internal sealed class ManifestEmitSession
         sb.AppendLine("#nullable enable");
         sb.AppendLine("using System.Linq;");
         sb.AppendLine("using Trulic.Runtime;");
-        sb.AppendLine("using Trulic.Runtime.Verification;");
+        sb.AppendLine("using Trulic.Runtime.Internal;");
+        sb.AppendLine("using Trulic.Runtime.Internal.Verification;");
         sb.AppendLine();
         sb.AppendLine($"namespace {emitNamespace}.{EmittedTypeNames.ManifestSubNamespace};");
         sb.AppendLine();
@@ -463,7 +386,7 @@ internal sealed class ManifestEmitSession
         var eventArray = $"new {eventType}[] {{ {string.Join(", ", events)} }}";
         var replay = TransitionFacts.FromStateOf(assertion) is { } from
             ? transitions.TargetField is { } governed
-                ? $"{transitionsType}.Replay({transitionsType}.Initial with {{ {CommonEmitter.EscapeCSharpIdentifier(governed)} = {EmitValue(from)} }}, {eventArray})"
+                ? $"{transitionsType}.Replay({transitionsType}.Initial with {{ {CSharpSpelling.EscapeCSharpIdentifier(governed)} = {EmitValue(from)} }}, {eventArray})"
                 : $"{transitionsType}.Replay({EmitValue(from)}, {eventArray})"
             : $"{transitionsType}.Replay({eventArray})";
         var error = TransitionRejections.FactError(group, _aliases!);
@@ -553,7 +476,7 @@ internal sealed class ManifestEmitSession
         var call = $"{EmittedTypeNames.VerificationContext}.EndSubject<{aliasType}>(true, (({aliasType})(__input)))";
         if (assertion.Expected.RejectsValue is { } rejection)
         {
-            var kind = CommonEmitter.ResolveVariantName(rejection);
+            var kind = TransitionGraph.ResolveVariantName(rejection);
             var identity = AliasRejectionKinds.RowIdentity(
                 rejection, AliasRejectionKinds.ChainOf(alias, _aliases!.Module, _aliases), Names()) ?? kind;
             sb.AppendLine("                    try");
@@ -987,9 +910,9 @@ internal sealed class ManifestEmitSession
         {
             if (providedCapabilities.Contains(cap))
                 continue;
-            var ctxAccess = CapabilityContextAccess(cap);
+            var ctxAccess = ManifestSurface.CapabilityContextAccess(cap);
             if (ctxAccess is null) continue;
-            emittedArgs.Add($"{CommonEmitter.ToCamelCase(cap)}: {ctxAccess}");
+            emittedArgs.Add($"{CSharpSpelling.ToCamelCase(cap)}: {ctxAccess}");
         }
         var transitionsType = Common.ResolveDeclaredTypeName(
             module.Name, EmittedTypeNames.ForTransitions(declName));
@@ -1104,7 +1027,7 @@ internal sealed class ManifestEmitSession
             {
                 if (providedCapabilities.Contains(cap))
                     continue;
-                var ctxAccess = CapabilityContextAccess(cap);
+                var ctxAccess = ManifestSurface.CapabilityContextAccess(cap);
                 if (ctxAccess is null) continue;
                 capabilityArgs.Add((cap, Prepare(ctxAccess, Analysis.Capabilities.DeclaredType(cap), capabilityLocals)));
             }
@@ -1121,15 +1044,6 @@ internal sealed class ManifestEmitSession
         return $"{emittedFunctions}.{func.Name}({string.Join(", ", allArgs)})";
     }
 
-    internal static string? CapabilityContextAccess(string capability) => capability switch
-    {
-        "Moment" => "ctx.Now",
-        "CauseId" => "ctx.CauseId",
-        "Collation" => "ctx.Collation",
-        // Seed is withdrawn (ADR-0017) and is not a forwardable capability.
-        _ => null,
-    };
-
     private (TypeRef? Type, string Name, RowSlotKind Kind)? RowSlotOf(AstNode argument) =>
         _aliases?.Typed.RowSlotOf(argument) is { } slot ? (slot.Declared, slot.Name, slot.Kind) : null;
 
@@ -1137,7 +1051,7 @@ internal sealed class ManifestEmitSession
         Analysis.Capabilities.DeclaredType(capability);
 
     private static string CapabilityArgumentName(string written) =>
-        CommonEmitter.ToCamelCase(Analysis.Capabilities.Resolve(written) ?? written);
+        CSharpSpelling.ToCamelCase(Analysis.Capabilities.Resolve(written) ?? written);
 
     private static (bool ReturnsResult, TypeRef SuccessType) ResolveResultShape(FunctionDecl func)
     {
@@ -1196,10 +1110,10 @@ internal sealed class ManifestEmitSession
         {
             "==" => $"{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast})",
             "!=" => $"!{CommonEmitter.RuntimeEquality}.AreEqual<{cmpType}>({actualCast}, {expectedCast})",
-            "<"  => $"{CommonEmitter.OrderingCall(cmpType, actualCast, expectedCast)} < 0",
-            "<=" => $"{CommonEmitter.OrderingCall(cmpType, actualCast, expectedCast)} <= 0",
-            ">"  => $"{CommonEmitter.OrderingCall(cmpType, actualCast, expectedCast)} > 0",
-            ">=" => $"{CommonEmitter.OrderingCall(cmpType, actualCast, expectedCast)} >= 0",
+            "<"  => $"{CSharpSpelling.OrderingCall(cmpType, actualCast, expectedCast)} < 0",
+            "<=" => $"{CSharpSpelling.OrderingCall(cmpType, actualCast, expectedCast)} <= 0",
+            ">"  => $"{CSharpSpelling.OrderingCall(cmpType, actualCast, expectedCast)} > 0",
+            ">=" => $"{CSharpSpelling.OrderingCall(cmpType, actualCast, expectedCast)} >= 0",
             _    => throw new InvalidOperationException($"unsupported comparison operator `{comparisonOp}`"),
         };
         var failExpected = comparisonOp == "=="
@@ -1807,7 +1721,7 @@ internal sealed class ManifestEmitSession
         {
             var rendered = TrulicExpressionFormatter.Format(value);
             return new Expectation(
-                $"\"{CommonEmitter.EscapeStringLiteral(rendered)}\"",
+                $"\"{CSharpSpelling.EscapeStringLiteral(rendered)}\"",
                 "string",
                 Common.ResolveType(targetType),
                 staged.Lift,
@@ -1913,7 +1827,7 @@ internal sealed class ManifestEmitSession
         return Expressions.Emit(path);
     }
 
-    private static string Escape(string s) => CommonEmitter.EscapeStringLiteral(s);
+    private static string Escape(string s) => CSharpSpelling.EscapeStringLiteral(s);
 
     private string EmitFactEvent(
         AstNode evt, TypeRef union, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)

@@ -3,7 +3,7 @@ using BenchmarkDotNet.Attributes;
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
 using Trulic.Verification.Internal;
 using TrulicDiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;

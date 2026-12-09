@@ -4,12 +4,13 @@ using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
 using Trulic.Verification.Smt;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification;

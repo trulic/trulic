@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Verification.Mutation;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Verification.Coverage;
 
@@ -205,7 +206,7 @@ public static class TrulicCoverage
             var transition = run.Modules.SelectMany(module => TransitionOwners.Of(module))
                 .FirstOrDefault(owner => owner.Command is not null && owner.Host == result.TargetFunction
                     && owner.Block.ForallBlocks.Any(block =>
-                        VerifyEntryNaming.ClaimEntryName(Trulic.Runtime.Verification.ClaimKind.Forall,
+                        VerifyEntryNaming.ClaimEntryName(Trulic.Runtime.Internal.Verification.ClaimKind.Forall,
                             owner.Host.Substring(owner.Host.LastIndexOf('.') + 1), block.Name) == result.EntryName
                         && ReferenceEquals(TransitionClaims.EntryOf(block, owner.Block), owner.Command)));
             if (transition is null)
@@ -476,7 +477,7 @@ public static class TrulicCoverage
                 var to = clause?.Condition.End?.Line ?? from;
                 // A call that did not begin the body records LastLine 0.
                 runs.Add(new CallRun(
-                    call.CheckClause is not null ? call.Exit == Runtime.Verification.CallExit.Returned ? to : call.Exit is null ? 0 : from
+                    call.CheckClause is not null ? call.Exit == Runtime.Internal.Verification.CallExit.Returned ? to : call.Exit is null ? 0 : from
                         : statementEnds.GetValueOrDefault(call.LastLine, call.LastLine),
                     call.CheckClause is not null ? from : call.LastLine,
                     i < outcomes.CallTaken.Count ? outcomes.CallTaken[i] : NoOutcomes,

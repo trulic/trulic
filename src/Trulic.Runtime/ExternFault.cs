@@ -14,9 +14,11 @@ public abstract record ExternFault
     /// </summary>
     public static class Variants
     {
-        public sealed record Unexpected(string Extern, string ExceptionType, string Detail) : ExternFault, IDeclaredVariant
+        public sealed record Unexpected(string Extern, string ExceptionType, string Detail) : ExternFault
         {
-            IReadOnlyList<KeyValuePair<string, object?>> IDeclaredVariant.Payload => new KeyValuePair<string, object?>[]
+            /// <summary>The fields its rendering shows, as a generated variant's
+            /// <c>IDeclaredVariant.Payload</c> lists them (§3.1.2).</summary>
+            internal IReadOnlyList<KeyValuePair<string, object?>> Payload => new KeyValuePair<string, object?>[]
             {
                 new(nameof(Extern), Extern),
                 new(nameof(ExceptionType), ExceptionType),

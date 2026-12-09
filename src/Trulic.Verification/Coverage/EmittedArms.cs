@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Verification.Coverage;
 
@@ -19,5 +19,5 @@ internal static class EmittedArms
                 .Where(entry => site.Outcomes.Any(outcome => outcome.OutcomeId == entry.index))];
 
     public static bool Exits(Block block, Func<MatchExpr, EmittedBranchSite?> siteOf) =>
-        ExpressionEmitter.FallOff(block, analysis: null, match => Recorded(match, siteOf(match))) is null;
+        BodyFlow.FallOff(block, analysis: null, match => Recorded(match, siteOf(match))) is null;
 }

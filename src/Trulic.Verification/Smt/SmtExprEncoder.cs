@@ -8,8 +8,9 @@ using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Verification.Coverage;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Verification.Smt;
 

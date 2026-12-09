@@ -1,5 +1,5 @@
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -19,10 +19,10 @@ internal static class ColorColorCalls
         if (ValueHeadedQualifiedNames.IsColorColorVariant([head, member], headType, analysis))
             return StaticMember.Variant;
         if (headType?.Name != head) return StaticMember.None;
-        if (ExpressionEmitter.IntrinsicValueDenotes(head, member) is not null
+        if (IntrinsicConstructorTable.IntrinsicValueDenotes(head, member) is not null
             || BuiltInConstructors.Named(head, member) is { IsValue: true })
             return StaticMember.Value;
-        return ExpressionEmitter.IntrinsicConstructorNames.Contains((head, member))
+        return IntrinsicConstructorTable.IntrinsicConstructorNames.Contains((head, member))
             ? StaticMember.Constructor
             : StaticMember.None;
     }

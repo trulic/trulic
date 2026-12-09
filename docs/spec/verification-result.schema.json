@@ -482,7 +482,7 @@
     "claimKind": {
       "type": "string",
       "enum": ["Verify", "Forall", "ModuleVc"],
-      "description": "Explicit verification claim family matching `Trulic.Runtime.Verification.ClaimKind`."
+      "description": "Explicit verification claim family matching `Trulic.Runtime.Internal.Verification.ClaimKind`."
     },
     "thrownValidation": {
       "type": "object",

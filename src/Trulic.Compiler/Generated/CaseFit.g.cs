@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.ConversionLatticePolicy;
 
@@ -24,31 +25,31 @@ public abstract record CaseFit : global::System.IComparable<CaseFit>
         /// <summary>
         /// The case whose type is the value&apos;s own type.
         /// </summary>
-        public sealed record OwnType() : CaseFit, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record OwnType() : CaseFit, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         /// <summary>
         /// The one case the value converts to in one step.
         /// </summary>
-        public sealed record Converted() : CaseFit, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Converted() : CaseFit, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         /// <summary>
         /// Two or more cases the value converts to, and none is its own type: an
         /// error at the use that names each.
         /// </summary>
-        public sealed record Ambiguous() : CaseFit, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Ambiguous() : CaseFit, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         /// <summary>
         /// No case holds the value.
         /// </summary>
-        public sealed record NoCase() : CaseFit, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record NoCase() : CaseFit, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
     }
 

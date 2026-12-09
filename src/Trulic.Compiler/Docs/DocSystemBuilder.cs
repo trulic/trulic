@@ -1,9 +1,11 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Docs;
 
@@ -63,7 +65,7 @@ public static partial class DocSystemBuilder
         foreach (var module in modules)
             built.Add(BuildModule(context, module, diagnostics));
 
-        built = Relationships(modules, built);
+        built = Relationships(modules, built, context.AnalysisOf);
         var system = new DocSystem(
             DocSystem.ArtifactVersion,
             DocSystem.ExactNumericModel,
@@ -102,7 +104,14 @@ public static partial class DocSystemBuilder
 
         public HashSet<string> RedactingFunctions { get; } = RedactingReturns(modules, DocRedaction.CollectRedactingTagNames(modules));
 
-        public IReadOnlyDictionary<string, ModuleDecl> ModuleLookup { get; } = CSharpEmitter.BuildModuleLookup(modules);
+        public IReadOnlyDictionary<string, ModuleDecl> ModuleLookup { get; } = UfcsRewriter.BuildModuleLookup(modules);
+
+        private readonly Dictionary<AstNode, ModuleAnalysis> _analyses = new(ByReference.Instance);
+
+        /// <summary>The one analysis of <paramref name="module"/> over this build's modules, which every page,
+        /// trust entry and relationship of the build reads.</summary>
+        public ModuleAnalysis AnalysisOf(ModuleDecl module) =>
+            _analyses.TryGetValue(module, out var known) ? known : _analyses[module] = ModuleAnalysis.Build(module, Modules);
     }
 
     private sealed class ModuleScope(Context context, ModuleDecl module, ModuleAnalysis analysis)
@@ -133,7 +142,7 @@ public static partial class DocSystemBuilder
 
     private static DocModule BuildModule(Context context, ModuleDecl module, List<DocDiagnostic> diagnostics)
     {
-        var scope = new ModuleScope(context, module, ModuleAnalysis.Build(module, context.Modules));
+        var scope = new ModuleScope(context, module, context.AnalysisOf(module));
         var run = context.Run;
         var evidence = run.Evidence;
         var declarations = module.Declarations;
@@ -159,7 +168,7 @@ public static partial class DocSystemBuilder
         }).ToList();
 
         var emitNamespace = EmitNamespaceResolver.Resolve(module, context.Config);
-        var obligations = DocCallerCredit.ObligationsOf(module, context.Modules, run.CallerCredit);
+        var obligations = DocCallerCredit.ObligationsOf(module, scope.Analysis, run.CallerCredit);
 
         var built = new DocModule(
             module.Name,
@@ -180,7 +189,7 @@ public static partial class DocSystemBuilder
             [.. declarations.OfType<EntityDecl>().Select(entity => Entity(scope, entity))],
             [.. declarations.OfType<FunctionDecl>().Select(function => Function(
                 scope, function, obligations.TryGetValue(function.Name, out var owed) ? owed : null))],
-            TrustReport.For(module, context.Modules, context.ExternTaint, run.BuildTrust),
+            TrustReport.For(module, scope.Analysis, context.ExternTaint, run.BuildTrust),
             // #407: a module the rollup leaves out declares no claim.
             run.ModuleBadges is null ? null
                 : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims);
@@ -349,7 +358,7 @@ public static partial class DocSystemBuilder
         ModuleScope scope, AstNode host, TransitionsBlock transitions, IReadOnlyList<FieldDecl> fields, string anchorBase, string name)
     {
         var lookup = scope.Context.ModuleLookup;
-        var statusUnion = TransitionEmitter.GovernedUnion(fields, transitions, scope.Module, lookup)
+        var statusUnion = TransitionSurface.GovernedUnion(fields, transitions, scope.Module, lookup)
             ?? new UnionDecl("__unknown__", Array.Empty<string>(), Array.Empty<UnionVariant>(), null, transitions.Location);
         return Transitions(scope, host, transitions, statusUnion, anchorBase, scope.TargetOf(name),
             TransitionCoverage.UnionOwner(statusUnion, scope.Module, lookup));

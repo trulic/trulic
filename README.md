@@ -217,19 +217,19 @@ public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.Transi
 
 internal static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>> Pay__Body(Order self, Money amount)
 {
-    global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
-    long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Commerce.Orders.Order.Pay", 0, new object?[] { self, amount }) : -1;
+    global::Trulic.Runtime.Internal.Verification.VerificationContext.TransitionBegins();
+    long __call = global::Trulic.Runtime.Internal.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall("Commerce.Orders.Order.Pay", 0, new object?[] { self, amount }) : -1;
     long __line = 0;
     try
     {
         global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>> __result = __Run();
-        return global::Trulic.Runtime.Verification.VerificationContext.Exited<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(__call, 0, __line, __result);
+        return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(__call, 0, __line, __result);
         global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>> __Run()
         {
     return self.Status switch
     {
         OrderStatus.Variants.Draft =>
-            (((__line = 43) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? !(((__line = 44) >= 0 && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (global::Trulic.Runtime.TrulicEquality.AreEqual<Money>(amount, self.Total))))))
+            (((__line = 43) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? !(((__line = 44) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(1, 0, 1, (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<Money>(amount, self.Total))))))
                 ? global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>.Rejected(OrderError.InvalidPayment(self.Total, amount)))
                 :
             global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(self with { Status = ((__line = 43) >= 0 ? OrderStatus.Paid : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
@@ -237,7 +237,7 @@ internal static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.Tran
     };
         }
     }
-    catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+    catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
     { throw; }
 }
 ```

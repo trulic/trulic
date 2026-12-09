@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.ConversionLatticePolicy;
 
@@ -24,76 +25,76 @@ public abstract record Relation : global::System.IComparable<Relation>
         /// <summary>
         /// The two are one type.
         /// </summary>
-        public sealed record SameType() : Relation, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record SameType() : Relation, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         /// <summary>
         /// Two built-in scalars, by name.
         /// </summary>
-        public sealed record Scalars(string Value, string Slot) : Relation, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Scalars(string Value, string Slot) : Relation, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Scalars? other)
             {
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual<string>(this.Value, other.Value)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual<string>(this.Slot, other.Slot);
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(this.Value, other.Value)
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(this.Slot, other.Slot);
             }
 
             public override int GetHashCode()
             {
                 int hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<string>(this.Value));
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<string>(this.Slot));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<string>(this.Value));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<string>(this.Slot));
                 return hash;
             }
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Value = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Value));
-                builder.Append(", Slot = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Slot));
+                builder.Append("Value = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value));
+                builder.Append(", Slot = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Slot));
                 return true;
             }
 
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value), new global::System.Collections.Generic.KeyValuePair<string, object?>("Slot", this.Slot) };
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value), new global::System.Collections.Generic.KeyValuePair<string, object?>("Slot", this.Slot) };
         }
         /// <summary>
         /// The slot is a type along the value&apos;s alias chain.
         /// </summary>
-        public sealed record AlongAliasChain() : Relation, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record AlongAliasChain() : Relation, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         /// <summary>
         /// The value is a type along the slot&apos;s alias chain: the alias checks it.
         /// </summary>
-        public sealed record IntoAliasChain() : Relation, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record IntoAliasChain() : Relation, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         /// <summary>
         /// The slot is a trait the value&apos;s shape or entity declares.
         /// </summary>
-        public sealed record DeclaredTrait() : Relation, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record DeclaredTrait() : Relation, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         /// <summary>
         /// The slot is a union that lists the value&apos;s type as a case, or whose
         /// case a pattern narrowed the value to: one step (#1241, D8).
         /// </summary>
-        public sealed record CaseOfUnion() : Relation, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record CaseOfUnion() : Relation, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
         /// <summary>
         /// Nothing above.
         /// </summary>
-        public sealed record Unrelated() : Relation, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Unrelated() : Relation, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
     }
 
@@ -132,9 +133,9 @@ public abstract record Relation : global::System.IComparable<Relation>
 
         static int CompareVariant1(Variants.Scalars left, Variants.Scalars right)
         {
-            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.Value, right.Value);
+            int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<string>(left.Value, right.Value);
             if (comparison0 != 0) return comparison0;
-            int comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.Slot, right.Slot);
+            int comparison1 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<string>(left.Slot, right.Slot);
             if (comparison1 != 0) return comparison1;
             return 0;
         }

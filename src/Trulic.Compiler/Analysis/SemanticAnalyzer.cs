@@ -59,7 +59,7 @@ public sealed class SemanticAnalyzer
         internal bool EventUnionsKnown { get; }
         internal IReadOnlyList<string> GovernedUnions { get; }
         internal bool[] ModuleCanReachEmit { get; }
-        internal CodeGen.EmitContext? EmitContext { get; }
+        internal Naming.EmitContext? EmitContext { get; }
         private readonly ModuleAnalysis?[] _baselineAnalyses;
         private readonly object?[] _visibleAliases;
         private readonly object[] _moduleLocks;
@@ -84,7 +84,7 @@ public sealed class SemanticAnalyzer
             bool eventUnionsKnown,
             IReadOnlyList<string> governedUnions,
             bool[] moduleCanReachEmit,
-            CodeGen.EmitContext? emitContext)
+            Naming.EmitContext? emitContext)
         {
             CanUseFastPath = canUseFastPath;
             Config = config;
@@ -342,7 +342,7 @@ public sealed class SemanticAnalyzer
                 baselineRewritten, baselineAnalysisSet.For, out eventUnionsKnown);
         }
 
-        var emitContext = CodeGen.EmitContext.Build(baselineArray);
+        var emitContext = Naming.EmitContext.Build(baselineArray);
         return new ScopeMutationContext(
             true, config, rawArray, baselineArray, tables, injectedErrors, moduleLookup, baselineCalleeEmits,
             callGraph, eventUnions, eventUnionsKnown, governedUnions, moduleCanReachEmit, emitContext);

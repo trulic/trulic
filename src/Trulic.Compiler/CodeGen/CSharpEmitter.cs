@@ -2,6 +2,8 @@ using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -302,7 +304,7 @@ public static class CSharpEmitter
         session.Expressions.SetVariantOwnerCSharpNames(
             session.Expressions.BuildVariantOwnerCSharpNames(variantIndex));
         session.Expressions.SetImportedTypesByQualifier(
-            ExpressionEmitSession.BuildImportedTypesByQualifier(rewritten, lookupForNamespaces),
+            ImportQualifiers.BuildImportedTypesByQualifier(rewritten, lookupForNamespaces),
             ExpressionEmitSession.BuildHiddenTypesByQualifier(rewritten, lookupForNamespaces));
         session.Expressions.SetCalleeScope(
             UfcsRewriter.VisibleDeclarations(rewritten, allModules, lookupForNamespaces),
@@ -435,7 +437,7 @@ public static class CSharpEmitter
         session.Expressions.SetVariantOwnerCSharpNames(
             session.Expressions.BuildVariantOwnerCSharpNames(variantIndex));
         session.Expressions.SetImportedTypesByQualifier(
-            ExpressionEmitSession.BuildImportedTypesByQualifier(module, lookupForNamespaces),
+            ImportQualifiers.BuildImportedTypesByQualifier(module, lookupForNamespaces),
             ExpressionEmitSession.BuildHiddenTypesByQualifier(module, lookupForNamespaces));
         session.Expressions.SetCalleeScope(
             UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces),
@@ -577,7 +579,7 @@ public static class CSharpEmitter
             sb.Append(commands.Classes);
             if (transitions is not null)
                 AppendTransitionsClass(sb, visibility, name,
-                    emitTransitions(TransitionEmitter.GovernedUnion(fields, transitions, module, moduleLookupForTags)));
+                    emitTransitions(TransitionSurface.GovernedUnion(fields, transitions, module, moduleLookupForTags)));
             return sb.ToString();
         }
 
@@ -689,7 +691,7 @@ public static class CSharpEmitter
     {
         var governors = TransitionOwnership.Governors(allModules ?? [module]);
         var injected = ExternContracts.InjectedErrors(allModules ?? [module]);
-        var names = new HashSet<string>(CommonEmitter.ObjectMemberNames, StringComparer.Ordinal);
+        var names = new HashSet<string>(ReservedMemberNames.ObjectMemberNames, StringComparer.Ordinal);
         names.UnionWith(TransitionEmitter.EmittedMemberNames(module));
         foreach (var declaration in module.Declarations)
             names.UnionWith(declaration switch

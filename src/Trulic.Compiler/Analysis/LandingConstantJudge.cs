@@ -4,9 +4,10 @@ using System.Globalization;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Runtime;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -356,7 +357,7 @@ internal static class LandingConstantJudge
     // A constant is a long, a decimal or a string (ConstantOf).
     private static string Render(object value) => value switch
     {
-        string text => $"\"{CommonEmitter.EscapeStringLiteral(text)}\"",
+        string text => $"\"{CSharpSpelling.EscapeStringLiteral(text)}\"",
         Rational rational => RenderRational(rational),
         _ => ((IFormattable)value).ToString(null, CultureInfo.InvariantCulture),
     };

@@ -18,7 +18,7 @@ total output. [ADR-0031](0031-solver-package-from-the-upstream-release.md) moved
 the pin to 5.1.0, whose payload is larger and spread across six RIDs — the
 payload `Z3PackageAcquisitionTests` asserts — so the number this decision rested
 on has grown. The `verify` execution path calls no solver
-code. It imports only `System`, `Trulic.Runtime.Verification`, and
+code. It imports only `System`, `Trulic.Runtime.Internal.Verification`, and
 `Trulic.Verification.Internal`.
 
 ## Decision

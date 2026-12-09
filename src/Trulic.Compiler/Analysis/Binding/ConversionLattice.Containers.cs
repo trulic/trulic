@@ -217,8 +217,8 @@ internal static partial class ConversionLattice
                 && left.TypeArguments.Zip(right.TypeArguments, (l, r) => ModuleAnalysis.SameType(l, r) || HostIdentical(l, r)).All(same => same);
         }
         return string.Equals(
-            CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(leftName),
-            CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(rightName),
+            Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(leftName),
+            Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(rightName),
             StringComparison.Ordinal);
     }
 

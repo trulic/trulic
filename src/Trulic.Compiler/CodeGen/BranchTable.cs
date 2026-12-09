@@ -1,31 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.CodeGen;
-
-public sealed record BranchOutcome(int OutcomeId, SourceLocation Location, SourceLocation? End);
-
-public sealed record EmittedBranchSite(int BranchId, BranchSiteKind Kind, SourceLocation Location, IReadOnlyList<BranchOutcome> Outcomes);
-
-public enum BranchSiteKind
-{
-    If,
-
-    Match,
-
-    Guard,
-
-    Table,
-
-    Condition,
-
-    Check,
-
-    Arrow,
-
-    Otherwise,
-}
 
 internal sealed class BranchTableSession
 {

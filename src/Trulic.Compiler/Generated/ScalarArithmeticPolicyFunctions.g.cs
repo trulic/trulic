@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 
@@ -142,7 +143,7 @@ public static class ScalarArithmeticPolicyFunctions
     {
         #line default
         #line 125 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-        if (((global::Trulic.Runtime.TrulicEquality.AreEqual<NumericKind>(left, NumericKind.Decimal)) || (global::Trulic.Runtime.TrulicEquality.AreEqual<NumericKind>(right, NumericKind.Decimal))))
+        if (((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<NumericKind>(left, NumericKind.Decimal)) || (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<NumericKind>(right, NumericKind.Decimal))))
         {
             #line 126 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
             return ArithmeticResult.Denotes("Rational");
@@ -177,7 +178,7 @@ public static class ScalarArithmeticPolicyFunctions
     {
         #line default
         #line 155 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(op, "+")))
+        if ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(op, "+")))
         {
             #line 156 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
             return ArithmeticResult.Denotes("String");
@@ -291,7 +292,7 @@ public static class ScalarArithmeticPolicyFunctions
         if (IsOrderingOperator(op))
         {
             #line 241 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-            if ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(left, right)))
+            if ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(left, right)))
             {
                 #line 242 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
                 if (OrdersOnTimeline(left))
@@ -365,11 +366,11 @@ public static class ScalarArithmeticPolicyFunctions
         string @__trulic_match_subject10 = op;
         {
             if (@__trulic_match_subject10 is "!=")
-                return (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(boundSign, 0));
+                return (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(boundSign, 0));
         }
         {
             if (@__trulic_match_subject10 is "==")
-                return (!global::Trulic.Runtime.TrulicEquality.AreEqual<long>(boundSign, 0));
+                return (!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(boundSign, 0));
         }
         {
             if (@__trulic_match_subject10 is ">")

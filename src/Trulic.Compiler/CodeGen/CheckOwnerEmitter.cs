@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -15,7 +16,7 @@ internal static class CheckOwnerEmitter
         int index,
         IReadOnlyList<(string Name, string Type)> parameters) =>
         session.Expressions.EmittingModuleName is null ? session.Expressions.Emit(check.Condition)
-            : $"__Check{index}({string.Join(", ", Parameters(session, check, parameters).Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)))})";
+            : $"__Check{index}({string.Join(", ", Parameters(session, check, parameters).Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name)))})";
 
     internal static HashSet<string> References(AstNode condition, IEnumerable<string> names)
     {
@@ -49,7 +50,7 @@ internal static class CheckOwnerEmitter
             for (var i = 0; i < checks.Count; i++)
             {
                 var check = checks[i];
-                var signature = string.Join(", ", Parameters(session, check, parameters).Select(p => $"{p.Type} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}"));
+                var signature = string.Join(", ", Parameters(session, check, parameters).Select(p => $"{p.Type} {CSharpSpelling.EscapeCSharpIdentifier(p.Name)}"));
                 sb.AppendLine($"    private static bool __Check{i}({signature}) => {session.Expressions.Emit(check.Condition)};");
             }
             return;
@@ -64,10 +65,10 @@ internal static class CheckOwnerEmitter
             {
                 var check = checks[i];
                 var condition = session.Expressions.EmitCheckCondition(check.Condition);
-                var signature = string.Join(", ", Parameters(session, check, parameters).Select(p => $"{p.Type} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}"));
+                var signature = string.Join(", ", Parameters(session, check, parameters).Select(p => $"{p.Type} {CSharpSpelling.EscapeCSharpIdentifier(p.Name)}"));
                 sb.AppendLine($"    private static bool __Check{i}({signature})");
                 sb.AppendLine("    {");
-                sb.AppendLine($"        long __call = {vc}.IsActive ? {vc}.EnterCheckCall(\"{CommonEmitter.EscapeStringLiteral(Analysis.CheckOwners.CheckTarget(module, name))}\", {i}) : -1;");
+                sb.AppendLine($"        long __call = {vc}.IsActive ? {vc}.EnterCheckCall(\"{CSharpSpelling.EscapeStringLiteral(Analysis.CheckOwners.CheckTarget(module, name))}\", {i}) : -1;");
                 sb.AppendLine("        try");
                 sb.AppendLine("        {");
                 sb.AppendLine($"            return {vc}.Exited<bool>(__call, 0, {check.Condition.End?.Line ?? check.Condition.Location.Line}, {condition});");

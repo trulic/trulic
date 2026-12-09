@@ -32,7 +32,7 @@ public sealed class DiscardedOutcomeAnalyzer : DiagnosticAnalyzer
             var outcome = runtime.GetTypeByMetadataName("Trulic.Runtime.DomainOutcome`1");
             var parse = runtime.GetTypeByMetadataName("Trulic.Runtime.ParseResult`1");
             var option = runtime.GetTypeByMetadataName("Trulic.Runtime.Option`1");
-            var validator = runtime.GetTypeByMetadataName("Trulic.Runtime.TrulicAliasValidatorAttribute");
+            var validator = runtime.GetTypeByMetadataName("Trulic.Runtime.Internal.TrulicAliasValidatorAttribute");
 
             start.RegisterOperationAction(context =>
             {

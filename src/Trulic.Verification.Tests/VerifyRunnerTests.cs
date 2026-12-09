@@ -473,7 +473,7 @@ public class VerifyRunnerTests : IDisposable
 
         var skipped = Assert.Single(run.SkippedClaims);
         Assert.Equal("Test.Skip.Wrong", skipped.TargetFunction);
-        Assert.Equal(Trulic.Runtime.Verification.ClaimKind.Forall, skipped.Kind);
+        Assert.Equal(Trulic.Runtime.Internal.Verification.ClaimKind.Forall, skipped.Kind);
         Assert.DoesNotContain(run.Results, r => r.TargetFunction == "Test.Skip.Wrong" && r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
         var rightProof = Assert.Single(run.Results, r => r.TargetFunction == "Test.Skip.Right" && r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Verified, rightProof.State);

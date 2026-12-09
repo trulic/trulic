@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using Trulic.Cli.Build;
 using Trulic.Compiler.Config;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Testing;
 using Trulic.Verification;
 using Xunit;

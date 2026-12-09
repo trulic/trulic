@@ -10,7 +10,7 @@ using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Internal;
 
 namespace Trulic.Verification.Mutation;
@@ -176,7 +176,7 @@ internal sealed class MutationOutcomeCache
             Message: r.NoOutcome ? CapturingRunContext.NoOutcomeMessage : null,
             TargetFunction: r.TargetFunction)).ToList();
         return new ExecutionStage.RunFragment(
-            [], rows, new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>(),
+            [], rows, new Dictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>>(),
             stored.Executed);
     }
 

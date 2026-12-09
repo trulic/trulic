@@ -6,7 +6,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Formatting;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 
 namespace Trulic.Verification.Coverage;
 
@@ -148,7 +148,7 @@ public static class CallerRows
     private static string Gave(CallRecord call, IReadOnlyList<RejectionKind> channels, IReadOnlyList<ModuleDecl> modules,
         Trulic.Compiler.Config.TrulicProjectConfig? config)
     {
-        var result = call.Result ?? Trulic.Runtime.TrulicRender.Absent;
+        var result = call.Result ?? Trulic.Runtime.Internal.TrulicRender.Absent;
         return call.Exit switch
         {
             CallExit.Returned => result,

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO.Hashing;
 using System.Threading;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 
 namespace Trulic.Verification.Internal;
 
@@ -247,14 +247,14 @@ internal sealed class CapturingRunContext
         {
             try
             {
-                return (value is Trulic.Runtime.IRejectionUnion union ? union.Kind : value)?.GetType().FullName;
+                return (value is Trulic.Runtime.Internal.IRejectionUnion union ? union.Kind : value)?.GetType().FullName;
             }
             catch (Exception) { return null; }
         }
 
         private static string Render(object? value)
         {
-            try { return Trulic.Runtime.TrulicRender.Describe(value) ?? Trulic.Runtime.TrulicRender.Absent; }
+            try { return Trulic.Runtime.Internal.TrulicRender.Describe(value) ?? Trulic.Runtime.Internal.TrulicRender.Absent; }
             catch (Exception failure) { return Unrenderable(failure.GetType()); }
         }
 

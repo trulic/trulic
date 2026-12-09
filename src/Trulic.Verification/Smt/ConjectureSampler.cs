@@ -7,6 +7,8 @@ using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Syntax;
 using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Verification.Smt;
@@ -143,7 +145,7 @@ public sealed partial class ConjectureSampler
     }
 
     internal static VerificationFailureReason? OperationalReason(Exception exception) =>
-        exception is EncoderResourceException || Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(exception)
+        exception is EncoderResourceException || Trulic.Runtime.Internal.Verification.VerificationContext.IsOperationalFailure(exception)
             ? VerificationFailureReason.OperationalResourceFailure : null;
 
     private static Result SampleCore(
@@ -467,7 +469,7 @@ public sealed partial class ConjectureSampler
             if (fn.Capabilities.Any(capability =>
                     string.Equals(Capabilities.Resolve(capability), "Collation", StringComparison.Ordinal))
                 && !callEnv.ContainsKey("Collation"))
-                callEnv["Collation"] = Runtime.Verification.CanonicalCapabilityDefaults.Collation;
+                callEnv["Collation"] = Runtime.Internal.Verification.CanonicalCapabilityDefaults.Collation;
 
             object lhs;
             interp.Enter(fn);
@@ -1376,7 +1378,7 @@ public sealed partial class ConjectureSampler
         {
             RecordValue record when record.Fields.TryGetValue(name, out var field) => field,
             System.Collections.IList list when name == "Length" => (BigInteger)list.Count,
-            string text when name == "Length" => (BigInteger)Trulic.Runtime.TrulicString.Length(text),
+            string text when name == "Length" => (BigInteger)Trulic.Runtime.Internal.TrulicString.Length(text),
             _ => null,
         };
 
@@ -1644,7 +1646,7 @@ public sealed partial class ConjectureSampler
             var operand = Eval(rounded.Operand, env);
             return rounded.Increment is { } increment
                 ? ToRational(operand).Round(ToRational(Eval(increment, env)), mode)
-                : Trulic.Runtime.TrulicMath.Round(ToRational(operand), rounded.DecimalPlaces, mode);
+                : Trulic.Runtime.Internal.TrulicMath.Round(ToRational(operand), rounded.DecimalPlaces, mode);
         }
 
         private object EvalUnary(UnaryExpr u, Dictionary<string, object> env)
@@ -1718,8 +1720,8 @@ public sealed partial class ConjectureSampler
                 if (bl < long.MinValue || bl > long.MaxValue || br < long.MinValue || br > long.MaxValue)
                     throw new InterpreterUnknownException($"`{intrinsicName}` operand out of Integer range");
                 return new BigInteger(intrinsicName == "mod"
-                    ? Trulic.Runtime.TrulicMath.ModInteger((long)bl, (long)br)
-                    : Trulic.Runtime.TrulicMath.RemInteger((long)bl, (long)br));
+                    ? Trulic.Runtime.Internal.TrulicMath.ModInteger((long)bl, (long)br)
+                    : Trulic.Runtime.Internal.TrulicMath.RemInteger((long)bl, (long)br));
             }
 
             if (call.Target is MemberAccessExpr { MemberName: "sort" } member)
@@ -1789,8 +1791,8 @@ public sealed partial class ConjectureSampler
             result = member.MemberName switch
             {
                 "contains" => text.Contains(value, StringComparison.Ordinal),
-                "startsWith" => Trulic.Runtime.TrulicString.StartsWith(text, value),
-                "endsWith" => Trulic.Runtime.TrulicString.EndsWith(text, value),
+                "startsWith" => Trulic.Runtime.Internal.TrulicString.StartsWith(text, value),
+                "endsWith" => Trulic.Runtime.Internal.TrulicString.EndsWith(text, value),
                 _ => result,
             };
             return member.MemberName is "contains" or "startsWith" or "endsWith";
@@ -1828,7 +1830,7 @@ public sealed partial class ConjectureSampler
                 ? Runtime.Collation.Ordinal
                 : Eval(arguments[1], env) as Runtime.Collation
                     ?? throw new InterpreterUnknownException("`sort` collation is unavailable");
-            return Trulic.Runtime.TrulicSort.TrulicSortBy(values, Select, collation).ToList();
+            return Trulic.Runtime.Internal.TrulicSort.TrulicSortBy(values, Select, collation).ToList();
         }
 
         public static void RequireChecksPass(

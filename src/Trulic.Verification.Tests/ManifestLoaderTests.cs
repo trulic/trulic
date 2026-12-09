@@ -20,7 +20,7 @@ public class ManifestLoaderTests
     private const string ManifestFixture = """
         using System;
         using System.Collections.Generic;
-        using Trulic.Runtime.Verification;
+        using Trulic.Runtime.Internal.Verification;
 
         namespace Fixture.Verification;
 
@@ -80,7 +80,7 @@ public class ManifestLoaderTests
     {
         var multiModuleFixture = """
             using System.Collections.Generic;
-            using Trulic.Runtime.Verification;
+            using Trulic.Runtime.Internal.Verification;
 
             namespace ModuleA.Verification
             {
@@ -125,14 +125,14 @@ public class ManifestLoaderTests
         using System;
         using System.Collections.Generic;
 
-        namespace Trulic.Runtime.Verification
+        namespace Trulic.Runtime.Internal.Verification
         {
             public sealed record VerifyEntry(string Name, int Line);
         }
 
         namespace Fixture.Verification
         {
-            using Trulic.Runtime.Verification;
+            using Trulic.Runtime.Internal.Verification;
 
             internal static class __TrulicVerificationManifest
             {
@@ -157,7 +157,7 @@ public class ManifestLoaderTests
 
         // Both runtime identities must be named: the reader has to see which
         // two assemblies disagree, not just that something failed.
-        var ours = typeof(Trulic.Runtime.Verification.VerifyEntry).Assembly.GetName();
+        var ours = typeof(Trulic.Runtime.Internal.Verification.VerifyEntry).Assembly.GetName();
         var theirs = assembly.GetName();
         Assert.Contains(ours.Name!, problem.Message, StringComparison.Ordinal);
         Assert.Contains(theirs.Name!, problem.Message, StringComparison.Ordinal);
@@ -189,7 +189,7 @@ public class ManifestLoaderTests
     {
         var fixture = """
             using System.Collections.Generic;
-            using Trulic.Runtime.Verification;
+            using Trulic.Runtime.Internal.Verification;
 
             namespace Descriptors.Verification;
 
@@ -216,7 +216,7 @@ public class ManifestLoaderTests
             new[] { "forall_F_p", "forall_F_c" },
             discovery.Descriptors.Select(d => d.Name));
         Assert.Equal(
-            new[] { Trulic.Runtime.Verification.ClaimKind.Forall, Trulic.Runtime.Verification.ClaimKind.Forall },
+            new[] { Trulic.Runtime.Internal.Verification.ClaimKind.Forall, Trulic.Runtime.Internal.Verification.ClaimKind.Forall },
             discovery.Descriptors.Select(d => d.Kind));
     }
 
@@ -250,7 +250,7 @@ public class ManifestLoaderTests
         if (referenceTrulicRuntime)
         {
             references = references.Append(MetadataReference.CreateFromFile(
-                typeof(Trulic.Runtime.Verification.VerifyEntry).Assembly.Location));
+                typeof(Trulic.Runtime.Internal.Verification.VerifyEntry).Assembly.Location));
         }
 
         var compilation = CSharpCompilation.Create(

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 

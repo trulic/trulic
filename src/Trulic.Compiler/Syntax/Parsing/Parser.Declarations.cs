@@ -2357,7 +2357,7 @@ public sealed partial class Parser
         if (Trulic.Compiler.Analysis.TransitionPatterns.StateName(pattern) is null)
         {
             throw Error(
-                $"a {role} names a case, found `{Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(pattern)}`",
+                $"a {role} names a case, found `{Trulic.Compiler.Syntax.TrulicExpressionFormatter.Format(pattern)}`",
                 start,
                 help: role == "source"
                     ? "start the arrow from a state, and bind its value after it: `Hold h => ...`"
@@ -2370,7 +2370,7 @@ public sealed partial class Parser
                 var state = Trulic.Compiler.Analysis.TransitionPatterns.StateName(pattern);
                 throw Error(
                     $"a {role} pattern reads no nested destructure or path, and "
-                    + $"`{Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(test)}` is one",
+                    + $"`{Trulic.Compiler.Syntax.TrulicExpressionFormatter.Format(test)}` is one",
                     start,
                     help: role == "source"
                         ? $"bind the whole case and read the field in a `when` guard: `{state} s => … when s.…`"
@@ -2378,7 +2378,7 @@ public sealed partial class Parser
                     code: DiagnosticCodes.ReservedTransitionForm);
             }
             throw Error(
-                $"a {role} pattern binds names; `{Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(test)}` tests a value, which is reserved",
+                $"a {role} pattern binds names; `{Trulic.Compiler.Syntax.TrulicExpressionFormatter.Format(test)}` tests a value, which is reserved",
                 start,
                 help: "bind it to a name and test it in a `when` guard: `... when name == ...`",
                 code: DiagnosticCodes.ReservedTransitionForm);

@@ -460,7 +460,7 @@ internal static class MutationSchema
     private static IEnumerable<string> NamesIn(SyntaxNode body)
     {
         var deferred = body.Ancestors().OfType<ClassDeclarationSyntax>()
-            .Any(c => c.Identifier.ValueText == Trulic.Compiler.CodeGen.EmittedTypeNames.ManifestClass);
+            .Any(c => c.Identifier.ValueText == Trulic.Compiler.Naming.EmittedTypeNames.ManifestClass);
         return body.DescendantNodesAndSelf(n => !deferred || n is not AnonymousFunctionExpressionSyntax)
             .OfType<SimpleNameSyntax>()
             .Select(n => n.Identifier.ValueText);

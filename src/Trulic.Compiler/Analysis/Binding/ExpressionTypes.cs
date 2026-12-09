@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Lowering;
 using ArithmeticPolicy = Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 
 namespace Trulic.Compiler.Analysis.Binding;
@@ -1184,7 +1185,7 @@ internal static class ExpressionTypes
         QualifiedIdentifierExpr path, ModuleAnalysis analysis)
     {
         if (path.Parts.Count != 2) return null;
-        return CodeGen.ExpressionEmitter.IntrinsicValueDenotes(path.Parts[0], path.Parts[1])
+        return IntrinsicConstructorTable.IntrinsicValueDenotes(path.Parts[0], path.Parts[1])
             is { } denoted
             ? NoCompetingCallee(path, denoted, analysis)
             : null;
@@ -1194,7 +1195,7 @@ internal static class ExpressionTypes
         QualifiedIdentifierExpr path, int arity, ModuleAnalysis analysis)
     {
         if (path.Parts.Count != 2) return null;
-        var denoted = CodeGen.ExpressionEmitter.IntrinsicConstructorDenotes(
+        var denoted = IntrinsicConstructorTable.IntrinsicConstructorDenotes(
             path.Parts[0], path.Parts[1], arity);
         return denoted is null ? null : NoCompetingCallee(path, denoted, analysis);
     }
@@ -1767,10 +1768,10 @@ internal static class ExpressionTypes
     public static string DescribeInput(AstNode input) => input switch
     {
         IdentifierExpr id => id.Name,
-        LiteralExpr literal => CodeGen.TrulicExpressionFormatter.Format(literal),
+        LiteralExpr literal => Syntax.TrulicExpressionFormatter.Format(literal),
         QualifiedIdentifierExpr q => string.Join(".", q.Parts),
         MemberAccessExpr m => $"{DescribeInput(m.Object)}.{m.MemberName}",
-        IndexExpr i => $"{DescribeInput(i.Collection)}[{CodeGen.TrulicExpressionFormatter.Format(i.Index)}]",
+        IndexExpr i => $"{DescribeInput(i.Collection)}[{Syntax.TrulicExpressionFormatter.Format(i.Index)}]",
         // A call result as written, with its arguments elided (#1110).
         CallExpr c => $"{DescribeInput(c.Target)}({(c.Arguments.Count == 0 ? "" : "…")})",
         IfExpr => "if (…)",

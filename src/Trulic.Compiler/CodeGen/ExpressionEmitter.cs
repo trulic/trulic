@@ -1,6 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -333,7 +336,7 @@ internal sealed partial class ExpressionEmitSession
         _variantOwnerCSharpNames is not null
         && _variantOwnerCSharpNames.TryGetValue(ownerName, out var resolved)
             ? resolved
-            : CommonEmitter.MapVariantOwner(ownerName, _namesOwnedInCSharp);
+            : HostTypeMapping.MapVariantOwner(ownerName, _namesOwnedInCSharp);
 
     private Dictionary<string, string>? _variantOwnerCSharpNames;
 
@@ -1084,78 +1087,17 @@ internal sealed partial class ExpressionEmitSession
         return map;
     }
 
-    public static IReadOnlyDictionary<string, IReadOnlyCollection<string>> BuildImportedTypesByQualifier(
-        Ast.ModuleDecl module,
-        IReadOnlyDictionary<string, Ast.ModuleDecl>? moduleLookup)
-    {
-        var map = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal);
-        if (moduleLookup is null) return map;
-
-        var shadowed = Analysis.Binding.BoundNames.OfModule(module, moduleLookup.Values);
-
-        foreach (var import in module.Imports)
-        {
-            if (!moduleLookup.TryGetValue(import.ModulePath, out var source))
-                continue;
-
-            var selected = import.TypeList.Count > 0
-                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                : null;
-            var names = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var name in EmittedTypeNames.DeclaredIn(source))
-                if (selected is null || selected.Contains(name))
-                    names.Add(name);
-            if (names.Count == 0)
-                continue;
-
-            foreach (var qualifier in Analysis.ImportBindings.QualifiersOf(import))
-            {
-                if (shadowed.Contains(qualifier.Split('.')[0]))
-                    continue;
-
-                if (map.TryGetValue(qualifier, out var existing))
-                {
-                    var merged = new HashSet<string>(existing, StringComparer.Ordinal);
-                    merged.UnionWith(names);
-                    map[qualifier] = merged;
-                }
-                else
-                {
-                    map[qualifier] = names;
-                }
-            }
-        }
-
-        return map;
-    }
-
     internal IReadOnlyList<string> StripImportQualifier(IReadOnlyList<string> parts)
         => StripImportQualifier(parts, _importedTypesByQualifier);
 
     internal IReadOnlyList<string> StripImportQualifier(
         IReadOnlyList<string> parts,
-        IReadOnlyDictionary<string, IReadOnlyCollection<string>>? importedTypesByQualifier)
-    {
-        if (importedTypesByQualifier is null || parts.Count < 3)
-            return parts;
-
-        for (var take = parts.Count - 2; take >= 1; take--)
-        {
-            var qualifier = take == 1 ? parts[0] : string.Join(".", parts.Take(take));
-            if (importedTypesByQualifier.TryGetValue(qualifier, out var types)
-                && types.Contains(parts[take]))
-            {
-                return parts.Skip(take).ToList();
-            }
-            if (_hiddenTypesByQualifier is not null
-                && _hiddenTypesByQualifier.TryGetValue((qualifier, parts[take]), out var declaring))
-            {
-                return [Common.ResolveDeclaredTypeName(declaring, parts[take]), .. parts.Skip(take + 1)];
-            }
-        }
-
-        return parts;
-    }
+        IReadOnlyDictionary<string, IReadOnlyCollection<string>>? importedTypesByQualifier) =>
+        ImportQualifiers.Strip(parts, importedTypesByQualifier, (qualifier, type) =>
+            _hiddenTypesByQualifier is not null
+            && _hiddenTypesByQualifier.TryGetValue((qualifier, type), out var declaring)
+                ? Common.ResolveDeclaredTypeName(declaring, type)
+                : null);
 
     internal IReadOnlyList<string> EmittedPathParts(
         IReadOnlyList<string> parts,
@@ -1197,7 +1139,7 @@ internal sealed partial class ExpressionEmitSession
         // A fragment with no typed table leaves the record's type to the host too.
         var typeArgument = csharpType == UntypedFragment ? "" : $"<{csharpType}>";
         return $"{ResetLineMapping(indent)}{indent}{EmittedTypeNames.VerificationContext}.{method}{typeArgument}"
-            + $"({id}, \"{CommonEmitter.EscapeStringLiteral(sourceName)}\", {csharpName});\n";
+            + $"({id}, \"{CSharpSpelling.EscapeStringLiteral(sourceName)}\", {csharpName});\n";
     }
 
     internal string EmitAtCheckedSlot(AstNode value, TypeRef? targetType)
@@ -1223,7 +1165,7 @@ internal sealed partial class ExpressionEmitSession
                 || value is ListExpr or SomeExpr
                 || IsUntypedNone(value)
                 || value is LiteralExpr { Kind: LiteralKind.String } literal
-                && CommonEmitter.EmitStringLiteralScalar(resolved.Base.Type.Name, EmitLiteral(literal)) is not null))
+                && HostTypeMapping.EmitStringLiteralScalar(resolved.Base.Type.Name, EmitLiteral(literal)) is not null))
         {
             return LandUpThePath(EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true), resolved);
         }
@@ -1388,7 +1330,7 @@ internal sealed partial class ExpressionEmitSession
             return EmitResultsAtSlot(value, branchSlot);
         if (targetType is not null
             && value is LiteralExpr { Kind: LiteralKind.String } strLit
-            && CommonEmitter.EmitStringLiteralScalar(targetType.Name, EmitLiteral(strLit)) is { } scalar)
+            && HostTypeMapping.EmitStringLiteralScalar(targetType.Name, EmitLiteral(strLit)) is { } scalar)
         {
             return scalar;
         }
@@ -1550,17 +1492,6 @@ internal sealed partial class ExpressionEmitSession
         && Analysis.Binding.ListBuilders.IsRepeat(call)
         && IntrinsicConstructorFor(call) is not null;
 
-    public static bool CanEmit(AstNode node) => node switch
-    {
-        LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr or BinaryExpr
-            or UnaryExpr or CallExpr or MemberAccessExpr or IndexExpr or WithExpr
-            or MatchExpr or TableExpr or ConstructExpr or SomeExpr or NoneExpr
-            or IfExpr or ListExpr or RoundedExpr or FieldAssignment
-            or LambdaExpr => true,
-        ExprStatement es => CanEmit(es.Expression),
-        _ => false,
-    };
-
     private static string Unwrapped(string read) =>
         System.Text.RegularExpressions.Regex.IsMatch(read, @"^@?[A-Za-z_][\w.@]*$") ? $"{read}.Value" : $"({read}).Value";
 
@@ -1573,7 +1504,7 @@ internal sealed partial class ExpressionEmitSession
             LiteralExpr { Kind: LiteralKind.String } lit
                 when _literalOperandTypes is { } typed
                      && typed.TryGetValue(lit.Location, out var scalarType)
-                     && CommonEmitter.EmitStringLiteralScalar(scalarType, EmitLiteral(lit)) is { } scalar => scalar,
+                     && HostTypeMapping.EmitStringLiteralScalar(scalarType, EmitLiteral(lit)) is { } scalar => scalar,
             LiteralExpr lit => EmitLiteral(lit),
             IdentifierExpr id => EmitIdentifier(id),
             QualifiedIdentifierExpr bytesQualified
@@ -1623,7 +1554,7 @@ internal sealed partial class ExpressionEmitSession
                 + "via SubjectApplicationLowerer before emission."),
             _ => throw new InvalidOperationException(
                 $"ExpressionEmitter cannot lower {node.GetType().Name} as a C# expression; "
-                + "it is not expression-emittable (see ExpressionEmitter.CanEmit / TRULIC2050)."),
+                + "it is not expression-emittable (see BodyFlow.CanEmit / TRULIC2050)."),
         };
         return _typeAnalysis?.Typed.Unwraps(node) == true ? Unwrapped(read) : read;
     }
@@ -1842,7 +1773,7 @@ internal sealed partial class ExpressionEmitSession
         switch (node)
         {
             case LetStatement let:
-                var letName = CommonEmitter.EscapeCSharpIdentifier(let.Name);
+                var letName = CSharpSpelling.EscapeCSharpIdentifier(let.Name);
                 string letType;
                 if (StatementRulePropagates(let.Value, resultErrorType, rejectingFunctions))
                 {
@@ -2181,7 +2112,7 @@ internal sealed partial class ExpressionEmitSession
 
     private static string EmitLiteral(LiteralExpr lit) => lit.Kind switch
     {
-        LiteralKind.String => $"\"{CommonEmitter.EscapeStringLiteral(lit.RawValue)}\"",
+        LiteralKind.String => $"\"{CSharpSpelling.EscapeStringLiteral(lit.RawValue)}\"",
         LiteralKind.Integer => EmitIntegerLiteral(lit.RawValue),
         LiteralKind.Decimal => $"global::Trulic.Runtime.Rational.ParseExact(\"{lit.RawValue}\")",
         LiteralKind.Boolean => lit.RawValue.ToLowerInvariant(),
@@ -2235,7 +2166,7 @@ internal sealed partial class ExpressionEmitSession
         var typeHeaded = false;
         string path;
         if (count >= 2
-            && IntrinsicValueDenotes(qid.Parts[0], qid.Parts[1]) is { } denotes
+            && IntrinsicConstructorTable.IntrinsicValueDenotes(qid.Parts[0], qid.Parts[1]) is { } denotes
             && HeadIsTheBuiltIn(qid))
         {
             path = denotes == "Bytes"
@@ -2319,7 +2250,7 @@ internal sealed partial class ExpressionEmitSession
                                ? _typeAnalysis?.Typed.TypeOf(path)
                                : _typeAnalysis?.Typed.PathPrefixTypeOf(path.Location, index + 1),
                            segment: true))
-                   ?? $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(segment)}",
+                   ?? $"{receiver}.{CSharpSpelling.EscapeCSharpIdentifier(segment)}",
             _ => DeclaredMember(UnwrapAliasOfADeclaration(ownerType, segment, receiver), segment),
         };
     }
@@ -2383,7 +2314,7 @@ internal sealed partial class ExpressionEmitSession
             return null;
         // Type-qualified, so a property of the owner's name cannot take it.
         return $"{Common.ResolveDeclaredTypeName(module, prefix.Owner.Name)}."
-               + CommonEmitter.EscapeCSharpIdentifier(qualified.Parts[prefix.Parts - 1]);
+               + CSharpSpelling.EscapeCSharpIdentifier(qualified.Parts[prefix.Parts - 1]);
     }
 
     private string? HiddenOwnerVariantTarget(AstNode target, int? count = null, Analysis.Binding.Symbol.Variant? prefixCase = null)
@@ -2414,14 +2345,14 @@ internal sealed partial class ExpressionEmitSession
         var spelled = owner.TypeArguments.Count > 0
             ? Common.SpellBoundType(owner, BoundTypeNamespace)
             : Common.ResolveEmissionTypeName(module, domain.Name);
-        return $"{spelled}.{CommonEmitter.EscapeCSharpIdentifier(variant.Name)}";
+        return $"{spelled}.{CSharpSpelling.EscapeCSharpIdentifier(variant.Name)}";
     }
 
     private string DeclaredMember(string receiver, string member, bool declared = false)
     {
         if (!declared && _callTargetDepth == 0 && Analysis.IntrinsicMemberCalls.IsReserved(member))
             throw new UnlowerableMemberException(member);
-        return $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(member)}";
+        return $"{receiver}.{CSharpSpelling.EscapeCSharpIdentifier(member)}";
     }
 
     private string EmitIdentifier(IdentifierExpr id)
@@ -2429,7 +2360,7 @@ internal sealed partial class ExpressionEmitSession
         var symbol = _typeAnalysis?.Typed.SymbolOf(id);
         return symbol is Analysis.Binding.Symbol.LambdaParam
                 or Analysis.Binding.Symbol.Let or Analysis.Binding.Symbol.ArmBinder
-            ? CommonEmitter.EscapeCSharpIdentifier(id.Name)
+            ? CSharpSpelling.EscapeCSharpIdentifier(id.Name)
             : EmitName(id.Name);
     }
 
@@ -2440,8 +2371,8 @@ internal sealed partial class ExpressionEmitSession
         "false" => "false",
         _ when Analysis.Capabilities.Resolve(name) is { } capability
                && EnclosingBodyDeclares(capability) =>
-            CommonEmitter.CapabilityReference(capability),
-        _ => CommonEmitter.EscapeCSharpIdentifier(name)
+            CSharpSpelling.CapabilityReference(capability),
+        _ => CSharpSpelling.EscapeCSharpIdentifier(name)
     };
 
     private bool EnclosingBodyDeclares(string capability) =>
@@ -2563,7 +2494,7 @@ internal sealed partial class ExpressionEmitSession
                 Emit(node),
                 OrderingOperandType(node) is { } type ? analysis.ResolveBaseType(type)?.AliasHops ?? 0 : 0),
         };
-        var call = CommonEmitter.OrderingCall(
+        var call = CSharpSpelling.OrderingCall(
             Common.SpellBoundType(option, BoundTypeNamespace), Operand(bin.Left), Operand(bin.Right));
         return $"({call} {bin.Operator} 0)";
     }
@@ -2593,7 +2524,7 @@ internal sealed partial class ExpressionEmitSession
             && types.TryGetValue(literal.Location, out var trulicType))
         {
             if (literal.Kind == LiteralKind.String
-                && CommonEmitter.EmitStringLiteralScalar(trulicType, EmitLiteral(literal)) is { } scalar)
+                && HostTypeMapping.EmitStringLiteralScalar(trulicType, EmitLiteral(literal)) is { } scalar)
             {
                 return scalar;
             }
@@ -2993,7 +2924,7 @@ internal sealed partial class ExpressionEmitSession
             for (var i = union.Variants.Count - 1; i >= 0; i--)
             {
                 var variant = union.Variants[i];
-                var record = $"{from}.{TypeEmitter.InlineVariantsHolder}.{variant.Name}";
+                var record = $"{from}.{ReservedMemberNames.InlineVariantsHolder}.{variant.Name}";
                 var item = $"__variant{depth}_{i}";
                 if (variant.Fields.Count == 0)
                 {
@@ -3019,7 +2950,7 @@ internal sealed partial class ExpressionEmitSession
         var arms = new List<string>(union.Variants.Count + 1);
         foreach (var variant in union.Variants)
         {
-            var record = $"{from}.{TypeEmitter.InlineVariantsHolder}.{variant.Name}";
+            var record = $"{from}.{ReservedMemberNames.InlineVariantsHolder}.{variant.Name}";
             if (variant.Fields.Count == 0)
             {
                 arms.Add($"{record} => {to}.{variant.Name}");
@@ -3320,58 +3251,27 @@ internal sealed partial class ExpressionEmitSession
         new(".Flatten", null, MemberLoweringRoute.Flatten, MemberContractOwner.IntrinsicSignature),
     ];
 
-    private sealed record IntrinsicConstructor(
-        int? Arity, Func<IReadOnlyList<string>, string> Lower, string? Denotes = null);
-
-    private static readonly Dictionary<(string Head, string Member), IntrinsicConstructor> IntrinsicConstructors = new()
+    private static string LowerIntrinsicConstructor(IntrinsicConstructorKind kind, IReadOnlyList<string> args) => kind switch
     {
-        [("List", "Repeat")] = new(2, args => $"{EmittedTypeNames.TrulicList}.Repeat({args[0]}, {args[1]})"),
-        [("Bytes", "FromHex")] = new(
-            null, args => $"{EmittedTypeNames.TrulicBytes}.FromHex({SoleArgument(args)})", "Bytes"),
-        [("Bytes", "FromString")] = new(
-            null, args => $"{EmittedTypeNames.TrulicBytes}.FromUtf8({SoleArgument(args)})", "Bytes"),
-        [("Zone", "FixedOffset")] = new(
-            2, args => $"{EmittedTypeNames.Zone}.FixedOffset({args[0]}, {args[1]})", "Zone"),
-        [("Zone", "Of")] = new(1, args => $"{EmittedTypeNames.Zone}.Named({args[0]})", "Zone"),
-        [("CalendarDuration", "Of")] = new(
-            3, args => $"{EmittedTypeNames.CalendarDuration}.Of({args[0]}, {args[1]}, {args[2]})", "CalendarDuration"),
-        [("CalendarDuration", "Years")] = new(
-            1, args => $"{EmittedTypeNames.CalendarDuration}.OfYears({args[0]})", "CalendarDuration"),
-        [("CalendarDuration", "Months")] = new(
-            1, args => $"{EmittedTypeNames.CalendarDuration}.OfMonths({args[0]})", "CalendarDuration"),
-        [("CalendarDuration", "Days")] = new(
-            1, args => $"{EmittedTypeNames.CalendarDuration}.OfDays({args[0]})", "CalendarDuration"),
+        IntrinsicConstructorKind.ListRepeat => $"{EmittedTypeNames.TrulicList}.Repeat({args[0]}, {args[1]})",
+        IntrinsicConstructorKind.BytesFromHex => $"{EmittedTypeNames.TrulicBytes}.FromHex({SoleArgument(args)})",
+        IntrinsicConstructorKind.BytesFromString => $"{EmittedTypeNames.TrulicBytes}.FromUtf8({SoleArgument(args)})",
+        IntrinsicConstructorKind.ZoneFixedOffset => $"{EmittedTypeNames.Zone}.FixedOffset({args[0]}, {args[1]})",
+        IntrinsicConstructorKind.ZoneOf => $"{EmittedTypeNames.Zone}.Named({args[0]})",
+        IntrinsicConstructorKind.CalendarDurationOf => $"{EmittedTypeNames.CalendarDuration}.Of({args[0]}, {args[1]}, {args[2]})",
+        IntrinsicConstructorKind.CalendarDurationYears => $"{EmittedTypeNames.CalendarDuration}.OfYears({args[0]})",
+        IntrinsicConstructorKind.CalendarDurationMonths => $"{EmittedTypeNames.CalendarDuration}.OfMonths({args[0]})",
+        IntrinsicConstructorKind.CalendarDurationDays => $"{EmittedTypeNames.CalendarDuration}.OfDays({args[0]})",
+        _ => throw new InvalidOperationException($"Unhandled intrinsic constructor kind: {kind}"),
     };
 
     private static string SoleArgument(IReadOnlyList<string> args) => args.Count == 1 ? args[0] : "";
 
-    internal static IReadOnlyCollection<(string Head, string Member)> IntrinsicConstructorNames { get; } =
-        new ReadOnlyCollection<(string, string)>([.. IntrinsicConstructors.Keys]);
-
-    private static readonly Dictionary<(string Head, string Member), string> IntrinsicValues = new()
-    {
-        [("Bytes", "Empty")] = "Bytes",
-        [("Uuid", "Empty")] = "Uuid",
-    };
-
-    internal static string? IntrinsicValueDenotes(string head, string member) =>
-        IntrinsicValues.TryGetValue((head, member), out var denotes) ? denotes : null;
-
-    internal static IReadOnlyCollection<(string Head, string Member)> IntrinsicValueNames { get; } =
-        new ReadOnlyCollection<(string, string)>([.. IntrinsicValues.Keys]);
-
-    internal static string? IntrinsicConstructorDenotes(string head, string member, int arguments) =>
-        IntrinsicConstructors.TryGetValue((head, member), out var constructor)
-        && (constructor.Arity is null || constructor.Arity == arguments)
-            ? constructor.Denotes
-            : null;
-
-    private IntrinsicConstructor? IntrinsicConstructorFor(CallExpr call) =>
+    private Func<IReadOnlyList<string>, string>? IntrinsicConstructorFor(CallExpr call) =>
         call.Target is QualifiedIdentifierExpr { Parts.Count: 2 } target
-        && IntrinsicConstructors.TryGetValue((target.Parts[0], target.Parts[1]), out var constructor)
+        && IntrinsicConstructorTable.SignatureOf(target.Parts[0], target.Parts[1], call.Arguments.Count) is { } signature
         && HeadIsTheBuiltIn(target)
-        && (constructor.Arity is null || constructor.Arity == call.Arguments.Count)
-            ? constructor
+            ? args => LowerIntrinsicConstructor(signature.Kind, args)
             : null;
 
     private static readonly HashSet<string> IntrinsicMethodNames = new(
@@ -3427,11 +3327,11 @@ internal sealed partial class ExpressionEmitSession
                 return $"{EmittedTypeNames.TrulicList}.Repeat<{Common.SpellBoundType(item, BoundTypeNamespace)}>("
                     + $"{Emit(call.Arguments[0])}, {Emit(call.Arguments[1])})";
             }
-            return intrinsic.Lower([.. call.Arguments.Select(Emit)]);
+            return intrinsic([.. call.Arguments.Select(Emit)]);
         }
 
         if (LiteralSpellingOf(call) is { } spelling
-            && CommonEmitter.EmitStringLiteralScalar(
+            && HostTypeMapping.EmitStringLiteralScalar(
                 spelling.TypeName, EmitLiteral(spelling.Literal)) is { } literalValue)
         {
             return literalValue;
@@ -3473,7 +3373,7 @@ internal sealed partial class ExpressionEmitSession
             && !valueMember
             && Analysis.IntrinsicMemberCalls.IsReserved(memberName)
             && EmitCallReceiver(call.Target, unwrapAliases: true) is { } memberReceiver
-                ? $"{memberReceiver}.{CommonEmitter.EscapeCSharpIdentifier(memberName)}"
+                ? $"{memberReceiver}.{CSharpSpelling.EscapeCSharpIdentifier(memberName)}"
                 : EmitCallTarget(call.Target);
         if (_aliasCalls is { } aliasCalls
             && aliasCalls.TryGetValue(
@@ -3735,7 +3635,7 @@ internal sealed partial class ExpressionEmitSession
 
     private string LambdaParameter(LambdaExpr lambda, string? name = null)
     {
-        var spelled = name ?? CommonEmitter.EscapeCSharpIdentifier(lambda.Parameter);
+        var spelled = name ?? CSharpSpelling.EscapeCSharpIdentifier(lambda.Parameter);
         return LambdaParameterType(lambda) is { } type ? $"{type} {spelled}" : spelled;
     }
 
@@ -4036,7 +3936,7 @@ internal sealed partial class ExpressionEmitSession
             if (capabilities.Count > 0)
             {
                 var capArgs = string.Join(", ",
-                    capabilities.Select(CommonEmitter.CapabilityReference));
+                    capabilities.Select(CSharpSpelling.CapabilityReference));
                 args ??= plainArgs();
                 args = string.IsNullOrEmpty(args) ? capArgs : $"{args}, {capArgs}";
             }
@@ -4048,10 +3948,10 @@ internal sealed partial class ExpressionEmitSession
     private string EmitArgument(AstNode argument) =>
         argument is FieldAssignment { Path: [var label] } labelled
         && Analysis.Capabilities.Resolve(label) is { } capability
-            ? $"{CommonEmitter.CapabilityReference(capability)}: "
+            ? $"{CSharpSpelling.CapabilityReference(capability)}: "
               + (_ownedArgument is { } owned && ReferenceEquals(owned.Node, argument)
                   ? owned.Name
-                  : labelled.Value is NoneExpr && ManifestEmitter.CapabilityContextAccess(capability) is { } supplied
+                  : labelled.Value is NoneExpr && ManifestSurface.CapabilityContextAccess(capability) is { } supplied
                       ? supplied
                       : EmitCoerced(labelled.Value, Analysis.Capabilities.DeclaredType(capability)))
             : Emit(argument);
@@ -4133,8 +4033,8 @@ internal sealed partial class ExpressionEmitSession
     {
         if (lambda.Body is not LambdaExpr inner)
             return Emit(lambda);
-        var outerParam = CommonEmitter.EscapeCSharpIdentifier(lambda.Parameter);
-        var innerParam = CommonEmitter.EscapeCSharpIdentifier(inner.Parameter);
+        var outerParam = CSharpSpelling.EscapeCSharpIdentifier(lambda.Parameter);
+        var innerParam = CSharpSpelling.EscapeCSharpIdentifier(inner.Parameter);
         if (outerParam == innerParam)
             outerParam = "@__trulic_unused";
         var body = bodySlot is null ? Emit(inner.Body) : EmitCoerced(inner.Body, bodySlot);
@@ -4622,49 +4522,7 @@ internal sealed partial class ExpressionEmitSession
         return AlwaysExits(body);
     }
 
-    private bool AlwaysExits(AstNode body) => FallOff(body, _typeAnalysis) is null;
-
-    internal static AstNode? FallOff(
-        AstNode body, Analysis.ModuleAnalysis? analysis,
-        Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms = null,
-        bool literalConditions = false) => body switch
-    {
-        ReturnStatement or RejectStatement => null,
-        Block block => BlockFallOff(block, analysis, keptArms, literalConditions),
-        IfStatement { Condition: LiteralExpr { Kind: LiteralKind.Boolean } literal } taken when literalConditions =>
-            literal.RawValue is "true"
-                ? FallOff(taken.ThenBlock, analysis, keptArms, literalConditions)
-                : taken.ElseBlock is { } elseBlock ? FallOff(elseBlock, analysis, keptArms, literalConditions) : body,
-        IfStatement { ElseBlock: { } elseBlock } closed =>
-            FallOff(closed.ThenBlock, analysis, keptArms, literalConditions) ?? FallOff(elseBlock, analysis, keptArms, literalConditions),
-        ExprStatement { Expression: MatchExpr match } => MatchFallOff(match, analysis, keptArms, literalConditions),
-        MatchExpr match => MatchFallOff(match, analysis, keptArms, literalConditions),
-        _ => body,
-    };
-
-    private static AstNode? BlockFallOff(
-        Block block, Analysis.ModuleAnalysis? analysis, Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms,
-        bool literalConditions)
-    {
-        AstNode? open = block;
-        foreach (var statement in block.Statements)
-            if ((open = FallOff(statement, analysis, keptArms, literalConditions)) is null)
-                return null;
-        return block.TrailingExpr switch
-        {
-            MatchExpr trailing when BlockReturnSemantics.IsStatementShaped(trailing) => FallOff(trailing, analysis, keptArms, literalConditions),
-            not null => null,
-            _ => open,
-        };
-    }
-
-    private static AstNode? MatchFallOff(
-        MatchExpr match, Analysis.ModuleAnalysis? analysis, Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms,
-        bool literalConditions) =>
-        (keptArms?.Invoke(match)
-            ?? (analysis is null ? Analysis.MatchArmSubsumption.LiveArms(match) : Analysis.MatchArmSubsumption.LiveArms(match, analysis)))
-            .Select(live => FallOff(live.Arm.Body, analysis, keptArms, literalConditions))
-            .FirstOrDefault(point => point is not null);
+    private bool AlwaysExits(AstNode body) => BodyFlow.FallOff(body, _typeAnalysis) is null;
 
     private Analysis.BoundType? _branchSlot;
 
@@ -4869,7 +4727,7 @@ internal sealed partial class ExpressionEmitSession
                 pattern, match.Subject, match.EmissionSubjectType as Analysis.BoundType);
         var valueMember = handling.SubjectEmits ? "Value.Result" : "Value";
         if (Analysis.RejectionSites.ValueBinding(handling, pattern) is { } binding)
-            return $"{{ IsError: false, {valueMember}: {BinderPattern(binding, CommonEmitter.EscapeCSharpIdentifier(binding.Name))} }}";
+            return $"{{ IsError: false, {valueMember}: {BinderPattern(binding, CSharpSpelling.EscapeCSharpIdentifier(binding.Name))} }}";
         if (!Analysis.RejectionSites.IsValueArm(handling, pattern, _typeAnalysis))
             return handling.Owners is null
                 ? $"{{ IsError: true, Error: {EmitPattern(pattern)} }}"
@@ -4885,7 +4743,7 @@ internal sealed partial class ExpressionEmitSession
             for (var i = 0; i < handling.SuccessAliasHops; i++)
                 inner = $"{{ Value: {inner} }}";
             var bound = BinderPattern(
-                recordBinding.Name, CommonEmitter.EscapeCSharpIdentifier(recordBinding.Name.Name));
+                recordBinding.Name, CSharpSpelling.EscapeCSharpIdentifier(recordBinding.Name.Name));
             return $"{{ IsError: false, {valueMember}: {bound} and {inner} }}";
         }
         var value = EmitPattern(pattern, primitive);
@@ -4904,7 +4762,7 @@ internal sealed partial class ExpressionEmitSession
         IdentifierExpr { Name: "_" } => "_",
         // A lowercase name binds the value at its position (#1241, D16).
         IdentifierExpr id when Analysis.Binding.ExpressionTypes.IsBinder(id) =>
-            BinderPattern(id, CommonEmitter.EscapeCSharpIdentifier(id.Name)),
+            BinderPattern(id, CSharpSpelling.EscapeCSharpIdentifier(id.Name)),
         IdentifierExpr id => id.Name,
         BindingPattern binding => EmitBindingPattern(binding, target),
         QualifiedIdentifierExpr qid when SubjectInstance(target, qid.Parts) is { } instance =>
@@ -4996,7 +4854,7 @@ internal sealed partial class ExpressionEmitSession
             if (binding.Case is IdentifierExpr { Name: "_" }
                 || TypeUnionCaseInner(binding.Case, at.Union, at.Domain) is not { } matched)
                 return null;
-            return ValuePattern(at.Union, $"{matched} {CommonEmitter.EscapeCSharpIdentifier(binding.Name.Name)}");
+            return ValuePattern(at.Union, $"{matched} {CSharpSpelling.EscapeCSharpIdentifier(binding.Name.Name)}");
         }
         return TypeUnionCaseInner(pattern, at.Union, at.Domain) is { } inner
             ? ValuePattern(at.Union, inner)
@@ -5155,7 +5013,7 @@ internal sealed partial class ExpressionEmitSession
 
     private string EmitBindingPattern(BindingPattern binding, Analysis.BoundType? target)
     {
-        var name = CommonEmitter.EscapeCSharpIdentifier(binding.Name.Name);
+        var name = CSharpSpelling.EscapeCSharpIdentifier(binding.Name.Name);
         var declared = BinderPattern(binding.Name, name);
         if (binding.Case is IdentifierExpr { Name: "_" })
             return declared;
@@ -5178,7 +5036,7 @@ internal sealed partial class ExpressionEmitSession
         AstNode payload, Analysis.BoundType? target) => payload switch
     {
         IdentifierExpr { Name: "_" } => "_",
-        IdentifierExpr id => BinderPattern(id, CommonEmitter.EscapeCSharpIdentifier(id.Name)),
+        IdentifierExpr id => BinderPattern(id, CSharpSpelling.EscapeCSharpIdentifier(id.Name)),
         _ => EmitPattern(payload, target),
     };
 
@@ -5255,7 +5113,7 @@ internal sealed partial class ExpressionEmitSession
                 ? analysis.ResolveBaseType(named)?.AliasHops ?? 0
                 : writtenHops;
             tests.Add($"{UnwrapAlias(value, Math.Max(0, writtenHops - nameHops))} is "
-                + BinderPattern(wholeName, CommonEmitter.EscapeCSharpIdentifier(wholeName.Name)));
+                + BinderPattern(wholeName, CSharpSpelling.EscapeCSharpIdentifier(wholeName.Name)));
         }
         foreach (var assignment in ctor.Assignments)
         {
@@ -5269,7 +5127,7 @@ internal sealed partial class ExpressionEmitSession
             {
                 pattern = assignment.Value is IdentifierExpr binder
                           && Analysis.Binding.ExpressionTypes.IsBinder(binder)
-                    ? BinderPattern(binder, CommonEmitter.EscapeCSharpIdentifier(binder.Name))
+                    ? BinderPattern(binder, CSharpSpelling.EscapeCSharpIdentifier(binder.Name))
                     : EmitPattern(assignment.Value,
                         Analysis.ScalarMemberPatterns.MemberTypeOf(scalar, member, assignment.Location, analysis));
             }

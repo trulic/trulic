@@ -1,7 +1,8 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Tests.CodeGen;
 

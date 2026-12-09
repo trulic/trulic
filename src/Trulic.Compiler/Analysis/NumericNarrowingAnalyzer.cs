@@ -3,6 +3,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -320,7 +321,7 @@ public static class NumericNarrowingAnalyzer
         && analysis.VariantDomainOf(slotType, analysis.VariantInjectionScope())?.Declares(name) == true;
 
     private static string TrulicExpressionFormatterName(AstNode target) =>
-        CodeGen.TrulicExpressionFormatter.Format(target);
+        Syntax.TrulicExpressionFormatter.Format(target);
 
     private static IEnumerable<RowSlot> DeclaredRowSlots(VerifyAssertion assertion, Context ctx) =>
         ctx.Analysis?.Typed.RowSlotsOf(assertion).Where(slot => slot.Declared is not null) ?? [];
@@ -691,7 +692,7 @@ public static class NumericNarrowingAnalyzer
         var where = source is null ? "here" : $"here by {source}";
         foreach (var element in list.Elements)
         {
-            var spelled = CodeGen.TrulicExpressionFormatter.Format(element);
+            var spelled = Syntax.TrulicExpressionFormatter.Format(element);
             if (FoldByte(element) is not { } folded)
             {
                 if (TypesAsNothing(element, ctx))
@@ -855,7 +856,7 @@ public static class NumericNarrowingAnalyzer
             return;
         if (value >= lo && value <= hi)
             return;
-        var spelled = CodeGen.TrulicExpressionFormatter.Format(at);
+        var spelled = Syntax.TrulicExpressionFormatter.Format(at);
         var folded = WholeNumberConstants.IsArithmetic(constant) ? $" (its value is {value})" : string.Empty;
         var remedy = WholeNumberConstants.IsArithmetic(constant)
             ? "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly"
@@ -882,7 +883,7 @@ public static class NumericNarrowingAnalyzer
     }
 
     private static (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)? HostRangeOf(string width) =>
-        CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(width) switch
+        Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(width) switch
         {
             "long" => (long.MinValue, long.MaxValue),
             "decimal" => (new System.Numerics.BigInteger(decimal.MinValue), new System.Numerics.BigInteger(decimal.MaxValue)),
@@ -1802,7 +1803,7 @@ public static class NumericNarrowingAnalyzer
         };
 
     private static readonly HashSet<string> StringLiteralScalars =
-        new(CodeGen.CommonEmitter.StringLiteralScalarNames, System.StringComparer.Ordinal);
+        new(HostTypeMapping.StringLiteralScalarNames, System.StringComparer.Ordinal);
 
     private static void ReportIfSlotMismatch(
         AstNode value, TypeRef requiredType, Context ctx, string? source)
@@ -2015,7 +2016,7 @@ public static class NumericNarrowingAnalyzer
         var where = source is null ? "here" : $"here by {source}";
         var what = ValueType(value, Scopes.At(value, ctx), ctx) is { } declared
             ? TypeProse.Describe(declared)
-            : $"`{CodeGen.TrulicExpressionFormatter.Format(Unwrap(value))}`";
+            : $"`{Syntax.TrulicExpressionFormatter.Format(Unwrap(value))}`";
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ScalarSlotTypeMismatch,
             $"{TypeProse.Capitalised(what)} cannot fill the `{slotName}` slot required {where}: "
@@ -2222,7 +2223,7 @@ public static class NumericNarrowingAnalyzer
         {
             ctx.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ScalarSlotTypeMismatch,
-                $"`{CodeGen.TrulicExpressionFormatter.Format(some)}` cannot fill the "
+                $"`{Syntax.TrulicExpressionFormatter.Format(some)}` cannot fill the "
                 + $"`{slotType.Type.Format()}` slot required {where}: "
                 + TypeProse.PayloadRemedy(mismatch.ValueBase, mismatch.SlotBase) + ".",
                 DiagnosticSeverity.Error,

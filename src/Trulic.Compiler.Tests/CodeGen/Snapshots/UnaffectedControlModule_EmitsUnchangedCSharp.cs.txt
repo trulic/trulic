@@ -3,11 +3,12 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Probe.Control;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record UnusedInline<T> : global::System.IComparable<UnusedInline<T>>, global::Trulic.Runtime.IRechecked
+public abstract record UnusedInline<T> : global::System.IComparable<UnusedInline<T>>, global::Trulic.Runtime.Internal.IRechecked
 {
     private UnusedInline() { }
 
@@ -18,30 +19,30 @@ public abstract record UnusedInline<T> : global::System.IComparable<UnusedInline
     /// </summary>
     public static class Variants
     {
-        public sealed record Item([property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12UnusedInline4Item5ValueFormFactory))] T Value) : UnusedInline<T>, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record Item([property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12UnusedInline4Item5ValueFormFactory))] T Value) : UnusedInline<T>, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(Item? other)
             {
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual<T>(this.Value, other.Value);
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<T>(this.Value, other.Value);
             }
 
             public override int GetHashCode()
             {
                 int hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<T>(this.Value));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<T>(this.Value));
                 return hash;
             }
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Value = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Value));
+                builder.Append("Value = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value));
                 return true;
             }
 
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
         }
     }
 
@@ -68,7 +69,7 @@ public abstract record UnusedInline<T> : global::System.IComparable<UnusedInline
 
         static int CompareVariant0(Variants.Item left, Variants.Item right)
         {
-            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<T>(left.Value, right.Value);
+            int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<T>(left.Value, right.Value);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
@@ -119,7 +120,7 @@ public abstract record UnusedInline<T> : global::System.IComparable<UnusedInline
         }
     }
 
-    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this, global::Trulic.Runtime.EntryVerify.For<T>());
+    void global::Trulic.Runtime.Internal.IRechecked.Recheck() => __Verify(this, global::Trulic.Runtime.Internal.EntryVerify.For<T>());
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -127,13 +128,13 @@ internal sealed class __Trulic12UnusedInline4Item5ValueForm<__T0> : global::Syst
 {
     public override __T0 Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
     {
-        using global::Trulic.Runtime.TrulicJson.CivilTimeOperation __civilTime = __TrulicParseSupport.BeginJsonOperation();
+        using global::Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation __civilTime = __TrulicParseSupport.BeginJsonOperation();
         return global::System.Text.Json.JsonSerializer.Deserialize<__T0>(ref reader, __TrulicParseSupport.ArgumentOptions(options, typeof(__T0)))!;
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, __T0 value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        using global::Trulic.Runtime.TrulicJson.CivilTimeOperation __civilTime = __TrulicParseSupport.BeginJsonOperation();
+        using global::Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation __civilTime = __TrulicParseSupport.BeginJsonOperation();
         global::System.Text.Json.JsonSerializer.Serialize<__T0>(writer, value, __TrulicParseSupport.ArgumentOptions(options, typeof(__T0)));
     }
 }
@@ -183,6 +184,7 @@ internal sealed class __Trulic12UnusedInline4Item5ValueFormFactory : global::Sys
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Probe.Control;
 
@@ -194,19 +196,19 @@ public sealed record Simple(
     {
         if (other is null) return false;
         if (object.ReferenceEquals(this, other)) return true;
-        return global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.Qty, other.Qty);
+        return global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(this.Qty, other.Qty);
     }
 
     public override int GetHashCode()
     {
         int hash = 17;
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.Qty));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<long>(this.Qty));
         return hash;
     }
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Qty = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Qty));
+        builder.Append("Qty = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Qty));
         return true;
     }
 
@@ -214,7 +216,7 @@ public sealed record Simple(
     int global::System.IComparable<Simple>.CompareTo(Simple? other)
     {
         if (other is null) return 1;
-        int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(this.Qty, other.Qty);
+        int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<long>(this.Qty, other.Qty);
         if (comparison0 != 0) return comparison0;
         return 0;
     }
@@ -255,7 +257,7 @@ internal sealed class __Trulic6Simple3QtyForm : global::System.Text.Json.Seriali
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, long value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        global::Trulic.Runtime.TrulicJson.WriteInteger(writer, value, options);
+        global::Trulic.Runtime.Internal.TrulicJson.WriteInteger(writer, value, options);
     }
 
     internal static global::Trulic.Runtime.ParseResult<long> ParseValue(object? input, string path, bool draft)
@@ -278,30 +280,31 @@ internal sealed class __Trulic6Simple3QtyForm : global::System.Text.Json.Seriali
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Probe.Control;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Holder<T>(
-    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6Holder4ItemFormFactory))] T Item) : global::System.IComparable<Holder<T>>, global::Trulic.Runtime.IRechecked
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic6Holder4ItemFormFactory))] T Item) : global::System.IComparable<Holder<T>>, global::Trulic.Runtime.Internal.IRechecked
 {
     public bool Equals(Holder<T>? other)
     {
         if (other is null) return false;
         if (object.ReferenceEquals(this, other)) return true;
-        return global::Trulic.Runtime.TrulicEquality.AreEqual<T>(this.Item, other.Item);
+        return global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<T>(this.Item, other.Item);
     }
 
     public override int GetHashCode()
     {
         int hash = 17;
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<T>(this.Item));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<T>(this.Item));
         return hash;
     }
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Item = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Item));
+        builder.Append("Item = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Item));
         return true;
     }
 
@@ -309,7 +312,7 @@ public sealed record Holder<T>(
     int global::System.IComparable<Holder<T>>.CompareTo(Holder<T>? other)
     {
         if (other is null) return 1;
-        int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<T>(this.Item, other.Item);
+        int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<T>(this.Item, other.Item);
         if (comparison0 != 0) return comparison0;
         return 0;
     }
@@ -322,7 +325,7 @@ public sealed record Holder<T>(
         __verifyT?.Invoke(value.Item);
     }
 
-    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this, global::Trulic.Runtime.EntryVerify.For<T>());
+    void global::Trulic.Runtime.Internal.IRechecked.Recheck() => __Verify(this, global::Trulic.Runtime.Internal.EntryVerify.For<T>());
 
     public static global::Trulic.Runtime.ParseResult<Holder<T>> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => ParseAt(input, "", false, __parse_T);
     public static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Draft<Holder<T>>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => global::Trulic.Runtime.Draft.Parse<Holder<T>>(input, (object? __input, string __path, bool __draft) => ParseAt(__input, __path, __draft, __parse_T));
@@ -383,7 +386,7 @@ internal sealed class __Trulic6Holder4ItemForm<__T0> : global::System.Text.Json.
     {
         try
         {
-            using global::Trulic.Runtime.TrulicJson.CivilTimeOperation __civilTime = __TrulicParseSupport.BeginJsonOperation();
+            using global::Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation __civilTime = __TrulicParseSupport.BeginJsonOperation();
             global::System.Text.Json.JsonSerializerOptions exact = __TrulicParseSupport.OptionsFor(options, typeof(__TArgument));
             byte[] json = raw is global::System.Text.Json.JsonElement element
                 ? global::System.Text.Encoding.UTF8.GetBytes(element.GetRawText())
@@ -402,7 +405,7 @@ internal sealed class __Trulic6Holder4ItemForm<__T0> : global::System.Text.Json.
 
     private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, __T0 value, global::System.Text.Json.JsonSerializerOptions options)
     {
-        using global::Trulic.Runtime.TrulicJson.CivilTimeOperation __civilTime = __TrulicParseSupport.BeginJsonOperation();
+        using global::Trulic.Runtime.Internal.TrulicJson.CivilTimeOperation __civilTime = __TrulicParseSupport.BeginJsonOperation();
         global::System.Text.Json.JsonSerializer.Serialize<__T0>(writer, value, __TrulicParseSupport.OptionsFor(options, typeof(__T0)));
     }
 }

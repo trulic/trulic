@@ -1,12 +1,12 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Docs;
 
 public static partial class DocSystemBuilder
 {
-    private static List<DocModule> Relationships(IReadOnlyList<ModuleDecl> modules, List<DocModule> built)
+    private static List<DocModule> Relationships(
+        IReadOnlyList<ModuleDecl> modules, List<DocModule> built, Func<ModuleDecl, ModuleAnalysis> analysisOf)
     {
         var candidates = new List<DocDeclarationTarget>();
         var uniqueModules = new HashSet<string>(modules.GroupBy(m => m.Name, StringComparer.Ordinal)
@@ -42,13 +42,13 @@ public static partial class DocSystemBuilder
             .Where(edge => edge.From is { } from && edge.To is { } to
                 && (from.Module == to.Module || importableFunctions.Contains((to.Module, to.Name))))
             .Distinct().ToList();
-        var references = CrossModuleGraph.Build(modules);
+        var references = CrossModuleGraph.Build(modules, analysisOf);
         var results = new List<DocModule>();
         for (var moduleIndex = 0; moduleIndex < built.Count; moduleIndex++)
         {
             var module = built[moduleIndex];
             var source = modules[moduleIndex];
-            var analysis = ModuleAnalysis.Build(source, modules);
+            var analysis = analysisOf(source);
             var links = new List<DocDeclarationLinks>();
             foreach (var target in targets.Values.Where(t => t.Module == module.Name)
                          .OrderBy(t => t.Kind, StringComparer.Ordinal).ThenBy(t => t.Name, StringComparer.Ordinal))

@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
@@ -18,50 +19,50 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
     /// </summary>
     public static class Variants
     {
-        public sealed record ReplaceMember(string Name) : MutationContract, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record ReplaceMember(string Name) : MutationContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
             public bool Equals(ReplaceMember? other)
             {
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual<string>(this.Name, other.Name);
+                    && global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(this.Name, other.Name);
             }
 
             public override int GetHashCode()
             {
                 int hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<string>(this.Name));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.Internal.TrulicEquality.HashOf<string>(this.Name));
                 return hash;
             }
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Name = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Name));
+                builder.Append("Name = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Name));
                 return true;
             }
 
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Name", this.Name) };
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Name", this.Name) };
         }
-        public sealed record ReplaceWithReceiver() : MutationContract, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record ReplaceWithReceiver() : MutationContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        public sealed record ReplaceWithHead() : MutationContract, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record ReplaceWithHead() : MutationContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        public sealed record ReverseResult() : MutationContract, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record ReverseResult() : MutationContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        public sealed record ReverseReceiver() : MutationContract, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record ReverseReceiver() : MutationContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
-        public sealed record ReplaceWithEquality() : MutationContract, global::Trulic.Runtime.IDeclaredVariant
+        public sealed record ReplaceWithEquality() : MutationContract, global::Trulic.Runtime.Internal.IDeclaredVariant
         {
-            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.Internal.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
         }
     }
 
@@ -98,7 +99,7 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
 
         static int CompareVariant0(Variants.ReplaceMember left, Variants.ReplaceMember right)
         {
-            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.Name, right.Name);
+            int comparison0 = global::Trulic.Runtime.Internal.TrulicOrdering.Compare<string>(left.Name, right.Name);
             if (comparison0 != 0) return comparison0;
             return 0;
         }

@@ -1,4 +1,4 @@
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Smt;
 using Xunit;
 

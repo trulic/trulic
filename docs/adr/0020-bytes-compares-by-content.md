@@ -33,7 +33,7 @@ has no value equality for.
 
 Every emitted record — shape, entity, union variant, alias wrapper — emits its
 own `Equals` and `GetHashCode`, and every member routes through
-`Trulic.Runtime.TrulicEquality`, the single place that knows `Bytes` compares by
+`Trulic.Runtime.Internal.TrulicEquality`, the single place that knows `Bytes` compares by
 content. The runtime generics route through the same helper. Recursion is then
 free: a composite member's own `Equals` arrives back at the helper, so a
 `Bytes` nested under a list under a shape under a variant compares by content

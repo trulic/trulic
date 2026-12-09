@@ -4,10 +4,11 @@ using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Coverage;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Verification;
 

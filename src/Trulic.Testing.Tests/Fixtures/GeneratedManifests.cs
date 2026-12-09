@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 
 namespace Trulic.Testing.Tests.Fixtures.Domain
 {

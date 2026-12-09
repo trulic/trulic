@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.CapabilityPolicy;
 
@@ -98,7 +99,7 @@ public static class CapabilityPolicyFunctions
     {
         #line default
         #line 77 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
-        return (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(typeName, "Collation"));
+        return (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(typeName, "Collation"));
         #line default
     }
 

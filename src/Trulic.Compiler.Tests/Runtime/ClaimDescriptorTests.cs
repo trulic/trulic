@@ -1,5 +1,5 @@
 using System.Reflection;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 
 namespace Trulic.Compiler.Tests.Runtime;
 

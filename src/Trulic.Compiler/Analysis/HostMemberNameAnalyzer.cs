@@ -1,6 +1,7 @@
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -12,8 +13,8 @@ internal static class HostMemberNameAnalyzer
         foreach (var declaration in module.Declarations)
         {
             if (declaration is FunctionDecl { IsCheckOwnerProjection: false } function
-                && FunctionEmitter.EmitsParameterlessMethod(function)
-                && CommonEmitter.ParameterlessObjectMethods.Contains(function.Name))
+                && FunctionSurface.EmitsParameterlessMethod(function)
+                && ReservedMemberNames.ParameterlessObjectMethods.Contains(function.Name))
             {
                 yield return HidesObjectMember(
                     $"the function `{function.Name}`", function.Name, "function", function.Location, byMethod: true);
@@ -21,14 +22,14 @@ internal static class HostMemberNameAnalyzer
             }
             var (kind, name, form, reserved, fields) = declaration switch
             {
-                ShapeDecl shape => ("shape", shape.Name, "record", ShapeEmitter.ReservedNames, shape.Fields),
-                EntityDecl entity => ("entity", entity.Name, "record", EntityEmitter.ReservedNames, entity.Fields),
+                ShapeDecl shape => ("shape", shape.Name, "record", ReservedMemberNames.ShapeReservedNames, shape.Fields),
+                EntityDecl entity => ("entity", entity.Name, "record", ReservedMemberNames.EntityReservedNames, entity.Fields),
                 UnionDecl { TypeCases.Count: > 0 } union =>
-                    ("union", union.Name, "struct, as a union with type cases,", UnionEmitter.ReservedTypeUnionNames, null),
-                UnionDecl union => ("union", union.Name, "record", UnionEmitter.ReservedUnionNames, null),
-                ErrorDecl error => ("error", error.Name, "record", UnionEmitter.ReservedErrorNames, null),
-                EnumDecl @enum => ("enum", @enum.Name, "enum", EnumEmitter.ReservedNames, null),
-                TypeAliasDecl alias => ("type", alias.Name, "record struct", TypeEmitter.ReservedNames, null),
+                    ("union", union.Name, "struct, as a union with type cases,", ReservedMemberNames.TypeUnionReservedNames, null),
+                UnionDecl union => ("union", union.Name, "record", ReservedMemberNames.UnionReservedNames, null),
+                ErrorDecl error => ("error", error.Name, "record", ReservedMemberNames.ErrorReservedNames, null),
+                EnumDecl @enum => ("enum", @enum.Name, "enum", ReservedMemberNames.EnumReservedNames, null),
+                TypeAliasDecl alias => ("type", alias.Name, "record struct", ReservedMemberNames.AliasReservedNames, null),
                 _ => (null, null, null, null, (IReadOnlyList<FieldDecl>?)null),
             };
             if (kind is null || name is null || reserved is null)
@@ -91,7 +92,7 @@ internal static class HostMemberNameAnalyzer
                              generic ? "class that holds its examples" : $"C# {form} it emits as",
                              beside, example.Location, reserveObjectMembers: false, inRecord: !generic) is { } refusal)
                     yield return refusal;
-                else if (CommonEmitter.HiddenObjectMembers.Contains(example.Name))
+                else if (ReservedMemberNames.HiddenObjectMembers.Contains(example.Name))
                     yield return HidesObjectMember(
                         $"the example `{example.Name}` of {kind} `{name}`", example.Name, "example", example.Location);
             }
@@ -103,7 +104,7 @@ internal static class HostMemberNameAnalyzer
             };
             var typeUnion = declaration is UnionDecl { TypeCases.Count: > 0 };
             IReadOnlyCollection<string> holderMethods = declaration is UnionDecl && !typeUnion
-                ? [.. UnionEmitter.ParserMemberNames.Where(parser => !byBlock.Contains(parser))]
+                ? [.. ReservedMemberNames.ParserMemberNames.Where(parser => !byBlock.Contains(parser))]
                 : [];
             foreach (var @case in cases)
             {
@@ -117,7 +118,7 @@ internal static class HostMemberNameAnalyzer
                         yield return SelfNamedField(field, $"the case `{@case.Name}` of {kind} `{name}`");
                     else if (RecordFieldRefusal(
                                  field.Name, $"the field `{field.Name}` of the case `{@case.Name}` of {kind} `{name}`",
-                                 "field", "C# record the case emits as", CommonEmitter.PositionalRecordMembers,
+                                 "field", "C# record the case emits as", ReservedMemberNames.PositionalRecordMembers,
                                  field.Location) is { } refusal)
                         yield return refusal;
                 }
@@ -128,8 +129,8 @@ internal static class HostMemberNameAnalyzer
             if (!TransitionOwnership.GeneratesCommands(block, typeParams))
             {
                 foreach (var entry in block.Entries.Where(entry =>
-                             TransitionEmitter.EmitsParameterlessMethod(entry, typeParams, block)
-                             && CommonEmitter.ParameterlessObjectMethods.Contains(entry.Name)))
+                             TransitionSurface.EmitsParameterlessMethod(entry, typeParams, block)
+                             && ReservedMemberNames.ParameterlessObjectMethods.Contains(entry.Name)))
                     yield return HidesObjectMember(
                         $"the transition `{entry.Name}` of {kind} `{name}`", entry.Name, "transition", entry.Location,
                         byMethod: true);
@@ -143,12 +144,12 @@ internal static class HostMemberNameAnalyzer
                     yield return entryRefusal;
                 foreach (var parameter in entry.Params)
                 {
-                    var field = TransitionEmitter.CommandField(entry, parameter);
+                    var field = TransitionSurface.CommandField(entry, parameter);
                     if (RecordFieldRefusal(
                             field,
                             $"the parameter `{parameter.Name}` of transition `{entry.Name}`, the field `{field}` of its "
                             + "`Command` record,",
-                            "parameter", "C# record", CommonEmitter.PositionalRecordMembers, parameter.Location)
+                            "parameter", "C# record", ReservedMemberNames.PositionalRecordMembers, parameter.Location)
                         is { } refusal)
                         yield return refusal;
                 }
@@ -161,9 +162,9 @@ internal static class HostMemberNameAnalyzer
         IReadOnlyCollection<string> holderMethods, SourceLocation at)
     {
         // A member of a type union's struct is TypeUnionAnalyzer's refusal.
-        if (!inRecord && UnionEmitter.WrapperMemberNames.Contains(caseName))
+        if (!inRecord && ReservedMemberNames.WrapperMemberNames.Contains(caseName))
             return null;
-        var declares = hasFields ? CommonEmitter.PositionalRecordMembers : CommonEmitter.RecordMembers;
+        var declares = hasFields ? ReservedMemberNames.PositionalRecordMembers : ReservedMemberNames.RecordMembers;
         if (declares.Contains(caseName))
             return new Diagnostic(
                 DiagnosticCodes.HostMemberName,
@@ -171,14 +172,14 @@ internal static class HostMemberNameAnalyzer
                 + $"type cannot hold a member of its own name. Rename the {noun}.",
                 DiagnosticSeverity.Error,
                 at);
-        if (inRecord && string.Equals(caseName, CommonEmitter.RecordForbiddenMember, StringComparison.Ordinal))
+        if (inRecord && string.Equals(caseName, ReservedMemberNames.RecordForbiddenMember, StringComparison.Ordinal))
             return new Diagnostic(
                 DiagnosticCodes.HostMemberName,
                 $"{subject} is a member of the C# record {holder} emits as, and C# does not allow a member named "
                 + $"`{caseName}` in a record. Rename the {noun}.",
                 DiagnosticSeverity.Error,
                 at);
-        if (CommonEmitter.HiddenObjectMembers.Contains(caseName))
+        if (ReservedMemberNames.HiddenObjectMembers.Contains(caseName))
             return HidesObjectMember(subject, caseName, noun, at);
         if (!hasFields && holderMethods.Contains(caseName))
             return new Diagnostic(
@@ -201,14 +202,14 @@ internal static class HostMemberNameAnalyzer
                 + $"both. Rename the {noun}.",
                 DiagnosticSeverity.Error,
                 at);
-        if (inRecord && string.Equals(field, CommonEmitter.RecordForbiddenMember, StringComparison.Ordinal))
+        if (inRecord && string.Equals(field, ReservedMemberNames.RecordForbiddenMember, StringComparison.Ordinal))
             return new Diagnostic(
                 DiagnosticCodes.HostMemberName,
                 $"{subject} has the name `{field}`, and C# does not allow a member of that name in the {record}. "
                 + $"Rename the {noun}.",
                 DiagnosticSeverity.Error,
                 at);
-        if (reserveObjectMembers && CommonEmitter.ReservedObjectMembers.Contains(field))
+        if (reserveObjectMembers && ReservedMemberNames.ReservedObjectMembers.Contains(field))
             return new Diagnostic(
                 DiagnosticCodes.HostMemberName,
                 $"{subject} has the name `{field}`, a member the {record} inherits from `object`, and the field's "
@@ -231,11 +232,11 @@ internal static class HostMemberNameAnalyzer
         AstNode declaration, string module, Func<CheckClause, (RejectionForm Form, string Owner)?> named) =>
         declaration switch
         {
-            TypeAliasDecl alias => TypeEmitter.GeneratedTypeNames(
+            TypeAliasDecl alias => ReservedMemberNames.GeneratedTypeNames(
                 alias.Name, RejectionForms.OwnerKey(module, alias.Name), alias.Checks, named),
-            ShapeDecl shape => TypeEmitter.GeneratedTypeNames(
+            ShapeDecl shape => ReservedMemberNames.GeneratedTypeNames(
                 shape.Name, RejectionForms.OwnerKey(module, shape.Name), shape.Checks, named),
-            EntityDecl entity => TypeEmitter.GeneratedTypeNames(
+            EntityDecl entity => ReservedMemberNames.GeneratedTypeNames(
                 entity.Name, RejectionForms.OwnerKey(module, entity.Name), entity.Checks, named),
             _ => [],
         };
@@ -246,10 +247,10 @@ internal static class HostMemberNameAnalyzer
         var (typeParams, block) = TransitionsOf(declaration);
         var generated = new List<string>();
         if (block is not null && TransitionOwnership.GeneratesCommands(block, typeParams))
-            generated.AddRange(TransitionEmitter.ReservedCommandNames);
+            generated.AddRange(ReservedMemberNames.CommandReservedNames);
         if (declaration is UnionDecl status
             && TransitionOwnership.IsStatusColumn(status, governedUnions.Contains(TransitionOwnership.Key(module, status))))
-            generated.AddRange(UnionEmitter.ReservedStatusColumnNames);
+            generated.AddRange(ReservedMemberNames.StatusColumnReservedNames);
         return generated;
     }
 
@@ -258,7 +259,7 @@ internal static class HostMemberNameAnalyzer
         new(
             DiagnosticCodes.HostMemberName,
             $"{subject} emits a member `{name}` that hides the member `{name}` `object` gives the class around it "
-            + $"({CommonEmitter.HidingWarning(name, byMethod)}), so host code that calls `{name}` there would reach "
+            + $"({ReservedMemberNames.HidingWarning(name, byMethod)}), so host code that calls `{name}` there would reach "
             + $"the Trulic member. Rename the {noun}.",
             DiagnosticSeverity.Error,
             at);

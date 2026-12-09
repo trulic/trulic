@@ -2,6 +2,7 @@
 #nullable enable
 using System.Linq;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Analysis.ConversionLatticePolicy;
 
@@ -55,7 +56,7 @@ public static class ConversionLatticePolicyFunctions
     {
         #line default
         #line 86 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(value, slot)))
+        if ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(value, slot)))
         {
             #line 87 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
             return Step.Identity;
@@ -65,7 +66,7 @@ public static class ConversionLatticePolicyFunctions
         #line 90 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         long slotRank = RankOf(slot);
         #line 91 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if (((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(valueRank, 0)) || (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(slotRank, 0))))
+        if (((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(valueRank, 0)) || (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(slotRank, 0))))
         {
             #line 92 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
             return Step.Refused;
@@ -149,7 +150,7 @@ public static class ConversionLatticePolicyFunctions
     {
         #line default
         #line 154 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(left, right)))
+        if ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(left, right)))
         {
             #line 155 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
             return left;
@@ -159,7 +160,7 @@ public static class ConversionLatticePolicyFunctions
         #line 158 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         long rightRank = RankOf(right);
         #line 159 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if (((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(leftRank, 0)) || (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(rightRank, 0))))
+        if (((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(leftRank, 0)) || (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(rightRank, 0))))
         {
             #line 160 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
             return "";
@@ -184,13 +185,13 @@ public static class ConversionLatticePolicyFunctions
     {
         #line default
         #line 179 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(candidates, 0)))
+        if ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(candidates, 0)))
         {
             #line 180 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
             return JoinOutcome.NoCandidate;
         }
         #line 182 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(candidates, 1)))
+        if ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(candidates, 1)))
         {
             #line 183 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
             return JoinOutcome.Joined;
@@ -218,13 +219,13 @@ public static class ConversionLatticePolicyFunctions
             return CaseFit.OwnType;
         }
         #line 219 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(converting, 0)))
+        if ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(converting, 0)))
         {
             #line 220 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
             return CaseFit.NoCase;
         }
         #line 222 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(converting, 1)))
+        if ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(converting, 1)))
         {
             #line 223 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
             return CaseFit.Converted;
@@ -305,7 +306,7 @@ public static class ConversionLatticePolicyFunctions
     {
         #line default
         #line 290 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        return ((((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "List")) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Option"))) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Map"))) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Result")));
+        return ((((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "List")) || (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "Option"))) || (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "Map"))) || (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "Result")));
         #line default
     }
 
@@ -316,7 +317,7 @@ public static class ConversionLatticePolicyFunctions
     {
         #line default
         #line 309 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        return ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(left, right)) || ((RankOf(left) > 0) && (RankOf(right) > 0)));
+        return ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(left, right)) || ((RankOf(left) > 0) && (RankOf(right) > 0)));
         #line default
     }
 
@@ -328,7 +329,7 @@ public static class ConversionLatticePolicyFunctions
     {
         #line default
         #line 328 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        return ((((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "List")) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Option"))) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Map"))) || (resultArms && (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Result"))));
+        return ((((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "List")) || (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "Option"))) || (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "Map"))) || (resultArms && (global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(name, "Result"))));
         #line default
     }
 

@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Runtime;
 

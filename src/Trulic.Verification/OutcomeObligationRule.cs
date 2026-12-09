@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Verification.Coverage;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.CodeGen;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using Obligation = Trulic.Compiler.Analysis.ObligationPolicy;
 
@@ -182,7 +184,7 @@ public static class OutcomeObligationRule
         var calls = row.Calls ?? [];
         for (var i = 0; i < calls.Count; i++)
             if (credited[i] && calls[i].Function == target
-                && calls[i].Exit == Trulic.Runtime.Verification.CallExit.Rejected
+                && calls[i].Exit == Trulic.Runtime.Internal.Verification.CallExit.Rejected
                 && calls[i].RejectionType == runtimeType)
                 return true;
         return false;

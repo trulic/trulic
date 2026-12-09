@@ -8,9 +8,9 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Internal;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Verification.Mutation;
 

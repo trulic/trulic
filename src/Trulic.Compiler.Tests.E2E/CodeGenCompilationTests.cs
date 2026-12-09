@@ -1,7 +1,8 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -496,7 +497,7 @@ public class CodeGenCompilationTests
 
         var context = new RecordingRunContext();
         if (verifying)
-            Trulic.Runtime.Verification.VerificationContext.SetCurrent(context);
+            Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(context);
         Exception thrown;
         try
         {
@@ -505,7 +506,7 @@ public class CodeGenCompilationTests
         finally
         {
             if (verifying)
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(null);
         }
 
         Assert.IsType<OverflowException>(thrown);

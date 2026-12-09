@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Docs;
 
 namespace Trulic.Verification.Coverage;
 

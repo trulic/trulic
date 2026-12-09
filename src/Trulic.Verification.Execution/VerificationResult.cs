@@ -77,7 +77,7 @@ public sealed record VerificationResult(
     CallSpan? Subject = null,
     CrossCheck? CrossCheck = null,
     string? Help = null,
-    Trulic.Runtime.Verification.ClaimKind? ClaimKind = null,
+    Trulic.Runtime.Internal.Verification.ClaimKind? ClaimKind = null,
     string? SolverRefusal = null,
     ThrownValidation? ThrownValidation = null)
 {

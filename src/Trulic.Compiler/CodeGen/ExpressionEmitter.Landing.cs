@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -138,7 +139,7 @@ internal sealed partial class ExpressionEmitSession
                     error, new RejectionHeadSite(BareFunctions: new HashSet<string>(StringComparer.Ordinal)), scope));
 
     private string? OwnedValue(RejectionKind? kind) =>
-        kind is null ? null : $"{OwnerTypeName(kind.Group, null)}.{CommonEmitter.EscapeCSharpIdentifier(kind.Variant.Name)}";
+        kind is null ? null : $"{OwnerTypeName(kind.Group, null)}.{CSharpSpelling.EscapeCSharpIdentifier(kind.Variant.Name)}";
 
     internal string? OwnedAliasRejectionWithMessage(AstNode head) =>
         head is CallExpr

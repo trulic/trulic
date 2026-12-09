@@ -688,7 +688,7 @@ internal static class VariantDomains
 
     internal static bool TakesTheCSharpName(AstNode declaration) =>
         DeclaredTypeName(declaration) is { } name
-        && CodeGen.EmittedTypeNames.ForDeclaration(declaration) == name;
+        && Naming.EmittedTypeNames.ForDeclaration(declaration) == name;
 
     private static HashSet<string> BuiltInNamesDeclared(
         ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup,

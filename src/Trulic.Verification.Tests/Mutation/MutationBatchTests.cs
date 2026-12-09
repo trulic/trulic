@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Ast;
-using Trulic.Runtime.Verification;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Testing;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
@@ -734,7 +734,7 @@ public sealed class MutationBatchTests : IDisposable
                 [new Trulic.Compiler.Diagnostics.Diagnostic(
                     Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratedCodeCompileFailure, "lost",
                     Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error, new SourceLocation(0, 0))],
-                [], new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>(), Executed: false);
+                [], new Dictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>>(), Executed: false);
         }
     }
 
@@ -928,7 +928,7 @@ public sealed class MutationBatchTests : IDisposable
                 owner._events.Enqueue("returned");
                 cancellationToken.ThrowIfCancellationRequested();
                 return new ExecutionStage.RunFragment(
-                    [], [], new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>(), Executed: true);
+                    [], [], new Dictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>>(), Executed: true);
             }
 
             public void Dispose() => owner._events.Enqueue("disposed");

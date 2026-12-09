@@ -1,0 +1,103 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
+
+namespace Trulic.Compiler.Lowering;
+
+/// <summary>The members a <c>transitions</c> block lowers to, which the analysis rules that guard their names
+/// and the emitter that writes them both read.</summary>
+internal static class TransitionSurface
+{
+    internal enum EntryArgumentKind { State, Parameter, Capability }
+
+    internal static UnionDecl? GovernedUnion(
+        IReadOnlyList<FieldDecl> fields,
+        TransitionsBlock? transitions,
+        ModuleDecl module,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        if (transitions?.TargetField is not { } field
+            || fields.FirstOrDefault(f => f.Name == field)?.Type.Name is not { } typeName)
+            return null;
+        var simple = typeName.Contains('.') ? typeName.Substring(typeName.LastIndexOf('.') + 1) : typeName;
+        return VariantDomains.TypeDeclaringModule(module, simple, moduleLookup)?.Declarations
+            .FirstOrDefault(d => VariantDomains.DeclaredTypeName(d) == simple) as UnionDecl;
+    }
+
+    internal sealed record BlockPlan(
+        bool IsTerminal, bool InitialRecord, bool SeedState, bool Commands, bool CommandReplay, bool Facts);
+
+    internal static BlockPlan PlanOf(IReadOnlyList<string> typeParams, TransitionsBlock block)
+    {
+        var initialRecord = TransitionOwnership.GeneratesInitial(block, typeParams) && block.InitRecord is not null;
+        var seedState = !initialRecord && block.TargetField is null && block.InitState is not null;
+        var commands = TransitionOwnership.GeneratesCommands(block, typeParams);
+        return new BlockPlan(
+            IsTerminal: !block.WholeRecord,
+            InitialRecord: initialRecord,
+            SeedState: seedState,
+            Commands: commands,
+            CommandReplay: commands
+                && (initialRecord || seedState || (block.TargetField is null && block.Entries.Any(e => e.IsCreation))),
+            Facts: typeParams.Count == 0 && block.Handles.Count > 0);
+    }
+
+    internal static IReadOnlyDictionary<string, string> EmittedBlockMembers(
+        string declName, IReadOnlyList<string> typeParams, TransitionsBlock block)
+    {
+        var plan = PlanOf(typeParams, block);
+        var members = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // A method named as its class is CS0542 (#1241).
+            [declName + "Transitions"] = $"the generated class `{declName}Transitions` its entries sit in",
+        };
+        if (plan.IsTerminal)
+            members["IsTerminal"] = "`IsTerminal(state)`";
+        if (plan.InitialRecord)
+            members["Initial"] = "`Initial`, the record its `init` seeds";
+        if (plan.Facts)
+        {
+            members["Apply"] = "`Apply(state, fact)`";
+            members["Replay"] = "`Replay(state, facts)`";
+        }
+        if (plan.Commands)
+        {
+            members["Apply"] = "`Apply(state, command)`";
+            members[TransitionOwnership.CommandUnion] = "the nested `Command` union";
+        }
+        if (plan.CommandReplay)
+            members["Replay"] = "`Replay(commands)`";
+        foreach (var entry in block.Entries)
+        {
+            var question = TransitionOwnership.CanName(entry.Name);
+            if (!members.ContainsKey(question))
+                members[question] = $"`{question}`, the question of `{entry.Name}`";
+        }
+        return members;
+    }
+
+    internal const string StateParameterName = "self";
+
+    internal static IEnumerable<(EntryArgumentKind Kind, int Index)> EntryArguments(
+        TransitionEntry entry, IReadOnlyList<string> capabilities)
+    {
+        if (!entry.IsCreation)
+            yield return (EntryArgumentKind.State, 0);
+        for (var i = 0; i < entry.Params.Count; i++)
+            yield return (EntryArgumentKind.Parameter, i);
+        for (var i = 0; i < capabilities.Count; i++)
+            yield return (EntryArgumentKind.Capability, i);
+    }
+
+    internal static bool EmitsParameterlessMethod(
+        TransitionEntry entry, IReadOnlyList<string> typeParams, TransitionsBlock block) =>
+        typeParams.Count == 0 && !EntryArguments(entry, block.Capabilities).Any();
+
+    internal static string CommandField(TransitionEntry entry, ParamDecl parameter)
+    {
+        var pascal = CSharpSpelling.ToPascalCase(parameter.Name);
+        return string.Equals(pascal, entry.Name, StringComparison.Ordinal)
+            ? CSharpSpelling.EscapeCSharpIdentifier(parameter.Name)
+            : pascal;
+    }
+}

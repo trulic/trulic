@@ -5,8 +5,9 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis.MatchPatternPolicy;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -689,7 +690,7 @@ internal sealed partial class Typer
         {
             var what = $"the capability `{capability}` the transition takes";
             reserved.Add((capability, what));
-            reserved.Add((CodeGen.CommonEmitter.ToCamelCase(capability), what));
+            reserved.Add((CSharpSpelling.ToCamelCase(capability), what));
         }
         return reserved;
     }

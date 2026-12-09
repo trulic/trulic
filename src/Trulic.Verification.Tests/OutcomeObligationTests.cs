@@ -38,7 +38,7 @@ public sealed class OutcomeObligationTests : IDisposable
                     : "{ if ((" + condition + ") && other) { return 1; } return 0; }\n");
         var run = Run("module Test.CheckDescription\nerror Fault { Bad }\n" + source);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && d.Code != "TRULIC3005");
-        var kind = Enum.Parse<Compiler.CodeGen.BranchSiteKind>(role);
+        var kind = Enum.Parse<Compiler.Lowering.BranchSiteKind>(role);
         var coverage = TrulicCoverage.Compute(run);
         var findings = OutcomeObligationRule.Check(run.Modules, coverage);
         var outcome = Assert.Single(findings, f => f.Key!.Value.Kind == kind && f.Key.Value.OutcomeId == (taken ? 0 : 1));
@@ -554,7 +554,7 @@ public sealed class OutcomeObligationTests : IDisposable
             }
             """);
         var sign = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Unknown.Sign");
-        var unknown = new OutcomeCoverage(new OutcomeKey(40, 7, Trulic.Compiler.CodeGen.BranchSiteKind.Match, 2), CoverageEvidence.None);
+        var unknown = new OutcomeCoverage(new OutcomeKey(40, 7, Trulic.Compiler.Lowering.BranchSiteKind.Match, 2), CoverageEvidence.None);
         var fabricated = sign with { Lines = [.. sign.Lines, new LineCoverage(40, 0, 0, 1) { Outcomes = [unknown] }] };
 
         Assert.Equal(

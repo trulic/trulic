@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Runtime;
 
@@ -28,6 +29,7 @@ internal static class InvariantFormat
             // list once missed the third built-in union (#795, ADR-0029, §3.1.2).
             IBuiltInVariant => value.GetType().Name,
             IDeclaredVariant variant => Construction(value.GetType().Name, variant.Payload, format, provider),
+            ExternFault.Variants.Unexpected fault => Construction(value.GetType().Name, fault.Payload, format, provider),
             IFormattable f => f.ToString(format, provider ?? CultureInfo.InvariantCulture),
             _ when EntryOf(value) is var (key, entryValue) =>
                 $"{FormatValue(key, format, provider)}: {FormatValue(entryValue, format, provider)}",
