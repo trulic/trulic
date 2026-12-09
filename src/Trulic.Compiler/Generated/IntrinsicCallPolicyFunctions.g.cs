@@ -545,11 +545,11 @@ public static class IntrinsicCallPolicyFunctions
                 return HostSpellingLookup.Found("max");
         }
         {
-            if (@__trulic_match_column6 is "Replace" && @__trulic_match_column7 is "" && @__trulic_match_column8 is long __m0 && (((global::Trulic.Runtime.Rational)(__m0)) == global::Trulic.Runtime.Rational.ParseExact("2")))
+            if (@__trulic_match_column6 is "Replace" && @__trulic_match_column7 is "" && @__trulic_match_column8 is 2L)
                 return HostSpellingLookup.Found("replace");
         }
         {
-            if (@__trulic_match_column6 is "Replace" && @__trulic_match_column7 is "Ordinal" && @__trulic_match_column8 is long __m1 && (((global::Trulic.Runtime.Rational)(__m1)) == global::Trulic.Runtime.Rational.ParseExact("3")))
+            if (@__trulic_match_column6 is "Replace" && @__trulic_match_column7 is "Ordinal" && @__trulic_match_column8 is 3L)
                 return HostSpellingLookup.Found("replace");
         }
         {
@@ -561,7 +561,7 @@ public static class IntrinsicCallPolicyFunctions
                 return HostSpellingLookup.Found("join");
         }
         {
-            if (@__trulic_match_column6 is "Join" && @__trulic_match_column8 is long __m2 && @__trulic_match_column9 is false && (((global::Trulic.Runtime.Rational)(__m2)) == global::Trulic.Runtime.Rational.ParseExact("1")))
+            if (@__trulic_match_column6 is "Join" && @__trulic_match_column8 is 1L && @__trulic_match_column9 is false)
                 return HostSpellingLookup.Found("join");
         }
         {

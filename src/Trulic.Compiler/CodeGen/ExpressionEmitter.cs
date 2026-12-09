@@ -5271,28 +5271,43 @@ public static partial class ExpressionEmitter
 
     private static string? EmitNumericPattern(AstNode pattern, Analysis.BoundType? target)
     {
-        if (_armMemberTests is not { } tests || PatternNumericType(target) is null) return null;
+        if (PatternNumericType(target) is not { } numericType) return null;
         var comparison = ComparisonPatterns.AsLeadingOperatorPattern(pattern);
         var operand = comparison?.Operand ?? pattern;
         var literal = Analysis.Binding.ExpressionTypes.AsNumericLiteral(operand)
             ?? (operand is LiteralExpr { Kind: LiteralKind.HexByte } hex ? hex : null);
         if (literal is null)
         {
-            if (operand is not BinaryExpr { Operator: "+" or "-" or "*" or "/" }) return null;
+            if (_armMemberTests is not { } computedTests
+                || operand is not BinaryExpr { Operator: "+" or "-" or "*" or "/" }) return null;
             var computedName = $"__m{_scalarPatternCounter++}";
             var computedHops = target is null ? 0 : _typeAnalysis?.ResolveBaseType(target)?.AliasHops ?? 0;
-            tests.Add($"((global::Trulic.Runtime.Rational)({UnwrapAlias(computedName, computedHops)})) {comparison?.Operator ?? "=="} ((global::Trulic.Runtime.Rational)({Emit(operand)}))");
+            computedTests.Add($"((global::Trulic.Runtime.Rational)({UnwrapAlias(computedName, computedHops)})) {comparison?.Operator ?? "=="} ((global::Trulic.Runtime.Rational)({Emit(operand)}))");
             return CommonEmitter.ResolveType(target!) + " " + computedName;
         }
         var isWhole = Analysis.Binding.WholeNumberConstants.TryLiteral(operand, out var whole);
+        var hops = target is null ? 0 : _typeAnalysis?.ResolveBaseType(target)?.AliasHops ?? 0;
+        if (numericType == "Integer" && isWhole && whole >= long.MinValue && whole <= long.MaxValue)
+        {
+            var longLiteral = FormatLongPatternLiteral(whole);
+            var direct = comparison is { } op ? $"{op.Operator} {longLiteral}" : longLiteral;
+            for (var hop = 0; hop < hops; hop++)
+                direct = $"{{ Value: {direct} }}";
+            return direct;
+        }
+        if (_armMemberTests is not { } tests) return null;
         var digits = isWhole ? whole.ToString(System.Globalization.CultureInfo.InvariantCulture) : literal.RawValue;
         var sign = !isWhole && operand is UnaryExpr { Operator: "-" } ? "-" : "";
         var name = $"__m{_scalarPatternCounter++}";
-        var hops = target is null ? 0 : _typeAnalysis?.ResolveBaseType(target)?.AliasHops ?? 0;
         var actual = UnwrapAlias(name, hops);
         tests.Add($"((global::Trulic.Runtime.Rational)({actual})) {comparison?.Operator ?? "=="} global::Trulic.Runtime.Rational.ParseExact(\"{sign}{digits}\")");
         return CommonEmitter.ResolveType(target!) + " " + name;
     }
+
+    private static string FormatLongPatternLiteral(System.Numerics.BigInteger value) =>
+        value == long.MinValue
+            ? "long.MinValue"
+            : value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "L";
 
     private static string? PatternNumericType(Analysis.BoundType? target)
     {
