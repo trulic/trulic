@@ -1,7 +1,9 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
@@ -357,6 +359,124 @@ public sealed class HirBuilderTests
         Assert.Same(first, result.Hir.Single());
         var (_, again) = Bind();
         Assert.Equal(Dump(first), Dump(again));
+    }
+
+    [Fact]
+    public void FolderMode_PreservesResolvedModuleNameForHirAndDocInferredTypes()
+    {
+        const string source = """
+            module Orders
+
+            pure Id(x: Integer): Integer
+              verify "ok" {
+                (42) == 42
+              }
+            {
+              return x;
+            }
+            """;
+        var parsed = TrulicParser.Parse(source);
+        var config = TrulicProjectConfig.Empty with
+        {
+            ModuleNames = new ModuleNamesConfig(ModuleNamesMode.Folders, Prefix: "Acme"),
+        };
+        var root = Path.Combine(Path.GetTempPath(), "trulic-folder-hir");
+        var filePath = Path.Combine(root, "billing", "Orders.trulic");
+        var analysis = SemanticAnalyzer.Analyze([parsed], config, [filePath], root);
+
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var bound = Assert.Single(analysis.Hir);
+        Assert.Equal("Acme.billing.Orders", bound.Name);
+
+        var inferred = DocInferredTypes.From(analysis);
+        var fn = Assert.IsType<FunctionDecl>(analysis.Modules.Single().Declarations.Single());
+        var rowInput = fn.VerifyBlocks.Single().Assertions.Single().Inputs.Single();
+        Assert.Equal("Integer", inferred.TypeOf("Acme.billing.Orders", rowInput));
+    }
+
+    [Fact]
+    public void DecoratingCheck_PreservesValueRejectionErrorSpellingInDocs()
+    {
+        const string source = """
+            module Hir.DecoratingCheck
+
+            error Fault {
+              Blocked
+            }
+
+            union Gate {
+              Open
+              Closed
+
+              transitions {
+                init Open
+                Go: Open => Closed
+              }
+            }
+
+            shape Desk {
+              Gate: Gate
+              Problem: Fault
+              Active: Boolean
+
+              transitions on Gate {
+                init { Gate: Gate.Open, Problem: Fault.Blocked, Active: true }
+                Go
+                  check Active rejects Problem
+              }
+            }
+            """;
+        var parsed = TrulicParser.Parse(source);
+        var analysis = SemanticAnalyzer.Analyze([parsed]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        var docs = DocSystemBuilder.Build(analysis.Modules, analysis);
+        var desk = docs.System.Modules.Single().Shapes.Single(s => s.Name == "Desk");
+        var go = desk.TransitionGraph!.Transitions.Single(t => t.Name == "Go");
+        var check = Assert.Single(go.Checks);
+        Assert.Contains("Problem: Fault", check.Rejects, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnbracedStatementArms_BindStatementsInsideBlocks()
+    {
+        const string source = """
+            module Hir.StmtArms
+
+            error Err {
+              Bad
+            }
+
+            union Kind {
+              A
+              B
+              C
+            }
+
+            pure Pick(k: Kind): Integer rejects Err {
+              return match k {
+                A => let value = 1
+                B => return 2
+                C => reject Err.Bad
+              };
+            }
+            """;
+        var parsed = TrulicParser.Parse(source);
+        var analysis = SemanticAnalyzer.Analyze([parsed]);
+        var bound = Assert.Single(analysis.Hir);
+        var fn = Declaration<BoundFunctionDecl>(bound, "Pick");
+        var match = Assert.IsType<BoundMatch>(HirBuilder.Unwrap(Returned(fn)));
+
+        var letArm = Assert.IsType<BoundBlock>(HirBuilder.Unwrap(match.Arms[0].Body));
+        var boundLet = Assert.IsType<BoundLet>(Assert.Single(letArm.Statements));
+        Assert.Equal("value", boundLet.Name);
+        Assert.Same(boundLet, bound.Node(boundLet.Syntax));
+
+        var retArm = Assert.IsType<BoundBlock>(HirBuilder.Unwrap(match.Arms[1].Body));
+        Assert.IsType<BoundReturn>(Assert.Single(retArm.Statements));
+
+        var rejArm = Assert.IsType<BoundBlock>(HirBuilder.Unwrap(match.Arms[2].Body));
+        Assert.IsType<BoundReject>(Assert.Single(rejArm.Statements));
     }
 
     private static IEnumerable<AstNode> Descendants(AstNode node) =>

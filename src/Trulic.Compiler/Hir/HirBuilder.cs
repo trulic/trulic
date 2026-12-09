@@ -64,7 +64,7 @@ internal sealed partial class HirBuilder
                 : _result.ModuleDiagnostics.Where(report => string.Equals(report.ModuleName, module.Name, StringComparison.Ordinal))
                     .Select(report => report.Diagnostic).ToImmutableArray();
             var handling = pipeline is null ? null : RejectionSites.HandlingFormsByLocation(pipeline.Module);
-            return new HirBuilder(module, analysis, pipeline?.Typed, handling).BindModule(diagnostics);
+            return new HirBuilder(module, analysis, pipeline, handling).BindModule(diagnostics);
         }
 
         public BoundModule this[int index] => _bound[index].Value;
@@ -82,19 +82,21 @@ internal sealed partial class HirBuilder
 
     private readonly ModuleDecl _module;
     private readonly ModuleAnalysis _analysis;
+    private readonly ModuleAnalysis? _pipelineAnalysis;
     private readonly TypedModule _typed;
     private readonly TypedModule? _pipeline;
     private readonly IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handling;
     private readonly Dictionary<AstNode, BoundNode> _bySyntax = new(ByReference.Instance);
 
     private HirBuilder(
-        ModuleDecl module, ModuleAnalysis analysis, TypedModule? pipeline,
+        ModuleDecl module, ModuleAnalysis analysis, ModuleAnalysis? pipelineAnalysis,
         IReadOnlyDictionary<SourceLocation, RejectionHandling>? handling)
     {
         _module = module;
         _analysis = analysis;
+        _pipelineAnalysis = pipelineAnalysis;
         _typed = analysis.Typed;
-        _pipeline = pipeline;
+        _pipeline = pipelineAnalysis?.Typed;
         _handling = handling;
     }
 
@@ -116,7 +118,7 @@ internal sealed partial class HirBuilder
         }
         return new BoundModule(
             _module, imports, declarations, diagnostics,
-            [.. _typed.ReferencedTypes], _analysis, _bySyntax, rootValues);
+            [.. _typed.ReferencedTypes], _analysis, _bySyntax, rootValues, _pipelineAnalysis);
     }
 
     private T Register<T>(T node) where T : BoundNode

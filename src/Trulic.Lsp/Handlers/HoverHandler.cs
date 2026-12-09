@@ -40,7 +40,7 @@ public static class HoverProvider
             : workspace.GetUriForModule(result.Symbol.ModuleName);
         Func<AstNode, string?> rejectedError = payload => sourceUri is null
             ? null
-            : workspace.ReadHir(sourceUri, module => TransitionRejections.ValueErrorSpelling(payload, module.Analysis));
+            : workspace.ReadHir(sourceUri, bound => bound.ValueErrorSpelling(payload));
         var markdown = FormatSymbol(result.Symbol, rejectedError);
         if (markdown is null)
             return InferredTypeProvider.HoverAt(workspace, uri, line, column);

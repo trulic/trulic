@@ -22,7 +22,7 @@ public sealed class DocInferredTypes
                     .Concat(block.Handles.SelectMany(TransitionRejections.FactPayloads)))
                     if (!owners.ContainsKey(payload)) owners[payload] = module.Name;
         return payload => owners.TryGetValue(payload, out var module) && _byModule.TryGetValue(module, out var bound)
-            ? TransitionRejections.ValueErrorSpelling(payload, bound.Analysis)
+            ? bound.ValueErrorSpelling(payload)
             : null;
     }
 

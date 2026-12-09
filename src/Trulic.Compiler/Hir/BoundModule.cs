@@ -26,7 +26,8 @@ internal sealed class BoundModule
         ImmutableArray<BoundType> referencedTypes,
         ModuleAnalysis analysis,
         Dictionary<AstNode, BoundNode> bySyntax,
-        IReadOnlyDictionary<SourceLocation, BoundExpr> rootValues)
+        IReadOnlyDictionary<SourceLocation, BoundExpr> rootValues,
+        ModuleAnalysis? pipelineAnalysis = null)
     {
         Syntax = syntax;
         Imports = imports;
@@ -34,10 +35,11 @@ internal sealed class BoundModule
         Diagnostics = diagnostics;
         ReferencedTypes = referencedTypes;
         Analysis = analysis;
+        PipelineAnalysis = pipelineAnalysis;
         _bySyntax = bySyntax;
         _rootValues = rootValues;
         _redundantAnnotations = new(() => [.. InferredTypes.RedundantAnnotations(syntax, analysis)]);
-        _scopes = new(() => BoundScopes.Of(syntax, analysis));
+        _scopes = new(() => BoundScopes.Of(syntax, analysis, pipelineAnalysis));
     }
 
     public ModuleDecl Syntax { get; }
@@ -63,6 +65,16 @@ internal sealed class BoundModule
     /// <summary>The analysis the module was bound from. Analysis-owned decisions that take a module and its analysis,
     /// such as rejection channels or outcome owners, read it; a fact about a node is read from the node.</summary>
     public ModuleAnalysis Analysis { get; }
+
+    /// <summary>The expanded pipeline analysis when this module was bound from an <see cref="AnalysisResult"/>,
+    /// carrying decorating-clause types and scopes.</summary>
+    internal ModuleAnalysis? PipelineAnalysis { get; }
+
+    /// <summary>The spelled error type of a value rejection payload (such as a field holding an error value),
+    /// checking the expanded pipeline analysis for decorating-block clauses too.</summary>
+    public string? ValueErrorSpelling(AstNode payload) =>
+        TransitionRejections.ValueErrorSpelling(payload, Analysis)
+        ?? (PipelineAnalysis is { } pipeline ? TransitionRejections.ValueErrorSpelling(payload, pipeline) : null);
 
     public IEnumerable<T> DeclarationsOf<T>() where T : BoundDecl => Declarations.OfType<T>();
 

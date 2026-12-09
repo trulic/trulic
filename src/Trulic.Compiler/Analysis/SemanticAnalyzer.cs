@@ -1277,7 +1277,6 @@ public sealed class SemanticAnalyzer
         IReadOnlyList<ModuleDecl> modules, Config.TrulicProjectConfig? config,
         IReadOnlyList<string>? modulePaths, string? configDirectory, bool preconditionAdvice)
     {
-        var inputs = modules;
         var moduleDiagnostics = new List<ModuleDiagnostic>();
         var deferredRejectionErrors = new List<(int Index, ModuleDiagnostic Report, AstNode Head)>();
         var deferredRejectionHeads = new HashSet<(string Module, SourceLocation Location)>();
@@ -1301,6 +1300,7 @@ public sealed class SemanticAnalyzer
 
         var (resolvedModules, identityDiagnostics) =
             ModuleIdentityResolver.Resolve(modules, modulePaths ?? System.Array.Empty<string>(), config, configDirectory);
+        var inputs = resolvedModules;
         modules = resolvedModules;
         moduleDiagnostics.AddRange(identityDiagnostics);
 

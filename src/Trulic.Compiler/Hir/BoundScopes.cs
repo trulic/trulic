@@ -15,9 +15,17 @@ internal sealed class BoundScopes
 
     private BoundScopes() { }
 
-    public static BoundScopes Of(ModuleDecl module, ModuleAnalysis analysis)
+    public static BoundScopes Of(ModuleDecl module, ModuleAnalysis analysis, ModuleAnalysis? pipeline = null)
     {
         var scopes = new BoundScopes();
+        Collect(scopes, module, analysis);
+        if (pipeline is not null && !ReferenceEquals(pipeline, analysis))
+            Collect(scopes, pipeline.Module, pipeline);
+        return scopes;
+    }
+
+    private static void Collect(BoundScopes scopes, ModuleDecl module, ModuleAnalysis analysis)
+    {
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
             foreach (var site in BoundSites.Collect(root, analysis, static _ => true))
             {
@@ -28,7 +36,6 @@ internal sealed class BoundScopes
                 if (!scopes._bySite.ContainsKey(key))
                     scopes._bySite[key] = scope;
             }
-        return scopes;
     }
 
     public BoundScope? At(AstNode node) =>

@@ -156,6 +156,8 @@ internal sealed partial class HirBuilder
                 var bound = BindExpr(value);
                 return new BoundBlock(node, type ?? Unwrap(bound).Type, [], bound);
             }
+            case LetStatement or ReturnStatement or RejectStatement or EmitStatement or IfStatement:
+                return new BoundBlock(node, type, [BindStatement(node)], null);
             default:
                 return new BoundErrorExpr(node, type, [.. AstWalk.Children(node).Select(BindExpr)]);
         }
