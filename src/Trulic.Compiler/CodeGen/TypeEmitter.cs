@@ -7,7 +7,6 @@ namespace Trulic.Compiler.CodeGen;
 
 public static class TypeEmitter
 {
-
     internal static IEnumerable<string> EmittedMemberNames(TypeAliasDecl decl) =>
         ReservedMemberNames.AliasReservedNames.Concat(ReservedMemberNames.RejectionMemberNames(decl.Name, decl.Checks));
 

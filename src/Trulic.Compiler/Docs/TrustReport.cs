@@ -1,7 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.Docs;
 using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.Docs;

@@ -7,7 +7,6 @@ namespace Trulic.Compiler.CodeGen;
 
 public static class ShapeEmitter
 {
-
     internal static IEnumerable<string> EmittedMemberNames(ShapeDecl decl) =>
         RecordMemberNames(ReservedMemberNames.ShapeReservedNames, decl.Name, decl.Fields, decl.Checks, decl.Examples);
 

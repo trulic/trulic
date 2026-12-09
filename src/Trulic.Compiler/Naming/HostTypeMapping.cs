@@ -121,22 +121,20 @@ public static class HostTypeMapping
     {
         recurse ??= t => SpellType(t, context, qualifyUserHead, recurse: null, mapType);
         mapType ??= MapTypeBuiltIn;
-        string Recurse(TypeRef t) => recurse(t);
-        string MapType(string name) => mapType(name);
 
         if (typeRef.Name == "Option" && typeRef.TypeArgs.Count == 1)
-            return $"{EmittedTypeNames.Option}<{Recurse(typeRef.TypeArgs[0])}>";
+            return $"{EmittedTypeNames.Option}<{recurse(typeRef.TypeArgs[0])}>";
 
         if (typeRef.Name == "Result" && typeRef.TypeArgs.Count == 2)
-            return $"{EmittedTypeNames.Result}<{Recurse(typeRef.TypeArgs[0])}, {Recurse(typeRef.TypeArgs[1])}>";
+            return $"{EmittedTypeNames.Result}<{recurse(typeRef.TypeArgs[0])}, {recurse(typeRef.TypeArgs[1])}>";
 
         if (typeRef.Name == "List" && typeRef.TypeArgs.Count == 1)
-            return $"{EmittedTypeNames.TrulicList}<{Recurse(typeRef.TypeArgs[0])}>";
+            return $"{EmittedTypeNames.TrulicList}<{recurse(typeRef.TypeArgs[0])}>";
 
         if (typeRef.Name == "Map" && typeRef.TypeArgs.Count == 2)
-            return $"{EmittedTypeNames.TrulicMap}<{Recurse(typeRef.TypeArgs[0])}, {Recurse(typeRef.TypeArgs[1])}>";
+            return $"{EmittedTypeNames.TrulicMap}<{recurse(typeRef.TypeArgs[0])}, {recurse(typeRef.TypeArgs[1])}>";
 
-        var baseName = MapType(typeRef.Name);
+        var baseName = mapType(typeRef.Name);
         if (context is not null && context.TraitNames.Contains(typeRef.Name))
             baseName = EmittedTypeNames.ForTrait(typeRef.Name);
         if (qualifyUserHead?.Invoke(typeRef.Name) is { } qualified)
@@ -144,7 +142,7 @@ public static class HostTypeMapping
 
         if (typeRef.TypeArgs.Count > 0)
         {
-            var args = string.Join(", ", typeRef.TypeArgs.Select(Recurse));
+            var args = string.Join(", ", typeRef.TypeArgs.Select(recurse));
             return $"{baseName}<{args}>";
         }
 

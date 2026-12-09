@@ -23,8 +23,6 @@ public static class CommonEmitter
 
     internal const string RuntimeRender = EmittedTypeNames.TrulicRender;
 
-    internal const string RuntimeOrdering = EmittedTypeNames.TrulicOrdering;
-
     public static void EmitValueEquality(
         StringBuilder sb, string fullName, IReadOnlyList<(string Name, string Type)> members, bool derived,
         string indent = "    ")

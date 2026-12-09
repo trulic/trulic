@@ -189,7 +189,7 @@ public static partial class DocSystemBuilder
             [.. declarations.OfType<EntityDecl>().Select(entity => Entity(scope, entity))],
             [.. declarations.OfType<FunctionDecl>().Select(function => Function(
                 scope, function, obligations.TryGetValue(function.Name, out var owed) ? owed : null))],
-            TrustReport.For(module, context.AnalysisOf(module), context.ExternTaint, run.BuildTrust),
+            TrustReport.For(module, scope.Analysis, context.ExternTaint, run.BuildTrust),
             // #407: a module the rollup leaves out declares no claim.
             run.ModuleBadges is null ? null
                 : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims);

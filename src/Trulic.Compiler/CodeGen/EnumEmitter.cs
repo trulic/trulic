@@ -6,7 +6,6 @@ namespace Trulic.Compiler.CodeGen;
 
 public static class EnumEmitter
 {
-
     internal static readonly IReadOnlyCollection<string> EmittedMemberNames =
         ["Format", "TryParse", "Parse", "ParseDraft", "ParseAt"];
 

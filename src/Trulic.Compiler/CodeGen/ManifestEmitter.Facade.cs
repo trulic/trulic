@@ -36,7 +36,6 @@ public static class ManifestEmitter
         new ManifestEmitSession().Emit(
             module, importedModules, sourceFile, config, precomputedTargetHashes, calleeEmits, prepared);
 
-
     internal static TypeRef? CapabilityTypeRef(string capability) =>
         ManifestEmitSession.CapabilityTypeRef(capability);
 
