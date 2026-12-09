@@ -75,7 +75,8 @@ internal static class TransitionPatterns
 
     public static List<(string Name, string? TypeName, TypeRef? Type)> BinderScope(
         AstNode? pattern, string unionName, UnionDecl? union,
-        Func<string, IReadOnlyList<FieldDecl>?>? fieldsOf = null)
+        Func<string, IReadOnlyList<FieldDecl>?>? fieldsOf = null,
+        Func<TypeRef, IReadOnlyList<FieldDecl>?>? instantiatedFieldsOf = null)
     {
         var scope = new List<(string Name, string? TypeName, TypeRef? Type)>();
         if (pattern is null)
@@ -88,7 +89,9 @@ internal static class TransitionPatterns
             ? null
             : union.Variants.FirstOrDefault(v => string.Equals(v.Name, caseName, StringComparison.Ordinal));
         IReadOnlyList<FieldDecl>? fields = inline?.Fields
-            ?? (typeCase is not null && fieldsOf is not null ? fieldsOf(typeCase.Name) : null);
+            ?? (typeCase is not null
+                ? instantiatedFieldsOf?.Invoke(typeCase) ?? fieldsOf?.Invoke(typeCase.Name)
+                : null);
         void Bind(AstNode value, TypeRef? type)
         {
             if (value is IdentifierExpr id && ExpressionTypes.IsBinder(id))
@@ -97,7 +100,7 @@ internal static class TransitionPatterns
         switch (pattern)
         {
             case BindingPattern binding:
-                scope.AddRange(BinderScope(binding.Case, unionName, union, fieldsOf));
+                scope.AddRange(BinderScope(binding.Case, unionName, union, fieldsOf, instantiatedFieldsOf));
                 if (caseName is null)
                     scope.Add((binding.Name.Name, null, null));
                 else
@@ -176,14 +179,15 @@ internal static class TransitionPatterns
     public static List<(string Name, string? TypeName, TypeRef? Type)> ArrowScope(
         AstNode? head, HandlesGroup? group, IReadOnlyList<AstNode>? sources,
         TypeRef? stateUnion, Func<string, UnionDecl?> unionNamed,
-        Func<string, IReadOnlyList<FieldDecl>?>? fieldsOf = null)
+        Func<string, IReadOnlyList<FieldDecl>?>? fieldsOf = null,
+        Func<TypeRef, IReadOnlyList<FieldDecl>?>? instantiatedFieldsOf = null)
     {
         var scope = new List<(string Name, string? TypeName, TypeRef? Type)>();
         if (group is not null && head is not null and not BindingPattern)
-            scope.AddRange(BinderScope(head, group.Union.Name, unionNamed(group.Union.Name), fieldsOf));
+            scope.AddRange(BinderScope(head, group.Union.Name, unionNamed(group.Union.Name), fieldsOf, instantiatedFieldsOf));
         if (stateUnion is not null
             && sources?.FirstOrDefault(Binds) is { } source)
-            scope.AddRange(BinderScope(source, stateUnion.Name, unionNamed(stateUnion.Name), fieldsOf));
+            scope.AddRange(BinderScope(source, stateUnion.Name, unionNamed(stateUnion.Name), fieldsOf, instantiatedFieldsOf));
         return scope;
     }
 

@@ -2555,7 +2555,10 @@ public static partial class ExpressionEmitter
         var parts = count is { } prefix ? qualified.Parts.Take(prefix).ToList() : qualified.Parts;
         var variant = count is null
             ? analysis.Typed.SymbolOf(qualified) as Analysis.Binding.Symbol.Variant
-              ?? (analysis.Typed.PathPrefixCaseOf(qualified.Location) is { } split && split.Parts == qualified.Parts.Count
+              ?? (!qualified.Parts[0].StartsWith("global::", StringComparison.Ordinal)
+                  && analysis.Typed.PathPrefixCaseOf(qualified.Location) is { } split
+                  && split.Parts == qualified.Parts.Count
+                  && string.Equals(split.Case.Name, qualified.Parts[^1], StringComparison.Ordinal)
                   ? split.Case
                   : null)
             : prefixCase;
@@ -5033,6 +5036,18 @@ public static partial class ExpressionEmitter
                 : $"{{ IsError: true, Error: {{ Kind: {EmitPattern(pattern)} }} }}";
         var success = _typeAnalysis?.BindType(handling.Success);
         var primitive = success is null ? null : _typeAnalysis?.ResolveBaseType(success)?.Base;
+        if (handling.SuccessAliasHops > 0
+            && pattern is BindingPattern { Case: ConstructExpr caseCtor } recordBinding
+            && primitive is not null && _typeAnalysis?.IsRecord(primitive) == true
+            && _typeAnalysis.Typed.ScalarPatternOf(caseCtor) is null)
+        {
+            var inner = EmitPattern(caseCtor, primitive);
+            for (var i = 0; i < handling.SuccessAliasHops; i++)
+                inner = $"{{ Value: {inner} }}";
+            var bound = BinderPattern(
+                recordBinding.Name, CommonEmitter.EscapeCSharpIdentifier(recordBinding.Name.Name));
+            return $"{{ IsError: false, Value: {bound} and {inner} }}";
+        }
         var value = EmitPattern(pattern, primitive);
         for (var i = 0; i < handling.SuccessAliasHops; i++)
             value = $"{{ Value: {value} }}";

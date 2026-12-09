@@ -1368,7 +1368,7 @@ internal sealed class ModuleAnalysis
         return ImportQualifiedType(written);
     }
 
-    private BoundType? ImportQualifiedType(TypeRef written)
+    internal BoundType? ImportQualifiedType(TypeRef written)
     {
         var parts = written.Name.Split('.');
         var member = parts[^1];
@@ -1895,7 +1895,7 @@ internal sealed class ModuleAnalysis
                                     && string.Equals(rejections.DeclaringModule, module, StringComparison.Ordinal)
                                     && rejections.Declares(name));
 
-    private BoundType? InlineRejectionMemberTypeOf(BoundType owner, string rejection, string member)
+    internal BoundType? InlineRejectionMemberTypeOf(BoundType owner, string rejection, string member)
     {
         if (!string.Equals(member, "Message", StringComparison.Ordinal)
             || InlineRejectionOwner(owner, rejection) is not { ModuleName: { } module } declaring
@@ -1921,18 +1921,43 @@ internal sealed class ModuleAnalysis
             : null;
     }
 
+    internal BoundType? InlineRejectionValueMemberTypeOf(IReadOnlyList<string> parts)
+    {
+        if (parts.Count < 3)
+            return null;
+        var ownerName = string.Join(".", parts.Take(parts.Count - 2));
+        if ((ConstructType(TypeRef.Simple(ownerName)) ?? ImportQualifiedType(TypeRef.Simple(ownerName))) is not { } owner
+            || !DeclaresInlineRejection(owner, parts[^2])
+            || NamesAnExample(parts, parts.Count - 2))
+            return null;
+        return InlineRejectionMemberTypeOf(owner, parts[^2], parts[^1]);
+    }
+
     internal CaseMemberRead? CaseMemberReadOf(IReadOnlyList<string> parts)
     {
         for (var index = parts.Count - 1; index >= 1; index--)
         {
             var prefix = index > 1 ? string.Join(".", parts.Take(index - 1)) : null;
-            if (BindQualifier(prefix, TypeRef.Simple(parts[index - 1])) is not { } owner
-                || VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index]) != true
-                && !(DeclaresInlineRejection(owner, parts[index]) && !NamesAnExample(parts, index)))
-                continue;
-            return index + 1 == parts.Count
-                ? null
-                : CaseMembersOf(parts, index, owner, rejection: VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index]) != true);
+            if (BindQualifier(prefix, TypeRef.Simple(parts[index - 1])) is { } owner
+                && (VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index]) == true
+                    || DeclaresInlineRejection(owner, parts[index]) && !NamesAnExample(parts, index)))
+            {
+                return index + 1 == parts.Count
+                    ? null
+                    : CaseMembersOf(parts, index, owner, rejection: VariantDomainOf(owner, VariantInjectionScope())?.Declares(parts[index]) != true);
+            }
+            if (index >= 2 && string.Equals(parts[index - 1], "Variants", StringComparison.Ordinal))
+            {
+                var holderPrefix = index > 2 ? string.Join(".", parts.Take(index - 2)) : null;
+                if (BindQualifier(holderPrefix, TypeRef.Simple(parts[index - 2])) is { } holderOwner
+                    && VariantDomainOf(holderOwner, VariantInjectionScope()) is { IsEnum: false } holderDomain
+                    && holderDomain.Declares(parts[index]))
+                {
+                    return index + 1 == parts.Count
+                        ? null
+                        : CaseMembersOf(parts, index, holderOwner, rejection: false);
+                }
+            }
         }
         return null;
     }
@@ -2015,12 +2040,15 @@ internal sealed class ModuleAnalysis
                    && string.Equals(
                        Binding.ExpressionTypes.PatternUnionOwner(pattern, this), unionName, StringComparison.Ordinal);
         }
-        if (qualifier.Identity is BoundTypeIdentity.Declared own
-            && string.Equals(own.Name, unionName, StringComparison.Ordinal)
-            && (declaringModule is null || string.Equals(own.ModuleName, declaringModule, StringComparison.Ordinal))
-            && DeclarationOf(qualifier) is { Declaration: TypeAliasDecl })
-            return true;
-        if (ResolveBaseType(qualifier)?.Base.Identity is not { } identity)
+        var resolved = ResolveBaseType(qualifier);
+        var aliasChain = resolved is not null ? resolved.AliasPath : [qualifier];
+        foreach (var step in aliasChain)
+            if (step.Identity is BoundTypeIdentity.Declared own
+                && string.Equals(own.Name, unionName, StringComparison.Ordinal)
+                && (declaringModule is null || string.Equals(own.ModuleName, declaringModule, StringComparison.Ordinal))
+                && DeclarationOf(step) is { Declaration: TypeAliasDecl })
+                return true;
+        if (resolved?.Base.Identity is not { } identity)
             return false;
         var (module, name) = identity switch
         {

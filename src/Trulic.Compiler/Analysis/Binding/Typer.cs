@@ -3933,6 +3933,8 @@ internal sealed partial class Typer
             Symbol.Example example => _analysis.Relocate(example.Owner, node.Location),
             Symbol.Member { Owner: { } owner, Name: var member } =>
                 _analysis.MemberTypeOf(owner, member) ?? MemberRead(owner, member, node) ?? ExpressionTypes.AliasValue(owner, member, _analysis),
+            Symbol.Member { Owner: null } when node is QualifiedIdentifierExpr path =>
+                _analysis.InlineRejectionValueMemberTypeOf(path.Parts),
             Symbol.Capability capability when Capabilities.DeclaredType(capability.Name) is { } slot =>
                 _analysis.BindType(slot),
             _ => null,
@@ -5325,7 +5327,8 @@ internal sealed partial class Typer
             bool NamesUnion(BoundType step, string[] qualifier) =>
                 qualifier.Length == 1 && string.Equals(step.Type.Name, qualifier[0], StringComparison.Ordinal)
                 || _analysis.BindPatternQualifier(new ConstructExpr(written, [], written.Location)) is { } named
-                   && ModuleAnalysis.SameType(named, step);
+                   && (ModuleAnalysis.SameType(named, step)
+                       || _analysis.ResolveBaseType(named)?.Base is { } namedBase && ModuleAnalysis.SameType(namedBase, step));
         }
 
         private (Symbol.Variant Case, BoundType? CaseType)? TypeCaseHead(TypeRef written, BoundType? subject)
@@ -5425,7 +5428,8 @@ internal sealed partial class Typer
                                  _analysis) is { } refusal)
                         Hole(pattern, refusal, DiagnosticCodes.UndefinedSymbol);
                     else if (pattern is not QualifiedIdentifierExpr holder
-                             || _analysis.EnumReadThroughAHolder(holder.Parts, subject) is null)
+                             || _analysis.EnumReadThroughAHolder(holder.Parts, subject) is null
+                                && _analysis.CaseMemberReadOf(holder.Parts)?.Lacks is null)
                         Hole(pattern, $"`{TrulicExpressionFormatter.Format(pattern)}` names nothing here");
                     return;
                 case LiteralExpr literal:
@@ -5615,8 +5619,8 @@ internal sealed partial class Typer
                                     _analysis.ResolveBaseType(owner)?.Base ?? owner)?.Declaration
                                     is ShapeDecl or EntityDecl
                                 ? _analysis.MemberTypeOf(owner, name)
-                            : typeCase is { TypeArguments.Count: > 0 }
-                                ? _analysis.MemberTypeOf(typeCase, name)
+                            : typeCase is not null
+                                ? _analysis.MemberTypeOf(_analysis.ResolveBaseType(typeCase)?.Base ?? typeCase, name)
                             : fields?.FirstOrDefault(f => f.Name == name) is { } field
                                 ? _analysis.BindType(field.Type) is { } fieldType && owner is not null
                                     ? _analysis.Instantiated(fieldType, owner)
@@ -6318,7 +6322,7 @@ internal sealed partial class Typer
         }
         if (QualifiedFunctions.TryGetValue(string.Join(".", parts), out var qualifiedFunction))
             return qualifiedFunction is null ? null : new Symbol.Declaration(qualifiedFunction, last);
-        if (_analysis.ConstructType(TypeRef.Simple(prefix)) is { } ownerType
+        if ((_analysis.ConstructType(TypeRef.Simple(prefix)) ?? _analysis.ImportQualifiedType(TypeRef.Simple(prefix))) is { } ownerType
             && _analysis.VariantDomainOf(ownerType, InjectionScope) is { } domain
             && domain.Declares(last))
             return new Symbol.Variant(ownerType, last);

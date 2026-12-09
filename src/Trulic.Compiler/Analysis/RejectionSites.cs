@@ -309,7 +309,9 @@ internal static class RejectionSites
         Binding.ExpressionTypes.CaseOf(pattern) is var matched
         && (Binding.ExpressionTypes.TopBinder(pattern) is not null || matched is not IdentifierExpr { Name: "_" })
         && !(MatchArmSubsumption.VariantName(matched) is { } kind
-             && (handling.Kinds.Contains(kind) || QualifiedByTheErrors(handling, matched, analysis))
+             && (Binding.ExpressionTypes.PatternUnionOwner(matched, analysis) is null
+                 ? handling.Kinds.Contains(kind)
+                 : QualifiedByTheErrors(handling, matched, analysis))
              && matched is not (SomeExpr or NoneExpr or ConstructExpr { Bare: true }));
 
     private static bool QualifiedByTheErrors(RejectionHandling handling, AstNode matched, ModuleAnalysis? analysis)
@@ -317,13 +319,15 @@ internal static class RejectionSites
         IReadOnlyList<string> names;
         if (analysis?.BindPatternQualifier(matched) is { } bound)
         {
-            var renamed = analysis.ResolveBaseType(bound)?.Base;
-            if (new[] { bound, renamed }.Any(type => IsTheErrorDeclaration(handling, type)))
+            var resolved = analysis.ResolveBaseType(bound);
+            var renamed = resolved?.Base;
+            var chain = resolved is not null ? resolved.AliasPath.Append(resolved.Base) : [bound];
+            if (chain.Any(type => IsTheErrorDeclaration(handling, type)))
                 return true;
             if (IsTheSuccess(analysis, handling, bound, renamed))
                 return false;
-            names = new[] { bound, renamed }
-                .Select(type => type?.Identity switch
+            names = chain
+                .Select(type => type.Identity switch
                 {
                     BoundTypeIdentity.Declared declared => declared.Name,
                     BoundTypeIdentity.BuiltIn builtIn => builtIn.Name,
@@ -334,10 +338,44 @@ internal static class RejectionSites
         }
         else
         {
+            if (EmittedQualifierOwner(matched) is var (emittedModule, emittedOwner))
+                return MatchesEmittedError(handling, emittedModule, emittedOwner);
             names = Binding.ExpressionTypes.PatternUnionOwner(matched, analysis) is { } owner ? [owner] : [];
         }
         return names.Any(name => NamesOwner(handling, name)
             || handling.Owners is { } owners && owners.Any(o => NamesOwner(o, name)));
+    }
+
+    private static (string Module, string Owner)? EmittedQualifierOwner(AstNode matched)
+    {
+        var head = matched switch
+        {
+            ConstructExpr ctor => ctor.Type.Name,
+            CallExpr { Target: QualifiedIdentifierExpr q } => string.Join(".", q.Parts),
+            QualifiedIdentifierExpr q => string.Join(".", q.Parts),
+            _ => null,
+        };
+        if (head is null || !head.StartsWith("global::", StringComparison.Ordinal))
+            return null;
+        var rest = head["global::".Length..];
+        var parts = rest.Split('.');
+        if (parts.Length < 3)
+            return null;
+        var ownerIndex = parts.Length >= 3 && string.Equals(parts[^2], "Variants", StringComparison.Ordinal)
+            ? parts.Length - 3
+            : parts.Length - 2;
+        return ownerIndex >= 0 ? (string.Join(".", parts.Take(ownerIndex)), parts[ownerIndex]) : null;
+    }
+
+    private static bool MatchesEmittedError(RejectionHandling handling, string emittedNamespace, string? ownerName)
+    {
+        if (ownerName is null)
+            return false;
+        bool Matches(RejectionHandling target) =>
+            NamesOwner(target, ownerName)
+            && (target.ErrorsModule is null
+                || string.Equals(emittedNamespace, target.ErrorsNamespace ?? target.ErrorsModule, StringComparison.Ordinal));
+        return Matches(handling) || handling.Owners is { } owners && owners.Any(Matches);
     }
 
     private static bool IsTheErrorDeclaration(RejectionHandling handling, BoundType? type)

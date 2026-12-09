@@ -996,7 +996,7 @@ public static class ForeignVariantPatternAnalyzer
     {
         void Check(AstNode subPattern, FieldDecl? field)
         {
-            if (field is not null && analysis.BindType(field.Type) is { } fieldType)
+            if (field is not null && (analysis.Typed.PatternSlotOf(subPattern) ?? analysis.BindType(field.Type)) is { } fieldType)
                 CheckSubPattern(
                     subPattern, fieldType, $"payload field '{field.Name}' of '{variant}'",
                     symbols, analysis, injectionScope, site, diagnostics, binders, cause: cause);
@@ -1155,11 +1155,24 @@ public static class ForeignVariantPatternAnalyzer
         {
             var bound = analysis.BindPatternQualifier(pattern);
             var owner = bound is not null ? analysis.VariantDomainOf(bound, injectionScope) : null;
-            if (owner is null
-                && bound?.Identity is BoundTypeIdentity.Declared { ModuleName: { } declaring } declared
-                && analysis.DomainsOfModule(declaring)?.AliasRejectionsOf(declared.Name) is { } rejections
-                && string.Equals(rejections.DeclaringModule, declaring, StringComparison.Ordinal))
-                owner = rejections;
+            if (owner is null && bound is not null)
+            {
+                var chain = analysis.ResolveBaseType(bound) is { } resolved
+                    ? resolved.AliasPath.Append(resolved.Base)
+                    : [bound];
+                foreach (var step in chain)
+                    if (step.Identity is BoundTypeIdentity.Declared { ModuleName: { } declaring } declared
+                        && analysis.DomainsOfModule(declaring)?.AliasRejectionsOf(declared.Name) is { } rejections
+                        && string.Equals(rejections.DeclaringModule, declaring, StringComparison.Ordinal))
+                    {
+                        owner ??= rejections;
+                        if (rejections.Declares(variant))
+                        {
+                            owner = rejections;
+                            break;
+                        }
+                    }
+            }
             if (owner is null)
                 return bound is not null && analysis.ResolveBaseType(bound) is not null
                     ? Verdict.NonUnion(qualifier)

@@ -178,6 +178,7 @@ internal static class CodeRootEnumerator
             : transitions.WholeRecord ? null : TypeRef.Simple(name, transitions.Location);
         var unionNamed = TransitionFacts.UnionsIn(module, modules ?? []);
         var fieldsOf = TransitionFacts.RecordFieldsIn(module, modules ?? []);
+        var instantiatedFieldsOf = TransitionFacts.RecordFieldsByTypeIn(module, modules ?? []);
         var paths = new BinderPathContext(unionNamed, fieldsOf, stateUnion);
         var inputs = transitions.Entries.Select(entry => (Entry: entry, Group: (HandlesGroup?)null))
             .Concat(transitions.Handles.SelectMany(group => group.Facts.Select(fact => (Entry: fact, Group: (HandlesGroup?)group))));
@@ -218,7 +219,7 @@ internal static class CodeRootEnumerator
                 scope = entryScope0;
                 types = entryTypes0;
                 hostFields = entryFields;
-                if (TransitionPatterns.ArrowScope(entry.HeadPattern, group, arrow.SourcePatterns, stateUnion, unionNamed, fieldsOf) is { Count: > 0 } bound)
+                if (TransitionPatterns.ArrowScope(entry.HeadPattern, group, arrow.SourcePatterns, stateUnion, unionNamed, fieldsOf, instantiatedFieldsOf) is { Count: > 0 } bound)
                 {
                     scope = new Dictionary<string, string>(entryScope0, System.StringComparer.Ordinal);
                     types = new Dictionary<string, TypeRef>(entryTypes0, System.StringComparer.Ordinal);
