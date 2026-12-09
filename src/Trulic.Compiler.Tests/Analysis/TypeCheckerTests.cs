@@ -1752,6 +1752,7 @@ public class TypeCheckerTests
         Assert.Contains("Move", error.Message);
         Assert.Contains("Moment", error.Message);
         Assert.Contains("moment", error.Message);
+        Assert.Equal(7, error.Location.Line);
 
         // Silence: distinct parameter names emit no TRULIC2003.
         var clean = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
@@ -1763,25 +1764,7 @@ public class TypeCheckerTests
             {
               return text;
             }
-
-            private pure CaseDistinct(X: Integer, x: Integer): Integer {
-              return X + x;
-            }
             """)]);
-        Assert.DoesNotContain(clean.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
-
-        // Public function with a module type alias emits a facade that camel-cases parameters.
-        var facadeCollision = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
-            module Probe
-
-            type Amount: Integer check value >= 0 rejects Neg("neg")
-
-            pure Add(Amount: Amount, amount: Integer): Integer
-              verify "ok" { (Amount(1), 2) == 3 }
-            {
-              return Amount.Value + amount;
-            }
-            """)]);
-        Assert.Single(facadeCollision.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+        Assert.Empty(clean.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
     }
 }

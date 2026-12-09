@@ -77,12 +77,12 @@ public static class TransitionDecoration
                         var name = CommonEmitter.EscapeCSharpIdentifier(parameters.Key);
                         foreach (var capability in addedCapabilities[name])
                             if (reported.Add((entry.Name, name, capability)))
-                                yield return new ModuleDiagnostic(governor.Module.Name, new Diagnostic(
+                                yield return new ModuleDiagnostic(governor.UnionModule.Name, new Diagnostic(
                                     DiagnosticCodes.DuplicateDeclaration,
                                     $"Transition '{entry.Name}' of union '{union.Name}' already takes a parameter named '{parameters.Key}', "
-                                        + $"which collides with the capability '{capability}' of {KindOf(governor.Host)} '{governor.HostName}' as '{name}'. Rename the parameter.",
+                                        + $"which collides with the capability '{capability}' of {KindOf(governor.Host)} '{governor.HostName}' as '{name}'. Rename this parameter.",
                                     DiagnosticSeverity.Error,
-                                    block.Location));
+                                    parameters.First().Location));
                     }
             }
         }

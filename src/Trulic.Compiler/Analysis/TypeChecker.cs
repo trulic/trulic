@@ -885,19 +885,12 @@ public sealed partial class TypeChecker
     private void CheckFunction(FunctionDecl func)
     {
         // Param types and duplicate/capability parameter collisions
-        var emitsFacade = func.Kind != FunctionKind.Extern
-            && func.Visibility.EmitsPublic()
-            && _checkedModule is not null
-            && func.Params.Any(p => _checkedModule.Declarations.OfType<TypeAliasDecl>()
-                .Any(alias => string.Equals(alias.Name, p.Type.Name, StringComparison.Ordinal)));
         var seenParams = new HashSet<string>(StringComparer.Ordinal);
-        var seenFacadeParams = emitsFacade ? new HashSet<string>(StringComparer.Ordinal) : null;
         foreach (var param in func.Params)
         {
             CheckTypeRef(param.Type);
             var emitted = CommonEmitter.EscapeCSharpIdentifier(param.Name);
-            var facade = emitsFacade ? CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(param.Name)) : null;
-            if (!seenParams.Add(emitted) || seenFacadeParams is not null && !seenFacadeParams.Add(facade!))
+            if (!seenParams.Add(emitted))
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
@@ -908,8 +901,7 @@ public sealed partial class TypeChecker
             else if (func.Kind == FunctionKind.Contextual
                      && func.Capabilities.FirstOrDefault(cap =>
                          Capabilities.Declared.Contains(cap)
-                         && (CommonEmitter.CapabilityReference(cap) == emitted
-                             || facade is not null && CommonEmitter.CapabilityReference(cap) == facade)) is { } capability)
+                         && CommonEmitter.CapabilityReference(cap) == emitted) is { } capability)
             {
                 var capParam = CommonEmitter.CapabilityReference(capability);
                 _diagnostics.Add(new Diagnostic(
