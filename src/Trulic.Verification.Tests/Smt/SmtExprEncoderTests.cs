@@ -264,25 +264,14 @@ public class SmtExprEncoderTests
     }
 
     [Fact]
-    public void MemberAccess_ValueProjection_RealSort()
-    {
-        using var ctx = NewContext();
-        var enc = new SmtExprEncoder(ctx);
-        var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Money"));
-        var env = new Dictionary<string, Expr> { ["m"] = obj };
-        var expr = new MemberAccessExpr(Id("m"), "Value", Loc);
-        var encoded = enc.Encode(expr, env);
-        Assert.IsAssignableFrom<RealExpr>(encoded);
-    }
-
-    [Fact]
     public void MemberAccess_LengthProjection_IntSort()
     {
         using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx);
         var obj = ctx.MkConst("s", ctx.MkUninterpretedSort("String"));
+        enc.SeedBaseType(obj, "String");
         var env = new Dictionary<string, Expr> { ["s"] = obj };
-        var expr = new MemberAccessExpr(Id("s"), "length", Loc);
+        var expr = new MemberAccessExpr(Id("s"), "Length", Loc);
         var encoded = enc.Encode(expr, env);
         Assert.IsAssignableFrom<IntExpr>(encoded);
     }
@@ -318,19 +307,6 @@ public class SmtExprEncoderTests
     }
 
     [Fact]
-    public void MemberAccess_ResolverReturnsNull_FallsBackToNameHeuristic()
-    {
-        // When the resolver can't classify the member (e.g. a built-in
-        // projection), the name heuristic still applies: Value → Real.
-        using var ctx = NewContext();
-        var enc = new SmtExprEncoder(ctx, fallback: null, memberType: (_, _) => null);
-        var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Money"));
-        var env = new Dictionary<string, Expr> { ["o"] = obj };
-        var encoded = enc.Encode(new MemberAccessExpr(Id("o"), "Value", Loc), env);
-        Assert.IsAssignableFrom<RealExpr>(encoded);
-    }
-
-    [Fact]
     public void MemberCheck_NonBooleanCondition_ThrowsTheAuditedMessage()
     {
         using var ctx = NewContext();
@@ -357,7 +333,8 @@ public class SmtExprEncoderTests
     {
         // Hit the cache path: same (sort, member) reuses the FuncDecl.
         using var ctx = NewContext();
-        var enc = new SmtExprEncoder(ctx);
+        var enc = new SmtExprEncoder(ctx, fallback: null,
+            memberType: (type, member) => type == "Foo" && member == "Custom" ? "Integer" : null);
         var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Foo"));
         var env = new Dictionary<string, Expr> { ["o"] = obj };
         var expr1 = new MemberAccessExpr(Id("o"), "Custom", Loc);
@@ -652,5 +629,75 @@ public class SmtExprEncoderTests
         var result = enc.Encode(expr, new Dictionary<string, Expr>());
         Assert.Equal("10/3", result.Simplify().ToString());
         Assert.Equal("Rational", enc.BaseTypeOf(result));
+    }
+
+    [Theory]
+    [InlineData("Total")]
+    [InlineData("Amount")]
+    [InlineData("Value")]
+    [InlineData("Count")]
+    [InlineData("Length")]
+    [InlineData("Custom")]
+    public void MemberAccess_UnresolvedMember_RefusesInsteadOfGuessingByName(string memberName)
+    {
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx, fallback: null, memberType: (_, _) => null);
+        var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Order"));
+        var env = new Dictionary<string, Expr> { ["o"] = obj };
+
+        var refusal = Assert.Throws<EncoderRefusalException>(
+            () => enc.Encode(new MemberAccessExpr(Id("o"), memberName, Loc), env));
+        Assert.Equal(VerificationFailureReason.RefusedOperator, refusal.Reason);
+    }
+
+    [Theory]
+    [InlineData("Total")]
+    [InlineData("Amount")]
+    [InlineData("Value")]
+    public void MemberAccess_NoResolver_RefusesInsteadOfGuessingByName(string memberName)
+    {
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx);
+        var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Money"));
+        var env = new Dictionary<string, Expr> { ["o"] = obj };
+
+        var refusal = Assert.Throws<EncoderRefusalException>(
+            () => enc.Encode(new MemberAccessExpr(Id("o"), memberName, Loc), env));
+        Assert.Equal(VerificationFailureReason.RefusedOperator, refusal.Reason);
+    }
+
+    [Theory]
+    [InlineData("Total")]
+    [InlineData("Amount")]
+    [InlineData("Value")]
+    public void MemberAccess_DeclaredIntegerFieldNamedLikeMoney_EncodesAsInt(string memberName)
+    {
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx, fallback: null,
+            memberType: (type, member) => type == "Order" && member == memberName ? "Integer" : null);
+        var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Order"));
+        var env = new Dictionary<string, Expr> { ["o"] = obj };
+
+        var encoded = enc.Encode(new MemberAccessExpr(Id("o"), memberName, Loc), env);
+        Assert.IsAssignableFrom<IntExpr>(encoded);
+        Assert.Equal("Integer", enc.BaseTypeOf(encoded));
+    }
+
+    [Theory]
+    [InlineData("String")]
+    [InlineData("Bytes")]
+    [InlineData("Map")]
+    [InlineData("Set")]
+    public void MemberAccess_BuiltInHostSizeLength_EncodesAsNonNegativeInt(string receiverType)
+    {
+        using var ctx = NewContext();
+        var enc = new SmtExprEncoder(ctx, fallback: null, memberType: (_, _) => null);
+        var obj = ctx.MkConst("x", ctx.MkUninterpretedSort(receiverType));
+        enc.SeedBaseType(obj, receiverType);
+        var env = new Dictionary<string, Expr> { ["x"] = obj };
+
+        var encoded = enc.Encode(new MemberAccessExpr(Id("x"), "Length", Loc), env);
+        Assert.IsAssignableFrom<IntExpr>(encoded);
+        Assert.Equal("Integer", enc.BaseTypeOf(encoded));
     }
 }
