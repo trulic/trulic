@@ -44,8 +44,8 @@ public sealed class VerificationScheduler : IDisposable
         }
     }
     private readonly CancellationTokenSource _disposeCts = new();
-    private readonly Action<LiveDecoration> _publishDecoration;
-    private readonly Action<VerificationResult> _publishResult;
+    private readonly Action<IReadOnlyList<LiveDecoration>> _publishDecorations;
+    private readonly Action<IReadOnlyList<VerificationResult>> _publishResults;
     private readonly Action<VerificationResult> _withdrawStoppedProof;
     private readonly Action<IReadOnlyCollection<string>, IReadOnlyList<Diagnostic>> _publishRunDiagnostics;
     private readonly Action<IReadOnlyList<DeadOutcomeReport>> _publishDeadOutcomes;
@@ -65,8 +65,8 @@ public sealed class VerificationScheduler : IDisposable
         IIncrementalDriver driver,
         SemaphoreSlim workerPool,
         bool ownsWorkerPool,
-        Action<LiveDecoration> publishDecoration,
-        Action<VerificationResult> publishResult,
+        Action<IReadOnlyList<LiveDecoration>> publishDecorations,
+        Action<IReadOnlyList<VerificationResult>> publishResults,
         Action<VerificationResult> withdrawStoppedProof,
         Action<IReadOnlyCollection<string>, IReadOnlyList<Diagnostic>> publishRunDiagnostics,
         Action<IReadOnlyList<DeadOutcomeReport>> publishDeadOutcomes,
@@ -79,8 +79,8 @@ public sealed class VerificationScheduler : IDisposable
         _publishCoverage = publishCoverage;
         _workerPool = workerPool;
         _ownsWorkerPool = ownsWorkerPool;
-        _publishDecoration = publishDecoration;
-        _publishResult = publishResult;
+        _publishDecorations = publishDecorations;
+        _publishResults = publishResults;
         _withdrawStoppedProof = withdrawStoppedProof;
         _publishRunDiagnostics = publishRunDiagnostics;
         _shardFiles = shardFiles is null
@@ -103,7 +103,9 @@ public sealed class VerificationScheduler : IDisposable
         Action<DriverRun>? publishCoverage = null,
         Action<VerificationResult>? withdrawStoppedProof = null,
         IReadOnlyCollection<string>? shardFiles = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? initialImplPaths = null)
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? initialImplPaths = null,
+        Action<IReadOnlyList<LiveDecoration>>? publishDecorations = null,
+        Action<IReadOnlyList<VerificationResult>>? publishResults = null)
     {
         ArgumentNullException.ThrowIfNull(driver);
         SemaphoreSlim workerPool;
@@ -121,12 +123,22 @@ public sealed class VerificationScheduler : IDisposable
             workerPool = new SemaphoreSlim(count, count);
             ownsWorkerPool = true;
         }
+
+        var decorationsSink = publishDecorations
+            ?? (publishDecoration is not null
+                ? decorations => { foreach (var d in decorations) publishDecoration(d); }
+                : static _ => { });
+        var resultsSink = publishResults
+            ?? (publishResult is not null
+                ? results => { foreach (var r in results) publishResult(r); }
+                : static _ => { });
+
         return new VerificationScheduler(
             driver,
             workerPool,
             ownsWorkerPool,
-            publishDecoration ?? (static _ => { }),
-            publishResult ?? (static _ => { }),
+            decorationsSink,
+            resultsSink,
             withdrawStoppedProof ?? (static _ => { }),
             publishRunDiagnostics ?? (static (_, _) => { }),
             publishDeadOutcomes ?? (static _ => { }),
@@ -143,6 +155,10 @@ public sealed class VerificationScheduler : IDisposable
 
         using var use = BeginUse();
         var preempted = CancelCyclesTouchingFile(filePath);
+
+        PublishBatch batch;
+        InFlightCycle? asyncCycle;
+        IReadOnlyList<VerificationResult> instantResults;
 
         await _driverLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -208,24 +224,34 @@ public sealed class VerificationScheduler : IDisposable
                 _stoppedDeadOutcomes.Remove(key);
             }
 
+            batch = new PublishBatch();
             DriverRun? instantRun = null;
             if (instant.Count > 0 || (implPathsChanged && async.Count == 0))
-                instantRun = ExecuteInstantLocked(instant, cancellationToken);
+                instantRun = ExecuteInstantLocked(instant, batch, cancellationToken);
             if (instantRun is { StoppedBy: null })
-                CollectStoppedForRescheduleLocked(entries, async);
-            DispatchAsyncCycle(async);
-            return instantRun?.Results ?? Array.Empty<VerificationResult>();
+                CollectStoppedForRescheduleLocked(entries, async, batch);
+            asyncCycle = RegisterAsyncCycle(async, batch);
+            instantResults = instantRun?.Results ?? Array.Empty<VerificationResult>();
         }
         finally
         {
             _driverLock.Release();
         }
+
+        Publish(batch);
+        StartRegisteredCycle(asyncCycle);
+        return instantResults;
     }
 
     public async Task<IReadOnlyList<VerificationResult>> ExecuteAllAsync(CancellationToken cancellationToken = default)
     {
         using var use = BeginUse();
         CancelAllCycles();
+
+        PublishBatch batch;
+        InFlightCycle? asyncCycle;
+        IReadOnlyList<VerificationResult> instantResults;
+
         await _driverLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -238,36 +264,48 @@ public sealed class VerificationScheduler : IDisposable
             var instant = entries.Where(e => e.Tier == VcTier.Instant).ToList();
             var async = entries.Where(e => e.Tier != VcTier.Instant).ToList();
 
-            var instantResults = instant.Count > 0 || (async.Count == 0 && _shardFiles.Count > 0)
-                ? ExecuteInstantLocked(instant, cancellationToken).Results
+            batch = new PublishBatch();
+            instantResults = instant.Count > 0 || (async.Count == 0 && _shardFiles.Count > 0)
+                ? ExecuteInstantLocked(instant, batch, cancellationToken).Results
                 : Array.Empty<VerificationResult>();
-            DispatchAsyncCycle(async);
-            return instantResults;
+            asyncCycle = RegisterAsyncCycle(async, batch);
         }
         finally
         {
             _driverLock.Release();
         }
+
+        Publish(batch);
+        StartRegisteredCycle(asyncCycle);
+        return instantResults;
     }
 
     internal async Task ExecuteVerifyRowsAsync(CancellationToken cancellationToken)
     {
         using var use = BeginUse();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposeCts.Token);
+
+        PublishBatch batch;
+        InFlightCycle? recoveredCycle = null;
+
         await _driverLock.WaitAsync(linked.Token).ConfigureAwait(false);
         try
         {
             var allEntries = _driver.ListEntries();
             _lastEntries = allEntries;
             var rows = allEntries.Where(e => e.Kind == EntryKind.Verify && e.Tier == VcTier.Instant).ToList();
-            var run = ExecuteInstantLocked(rows, linked.Token);
+            batch = new PublishBatch();
+            var run = ExecuteInstantLocked(rows, batch, linked.Token);
             if (run.StoppedBy is null)
-                RecoverStoppedEntriesLocked(allEntries);
+                recoveredCycle = RecoverStoppedEntriesLocked(allEntries, batch);
         }
         finally
         {
             _driverLock.Release();
         }
+
+        Publish(batch);
+        StartRegisteredCycle(recoveredCycle);
     }
 
     public IReadOnlyList<EntryDescriptor> CurrentEntries => _lastEntries;
@@ -296,20 +334,21 @@ public sealed class VerificationScheduler : IDisposable
         }
     }
 
-    private DriverRun ExecuteInstantLocked(List<EntryDescriptor> instant, CancellationToken token)
+    private DriverRun ExecuteInstantLocked(List<EntryDescriptor> instant, PublishBatch batch, CancellationToken token)
     {
         foreach (var entry in instant)
-            _publishDecoration(LiveDecoration.Running(entry));
+            batch.Decorations.Add(LiveDecoration.Running(entry));
 
         var run = _driver.ExecuteEntries(instant, token);
         foreach (var result in run.Results)
         {
-            _publishDecoration(LiveDecoration.FromResult(result));
-            _publishResult(result);
+            batch.Decorations.Add(LiveDecoration.FromResult(result));
+            batch.Results.Add(result);
         }
-        ResolveStuckEntries(instant, run);
-        _publishCoverage(run);
-        _publishRunDiagnostics(ShardFilesLocked(), run.Diagnostics);
+        CollectStuckEntriesLocked(instant, run, batch);
+        batch.CoverageRun = run;
+        batch.ShardFiles = ShardFilesLocked();
+        batch.RunDiagnostics = run.Diagnostics;
         return run;
     }
 
@@ -319,7 +358,7 @@ public sealed class VerificationScheduler : IDisposable
             : _lastEntries.Select(e => e.SourceFile).Distinct(StringComparer.Ordinal).ToList();
 
     private void CollectStoppedForRescheduleLocked(
-        IReadOnlyList<EntryDescriptor> allEntries, List<EntryDescriptor> target)
+        IReadOnlyList<EntryDescriptor> allEntries, List<EntryDescriptor> target, PublishBatch batch)
     {
         if (_stoppedProofs.Count == 0 && _stoppedDeadOutcomes.Count == 0)
             return;
@@ -331,7 +370,7 @@ public sealed class VerificationScheduler : IDisposable
 
         foreach (var (key, stopped) in _stoppedProofs)
         {
-            _withdrawStoppedProof(stopped);
+            batch.WithdrawnProofs.Add(stopped);
             if (currentByKey.TryGetValue(key, out var current) && existingKeys.Add(key))
                 target.Add(current);
         }
@@ -345,29 +384,29 @@ public sealed class VerificationScheduler : IDisposable
         _stoppedDeadOutcomes.Clear();
     }
 
-    private void RecoverStoppedEntriesLocked(IReadOnlyList<EntryDescriptor> allEntries)
+    private InFlightCycle? RecoverStoppedEntriesLocked(IReadOnlyList<EntryDescriptor> allEntries, PublishBatch batch)
     {
         if (_stoppedProofs.Count == 0 && _stoppedDeadOutcomes.Count == 0)
-            return;
+            return null;
         var reschedule = new List<EntryDescriptor>();
-        CollectStoppedForRescheduleLocked(allEntries, reschedule);
-        DispatchAsyncCycle(reschedule);
+        CollectStoppedForRescheduleLocked(allEntries, reschedule, batch);
+        return RegisterAsyncCycle(reschedule, batch);
     }
 
-    private void PublishDeadOutcomes(IReadOnlyList<EntryDescriptor> batch, DriverRun run)
+    private static List<DeadOutcomeReport>? CollectDeadOutcomes(IReadOnlyList<EntryDescriptor> batch, DriverRun run)
     {
-        if (run.StoppedBy is not null) return;
+        if (run.StoppedBy is not null) return null;
         var asked = batch.Where(d => d.Kind == EntryKind.DeadOutcomes).ToList();
-        if (asked.Count == 0) return;
+        if (asked.Count == 0) return null;
         var answered = new Dictionary<(string, string), DeadOutcomeReport>();
         foreach (var report in run.DeadOutcomes)
             answered[(report.EntryName, report.TargetFunction)] = report;
-        _publishDeadOutcomes([.. asked.Select(d => answered.TryGetValue((d.Name, d.TargetFunction), out var report)
+        return [.. asked.Select(d => answered.TryGetValue((d.Name, d.TargetFunction), out var report)
             ? report
-            : new DeadOutcomeReport(d.Name, d.TargetFunction, d.SourceFile, d.LogicHash, 0UL, []))]);
+            : new DeadOutcomeReport(d.Name, d.TargetFunction, d.SourceFile, d.LogicHash, 0UL, []))];
     }
 
-    private void ResolveStuckEntries(IReadOnlyList<EntryDescriptor> batch, DriverRun run)
+    private void CollectStuckEntriesLocked(IReadOnlyList<EntryDescriptor> descriptors, DriverRun run, PublishBatch batch)
     {
         if (run.StoppedBy is not { } stoppedBy) return;
 
@@ -375,7 +414,7 @@ public sealed class VerificationScheduler : IDisposable
             run.Results.Select(r => (r.EntryName, r.TargetFunction)));
         var reason = stoppedBy.Message;
 
-        foreach (var entry in batch)
+        foreach (var entry in descriptors)
         {
             if (entry.Kind == EntryKind.DeadOutcomes)
             {
@@ -393,23 +432,23 @@ public sealed class VerificationScheduler : IDisposable
                 TargetFunction: entry.TargetFunction);
             if (entry.Kind is EntryKind.Forall or EntryKind.ModuleVc)
                 _stoppedProofs[EntryKeyOf(entry)] = stuck;
-            _publishDecoration(LiveDecoration.FromResult(stuck));
-            _publishResult(stuck);
+            batch.Decorations.Add(LiveDecoration.FromResult(stuck));
+            batch.Results.Add(stuck);
         }
     }
 
-    private void DispatchAsyncCycle(List<EntryDescriptor> async)
+    private InFlightCycle? RegisterAsyncCycle(List<EntryDescriptor> async, PublishBatch batch)
     {
-        if (async.Count == 0) return;
+        if (async.Count == 0) return null;
 
         // A dead-outcome entry is no obligation, so it draws no placeholder.
         foreach (var entry in async)
             if (entry.Kind != EntryKind.DeadOutcomes)
-                _publishDecoration(LiveDecoration.Running(entry));
+                batch.Decorations.Add(LiveDecoration.Running(entry));
 
         lock (_cyclesLock)
         {
-            if (_disposed != 0) return;
+            if (_disposed != 0) return null;
             var use = BeginUse();
             var cts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token);
             var cycle = new InFlightCycle(
@@ -419,9 +458,39 @@ public sealed class VerificationScheduler : IDisposable
                 use);
 
             _cycles.Add(cycle);
-
-            _ = Task.Run(() => RunAsyncCycleAsync(cycle), CancellationToken.None);
+            return cycle;
         }
+    }
+
+    private void StartRegisteredCycle(InFlightCycle? cycle)
+    {
+        if (cycle is null) return;
+        if (cycle.Cts.IsCancellationRequested)
+        {
+            lock (_cyclesLock)
+                _cycles.Remove(cycle);
+            cycle.Cts.Dispose();
+            cycle.Use.Dispose();
+            return;
+        }
+
+        _ = Task.Run(() => RunAsyncCycleAsync(cycle), CancellationToken.None);
+    }
+
+    private void Publish(PublishBatch batch)
+    {
+        foreach (var stopped in batch.WithdrawnProofs)
+            _withdrawStoppedProof(stopped);
+        if (batch.Decorations.Count > 0)
+            _publishDecorations(batch.Decorations);
+        if (batch.Results.Count > 0)
+            _publishResults(batch.Results);
+        if (batch.CoverageRun is not null)
+            _publishCoverage(batch.CoverageRun);
+        if (batch.ShardFiles is not null && batch.RunDiagnostics is not null)
+            _publishRunDiagnostics(batch.ShardFiles, batch.RunDiagnostics);
+        if (batch.DeadOutcomes is { Count: > 0 })
+            _publishDeadOutcomes(batch.DeadOutcomes);
     }
 
     private async Task RunAsyncCycleAsync(InFlightCycle cycle)
@@ -429,6 +498,9 @@ public sealed class VerificationScheduler : IDisposable
         var token = cycle.Cts.Token;
         try
         {
+            PublishBatch? batch = null;
+            InFlightCycle? recoveredCycle = null;
+
             await _workerPool.WaitAsync(token).ConfigureAwait(false);
             try
             {
@@ -439,21 +511,23 @@ public sealed class VerificationScheduler : IDisposable
                     var run = _driver.ExecuteEntries(cycle.Descriptors, token);
                     if (token.IsCancellationRequested) return;
 
+                    batch = new PublishBatch();
                     foreach (var result in run.Results)
                     {
                         _stoppedProofs.Remove(EntryKeyOf(result.SourceFile, result.EntryName));
-                        _publishDecoration(LiveDecoration.FromResult(result));
-                        _publishResult(result);
+                        batch.Decorations.Add(LiveDecoration.FromResult(result));
+                        batch.Results.Add(result);
                     }
-                    ResolveStuckEntries(cycle.Descriptors, run);
-                    _publishCoverage(run);
-                    _publishRunDiagnostics(ShardFilesLocked(), run.Diagnostics);
-                    PublishDeadOutcomes(cycle.Descriptors, run);
+                    CollectStuckEntriesLocked(cycle.Descriptors, run, batch);
+                    batch.CoverageRun = run;
+                    batch.ShardFiles = ShardFilesLocked();
+                    batch.RunDiagnostics = run.Diagnostics;
+                    batch.DeadOutcomes = CollectDeadOutcomes(cycle.Descriptors, run);
                     if (run.StoppedBy is null)
                     {
                         foreach (var report in run.DeadOutcomes)
                             _stoppedDeadOutcomes.Remove(EntryKeyOf(report.SourceFile, report.EntryName));
-                        RecoverStoppedEntriesLocked(_driver.ListEntries());
+                        recoveredCycle = RecoverStoppedEntriesLocked(_driver.ListEntries(), batch);
                     }
                 }
                 finally
@@ -464,6 +538,19 @@ public sealed class VerificationScheduler : IDisposable
             finally
             {
                 _workerPool.Release();
+            }
+
+            // Publish outside _driverLock and _workerPool so LSP diagnostics,
+            // row suggestion SMT, and mutation status never starve other edits or shards.
+            if (batch is not null && !token.IsCancellationRequested)
+            {
+                Publish(batch);
+                StartRegisteredCycle(recoveredCycle);
+            }
+            else if (recoveredCycle is not null)
+            {
+                try { recoveredCycle.Cts.Cancel(); } catch (ObjectDisposedException) { }
+                StartRegisteredCycle(recoveredCycle);
             }
         }
         catch (OperationCanceledException)
@@ -613,6 +700,17 @@ public sealed class VerificationScheduler : IDisposable
             _disposalCompleted.TrySetResult();
         }
         catch (Exception ex) { _disposalCompleted.TrySetException(ex); throw; }
+    }
+
+    private sealed class PublishBatch
+    {
+        public List<LiveDecoration> Decorations { get; } = [];
+        public List<VerificationResult> Results { get; } = [];
+        public List<VerificationResult> WithdrawnProofs { get; } = [];
+        public DriverRun? CoverageRun { get; set; }
+        public List<string>? ShardFiles { get; set; }
+        public IReadOnlyList<Diagnostic>? RunDiagnostics { get; set; }
+        public List<DeadOutcomeReport>? DeadOutcomes { get; set; }
     }
 
     private sealed class InFlightCycle

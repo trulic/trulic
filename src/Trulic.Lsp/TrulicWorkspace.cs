@@ -366,12 +366,9 @@ public sealed class TrulicWorkspace
     private static DocumentState ParseAndAnalyze(
         string content, bool isOpen, int? version, string? diskContent)
     {
-        // Tokenize once for the token list (needed by semantic tokens, completions, etc.)
-        var lexResult = Lexer.Tokenize(content);
+        var (module, parseDiags, lexResult) = TrulicParser.TryParseWithLex(content);
 
-        var (module, parseDiags) = TrulicParser.TryParse(content);
-
-        return new DocumentState(content, module, lexResult.Tokens, parseDiags, null, isOpen, version, diskContent);
+        return new DocumentState(content, module, lexResult.Tokens, parseDiags, parseDiags, null, isOpen, version, diskContent);
     }
 
     private void ReanalyzeAll()
@@ -459,7 +456,7 @@ public sealed class TrulicWorkspace
             var combinedDiags = new List<Diagnostic>();
 
             // Keep parse/lex diagnostics from the per-document parse
-            combinedDiags.AddRange(state.Diagnostics.Where(IsParseDiagnostic));
+            combinedDiags.AddRange(state.ParseDiagnostics);
 
             // Add semantic diagnostics
             if (diagsByModule.TryGetValue(moduleName, out var semanticDiags))
@@ -477,16 +474,11 @@ public sealed class TrulicWorkspace
         }
     }
 
-    private static bool IsParseDiagnostic(Diagnostic d) =>
-        d.Code is DiagnosticCodes.UnexpectedToken
-            or DiagnosticCodes.UnterminatedString
-            or DiagnosticCodes.InvalidLiteral
-            or DiagnosticCodes.ExpectedDeclaration;
-
     private sealed record DocumentState(
         string Content,
         ModuleDecl? Module,
         IReadOnlyList<Token> Tokens,
+        IReadOnlyList<Diagnostic> ParseDiagnostics,
         IReadOnlyList<Diagnostic> Diagnostics,
         SymbolTable? SymbolTable,
         bool IsOpen,

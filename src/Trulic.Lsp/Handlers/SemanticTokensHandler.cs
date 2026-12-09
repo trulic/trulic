@@ -35,15 +35,15 @@ public static class SemanticTokensEncoder
         var result = new List<int>();
         var prevLine = 0;
         var prevCol = 0;
+        var memberDeclLocations = module is not null ? CollectMemberDeclarationLocations(module) : null;
+        var bareVariantNames = symbolTable is not null || module is not null
+            ? CollectBareVariantNames(symbolTable, module)
+            : null;
 
         for (var index = 0; index < tokens.Count; index++)
         {
             var token = tokens[index];
             if (token.Kind is TokenKind.Newline or TokenKind.Eof)
-                continue;
-
-            // Skip punctuation that doesn't need semantic highlighting
-            if (IsPunctuation(token.Kind))
                 continue;
 
             if (token.EndLine != token.Line)
@@ -53,15 +53,19 @@ public static class SemanticTokensEncoder
                 continue;
 
             var inMemberPosition = index > 0 && tokens[index - 1].Kind == TokenKind.Dot;
-            var tokenType = token.Kind switch
+            int? tokenType = token.Kind switch
             {
                 TokenKind.Identifier or TokenKind.TypeIdentifier
-                    => ClassifyIdentifier(token, symbolTable, module),
+                    => ClassifyIdentifier(tokens, index, inMemberPosition, symbolTable, module, memberDeclLocations, bareVariantNames),
                 _ when inMemberPosition
                     && Compiler.Syntax.Parsing.Parser.KeywordMemberNames.Contains(token.Kind)
                     => TrulicSemanticTokenTypes.Function,
                 _ => MapTokenKind(token.Kind),
             };
+
+            if (tokenType is not { } typeIndex)
+                continue;
+
             var line = token.Line - 1; // LSP 0-based
             var col = token.Column - 1;
 
@@ -71,7 +75,7 @@ public static class SemanticTokensEncoder
             result.Add(deltaLine);
             result.Add(deltaCol);
             result.Add(length);
-            result.Add(tokenType);
+            result.Add(typeIndex);
             result.Add(0); // no modifiers
 
             prevLine = line;
@@ -81,66 +85,45 @@ public static class SemanticTokensEncoder
         return result;
     }
 
-    public static int MapTokenKind(TokenKind kind) => kind switch
+    // Only emit semantic tokens that add semantic or contextual distinctions over
+    // the TextMate grammar; leave keywords, strings, numbers, comments, operators,
+    // and rationale prose to trulic.tmLanguage.json.
+    public static int? MapTokenKind(TokenKind kind) => kind switch
     {
-        TokenKind.Private => TrulicSemanticTokenTypes.Modifier,
-        // Keywords
-        TokenKind.Module or TokenKind.Import or TokenKind.As or
-        TokenKind.Type or TokenKind.Shape or TokenKind.Entity or TokenKind.Union or TokenKind.Enum or
-        TokenKind.Trait or TokenKind.Error or TokenKind.Pure or
-        TokenKind.Contextual or TokenKind.Extern or TokenKind.Verify or
-        TokenKind.Example or TokenKind.Tag or TokenKind.Projection or
-        TokenKind.Transitions or TokenKind.Check or TokenKind.Rejects or
-        TokenKind.Return or TokenKind.Reject or TokenKind.Emit or
-        TokenKind.Emits or TokenKind.Match or TokenKind.If or
-        TokenKind.Else or TokenKind.Let or TokenKind.Table or
-        TokenKind.With or TokenKind.Using or TokenKind.Because or
-        TokenKind.Rationale or TokenKind.Foreach or TokenKind.In or
-        TokenKind.When or TokenKind.Init or
-        TokenKind.Some or TokenKind.None or TokenKind.True or
-        TokenKind.False or TokenKind.Option or TokenKind.Result or
-        TokenKind.List or TokenKind.Map or TokenKind.Handles or
-        TokenKind.On or TokenKind.Propagates or TokenKind.Blocks or
-        TokenKind.Is or TokenKind.Not or TokenKind.Tagged or
-        TokenKind.Fulfills or TokenKind.Rounded or TokenKind.To or
-        TokenKind.And or TokenKind.Or or TokenKind.Forall or
-        TokenKind.Exists or TokenKind.Implement or TokenKind.Never or
-        TokenKind.Ceiling or TokenKind.Floor or TokenKind.HalfUp or
-        TokenKind.HalfDown or TokenKind.HalfEven or TokenKind.Truncate or
-        TokenKind.Away
-            => TrulicSemanticTokenTypes.Keyword,
+        TokenKind.Private or TokenKind.Public => TrulicSemanticTokenTypes.Modifier,
 
-        // Type identifiers
-        TokenKind.TypeIdentifier => TrulicSemanticTokenTypes.Type,
+        TokenKind.Option or TokenKind.Result or TokenKind.List or TokenKind.Map or TokenKind.TypeIdentifier
+            => TrulicSemanticTokenTypes.Type,
 
         TokenKind.Identifier => TrulicSemanticTokenTypes.Variable,
 
-        // Literals
-        TokenKind.StringLiteral => TrulicSemanticTokenTypes.String,
-        TokenKind.IntegerLiteral or TokenKind.DecimalLiteral or TokenKind.HexLiteral
-            => TrulicSemanticTokenTypes.Number,
-
-        // Comments
-        TokenKind.DocComment => TrulicSemanticTokenTypes.Comment,
-
-        // Operators
-        TokenKind.Plus or TokenKind.Minus or TokenKind.Star or
-        TokenKind.Slash or TokenKind.EqualEqual or TokenKind.NotEqual or
-        TokenKind.LessThan or TokenKind.GreaterThan or TokenKind.LessEqual or
-        TokenKind.GreaterEqual or TokenKind.AndAnd or TokenKind.OrOr or
-        TokenKind.Bang or TokenKind.Equals or TokenKind.Arrow
-            => TrulicSemanticTokenTypes.Operator,
-
-        // Default: treat as variable
-        _ => TrulicSemanticTokenTypes.Variable,
+        _ => null,
     };
 
-    private static int ClassifyIdentifier(Token token, SymbolTable? symbolTable, ModuleDecl? module)
+    private static int? ClassifyIdentifier(
+        IReadOnlyList<Token> tokens,
+        int index,
+        bool inMemberPosition,
+        SymbolTable? symbolTable,
+        ModuleDecl? module,
+        HashSet<(int Line, int Column)>? memberDeclLocations,
+        HashSet<string>? bareVariantNames)
     {
+        var token = tokens[index];
+
+        if (IsInModuleOrImportPath(tokens, index))
+            return null;
+
+        if (inMemberPosition)
+            return ClassifyMemberAccess(tokens, index, symbolTable);
+
         if (symbolTable is null)
             return token.Kind == TokenKind.TypeIdentifier
                 ? TrulicSemanticTokenTypes.Type
                 : TrulicSemanticTokenTypes.Variable;
+
+        if (memberDeclLocations is not null && memberDeclLocations.Contains((token.Line, token.Column)))
+            return TrulicSemanticTokenTypes.EnumMember;
 
         if (module is not null)
         {
@@ -158,19 +141,121 @@ public static class SemanticTokensEncoder
         if (symbolTable.ResolveFunction(token.Value) is not null)
             return TrulicSemanticTokenTypes.Function;
 
-        if (symbolTable.ResolveType(token.Value) is not null)
-            return TrulicSemanticTokenTypes.Type;
+        if (symbolTable.ResolveType(token.Value) is { } typeEntry)
+            return typeEntry.Declaration is EnumDecl
+                ? TrulicSemanticTokenTypes.Enum
+                : TrulicSemanticTokenTypes.Type;
+
+        if (token.Kind == TokenKind.TypeIdentifier
+            && bareVariantNames is not null
+            && bareVariantNames.Contains(token.Value))
+            return TrulicSemanticTokenTypes.EnumMember;
 
         return token.Kind == TokenKind.TypeIdentifier
             ? TrulicSemanticTokenTypes.Type
             : TrulicSemanticTokenTypes.Variable;
     }
 
-    private static bool IsPunctuation(TokenKind kind) => kind is
-        TokenKind.LBrace or TokenKind.RBrace or
-        TokenKind.LParen or TokenKind.RParen or
-        TokenKind.LBracket or TokenKind.RBracket or
-        TokenKind.Comma or TokenKind.Colon or
-        TokenKind.Dot or TokenKind.At or
-        TokenKind.Underscore or TokenKind.Semicolon;
+    private static int ClassifyMemberAccess(
+        IReadOnlyList<Token> tokens,
+        int index,
+        SymbolTable? symbolTable)
+    {
+        var token = tokens[index];
+        var receiver = index >= 2 ? tokens[index - 2] : null;
+        if (symbolTable is not null && receiver is { Kind: TokenKind.TypeIdentifier })
+        {
+            var receiverType = symbolTable.ResolveType(receiver.Value)?.Declaration;
+            switch (receiverType)
+            {
+                case EnumDecl:
+                case ErrorDecl:
+                    return TrulicSemanticTokenTypes.EnumMember;
+                case UnionDecl union when union.Variants.Any(v => v.Name == token.Value):
+                    return TrulicSemanticTokenTypes.EnumMember;
+                case TypeAliasDecl alias when HasRejectionMember(alias.Checks, token.Value):
+                case ShapeDecl shape when HasRejectionMember(shape.Checks, token.Value):
+                case EntityDecl entity when HasRejectionMember(entity.Checks, token.Value):
+                    return TrulicSemanticTokenTypes.EnumMember;
+            }
+        }
+
+        var nextIsCall = index + 1 < tokens.Count && tokens[index + 1].Kind == TokenKind.LParen;
+        return nextIsCall ? TrulicSemanticTokenTypes.Function : TrulicSemanticTokenTypes.Variable;
+    }
+
+    private static bool HasRejectionMember(IReadOnlyList<CheckClause> checks, string name) =>
+        checks.Any(check => RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
+            && string.Equals(form.Variant, name, StringComparison.Ordinal));
+
+    private static bool IsInModuleOrImportPath(IReadOnlyList<Token> tokens, int index)
+    {
+        var cursor = index;
+        while (cursor > 0 && tokens[cursor - 1].Kind == TokenKind.Dot)
+        {
+            cursor -= 2;
+            if (cursor < 0)
+                return false;
+        }
+        return cursor > 0 && tokens[cursor - 1].Kind is TokenKind.Module or TokenKind.Import;
+    }
+
+    private static HashSet<(int Line, int Column)> CollectMemberDeclarationLocations(ModuleDecl module)
+    {
+        var locations = new HashSet<(int Line, int Column)>();
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case EnumDecl en:
+                    foreach (var member in en.Members)
+                        locations.Add((member.Location.Line, member.Location.Column));
+                    break;
+                case UnionDecl union:
+                    foreach (var variant in union.Variants)
+                        locations.Add((variant.Location.Line, variant.Location.Column));
+                    break;
+                case ErrorDecl error:
+                    foreach (var variant in error.Variants)
+                        locations.Add((variant.Location.Line, variant.Location.Column));
+                    break;
+            }
+        }
+        return locations;
+    }
+
+    private static HashSet<string> CollectBareVariantNames(SymbolTable? symbolTable, ModuleDecl? module)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        if (symbolTable is not null)
+        {
+            foreach (var entry in symbolTable.AllTypes)
+                AddDeclarationVariants(entry.Declaration, names);
+        }
+        else if (module is not null)
+        {
+            foreach (var decl in module.Declarations)
+                AddDeclarationVariants(decl, names);
+        }
+        return names;
+    }
+
+    private static void AddDeclarationVariants(AstNode decl, HashSet<string> names)
+    {
+        switch (decl)
+        {
+            case EnumDecl en:
+                foreach (var member in en.Members)
+                    names.Add(member.Name);
+                break;
+            case UnionDecl union:
+                foreach (var variant in union.Variants)
+                    names.Add(variant.Name);
+                break;
+            case ErrorDecl error:
+                foreach (var variant in error.Variants)
+                    names.Add(variant.Name);
+                break;
+        }
+    }
 }

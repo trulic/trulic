@@ -187,7 +187,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
             _runDiagnosticsByFile.Remove(filePath);
             _deadOutcomesByFile.Remove(filePath);
             CancelClosedRunsLocked();
-            _modules.Remove(filePath);
+            if (_modules.Remove(filePath, out var removed))
+                PruneSuggestionsLocked(removed.Name);
             pool = _pool;
             remaining = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
         }
@@ -204,8 +205,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
         bool hadDecorations;
         lock (_gate)
         {
-            if (!_modules.Remove(filePath)) return;
+            if (!_modules.Remove(filePath, out var removed)) return;
             _historyGeneration++;
+            PruneSuggestionsLocked(removed.Name);
             hadDecorations = _decorationsByFile.Remove(filePath);
             _runDiagnosticsByFile.Remove(filePath);
             pool = _pool;
@@ -348,11 +350,25 @@ public sealed class LiveVerificationCoordinator : IDisposable
     {
         lock (_gate)
         {
-            if (!_modules.ContainsKey(decoration.SourceFile)) return;
-            if (!_decorationsByFile.TryGetValue(decoration.SourceFile, out var map))
-                _decorationsByFile[decoration.SourceFile] = map = new(StringComparer.Ordinal);
-            map[decoration.EntryName] = decoration;
+            RecordDecorationLocked(decoration);
         }
+    }
+
+    private void RecordDecorations(IReadOnlyList<LiveDecoration> decorations)
+    {
+        lock (_gate)
+        {
+            foreach (var decoration in decorations)
+                RecordDecorationLocked(decoration);
+        }
+    }
+
+    private void RecordDecorationLocked(LiveDecoration decoration)
+    {
+        if (!_modules.ContainsKey(decoration.SourceFile)) return;
+        if (!_decorationsByFile.TryGetValue(decoration.SourceFile, out var map))
+            _decorationsByFile[decoration.SourceFile] = map = new(StringComparer.Ordinal);
+        map[decoration.EntryName] = decoration;
     }
 
     private void OnResult(VerificationResult result)
@@ -366,6 +382,23 @@ public sealed class LiveVerificationCoordinator : IDisposable
         }
         if (tracked)
             PublishFile(result.SourceFile);
+    }
+
+    private void OnResults(IReadOnlyList<VerificationResult> results)
+    {
+        var trackedFiles = new HashSet<string>(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            _historyGeneration++;
+            foreach (var result in results)
+            {
+                _store.Update(result);
+                if (_modules.ContainsKey(result.SourceFile))
+                    trackedFiles.Add(result.SourceFile);
+            }
+        }
+        foreach (var file in trackedFiles)
+            PublishFile(file);
     }
 
     private void WithdrawStoppedProof(VerificationResult stopped)
@@ -425,7 +458,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
             publishDeadOutcomes: OnDeadOutcomes,
             publishCoverage: OnCoverage,
             configuredSeverities: _configuredSeverities,
-            withdrawStoppedProof: WithdrawStoppedProof);
+            withdrawStoppedProof: WithdrawStoppedProof,
+            publishDecorations: RecordDecorations,
+            publishResults: OnResults);
         return _pool;
     }
 
@@ -799,7 +834,11 @@ public sealed class LiveVerificationCoordinator : IDisposable
         }
         catch (OperationCanceledException) { }
 #pragma warning disable CA1031 // Failed background refreshes remain eligible on the next diagnostics request.
-        catch (Exception) { }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning(
+                $"Trulic LSP closed-file dead-outcome refresh failed for {requested.TargetFunction}: {ex}");
+        }
 #pragma warning restore CA1031
         finally
         {
@@ -822,11 +861,23 @@ public sealed class LiveVerificationCoordinator : IDisposable
         _closedHashes = new Dictionary<string, ulong>();
     }
 
+    private void PruneSuggestionsLocked(string moduleName)
+    {
+        var prefix = moduleName + ".";
+        var checkPrefix = "check:" + moduleName + ".";
+        foreach (var target in _suggestions.Keys.Where(k =>
+                     k.StartsWith(prefix, StringComparison.Ordinal)
+                     || k.StartsWith(checkPrefix, StringComparison.Ordinal)).ToList())
+            _suggestions.Remove(target);
+    }
+
     private RowSuggestion.RowBatch SuggestedRows(
         IReadOnlyList<ModuleDecl> closure,
         IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>> asked,
         Dictionary<string, ulong> hashes)
     {
+        if (Volatile.Read(ref _disposed) != 0)
+            return new RowSuggestion.RowBatch(new Dictionary<(string, OutcomeKey), RowSuggestion.Suggested>());
         var found = new Dictionary<(string Target, OutcomeKey Key), RowSuggestion.Suggested>();
         var missing = new Dictionary<string, IReadOnlyList<OutcomeKey>>(StringComparer.Ordinal);
         lock (_gate)
@@ -965,9 +1016,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     {
         var runDiagnostics = diagnostics.Where(d => IsRunDiagnostic(d.Code)).ToList();
         var changed = new List<string>();
-        var pathComparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparer.OrdinalIgnoreCase
-            : StringComparer.Ordinal;
+        var pathComparer = Trulic.Lsp.Refactoring.PathComparison.Comparer;
 
         lock (_gate)
         {
@@ -1131,8 +1180,12 @@ public sealed class LiveVerificationCoordinator : IDisposable
             _pool = null;
         }
         pool?.Dispose();
-#pragma warning disable VSTHRD002 // Synchronous IDisposable drains outside the coordinator lock.
-        Task.WaitAll(pending);
+        if (pending.Length > 0)
+        {
+#pragma warning disable VSTHRD002 // Bounded synchronous drain outside the coordinator lock.
+            try { Task.WaitAll(pending, TimeSpan.FromSeconds(5)); }
+            catch (AggregateException) { }
 #pragma warning restore VSTHRD002
+        }
     }
 }

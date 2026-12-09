@@ -12,6 +12,8 @@ internal sealed class DriverPool : IDisposable
     private readonly bool _collectProofEvidence;
     private readonly Action<LiveDecoration> _publishDecoration;
     private readonly Action<VerificationResult> _publishResult;
+    private readonly Action<IReadOnlyList<LiveDecoration>>? _publishDecorations;
+    private readonly Action<IReadOnlyList<VerificationResult>>? _publishResults;
     private readonly Action<VerificationResult>? _withdrawStoppedProof;
     private readonly Action<IReadOnlyCollection<string>, IReadOnlyList<CompilerDiagnostic>> _publishRunDiagnostics;
     private readonly Action<IReadOnlyList<DeadOutcomeReport>> _publishDeadOutcomes;
@@ -51,7 +53,9 @@ internal sealed class DriverPool : IDisposable
         bool collectProofEvidence = false,
         Action<IReadOnlyList<DeadOutcomeReport>>? publishDeadOutcomes = null,
         Action<DriverRun>? publishCoverage = null,
-        Action<VerificationResult>? withdrawStoppedProof = null)
+        Action<VerificationResult>? withdrawStoppedProof = null,
+        Action<IReadOnlyList<LiveDecoration>>? publishDecorations = null,
+        Action<IReadOnlyList<VerificationResult>>? publishResults = null)
     {
         _publishDeadOutcomes = publishDeadOutcomes ?? (static _ => { });
         _publishCoverage = publishCoverage ?? (static _ => { });
@@ -63,6 +67,8 @@ internal sealed class DriverPool : IDisposable
         _collectProofEvidence = collectProofEvidence;
         _publishDecoration = publishDecoration;
         _publishResult = publishResult;
+        _publishDecorations = publishDecorations;
+        _publishResults = publishResults;
         _withdrawStoppedProof = withdrawStoppedProof;
         _publishRunDiagnostics = publishRunDiagnostics;
         _driverFactory = driverFactory ?? (modules => IncrementalDriver.Create(
@@ -247,7 +253,9 @@ internal sealed class DriverPool : IDisposable
             publishCoverage: run => _publishCoverage(run),
             withdrawStoppedProof: _withdrawStoppedProof,
             shardFiles: memberFiles,
-            initialImplPaths: initialImplPaths);
+            initialImplPaths: initialImplPaths,
+            publishDecorations: _publishDecorations,
+            publishResults: _publishResults);
         return new Shard(scheduler, memberFiles, moduleNames);
     }
 
