@@ -115,7 +115,8 @@ public static class FunctionEmitter
     private static List<string> BuildParameterList(CodeGenSession session, FunctionDecl decl, EmitContext? context, bool receiver = true)
     {
         var parameters = new List<string>();
-        var emitsThis = receiver && EmitsAsExtensionMethod(session, decl, context);
+        var emitsThis = receiver
+            && FunctionSurface.EmitsAsExtensionMethod(decl, context, type => session.Common.ResolveType(type, context));
         var isFirstParam = true;
         foreach (var argument in FunctionSurface.FunctionArguments(decl))
         {
@@ -571,12 +572,4 @@ public static class FunctionEmitter
 
         sb.Append(session.Expressions.ResetLineMapping(indent));
     }
-
-    private static bool EmitsAsExtensionMethod(CodeGenSession? session, FunctionDecl decl, EmitContext? context) =>
-        decl.Kind != FunctionKind.Extern
-        && decl.Params.Count > 0
-        && IsEligibleForThisModifier((session?.Common ?? CommonEmitContext.Empty).ResolveType(decl.Params[0].Type, context));
-
-    private static bool IsEligibleForThisModifier(string resolvedCSharpType) =>
-        !HostTypeMapping.IsHostScalarType(resolvedCSharpType);
 }

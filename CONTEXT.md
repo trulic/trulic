@@ -275,7 +275,7 @@ The per-run owner of full semantic analysis after UFCS rewriting. It builds one 
 A stable, append-only diagnostic code. Ranges: `1xxx` syntax, `2xxx` semantic, `3xxx` contract (verification obligations), `4xxx` config. Codes are never reused or renumbered — they are part of the user-facing contract via `trulic.json` and `.editorconfig`. See [docs/diagnostics.md](docs/diagnostics.md).
 
 **Runtime ABI**:
-The pinned public surface of `Trulic.Runtime` (`Option<T>`, `Result<T, E>`, `TrulicList<T>`, `TrulicMap<K, V>`, `ValidationError`, `DomainOutcome<T>`, `IDomainIntent`, `IDomainEvent`, `TrulicTagAttribute`). Plumbing that only generated code calls lives under `Trulic.Runtime.Internal` and is not host API. Enforced via `PublicAPI.Shipped.txt` + analyzer; behavioural invariants beyond signatures are guarded by `RuntimeAbiTests`. Any change is a breaking change for every consumer.
+The pinned public surface of `Trulic.Runtime` (`Option<T>`, `Result<T, E>`, `TrulicList<T>`, `TrulicMap<K, V>`, `ValidationError`, `DomainOutcome<T>`, `IDomainIntent`, `IDomainEvent`, `TrulicTagAttribute`). Plumbing that generated code and the verification runtime (`Trulic.Verification.Execution`) call lives under `Trulic.Runtime.Internal` and is not host API. Enforced via `PublicAPI.Shipped.txt` + analyzer; behavioural invariants beyond signatures are guarded by `RuntimeAbiTests`. Any change is a breaking change for every consumer.
 _Avoid_: runtime API, public API (qualify as Runtime ABI).
 
 **Verification runtime**:

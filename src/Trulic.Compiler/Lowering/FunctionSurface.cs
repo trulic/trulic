@@ -10,11 +10,14 @@ internal static class FunctionSurface
     internal enum FunctionArgumentKind { Parameter, Capability }
 
     /// <summary>Whether the function lowers to an extension method on its first parameter: a host
-    /// scalar cannot carry one, and an extern's wrapper never does.</summary>
-    public static bool EmitsAsExtensionMethod(FunctionDecl decl, EmitContext? context = null) =>
+    /// scalar cannot carry one, and an extern's wrapper never does. Without a spelling, the first
+    /// parameter's type is spelled from its written form.</summary>
+    public static bool EmitsAsExtensionMethod(
+        FunctionDecl decl, EmitContext? context = null, Func<TypeRef, string>? spellType = null) =>
         decl.Kind != FunctionKind.Extern
         && decl.Params.Count > 0
-        && !HostTypeMapping.IsHostScalarType(HostTypeMapping.SpellType(decl.Params[0].Type, context));
+        && !HostTypeMapping.IsHostScalarType(
+            spellType?.Invoke(decl.Params[0].Type) ?? HostTypeMapping.SpellType(decl.Params[0].Type, context));
 
     internal static IEnumerable<(FunctionArgumentKind Kind, int Index)> FunctionArguments(FunctionDecl decl)
     {

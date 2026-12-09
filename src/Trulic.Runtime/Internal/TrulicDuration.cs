@@ -72,6 +72,7 @@ public static class TrulicDuration
         new Regex(IsoCalendarPattern, RegexOptions.CultureInvariant);
 
     /// <summary>How a text answers the question "does this name a duration?".</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public enum Verdict
     {
         /// <summary>An ISO 8601 duration of fixed length.</summary>

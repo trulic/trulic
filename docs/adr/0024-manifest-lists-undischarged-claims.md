@@ -36,7 +36,7 @@ public static readonly IReadOnlyList<ClaimDescriptor> ClaimDescriptors
 ```
 
 `ClaimDescriptor(Name, SourceFile, Line, Column, Block, Kind, TargetFunction)`
-is a new record in `Trulic.Runtime.Verification`. `Kind` reuses the `ClaimKind`
+is a new record in `Trulic.Runtime.Internal.Verification`. `Kind` reuses the `ClaimKind`
 vocabulary that `VerificationPolicy.trulic` already declares. A descriptor
 carries no `Run` delegate — it describes a claim that the manifest alone cannot
 discharge.

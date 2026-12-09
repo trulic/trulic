@@ -168,7 +168,7 @@ public static partial class DocSystemBuilder
         }).ToList();
 
         var emitNamespace = EmitNamespaceResolver.Resolve(module, context.Config);
-        var obligations = DocCallerCredit.ObligationsOf(module, context.Modules, run.CallerCredit);
+        var obligations = DocCallerCredit.ObligationsOf(module, scope.Analysis, run.CallerCredit);
 
         var built = new DocModule(
             module.Name,

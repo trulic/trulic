@@ -6,7 +6,7 @@ using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.Docs;
 
-public static class TrustReport
+internal static class TrustReport
 {
     internal static IReadOnlyList<TrustEntry> For(
         ModuleDecl module,

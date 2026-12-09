@@ -104,7 +104,7 @@ jobs:
           - name: codegen-core-expression
             mutate: --mutate "**/CodeGen/ExpressionEmitter*.cs"
           - name: codegen-core-common
-            mutate: --mutate "**/CodeGen/CommonEmitter*.cs"
+            mutate: --mutate "**/CodeGen/CommonEmitter*.cs" --mutate "**/Naming/**/*.cs" --mutate "**/Lowering/**/*.cs"
           - name: codegen-core-a-d
             mutate: --mutate "**/CodeGen/[A-D]*.cs" --mutate "!**/CodeGen/Documentation*.cs" --mutate "!**/CodeGen/CommonEmitter*.cs"
           - name: codegen-core-e-o

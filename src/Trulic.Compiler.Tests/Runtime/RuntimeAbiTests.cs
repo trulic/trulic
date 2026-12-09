@@ -1,3 +1,4 @@
+using System.Reflection;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal;
 
@@ -388,8 +389,8 @@ public class RuntimeAbiTests
     /// existed and rendered as nothing — a wrong answer that looks fine, and one
     /// a verify row comparing against <c>""</c> would even pass. The null is
     /// reachable: a host that defeats the generated nullable annotations can
-    /// put one where a <c>String</c> belongs. Part of the ABI because a host
-    /// calls this directly.
+    /// put one where a <c>String</c> belongs, and generated code passes it on
+    /// here.
     /// </summary>
     [Fact]
     public void TrulicText_OnNull_IsADefect() =>
@@ -492,6 +493,7 @@ public class RuntimeAbiTests
         "Trulic.Runtime.TrulicList`1",
         "Trulic.Runtime.TrulicMap",
         "Trulic.Runtime.TrulicMap`2",
+        "Trulic.Runtime.TrulicRounding",
         "Trulic.Runtime.TrulicTagAttribute",
         "Trulic.Runtime.TrulicTags",
         "Trulic.Runtime.Tzdb.ZoneDatabase",
@@ -516,15 +518,87 @@ public class RuntimeAbiTests
     public void InternalNamespace_HidesEveryTypeFromEditors()
     {
         var plumbing = typeof(Option).Assembly.GetExportedTypes()
-            .Where(type => !type.IsNested && IsInternalNamespace(type.Namespace))
+            .Where(type => IsInternalNamespace(type.Namespace))
             .ToList();
 
         Assert.Contains(typeof(TrulicString), plumbing);
+        Assert.Contains(typeof(TrulicJson.CivilTimeOperation), plumbing);
         Assert.Contains(typeof(Trulic.Runtime.Internal.Verification.VerificationContext), plumbing);
         Assert.All(plumbing, type => Assert.Equal(
             System.ComponentModel.EditorBrowsableState.Never,
             Assert.Single(type.GetCustomAttributes(typeof(System.ComponentModel.EditorBrowsableAttribute), inherit: false)
                 .Cast<System.ComponentModel.EditorBrowsableAttribute>()).State));
+    }
+
+    [Fact]
+    public void HostFacingTypes_ExposeNoInternalTypeInTheirSignatures()
+    {
+        const BindingFlags members = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
+            | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var leaks = new List<string>();
+        foreach (var type in typeof(Option).Assembly.GetExportedTypes().Where(type => !IsInternalNamespace(type.Namespace)))
+        {
+            void Check(string where, Type? referenced)
+            {
+                if (referenced is not null && ReferencesInternal(referenced))
+                    leaks.Add($"{type.FullName}.{where}: {referenced}");
+            }
+
+            Check("base type", type.BaseType);
+            foreach (var implemented in type.GetInterfaces().Where(implemented => implemented.IsVisible))
+                Check("interface", implemented);
+            foreach (var argument in type.IsGenericTypeDefinition ? type.GetGenericArguments() : [])
+                foreach (var constraint in argument.GetGenericParameterConstraints())
+                    Check("constraint", constraint);
+            foreach (var member in type.GetMembers(members).Where(IsHostVisible))
+            {
+                switch (member)
+                {
+                    case MethodBase method:
+                        if (method is MethodInfo info)
+                            Check(info.Name, info.ReturnType);
+                        foreach (var parameter in method.GetParameters())
+                            Check(method.Name, parameter.ParameterType);
+                        foreach (var argument in method.IsGenericMethodDefinition ? method.GetGenericArguments() : [])
+                            foreach (var constraint in argument.GetGenericParameterConstraints())
+                                Check(method.Name, constraint);
+                        break;
+                    case PropertyInfo property:
+                        Check(property.Name, property.PropertyType);
+                        foreach (var index in property.GetIndexParameters())
+                            Check(property.Name, index.ParameterType);
+                        break;
+                    case FieldInfo field:
+                        Check(field.Name, field.FieldType);
+                        break;
+                    case EventInfo @event:
+                        Check(@event.Name, @event.EventHandlerType);
+                        break;
+                }
+            }
+        }
+
+        Assert.Empty(leaks);
+    }
+
+    private static bool IsHostVisible(MemberInfo member) => member switch
+    {
+        MethodBase method => method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly,
+        FieldInfo field => field.IsPublic || field.IsFamily || field.IsFamilyOrAssembly,
+        PropertyInfo property => property.GetAccessors(nonPublic: true).Any(IsHostVisible),
+        EventInfo @event => @event.AddMethod is { } add && IsHostVisible(add),
+        _ => false,
+    };
+
+    private static bool ReferencesInternal(Type type)
+    {
+        if (type.HasElementType)
+            return ReferencesInternal(type.GetElementType()!);
+        if (type.IsGenericParameter)
+            return false;
+        if (IsInternalNamespace(type.Namespace) && type.Assembly == typeof(Option).Assembly)
+            return true;
+        return type.IsGenericType && type.GetGenericArguments().Any(ReferencesInternal);
     }
 
     private static bool IsInternalNamespace(string? ns) =>

@@ -24,7 +24,7 @@ internal static class ParserSurface
         {
             "Integer" => ("TryLong", "long"),
             "Decimal" => ("TryDecimal", "decimal"),
-            "Rational" => ("TryRational", "global::Trulic.Runtime.Rational"),
+            "Rational" => ("TryRational", EmittedTypeNames.Rational),
             "String" => ("TryString", "string"),
             "Boolean" => ("TryBool", "bool"),
             "Uuid" => ("TryGuid", EmittedFrameworkTypeNames.Guid),

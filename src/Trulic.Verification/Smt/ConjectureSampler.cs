@@ -1635,7 +1635,7 @@ public sealed partial class ConjectureSampler
             RoundedExpr rounded,
             Dictionary<string, object> env)
         {
-            if (!Enum.TryParse<Trulic.Runtime.Internal.TrulicRounding>(
+            if (!Enum.TryParse<Trulic.Runtime.TrulicRounding>(
                     rounded.RoundingMode, ignoreCase: false, out var mode)
                 || !Enum.IsDefined(mode))
             {

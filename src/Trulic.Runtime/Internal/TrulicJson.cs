@@ -30,6 +30,7 @@ public static partial class TrulicJson
     public static CivilTimeOperation BeginOperation(bool civilTime) => new(civilTime);
 
     /// <summary>Restores the enclosing civil-time rule when a JSON operation ends.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public readonly struct CivilTimeOperation : IDisposable
     {
         private readonly CivilTimeRule? _current;

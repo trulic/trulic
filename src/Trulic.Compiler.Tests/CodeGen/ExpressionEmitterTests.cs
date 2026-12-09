@@ -240,7 +240,7 @@ public class ExpressionEmitterTests
         // An unmapped mode would emit a `/* Mode */` comment in place of the
         // rounding argument, producing C# that does not compile. Every mode
         // must route through the runtime helper.
-        Assert.Contains($"global::Trulic.Runtime.Internal.TrulicMath.Round(((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))), 2, global::Trulic.Runtime.Internal.TrulicRounding.{mode})", code);
+        Assert.Contains($"global::Trulic.Runtime.Internal.TrulicMath.Round(((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))), 2, global::Trulic.Runtime.TrulicRounding.{mode})", code);
         Assert.DoesNotContain("/*", code);
     }
 
@@ -250,7 +250,7 @@ public class ExpressionEmitterTests
         // `to 0` yields a whole number usable where an Integer is expected.
         var code = EmitRoundedBody("Rational", "return x / y rounded Ceiling to 0;");
 
-        Assert.Contains("global::Trulic.Runtime.Internal.TrulicMath.Round(((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))), 0, global::Trulic.Runtime.Internal.TrulicRounding.Ceiling)", code);
+        Assert.Contains("global::Trulic.Runtime.Internal.TrulicMath.Round(((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))), 0, global::Trulic.Runtime.TrulicRounding.Ceiling)", code);
     }
 
     [Fact]
@@ -259,7 +259,7 @@ public class ExpressionEmitterTests
         // `to N` (N > 0) is a Decimal: no integer cast, scale preserved.
         var code = EmitRoundedBody("Rational", "return x / y rounded HalfUp to 4;");
 
-        Assert.Contains("global::Trulic.Runtime.Internal.TrulicMath.Round(((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))), 4, global::Trulic.Runtime.Internal.TrulicRounding.HalfUp)", code);
+        Assert.Contains("global::Trulic.Runtime.Internal.TrulicMath.Round(((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))), 4, global::Trulic.Runtime.TrulicRounding.HalfUp)", code);
         Assert.DoesNotContain("(long)TrulicMath.Round", code);
     }
 
@@ -269,7 +269,7 @@ public class ExpressionEmitterTests
         // `by <increment>` snaps to the nearest multiple and stays Decimal.
         var code = EmitRoundedBody("Rational", "return x / y rounded HalfUp by 0.05;");
 
-        Assert.Contains("((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))).Round(((global::Trulic.Runtime.Rational)(global::Trulic.Runtime.Rational.ParseExact(\"0.05\"))), global::Trulic.Runtime.Internal.TrulicRounding.HalfUp)", code);
+        Assert.Contains("((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(x)) / ((global::Trulic.Runtime.Rational)(y))))).Round(((global::Trulic.Runtime.Rational)(global::Trulic.Runtime.Rational.ParseExact(\"0.05\"))), global::Trulic.Runtime.TrulicRounding.HalfUp)", code);
         Assert.DoesNotContain("TrulicMath.Round(", code);
     }
 

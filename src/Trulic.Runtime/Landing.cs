@@ -1,3 +1,5 @@
+using Trulic.Runtime.Internal;
+
 namespace Trulic.Runtime;
 
 /// <summary>

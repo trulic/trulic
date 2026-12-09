@@ -228,9 +228,15 @@ public sealed class ContractValidator
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (!module.Declarations.OfType<FunctionDecl>().Any(f => f.Body is not null)) return [];
-        var analysis = ModuleAnalysis.Build(module, allModules ?? [module]);
-        return ObligationsOf(module, analysis, TemporalRejectionSites.Collect(module, analysis).ByNode);
+        return ObligationsOf(module, ModuleAnalysis.Build(module, allModules ?? [module]));
     }
+
+    /// <summary>The obligations of <paramref name="module"/>'s functions, read from an analysis the
+    /// caller already holds.</summary>
+    internal static IReadOnlyList<FunctionObligations> ObligationsOf(ModuleDecl module, ModuleAnalysis analysis) =>
+        module.Declarations.OfType<FunctionDecl>().Any(f => f.Body is not null)
+            ? ObligationsOf(module, analysis, TemporalRejectionSites.Collect(module, analysis).ByNode)
+            : [];
 
     internal static IReadOnlyList<FunctionObligations> ObligationsOf(
         ModuleDecl module, ModuleAnalysis analysis, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)

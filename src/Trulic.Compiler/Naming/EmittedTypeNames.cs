@@ -47,7 +47,7 @@ public static class EmittedTypeNames
     public const string TrulicMath = RuntimeInternalNamespace + "TrulicMath";
     public const string TrulicOrdering = RuntimeInternalNamespace + "TrulicOrdering";
     public const string TrulicRender = RuntimeInternalNamespace + "TrulicRender";
-    public const string TrulicRounding = RuntimeInternalNamespace + "TrulicRounding";
+    public const string TrulicRounding = RuntimeNamespace + "TrulicRounding";
     public const string TrulicSequence = RuntimeInternalNamespace + "TrulicSequence";
     public const string TrulicString = RuntimeInternalNamespace + "TrulicString";
     public const string TrulicText = RuntimeInternalNamespace + "TrulicText";

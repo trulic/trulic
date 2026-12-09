@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Runtime;
 
