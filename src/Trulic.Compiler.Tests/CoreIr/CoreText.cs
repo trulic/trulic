@@ -35,6 +35,7 @@ internal static class CoreText
         CoreRecordUpdate update =>
             $"{Of(update.Receiver)} with {{ {List(update.Updates)} }} keeps [{string.Join(", ", update.Copied)}]{Recheck(update.Recheck)}",
         CoreListUpdate update => $"{Of(update.List)}[{Of(update.Index)} := {Of(update.Value)}]",
+        CoreMapUpdate update => $"{Of(update.Map)}[{Of(update.Key)} => {Of(update.Value)}]",
         CoreMapEntry entry => $"{Of(entry.Key)}: {Of(entry.Value)}",
         CoreMapLiteral map => $"Map {{ {List(map.Entries)} }}",
         CoreListLiteral list => $"[{List(list.Elements)}]",

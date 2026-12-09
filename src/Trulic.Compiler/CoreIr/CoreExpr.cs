@@ -206,6 +206,10 @@ internal sealed record CoreRecordUpdate(
 internal sealed record CoreListUpdate(CoreOrigin Origin, BoundType? Type, CoreExpr List, CoreExpr Index, CoreExpr Value)
     : CoreExpr(Origin, Type);
 
+/// <summary>The map <see cref="Map"/> with the entry for <see cref="Key"/> set to <see cref="Value"/>.</summary>
+internal sealed record CoreMapUpdate(CoreOrigin Origin, BoundType? Type, CoreExpr Map, CoreExpr Key, CoreExpr Value)
+    : CoreExpr(Origin, Type);
+
 internal sealed record CoreMapEntry(CoreOrigin Origin, CoreExpr Key, CoreExpr Value) : CoreNode(Origin);
 
 internal sealed record CoreMapLiteral(CoreOrigin Origin, BoundType? Type, ImmutableArray<CoreMapEntry> Entries) : CoreExpr(Origin, Type);

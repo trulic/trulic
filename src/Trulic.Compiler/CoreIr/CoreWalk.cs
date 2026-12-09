@@ -212,6 +212,11 @@ internal static class CoreWalk
                 yield return update.Index;
                 yield return update.Value;
                 break;
+            case CoreMapUpdate update:
+                yield return update.Map;
+                yield return update.Key;
+                yield return update.Value;
+                break;
             case CoreMapEntry entry:
                 yield return entry.Key;
                 yield return entry.Value;

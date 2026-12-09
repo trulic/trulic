@@ -245,8 +245,9 @@ internal sealed partial class CoreLowerer
             ? _analysis.BindTypeIn(declared.Type, (owner.Identity as BoundTypeIdentity.Declared)?.ModuleName)
             : null;
 
-    private CoreRecordUpdate LowerWith(BoundWith with)
+    private CoreExpr LowerWith(BoundWith with)
     {
+        var origin = CoreOrigin.Of(with);
         var receiver = LowerExpr(with.Base);
         var updates = with.Updates.Select(update => HirBinder.Unwrap(update) switch
         {
@@ -254,7 +255,12 @@ internal sealed partial class CoreLowerer
             BoundIndexedFieldUpdate indexed => new Update(indexed, [.. indexed.Segments.Select(segment => (segment.Field, segment.Index))], indexed.Value),
             var other => new Update(other, [], other),
         }).ToList();
-        return BuildUpdate(CoreOrigin.Of(with), with.Type ?? receiver.Type, receiver, updates, recheck: true);
+        var declared = with.Type ?? receiver.Type;
+        var resolution = declared is null ? null : _analysis.ResolveBaseType(declared);
+        var innerType = resolution?.Base ?? declared;
+        var unwrapped = UnwrapAliasIfNeeded(origin, innerType, resolution, receiver);
+        var built = BuildUpdate(origin, innerType, unwrapped, updates, topRecheck: RecheckOf(declared, land: true));
+        return WrapAliasIfNeeded(origin, declared, resolution, built);
     }
 
     /// <summary>One written update: the path of fields, each with an optional index, and the value at its end.</summary>
@@ -262,8 +268,9 @@ internal sealed partial class CoreLowerer
 
     /// <summary>Builds <paramref name="receiver"/> with <paramref name="updates"/> as an explicit copy: each top-level
     /// field takes its new value, a nested path becomes an update of that field's value, and an indexed segment becomes
-    /// a list update.</summary>
-    private CoreRecordUpdate BuildUpdate(CoreOrigin origin, BoundType? type, CoreExpr receiver, IReadOnlyList<Update> updates, bool recheck)
+    /// a list or map update. Nested and element rebuilds re-check by throwing and wrap any alias layers explicitly.</summary>
+    private CoreRecordUpdate BuildUpdate(
+        CoreOrigin origin, BoundType? type, CoreExpr receiver, IReadOnlyList<Update> updates, CoreRecheck topRecheck)
     {
         var fields = ImmutableArray.CreateBuilder<CoreFieldValue>();
         foreach (var group in updates.Where(update => update.Path.Length > 0).GroupBy(update => update.Path[0].Field))
@@ -278,8 +285,11 @@ internal sealed partial class CoreLowerer
                 fields.Add(new CoreFieldValue(at, name, fieldType ?? value.Type, value));
                 continue;
             }
-            CoreExpr current = new CoreMember(at, fieldType, receiver, name);
+            var fieldResolution = fieldType is null ? null : _analysis.ResolveBaseType(fieldType);
+            var fieldBase = fieldResolution?.Base ?? fieldType;
+            CoreExpr current = UnwrapAliasIfNeeded(at, fieldBase, fieldResolution, new CoreMember(at, fieldType, receiver, name));
             var nested = new List<Update>();
+            var replacedDirect = false;
             foreach (var item in items)
             {
                 if (item.Path[0].Index is not { } index)
@@ -288,6 +298,7 @@ internal sealed partial class CoreLowerer
                     {
                         current = LowerExpr(item.Value);
                         nested.Clear();
+                        replacedDirect = true;
                     }
                     else
                     {
@@ -297,33 +308,91 @@ internal sealed partial class CoreLowerer
                 }
                 if (nested.Count > 0)
                 {
-                    current = BuildUpdate(at, fieldType, current, nested, recheck);
+                    current = BuildUpdate(at, fieldBase, current, nested, RecheckOf(fieldBase, land: false));
                     nested.Clear();
                 }
-                var element = ElementOf(fieldType);
+                if (replacedDirect)
+                {
+                    current = UnwrapAliasIfNeeded(at, fieldBase, fieldResolution, current);
+                    replacedDirect = false;
+                }
+                var (isMap, element) = CollectionElement(fieldBase);
                 var position = LowerExpr(index);
-                var replacement = item.Path.Length == 1
-                    ? LowerExpr(item.Value)
-                    : BuildUpdate(CoreOrigin.Of(item.Written), element, new CoreIndex(at, element, current, position),
-                        [item with { Path = item.Path.RemoveAt(0) }], recheck);
-                current = new CoreListUpdate(CoreOrigin.Of(item.Written), fieldType, current, position, replacement);
+                CoreExpr replacement;
+                if (item.Path.Length == 1)
+                {
+                    replacement = LowerExpr(item.Value);
+                }
+                else
+                {
+                    var elemAt = CoreOrigin.Of(item.Written);
+                    var elemResolution = element is null ? null : _analysis.ResolveBaseType(element);
+                    var elemBase = elemResolution?.Base ?? element;
+                    var elemRead = UnwrapAliasIfNeeded(elemAt, elemBase, elemResolution, new CoreIndex(at, element, current, position));
+                    var elemUpdate = BuildUpdate(
+                        elemAt, elemBase, elemRead, [item with { Path = item.Path.RemoveAt(0) }], RecheckOf(elemBase, land: false));
+                    replacement = WrapAliasIfNeeded(elemAt, element, elemResolution, elemUpdate);
+                }
+                current = isMap
+                    ? new CoreMapUpdate(CoreOrigin.Of(item.Written), fieldBase, current, position, replacement)
+                    : new CoreListUpdate(CoreOrigin.Of(item.Written), fieldBase, current, position, replacement);
             }
             if (nested.Count > 0)
-                current = BuildUpdate(at, fieldType, current, nested, recheck);
+                current = BuildUpdate(at, fieldBase, current, nested, RecheckOf(fieldBase, land: false));
+            if (!replacedDirect)
+                current = WrapAliasIfNeeded(at, fieldType, fieldResolution, current);
             fields.Add(new CoreFieldValue(at, name, fieldType ?? current.Type, current));
         }
         var updated = fields.Select(field => field.Field).ToImmutableHashSet();
-        var copied = (type is null ? null : _analysis.ResolvedDeclarationOf(type)?.Declaration) switch
+        var copied = DeclaredFieldNames(type, receiver.Type);
+        return new CoreRecordUpdate(
+            origin, type, receiver, fields.ToImmutable(), [.. copied.Where(name => !updated.Contains(name))],
+            topRecheck);
+    }
+
+    private IEnumerable<string> DeclaredFieldNames(BoundType? type, BoundType? receiverType)
+    {
+        var caseType = type?.Identity is BoundTypeIdentity.Case ? type
+            : receiverType?.Identity is BoundTypeIdentity.Case ? receiverType
+            : null;
+        if (caseType?.Identity is BoundTypeIdentity.Case @case
+            && _analysis.BindTypeIn(TypeRef.Simple(@case.UnionName), @case.ModuleName) is { } owner
+            && VariantFields(owner, @case.CaseName) is { } variantFields)
+            return variantFields.Select(field => field.Name);
+        return (type is null ? null : _analysis.ResolvedDeclarationOf(type)?.Declaration) switch
         {
             ShapeDecl shape => shape.Fields.Select(field => field.Name),
             EntityDecl entity => entity.Fields.Select(field => field.Name),
             _ => [],
         };
-        return new CoreRecordUpdate(
-            origin, type, receiver, fields.ToImmutable(), [.. copied.Where(name => !updated.Contains(name))],
-            recheck ? RecheckOf(type) : CoreRecheck.None);
     }
 
-    private static BoundType? ElementOf(BoundType? list) =>
-        list is { TypeArguments: [var element] } ? element : null;
+    private static (bool IsMap, BoundType? Element) CollectionElement(BoundType? collection) => collection switch
+    {
+        { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [_, var value] } => (true, value),
+        { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var element] } => (false, element),
+        { TypeArguments: [var element] } => (false, element),
+        _ => (false, null),
+    };
+
+    private static CoreExpr UnwrapAliasIfNeeded(
+        CoreOrigin origin, BoundType? baseType, ResolvedBoundType? resolution, CoreExpr value) =>
+        resolution is { AliasHops: > 0 }
+            ? new CoreConversion(origin, baseType, value, new BoundConversionKind.ToBase(resolution.AliasHops))
+            : value;
+
+    private CoreExpr WrapAliasIfNeeded(
+        CoreOrigin origin, BoundType? declaredType, ResolvedBoundType? resolution, CoreExpr value)
+    {
+        if (declaredType is null || resolution is not { AliasHops: > 0 })
+            return value;
+        var aliases = ImmutableArray.CreateBuilder<CoreLandingAlias>(resolution.AliasHops);
+        for (var i = 0; i < resolution.AliasHops; i++)
+            if (resolution.AliasPath[i].Identity is BoundTypeIdentity.Declared declared)
+                aliases.Add(new CoreLandingAlias(declared.ModuleName, declared.Name, []));
+        if (aliases.Count == 0)
+            return value;
+        var built = aliases.ToImmutable();
+        return new CoreLanding(origin, declaredType, value, built, FailureOf(built));
+    }
 }

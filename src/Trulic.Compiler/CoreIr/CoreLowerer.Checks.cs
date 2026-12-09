@@ -28,13 +28,14 @@ internal sealed partial class CoreLowerer
             : CoreCheckFailure.None;
 
     /// <summary>The checks a construction or update of <paramref name="type"/> re-runs: none for a type without checks,
-    /// else the kinds the enclosing function's channels take of them.</summary>
-    private CoreRecheck RecheckOf(BoundType? type)
+    /// else the kinds the enclosing function's channels take of them when <paramref name="land"/> holds, or a throw
+    /// otherwise.</summary>
+    private CoreRecheck RecheckOf(BoundType? type, bool land = true)
     {
-        if (type is null || _analysis.DeclarationOf(type) is not { } declaration
+        if (type is null || _analysis.ResolvedDeclarationOf(type) is not { } declaration
             || CheckedType.OfRecord(declaration.Declaration) is not { } checkedRecord)
             return CoreRecheck.None;
-        if (_scope.Channels is not { } channels || _scope.LambdaDepth > 0)
+        if (!land || _scope.Channels is not { } channels || _scope.LambdaDepth > 0)
             return new CoreRecheck(CoreCheckFailure.Throws, []);
         var kinds = RejectionChannels.AcceptedAt(channels, checkedRecord, declaration.Module, _analysis)
             .Select(kind => kind.Spelling).Distinct().ToImmutableArray();

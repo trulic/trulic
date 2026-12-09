@@ -89,26 +89,119 @@ public sealed class CoreLoweringCorpusTests
         Assert.True(gaps.Count == 0, string.Join("\n", gaps.Distinct()));
     }
 
-    /// <summary>The structural flag agrees with the landing catches the emitter writes: one per function body and one
-    /// per function's checks that need it. <c>CoreLowererTests</c> holds the functions whose landings do reject.</summary>
+    /// <summary>The structural flag agrees with the landing catches the emitter writes, per function across both the
+    /// repository corpus and a fixture with caller-rejecting landings.</summary>
     [Fact]
     public void NeedsLandingCatch_MatchesTheCatchesTheEmitterWrites()
     {
         var corpus = System.Value;
-        var emitted = CodeGenPipeline.EmitProject(corpus.Modules, corpus.Paths, corpus.Config).ToList();
-        var catchText = $"catch ({EmittedTypeNames.LandingRejectionException} __landing)";
-        var written = emitted.Sum(source => Regex.Matches(source.SourceText, Regex.Escape(catchText)).Count);
+        AssertLandingCatchesMatch(corpus.Modules, corpus.Paths, corpus.Config, corpus.Lowered);
 
-        var flagged = corpus.Lowered.SelectMany(module => module.DeclarationsOf<CoreFunction>()
-            .SelectMany(function => new[]
+        const string fixture = """
+            module Core.LandingParity
+
+            error NumError {
+              Bad
+            }
+
+            type Positive: Integer
+              check value > 0 rejects NumError.Bad
+
+            shape Box {
+              Count: Integer
+
+              check Count > 0 rejects NumError.Bad
+            }
+
+            shape Holder {
+              Inner: Box
+            }
+
+            pure Direct(n: Integer): Positive
+              rejects NumError
+              verify "ok" {
+                (1) == 1
+                (0) rejects NumError.Bad
+              }
             {
-                (Name: $"{module.Name}.{function.Name} (checks)", Needs: function.ChecksNeedLandingCatch),
-                (Name: $"{module.Name}.{function.Name} (body)", Needs: function.Body?.NeedsLandingCatch == true),
-            }))
-            .Where(site => site.Needs)
-            .Select(site => site.Name)
-            .ToList();
-        Assert.True(written == flagged.Count, $"emitted {written} landing catches; the core IR flags {flagged.Count}:\n{string.Join("\n", flagged)}");
+              return Positive(n);
+            }
+
+            pure Builds(n: Integer): Box
+              rejects NumError
+              verify "ok" {
+                (1) is { Count: 1 }
+                (0) rejects NumError.Bad
+              }
+            {
+              return Box { Count: n };
+            }
+
+            pure NestedWith(h: Holder, n: Integer): Holder
+              rejects NumError
+              verify "ok" {
+                (Holder { Inner: Box { Count: 1 } }, 2) is { Inner: Box { Count: 2 } }
+              }
+            {
+              return h with { Inner.Count: n };
+            }
+
+            pure Free(n: Integer): Integer
+              verify "ok" {
+                (1) == 2
+              }
+            {
+              return n + 1;
+            }
+            """;
+        var parsed = new[] { TrulicParser.Parse(fixture) };
+        var lowered = CoreLowerer.Lower(HirBinder.Bind(parsed));
+        AssertLandingCatchesMatch(parsed, ["landing-parity.trulic"], null, lowered);
+    }
+
+    private static void AssertLandingCatchesMatch(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> paths,
+        TrulicProjectConfig? config,
+        IReadOnlyList<CoreModule> lowered)
+    {
+        var emitted = CodeGenPipeline.EmitProject(modules, paths, config).ToList();
+        var catchText = $"catch ({EmittedTypeNames.LandingRejectionException} __landing)";
+        var methodHeader = new Regex(@"^\s*public\s+static\s+.+?\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]+>)?\s*\(", RegexOptions.Compiled);
+        var namespaceHeader = new Regex(@"^\s*namespace\s+([A-Za-z0-9_.]+)", RegexOptions.Compiled);
+
+        var writtenByMethod = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var source in emitted)
+        {
+            string? currentNamespace = null;
+            string? currentMethod = null;
+            foreach (var line in source.SourceText.Split('\n'))
+            {
+                if (namespaceHeader.Match(line) is { Success: true } ns)
+                    currentNamespace = ns.Groups[1].Value;
+                else if (methodHeader.Match(line) is { Success: true } method)
+                    currentMethod = method.Groups[1].Value;
+                if (line.Contains(catchText, StringComparison.Ordinal))
+                {
+                    Assert.NotNull(currentMethod);
+                    var key = currentNamespace is null ? currentMethod! : $"{currentNamespace}.{currentMethod}";
+                    writtenByMethod[key] = writtenByMethod.TryGetValue(key, out var count) ? count + 1 : 1;
+                }
+            }
+        }
+
+        var flaggedByMethod = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var module in lowered)
+            foreach (var function in module.DeclarationsOf<CoreFunction>())
+            {
+                var count = (function.ChecksNeedLandingCatch ? 1 : 0) + (function.Body?.NeedsLandingCatch == true ? 1 : 0);
+                if (count > 0)
+                    flaggedByMethod[$"{module.Name}.{function.Name}"] = count;
+            }
+
+        Assert.Equal(
+            writtenByMethod.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToList(),
+            flaggedByMethod.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToList());
     }
 
     private static IEnumerable<(string Name, ImmutableArray<CoreLocal> Locals, IEnumerable<CoreNode> Roots)> LocalOwners(CoreModule module)

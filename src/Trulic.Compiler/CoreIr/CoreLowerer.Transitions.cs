@@ -175,7 +175,7 @@ internal sealed partial class CoreLowerer
         if (target is null && updates.Count == 0)
             return self;
         var written = updates.Select(update => new Update(update, [.. update.Path.Select(name => (name, (BoundExpr?)null))], update.Value)).ToList();
-        var built = BuildUpdate(origin, shape.OwnerType, self, written, recheck: false);
+        var built = BuildUpdate(origin, shape.OwnerType, self, written, CoreRecheck.None);
         if (target is not null)
             built = built with
             {

@@ -602,6 +602,208 @@ public sealed class CoreLowererTests
         Assert.Equal(87, decision.Branches[0].Guard!.Origin.Location.Line);
     }
 
+    [Fact]
+    public void NestedAndIndexedWith_RecheckByThrowing_InBothFunctionsAndTransitions()
+    {
+        const string source = """
+            module Core.NestedWith
+
+            error AddressError {
+              Blank
+              BadBackup
+            }
+
+            shape Address {
+              City: String
+              Zip: String
+
+              check City != "" rejects AddressError.Blank
+            }
+
+            type VerifiedAddress: Address
+              check value.Zip != "" rejects AddressError.BadBackup
+
+            union Mode {
+              Open
+              Closed
+            }
+
+            shape Person {
+              Home: Address
+              Backup: VerifiedAddress
+              Stops: List<Address>
+            }
+
+            shape Courier {
+              Mode: Mode
+              Home: Address
+
+              transitions on Mode {
+                init { Mode: Mode.Open, Home: Address { City: "Oslo", Zip: "0150" } }
+                Move(city: String): Open => Closed with { Home.City: city }
+              }
+            }
+
+            pure MoveHome(p: Person, city: String): Person
+              rejects AddressError
+              verify "ok" {
+                (Person { Home: Address { City: "A", Zip: "1" }, Backup: Address { City: "B", Zip: "2" }, Stops: [Address { City: "C", Zip: "3" }] }, "Oslo") is { Home: Address { City: "Oslo", Zip: "1" } }
+              }
+            {
+              return p with { Home.City: city };
+            }
+
+            pure MoveBackup(p: Person, city: String): Person
+              rejects AddressError
+              verify "ok" {
+                (Person { Home: Address { City: "A", Zip: "1" }, Backup: Address { City: "B", Zip: "2" }, Stops: [Address { City: "C", Zip: "3" }] }, "Oslo") is { Backup: Address { City: "Oslo", Zip: "2" } }
+              }
+            {
+              return p with { Backup.City: city };
+            }
+
+            pure MoveStop(p: Person, city: String): Person
+              rejects AddressError
+              verify "ok" {
+                (Person { Home: Address { City: "A", Zip: "1" }, Backup: Address { City: "B", Zip: "2" }, Stops: [Address { City: "C", Zip: "3" }] }, "Oslo") is { Stops: [Address { City: "Oslo", Zip: "3" }] }
+              }
+            {
+              return p with { Stops[0].City: city };
+            }
+            """;
+        var module = Lower(source);
+
+        var moveHome = Declaration<CoreFunction>(module, "MoveHome");
+        Assert.False(moveHome.Body!.NeedsLandingCatch);
+        var homeOuter = Assert.IsType<CoreRecordUpdate>(Returned(moveHome));
+        Assert.Equal(CoreCheckFailure.None, homeOuter.Recheck.Failure);
+        var homeInner = Assert.IsType<CoreRecordUpdate>(homeOuter.Updates.Single().Value);
+        Assert.Equal(CoreCheckFailure.Throws, homeInner.Recheck.Failure);
+        Assert.Equal(["Zip"], homeInner.Copied.ToArray());
+
+        var moveBackup = Declaration<CoreFunction>(module, "MoveBackup");
+        Assert.False(moveBackup.Body!.NeedsLandingCatch);
+        var backupOuter = Assert.IsType<CoreRecordUpdate>(Returned(moveBackup));
+        var backupLanding = Assert.IsType<CoreLanding>(backupOuter.Updates.Single().Value);
+        Assert.Equal("VerifiedAddress", backupLanding.Type?.Type.Format());
+        Assert.Equal(CoreCheckFailure.Throws, backupLanding.Failure);
+        var backupInner = Assert.IsType<CoreRecordUpdate>(backupLanding.Operand);
+        Assert.Equal(CoreCheckFailure.Throws, backupInner.Recheck.Failure);
+        Assert.IsType<CoreConversion>(backupInner.Receiver);
+
+        var moveStop = Declaration<CoreFunction>(module, "MoveStop");
+        Assert.False(moveStop.Body!.NeedsLandingCatch);
+        var stopOuter = Assert.IsType<CoreRecordUpdate>(Returned(moveStop));
+        var stopList = Assert.IsType<CoreListUpdate>(stopOuter.Updates.Single().Value);
+        var stopInner = Assert.IsType<CoreRecordUpdate>(stopList.Value);
+        Assert.Equal(CoreCheckFailure.Throws, stopInner.Recheck.Failure);
+
+        var courier = Declaration<CoreShape>(module, "Courier").Transitions!;
+        var moveOp = Assert.Single(courier.Operations);
+        var arrowUpdate = Assert.IsType<CoreRecordUpdate>(moveOp.Arms.Single().NextState);
+        var arrowInner = Assert.IsType<CoreRecordUpdate>(arrowUpdate.Updates.Single(u => u.Field == "Home").Value);
+        Assert.Equal(CoreCheckFailure.Throws, arrowInner.Recheck.Failure);
+
+        var emitted = string.Concat(CodeGenPipeline.EmitProject([TrulicParser.Parse(source)], ["nested.trulic"]).Select(s => s.SourceText));
+        Assert.DoesNotContain($"catch ({EmittedTypeNames.LandingRejectionException} __landing)", emitted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WithOnCaseBinder_ListsKeptPayloadFields()
+    {
+        const string source = """
+            module Core.CaseWith
+
+            union Light {
+              Green(Level: Integer, Label: String)
+              Red
+            }
+
+            pure Brighten(light: Light): Light
+              verify "ok" {
+                (Light.Green { Level: 1, Label: "go" }) == Light.Green { Level: 2, Label: "go" }
+              }
+            {
+              return match light {
+                Green g => g with { Level: 2 },
+                Red => Light.Red
+              };
+            }
+            """;
+        var decision = Assert.IsType<CoreDecision>(Returned(Function(source, "Brighten")));
+        var block = Assert.IsType<CoreBlock>(decision.Branches[0].Body);
+        var inner = block.Result is CoreConversion conversion ? conversion.Operand : block.Result;
+        var update = Assert.IsType<CoreRecordUpdate>(inner);
+        Assert.Equal(["Label"], update.Copied.ToArray());
+        Assert.Equal("Level", update.Updates.Single().Field);
+    }
+
+    [Fact]
+    public void MapAndAliasedCollectionWith_LowerToMapUpdateAndExplicitAliasLanding()
+    {
+        const string source = """
+            module Core.CollectionWith
+
+            error BucketError {
+              Neg
+              Empty
+            }
+
+            shape Bucket {
+              Count: Integer
+              Tag: String
+
+              check Count >= 0 rejects BucketError.Neg
+            }
+
+            type Buckets: List<Bucket>
+              check value.Length > 0 rejects BucketError.Empty
+
+            shape Store {
+              Named: Map<String, Bucket>
+              Ordered: Buckets
+            }
+
+            pure BumpNamed(store: Store, count: Integer): Store
+              verify "ok" {
+                (Store { Named: Map { "a": Bucket { Count: 1, Tag: "x" } }, Ordered: [Bucket { Count: 1, Tag: "x" }] }, 2) is { Named: Map { "a": Bucket { Count: 2, Tag: "x" } } }
+              }
+            {
+              return store with { Named["a"].Count: count };
+            }
+
+            pure BumpOrdered(store: Store, count: Integer): Store
+              verify "ok" {
+                (Store { Named: Map { "a": Bucket { Count: 1, Tag: "x" } }, Ordered: [Bucket { Count: 1, Tag: "x" }] }, 2) is { Ordered: [Bucket { Count: 2, Tag: "x" }] }
+              }
+            {
+              return store with { Ordered[0].Count: count };
+            }
+            """;
+        var module = Lower(source);
+
+        var namedOuter = Assert.IsType<CoreRecordUpdate>(Returned(Declaration<CoreFunction>(module, "BumpNamed")));
+        var mapUpdate = Assert.IsType<CoreMapUpdate>(namedOuter.Updates.Single().Value);
+        Assert.Equal("Map<String, Bucket>", mapUpdate.Type?.Type.Format());
+        var mapInner = Assert.IsType<CoreRecordUpdate>(mapUpdate.Value);
+        Assert.Equal("Bucket", mapInner.Type?.Type.Format());
+        Assert.Equal(["Tag"], mapInner.Copied.ToArray());
+        Assert.Equal(CoreCheckFailure.Throws, mapInner.Recheck.Failure);
+
+        var orderedOuter = Assert.IsType<CoreRecordUpdate>(Returned(Declaration<CoreFunction>(module, "BumpOrdered")));
+        var landing = Assert.IsType<CoreLanding>(orderedOuter.Updates.Single().Value);
+        Assert.Equal("Buckets", landing.Type?.Type.Format());
+        Assert.Equal(CoreCheckFailure.Throws, landing.Failure);
+        var listUpdate = Assert.IsType<CoreListUpdate>(landing.Operand);
+        Assert.Equal("List<Bucket>", listUpdate.Type?.Type.Format());
+        var unwrapped = Assert.IsType<CoreConversion>(listUpdate.List);
+        Assert.IsType<BoundConversionKind.ToBase>(unwrapped.Conversion);
+        var listInner = Assert.IsType<CoreRecordUpdate>(listUpdate.Value);
+        Assert.Equal("Bucket", listInner.Type?.Type.Format());
+        Assert.Equal(["Tag"], listInner.Copied.ToArray());
+        Assert.Equal(CoreCheckFailure.Throws, listInner.Recheck.Failure);
+    }
+
     private static CoreStateMachine? StateMachineOf(CoreDecl declaration) => declaration switch
     {
         CoreRecordDecl record => record.Transitions,
