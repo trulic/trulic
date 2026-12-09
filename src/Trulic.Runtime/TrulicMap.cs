@@ -51,10 +51,13 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
 
     void IHeldValues.RecheckHeld()
     {
+        var keyWalk = EntryVerify.For<TKey>();
+        var valueWalk = EntryVerify.For<TValue>();
+        if (keyWalk is null && valueWalk is null) return;
         foreach (var entry in Items)
         {
-            EntryVerify.Value(entry.Key);
-            EntryVerify.Value(entry.Value);
+            keyWalk?.Invoke(entry.Key);
+            valueWalk?.Invoke(entry.Value);
         }
     }
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();

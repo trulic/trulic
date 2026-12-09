@@ -25,7 +25,11 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable, IH
     public bool IsOk => _isOk;
     public bool IsError => !_isOk;
 
-    void IHeldValues.RecheckHeld() => EntryVerify.Value(_isOk ? _value : _error);
+    void IHeldValues.RecheckHeld()
+    {
+        if (_isOk) EntryVerify.For<T>()?.Invoke(_value);
+        else EntryVerify.For<E>()?.Invoke(_error);
+    }
 
     public T Value => _isOk
         ? _value
