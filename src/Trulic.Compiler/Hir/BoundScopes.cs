@@ -7,7 +7,8 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Hir;
 
-/// <summary>The scope at each node of a module's expression roots, from the binder's scope walk.</summary>
+/// <summary>The scope at each node of a module's expression roots, from one scope walk over the module the binder
+/// typed. Decorating clauses are that module's own nodes, so one walk reaches them.</summary>
 internal sealed class BoundScopes
 {
     private readonly Dictionary<AstNode, BoundScope> _byNode = new(ByReference.Instance);
@@ -15,18 +16,10 @@ internal sealed class BoundScopes
 
     private BoundScopes() { }
 
-    public static BoundScopes Of(ModuleDecl module, ModuleAnalysis analysis, ModuleAnalysis? pipeline = null)
+    public static BoundScopes Of(ModuleAnalysis analysis)
     {
         var scopes = new BoundScopes();
-        Collect(scopes, module, analysis);
-        if (pipeline is not null && !ReferenceEquals(pipeline, analysis))
-            Collect(scopes, pipeline.Module, pipeline);
-        return scopes;
-    }
-
-    private static void Collect(BoundScopes scopes, ModuleDecl module, ModuleAnalysis analysis)
-    {
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(analysis.Module, analysis.BuiltOver))
             foreach (var site in BoundSites.Collect(root, analysis, static _ => true))
             {
                 var scope = new BoundScope(site.Types, site.BoundTypes, site.Binders);
@@ -36,6 +29,7 @@ internal sealed class BoundScopes
                 if (!scopes._bySite.ContainsKey(key))
                     scopes._bySite[key] = scope;
             }
+        return scopes;
     }
 
     public BoundScope? At(AstNode node) =>

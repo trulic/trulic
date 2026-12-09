@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.MatchPatternPolicy;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
@@ -50,17 +51,18 @@ internal static class SurfaceRulesAnalyzer
         }
     }
 
-    internal static IReadOnlyList<Diagnostic> ForallBindings(ModuleDecl module, Func<ForallBinding, bool> typedByItsUses)
+    /// <summary>A <c>forall</c> binder that names no parameter, states no type, and gets none from its uses.</summary>
+    internal static IReadOnlyList<Diagnostic> ForallBindings(BoundModule module)
     {
         var diagnostics = new List<Diagnostic>();
-        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+        foreach (var fn in module.DeclarationsOf<BoundFunctionDecl>())
         {
-            var paramNames = new HashSet<string>(fn.Params.Select(p => p.Name), StringComparer.Ordinal);
-            foreach (var block in fn.ForallBlocks)
+            var paramNames = new HashSet<string>(fn.Parameters.Select(p => p.Name), StringComparer.Ordinal);
+            foreach (var block in fn.Forall)
             {
                 foreach (var binding in block.Bindings)
                 {
-                    if (binding.Type is null && !paramNames.Contains(binding.Name) && !typedByItsUses(binding))
+                    if (binding.Written.Type is null && !paramNames.Contains(binding.Name) && binding.Type is null && !binding.UsedAtTwoTypes)
                         diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.ForallBindingUnresolved,
                             $"Binding '{binding.Name}' in forall claim '{block.Name}' does not name a parameter of '{fn.Name}', "
@@ -847,26 +849,27 @@ internal static class SurfaceRulesAnalyzer
         };
     }
 
-    internal static IEnumerable<Diagnostic> VerifyRowLabels(ModuleDecl module, TypedModule typed)
+    internal static IEnumerable<Diagnostic> VerifyRowLabels(BoundModule module)
     {
-        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+        foreach (var fn in module.DeclarationsOf<BoundFunctionDecl>())
         {
-            foreach (var row in fn.VerifyBlocks.SelectMany(b => b.Assertions).Concat(fn.ForallBlocks.SelectMany(b => b.Assertions)))
-                foreach (var d in AnalyzeVerifyRow(fn, row, typed)) yield return d;
+            foreach (var row in fn.Verify.SelectMany(b => b.Rows).Concat(fn.Forall.SelectMany(b => b.Rows)))
+                foreach (var d in AnalyzeVerifyRow(fn.Written, row)) yield return d;
         }
         foreach (var t in module.Declarations.Select(d => d switch
-            { ShapeDecl s => s.Transitions, EntityDecl e => e.Transitions, UnionDecl u => u.Transitions, _ => null })
-            .Where(t => t is not null))
+            { BoundRecordDecl record => record.Transitions, BoundUnionDecl union => union.Transitions, _ => null })
+            .OfType<BoundTransitions>())
         {
-            foreach (var row in t!.VerifyBlocks.SelectMany(b => b.Assertions).Concat(t.ForallBlocks.SelectMany(b => b.Assertions)))
-                foreach (var named in row.TransitionHead()?.Arguments.OfType<FieldAssignment>() ?? [])
-                    if (named.Path is [var label] && !t.Capabilities.Contains(label, StringComparer.Ordinal)
-                        && t.Capabilities.FirstOrDefault(c => string.Equals(c, label, StringComparison.OrdinalIgnoreCase)) is { } cap)
+            foreach (var row in t.Verify.SelectMany(b => b.Rows).Concat(t.Forall.SelectMany(b => b.Rows)))
+                foreach (var named in row.Written.TransitionHead()?.Arguments.OfType<FieldAssignment>() ?? [])
+                    if (named.Path is [var label] && !t.CapabilitiesInForce.Contains(label, StringComparer.Ordinal)
+                        && t.CapabilitiesInForce.FirstOrDefault(c => string.Equals(c, label, StringComparison.OrdinalIgnoreCase)) is { } cap)
                         yield return CapabilityCaseMismatch(label, cap, named.Location);
         }
 
-        static IEnumerable<Diagnostic> AnalyzeVerifyRow(FunctionDecl fn, VerifyAssertion row, TypedModule typed)
+        static IEnumerable<Diagnostic> AnalyzeVerifyRow(FunctionDecl fn, BoundVerifyRow bound)
         {
+            var row = bound.Written;
             var filledParams = new HashSet<int>();
             var filledCaps = new HashSet<string>(StringComparer.Ordinal);
             var labelled = false;
@@ -941,7 +944,7 @@ internal static class SurfaceRulesAnalyzer
                     yield return new Diagnostic(DiagnosticCodes.SameTypedRowInputsShouldBeLabelled,
                         $"Parameters '{fp.Name}' and '{sp.Name}' have declared type '{leftFmt}' and are passed positionally; name them",
                         DiagnosticSeverity.Warning, left.Input.Location)
-                    { Label = "name this input and the suffix", Help = "write " + VerifyRowLabelFixPlan.Render(row, left.Input, typed), Found = fp.Name };
+                    { Label = "name this input and the suffix", Help = "write " + VerifyRowLabelFixPlan.Render(row, left.Input, input => bound.SlotOf(input)?.Name), Found = fp.Name };
                     yield break;
                 }
             }

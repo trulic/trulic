@@ -89,7 +89,7 @@ public static partial class DocSystemBuilder
         var inputs = analysis.Inputs ?? analysis.Modules;
         return inputs.Count == modules.Count && inputs.Select((module, i) => ReferenceEquals(module, modules[i])).All(same => same)
             ? analysis.Hir
-            : HirBuilder.Build(modules);
+            : HirBinder.Bind(modules);
     }
 
     private sealed class Context(
@@ -122,7 +122,7 @@ public static partial class DocSystemBuilder
         /// <summary>The typed IR of <paramref name="module"/> over this build's modules, which every page, trust entry
         /// and relationship of the build reads.</summary>
         public BoundModule HirOf(ModuleDecl module) =>
-            _hirOf.TryGetValue(module, out var known) ? known : _hirOf[module] = HirBuilder.Build(module, Modules);
+            _hirOf.TryGetValue(module, out var known) ? known : _hirOf[module] = HirBinder.Bind(module, Modules);
 
         private static Dictionary<AstNode, BoundModule> HirByModule(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<BoundModule> hir)
         {

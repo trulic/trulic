@@ -11,36 +11,52 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Hir;
 
-/// <summary>Binds parsed modules into the typed IR. Each module is bound over the whole set it was analysed with,
-/// from that analysis's name resolution and typing; the IR then carries every fact a reader needs.</summary>
-internal sealed partial class HirBuilder
+/// <summary>Binds parsed modules into the typed IR. The binder folds each decorating <c>transitions on</c> block
+/// into the block it decorates, sharing the written clause nodes, and types each module of that set once; every node of
+/// the written module, decorating clauses included, then reads its resolution, type, conversion, landing and scope from
+/// that one typing.</summary>
+internal sealed partial class HirBinder
 {
     /// <summary>The typed IR of every module of <paramref name="modules"/>, in order, each bound on first read.</summary>
-    public static IReadOnlyList<BoundModule> Build(IReadOnlyList<ModuleDecl> modules) => new BoundModuleList(modules, null);
+    public static IReadOnlyList<BoundModule> Bind(IReadOnlyList<ModuleDecl> modules) => Bind(modules, static () => []);
 
-    /// <summary>The typed IR of the modules <paramref name="result"/> analysed, each bound on first read. A name the
-    /// analysis resolved only after its rewrites keeps that resolution, and a <c>match</c> over a rejecting call keeps
-    /// the rejection handling the analysis gave it.</summary>
-    public static IReadOnlyList<BoundModule> Build(AnalysisResult result, IReadOnlyList<ModuleDecl> modules) =>
-        new BoundModuleList(modules, result);
+    /// <summary>The typed IR of <paramref name="modules"/>, as <see cref="Bind(IReadOnlyList{ModuleDecl})"/>, carrying
+    /// the diagnostics <paramref name="result"/> reported for each.</summary>
+    public static IReadOnlyList<BoundModule> Bind(AnalysisResult result, IReadOnlyList<ModuleDecl> modules) =>
+        Bind(modules, () => result.ModuleDiagnostics);
+
+    /// <summary>The typed IR of <paramref name="modules"/>, each module carrying its share of
+    /// <paramref name="diagnostics"/>, which is read when a module's diagnostics are first read.</summary>
+    public static IReadOnlyList<BoundModule> Bind(
+        IReadOnlyList<ModuleDecl> modules, Func<IReadOnlyList<ModuleDiagnostic>> diagnostics) =>
+        new BoundModuleList(modules, diagnostics);
 
     /// <summary>The typed IR of <paramref name="module"/> bound over <paramref name="modules"/>, which need not
     /// contain it.</summary>
-    public static BoundModule Build(ModuleDecl module, IReadOnlyList<ModuleDecl> modules) =>
-        new HirBuilder(module, ModuleAnalysis.Build(module, modules), null, null).BindModule(ImmutableArray<Diagnostic>.Empty);
+    public static BoundModule Bind(ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
+    {
+        var view = TransitionDecoration.Expand(
+            [module, .. modules.Where(other => !ReferenceEquals(other, module))], shareWrittenClauses: true);
+        var analysis = ModuleAnalysis.Build(view[0], view);
+        return new HirBinder(module, analysis).BindModule(static () => []);
+    }
 
     private sealed class BoundModuleList : IReadOnlyList<BoundModule>
     {
         private readonly ModuleDecl[] _modules;
-        private readonly AnalysisResult? _result;
-        private readonly Lazy<ModuleAnalysisSet> _analyses;
+        private readonly Func<IReadOnlyList<ModuleDiagnostic>> _diagnostics;
+        private readonly Lazy<(IReadOnlyList<ModuleDecl> View, ModuleAnalysisSet Analyses)> _typed;
         private readonly Lazy<BoundModule>[] _bound;
 
-        public BoundModuleList(IReadOnlyList<ModuleDecl> modules, AnalysisResult? result)
+        public BoundModuleList(IReadOnlyList<ModuleDecl> modules, Func<IReadOnlyList<ModuleDiagnostic>> diagnostics)
         {
             _modules = [.. modules];
-            _result = result;
-            _analyses = new(() => ModuleAnalysisSet.Build(_modules));
+            _diagnostics = diagnostics;
+            _typed = new(() =>
+            {
+                var view = TransitionDecoration.Expand(_modules, shareWrittenClauses: true);
+                return (view, ModuleAnalysisSet.Build(view));
+            });
             _bound = new Lazy<BoundModule>[_modules.Length];
             for (var i = 0; i < _bound.Length; i++)
             {
@@ -52,19 +68,10 @@ internal sealed partial class HirBuilder
         private BoundModule BindAt(int index)
         {
             var module = _modules[index];
-            var analysis = _analyses.Value.For(module);
-            ModuleAnalysis? pipeline = null;
-            if (_result?.Analyses is { } analysed && analysed.Modules.Count == _modules.Length)
-            {
-                try { pipeline = analysed.For(analysed.Modules[index]); }
-                catch (ArgumentException) { pipeline = null; }
-            }
-            var diagnostics = _result is null
-                ? ImmutableArray<Diagnostic>.Empty
-                : _result.ModuleDiagnostics.Where(report => string.Equals(report.ModuleName, module.Name, StringComparison.Ordinal))
-                    .Select(report => report.Diagnostic).ToImmutableArray();
-            var handling = pipeline is null ? null : RejectionSites.HandlingFormsByLocation(pipeline.Module);
-            return new HirBuilder(module, analysis, pipeline, handling).BindModule(diagnostics);
+            var (view, analyses) = _typed.Value;
+            return new HirBinder(module, analyses.For(view[index])).BindModule(() => [.. _diagnostics()
+                .Where(report => string.Equals(report.ModuleName, module.Name, StringComparison.Ordinal))
+                .Select(report => report.Diagnostic)]);
         }
 
         public BoundModule this[int index] => _bound[index].Value;
@@ -82,25 +89,17 @@ internal sealed partial class HirBuilder
 
     private readonly ModuleDecl _module;
     private readonly ModuleAnalysis _analysis;
-    private readonly ModuleAnalysis? _pipelineAnalysis;
     private readonly TypedModule _typed;
-    private readonly TypedModule? _pipeline;
-    private readonly IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handling;
     private readonly Dictionary<AstNode, BoundNode> _bySyntax = new(ByReference.Instance);
 
-    private HirBuilder(
-        ModuleDecl module, ModuleAnalysis analysis, ModuleAnalysis? pipelineAnalysis,
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handling)
+    private HirBinder(ModuleDecl module, ModuleAnalysis analysis)
     {
         _module = module;
         _analysis = analysis;
-        _pipelineAnalysis = pipelineAnalysis;
         _typed = analysis.Typed;
-        _pipeline = pipelineAnalysis?.Typed;
-        _handling = handling;
     }
 
-    private BoundModule BindModule(ImmutableArray<Diagnostic> diagnostics)
+    private BoundModule BindModule(Func<ImmutableArray<Diagnostic>> diagnostics)
     {
         var imports = _module.Imports
             .Select(import => Register(new BoundImport(import, import.ModulePath, import.Alias, [.. import.TypeList])))
@@ -118,7 +117,7 @@ internal sealed partial class HirBuilder
         }
         return new BoundModule(
             _module, imports, declarations, diagnostics,
-            [.. _typed.ReferencedTypes], _analysis, _bySyntax, rootValues, _pipelineAnalysis);
+            [.. _typed.ReferencedTypes], _analysis, _bySyntax, rootValues);
     }
 
     private T Register<T>(T node) where T : BoundNode
@@ -178,12 +177,12 @@ internal sealed partial class HirBuilder
 
     private ImmutableArray<BoundTypeRef> BindTypes(IEnumerable<TypeRef> types) => [.. types.Select(BindDeclaredType)];
 
-    /// <summary>A type in a declaration position: the type the typing pass gives it there, else the type it names in
-    /// this module.</summary>
+    /// <summary>A type in a declaration position: the type the typing gives it there, else the type it names in this
+    /// module.</summary>
     private BoundTypeRef BindDeclaredType(TypeRef type) =>
         Register(new BoundTypeRef(type, _typed.TypeOf(type) ?? _analysis.BindType(type)));
 
-    /// <summary>A type inside a value or a pattern: only the type the typing pass gives it there.</summary>
+    /// <summary>A type inside a value or a pattern: only the type the typing gives it there.</summary>
     private BoundTypeRef BindWrittenType(TypeRef type) => Register(new BoundTypeRef(type, _typed.TypeOf(type)));
 
     private ImmutableArray<BoundField> BindFields(IEnumerable<FieldDecl> fields) => [.. fields.Select(field => Register(new BoundField(
@@ -220,7 +219,8 @@ internal sealed partial class HirBuilder
         Register(new BoundForall(
             block, block.Name,
             [.. block.Bindings.Select(binding => Register(new BoundForallBinding(
-                binding, binding.Name, ForallBindingTypes.Resolved(binding, _typed), _typed.TypeOf(binding))))],
+                binding, binding.Name, ForallBindingTypes.Resolved(binding, _typed), _typed.TypeOf(binding),
+                _typed.UsedAtTwoTypes(binding))))],
             block.Where is null ? null : BindExpr(block.Where),
             BindRows(block.Assertions), [.. block.Fulfills])))];
 
@@ -269,7 +269,21 @@ internal sealed partial class HirBuilder
             group, BindDeclaredType(group.Union), [.. group.Facts.Select(BindTransitionEntry)],
             TransitionRejections.FactChannelType(group, _analysis))))],
         BindVerifyBlocks(block.VerifyBlocks), BindForallBlocks(block.ForallBlocks),
-        block.WholeRecord, block.Decorated, block.Decorating));
+        block.WholeRecord, block.Decorated, block.Decorating)
+    {
+        CapabilitiesInForce = [.. TypedBlock(block).Capabilities],
+    });
+
+    /// <summary>The block as the binder typed it: a decorating block folded into the block it decorates.</summary>
+    private TransitionsBlock TypedBlock(TransitionsBlock block)
+    {
+        var declarations = _module.Declarations;
+        var typed = _analysis.Module.Declarations;
+        for (var i = 0; i < declarations.Count && i < typed.Count; i++)
+            if (ReferenceEquals(TransitionOwnership.BlockOf(declarations[i]), block))
+                return TransitionOwnership.BlockOf(typed[i]) ?? block;
+        return block;
+    }
 
     private BoundTransitionEntry BindTransitionEntry(TransitionEntry entry)
     {

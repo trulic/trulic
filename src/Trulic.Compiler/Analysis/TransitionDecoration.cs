@@ -299,7 +299,12 @@ public static class TransitionDecoration
             }
     }
 
-    public static IReadOnlyList<ModuleDecl> Expand(IReadOnlyList<ModuleDecl> modules)
+    public static IReadOnlyList<ModuleDecl> Expand(IReadOnlyList<ModuleDecl> modules) => Expand(modules, shareWrittenClauses: false);
+
+    /// <summary>Folds each decorating block into the block it decorates. With <paramref name="shareWrittenClauses"/>,
+    /// the first arrow an entry's clauses decorate holds the written clause nodes themselves rather than copies, so a
+    /// typing pass over the result types the clauses as written.</summary>
+    internal static IReadOnlyList<ModuleDecl> Expand(IReadOnlyList<ModuleDecl> modules, bool shareWrittenClauses)
     {
         var analyses = new UnionAnalyses(modules);
         var refused = new HashSet<AstNode>(Refusals(modules, analyses).Select(r => r.Governor.Host), ByReference.Instance);
@@ -333,7 +338,7 @@ public static class TransitionDecoration
                             lent.Entry, lent.At,
                             block.Entries.FirstOrDefault(e => e.Name == lent.Entry.Name && e.Clauses is not null),
                             InstanceArguments(union, governor.Host, block),
-                            written))],
+                            written, shareWrittenClauses))],
                 };
                 replacements[governor.Host] = governor.Host switch
                 {
@@ -398,16 +403,17 @@ public static class TransitionDecoration
 
     private static TransitionEntry Inherit(
         TransitionEntry declared, int at, TransitionEntry? decoration, IReadOnlyDictionary<string, TypeRef> instance,
-        HashSet<AstNode> written)
+        HashSet<AstNode> written, bool shareWrittenClauses)
     {
         var clauses = decoration?.Clauses;
         var first = decoration is not null && written.Add(decoration);
+        T Copy<T>(T clause, int index) where T : AstNode => shareWrittenClauses && first && index == 0 ? clause : AstClone.Deep(clause);
         var arrows = declared.Arrows
             .Select((arrow, index) => new TransitionArrow(
                 arrow.SourceVariants,
                 arrow.TargetVariant is { } target ? AstClone.Deep(target) : null,
-                [.. (clauses?.Checks ?? []).Select(AstClone.Deep)],
-                [.. (clauses?.WithUpdates ?? []).Select(AstClone.Deep)],
+                [.. (clauses?.Checks ?? []).Select(check => Copy(check, index))],
+                [.. (clauses?.WithUpdates ?? []).Select(update => Copy(update, index))],
                 clauses?.Fulfills ?? [],
                 arrow.Location)
             {

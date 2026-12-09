@@ -148,6 +148,47 @@ internal static class RejectionSites
                 VariantDomains.BuiltInModule, errors.EffectiveVariants.Select(v => v.Name).ToList())
             : null;
 
+    public static RejectionHandling? HandlingFormOfAlias(
+        CallExpr call,
+        ModuleAnalysis analysis,
+        out IReadOnlyList<VariantDomain>? domains,
+        Func<string?, string?>? emittedNamespaceOf = null)
+    {
+        domains = null;
+        if (!LandingSites.IsHandledAliasCall(call, analysis)
+            || analysis.AliasCall(call.Target) is not { } plan
+            || analysis.DeclarationOf(plan.AliasType) is not { Declaration: TypeAliasDecl alias } declaration
+            || AliasRejectionKinds.HandledOwners(alias, declaration.Module, analysis) is not { } owners)
+            return null;
+
+        domains = owners;
+        var parts = owners.Select(domain => new RejectionHandling(
+            plan.AliasType.Type,
+            TypeRef.Simple(domain.Name, call.Location),
+            domain.DeclaringModule,
+            domain.EffectiveVariants.Select(v => v.Name).ToList())
+        {
+            ErrorsNamespace = emittedNamespaceOf?.Invoke(domain.DeclaringModule),
+        }).ToList();
+        if (parts.Count == 1)
+            return parts[0];
+
+        var merged = new VariantDomain(
+            alias.Name, IsError: true, DistinctByName(owners.SelectMany(d => d.EffectiveVariants)))
+        {
+            DeclaringModule = declaration.Module.Name,
+        };
+        return new RejectionHandling(
+            plan.AliasType.Type,
+            TypeRef.Simple(alias.Name + ".CreateRejection", call.Location),
+            declaration.Module.Name,
+            merged.EffectiveVariants.Select(v => v.Name).ToList())
+        {
+            ErrorsNamespace = emittedNamespaceOf?.Invoke(declaration.Module.Name),
+            Owners = parts,
+        };
+    }
+
     public static VariantDomain? ErrorDomainOf(
         RejectionHandling handling,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup)

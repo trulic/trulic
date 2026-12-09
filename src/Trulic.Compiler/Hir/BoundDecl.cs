@@ -219,8 +219,13 @@ internal sealed record BoundForall(
     ImmutableArray<string> Fulfills) : BoundNode(Syntax);
 
 /// <summary>A <c>forall</c> binder. <see cref="Declared"/> is its type as written or inherited from the parameter of the
-/// same name.</summary>
-internal sealed record BoundForallBinding(AstNode Syntax, string Name, TypeRef? Declared, BoundType? Type) : BoundNode(Syntax);
+/// same name; <see cref="Type"/> is that type bound, or the one type its uses give it. <see cref="UsedAtTwoTypes"/>
+/// holds when its uses give it two types that are not one.</summary>
+internal sealed record BoundForallBinding(AstNode Syntax, string Name, TypeRef? Declared, BoundType? Type, bool UsedAtTwoTypes)
+    : BoundNode(Syntax)
+{
+    public ForallBinding Written => (ForallBinding)Syntax;
+}
 
 /// <summary>A <c>transitions</c> block of a shape, an entity, or a union.</summary>
 internal sealed record BoundTransitions(
@@ -239,6 +244,10 @@ internal sealed record BoundTransitions(
     bool Decorating) : BoundNode(Syntax)
 {
     public TransitionsBlock Written => (TransitionsBlock)Syntax;
+
+    /// <summary>The capabilities the block's rows may supply: its own and, for a decorating block, those of the block
+    /// it decorates. <see cref="Capabilities"/> holds only the ones written.</summary>
+    public ImmutableArray<string> CapabilitiesInForce { get; init; } = [];
 }
 
 /// <summary>A transition or a fact: its parameters and its arrows, with the stated rationale. <see cref="Clauses"/> holds

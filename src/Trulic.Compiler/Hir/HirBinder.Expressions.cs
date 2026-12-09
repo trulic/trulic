@@ -7,7 +7,7 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Hir;
 
-internal sealed partial class HirBuilder
+internal sealed partial class HirBinder
 {
     /// <summary>The node under any <see cref="BoundLanding"/> and <see cref="BoundConversion"/> wrapped around it.</summary>
     internal static BoundExpr Unwrap(BoundExpr expression) => expression switch
@@ -52,12 +52,11 @@ internal sealed partial class HirBuilder
         _ => null,
     };
 
-    private BoundType? TypeOf(AstNode node) => _typed.TypeOf(node) ?? _pipeline?.TypeOf(node);
+    private BoundType? TypeOf(AstNode node) => _typed.TypeOf(node);
 
-    private BoundSymbol? SymbolOf(AstNode node) => SymbolFrom(_typed.SymbolOf(node) ?? _pipeline?.SymbolOf(node));
+    private BoundSymbol? SymbolOf(AstNode node) => SymbolFrom(_typed.SymbolOf(node));
 
-    private BoundSymbol? PathHeadOf(QualifiedIdentifierExpr path) =>
-        SymbolFrom(_typed.PathHeadSymbolOf(path) ?? _pipeline?.PathHeadSymbolOf(path));
+    private BoundSymbol? PathHeadOf(QualifiedIdentifierExpr path) => SymbolFrom(_typed.PathHeadSymbolOf(path));
 
     private static BoundSymbol? SymbolFrom(Symbol? symbol) => symbol switch
     {
@@ -189,17 +188,38 @@ internal sealed partial class HirBuilder
 
     private BoundCall BindCall(CallExpr call, BoundType? type)
     {
-        var callee = BindExpr(call.Target);
-        var arguments = call.Arguments.Select(BindExpr).ToImmutableArray();
         var receiverType = _typed.ReceiverOf(call);
+        var callee = receiverType is not null && call.Target is QualifiedIdentifierExpr dotted
+            && DottedReceiver(dotted, receiverType) is { } head
+            ? Register(new BoundMemberAccess(dotted, TypeOf(dotted), head, dotted.Parts[dotted.Parts.Count - 1], SymbolOf(dotted)))
+            : BindExpr(call.Target);
+        var arguments = call.Arguments.Select(BindExpr).ToImmutableArray();
         var receiver = receiverType is not null && Unwrap(callee) is BoundMemberAccess member ? member.Object : null;
-        return new BoundCall(call, type, callee, arguments, SymbolOf(call) ?? BoundModule.SymbolOf(Unwrap(callee)), receiver, receiverType);
+        var target = SymbolOf(call) ?? SymbolFrom(_typed.ReceiverFunctionOf(call)) ?? BoundModule.SymbolOf(Unwrap(callee));
+        return new BoundCall(call, type, callee, arguments, target, receiver, receiverType);
+    }
+
+    /// <summary>The receiver of a receiver call written as one dotted name, such as <c>Text.Len()</c> over a field:
+    /// the value its head names, as a node of its own spanning that head. Null when the head is not a value.</summary>
+    private BoundReference? DottedReceiver(QualifiedIdentifierExpr dotted, BoundType receiverType)
+    {
+        if (dotted.Parts.Count != 2)
+            return null;
+        var head = PathHeadOf(dotted);
+        if (head is not (BoundParameterSymbol or BoundLocalSymbol or BoundLambdaParameterSymbol or BoundPatternBinderSymbol
+            or BoundForallBinderSymbol or BoundFieldSymbol or BoundCapabilitySymbol))
+            return null;
+        var span = dotted.PartSpan(0) ?? new NameSpan(
+            dotted.Location, new SourceLocation(dotted.Location.Line, dotted.Location.Column + dotted.Parts[0].Length));
+        var written = new IdentifierExpr(dotted.Parts[0], span.Start) { End = span.End };
+        var type = _typed.PathPrefixTypeOf(dotted.Location, 1) ?? receiverType;
+        return Register(Reference(written, type, dotted.Parts[0], head, writtenWithSelf: false));
     }
 
     private BoundMatch BindMatch(MatchExpr match, BoundType? type)
     {
         var subject = BindExpr(match.Subject);
-        var handling = RejectionSites.HandlingOf(match, _handling);
+        var handling = _typed.HandlingOf(match) ?? match.Handling;
         var subjectType = Unwrap(subject).Type;
         var arms = match.Arms.Select(arm => Register(new BoundMatchArm(
             arm,

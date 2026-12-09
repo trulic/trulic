@@ -7,7 +7,7 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Hir;
 
-internal sealed partial class HirBuilder
+internal sealed partial class HirBinder
 {
     /// <summary>Binds a pattern that meets a value of <paramref name="inherited"/>, unless the typing pass gives the
     /// pattern its own slot. <paramref name="handling"/> is set for an arm of a <c>match</c> that takes rejections.</summary>

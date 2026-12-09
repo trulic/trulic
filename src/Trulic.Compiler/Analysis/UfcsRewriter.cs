@@ -1898,42 +1898,24 @@ internal sealed class UfcsRewriter
     {
         errors = null;
         if (_moduleAnalysis is null
-            || !LandingSites.IsHandledAliasCall(call, _moduleAnalysis)
-            || _moduleAnalysis.AliasCall(call.Target) is not { } plan
-            || _moduleAnalysis.DeclarationOf(plan.AliasType) is not { Declaration: TypeAliasDecl alias } declaration
-            || AliasRejectionKinds.HandledOwners(alias, declaration.Module, _moduleAnalysis) is not { } domains)
+            || RejectionSites.HandlingFormOfAlias(call, _moduleAnalysis, out var domains, EmittedNamespaceOf) is not { } form
+            || domains is null)
             return null;
 
-        var parts = domains.Select(domain => new RejectionHandling(
-            plan.AliasType.Type,
-            TypeRef.Simple(domain.Name, call.Location),
-            domain.DeclaringModule,
-            domain.EffectiveVariants.Select(v => v.Name).ToList())
-        {
-            ErrorsNamespace = EmittedNamespaceOf(domain.DeclaringModule),
-        }).ToList();
         var subjects = domains.Select(domain => SubjectDomainOf(domain)! with { Handling = true }).ToList();
-        if (parts.Count == 1)
+        if (subjects.Count == 1)
         {
             errors = subjects[0];
-            return parts[0];
+            return form;
         }
 
         var merged = new VariantDomain(
-            alias.Name, IsError: true, RejectionSites.DistinctByName(domains.SelectMany(d => d.EffectiveVariants)))
+            form.Success.Name, IsError: true, RejectionSites.DistinctByName(domains.SelectMany(d => d.EffectiveVariants)))
         {
-            DeclaringModule = declaration.Module.Name,
+            DeclaringModule = form.ErrorsModule,
         };
         errors = SubjectDomainOf(merged)! with { Handling = true, Parts = subjects };
-        return new RejectionHandling(
-            plan.AliasType.Type,
-            TypeRef.Simple(alias.Name + ".CreateRejection", call.Location),
-            declaration.Module.Name,
-            merged.EffectiveVariants.Select(v => v.Name).ToList())
-        {
-            ErrorsNamespace = EmittedNamespaceOf(declaration.Module.Name),
-            Owners = parts,
-        };
+        return form;
     }
 
     private string? EmittedNamespaceOf(string? moduleName) =>

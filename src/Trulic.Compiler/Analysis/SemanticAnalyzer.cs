@@ -22,6 +22,9 @@ public record AnalysisResult(
 
     private HirCache? _hir;
 
+    /// <summary>The typed IR the analysis bound and ran its passes over, one per module the caller passed.</summary>
+    internal IReadOnlyList<Hir.BoundModule>? Bound { get; init; }
+
     /// <summary>The typed IR of each module the caller passed, in order, bound over the same set and built once for
     /// this result.</summary>
     internal IReadOnlyList<Hir.BoundModule> Hir
@@ -29,10 +32,12 @@ public record AnalysisResult(
         get
         {
             var inputs = Inputs ?? Modules;
+            if (Bound is { } bound && ReferenceEquals(inputs, Inputs) && bound.Count == inputs.Count)
+                return bound;
             var built = System.Threading.Volatile.Read(ref _hir);
             if (built is not null && ReferenceEquals(built.Inputs, inputs))
                 return built.Bound;
-            var fresh = new HirCache(inputs, Trulic.Compiler.Hir.HirBuilder.Build(this, inputs));
+            var fresh = new HirCache(inputs, Trulic.Compiler.Hir.HirBinder.Bind(this, inputs));
             var raced = System.Threading.Interlocked.CompareExchange(ref _hir, fresh, built);
             return !ReferenceEquals(raced, built) && raced is not null && ReferenceEquals(raced.Inputs, inputs)
                 ? raced.Bound
@@ -1303,6 +1308,10 @@ public sealed class SemanticAnalyzer
         var inputs = resolvedModules;
         modules = resolvedModules;
         moduleDiagnostics.AddRange(identityDiagnostics);
+        AnalysisResult? analysed = null;
+        var hir = Hir.HirBinder.Bind(inputs, () => analysed is { } done
+            ? done.ModuleDiagnostics
+            : throw new System.InvalidOperationException("BoundModule.Diagnostics cannot be read before analysis completes."));
 
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.TableRowWidths(module));
@@ -1623,8 +1632,11 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, EntityIdentityAnalyzer.Analyze(module, out _));
         }
 
-        foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, TypeUnionAnalyzer.Analyze(module, analyses.For(module)));
+        var anyTypeUnion = inputs.Any(HasTypeUnion);
+        if (anyTypeUnion)
+            for (var i = 0; i < inputs.Count; i++)
+                if (HasTypeUnion(inputs[i]) || HasMultiTraitRecord(inputs[i]))
+                    AddModuleDiagnostics(inputs[i].Name, TypeUnionAnalyzer.Analyze(hir[i]));
 
         foreach (var module in rewrittenModules)
         {
@@ -1634,12 +1646,9 @@ public sealed class SemanticAnalyzer
                 HostMemberNameAnalyzer.Analyze(module, governedUnions, check => RejectionForms.DeclaredOwner(check, analysis)));
         }
 
-        foreach (var module in rewrittenModules)
-        {
-            var typed = analyses.For(module).Typed;
-            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.ForallBindings(
-                module, binding => typed.TypeOf(binding) is not null || typed.UsedAtTwoTypes(binding)));
-        }
+        for (var i = 0; i < inputs.Count; i++)
+            if (inputs[i].Declarations.OfType<FunctionDecl>().Any(f => f.ForallBlocks.Count > 0))
+                AddModuleDiagnostics(inputs[i].Name, SurfaceRulesAnalyzer.ForallBindings(hir[i]));
 
         ModuleDecl RewrittenOf(ModuleDecl original)
         {
@@ -1648,8 +1657,9 @@ public sealed class SemanticAnalyzer
             return original;
         }
         var eventUnions = IntentInferrer.InferEventUnionNames(rewrittenModules, analyses.For, out var eventUnionsKnown);
-        foreach (var module in modules)
+        for (var moduleIndex = 0; moduleIndex < modules.Count; moduleIndex++)
         {
+            var module = modules[moduleIndex];
             var rewrittenAnalysis = analyses.For(RewrittenOf(module));
             AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, rewrittenAnalysis, modules));
             AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.EventValues(
@@ -1657,8 +1667,8 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, RejectionRowAnalyzer.Analyze(module, modules, rewrittenAnalysis));
             AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.VerifyExpectations(module));
             AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.SubjectKeywords(module));
-            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.VerifyRowLabels(
-                module, rewrittenAnalysis.Typed));
+            if (HasVerifyOrForallRows(inputs[moduleIndex]))
+                AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.VerifyRowLabels(hir[moduleIndex]));
         }
 
         foreach (var module in rewrittenModules)
@@ -1844,8 +1854,35 @@ public sealed class SemanticAnalyzer
             }
         }
 
-        return new AnalysisResult(primaryTable, moduleDiagnostics.Select(d => d.Diagnostic).ToList(),
-            moduleDiagnostics, annotated) { Analyses = analyses, PreconditionRewrites = preconditionRewrites, Inputs = inputs };
+        analysed = new AnalysisResult(primaryTable, moduleDiagnostics.Select(d => d.Diagnostic).ToList(),
+            moduleDiagnostics, annotated) { Analyses = analyses, PreconditionRewrites = preconditionRewrites, Inputs = inputs, Bound = hir };
+        return analysed;
+    }
+
+    private static bool HasTypeUnion(ModuleDecl module) =>
+        module.Declarations.OfType<UnionDecl>().Any(u => u.TypeCases.Count > 0);
+
+    private static bool HasMultiTraitRecord(ModuleDecl module) =>
+        module.Declarations.Any(d => d switch
+        {
+            ShapeDecl s => s.TraitImpls.Count >= 2,
+            EntityDecl e => e.TraitImpls.Count >= 2,
+            _ => false,
+        });
+
+    private static bool HasVerifyOrForallRows(ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            if (decl is FunctionDecl fn
+                && (fn.VerifyBlocks.Any(b => b.Assertions.Count > 0) || fn.ForallBlocks.Any(b => b.Assertions.Count > 0)))
+                return true;
+            if (TransitionOwnership.BlockOf(decl) is { } transitions
+                && (transitions.VerifyBlocks.Any(b => b.Assertions.Count > 0)
+                    || transitions.ForallBlocks.Any(b => b.Assertions.Count > 0)))
+                return true;
+        }
+        return false;
     }
 
     private static string? FindMovedModule(

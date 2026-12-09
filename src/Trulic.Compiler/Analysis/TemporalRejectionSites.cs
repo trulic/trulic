@@ -52,10 +52,14 @@ internal static class TemporalRejectionSites
 
     public static TemporalMembers.Member? RejectingMember(
         CallExpr call, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
-        Decide(call, scope, analysis) is { NarrowedBy: null } decision ? decision.Member : null;
+        RejectingMember(call, scope, analysis, typed: null);
+
+    internal static TemporalMembers.Member? RejectingMember(
+        CallExpr call, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, Binding.TypedModule? typed) =>
+        Decide(call, scope, analysis, typed) is { NarrowedBy: null } decision ? decision.Member : null;
 
     private static SiteDecision? Decide(
-        CallExpr call, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+        CallExpr call, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis, Binding.TypedModule? typed = null)
     {
         if (!IsMemberCall(call)) return null;
         if (TemporalMembers.CalledMember(call, scope, analysis) is not { } target) return null;
@@ -64,7 +68,7 @@ internal static class TemporalRejectionSites
             return null;
         if (member.Arity != call.Arguments.Count) return null;
         return analysis.MemberDeclaredTypeName(receiver!, target.MemberName) is null
-            ? new SiteDecision(member, NarrowingConstructor(member, call.Arguments[0], analysis.Typed))
+            ? new SiteDecision(member, NarrowingConstructor(member, call.Arguments[0], typed ?? analysis.Typed))
             : null;
     }
 

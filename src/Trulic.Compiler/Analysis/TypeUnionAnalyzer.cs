@@ -3,22 +3,26 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.Analysis;
 
 internal static class TypeUnionAnalyzer
 {
-    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
+    public static IEnumerable<Diagnostic> Analyze(BoundModule bound)
     {
-        foreach (var union in module.Declarations.OfType<UnionDecl>())
+        var module = bound.Syntax;
+        var analysis = bound.Analysis;
+        foreach (var union in bound.DeclarationsOf<BoundUnionDecl>())
         {
-            if (union.TypeCases.Count == 0)
+            if (union.TypeCases.Length == 0)
                 continue;
-            var parameters = new HashSet<string>(union.TypeParams, StringComparer.Ordinal);
+            var parameters = new HashSet<string>(union.TypeParameters, StringComparer.Ordinal);
             var seen = new List<(string Name, TypeRef Type, BoundType? Bound)>();
-            foreach (var typeCase in union.TypeCases)
+            foreach (var boundCase in union.TypeCases)
             {
+                var typeCase = boundCase.Written;
                 var name = UnionCases.NameOf(typeCase);
                 if (typeCase.TypeArgs.Count == 0 && parameters.Contains(typeCase.Name))
                 {
@@ -31,8 +35,8 @@ internal static class TypeUnionAnalyzer
                         typeCase.Location);
                     continue;
                 }
-                var bound = analysis.BindType(typeCase);
-                if (Overlap(name, typeCase, bound, seen, parameters, module, analysis) is { } earlier)
+                var caseType = boundCase.Type;
+                if (Overlap(name, typeCase, caseType, seen, parameters, module, analysis) is { } earlier)
                 {
                     yield return new Diagnostic(
                         DiagnosticCodes.UnionCaseOverlap,
@@ -41,12 +45,12 @@ internal static class TypeUnionAnalyzer
                         typeCase.Location);
                     continue;
                 }
-                seen.Add((name, typeCase, bound));
+                seen.Add((name, typeCase, caseType));
             }
             foreach (var variant in union.Variants)
             {
                 if (ReservedMemberNames.WrapperMemberNames.Contains(variant.Name)
-                    && !(variant.Fields.Count > 0 && ReservedMemberNames.WrapperMethodNames.Contains(variant.Name)))
+                    && !(variant.Fields.Length > 0 && ReservedMemberNames.WrapperMethodNames.Contains(variant.Name)))
                     yield return new Diagnostic(
                         DiagnosticCodes.HostMemberName,
                         $"union `{union.Name}` lists types as its cases, so it emits as a struct with a member "

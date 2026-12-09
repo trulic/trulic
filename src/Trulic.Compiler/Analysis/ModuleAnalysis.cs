@@ -361,6 +361,7 @@ internal sealed class ModuleAnalysis
             WithCallReturnTypes = WithCallReturnTypes,
             _receiverCallees = _receiverCallees,
             _emittingCallSpellings = _emittingCallSpellings,
+            _emittingFunctions = _emittingFunctions,
             _rejectionDomains = sharedRejectionDomains,
             _bareFunctionNames = sharedBareFunctions,
             _importBindings = sharedImportBindings,
@@ -866,6 +867,9 @@ internal sealed class ModuleAnalysis
         var callSignatures = BuildCallSignatures(module, byName);
         var callReturnTypes = withCallReturnTypes ? BuildCallReturnTypes(module, byName, allModules) : default;
         var noReturnTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        var emitting = withCallReturnTypes
+            ? BuildEmittingCalls(module, byName, allModules)
+            : (Spellings: new HashSet<string>(StringComparer.Ordinal), Functions: new HashSet<(string, string)>());
 
         return new ModuleAnalysis(
             module, byName, typeScopes, typeParameters,
@@ -887,9 +891,8 @@ internal sealed class ModuleAnalysis
             BuiltOver = allModules.ToArray(),
             WithCallReturnTypes = withCallReturnTypes,
             _receiverCallees = UfcsRewriter.VisibleReceiverCallees(module, allModules, byName),
-            _emittingCallSpellings = withCallReturnTypes
-                ? BuildEmittingCallSpellings(module, byName, allModules)
-                : new HashSet<string>(StringComparer.Ordinal),
+            _emittingCallSpellings = emitting.Spellings,
+            _emittingFunctions = emitting.Functions,
         };
     }
 
@@ -1007,6 +1010,8 @@ internal sealed class ModuleAnalysis
 
     private IReadOnlyCollection<string> _emittingCallSpellings = Array.Empty<string>();
 
+    private HashSet<(string Module, string Name)> _emittingFunctions = new();
+
     public bool CallEmits(AstNode target) => target switch
     {
         IdentifierExpr id => _emittingCallSpellings.Contains(id.Name),
@@ -1014,6 +1019,8 @@ internal sealed class ModuleAnalysis
             _emittingCallSpellings.Contains(string.Join(".", q.Parts)),
         _ => false,
     };
+
+    internal bool FunctionEmits(string module, string name) => _emittingFunctions.Contains((module, name));
 
     internal bool TakesAReceiver(string name) => _receiverCallees.Contains(name);
 
@@ -1167,16 +1174,20 @@ internal sealed class ModuleAnalysis
         return true;
     }
 
-    private static HashSet<string> BuildEmittingCallSpellings(
+    private static (HashSet<string> Spellings, HashSet<(string Module, string Name)> Functions) BuildEmittingCalls(
         ModuleDecl module, Dictionary<string, ModuleDecl> byName, IReadOnlyList<ModuleDecl> allModules)
     {
         var emitting = new HashSet<string>(StringComparer.Ordinal);
+        var functions = new HashSet<(string Module, string Name)>();
 
         var ownEmits = IntentInferrer.InferEmits(module, allModules, byName);
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
         {
             if (ownEmits.ContainsKey(fn.Name))
+            {
                 emitting.Add(fn.Name);
+                functions.Add((module.Name, fn.Name));
+            }
         }
 
         foreach (var import in module.Imports)
@@ -1194,12 +1205,13 @@ internal sealed class ModuleAnalysis
                 if (!sourceEmits.ContainsKey(fn.Name))
                     continue;
                 emitting.Add(fn.Name);
+                functions.Add((source.Name, fn.Name));
                 foreach (var qualifier in ImportBindings.QualifiersOf(import))
                     emitting.Add(qualifier + "." + fn.Name);
             }
         }
 
-        return emitting;
+        return (emitting, functions);
     }
 
     private static (Dictionary<string, TypeRef> Kept, Dictionary<string, TypeRef> Declared) BuildCallReturnTypes(
