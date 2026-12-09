@@ -133,7 +133,7 @@ public sealed class HandlingEmittingMatchE2ETests
               Items: List<Integer>
             }
 
-            /// List-builder match inside a construct (EmitArmSelector path).
+            /// Hoisted construct-field handling match.
             pure InListBuilder(n: Integer): Bag
               verify "list" {
                 (2) == Bag { Items: [1, 2] } emits [Ping.Pinged { N: 10 }, Ping.Pinged { N: 2 }]

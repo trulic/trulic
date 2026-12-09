@@ -824,8 +824,6 @@ public static partial class ExpressionEmitter
         var sb = new StringBuilder();
         sb.Append("((global::System.Func<int>)(() => { ").Append(MatchSubjectType(match)).Append(' ').Append(subjectName)
             .Append(" = ").Append(subject).Append("; ");
-        if (HandlingIntentMergeStatement(match, subjectName) is { } merge)
-            sb.Append(merge).Append(' ');
         foreach (var (arm, index) in liveArms)
         {
             var (pattern, when) = EmitArm(() => EmitArmPattern(match, arm.Pattern), arm.Guard);
@@ -5062,7 +5060,7 @@ public static partial class ExpressionEmitter
                 inner = $"{{ Value: {inner} }}";
             var bound = BinderPattern(
                 recordBinding.Name, CommonEmitter.EscapeCSharpIdentifier(recordBinding.Name.Name));
-            return $"{{ IsError: false, Value: {bound} and {inner} }}";
+            return $"{{ IsError: false, {valueMember}: {bound} and {inner} }}";
         }
         var value = EmitPattern(pattern, primitive);
         for (var i = 0; i < handling.SuccessAliasHops; i++)

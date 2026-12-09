@@ -415,5 +415,65 @@ public sealed class LetMatchRejectionDiagnosticsTests
             }
             """;
         Assert.Equal(0, LetMatchRejectionRewriter.Rewrite(trailingInitializerComment).Applied);
+
+        // Opus review #1646: valid match whose bare case name collides with an error kind must NOT be rewritten.
+        const string validSuccessCollision = """
+            module P.Collision
+            union Status {
+              Active
+              Expired
+            }
+            error CardError {
+              Expired
+              Blocked
+            }
+            pure StatusOf(n: Integer): Status
+              rejects CardError
+              verify "s" {
+                (1) == Status.Active
+                (2) == Status.Expired
+                (0) rejects CardError.Expired
+                (-1) rejects CardError.Blocked
+              }
+            {
+              if (n == 0) { reject CardError.Expired; }
+              if (n < 0) { reject CardError.Blocked; }
+              if (n == 2) { return Status.Expired; }
+              return Status.Active;
+            }
+            pure ReadStatus(n: Integer): Integer
+              rejects CardError
+              verify "r" {
+                (1) == 1
+                (2) == 2
+                (0) rejects CardError.Expired
+                (-1) rejects CardError.Blocked
+              }
+            {
+              let s = StatusOf(n);
+              return match s {
+                Expired => 2
+                Active => 1
+              };
+            }
+            pure ReadWildcard(n: Integer): Integer
+              rejects CardError
+              verify "w" {
+                (1) == 1
+                (2) == 2
+                (0) rejects CardError.Expired
+                (-1) rejects CardError.Blocked
+              }
+            {
+              let s = StatusOf(n);
+              return match s {
+                Expired => 2
+                _ => 1
+              };
+            }
+            """;
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(validSuccessCollision)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Equal(0, LetMatchRejectionRewriter.Rewrite(validSuccessCollision).Applied);
     }
 }

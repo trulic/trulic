@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
@@ -48,7 +49,7 @@ public static class LetMatchRejectionRewriter
             }
             var rewritten = analyses.Modules[i];
             var analysis = analyses.For(rewritten);
-            results.Add(RewriteOne(sources[i], rewritten, analysis));
+            results.Add(RewriteOne(sources[i], rewritten, analyses.Modules, analysis));
         }
         return results;
     }
@@ -86,7 +87,8 @@ public static class LetMatchRejectionRewriter
         _ => null,
     };
 
-    private static RewriteResult RewriteOne(string source, ModuleDecl module, ModuleAnalysis analysis)
+    private static RewriteResult RewriteOne(
+        string source, ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis analysis)
     {
         var lex = Lexer.Tokenize(source);
         if (lex.Diagnostics.Count > 0)
@@ -94,6 +96,14 @@ public static class LetMatchRejectionRewriter
 
         var lineStarts = SourceRewriteSupport.LineStarts(source);
         var symbols = PreRewriteCache.BuildSymbolTable(module, analysis.ModuleLookup);
+        var flaggedArmLocations = new HashSet<SourceLocation>(
+            ForeignVariantPatternAnalyzer.Analyze(module, symbols, allModules, analysis)
+                .Where(d => d.Code is DiagnosticCodes.ForeignUnionVariantPattern
+                    or DiagnosticCodes.QualifiedPatternOverNonUnion)
+                .Select(d => d.Location));
+        if (flaggedArmLocations.Count == 0)
+            return new RewriteResult(source, 0);
+
         var functions = RejectionSites.IndexModuleFunctions(module);
         var conversions = TemporalRejectionSites.Collect(module, analysis).ByNode;
 
@@ -115,7 +125,7 @@ public static class LetMatchRejectionRewriter
             CountLetReads(func.Body, analysis.Typed, uses);
 
             CollectBlockEdits(func.Body, source, lex, lineStarts, uses, matchScopes,
-                symbols, functions, conversions, analysis, edits, ref applied);
+                flaggedArmLocations, symbols, functions, conversions, analysis, edits, ref applied);
         }
 
         if (applied == 0)
@@ -154,6 +164,7 @@ public static class LetMatchRejectionRewriter
         List<int> lineStarts,
         Dictionary<LetStatement, int> uses,
         Dictionary<MatchExpr, IReadOnlyDictionary<string, string>> matchScopes,
+        HashSet<SourceLocation> flaggedArmLocations,
         SymbolTable symbols,
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
@@ -184,7 +195,10 @@ public static class LetMatchRejectionRewriter
                     subjectId, scope, symbols, functions, conversions, analysis);
                 if (origin is null || !ReferenceEquals(origin.Binding, letStmt) || !origin.HasHandlingForm)
                     continue;
-                if (!match.Arms.Any(arm => origin.MatchesPattern(arm.Pattern, analysis)))
+                if (!match.Arms.Any(arm =>
+                        origin.MatchesPattern(arm.Pattern, analysis)
+                        && (flaggedArmLocations.Contains(arm.Pattern.Location)
+                            || flaggedArmLocations.Contains(ExpressionTypes.CaseOf(arm.Pattern).Location))))
                     continue;
 
                 if (!TryPlanEdit(source, lex, lineStarts, letStmt, subjectId,
@@ -199,7 +213,7 @@ public static class LetMatchRejectionRewriter
 
         foreach (var child in AstWalk.Children(node))
             CollectBlockEdits(child, source, lex, lineStarts, uses, matchScopes,
-                symbols, functions, conversions, analysis, edits, ref applied);
+                flaggedArmLocations, symbols, functions, conversions, analysis, edits, ref applied);
     }
 
     private static bool TryPlanEdit(
