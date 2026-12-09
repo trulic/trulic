@@ -3251,26 +3251,27 @@ internal sealed partial class ExpressionEmitSession
         new(".Flatten", null, MemberLoweringRoute.Flatten, MemberContractOwner.IntrinsicSignature),
     ];
 
-    private static readonly Dictionary<(string Head, string Member), Func<IReadOnlyList<string>, string>> IntrinsicConstructorLowerings = new()
+    private static string LowerIntrinsicConstructor(IntrinsicConstructorKind kind, IReadOnlyList<string> args) => kind switch
     {
-        [("List", "Repeat")] = args => $"{EmittedTypeNames.TrulicList}.Repeat({args[0]}, {args[1]})",
-        [("Bytes", "FromHex")] = args => $"{EmittedTypeNames.TrulicBytes}.FromHex({SoleArgument(args)})",
-        [("Bytes", "FromString")] = args => $"{EmittedTypeNames.TrulicBytes}.FromUtf8({SoleArgument(args)})",
-        [("Zone", "FixedOffset")] = args => $"{EmittedTypeNames.Zone}.FixedOffset({args[0]}, {args[1]})",
-        [("Zone", "Of")] = args => $"{EmittedTypeNames.Zone}.Named({args[0]})",
-        [("CalendarDuration", "Of")] = args => $"{EmittedTypeNames.CalendarDuration}.Of({args[0]}, {args[1]}, {args[2]})",
-        [("CalendarDuration", "Years")] = args => $"{EmittedTypeNames.CalendarDuration}.OfYears({args[0]})",
-        [("CalendarDuration", "Months")] = args => $"{EmittedTypeNames.CalendarDuration}.OfMonths({args[0]})",
-        [("CalendarDuration", "Days")] = args => $"{EmittedTypeNames.CalendarDuration}.OfDays({args[0]})",
+        IntrinsicConstructorKind.ListRepeat => $"{EmittedTypeNames.TrulicList}.Repeat({args[0]}, {args[1]})",
+        IntrinsicConstructorKind.BytesFromHex => $"{EmittedTypeNames.TrulicBytes}.FromHex({SoleArgument(args)})",
+        IntrinsicConstructorKind.BytesFromString => $"{EmittedTypeNames.TrulicBytes}.FromUtf8({SoleArgument(args)})",
+        IntrinsicConstructorKind.ZoneFixedOffset => $"{EmittedTypeNames.Zone}.FixedOffset({args[0]}, {args[1]})",
+        IntrinsicConstructorKind.ZoneOf => $"{EmittedTypeNames.Zone}.Named({args[0]})",
+        IntrinsicConstructorKind.CalendarDurationOf => $"{EmittedTypeNames.CalendarDuration}.Of({args[0]}, {args[1]}, {args[2]})",
+        IntrinsicConstructorKind.CalendarDurationYears => $"{EmittedTypeNames.CalendarDuration}.OfYears({args[0]})",
+        IntrinsicConstructorKind.CalendarDurationMonths => $"{EmittedTypeNames.CalendarDuration}.OfMonths({args[0]})",
+        IntrinsicConstructorKind.CalendarDurationDays => $"{EmittedTypeNames.CalendarDuration}.OfDays({args[0]})",
+        _ => throw new InvalidOperationException($"Unhandled intrinsic constructor kind: {kind}"),
     };
 
     private static string SoleArgument(IReadOnlyList<string> args) => args.Count == 1 ? args[0] : "";
 
     private Func<IReadOnlyList<string>, string>? IntrinsicConstructorFor(CallExpr call) =>
         call.Target is QualifiedIdentifierExpr { Parts.Count: 2 } target
-        && IntrinsicConstructorTable.SignatureOf(target.Parts[0], target.Parts[1], call.Arguments.Count) is not null
+        && IntrinsicConstructorTable.SignatureOf(target.Parts[0], target.Parts[1], call.Arguments.Count) is { } signature
         && HeadIsTheBuiltIn(target)
-            ? IntrinsicConstructorLowerings[(target.Parts[0], target.Parts[1])]
+            ? args => LowerIntrinsicConstructor(signature.Kind, args)
             : null;
 
     private static readonly HashSet<string> IntrinsicMethodNames = new(

@@ -3,23 +3,35 @@ using System.Collections.ObjectModel;
 namespace Trulic.Compiler.Lowering;
 
 /// <summary>The built-in constructors and values a qualified name like <c>Bytes.FromHex</c> or
-/// <c>Uuid.Empty</c> denotes: each one's arity and the type it builds. The emitter keys its C# lowering
-/// of each constructor by the same names.</summary>
+/// <c>Uuid.Empty</c> denotes: each one's arity, type, and lowering kind.</summary>
+internal enum IntrinsicConstructorKind
+{
+    ListRepeat,
+    BytesFromHex,
+    BytesFromString,
+    ZoneFixedOffset,
+    ZoneOf,
+    CalendarDurationOf,
+    CalendarDurationYears,
+    CalendarDurationMonths,
+    CalendarDurationDays,
+}
+
 internal static class IntrinsicConstructorTable
 {
-    internal sealed record Signature(int? Arity, string? Denotes);
+    internal sealed record Signature(IntrinsicConstructorKind Kind, int? Arity, string? Denotes);
 
     private static readonly Dictionary<(string Head, string Member), Signature> Constructors = new()
     {
-        [("List", "Repeat")] = new(2, null),
-        [("Bytes", "FromHex")] = new(null, "Bytes"),
-        [("Bytes", "FromString")] = new(null, "Bytes"),
-        [("Zone", "FixedOffset")] = new(2, "Zone"),
-        [("Zone", "Of")] = new(1, "Zone"),
-        [("CalendarDuration", "Of")] = new(3, "CalendarDuration"),
-        [("CalendarDuration", "Years")] = new(1, "CalendarDuration"),
-        [("CalendarDuration", "Months")] = new(1, "CalendarDuration"),
-        [("CalendarDuration", "Days")] = new(1, "CalendarDuration"),
+        [("List", "Repeat")] = new(IntrinsicConstructorKind.ListRepeat, 2, null),
+        [("Bytes", "FromHex")] = new(IntrinsicConstructorKind.BytesFromHex, null, "Bytes"),
+        [("Bytes", "FromString")] = new(IntrinsicConstructorKind.BytesFromString, null, "Bytes"),
+        [("Zone", "FixedOffset")] = new(IntrinsicConstructorKind.ZoneFixedOffset, 2, "Zone"),
+        [("Zone", "Of")] = new(IntrinsicConstructorKind.ZoneOf, 1, "Zone"),
+        [("CalendarDuration", "Of")] = new(IntrinsicConstructorKind.CalendarDurationOf, 3, "CalendarDuration"),
+        [("CalendarDuration", "Years")] = new(IntrinsicConstructorKind.CalendarDurationYears, 1, "CalendarDuration"),
+        [("CalendarDuration", "Months")] = new(IntrinsicConstructorKind.CalendarDurationMonths, 1, "CalendarDuration"),
+        [("CalendarDuration", "Days")] = new(IntrinsicConstructorKind.CalendarDurationDays, 1, "CalendarDuration"),
     };
 
     private static readonly Dictionary<(string Head, string Member), string> Values = new()
