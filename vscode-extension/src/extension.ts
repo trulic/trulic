@@ -94,8 +94,30 @@ function createDecorationTypes(
   return types;
 }
 
+function pruneDiffPayloadsForUri(uri: string): void {
+  const prefix = `${uri}::`;
+  for (const key of verifyDiffPayloads.keys()) {
+    if (key.startsWith(prefix)) verifyDiffPayloads.delete(key);
+  }
+}
+
+function pruneDocumentLiveState(uri: string, fsPath?: string): void {
+  liveDecorationsByUri.delete(uri);
+  pruneDiffPayloadsForUri(uri);
+  if (fsPath && fsPath !== uri) {
+    liveDecorationsByUri.delete(fsPath);
+    pruneDiffPayloadsForUri(fsPath);
+  }
+}
+
+function clearAllLiveState(): void {
+  liveDecorationsByUri.clear();
+  verifyDiffPayloads.clear();
+  if (decorationTypes) applyDecorationsToVisibleEditors();
+}
+
 function applyDecorationsToVisibleEditors(): void {
-  for (const editor of vscode.window.visibleTextEditors) {
+  for (const editor of vscode.window.visibleTextEditors ?? []) {
     if (editor.document.languageId !== "trulic") continue;
     applyDecorationsToEditor(editor);
   }
@@ -106,6 +128,7 @@ function applyDecorationsToEditor(editor: vscode.TextEditor): void {
   const fileUri = editor.document.uri.fsPath;
   const rows =
     liveDecorationsByUri.get(uri) ?? liveDecorationsByUri.get(fileUri) ?? [];
+  pruneDiffPayloadsForUri(uri);
   const groups = {} as Record<LiveDecorationState, vscode.DecorationOptions[]>;
   for (const state of ALL_STATES) groups[state] = [];
   for (const row of rows) {
@@ -136,7 +159,11 @@ function applyDecorationsToEditor(editor: vscode.TextEditor): void {
 }
 
 function handleLiveDecorations(params: LiveDecorationsParams): void {
-  liveDecorationsByUri.set(params.Uri, params.Decorations);
+  if (params.Decorations.length === 0) {
+    pruneDocumentLiveState(params.Uri);
+  } else {
+    liveDecorationsByUri.set(params.Uri, params.Decorations);
+  }
   applyDecorationsToVisibleEditors();
 }
 
@@ -206,9 +233,7 @@ function showObligationDetails(targetFunction: string): void {
 // the live-decoration wiring on start).
 // -------------------------------------------------------------------------
 
-function createClient(
-  fileWatcher: vscode.FileSystemWatcher,
-): LanguageClient {
+function createClient(): LanguageClient {
   const config = vscode.workspace.getConfiguration("trulic");
   const lspPath = config.get<string>("lspPath", "trulic");
 
@@ -217,9 +242,10 @@ function createClient(
     args: ["lsp"],
   };
 
+  // TrulicWatchedFilesHandler dynamically registers **/*.trulic and its companion
+  // watchers on the server, so omit static synchronize.fileEvents to avoid duplicates.
   const clientOptions: LanguageClientOptions = {
     documentSelector: [{ scheme: "file", language: "trulic" }],
-    synchronize: { fileEvents: fileWatcher },
     outputChannel,
   };
 
@@ -232,8 +258,8 @@ function createClient(
 }
 
 async function startClient(c: LanguageClient): Promise<void> {
-  await c.start();
   c.onNotification(LIVE_DECORATIONS_METHOD, handleLiveDecorations);
+  await c.start();
 }
 
 function queueLanguageServerOperation(operation: () => Promise<void>): Promise<void> {
@@ -250,9 +276,9 @@ function queueLanguageServerOperation(operation: () => Promise<void>): Promise<v
   return pending;
 }
 
-async function createAndStartClient(fileWatcher: vscode.FileSystemWatcher): Promise<void> {
-  setupDllWatcher(fileWatcher);
-  const startingClient = createClient(fileWatcher);
+async function createAndStartClient(): Promise<void> {
+  setupDllWatcher();
+  const startingClient = createClient();
   client = startingClient;
   try {
     await startClient(startingClient);
@@ -263,24 +289,21 @@ async function createAndStartClient(fileWatcher: vscode.FileSystemWatcher): Prom
   }
 }
 
-function restartClient(
-  fileWatcher: vscode.FileSystemWatcher,
-): Promise<void> {
+function restartClient(): Promise<void> {
   return queueLanguageServerOperation(async () => {
     outputChannel.appendLine("Restarting Trulic Language Server...");
+    clearAllLiveState();
     if (client) {
       await client.stop();
       await client.dispose();
       client = undefined;
     }
-    await createAndStartClient(fileWatcher);
+    await createAndStartClient();
     outputChannel.appendLine("Trulic Language Server restarted.");
   });
 }
 
-function setupDllWatcher(
-  fileWatcher: vscode.FileSystemWatcher,
-): void {
+function setupDllWatcher(): void {
   dllWatcher?.dispose();
 
   const config = vscode.workspace.getConfiguration("trulic");
@@ -307,7 +330,7 @@ function setupDllWatcher(
       outputChannel.appendLine(
         "LSP server binary changed — auto-restarting...",
       );
-      restartClient(fileWatcher).catch((err) =>
+      restartClient().catch((err) =>
         outputChannel.appendLine(`Failed to restart LSP: ${err}`),
       );
     }, 500);
@@ -542,15 +565,16 @@ export async function activate(
     vscode.window.onDidChangeVisibleTextEditors(() =>
       applyDecorationsToVisibleEditors(),
     ),
+    vscode.workspace.onDidCloseTextDocument((document) => {
+      if (document.languageId !== "trulic") return;
+      pruneDocumentLiveState(document.uri.toString(), document.uri.fsPath);
+    }),
   );
-
-  const fileWatcher = vscode.workspace.createFileSystemWatcher("**/*.trulic");
-  context.subscriptions.push(fileWatcher);
 
   const restartCommand = vscode.commands.registerCommand(
     "trulic.restartLsp",
     () =>
-      restartClient(fileWatcher).catch((err) =>
+      restartClient().catch((err) =>
         outputChannel.appendLine(`Failed to restart LSP: ${err}`),
       ),
   );
@@ -596,20 +620,27 @@ export async function activate(
   );
 
   const configWatcher = vscode.workspace.onDidChangeConfiguration((e) => {
-    if (client && e.affectsConfiguration("trulic.lspPath")) {
-      restartClient(fileWatcher).catch((err) =>
-        outputChannel.appendLine(`Failed to restart LSP: ${err}`),
-      );
+    if (e.affectsConfiguration("trulic.lspPath")) {
+      if (client) {
+        restartClient().catch((err) =>
+          outputChannel.appendLine(`Failed to restart LSP: ${err}`),
+        );
+      } else if (
+        !deactivating &&
+        vscode.workspace.textDocuments.some((doc) => doc.languageId === "trulic")
+      ) {
+        void queueLanguageServerOperation(() => startLanguageServer());
+      }
     }
     if (client && e.affectsConfiguration("trulic.dev")) {
-      setupDllWatcher(fileWatcher);
+      setupDllWatcher();
     }
   });
   context.subscriptions.push(configWatcher);
 
   const startForDocument = (document: vscode.TextDocument) => {
     if (document.languageId !== "trulic" || client || languageServerOperation || deactivating) return;
-    return queueLanguageServerOperation(() => startLanguageServer(fileWatcher));
+    return queueLanguageServerOperation(() => startLanguageServer());
   };
   context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(startForDocument));
   for (const document of vscode.workspace.textDocuments) {
@@ -618,9 +649,9 @@ export async function activate(
   return markdown;
 }
 
-async function startLanguageServer(fileWatcher: vscode.FileSystemWatcher): Promise<void> {
+async function startLanguageServer(): Promise<void> {
   try {
-    await createAndStartClient(fileWatcher);
+    await createAndStartClient();
     outputChannel.appendLine("Trulic Language Server started.");
   } catch (err) {
     // The CLI missing from PATH (spawn ENOENT) is the common first-run state;
@@ -660,8 +691,10 @@ export async function deactivate(): Promise<void> {
   }
   dllWatcher?.dispose();
   await languageServerOperation?.catch(() => {});
+  clearAllLiveState();
   if (client) {
     await client.stop();
     await client.dispose();
+    client = undefined;
   }
 }

@@ -184,14 +184,15 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             errors += await WriteProofArtifactsAsync(reports, proofQueries, cancellationToken).ConfigureAwait(false);
 
         ResultOutput.WriteResultReports(reports, run.Results);
+        IReadOnlyList<Trulic.Verification.Coverage.FunctionCoverage>? computedCoverage = null;
         if (reports.PathOf(k => k is ReportKind.Variants.Cobertura) is { } coveragePath)
         {
-            var coverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(run);
+            computedCoverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(run);
             if (Path.GetDirectoryName(coveragePath) is { Length: > 0 } coverageDirectory)
                 Directory.CreateDirectory(coverageDirectory);
             File.WriteAllText(
                 coveragePath,
-                Trulic.Verification.Coverage.CoberturaExporter.ToCoberturaXml(coverage, system.Directory));
+                Trulic.Verification.Coverage.CoberturaExporter.ToCoberturaXml(computedCoverage, system.Directory));
             AnsiConsole.MarkupLine($"Coverage report written to [blue]{Markup.Escape(coveragePath)}[/].");
         }
 
@@ -242,7 +243,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         errors += mutation.Errors;
 
         // Docs consume this build's measured or retained mutation evidence.
-        var docs = DocsOutput.Write(system, run, verifies, mutation.Evidence, cancellationToken);
+        var docs = DocsOutput.Write(system, run, verifies, mutation.Evidence, cancellationToken, computedCoverage);
         errors += docs.Errors;
         if (docs.Replaced)
         {

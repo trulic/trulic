@@ -5,8 +5,14 @@ const mocks = vi.hoisted(() => {
   return {
     disposable,
     openDocument: undefined as undefined | ((doc: { languageId: string }) => Promise<void> | undefined),
+    closeDocument: undefined as undefined | ((doc: { languageId: string; uri: { toString: () => string; fsPath: string } }) => void),
+    changeConfig: undefined as undefined | ((e: { affectsConfiguration: (s: string) => boolean }) => void),
     documents: [] as { languageId: string }[],
-    commands: new Map<string, () => Promise<void>>(),
+    commands: new Map<string, (...args: unknown[]) => Promise<void>>(),
+    callOrder: [] as string[],
+    clientOptions: undefined as Record<string, unknown> | undefined,
+    notificationHandler: undefined as undefined | ((params: unknown) => void),
+    diffProvider: undefined as undefined | { provideTextDocumentContent: (uri: { path: string; query: string }) => string },
     start: vi.fn(async () => {}),
     stop: vi.fn(async () => {}),
     dispose: vi.fn(async () => {}),
@@ -18,24 +24,37 @@ const mocks = vi.hoisted(() => {
 vi.mock("../src/markdown", () => ({ createMarkdownPlugin: async () => mocks.plugin }));
 vi.mock("vscode-languageclient/node", () => ({
   LanguageClient: class {
-    constructor() { mocks.created(); }
-    start = mocks.start;
+    constructor(_id: string, _name: string, _serverOptions: unknown, clientOptions: Record<string, unknown>) {
+      mocks.clientOptions = clientOptions;
+      mocks.created();
+    }
+    start = (...args: unknown[]) => {
+      mocks.callOrder.push("start");
+      return mocks.start(...args);
+    };
     stop = mocks.stop;
     dispose = mocks.dispose;
-    onNotification = vi.fn();
+    onNotification = vi.fn((method: string, handler: (params: unknown) => void) => {
+      mocks.callOrder.push(`onNotification:${method}`);
+      mocks.notificationHandler = handler;
+    });
   },
 }));
 vi.mock("vscode", () => ({
   Uri: { joinPath: vi.fn() },
+  Range: class { constructor(public a: number, public b: number, public c: number, public d: number) {} },
+  MarkdownString: class { isTrusted: unknown; constructor(public value: string) {} },
   EventEmitter: class { event = vi.fn(); },
   window: {
+    visibleTextEditors: [] as unknown[],
     createOutputChannel: () => ({ ...mocks.disposable(), appendLine: vi.fn() }),
     createTextEditorDecorationType: mocks.disposable,
     onDidChangeVisibleTextEditors: mocks.disposable,
     createTreeView: mocks.disposable,
     showErrorMessage: vi.fn(),
+    showInformationMessage: vi.fn(),
   },
-  commands: { registerCommand: (name: string, callback: () => Promise<void>) => {
+  commands: { registerCommand: (name: string, callback: (...args: unknown[]) => Promise<void>) => {
     mocks.commands.set(name, callback);
     return mocks.disposable();
   } },
@@ -43,10 +62,20 @@ vi.mock("vscode", () => ({
     get textDocuments() { return mocks.documents; },
     getConfiguration: () => ({ get: (_name: string, fallback: unknown) => fallback }),
     createFileSystemWatcher: mocks.disposable,
-    registerTextDocumentContentProvider: mocks.disposable,
-    onDidChangeConfiguration: mocks.disposable,
+    registerTextDocumentContentProvider: (_scheme: string, provider: typeof mocks.diffProvider) => {
+      mocks.diffProvider = provider;
+      return mocks.disposable();
+    },
+    onDidChangeConfiguration: (callback: typeof mocks.changeConfig) => {
+      mocks.changeConfig = callback;
+      return mocks.disposable();
+    },
     onDidOpenTextDocument: (callback: typeof mocks.openDocument) => {
       mocks.openDocument = callback;
+      return mocks.disposable();
+    },
+    onDidCloseTextDocument: (callback: typeof mocks.closeDocument) => {
+      mocks.closeDocument = callback;
       return mocks.disposable();
     },
   },
@@ -58,6 +87,10 @@ describe("Markdown activation", () => {
     vi.clearAllMocks();
     mocks.documents = [{ languageId: "markdown" }];
     mocks.commands.clear();
+    mocks.callOrder = [];
+    mocks.clientOptions = undefined;
+    mocks.notificationHandler = undefined;
+    mocks.diffProvider = undefined;
     mocks.start.mockImplementation(async () => {});
   });
   afterEach(async () => { await (await import("../src/extension")).deactivate(); });
@@ -182,5 +215,50 @@ describe("Markdown activation", () => {
     } finally { gate.release(); }
     expect(mocks.start).toHaveBeenCalledTimes(1);
     expect(mocks.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("registers live-decorations notification before starting the client and omits duplicate fileEvents", async () => {
+    mocks.documents.push({ languageId: "trulic" });
+    await activate();
+    expect(mocks.callOrder).toEqual(["onNotification:trulic/liveDecorations", "start"]);
+    expect(mocks.clientOptions?.synchronize).toBeUndefined();
+  });
+
+  it("starts the LSP when trulic.lspPath changes after an initial ENOENT failure", async () => {
+    mocks.documents.push({ languageId: "trulic" });
+    mocks.start.mockRejectedValueOnce(new Error("spawn ENOENT"));
+    await activate();
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+
+    mocks.changeConfig!({ affectsConfiguration: (section) => section === "trulic.lspPath" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.start).toHaveBeenCalledTimes(2);
+  });
+
+  it("prunes cached live decorations when a Trulic document closes", async () => {
+    mocks.documents.push({ languageId: "trulic" });
+    await activate();
+    const uri = "file:///sample.trulic";
+    mocks.notificationHandler!({
+      Uri: uri,
+      Decorations: [
+        {
+          EntryName: "Row1",
+          TargetFunction: "Sample.Fn",
+          Line: 1,
+          Column: 1,
+          State: "Failed",
+          Expected: "1",
+          Actual: "2",
+        },
+      ],
+    });
+    mocks.closeDocument!({
+      languageId: "trulic",
+      uri: { toString: () => uri, fsPath: "/sample.trulic" },
+    });
+    const showInfo = (await import("vscode")).window.showInformationMessage as ReturnType<typeof vi.fn>;
+    await mocks.commands.get("trulic.showObligationDetails")!("Sample.Fn");
+    expect(showInfo).toHaveBeenCalledWith("No verification results yet for Fn.");
   });
 });
