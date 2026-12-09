@@ -1,0 +1,88 @@
+using System.Collections.Immutable;
+using Trulic.Compiler.Analysis;
+
+namespace Trulic.Compiler.CoreIr;
+
+/// <summary>A lowered <c>transitions</c> block. <see cref="TargetField"/> is the field that holds the state, or null
+/// when the state is the whole value; <see cref="StateType"/> is the type of the state.
+/// <see cref="Decorating"/> holds for a <c>transitions on</c> block that decorates the transitions of its state's union:
+/// each of its operations delegates to the union's transition of the same name.</summary>
+internal sealed record CoreStateMachine(
+    CoreOrigin Origin,
+    string Owner,
+    string? TargetField,
+    BoundType? StateType,
+    bool WholeRecord,
+    bool Decorating,
+    CoreInit? Init,
+    ImmutableArray<string> Capabilities,
+    ImmutableArray<CoreOperation> Operations,
+    ImmutableArray<CoreFactDispatch> Facts,
+    ImmutableArray<CoreNever> Never,
+    ImmutableArray<CoreVerifyBlock> Verify,
+    ImmutableArray<CoreForallBlock> Forall) : CoreNode(Origin);
+
+/// <summary>The starting point: the case the state starts in, or the record <see cref="Record"/> builds.</summary>
+internal sealed record CoreInit(CoreOrigin Origin, string? State, CoreExpr? Record, ImmutableArray<CoreLocal> Locals) : CoreNode(Origin);
+
+internal enum CoreOperationKind
+{
+    /// <summary>Moves an existing state.</summary>
+    Transition,
+
+    /// <summary>Builds a state from <c>init</c>; it takes no state.</summary>
+    Creation,
+
+    /// <summary>Applies a fact of a <c>handles</c> group.</summary>
+    Fact,
+}
+
+/// <summary>One transition, creation or fact. Its arms are tried in order; the first whose source test and guard hold
+/// runs its checks, then gives its next state. When none holds, the operation rejects with
+/// <see cref="OtherwiseRejects"/> for <see cref="OtherwiseSources"/>, else it refuses the move.
+/// <see cref="Locals"/> are every local it declares, ordered by id, with ids unique within the operation.</summary>
+internal sealed record CoreOperation(
+    CoreOrigin Origin,
+    string Name,
+    CoreOperationKind Kind,
+    CoreLocal? State,
+    ImmutableArray<CoreLocal> Parameters,
+    ImmutableArray<string> Capabilities,
+    CoreDelegation? Delegation,
+    ImmutableArray<CoreTransitionArm> Arms,
+    CoreExpr? OtherwiseRejects,
+    ImmutableArray<string> OtherwiseSources,
+    ImmutableArray<CoreLocal> Locals) : CoreNode(Origin);
+
+/// <summary>A decorated transition runs the union's transition <see cref="Call"/> names on the state field first, and
+/// binds the state it moves to as <see cref="Moved"/>.</summary>
+internal sealed record CoreDelegation(CoreOrigin Origin, CoreLocal Moved, CoreTransitionCall Call, int LentParameters) : CoreNode(Origin);
+
+/// <summary>One arm of an operation: an arrow from one source. <see cref="Source"/> tests the state;
+/// <see cref="NextState"/> is the whole value the operation returns, built explicitly from the state, the target and
+/// the updates. <see cref="Shadowed"/> holds when an earlier arrow already takes every state this arm takes.</summary>
+internal sealed record CoreTransitionArm(
+    CoreOrigin Origin,
+    int ArrowIndex,
+    string? SourceCase,
+    CoreTest Source,
+    ImmutableArray<CoreBinding> Bindings,
+    CoreExpr? Guard,
+    ImmutableArray<CoreCheck> Checks,
+    CoreExpr NextState,
+    bool Unchanged,
+    bool Shadowed) : CoreNode(Origin);
+
+/// <summary>The facts of one <c>handles</c> group: <c>Apply(state, fact)</c> binds the fact to
+/// <see cref="CoreFactHandler.Fact"/> and runs the first handler whose head test holds.</summary>
+internal sealed record CoreFactDispatch(
+    CoreOrigin Origin, BoundType? Union, BoundType? Channel, ImmutableArray<CoreFactHandler> Handlers) : CoreNode(Origin);
+
+/// <summary>A fact: <see cref="Head"/> tests the fact value bound to <see cref="Fact"/>, and <see cref="Bindings"/>
+/// bind what its head pattern extracts before <see cref="Operation"/> runs.</summary>
+internal sealed record CoreFactHandler(
+    CoreOrigin Origin, CoreLocal Fact, CoreTest Head, ImmutableArray<CoreBinding> Bindings, CoreOperation Operation)
+    : CoreNode(Origin);
+
+internal sealed record CoreNever(
+    CoreOrigin Origin, ImmutableArray<string> Sources, string Target, string? Because, bool Ever, bool FromInit) : CoreNode(Origin);

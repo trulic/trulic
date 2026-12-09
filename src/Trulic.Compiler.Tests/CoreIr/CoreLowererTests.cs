@@ -1,0 +1,615 @@
+using System.Collections.Immutable;
+using System.Text.RegularExpressions;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.CoreIr;
+
+/// <summary>The core IR of analysis-clean modules: each domain construct lowered to explicit tests, bindings,
+/// constructions and control flow, with every local a body binds unique by id.</summary>
+public sealed class CoreLowererTests
+{
+    private const string Decisions = """
+        module Core.Lowering
+
+        error MathError {
+          DivideByZero
+          Bad(Why: String)
+        }
+
+        union Shape {
+          Circle(Radius: Integer)
+          Square(Side: Integer)
+        }
+
+        union Gate {
+          Shut
+          Ajar
+          Locked(Code: Integer)
+        }
+
+        error GateError {
+          WrongCode
+          Jammed
+        }
+
+        shape Door {
+          Status: Gate
+          Seen: Integer
+
+          transitions on Status {
+            init { Status: Gate.Shut, Seen: 0 }
+            Open(n: Integer): Shut => Ajar
+              check n > 0 rejects GateError.Jammed
+            Bump(n: Integer): Ajar => with { Seen: self.Seen + n }
+            Lock(code: Integer) {
+              Shut => Locked(code) when code > 0
+              otherwise rejects GateError.WrongCode
+            }
+
+            verify "door" {
+              Open(Door { Status: Gate.Shut, Seen: 0 }, 2) is { Status: Gate.Ajar, Seen: 0 }
+              Open(Door { Status: Gate.Shut, Seen: 0 }, 0) rejects GateError.Jammed
+              Bump(Door { Status: Gate.Ajar, Seen: 1 }, 2) is { Seen: 3 }
+              Lock(Door { Status: Gate.Shut, Seen: 0 }, 4) is { Status: Gate.Locked { Code: 4 } }
+              Lock(Door { Status: Gate.Shut, Seen: 0 }, 0) rejects GateError.WrongCode
+              Lock(Door { Status: Gate.Ajar, Seen: 0 }, 4) rejects NotAllowed
+            }
+          }
+        }
+
+        pure Risky(n: Integer): Integer
+          rejects MathError
+          check n != 0 rejects MathError.DivideByZero
+          verify "doubles" {
+            (2) == 4
+            (0) rejects MathError.DivideByZero
+            (-3) rejects MathError.Bad
+          }
+        {
+          if (n < 0) {
+            reject MathError.Bad("negative");
+          }
+          return n * 2;
+        }
+
+        pure Handle(n: Integer): Integer
+          verify "handles" {
+            (2) == 4
+            (0) == -1
+            (-3) == -2
+          }
+        {
+          return match Risky(n) {
+            DivideByZero => -1
+            Bad(why) => -2
+            v => v
+          };
+        }
+
+        pure Area(s: Shape, scale: Option<Integer>): Integer
+          verify "area" {
+            (Shape.Circle(11), None) == 363
+            (Shape.Circle(2), None) == 6
+            (Shape.Square(2), Some(3)) == 12
+            (Shape.Square(2), None) == 4
+          }
+        {
+          return match s {
+            Circle(r) when r > 10 => r * r * 3
+            Circle(r) => r * 3
+            Square(side) => match scale {
+              Some(k) => side * side * k
+              None => side * side
+            }
+          };
+        }
+
+        pure Shadow(x: Integer): Integer
+          verify "shadow" {
+            (1) == 2
+          }
+        {
+          let y = x + 1;
+          return match Some(y) {
+            Some(x) => x
+            None => x
+          };
+        }
+
+        pure Named(n: Integer): String
+          verify "named" {
+            (0) == "zero"
+            (1) == "one"
+            (5) == "many"
+          }
+        {
+          return match n {
+            0 => "zero"
+            1 => "one"
+            _ => "many"
+          };
+        }
+
+        pure Fee(zip: String, subtotal: Decimal): Decimal
+          verify "fee" {
+            ("90210", 1.00) == 15.00
+            ("10001", 100.00) == 0.00
+            ("10001", 1.00) == 8.00
+            ("11111", 1.00) == 10.00
+          }
+        {
+          return table (zip, subtotal) {
+            ("90210", _) => 15.00
+            ("10001", >= 100.00) => 0.00
+            ("10001", _) => 8.00
+            (_, _) => 10.00
+          };
+        }
+
+        pure Half(x: Decimal): Rational
+          verify "half" {
+            (1.25) == 0.62
+          }
+        {
+          return x / 2 rounded HalfEven to 2;
+        }
+
+        pure Widen(n: Integer): Decimal
+          verify "widen" {
+            (2) == 2.0
+          }
+        {
+          return n;
+        }
+
+        pure Twice(n: Integer): Integer
+          verify "twice" {
+            (2) == 4
+          }
+        {
+          return n * 2;
+        }
+
+        pure Quad(n: Integer): Integer
+          verify "quad" {
+            (2) == 8
+          }
+        {
+          return n.Twice().Twice();
+        }
+
+        pure Prefixed(code: String): Boolean
+          verify "prefixed" {
+            ("INT-1") == true
+            ("X") == false
+          }
+        {
+          return code.startsWith("INT-");
+        }
+
+        pure Grow(d: Door, n: Integer): Door
+          verify "grow" {
+            (Door { Status: Gate.Shut, Seen: 1 }, 2) is { Seen: 3 }
+          }
+        {
+          return d with { Seen: d.Seen + n };
+        }
+        """;
+
+    private const string Machines = """
+        module Core.Machines
+
+        error Fault {
+          Blocked
+        }
+
+        union Gate {
+          Open
+          Closed
+
+          transitions {
+            init Open
+            Go: Open => Closed
+          }
+        }
+
+        shape Desk {
+          Gate: Gate
+          Problem: Fault
+          Active: Boolean
+          Moves: Integer
+
+          transitions on Gate {
+            init { Gate: Gate.Open, Problem: Fault.Blocked, Active: true, Moves: 0 }
+            Go
+              check Active rejects Problem
+              with { Moves: Moves + 1 }
+
+            verify "desk" {
+              Go(Desk { Gate: Gate.Open, Problem: Fault.Blocked, Active: true, Moves: 0 }) is { Gate: Gate.Closed, Moves: 1 }
+              Go(Desk { Gate: Gate.Open, Problem: Fault.Blocked, Active: false, Moves: 0 }) rejects Fault.Blocked
+            }
+          }
+        }
+
+        union Event {
+          Added(Amount: Integer)
+          Cleared
+          Noted
+        }
+
+        shape Tally {
+          Total: Integer
+          Count: Integer
+
+          transitions {
+            init { Total: 0, Count: 0 }
+
+            Event {
+              Added evt: _ => with {
+                Total: Total + evt.Amount,
+                Count: Count + 1,
+              }
+              Cleared: _ => with { Total: 0 }
+              Noted: _ => unchanged
+            }
+
+            verify "tally" {
+              [Event.Added(2), Event.Added(3)] is { Total: 5, Count: 2 }
+            }
+          }
+        }
+        """;
+
+    private const string Landings = """
+        module Core.Landing
+
+        error RadiusError {
+          NotPositive
+        }
+
+        type RadiusKm: Integer
+          check value > 0 rejects RadiusError.NotPositive
+
+        shape Disc {
+          Radius: Integer
+          check Radius > 0 rejects RadiusError.NotPositive
+        }
+
+        pure Direct(n: Integer): RadiusKm rejects RadiusError
+          verify "direct" {
+            (1) == 1
+            (0) rejects RadiusError.NotPositive
+          }
+        {
+          return RadiusKm(n);
+        }
+
+        pure Nested(n: Integer): Integer rejects RadiusError
+          verify "nested" {
+            (1) == 2
+            (0) rejects RadiusError.NotPositive
+          }
+        {
+          let r: RadiusKm = RadiusKm(n);
+          return r.Value + 1;
+        }
+
+        pure Builds(n: Integer): Disc rejects RadiusError
+          verify "builds" {
+            (1) is { Radius: 1 }
+            (0) rejects RadiusError.NotPositive
+          }
+        {
+          return Disc { Radius: n };
+        }
+
+        pure Grows(d: Disc, n: Integer): Disc rejects RadiusError
+          verify "grows" {
+            (Disc { Radius: 1 }, 1) is { Radius: 2 }
+            (Disc { Radius: 1 }, -1) rejects RadiusError.NotPositive
+          }
+        {
+          return d with { Radius: d.Radius + n };
+        }
+
+        pure Guarded(n: Integer): Integer rejects RadiusError
+          check RadiusKm(n).Value > 0 rejects RadiusError.NotPositive
+          verify "guarded" {
+            (1) == 1
+            (0) rejects RadiusError.NotPositive
+          }
+        {
+          return n;
+        }
+
+        pure Free(n: Integer): Integer
+          verify "free" {
+            (1) == 2
+          }
+        {
+          return n + 1;
+        }
+
+        pure Throws(n: Integer): RadiusKm
+          verify "throws" {
+            (1) == 1
+          }
+        {
+          return RadiusKm(n);
+        }
+        """;
+
+    private static readonly Dictionary<string, CoreModule> Lowered = new(StringComparer.Ordinal);
+
+    private static CoreModule Lower(string source)
+    {
+        lock (Lowered)
+        {
+            if (Lowered.TryGetValue(source, out var known))
+                return known;
+            var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+            Assert.Empty(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+            return Lowered[source] = CoreLowerer.Lower(result.Hir.Single());
+        }
+    }
+
+    private static T Declaration<T>(CoreModule module, string name) where T : CoreDecl =>
+        module.DeclarationsOf<T>().Single(declaration => declaration.Name == name);
+
+    private static CoreFunction Function(string source, string name) => Declaration<CoreFunction>(Lower(source), name);
+
+    private static CoreExpr Returned(CoreFunction function) =>
+        Assert.IsType<CoreReturn>(function.Body!.Block.Statements[^1]).Value;
+
+    private static string Locals(ImmutableArray<CoreLocal> locals) => string.Join(", ", locals.Select(CoreText.Of));
+
+    [Fact]
+    public void Match_LowersToOrderedGuardedBranches_ThatDestructurePayloads()
+    {
+        var area = Function(Decisions, "Area");
+
+        Assert.Equal(
+            "match (match#2 = s#0) { "
+            + "match#2 is Shape.Circle let r#3 = match#2.Circle[0:Radius] when (r#3 > 10) => { ((r#3 * r#3) * 3) }; "
+            + "match#2 is Shape.Circle let r#4 = match#2.Circle[0:Radius] => { (r#4 * 3) }; "
+            + "match#2 is Shape.Square let side#5 = match#2.Square[0:Side] => { "
+            + "match (match#6 = scale#1) { match#6 is Some let k#7 = match#6.value => { ((side#5 * side#5) * k#7) }; "
+            + "match#6 is None => { (side#5 * side#5) } } } }",
+            CoreText.Of(Returned(area)));
+        Assert.Equal("s#0, scale#1, match#2, r#3, r#4, side#5, match#6, k#7", Locals(area.Locals));
+        Assert.Equal(
+            [CoreLocalKind.Parameter, CoreLocalKind.Parameter, CoreLocalKind.Scrutinee, CoreLocalKind.PatternBinder,
+             CoreLocalKind.PatternBinder, CoreLocalKind.PatternBinder, CoreLocalKind.Scrutinee, CoreLocalKind.PatternBinder],
+            area.Locals.Select(local => local.Kind));
+        Assert.Equal("Integer", area.Locals[3].Type?.Type.Format());
+        Assert.Equal([0, 1, 2], ((CoreDecision)Returned(area)).Branches.Select(branch => branch.SourceIndex));
+    }
+
+    [Fact]
+    public void Match_BinderThatShadowsAParameter_TakesItsOwnLocal()
+    {
+        var shadow = Function(Decisions, "Shadow");
+
+        Assert.Equal(
+            "{ let y#1 = (x#0 + 1); return match (match#2 = Some(y#1)) { "
+            + "match#2 is Some let x#3 = match#2.value => { x#3 }; match#2 is None => { x#0 } }; }",
+            CoreText.Of(shadow.Body!.Block));
+        Assert.Equal("x#0, y#1, match#2, x#3", Locals(shadow.Locals));
+    }
+
+    [Fact]
+    public void Match_OnLiterals_TestsEquality_AndAWildcardArmIsTheDefault()
+    {
+        var decision = Assert.IsType<CoreDecision>(Returned(Function(Decisions, "Named")));
+
+        Assert.Equal("match (match#1 = n#0) { match#1 == 0 => { zero }; match#1 == 1 => { one }; _ => { many } }", CoreText.Of(decision));
+        Assert.Equal([false, false, true], decision.Branches.Select(branch => branch.IsDefault));
+        Assert.Null(decision.Handling);
+    }
+
+    [Fact]
+    public void Match_OverARejectingCall_DispatchesOnTheResult_BeforeTheKind()
+    {
+        var decision = Assert.IsType<CoreDecision>(Returned(Function(Decisions, "Handle")));
+
+        Assert.Equal(
+            "match (match#1 = Risky(n#0)) { "
+            + "match#1 is error && match#1.error is MathError.DivideByZero => { (-1) }; "
+            + "match#1 is error && match#1.error is MathError.Bad let why#2 = match#1.error.Bad[0:Why] => { (-2) }; "
+            + "match#1 is ok let v#3 = match#1.ok => { v#3 } }",
+            CoreText.Of(decision));
+        var handling = Assert.IsType<CoreHandling>(decision.Handling);
+        Assert.Equal("Integer", handling.Success?.Type.Format());
+        Assert.Equal("MathError", handling.Errors?.Type.Format());
+        Assert.Equal(["DivideByZero", "Bad"], handling.Kinds.ToArray());
+        Assert.False(handling.SubjectEmits);
+    }
+
+    [Fact]
+    public void Table_LowersToOneScrutineePerColumn_AndCellTestsPerRow()
+    {
+        var decision = Assert.IsType<CoreDecision>(Returned(Function(Decisions, "Fee")));
+
+        Assert.Equal(CoreDecisionKind.Table, decision.Kind);
+        Assert.Equal(
+            "table (column0#2 = zip#0, column1#3 = subtotal#1) { column0#2 == 90210 => 15.00; "
+            + "column0#2 == 10001 && column1#3 >= 100.00 => 0.00; column0#2 == 10001 => 8.00; _ => 10.00 }",
+            CoreText.Of(decision));
+        Assert.Equal([false, false, false, true], decision.Branches.Select(branch => branch.IsDefault));
+        var compare = Assert.IsType<CoreCompareTest>(Assert.IsType<CoreAll>(decision.Branches[1].Test).Tests[1]);
+        Assert.Equal(CoreNumericMode.Decimal, compare.Mode);
+    }
+
+    [Fact]
+    public void Rounding_Conversion_AndCalls_AreExplicitNodes()
+    {
+        var rounding = Assert.IsType<CoreRounding>(Returned(Function(Decisions, "Half")));
+        Assert.Equal((CoreRoundingMode.HalfEven, 2, (CoreExpr?)null), (rounding.Mode, rounding.DecimalPlaces, rounding.Increment));
+        var division = Assert.IsType<CoreBinary>(rounding.Operand);
+        Assert.Equal((CoreBinaryOperator.Divide, CoreNumericMode.Rational), (division.Operator, division.Mode));
+
+        var widen = Assert.IsType<CoreConversion>(Returned(Function(Decisions, "Widen")));
+        Assert.Equal(new BoundConversionKind.Widen("Integer", "Decimal"), widen.Conversion);
+        Assert.Equal("convert(n#0 -> Decimal)", CoreText.Of(widen));
+
+        var quad = Assert.IsType<CoreCall>(Returned(Function(Decisions, "Quad")));
+        Assert.Equal("Twice(Twice(n#0))", CoreText.Of(quad));
+        Assert.Equal(CoreCallForm.Receiver, quad.Form);
+        Assert.Equal(new BoundDeclarationSymbol("Core.Lowering", "Twice"), quad.Target);
+
+        var prefixed = Assert.IsType<CoreIntrinsicCall>(Returned(Function(Decisions, "Prefixed")));
+        Assert.Equal("!startsWith(code#0, INT-)", CoreText.Of(prefixed));
+        Assert.Equal((CoreCallForm.Receiver, "String"), (prefixed.Form, prefixed.Owner?.Type.Format()));
+        Assert.False(prefixed.IsTemporal);
+    }
+
+    [Fact]
+    public void With_IsAnExplicitCopy_ThatNamesTheFieldsItKeeps()
+    {
+        var update = Assert.IsType<CoreRecordUpdate>(Returned(Function(Decisions, "Grow")));
+
+        Assert.Equal("d#0 with { Seen: (d#0.Seen + n#1) } keeps [Status]", CoreText.Of(update));
+        Assert.Equal("Integer", update.Updates.Single().FieldType?.Type.Format());
+        Assert.Equal(CoreCheckFailure.None, update.Recheck.Failure);
+    }
+
+    [Fact]
+    public void Transitions_LowerToOperations_WithSourceTests_Guards_Checks_AndExplicitNextStates()
+    {
+        var machine = Declaration<CoreShape>(Lower(Decisions), "Door").Transitions!;
+
+        Assert.Equal(("Status", "Gate", false), (machine.TargetField, machine.StateType?.Type.Format(), machine.Decorating));
+        Assert.Equal("Door { Status: Gate.Shut, Seen: 0 }", CoreText.Of(machine.Init!.Record!));
+        Assert.Equal(
+            [
+                "Open(self#0, n#1): self#0.Status is Gate.Shut check (n#1 > 0) else GateError.Jammed => self#0 with { Status: Gate.Ajar } keeps [Seen]",
+                "Bump(self#0, n#1): self#0.Status is Gate.Ajar => self#0 with { Seen: (self#0.Seen + n#1) } keeps [Status]",
+                "Lock(self#0, code#1): self#0.Status is Gate.Shut when (code#1 > 0) => self#0 with { Status: Gate.Locked(Code: code#1) } keeps [Seen]",
+            ],
+            machine.Operations.Select(Operation));
+        var @lock = machine.Operations[2];
+        Assert.Equal("GateError.WrongCode", CoreText.Of(@lock.OtherwiseRejects!));
+        Assert.Equal(["Shut"], @lock.OtherwiseSources.ToArray());
+        Assert.All(machine.Operations, operation => Assert.Equal(CoreOperationKind.Transition, operation.Kind));
+        Assert.EndsWith("NotAllowed", CoreText.Of(machine.Verify.Single().Rows[^1].Expectation.Rejects!), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DecoratingTransitions_DelegateToTheUnionsTransition_ThenApplyTheirClauses()
+    {
+        var module = Lower(Machines);
+        var desk = Declaration<CoreShape>(module, "Desk").Transitions!;
+
+        Assert.True(desk.Decorating);
+        var go = Assert.Single(desk.Operations);
+        Assert.Equal("Gate.Go(self#0.Gate)", CoreText.Of(go.Delegation!.Call));
+        Assert.Equal("moved#1", CoreText.Of(go.Delegation.Moved));
+        Assert.Equal(
+            "Go(self#0): _ check self#0.Active else self#0.Problem => self#0 with { Gate: moved#1, Moves: (self#0.Moves + 1) } keeps [Problem, Active]",
+            Operation(go));
+
+        var gate = Declaration<CoreUnion>(module, "Gate").Transitions!;
+        Assert.Equal(("Open", (string?)null), (gate.Init!.State, gate.TargetField));
+        Assert.Equal("Go(self#0): self#0 is Gate.Open => Gate.Closed", Operation(Assert.Single(gate.Operations)));
+    }
+
+    [Fact]
+    public void Facts_DispatchOnTheFactsCase_AndBindTheFact()
+    {
+        var tally = Declaration<CoreShape>(Lower(Machines), "Tally").Transitions!;
+
+        var dispatch = Assert.Single(tally.Facts);
+        Assert.Equal("Event", dispatch.Union?.Type.Format());
+        Assert.Equal(
+            [
+                "fact#1 is Event.Added let evt#2 = fact#1 | Added(self#0): _ => self#0 with { Total: (self#0.Total + evt#2.Amount), Count: (self#0.Count + 1) } keeps []",
+                "fact#1 is Event.Cleared | Cleared(self#0): _ => self#0 with { Total: 0 } keeps [Count]",
+                "fact#1 is Event.Noted | Noted(self#0): _ => self#0",
+            ],
+            dispatch.Handlers.Select(handler =>
+                $"{CoreText.Of(handler.Head)}{string.Concat(handler.Bindings.Select(binding => $" let {CoreText.Of(binding)}"))} | {Operation(handler.Operation)}"));
+        Assert.All(dispatch.Handlers, handler => Assert.Equal(CoreOperationKind.Fact, handler.Operation.Kind));
+        Assert.True(dispatch.Handlers[2].Operation.Arms.Single().Unchanged);
+    }
+
+    [Fact]
+    public void RecordChecks_ReadFieldsOfTheValueBeingChecked()
+    {
+        var disc = Declaration<CoreShape>(Lower(Landings), "Disc");
+
+        var check = disc.Checks.Single();
+        Assert.Equal("(self.Radius > 0)", CoreText.Of(check.Condition));
+        Assert.Equal("NotPositive", Assert.IsType<CoreCaseConstruct>(check.Rejects).Case);
+        Assert.Empty(disc.Locals);
+    }
+
+    /// <summary>The flag comes from the lowered form alone and agrees with the landing catches the emitter writes for
+    /// the same module.</summary>
+    [Fact]
+    public void NeedsLandingCatch_HoldsExactlyWhereALandingRejectsThroughTheCaller()
+    {
+        var module = Lower(Landings);
+
+        Assert.Equal(
+            [
+                ("Direct", false, true), ("Nested", false, true), ("Builds", false, true), ("Grows", false, true),
+                ("Guarded", true, false), ("Free", false, false), ("Throws", false, false),
+            ],
+            module.DeclarationsOf<CoreFunction>().Select(function =>
+                (function.Name, function.ChecksNeedLandingCatch, function.Body!.NeedsLandingCatch)));
+
+        var emitted = string.Concat(CodeGenPipeline.EmitProject([TrulicParser.Parse(Landings)], ["landing.trulic"]).Select(source => source.SourceText));
+        var catches = Regex.Matches(emitted, Regex.Escape($"catch ({EmittedTypeNames.LandingRejectionException} __landing)")).Count;
+        Assert.Equal(5, catches);
+
+        Assert.Equal(
+            "create(RadiusKm, n#0, RejectsToCaller)", CoreText.Of(Returned(Function(Landings, "Direct"))));
+        Assert.Equal(
+            "create(RadiusKm, n#0, Throws)", CoreText.Of(Returned(Function(Landings, "Throws"))));
+        Assert.Equal(
+            "Disc { Radius: n#0 } recheck RejectsToCaller", CoreText.Of(Returned(Function(Landings, "Builds"))));
+        Assert.Equal(["RadiusError.NotPositive"], Assert.IsType<CoreRecordUpdate>(Returned(Function(Landings, "Grows"))).Recheck.AcceptedKinds.ToArray());
+    }
+
+    [Fact]
+    public void LocalIds_AreUniqueAndDense_InEveryBodyAndOperation()
+    {
+        foreach (var module in new[] { Lower(Decisions), Lower(Machines), Lower(Landings) })
+        {
+            var owners = module.DeclarationsOf<CoreFunction>().Select(function => function.Locals)
+                .Concat(module.Declarations.Select(StateMachineOf).OfType<CoreStateMachine>()
+                    .SelectMany(machine => machine.Operations.Concat(machine.Facts.SelectMany(dispatch => dispatch.Handlers.Select(h => h.Operation))))
+                    .Select(operation => operation.Locals));
+            Assert.All(owners, locals => Assert.Equal(Enumerable.Range(0, locals.Length), locals.Select(local => local.Id)));
+        }
+    }
+
+    [Fact]
+    public void Lowering_KeepsTheSourceSpanOfEachNode()
+    {
+        var area = Function(Decisions, "Area");
+        var decision = (CoreDecision)Returned(area);
+
+        Assert.Equal((86, 10), (decision.Origin.Location.Line, decision.Origin.Location.Column));
+        Assert.Equal((87, 5), (decision.Branches[0].Origin.Location.Line, decision.Branches[0].Origin.Location.Column));
+        Assert.Equal(87, decision.Branches[0].Guard!.Origin.Location.Line);
+    }
+
+    private static CoreStateMachine? StateMachineOf(CoreDecl declaration) => declaration switch
+    {
+        CoreRecordDecl record => record.Transitions,
+        CoreUnion union => union.Transitions,
+        _ => null,
+    };
+
+    private static string Operation(CoreOperation operation) =>
+        $"{operation.Name}({string.Join(", ", new[] { operation.State }.OfType<CoreLocal>().Concat(operation.Parameters).Select(CoreText.Of))}): "
+        + string.Join(" | ", operation.Arms.Select(CoreText.Of));
+}

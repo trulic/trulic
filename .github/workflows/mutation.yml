@@ -116,7 +116,7 @@ jobs:
           - name: formatting
             mutate: --mutate "**/Formatting/**/*.cs"
           - name: misc
-            mutate: --mutate "**/Ast/**/*.cs" --mutate "**/Config/**/*.cs" --mutate "**/Diagnostics/**/*.cs" --mutate "**/Hir/**/*.cs"
+            mutate: --mutate "**/Ast/**/*.cs" --mutate "**/Config/**/*.cs" --mutate "**/Diagnostics/**/*.cs" --mutate "**/Hir/**/*.cs" --mutate "**/CoreIr/**/*.cs"
 
     steps:
       - uses: actions/checkout@v4

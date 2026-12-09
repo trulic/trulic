@@ -1,0 +1,300 @@
+using System.Collections.Immutable;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
+
+namespace Trulic.Compiler.CoreIr;
+
+/// <summary>A lowered value. <see cref="Type"/> is the type of the value at this node, after any conversion the node
+/// makes; it is null where the typed IR has no type.</summary>
+internal abstract record CoreExpr(CoreOrigin Origin, BoundType? Type) : CoreNode(Origin);
+
+internal sealed record CoreLiteral(CoreOrigin Origin, BoundType? Type, LiteralKind Kind, string Value) : CoreExpr(Origin, Type);
+
+/// <summary>A read of a local of the enclosing body.</summary>
+internal sealed record CoreLocalRef(CoreOrigin Origin, BoundType? Type, CoreLocal Local) : CoreExpr(Origin, Type);
+
+/// <summary>The value of the declaration a check or a record-level rule reads its fields from.</summary>
+internal sealed record CoreSelf(CoreOrigin Origin, BoundType? Type) : CoreExpr(Origin, Type);
+
+/// <summary><c>it</c>: the subject of a verify row, applied to <see cref="Applied"/>.</summary>
+internal sealed record CoreIt(CoreOrigin Origin, BoundType? Type, BoundSymbol? Applied) : CoreExpr(Origin, Type);
+
+/// <summary>A capability the enclosing function or transition block takes.</summary>
+internal sealed record CoreCapabilityRef(CoreOrigin Origin, BoundType? Type, string Name) : CoreExpr(Origin, Type);
+
+/// <summary>What a <see cref="CoreSymbolRef"/> names.</summary>
+internal enum CoreSymbolKind
+{
+    Function,
+    TypeName,
+    Variant,
+    EnumMember,
+    Example,
+    Member,
+    Transition,
+    Intrinsic,
+}
+
+/// <summary>A name of a declaration-level thing used as a value: a function, a nullary case, an enum member, an
+/// example, or a built-in.</summary>
+internal sealed record CoreSymbolRef(CoreOrigin Origin, BoundType? Type, CoreSymbolKind Kind, string Name, BoundSymbol Symbol)
+    : CoreExpr(Origin, Type);
+
+/// <summary>A read of <see cref="Member"/> on <see cref="Object"/>: a field, a <c>self.Field</c>, or the <c>Value</c>
+/// of an alias.</summary>
+internal sealed record CoreMember(CoreOrigin Origin, BoundType? Type, CoreExpr Object, string Member) : CoreExpr(Origin, Type);
+
+internal sealed record CoreIndex(CoreOrigin Origin, BoundType? Type, CoreExpr Collection, CoreExpr Index) : CoreExpr(Origin, Type);
+
+internal enum CoreBinaryOperator
+{
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Equal,
+    NotEqual,
+    Less,
+    LessOrEqual,
+    Greater,
+    GreaterOrEqual,
+    And,
+    Or,
+}
+
+internal enum CoreUnaryOperator
+{
+    Negate,
+    Not,
+}
+
+/// <summary>The exact arithmetic an operator runs in, from the base type of its operands.</summary>
+internal enum CoreNumericMode
+{
+    /// <summary>Not arithmetic over numbers, such as a comparison of strings or a logical operator.</summary>
+    None,
+    Integer,
+    Decimal,
+    Rational,
+}
+
+internal sealed record CoreBinary(
+    CoreOrigin Origin, BoundType? Type, CoreBinaryOperator Operator, CoreExpr Left, CoreExpr Right, CoreNumericMode Mode)
+    : CoreExpr(Origin, Type);
+
+internal sealed record CoreUnary(CoreOrigin Origin, BoundType? Type, CoreUnaryOperator Operator, CoreExpr Operand, CoreNumericMode Mode)
+    : CoreExpr(Origin, Type);
+
+internal enum CoreRoundingMode
+{
+    HalfUp,
+    HalfDown,
+    HalfEven,
+    Floor,
+    Ceiling,
+    Truncate,
+    Away,
+}
+
+/// <summary><c>operand rounded Mode</c>, to <see cref="DecimalPlaces"/> places or to the grid <see cref="Increment"/>.</summary>
+internal sealed record CoreRounding(
+    CoreOrigin Origin, BoundType? Type, CoreExpr Operand, CoreRoundingMode Mode, int DecimalPlaces, CoreExpr? Increment)
+    : CoreExpr(Origin, Type);
+
+/// <summary>The implicit conversion of <see cref="Operand"/> to the slot it fills. <see cref="CoreExpr.Type"/> is the
+/// slot's type.</summary>
+internal sealed record CoreConversion(CoreOrigin Origin, BoundType? Type, CoreExpr Operand, BoundConversionKind Conversion)
+    : CoreExpr(Origin, Type);
+
+/// <summary>What a failed check does where a value enters a checked type.</summary>
+internal enum CoreCheckFailure
+{
+    /// <summary>The type has no check that can fail here.</summary>
+    None,
+
+    /// <summary>A failed check throws; nothing at this position takes its rejection.</summary>
+    Throws,
+
+    /// <summary>A failed check rejects through the enclosing function's channels.</summary>
+    RejectsToCaller,
+
+    /// <summary>A <c>match</c> over the value takes the rejection.</summary>
+    Handled,
+}
+
+/// <summary>An alias a value enters, with the rejection kinds of its checks the enclosing function's channels take.</summary>
+internal sealed record CoreLandingAlias(string Module, string Alias, ImmutableArray<string> AcceptedKinds);
+
+/// <summary>A landing: <see cref="Operand"/> enters <see cref="Aliases"/>, whose checks run here. <see cref="Failure"/>
+/// says whether a failed check throws or rejects through the caller.</summary>
+internal sealed record CoreLanding(
+    CoreOrigin Origin, BoundType? Type, CoreExpr Operand, ImmutableArray<CoreLandingAlias> Aliases, CoreCheckFailure Failure)
+    : CoreExpr(Origin, Type);
+
+/// <summary>A value built by calling an alias as a constructor, such as <c>Email(text)</c>. Its checks run here.</summary>
+internal sealed record CoreAliasCreate(
+    CoreOrigin Origin, BoundType? Type, CoreLandingAlias Alias, CoreExpr Argument, CoreCheckFailure Failure)
+    : CoreExpr(Origin, Type);
+
+/// <summary>How a call reaches its target.</summary>
+internal enum CoreCallForm
+{
+    /// <summary><c>F(x, y)</c>.</summary>
+    Direct,
+
+    /// <summary><c>x.F(y)</c>: the receiver is the first argument.</summary>
+    Receiver,
+}
+
+/// <summary>A call of a declared function. <see cref="Arguments"/> holds every argument, a receiver first.</summary>
+internal sealed record CoreCall(
+    CoreOrigin Origin, BoundType? Type, BoundDeclarationSymbol? Target, string Name, ImmutableArray<CoreExpr> Arguments, CoreCallForm Form)
+    : CoreExpr(Origin, Type);
+
+/// <summary>A call whose target is no declared function: a value of function type, such as a lambda parameter.</summary>
+internal sealed record CoreIndirectCall(CoreOrigin Origin, BoundType? Type, CoreExpr Callee, ImmutableArray<CoreExpr> Arguments)
+    : CoreExpr(Origin, Type);
+
+/// <summary>A call of a built-in operation. <see cref="Owner"/> is the type the operation belongs to when it is a
+/// member, such as <c>List</c> for <c>xs.Count()</c>; <see cref="IsTemporal"/> holds for an operation of the time
+/// model.</summary>
+internal sealed record CoreIntrinsicCall(
+    CoreOrigin Origin, BoundType? Type, string Name, BoundType? Owner, ImmutableArray<CoreExpr> Arguments, CoreCallForm Form)
+    : CoreExpr(Origin, Type)
+{
+    public bool IsTemporal => CoreTemporal.IsTemporal(Owner) || (Owner is null && CoreTemporal.IsConstructorName(Name));
+}
+
+/// <summary>A call of a transition, such as a decorated transition delegating to the transition of its union.</summary>
+internal sealed record CoreTransitionCall(
+    CoreOrigin Origin, BoundType? Type, BoundType? Owner, string Name, ImmutableArray<CoreExpr> Arguments)
+    : CoreExpr(Origin, Type);
+
+/// <summary>A construction of a case of a union or an error, with its payload in declaration order or by name.</summary>
+internal sealed record CoreCaseConstruct(
+    CoreOrigin Origin, BoundType? Type, BoundType? Owner, string Case, ImmutableArray<CoreFieldValue> Payload)
+    : CoreExpr(Origin, Type);
+
+/// <summary>A field of a construction or an update: <see cref="Field"/> takes <see cref="Value"/>. <see cref="Field"/>
+/// is null for a positional payload argument.</summary>
+internal sealed record CoreFieldValue(CoreOrigin Origin, string? Field, BoundType? FieldType, CoreExpr Value) : CoreNode(Origin);
+
+/// <summary>A construction of a shape or an entity. <see cref="Recheck"/> says what its checks do when they fail.</summary>
+internal sealed record CoreRecord(
+    CoreOrigin Origin, BoundType? Type, ImmutableArray<CoreFieldValue> Fields, bool Bare, CoreRecheck Recheck)
+    : CoreExpr(Origin, Type);
+
+/// <summary>The checks a record construction or update re-runs, and what a failure does.</summary>
+internal sealed record CoreRecheck(CoreCheckFailure Failure, ImmutableArray<string> AcceptedKinds)
+{
+    public static CoreRecheck None { get; } = new(CoreCheckFailure.None, []);
+}
+
+/// <summary><c>receiver with { … }</c> as an explicit copy: <see cref="Updates"/> are the top-level fields it replaces,
+/// in written order, a nested or indexed update lowered to an update of its own; <see cref="Copied"/> are the fields of
+/// the record's declaration it keeps from <see cref="Receiver"/>, in declaration order.</summary>
+internal sealed record CoreRecordUpdate(
+    CoreOrigin Origin,
+    BoundType? Type,
+    CoreExpr Receiver,
+    ImmutableArray<CoreFieldValue> Updates,
+    ImmutableArray<string> Copied,
+    CoreRecheck Recheck) : CoreExpr(Origin, Type);
+
+/// <summary>The list <see cref="List"/> with the element at <see cref="Index"/> replaced by <see cref="Value"/>.</summary>
+internal sealed record CoreListUpdate(CoreOrigin Origin, BoundType? Type, CoreExpr List, CoreExpr Index, CoreExpr Value)
+    : CoreExpr(Origin, Type);
+
+internal sealed record CoreMapEntry(CoreOrigin Origin, CoreExpr Key, CoreExpr Value) : CoreNode(Origin);
+
+internal sealed record CoreMapLiteral(CoreOrigin Origin, BoundType? Type, ImmutableArray<CoreMapEntry> Entries) : CoreExpr(Origin, Type);
+
+internal sealed record CoreListLiteral(CoreOrigin Origin, BoundType? Type, ImmutableArray<CoreExpr> Elements) : CoreExpr(Origin, Type);
+
+internal sealed record CoreSome(CoreOrigin Origin, BoundType? Type, CoreExpr Value) : CoreExpr(Origin, Type);
+
+internal sealed record CoreNone(CoreOrigin Origin, BoundType? Type) : CoreExpr(Origin, Type);
+
+internal sealed record CoreConditional(CoreOrigin Origin, BoundType? Type, CoreExpr Condition, CoreExpr Then, CoreExpr Else)
+    : CoreExpr(Origin, Type);
+
+internal sealed record CoreLambda(CoreOrigin Origin, BoundType? Type, CoreLocal Parameter, CoreExpr Body) : CoreExpr(Origin, Type);
+
+/// <summary>A block in a value position: its statements, then the value it ends with.</summary>
+internal sealed record CoreBlock(CoreOrigin Origin, BoundType? Type, ImmutableArray<CoreStmt> Statements, CoreExpr? Result)
+    : CoreExpr(Origin, Type);
+
+/// <summary>The value of a case's payload field: <see cref="Index"/> is its position, <see cref="Field"/> its declared
+/// name when known. The value is known to be <see cref="Case"/> by an enclosing test.</summary>
+internal sealed record CorePayload(
+    CoreOrigin Origin, BoundType? Type, CoreExpr Value, BoundType? Owner, string Case, int Index, string? Field)
+    : CoreExpr(Origin, Type);
+
+/// <summary>The value inside an option known to be <c>Some</c>.</summary>
+internal sealed record CoreOptionValue(CoreOrigin Origin, BoundType? Type, CoreExpr Option) : CoreExpr(Origin, Type);
+
+/// <summary>The success value of a result known to be ok, through <see cref="AliasHops"/> alias layers.</summary>
+internal sealed record CoreResultValue(CoreOrigin Origin, BoundType? Type, CoreExpr Result, int AliasHops) : CoreExpr(Origin, Type);
+
+/// <summary>The rejection of a result known to be an error.</summary>
+internal sealed record CoreResultError(CoreOrigin Origin, BoundType? Type, CoreExpr Result) : CoreExpr(Origin, Type);
+
+/// <summary>A value known to be of <see cref="CoreExpr.Type"/> by an enclosing type-case test.</summary>
+internal sealed record CoreNarrowed(CoreOrigin Origin, BoundType? Type, CoreExpr Value) : CoreExpr(Origin, Type);
+
+/// <summary>A decision: <see cref="Scrutinees"/> are evaluated once, in order, and the first branch whose test and guard
+/// hold gives the value. A <c>match</c> has one scrutinee and a <c>table</c> one per column.</summary>
+internal sealed record CoreDecision(
+    CoreOrigin Origin,
+    BoundType? Type,
+    CoreDecisionKind Kind,
+    ImmutableArray<CoreScrutinee> Scrutinees,
+    ImmutableArray<CoreBranch> Branches,
+    CoreHandling? Handling) : CoreExpr(Origin, Type);
+
+internal enum CoreDecisionKind
+{
+    Match,
+    Table,
+}
+
+/// <summary>A value a decision tests, bound once to <see cref="Local"/>.</summary>
+internal sealed record CoreScrutinee(CoreOrigin Origin, CoreLocal Local, CoreExpr Value) : CoreNode(Origin);
+
+/// <summary>A branch of a decision: <see cref="SourceIndex"/> is the arm or row it lowers, <see cref="Bindings"/> bind
+/// the values its pattern extracts before <see cref="Guard"/> and <see cref="Body"/> run.</summary>
+internal sealed record CoreBranch(
+    CoreOrigin Origin,
+    int SourceIndex,
+    CoreTest Test,
+    ImmutableArray<CoreBinding> Bindings,
+    CoreExpr? Guard,
+    CoreExpr Body) : CoreNode(Origin)
+{
+    /// <summary>A branch that takes every value: no test and no guard.</summary>
+    public bool IsDefault => Test is CoreTrue && Guard is null;
+}
+
+internal sealed record CoreBinding(CoreOrigin Origin, CoreLocal Local, CoreExpr Value) : CoreNode(Origin);
+
+/// <summary>The rejection handling of a <c>match</c> over a call that rejects: the scrutinee is the call's result, and
+/// each branch tests whether it is ok or an error first.</summary>
+internal sealed record CoreHandling(
+    BoundType? Success, BoundType? Errors, ImmutableArray<string> Kinds, int SuccessAliasHops, bool SubjectEmits);
+
+/// <summary>A node the lowering could not give an explicit form, with the reason.</summary>
+internal sealed record CoreUnresolved(CoreOrigin Origin, BoundType? Type, string Reason, ImmutableArray<CoreExpr> Children)
+    : CoreExpr(Origin, Type);
+
+/// <summary>The time-model owners and constructors a <see cref="CoreIntrinsicCall"/> may belong to.</summary>
+internal static class CoreTemporal
+{
+    private static readonly ImmutableHashSet<string> Types = ImmutableHashSet.Create(
+        System.StringComparer.Ordinal, "Date", "Time", "Instant", "LocalDateTime", "Duration", "CalendarDuration", "Zone", "DayOfWeek");
+
+    public static bool IsTemporal(BoundType? type) =>
+        type?.Identity is BoundTypeIdentity.BuiltIn { Name: var name } && Types.Contains(name);
+
+    public static bool IsConstructorName(string name) => Types.Contains(name);
+}
