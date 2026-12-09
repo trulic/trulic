@@ -10,8 +10,8 @@ namespace Trulic.Compiler.CodeGen;
 
 /// <summary>The C# name of each <c>let</c> and each <c>match</c> or <c>table</c> binder of a module, which
 /// <see cref="CoreEmitContext.ForBody"/> gives from the core IR, keyed by where the source declares and reads it. A
-/// binder or a <c>let</c> that shadows another local of its body takes a name unique in the body, because C# refuses a
-/// local that shadows one of an enclosing scope; every other local keeps its source name.</summary>
+/// <c>let</c> or binder whose name a reserved name, a kept local, or an earlier local of its body already takes gets
+/// <c>&lt;name&gt;__&lt;id&gt;</c>; every other local keeps its source name.</summary>
 internal sealed class CoreLocalNames
 {
     /// <summary>The names a parse method declares around the record and alias checks it runs inline.</summary>
