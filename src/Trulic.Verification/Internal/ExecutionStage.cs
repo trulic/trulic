@@ -8,8 +8,10 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Runtime.Internal.Verification;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.CodeGen;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification.Internal;

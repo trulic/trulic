@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Naming;
 
 public static class EmittedTypeNames
 {

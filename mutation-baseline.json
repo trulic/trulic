@@ -20827,704 +20827,6 @@
         }
       ]
     },
-    "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType": {
-      "Logic": "c975d6bdfd2cfd90",
-      "Rows": "d39b09790a9d5659",
-      "Verdicts": {
-        "Variants": 0,
-        "ByRow": 0,
-        "ByDefect": 0,
-        "ByAnalysis": 0,
-        "ByProof": 0,
-        "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
-        "Survivors": 0,
-        "NoIndependentOracle": 0,
-        "Unassessed": 0
-      },
-      "Variants": []
-    },
-    "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable": {
-      "Logic": "e0626e21d6807354",
-      "Rows": "74921af54e5436f6",
-      "Verdicts": {
-        "Variants": 12,
-        "ByRow": 12,
-        "ByDefect": 0,
-        "ByAnalysis": 0,
-        "ByProof": 0,
-        "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
-        "Survivors": 0,
-        "NoIndependentOracle": 0,
-        "Unassessed": 0
-      },
-      "Variants": [
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 18,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 1,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 2,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 18,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 1,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 3,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 18,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 1,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 4,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 18,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 1,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 5,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 18,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 1,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 6,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 18,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 1,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 7,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 18,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 1,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 8,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 18,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 1,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 9,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 18,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 1,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 10,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 18,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 1,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 11,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 18,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 1,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "false -> true",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 18,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 7,
-          "SiteReached": true,
-          "InDenominator": true
-        }
-      ]
-    },
-    "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar": {
-      "Logic": "1f2628e9f25777de",
-      "Rows": "e2b2a9c76aeb544a",
-      "Verdicts": {
-        "Variants": 6,
-        "ByRow": 6,
-        "ByDefect": 0,
-        "ByAnalysis": 0,
-        "ByProof": 0,
-        "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
-        "Survivors": 0,
-        "NoIndependentOracle": 0,
-        "Unassessed": 0
-      },
-      "Variants": [
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 25,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 2,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 25,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 3,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 25,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 4,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 25,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 5,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 25,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "false -> true",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 25,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 6,
-          "SiteReached": true,
-          "InDenominator": true
-        }
-      ]
-    },
-    "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter": {
-      "Logic": "b035a35fd919b5d0",
-      "Rows": "b6d7f13df9c89c1f",
-      "Verdicts": {
-        "Variants": 7,
-        "ByRow": 7,
-        "ByDefect": 0,
-        "ByAnalysis": 0,
-        "ByProof": 0,
-        "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
-        "Survivors": 0,
-        "NoIndependentOracle": 0,
-        "Unassessed": 0
-      },
-      "Variants": [
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 16,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 2,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 16,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"
-          ],
-          "Op": "NegationRemoval",
-          "Edit": "!genericCase -> genericCase",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 16,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"
-          ],
-          "Op": "NegationRemoval",
-          "Edit": "!genericCase -> genericCase",
-          "Occurrence": 2,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 16,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"
-          ],
-          "Op": "NegationRemoval",
-          "Edit": "!genericCase -> genericCase",
-          "Occurrence": 3,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 16,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"
-          ],
-          "Op": "NegationRemoval",
-          "Edit": "!genericCase -> genericCase",
-          "Occurrence": 4,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 16,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "false -> true",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 16,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
-          "SiteReached": true,
-          "InDenominator": true
-        }
-      ]
-    },
-    "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter": {
-      "Logic": "b274dbb7e18deb4b",
-      "Rows": "2db5765622d3b70d",
-      "Verdicts": {
-        "Variants": 4,
-        "ByRow": 4,
-        "ByDefect": 0,
-        "ByAnalysis": 0,
-        "ByProof": 0,
-        "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
-        "Survivors": 0,
-        "NoIndependentOracle": 0,
-        "Unassessed": 0
-      },
-      "Variants": [
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 17,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 2,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 17,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
-          ],
-          "Op": "MatchArmResultStep",
-          "Edit": "true -> false",
-          "Occurrence": 3,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 17,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
-          "Owners": [
-            "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
-          ],
-          "Op": "BooleanConnectiveSwap",
-          "Edit": "|| -> &&",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 17,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 11,
-          "SiteReached": true,
-          "InDenominator": true
-        }
-      ]
-    },
     "Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride": {
       "Logic": "74afb334150e5519",
       "Rows": "f5af3df22aff7fcf",
@@ -22142,6 +21444,704 @@
         "Unassessed": 0
       },
       "Variants": []
+    },
+    "Trulic.Compiler.Naming.TypeMappingPolicy.CsType": {
+      "Logic": "c975d6bdfd2cfd90",
+      "Rows": "35ee75be7d40d786",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable": {
+      "Logic": "e0626e21d6807354",
+      "Rows": "385c60b118dea711",
+      "Verdicts": {
+        "Variants": 12,
+        "ByRow": 12,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 4,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 5,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 6,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 7,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 8,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 9,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 10,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 11,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "false -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 18,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 7,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar": {
+      "Logic": "1f2628e9f25777de",
+      "Rows": "d1fdb82ffde6fa8c",
+      "Verdicts": {
+        "Variants": 6,
+        "ByRow": 6,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 25,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 25,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 25,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 4,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 25,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 5,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 25,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "false -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 25,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter": {
+      "Logic": "b035a35fd919b5d0",
+      "Rows": "fbcf3065321152a7",
+      "Verdicts": {
+        "Variants": 7,
+        "ByRow": 7,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 16,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 16,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!genericCase -> genericCase",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 16,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!genericCase -> genericCase",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 16,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!genericCase -> genericCase",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 16,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!genericCase -> genericCase",
+          "Occurrence": 4,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 16,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "false -> true",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 16,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter": {
+      "Logic": "b274dbb7e18deb4b",
+      "Rows": "30748be44aebcfe2",
+      "Verdicts": {
+        "Variants": 4,
+        "ByRow": 4,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 17,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 17,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 17,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter",
+          "Owners": [
+            "Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "|| -> &&",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 17,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 11,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
     },
     "Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection": {
       "Logic": "d0f68a9733283f5e",

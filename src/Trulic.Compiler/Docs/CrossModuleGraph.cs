@@ -1,7 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Docs;
 
 internal static class CrossModuleGraph
 {

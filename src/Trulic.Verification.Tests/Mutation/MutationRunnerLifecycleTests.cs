@@ -89,7 +89,7 @@ public sealed class MutationRunnerLifecycleTests : IDisposable
                     new VerificationResult("Grade_graded_Case1", "weak.trulic", 5, 5,
                         VerificationState.Verified, TargetFunction: "Probe.MutationLifecycle.Grade"),
                 },
-                new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>(),
+                new Dictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>>(),
                 Executed: true);
         }
     }

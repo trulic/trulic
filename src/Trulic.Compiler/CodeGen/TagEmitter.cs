@@ -1,5 +1,6 @@
 using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -18,9 +19,9 @@ public static class TagEmitter
         if (decl.Fields.Count > 0)
         {
             var paramList = string.Join(", ", decl.Fields.Select(f =>
-                $"{session.Common.ResolveType(f.Type)} {CommonEmitter.ToCamelCase(f.Name)}"));
+                $"{session.Common.ResolveType(f.Type)} {CSharpSpelling.ToCamelCase(f.Name)}"));
             var propAssignments = decl.Fields.Select(f =>
-                $"    public {session.Common.ResolveType(f.Type)} {f.Name} {{ get; }} = {CommonEmitter.ToCamelCase(f.Name)};");
+                $"    public {session.Common.ResolveType(f.Type)} {f.Name} {{ get; }} = {CSharpSpelling.ToCamelCase(f.Name)};");
 
             sb.AppendLine($"public sealed class {EmittedTypeNames.ForTag(name)}({paramList}) : {EmittedFrameworkTypeNames.Attribute}");
             sb.AppendLine("{");

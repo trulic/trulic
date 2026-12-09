@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -44,8 +45,8 @@ internal static class TypeUnionAnalyzer
             }
             foreach (var variant in union.Variants)
             {
-                if (CodeGen.UnionEmitter.WrapperMemberNames.Contains(variant.Name)
-                    && !(variant.Fields.Count > 0 && CodeGen.UnionEmitter.WrapperMethodNames.Contains(variant.Name)))
+                if (ReservedMemberNames.WrapperMemberNames.Contains(variant.Name)
+                    && !(variant.Fields.Count > 0 && ReservedMemberNames.WrapperMethodNames.Contains(variant.Name)))
                     yield return new Diagnostic(
                         DiagnosticCodes.HostMemberName,
                         $"union `{union.Name}` lists types as its cases, so it emits as a struct with a member "

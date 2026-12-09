@@ -2,8 +2,9 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Lowering;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Docs;
 
 public static class TrustReport
 {
@@ -53,7 +54,7 @@ public static class TrustReport
                              .Where(capability => !provided.Contains(capability))
                              .Concat(SubjectApplicationLowerer.CapabilitiesLeftOut(assertion, function)))
                 {
-                    if (ManifestEmitter.CapabilityContextAccess(capability) is not null)
+                    if (ManifestSurface.CapabilityContextAccess(capability) is not null)
                         defaulted.Add(capability);
                 }
             }

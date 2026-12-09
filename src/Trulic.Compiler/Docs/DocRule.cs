@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json.Serialization;
-using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.Docs;
 

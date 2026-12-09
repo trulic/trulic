@@ -95,7 +95,7 @@ public class CallerRowGatingTests
         var branch = Assert.Single(function.Body!.Statements.OfType<IfStatement>());
         var location = branch.Location;
         var key = new Trulic.Verification.Coverage.OutcomeKey(location.Line, location.Column,
-            Trulic.Compiler.CodeGen.BranchSiteKind.If, 1);
+            Trulic.Compiler.Lowering.BranchSiteKind.If, 1);
         var asked = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<Trulic.Verification.Coverage.OutcomeKey>> { ["SuggestionLoss.F"] = new[] { key } };
         var hashes = new System.Collections.Generic.Dictionary<string, ulong> { ["SuggestionLoss.F"] = 1 };
         using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
@@ -874,7 +874,7 @@ public class CallerRowGatingTests
         var credits = (System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<Trulic.Verification.Coverage.OutcomeKey>>)
             typeof(LiveVerificationCoordinator).GetField("_claimOutcomes",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(coordinator)!;
-        var outcome = Trulic.Verification.Coverage.OutcomeKey.At(new SourceLocation(5, 3), Trulic.Compiler.CodeGen.BranchSiteKind.If, 1);
+        var outcome = Trulic.Verification.Coverage.OutcomeKey.At(new SourceLocation(5, 3), Trulic.Compiler.Lowering.BranchSiteKind.If, 1);
         Trulic.Verification.VerificationResult Claim(string name) =>
             new($"forall_F_{name}", "credit.trulic", 4, 3, Trulic.Verification.VerificationState.Verified, null, TargetFunction: "Test.F");
         var claims = new[] { "lost", "failed", "unanswered" };

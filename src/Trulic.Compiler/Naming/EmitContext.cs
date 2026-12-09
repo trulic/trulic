@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Ast;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Naming;
 
 public sealed record EmitContext(
     ISet<string> TraitNames,

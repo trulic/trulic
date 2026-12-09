@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Verification.Coverage;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.CodeGen;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using Obligation = Trulic.Compiler.Analysis.ObligationPolicy;
 

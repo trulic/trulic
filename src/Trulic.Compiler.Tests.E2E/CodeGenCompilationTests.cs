@@ -1,7 +1,8 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Tests.E2E;
 

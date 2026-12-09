@@ -22,36 +22,36 @@ public static class TemporalMembers
         new("Date", "Day", "Integer", 0, "(long)({0}).Day"),
         new("Date", "DayOfYear", "Integer", 0, "(long)({0}).DayOfYear"),
         new("Date", "DayOfWeek", "DayOfWeek", 0,
-            CodeGen.EmittedTypeNames.TrulicCivil + ".DayOfWeekOf((int)({0}).DayOfWeek)"),
+            Naming.EmittedTypeNames.TrulicCivil + ".DayOfWeekOf((int)({0}).DayOfWeek)"),
         new("Date", "StartOfMonth", "Date", 0,
-            $"({{0}} switch {{{{ {CodeGen.EmittedFrameworkTypeNames.DateOnly} __d => new {CodeGen.EmittedFrameworkTypeNames.DateOnly}(__d.Year, __d.Month, 1) }}}})"),
+            $"({{0}} switch {{{{ {Naming.EmittedFrameworkTypeNames.DateOnly} __d => new {Naming.EmittedFrameworkTypeNames.DateOnly}(__d.Year, __d.Month, 1) }}}})"),
         new("Date", "EndOfMonth", "Date", 0,
-            $"({{0}} switch {{{{ {CodeGen.EmittedFrameworkTypeNames.DateOnly} __d => new {CodeGen.EmittedFrameworkTypeNames.DateOnly}("
-            + $"__d.Year, __d.Month, {CodeGen.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(__d.Year, __d.Month)) }}}})"),
+            $"({{0}} switch {{{{ {Naming.EmittedFrameworkTypeNames.DateOnly} __d => new {Naming.EmittedFrameworkTypeNames.DateOnly}("
+            + $"__d.Year, __d.Month, {Naming.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(__d.Year, __d.Month)) }}}})"),
         new("Date", "DaysInMonth", "Integer", 0,
-            $"({{0}} switch {{{{ {CodeGen.EmittedFrameworkTypeNames.DateOnly} __d => (long){CodeGen.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(__d.Year, __d.Month) }}}})"),
+            $"({{0}} switch {{{{ {Naming.EmittedFrameworkTypeNames.DateOnly} __d => (long){Naming.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(__d.Year, __d.Month) }}}})"),
         new("Date", "daysUntil", "Integer", 1,
             "((long)({1}).DayNumber - (long)({0}).DayNumber)", "Date"),
 
         new("Date", "plus", "Date", 1,
-            CodeGen.EmittedTypeNames.TrulicCalendar + $".Plus(({{0}}).ToDateTime({CodeGen.EmittedFrameworkTypeNames.TimeOnly}.MinValue), {{1}})"
-            + $".Map<{CodeGen.EmittedFrameworkTypeNames.DateOnly}>({CodeGen.EmittedFrameworkTypeNames.DateOnly}.FromDateTime)",
+            Naming.EmittedTypeNames.TrulicCalendar + $".Plus(({{0}}).ToDateTime({Naming.EmittedFrameworkTypeNames.TimeOnly}.MinValue), {{1}})"
+            + $".Map<{Naming.EmittedFrameworkTypeNames.DateOnly}>({Naming.EmittedFrameworkTypeNames.DateOnly}.FromDateTime)",
             "CalendarDuration", "CalendarShiftFault"),
         new("Date", "plusClamping", "Date", 1,
-            CodeGen.EmittedFrameworkTypeNames.DateOnly + ".FromDateTime("
-            + CodeGen.EmittedTypeNames.TrulicCalendar + $".Clamp(({{0}}).ToDateTime({CodeGen.EmittedFrameworkTypeNames.TimeOnly}.MinValue), {{1}}))",
+            Naming.EmittedFrameworkTypeNames.DateOnly + ".FromDateTime("
+            + Naming.EmittedTypeNames.TrulicCalendar + $".Clamp(({{0}}).ToDateTime({Naming.EmittedFrameworkTypeNames.TimeOnly}.MinValue), {{1}}))",
             "CalendarDuration"),
         new("Date", "calendarDurationUntil", "CalendarDuration", 1,
-            CodeGen.EmittedTypeNames.TrulicCalendar + ".Between("
-            + $"({{0}}).ToDateTime({CodeGen.EmittedFrameworkTypeNames.TimeOnly}.MinValue), ({{1}}).ToDateTime({CodeGen.EmittedFrameworkTypeNames.TimeOnly}.MinValue))",
+            Naming.EmittedTypeNames.TrulicCalendar + ".Between("
+            + $"({{0}}).ToDateTime({Naming.EmittedFrameworkTypeNames.TimeOnly}.MinValue), ({{1}}).ToDateTime({Naming.EmittedFrameworkTypeNames.TimeOnly}.MinValue))",
             "Date"),
 
         new("Time", "Hour", "Integer", 0, "(long)({0}).Hour"),
         new("Time", "Minute", "Integer", 0, "(long)({0}).Minute"),
         new("Time", "Second", "Integer", 0, "(long)({0}).Second"),
 
-        new("LocalDateTime", "Date", "Date", 0, CodeGen.EmittedFrameworkTypeNames.DateOnly + ".FromDateTime({0})"),
-        new("LocalDateTime", "Time", "Time", 0, CodeGen.EmittedFrameworkTypeNames.TimeOnly + ".FromDateTime({0})"),
+        new("LocalDateTime", "Date", "Date", 0, Naming.EmittedFrameworkTypeNames.DateOnly + ".FromDateTime({0})"),
+        new("LocalDateTime", "Time", "Time", 0, Naming.EmittedFrameworkTypeNames.TimeOnly + ".FromDateTime({0})"),
         new("LocalDateTime", "StartOfDay", "LocalDateTime", 0, "({0}).Date"),
 
         new("LocalDateTime", "at", "Instant", 1, "{1}.At({0})", "Zone", "DaylightSavingFault"),
@@ -60,11 +60,11 @@ public static class TemporalMembers
         new("LocalDateTime", "atLater", "Instant", 1, "{1}.AtLater({0})", "Zone"),
 
         new("LocalDateTime", "plus", "LocalDateTime", 1,
-            CodeGen.EmittedTypeNames.TrulicCalendar + ".Plus({0}, {1})", "CalendarDuration", "CalendarShiftFault"),
+            Naming.EmittedTypeNames.TrulicCalendar + ".Plus({0}, {1})", "CalendarDuration", "CalendarShiftFault"),
         new("LocalDateTime", "plusClamping", "LocalDateTime", 1,
-            CodeGen.EmittedTypeNames.TrulicCalendar + ".Clamp({0}, {1})", "CalendarDuration"),
+            Naming.EmittedTypeNames.TrulicCalendar + ".Clamp({0}, {1})", "CalendarDuration"),
         new("LocalDateTime", "calendarDurationUntil", "CalendarDuration", 1,
-            CodeGen.EmittedTypeNames.TrulicCalendar + ".Between({0}, {1})", "LocalDateTime"),
+            Naming.EmittedTypeNames.TrulicCalendar + ".Between({0}, {1})", "LocalDateTime"),
     ];
 
     private static readonly Dictionary<(string Receiver, string Name), Member> ByKey =

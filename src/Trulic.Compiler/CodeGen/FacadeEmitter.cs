@@ -1,5 +1,6 @@
 using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -76,7 +77,7 @@ public static class FacadeEmitter
         foreach (var p in func.Params)
         {
             var tagAttrs = session.Common.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
-            var name = CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(p.Name));
+            var name = CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(p.Name));
             var paramType = aliasMap.TryGetValue(p.Type.Name, out var alias)
                 ? session.Common.ResolveType(alias.BaseType, context)
                 : session.Common.ResolveType(p.Type, context);
@@ -105,7 +106,7 @@ public static class FacadeEmitter
         // Emit validation for each alias parameter
         foreach (var (param, alias) in aliasParams)
         {
-            var varName = CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(param.Name));
+            var varName = CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(param.Name));
             var typeName = alias.Name;
             var staticTypeName = emittedNamespace is null
                 ? typeName
@@ -122,7 +123,7 @@ public static class FacadeEmitter
         var callArgs = new List<string>();
         foreach (var p in func.Params)
         {
-            var varName = CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(p.Name));
+            var varName = CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(p.Name));
             if (aliasMap.ContainsKey(p.Type.Name))
                 callArgs.Add($"new {p.Type.Name}({varName})");
             else
@@ -132,7 +133,7 @@ public static class FacadeEmitter
         if (func.Kind == FunctionKind.Contextual)
         {
             foreach (var cap in func.Capabilities)
-                callArgs.Add(CommonEmitter.CapabilityReference(cap));
+                callArgs.Add(CSharpSpelling.CapabilityReference(cap));
         }
 
         var qualifiedName = functionsClassName is not null

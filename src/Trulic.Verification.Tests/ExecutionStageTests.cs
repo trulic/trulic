@@ -143,7 +143,7 @@ public sealed class ExecutionStageTests : IDisposable
         // The emission-time branch tables ride the fragment: Classify's `if`
         // is one recorded decision point with its two outcomes.
         var site = Assert.Single(fragment.BranchTables["Test.Stage.Classify"]);
-        Assert.Equal(Trulic.Compiler.CodeGen.BranchSiteKind.If, site.Kind);
+        Assert.Equal(Trulic.Compiler.Lowering.BranchSiteKind.If, site.Kind);
         Assert.Equal(2, site.Outcomes.Count);
     }
 

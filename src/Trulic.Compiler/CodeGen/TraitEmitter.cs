@@ -1,5 +1,6 @@
 using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 

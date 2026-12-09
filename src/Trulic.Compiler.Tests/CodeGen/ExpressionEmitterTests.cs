@@ -1,6 +1,7 @@
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Tests.CodeGen;
 
@@ -1128,7 +1129,7 @@ public class ExpressionEmitterTests
     {
         // ExprStatement is transparent: emittable only when its inner node is.
         var wrapped = new ExprStatement(new Block(Array.Empty<AstNode>(), null, Loc), Loc);
-        Assert.False(ExpressionEmitter.CanEmit(wrapped));
+        Assert.False(BodyFlow.CanEmit(wrapped));
         // Emit unwraps it and throws naming the real offender (the Block).
         var ex = Assert.Throws<InvalidOperationException>(() => ExpressionEmitter.Emit(wrapped));
         Assert.Contains("Block", ex.Message, StringComparison.Ordinal);
@@ -1138,7 +1139,7 @@ public class ExpressionEmitterTests
     [MemberData(nameof(ExpressionEmittableNodes))]
     public void CanEmit_True_ForExpressionEmittableNodes(AstNode node)
     {
-        Assert.True(ExpressionEmitter.CanEmit(node),
+        Assert.True(BodyFlow.CanEmit(node),
             $"CanEmit should be true for {node.GetType().Name}");
     }
 
@@ -1146,7 +1147,7 @@ public class ExpressionEmitterTests
     [MemberData(nameof(NonExpressionEmittableNodes))]
     public void CanEmit_False_ForNonExpressionNodes(AstNode node)
     {
-        Assert.False(ExpressionEmitter.CanEmit(node),
+        Assert.False(BodyFlow.CanEmit(node),
             $"CanEmit should be false for {node.GetType().Name}");
     }
 

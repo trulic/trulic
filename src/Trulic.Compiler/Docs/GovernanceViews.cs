@@ -1,6 +1,8 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Docs;
 
 internal static class GovernanceViews
 {
@@ -204,7 +206,7 @@ internal static class GovernanceViews
         var sources = arrow.FromAny ? "_"
             : string.Join("|", arrow.FromInit ? arrow.SourceVariants.Prepend("init") : arrow.SourceVariants);
         // A value that enters a type case (#744 with #1241, D8) names the case.
-        var target = arrow.TargetVariant is { } written ? arrow.EnteredCase ?? CommonEmitter.ResolveVariantName(written)
+        var target = arrow.TargetVariant is { } written ? arrow.EnteredCase ?? TransitionGraph.ResolveVariantName(written)
             : arrow.WithUpdates.Count > 0
                 ? "with { " + string.Join(", ", arrow.WithUpdates.Select(update =>
                     $"{string.Join(".", update.Path)}: {TrulicExpressionFormatter.Format(update.Value)}")) + " }"

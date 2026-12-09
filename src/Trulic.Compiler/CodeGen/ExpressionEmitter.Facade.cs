@@ -17,8 +17,6 @@ public static partial class ExpressionEmitter
         public bool ComparesAsWritten { get; init; }
     }
 
-    public static bool CanEmit(AstNode node) => ExpressionEmitSession.CanEmit(node);
-
     public static string Emit(AstNode node) =>
         new CodeGenSession().Expressions.Emit(node);
 
@@ -63,46 +61,14 @@ public static partial class ExpressionEmitter
         ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? moduleLookup) =>
         ExpressionEmitSession.BuildHiddenTypesByQualifier(module, moduleLookup);
 
-    public static IReadOnlyDictionary<string, IReadOnlyCollection<string>> BuildImportedTypesByQualifier(
-        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? moduleLookup) =>
-        ExpressionEmitSession.BuildImportedTypesByQualifier(module, moduleLookup);
-
-    internal static IReadOnlyList<string> EmittedPathParts(
-        IReadOnlyList<string> parts,
-        ModuleAnalysis? analysis,
-        IReadOnlyDictionary<string, IReadOnlyCollection<string>>? importedTypesByQualifier) =>
-        new CodeGenSession().Expressions.EmittedPathParts(parts, analysis, importedTypesByQualifier);
-
-    internal static IReadOnlyList<RejectionKind> EntryRejections(
-        FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis, bool includeRecordChecks = true) =>
-        ExpressionEmitSession.EntryRejections(function, channels, analysis, includeRecordChecks);
-
     internal static List<AstNode> GuardLeaves(AstNode guard) =>
         ExpressionEmitSession.GuardLeaves(guard);
-
-    internal static AstNode? FallOff(
-        AstNode node, ModuleAnalysis? analysis,
-        Func<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>?>? keptArms = null,
-        bool literalConditions = false) =>
-        ExpressionEmitSession.FallOff(node, analysis, keptArms, literalConditions);
 
     internal static string EntryBodyName(string function) =>
         ExpressionEmitSession.EntryBodyName(function);
 
     internal static string RuntimeEntryWalk(string value, string indent) =>
         ExpressionEmitSession.RuntimeEntryWalk(value, indent);
-
-    internal static IReadOnlyCollection<(string Head, string Member)> IntrinsicConstructorNames =>
-        ExpressionEmitSession.IntrinsicConstructorNames;
-
-    internal static string? IntrinsicValueDenotes(string head, string member) =>
-        ExpressionEmitSession.IntrinsicValueDenotes(head, member);
-
-    internal static IReadOnlyCollection<(string Head, string Member)> IntrinsicValueNames =>
-        ExpressionEmitSession.IntrinsicValueNames;
-
-    internal static string? IntrinsicConstructorDenotes(string head, string member, int arguments) =>
-        ExpressionEmitSession.IntrinsicConstructorDenotes(head, member, arguments);
 
     internal static IReadOnlyCollection<string> LoweredMethodNames =>
         ExpressionEmitSession.LoweredMethodNames;

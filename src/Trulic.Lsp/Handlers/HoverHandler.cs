@@ -1,10 +1,10 @@
 using System.Text;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Lsp.Handlers;
 

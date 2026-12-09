@@ -209,4 +209,13 @@ public sealed class TransitionGraph
         ConstructExpr { Type: { TypeArgs.Count: 0, Name: var name } } => name[(name.LastIndexOf('.') + 1)..],
         _ => null,
     };
+
+    public static string ResolveVariantName(AstNode? target) => target switch
+    {
+        IdentifierExpr id => id.Name,
+        QualifiedIdentifierExpr qid when qid.Parts.Count > 0 => qid.Parts[qid.Parts.Count - 1],
+        CallExpr call => ResolveVariantName(call.Target),
+        ConstructExpr construct => TargetName(construct) ?? "Unknown",
+        _ => "Unknown",
+    };
 }

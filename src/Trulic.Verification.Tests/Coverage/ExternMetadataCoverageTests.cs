@@ -4,12 +4,12 @@ using System.Linq;
 using System.Xml.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Testing;
 using Trulic.Verification.Coverage;
 using Xunit;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Verification.Tests.Coverage;
 

@@ -42,9 +42,9 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 ### `Trulic.Compiler`
 
-- [`CodeGen.TypeMappingPolicy`](Trulic.Compiler.CodeGen.TypeMappingPolicy.md) _[verified]_ — The ABI contract for scalar types: which C# type each Trulic scalar emits as.
 - [`Config.ConfigSeverityPolicy`](Trulic.Compiler.Config.ConfigSeverityPolicy.md) _[verified]_ — Single source of truth for the trulic.json diagnostic-severity rules: which severity tokens are recognized, how an override renders as a diagnostic severity, which diagnostic codes may be overridden at all (band 1 syntax and band 2 semantic codes are locked, with documented exceptions), and what applying an override does to a diagnostic.
 - [`Docs.ClaimScopePolicy`](Trulic.Compiler.Docs.ClaimScopePolicy.md) _[verified]_ — A page states the evidence the recorded claim result supports.
+- [`Naming.TypeMappingPolicy`](Trulic.Compiler.Naming.TypeMappingPolicy.md) _[verified]_ — The ABI contract for scalar types: which C# type each Trulic scalar emits as.
 - [`TemporalRejectionPolicy`](Trulic.Compiler.TemporalRejectionPolicy.md) _[verified]_
 
 #### `Trulic.Compiler.Analysis`

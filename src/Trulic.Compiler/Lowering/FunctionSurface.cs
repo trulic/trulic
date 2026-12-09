@@ -1,0 +1,29 @@
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
+
+namespace Trulic.Compiler.Lowering;
+
+/// <summary>The C# method a function lowers to, which the analysis rules that guard its name and its
+/// call form and the emitter that writes it both read.</summary>
+internal static class FunctionSurface
+{
+    internal enum FunctionArgumentKind { Parameter, Capability }
+
+    /// <summary>Whether the function lowers to an extension method on its first parameter: a host
+    /// scalar cannot carry one, and an extern's wrapper never does.</summary>
+    public static bool EmitsAsExtensionMethod(FunctionDecl decl, EmitContext? context = null) =>
+        decl.Kind != FunctionKind.Extern
+        && decl.Params.Count > 0
+        && !HostTypeMapping.IsHostScalarType(HostTypeMapping.SpellType(decl.Params[0].Type, context));
+
+    internal static IEnumerable<(FunctionArgumentKind Kind, int Index)> FunctionArguments(FunctionDecl decl)
+    {
+        for (var i = 0; i < decl.Params.Count; i++)
+            yield return (FunctionArgumentKind.Parameter, i);
+        if (decl.Kind == FunctionKind.Contextual)
+            for (var i = 0; i < decl.Capabilities.Count; i++)
+                yield return (FunctionArgumentKind.Capability, i);
+    }
+
+    internal static bool EmitsParameterlessMethod(FunctionDecl decl) => !FunctionArguments(decl).Any();
+}

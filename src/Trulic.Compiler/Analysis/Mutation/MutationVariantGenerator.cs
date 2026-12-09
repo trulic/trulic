@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis.Mutation;
 

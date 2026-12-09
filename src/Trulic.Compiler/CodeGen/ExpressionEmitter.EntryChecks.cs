@@ -4,6 +4,8 @@ using System.Linq;
 using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -15,16 +17,16 @@ internal sealed partial class ExpressionEmitSession
 
     internal bool CarriesChecks(BoundType type, bool typeParametersCarry = false) =>
         _typeAnalysis is { } analysis
-        && Carries(type, analysis, typeParametersCarry, new HashSet<string>(StringComparer.Ordinal));
+        && CheckCarriers.Carries(type, analysis, typeParametersCarry, new HashSet<string>(StringComparer.Ordinal));
 
     internal bool CarriesAliasChecks(BoundType type) =>
         _typeAnalysis is { } analysis
-        && Carries(type, analysis, typeParametersCarry: false, new HashSet<string>(StringComparer.Ordinal),
+        && CheckCarriers.Carries(type, analysis, typeParametersCarry: false, new HashSet<string>(StringComparer.Ordinal),
             static (owner, _) => owner.Alias is not null);
 
     internal bool CarriesRuntimeChecks(BoundType type) =>
         _typeAnalysis is { } analysis
-        && Carries(type, analysis, typeParametersCarry: true, new HashSet<string>(StringComparer.Ordinal),
+        && CheckCarriers.Carries(type, analysis, typeParametersCarry: true, new HashSet<string>(StringComparer.Ordinal),
             static (_, _) => false);
 
     internal bool DeclarationVerifies(string module, AstNode declaration) =>
@@ -53,108 +55,6 @@ internal sealed partial class ExpressionEmitSession
             arguments);
     }
 
-    internal static IReadOnlyList<RejectionKind> EntryRejections(
-        FunctionDecl function, ChannelSet channels, ModuleAnalysis analysis, bool includeRecordChecks = true)
-    {
-        if (function.Body is null || channels.IsEmpty)
-            return [];
-        var types = function.Params.Select(parameter => analysis.BindType(parameter.Type)).OfType<BoundType>().ToList();
-        return channels.Kinds.Where(kind => types.Any(type => Carries(type, analysis, typeParametersCarry: false,
-            new HashSet<string>(StringComparer.Ordinal), (owner, module) =>
-                (includeRecordChecks || owner.Alias is not null)
-                && RejectionChannels.AcceptedAt(channels, owner, module, analysis).Any(candidate => candidate.SameAs(kind)))))
-            .ToList();
-    }
-
-    private static bool Carries(BoundType type, ModuleAnalysis analysis, bool typeParametersCarry, HashSet<string> visiting,
-        Func<CheckedType, ModuleDecl, bool>? matches = null)
-    {
-        switch (type.Identity)
-        {
-            case BoundTypeIdentity.TypeParameter:
-                return typeParametersCarry;
-            case BoundTypeIdentity.BuiltIn:
-                return type.TypeArguments.Any(argument => Carries(argument, analysis, typeParametersCarry, visiting, matches));
-            case BoundTypeIdentity.Case:
-                return analysis.UnionOfCase(type) is { } union && Carries(union, analysis, typeParametersCarry, visiting, matches);
-        }
-        if (analysis.ResolveBaseType(type) is not { } resolved)
-            return false;
-        var key = Key(type);
-        if (visiting.Count > MaxCarriesDepth || !visiting.Add(key))
-            return false;
-        try
-        {
-            if (analysis.DeclarationOf(type) is not { } declaration)
-                return false;
-            if (resolved.AliasHops > 0)
-                return resolved.AliasPath.Take(resolved.AliasHops).Any(step =>
-                    analysis.DeclarationOf(step) is { Declaration: TypeAliasDecl { Checks.Count: > 0 } alias } owner
-                    && (matches is null || matches(CheckedType.Of(alias), owner.Module)))
-                    || Carries(resolved.Base, analysis, typeParametersCarry, visiting, matches);
-            if (CheckedType.OfRecord(declaration.Declaration) is { } record
-                && (matches is null || matches(record, declaration.Module)))
-                return true;
-            return declaration.Declaration switch
-            {
-                ShapeDecl shape => shape.Fields.Any(field => analysis.MemberTypeOf(type, field.Name) is { } fieldType
-                        && Carries(fieldType, analysis, typeParametersCarry, visiting, matches)),
-                EntityDecl entity => entity.Fields.Any(field => analysis.MemberTypeOf(type, field.Name) is { } fieldType
-                        && Carries(fieldType, analysis, typeParametersCarry, visiting, matches)),
-                UnionDecl union => CasesOf(type, union, analysis).Any(@case => @case.Payload.Any(
-                    payload => Carries(payload.Type, analysis, typeParametersCarry, visiting, matches))),
-                _ => false,
-            };
-        }
-        finally
-        {
-            visiting.Remove(key);
-        }
-    }
-
-    private const int MaxCarriesDepth = 64;
-
-    private static string Key(BoundType type) => type.Identity switch
-    {
-        BoundTypeIdentity.Declared declared => $"{declared.ModuleName}.{declared.Name}"
-            + (type.TypeArguments.Count == 0 ? "" : $"<{string.Join(",", type.TypeArguments.Select(Key))}>"),
-        BoundTypeIdentity.TypeParameter parameter => $"{parameter.DeclarationName}:{parameter.Name}",
-        BoundTypeIdentity.BuiltIn builtIn => builtIn.Name
-            + (type.TypeArguments.Count == 0 ? "" : $"<{string.Join(",", type.TypeArguments.Select(Key))}>"),
-        _ => type.Type.Name,
-    };
-
-    private sealed record UnionCaseWalk(
-        string Name,
-        bool TypeCase,
-        IReadOnlyList<(string? Member, BoundType Type)> Payload);
-
-    private static List<UnionCaseWalk> CasesOf(BoundType union, UnionDecl declaration, ModuleAnalysis analysis)
-    {
-        var cases = new List<UnionCaseWalk>();
-        var module = ((BoundTypeIdentity.Declared)union.Identity).ModuleName;
-        var scope = analysis.VariantInjectionScope();
-        foreach (var typeCase in declaration.TypeCases)
-        {
-            var name = UnionCases.NameOf(typeCase);
-            if (analysis.CaseTypeOf(union, name, scope) is { } caseType)
-                cases.Add(new UnionCaseWalk(name, true, [(null, caseType)]));
-        }
-        foreach (var variant in declaration.Variants)
-        {
-            var caseType = new BoundType(
-                new TypeRef($"{declaration.Name}.{variant.Name}", union.Type.TypeArgs, union.Type.Location),
-                new BoundTypeIdentity.Case(module, declaration.Name, variant.Name),
-                union.TypeArguments);
-            var payload = new List<(string?, BoundType)>();
-            foreach (var field in variant.Fields)
-                if (analysis.MemberTypeOf(caseType, field.Name) is { } fieldType)
-                    payload.Add((field.Name, fieldType));
-            cases.Add(new UnionCaseWalk(variant.Name, false, payload));
-        }
-        return cases;
-    }
-
     internal string EntryWalk(
         BoundType type,
         string value,
@@ -179,7 +79,7 @@ internal sealed partial class ExpressionEmitSession
         ref int counter)
     {
         var typeParametersCarry = verifierOf is not null;
-        if (!Carries(type, analysis, typeParametersCarry, new HashSet<string>(StringComparer.Ordinal)))
+        if (!CheckCarriers.Carries(type, analysis, typeParametersCarry, new HashSet<string>(StringComparer.Ordinal)))
             return;
 
         switch (type.Identity)
@@ -250,7 +150,7 @@ internal sealed partial class ExpressionEmitSession
                 verifiers.Add(verifierOf(parameter));
                 continue;
             }
-            if (!Carries(argument, analysis, typeParametersCarry, new HashSet<string>(StringComparer.Ordinal)))
+            if (!CheckCarriers.Carries(argument, analysis, typeParametersCarry, new HashSet<string>(StringComparer.Ordinal)))
             {
                 verifiers.Add("null");
                 continue;
@@ -309,24 +209,24 @@ internal sealed partial class ExpressionEmitSession
                 var fields = declaration is ShapeDecl shape ? shape.Fields : ((EntityDecl)declaration).Fields;
                 foreach (var field in fields)
                     if (analysis.MemberTypeOf(open, field.Name) is { } fieldType)
-                        Walk(sb, fieldType, $"value.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}",
+                        Walk(sb, fieldType, $"value.{CSharpSpelling.EscapeCSharpIdentifier(field.Name)}",
                             "        ", analysis, VerifierOf, ref counter);
                 break;
             }
             case UnionDecl union:
-                foreach (var @case in CasesOf(open, union, analysis))
+                foreach (var @case in CheckCarriers.CasesOf(open, union, analysis))
                 {
                     var walked = new StringBuilder();
                     var held = $"__case{counter++}";
                     foreach (var (member, payloadType) in @case.Payload)
                         Walk(walked, payloadType,
-                            member is null ? held : $"{held}.{CommonEmitter.EscapeCSharpIdentifier(member)}",
+                            member is null ? held : $"{held}.{CSharpSpelling.EscapeCSharpIdentifier(member)}",
                             "            ", analysis, VerifierOf, ref counter);
                     if (walked.Length == 0)
                         continue;
                     var caseType = @case.TypeCase
                         ? Spell(@case.Payload[0].Type)
-                        : $"Variants.{CommonEmitter.EscapeCSharpIdentifier(@case.Name)}";
+                        : $"Variants.{CSharpSpelling.EscapeCSharpIdentifier(@case.Name)}";
                     sb.AppendLine(isStruct
                         ? $"        if (value.TryGet(out {caseType} {held}))"
                         : $"        if (value is {caseType} {held})");

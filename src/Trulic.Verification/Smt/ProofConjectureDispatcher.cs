@@ -2,10 +2,10 @@ using System.Collections.Generic;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.VerificationPolicy;
+using Trulic.Compiler.Naming;
 using RuntimeClaimKind = Trulic.Runtime.Internal.Verification.ClaimKind;
 
 namespace Trulic.Verification.Smt;

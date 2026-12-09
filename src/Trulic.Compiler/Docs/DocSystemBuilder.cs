@@ -1,9 +1,11 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Docs;
 
@@ -102,7 +104,7 @@ public static partial class DocSystemBuilder
 
         public HashSet<string> RedactingFunctions { get; } = RedactingReturns(modules, DocRedaction.CollectRedactingTagNames(modules));
 
-        public IReadOnlyDictionary<string, ModuleDecl> ModuleLookup { get; } = CSharpEmitter.BuildModuleLookup(modules);
+        public IReadOnlyDictionary<string, ModuleDecl> ModuleLookup { get; } = UfcsRewriter.BuildModuleLookup(modules);
     }
 
     private sealed class ModuleScope(Context context, ModuleDecl module, ModuleAnalysis analysis)
@@ -349,7 +351,7 @@ public static partial class DocSystemBuilder
         ModuleScope scope, AstNode host, TransitionsBlock transitions, IReadOnlyList<FieldDecl> fields, string anchorBase, string name)
     {
         var lookup = scope.Context.ModuleLookup;
-        var statusUnion = TransitionEmitter.GovernedUnion(fields, transitions, scope.Module, lookup)
+        var statusUnion = TransitionSurface.GovernedUnion(fields, transitions, scope.Module, lookup)
             ?? new UnionDecl("__unknown__", Array.Empty<string>(), Array.Empty<UnionVariant>(), null, transitions.Location);
         return Transitions(scope, host, transitions, statusUnion, anchorBase, scope.TargetOf(name),
             TransitionCoverage.UnionOwner(statusUnion, scope.Module, lookup));

@@ -1,6 +1,7 @@
 using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -40,20 +41,20 @@ internal static class RecordGuardEmitter
             var failure = CheckFailureDescriptor.Of(check, name, declaredType, allowInference: true, rejectionIdentity);
             var message = failure.Message is null
                 ? "null"
-                : $"\"{CommonEmitter.EscapeStringLiteral(failure.Message)}\"";
+                : $"\"{CSharpSpelling.EscapeStringLiteral(failure.Message)}\"";
             var label = failure.Label is null
                 ? "null"
-                : $"\"{CommonEmitter.EscapeStringLiteral(failure.Label)}\"";
+                : $"\"{CSharpSpelling.EscapeStringLiteral(failure.Label)}\"";
             var said = failure.Message is null
                 ? string.Empty
-                : ": " + CommonEmitter.EscapeStringLiteral(failure.Message);
+                : ": " + CSharpSpelling.EscapeStringLiteral(failure.Message);
             var rejection = TypeEmitter.NamedRejectionOf(session, check) is null
                 ? "null"
                 : TypeEmitter.RejectionValueOf(session, check, name);
             sb.AppendLine($"        if (!({CheckOwnerEmitter.Condition(session, check, clause, fields)}))");
             sb.AppendLine($"            throw new {EmittedTypeNames.RecordValidationException}(");
-            sb.AppendLine($"                new {EmittedTypeNames.ValidationError}(\"{name}\", \"{CommonEmitter.EscapeStringLiteral(failure.Code)}\", {message}),");
-            sb.AppendLine($"                \"{CommonEmitter.EscapeStringLiteral(failure.RejectionKind)}\", {label}, null,");
+            sb.AppendLine($"                new {EmittedTypeNames.ValidationError}(\"{name}\", \"{CSharpSpelling.EscapeStringLiteral(failure.Code)}\", {message}),");
+            sb.AppendLine($"                \"{CSharpSpelling.EscapeStringLiteral(failure.RejectionKind)}\", {label}, null,");
             sb.AppendLine($"                \"Not a valid {name}{said}\",");
             sb.AppendLine($"                rejection: {rejection});");
         }
@@ -122,7 +123,7 @@ internal static class RecordGuardEmitter
         if (RejectionForms.Resolve(check.RejectsExpr) is not { } undeclared)
             return session.Expressions.Emit(check.RejectsExpr);
         var text = AliasRejectionKinds.MessageOf(check) ?? $"{undeclared.Owner}.{undeclared.Variant}";
-        return $"\"{CommonEmitter.EscapeStringLiteral(text)}\"";
+        return $"\"{CSharpSpelling.EscapeStringLiteral(text)}\"";
     }
 
     public static (string CreateError, string Members) CreateErrorOf(

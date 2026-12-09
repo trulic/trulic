@@ -71,9 +71,9 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy">Trulic.Compiler.Analysis.ScalarArithmeticPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.TypeSpellingPolicy">Trulic.Compiler.Analysis.TypeSpellingPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.VisibilityPolicy">Trulic.Compiler.Analysis.VisibilityPolicy</a></li>
-<li><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy">Trulic.Compiler.CodeGen.TypeMappingPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy">Trulic.Compiler.Config.ConfigSeverityPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Docs.ClaimScopePolicy">Trulic.Compiler.Docs.ClaimScopePolicy</a></li>
+<li><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy">Trulic.Compiler.Naming.TypeMappingPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.TemporalRejectionPolicy">Trulic.Compiler.TemporalRejectionPolicy</a></li>
 <li><a href="#m-Trulic.Lsp.LspPolicy">Trulic.Lsp.LspPolicy</a></li>
 <li><a href="#m-Trulic.Lsp.MutationFeedbackPolicy">Trulic.Lsp.MutationFeedbackPolicy</a></li>
@@ -139,9 +139,9 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 </ul>
 <h3><code>Trulic.Compiler</code></h3>
 <ul>
-<li><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy"><code>CodeGen.TypeMappingPolicy</code></a> <em>[verified]</em> — The ABI contract for scalar types: which C# type each Trulic scalar emits as.</li>
 <li><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy"><code>Config.ConfigSeverityPolicy</code></a> <em>[verified]</em> — Single source of truth for the trulic.json diagnostic-severity rules: which severity tokens are recognized, how an override renders as a diagnostic severity, which diagnostic codes may be overridden at all (band 1 syntax and band 2 semantic codes are locked, with documented exceptions), and what applying an override does to a diagnostic.</li>
 <li><a href="#m-Trulic.Compiler.Docs.ClaimScopePolicy"><code>Docs.ClaimScopePolicy</code></a> <em>[verified]</em> — A page states the evidence the recorded claim result supports.</li>
+<li><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy"><code>Naming.TypeMappingPolicy</code></a> <em>[verified]</em> — The ABI contract for scalar types: which C# type each Trulic scalar emits as.</li>
 <li><a href="#m-Trulic.Compiler.TemporalRejectionPolicy"><code>TemporalRejectionPolicy</code></a> <em>[verified]</em></li>
 </ul>
 <h4><code>Trulic.Compiler.Analysis</code></h4>
@@ -7062,275 +7062,6 @@ built-in. Empty for a name that is no known foreign spelling.</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>
-<section id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy" class="page module">
-<h1>Module: Trulic.Compiler.CodeGen.TypeMappingPolicy</h1>
-<h2>Rationale</h2>
-<blockquote>
-<p>The ABI contract for scalar types: which C# type each Trulic scalar
-emits as. DayOfWeek and Zone state their namespace: System carries a
-type named DayOfWeek, and every emitted file uses both namespaces.
-Integer is the only whole number and emits as long at every slot
-(ADR-0038); Instant carries an offset by design (DateTimeOffset), and
-LocalDateTime carries none (System.DateTime with Kind.Unspecified);
-Duration is a fixed number of ticks (TimeSpan), so it names a window
-and never a calendar span, and CalendarDuration is the other half of
-that pair; an unmapped name passes through unchanged —
-it names a user-declared shape, entity, union, or alias. Generic
-composition (Option, Result, List, Map) and trait-interface renaming
-stay in the emitter; this table decides only the scalar vocabulary.
-Compiled into Trulic.Compiler through the checked-in bootstrap
-snapshot (ADR-0018).</p>
-</blockquote>
-<p><strong>Claims:</strong> verified</p>
-<h2>Functions</h2>
-<div class="decl" id="d-Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType" data-name="cstype">
-<p><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/declarations/function/437354797065"></a></p>
-<h3><code>pure CsType</code>(name: <code>String</code>): <code>String</code></h3>
-<p>The C# type a Trulic scalar type name emits as.</p>
-<p><strong>Rule:</strong> cases of <code>name</code></p>
-<table>
-<thead>
-<tr><th>case</th><th>result</th><th>shown by</th></tr>
-</thead>
-<tbody>
-<tr><td><code>"Integer"</code></td><td><code>"long"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/1">"Scalar ABI mapping", row 1</a></td></tr>
-<tr><td><code>"Decimal"</code></td><td><code>"decimal"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/2">"Scalar ABI mapping", row 2</a></td></tr>
-<tr><td><code>"Rational"</code></td><td><code>"Trulic.Runtime.Rational"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/3">"Scalar ABI mapping", row 3</a></td></tr>
-<tr><td><code>"String"</code></td><td><code>"string"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/4">"Scalar ABI mapping", row 4</a></td></tr>
-<tr><td><code>"Boolean"</code></td><td><code>"bool"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/5">"Scalar ABI mapping", row 5</a></td></tr>
-<tr><td><code>"Uuid"</code></td><td><code>"Guid"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/6">"Scalar ABI mapping", row 6</a></td></tr>
-<tr><td><code>"Instant"</code></td><td><code>"DateTimeOffset"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/7">"Scalar ABI mapping", row 7</a></td></tr>
-<tr><td><code>"LocalDateTime"</code></td><td><code>"System.DateTime"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/8">"Scalar ABI mapping", row 8</a></td></tr>
-<tr><td><code>"Date"</code></td><td><code>"DateOnly"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/9">"Scalar ABI mapping", row 9</a></td></tr>
-<tr><td><code>"Time"</code></td><td><code>"TimeOnly"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/10">"Scalar ABI mapping", row 10</a></td></tr>
-<tr><td><code>"Duration"</code></td><td><code>"TimeSpan"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/11">"Scalar ABI mapping", row 11</a></td></tr>
-<tr><td><code>"CalendarDuration"</code></td><td><code>"Trulic.Runtime.CalendarDuration"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/12">"Scalar ABI mapping", row 12</a></td></tr>
-<tr><td><code>"DayOfWeek"</code></td><td><code>"Trulic.Runtime.DayOfWeek"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/13">"Scalar ABI mapping", row 13</a></td></tr>
-<tr><td><code>"Zone"</code></td><td><code>"Trulic.Runtime.Zone"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/14">"Scalar ABI mapping", row 14</a></td></tr>
-<tr><td><code>"Collation"</code></td><td><code>"Trulic.Runtime.Collation"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/15">"Scalar ABI mapping", row 15</a></td></tr>
-<tr><td><code>"Void"</code></td><td><code>"void"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/16">"Scalar ABI mapping", row 16</a></td></tr>
-<tr><td><code>"Bytes"</code></td><td><code>"TrulicBytes"</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/17">"Scalar ABI mapping", row 17</a></td></tr>
-<tr><td><code>_</code></td><td><code>name</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/18">"Scalar ABI mapping", row 18</a></td></tr>
-</tbody>
-</table>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>Scalar ABI mapping</strong> <em>[verified]</em> — listed examples checked
-<ul>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/1"></a><code>"Integer"</code> == "long"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/2"></a><code>"Decimal"</code> == "decimal"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/3"></a><code>"Rational"</code> == "Trulic.Runtime.Rational"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/4"></a><code>"String"</code> == "string"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/5"></a><code>"Boolean"</code> == "bool"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/6"></a><code>"Uuid"</code> == "Guid"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/7"></a><code>"Instant"</code> == "DateTimeOffset"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/8"></a><code>"LocalDateTime"</code> == "System.DateTime"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/9"></a><code>"Date"</code> == "DateOnly"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/10"></a><code>"Time"</code> == "TimeOnly"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/11"></a><code>"Duration"</code> == "TimeSpan"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/12"></a><code>"CalendarDuration"</code> == "Trulic.Runtime.CalendarDuration"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/13"></a><code>"DayOfWeek"</code> == "Trulic.Runtime.DayOfWeek"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/14"></a><code>"Zone"</code> == "Trulic.Runtime.Zone"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/15"></a><code>"Collation"</code> == "Trulic.Runtime.Collation"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/16"></a><code>"Void"</code> == "void"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/17"></a><code>"Bytes"</code> == "TrulicBytes"</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/CsType/verify/1/row/18"></a><code>"Invoice"</code> == "Invoice"</li>
-</ul>
-</li>
-</ul>
-<p><strong>Evidence:</strong> 18 outcomes · 18 by rows · CC 18</p>
-<p><strong>Mutation:</strong> no variants</p>
-</div>
-<div class="decl" id="d-Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable" data-name="isorderable">
-<p><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/declarations/function/49734f7264657261626c65"></a></p>
-<h3><code>pure IsOrderable</code>(name: <code>String</code>): <code>Boolean</code></h3>
-<p>Whether the runtime type for a built-in scalar implements IComparable.
-Bytes stays orderless although its host wrapper could gain unrelated members.</p>
-<p><strong>Rule:</strong> cases of <code>name</code></p>
-<table>
-<thead>
-<tr><th>case</th><th>result</th><th>shown by</th></tr>
-</thead>
-<tbody>
-<tr><td><code>"Integer"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/1">"orderable runtime scalars", row 1</a></td></tr>
-<tr><td><code>"Decimal"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/2">"orderable runtime scalars", row 2</a></td></tr>
-<tr><td><code>"Rational"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/3">"orderable runtime scalars", row 3</a></td></tr>
-<tr><td><code>"String"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/4">"orderable runtime scalars", row 4</a></td></tr>
-<tr><td><code>"Boolean"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/5">"orderable runtime scalars", row 5</a></td></tr>
-<tr><td><code>"Uuid"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/6">"orderable runtime scalars", row 6</a></td></tr>
-<tr><td><code>"Instant"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/7">"orderable runtime scalars", row 7</a></td></tr>
-<tr><td><code>"LocalDateTime"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/8">"orderable runtime scalars", row 8</a></td></tr>
-<tr><td><code>"Date"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/9">"orderable runtime scalars", row 9</a></td></tr>
-<tr><td><code>"Time"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/10">"orderable runtime scalars", row 10</a></td></tr>
-<tr><td><code>"Duration"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/11">"orderable runtime scalars", row 11</a></td></tr>
-<tr><td><code>_</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/12">"orderable runtime scalars", row 12</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/13">"orderable runtime scalars", row 13</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/14">"orderable runtime scalars", row 14</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/15">"orderable runtime scalars", row 15</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/16">"orderable runtime scalars", row 16</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/17">"orderable runtime scalars", row 17</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/18">"orderable runtime scalars", row 18</a></td></tr>
-</tbody>
-</table>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>orderable runtime scalars</strong> <em>[verified]</em> — listed examples checked
-<ul>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/1"></a><code>"Integer"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/2"></a><code>"Decimal"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/3"></a><code>"Rational"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/4"></a><code>"String"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/5"></a><code>"Boolean"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/6"></a><code>"Uuid"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/7"></a><code>"Instant"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/8"></a><code>"LocalDateTime"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/9"></a><code>"Date"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/10"></a><code>"Time"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/11"></a><code>"Duration"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/12"></a><code>"Bytes"</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/13"></a><code>"Locale"</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/14"></a><code>"DayOfWeek"</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/15"></a><code>"Zone"</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/16"></a><code>"CalendarDuration"</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/17"></a><code>"Collation"</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsOrderable/verify/1/row/18"></a><code>"ExternFault"</code> == false</li>
-</ul>
-</li>
-</ul>
-<p><strong>Evidence:</strong> 12 outcomes · 12 by rows · CC 12</p>
-<p><strong>Mutation:</strong> 12 variants · 12 by rows</p>
-</div>
-<div class="decl" id="d-Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter" data-name="needsfieldconverter">
-<p><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/declarations/function/4e656564734669656c64436f6e766572746572"></a></p>
-<h3><code>pure NeedsFieldConverter</code>(name: <code>String</code>, opaque: <code>Boolean</code>): <code>Boolean</code></h3>
-<p>Field types that need Trulic wire handling, exact numeric validation, or
-the boundary text rule of a time scalar (IsTimeScalar).</p>
-<p><strong>Rule:</strong> cases of <code>name</code></p>
-<table>
-<thead>
-<tr><th>case</th><th>result</th><th>shown by</th></tr>
-</thead>
-<tbody>
-<tr><td><code>"Map"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/1">"wire forms", row 1</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/12">"wire forms", row 12</a></td></tr>
-<tr><td><code>"Rational"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/13">"wire forms", row 13</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/2">"wire forms", row 2</a></td></tr>
-<tr><td><code>"Decimal"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/14">"wire forms", row 14</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/3">"wire forms", row 3</a></td></tr>
-<tr><td><code>_</code></td><td><code>opaque || IsTimeScalar(name)</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/10">"wire forms", row 10</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/11">"wire forms", row 11</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/15">"wire forms", row 15</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/16">"wire forms", row 16</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/17">"wire forms", row 17</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/4">"wire forms", row 4</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/5">"wire forms", row 5</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/6">"wire forms", row 6</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/7">"wire forms", row 7</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/8">"wire forms", row 8</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/9">"wire forms", row 9</a></td></tr>
-</tbody>
-</table>
-<p><strong>Calls:</strong> <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/declarations/function/497354696d655363616c6172">Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar</a></p>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>wire forms</strong> <em>[verified]</em> — listed examples checked
-<ul>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/1"></a><code>("Map", false)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/2"></a><code>("Rational", false)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/3"></a><code>("Decimal", false)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/4"></a><code>("Instant", false)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/5"></a><code>("LocalDateTime", false)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/6"></a><code>("Duration", false)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/7"></a><code>("Date", false)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/8"></a><code>("Time", false)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/9"></a><code>("List", false)</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/10"></a><code>("String", false)</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/11"></a><code>("T", false)</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/12"></a><code>("Map", true)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/13"></a><code>("Rational", true)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/14"></a><code>("Decimal", true)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/15"></a><code>("List", true)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/16"></a><code>("String", true)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/17"></a><code>("T", true)</code> == true</li>
-</ul>
-</li>
-</ul>
-<p><strong>Evidence:</strong> 4 outcomes · 4 by rows · CC 4</p>
-<p><strong>Mutation:</strong> 4 variants · 4 by rows</p>
-</div>
-<div class="decl" id="d-Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsBoundaryFieldConverter" data-name="needsboundaryfieldconverter">
-<p><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/declarations/function/4e65656473426f756e646172794669656c64436f6e766572746572"></a></p>
-<h3><code>pure NeedsBoundaryFieldConverter</code>(name: <code>String</code>, genericCase: <code>Boolean</code>): <code>Boolean</code></h3>
-<p>Fields whose wire form needs the boundary parser in a shape or entity,
-or in a generic union case.</p>
-<p><strong>Rule:</strong> cases of <code>name</code></p>
-<table>
-<thead>
-<tr><th>case</th><th>result</th><th>shown by</th></tr>
-</thead>
-<tbody>
-<tr><td><code>"Option"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/1">"host fields", row 1</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/9">"host fields", row 9</a></td></tr>
-<tr><td><code>"List"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/10">"host fields", row 10</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/2">"host fields", row 2</a></td></tr>
-<tr><td><code>"Map"</code></td><td><code>genericCase</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/11">"host fields", row 11</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/7">"host fields", row 7</a></td></tr>
-<tr><td><code>"String"</code></td><td><code>!genericCase</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/12">"host fields", row 12</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/3">"host fields", row 3</a></td></tr>
-<tr><td><code>"Integer"</code></td><td><code>!genericCase</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/13">"host fields", row 13</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/4">"host fields", row 4</a></td></tr>
-<tr><td><code>"Boolean"</code></td><td><code>!genericCase</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/14">"host fields", row 14</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/5">"host fields", row 5</a></td></tr>
-<tr><td><code>"Uuid"</code></td><td><code>!genericCase</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/15">"host fields", row 15</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/6">"host fields", row 6</a></td></tr>
-<tr><td><code>_</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/16">"host fields", row 16</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/8">"host fields", row 8</a></td></tr>
-</tbody>
-</table>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>host fields</strong> <em>[verified]</em> — listed examples checked
-<ul>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/1"></a><code>("Option", false)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/2"></a><code>("List", false)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/3"></a><code>("String", false)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/4"></a><code>("Integer", false)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/5"></a><code>("Boolean", false)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/6"></a><code>("Uuid", false)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/7"></a><code>("Map", false)</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/8"></a><code>("Zone", false)</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/9"></a><code>("Option", true)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/10"></a><code>("List", true)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/11"></a><code>("Map", true)</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/12"></a><code>("String", true)</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/13"></a><code>("Integer", true)</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/14"></a><code>("Boolean", true)</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/15"></a><code>("Uuid", true)</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/16"></a><code>("Zone", true)</code> == false</li>
-</ul>
-</li>
-</ul>
-<p><strong>Evidence:</strong> 8 outcomes · 8 by rows · CC 8</p>
-<p><strong>Mutation:</strong> 7 variants · 7 by rows</p>
-</div>
-<div class="decl" id="d-Trulic.Compiler.CodeGen.TypeMappingPolicy.IsTimeScalar" data-name="istimescalar">
-<p><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/declarations/function/497354696d655363616c6172"></a></p>
-<h3><code>pure IsTimeScalar</code>(name: <code>String</code>): <code>Boolean</code></h3>
-<p>The time scalars, whose boundary text rule (an Instant only with an
-offset, a LocalDateTime only without one, an ISO 8601 Duration) the
-host's own JSON converter does not follow.</p>
-<p><strong>Rule:</strong> cases of <code>name</code></p>
-<table>
-<thead>
-<tr><th>case</th><th>result</th><th>shown by</th></tr>
-</thead>
-<tbody>
-<tr><td><code>"Instant"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/1">"time scalars", row 1</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/4">"wire forms", row 4</a></td></tr>
-<tr><td><code>"LocalDateTime"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/2">"time scalars", row 2</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/5">"wire forms", row 5</a></td></tr>
-<tr><td><code>"Duration"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/3">"time scalars", row 3</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/6">"wire forms", row 6</a></td></tr>
-<tr><td><code>"Date"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/4">"time scalars", row 4</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/7">"wire forms", row 7</a></td></tr>
-<tr><td><code>"Time"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/5">"time scalars", row 5</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/8">"wire forms", row 8</a></td></tr>
-<tr><td><code>_</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/6">"time scalars", row 6</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/7">"time scalars", row 7</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/8">"time scalars", row 8</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/10">"wire forms", row 10</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/11">"wire forms", row 11</a>, <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/9">"wire forms", row 9</a></td></tr>
-</tbody>
-</table>
-<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy/declarations/function/4e656564734669656c64436f6e766572746572">Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter</a></p>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>time scalars</strong> <em>[verified]</em> — listed examples checked
-<ul>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/1"></a><code>"Instant"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/2"></a><code>"LocalDateTime"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/3"></a><code>"Duration"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/4"></a><code>"Date"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/5"></a><code>"Time"</code> == true</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/6"></a><code>"CalendarDuration"</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/7"></a><code>"Zone"</code> == false</li>
-<li><a id="m-Trulic.Compiler.CodeGen.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/8"></a><code>"String"</code> == false</li>
-</ul>
-</li>
-</ul>
-<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 6</p>
-<p><strong>Mutation:</strong> 6 variants · 6 by rows</p>
-</div>
-<h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 48 outcomes · 48 by rows · CC 48</p>
-<p><strong>Mutation:</strong> 29 variants · 29 by rows</p>
-<h2>Trust</h2>
-<p>No trust entries.</p>
-</section>
 <section id="m-Trulic.Compiler.Config.ConfigSeverityPolicy" class="page module">
 <h1>Module: Trulic.Compiler.Config.ConfigSeverityPolicy</h1>
 <h2>Rationale</h2>
@@ -7629,6 +7360,275 @@ The bindings and where condition state the scope beside the result.</p>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 4 outcomes · 4 by rows · CC 4</p>
 <p><strong>Mutation:</strong> no variants</p>
+<h2>Trust</h2>
+<p>No trust entries.</p>
+</section>
+<section id="m-Trulic.Compiler.Naming.TypeMappingPolicy" class="page module">
+<h1>Module: Trulic.Compiler.Naming.TypeMappingPolicy</h1>
+<h2>Rationale</h2>
+<blockquote>
+<p>The ABI contract for scalar types: which C# type each Trulic scalar
+emits as. DayOfWeek and Zone state their namespace: System carries a
+type named DayOfWeek, and every emitted file uses both namespaces.
+Integer is the only whole number and emits as long at every slot
+(ADR-0038); Instant carries an offset by design (DateTimeOffset), and
+LocalDateTime carries none (System.DateTime with Kind.Unspecified);
+Duration is a fixed number of ticks (TimeSpan), so it names a window
+and never a calendar span, and CalendarDuration is the other half of
+that pair; an unmapped name passes through unchanged —
+it names a user-declared shape, entity, union, or alias. Generic
+composition (Option, Result, List, Map) and trait-interface renaming
+stay in the emitter; this table decides only the scalar vocabulary.
+Compiled into Trulic.Compiler through the checked-in bootstrap
+snapshot (ADR-0018).</p>
+</blockquote>
+<p><strong>Claims:</strong> verified</p>
+<h2>Functions</h2>
+<div class="decl" id="d-Trulic.Compiler.Naming.TypeMappingPolicy.CsType" data-name="cstype">
+<p><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/declarations/function/437354797065"></a></p>
+<h3><code>pure CsType</code>(name: <code>String</code>): <code>String</code></h3>
+<p>The C# type a Trulic scalar type name emits as.</p>
+<p><strong>Rule:</strong> cases of <code>name</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>"Integer"</code></td><td><code>"long"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/1">"Scalar ABI mapping", row 1</a></td></tr>
+<tr><td><code>"Decimal"</code></td><td><code>"decimal"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/2">"Scalar ABI mapping", row 2</a></td></tr>
+<tr><td><code>"Rational"</code></td><td><code>"Trulic.Runtime.Rational"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/3">"Scalar ABI mapping", row 3</a></td></tr>
+<tr><td><code>"String"</code></td><td><code>"string"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/4">"Scalar ABI mapping", row 4</a></td></tr>
+<tr><td><code>"Boolean"</code></td><td><code>"bool"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/5">"Scalar ABI mapping", row 5</a></td></tr>
+<tr><td><code>"Uuid"</code></td><td><code>"Guid"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/6">"Scalar ABI mapping", row 6</a></td></tr>
+<tr><td><code>"Instant"</code></td><td><code>"DateTimeOffset"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/7">"Scalar ABI mapping", row 7</a></td></tr>
+<tr><td><code>"LocalDateTime"</code></td><td><code>"System.DateTime"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/8">"Scalar ABI mapping", row 8</a></td></tr>
+<tr><td><code>"Date"</code></td><td><code>"DateOnly"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/9">"Scalar ABI mapping", row 9</a></td></tr>
+<tr><td><code>"Time"</code></td><td><code>"TimeOnly"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/10">"Scalar ABI mapping", row 10</a></td></tr>
+<tr><td><code>"Duration"</code></td><td><code>"TimeSpan"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/11">"Scalar ABI mapping", row 11</a></td></tr>
+<tr><td><code>"CalendarDuration"</code></td><td><code>"Trulic.Runtime.CalendarDuration"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/12">"Scalar ABI mapping", row 12</a></td></tr>
+<tr><td><code>"DayOfWeek"</code></td><td><code>"Trulic.Runtime.DayOfWeek"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/13">"Scalar ABI mapping", row 13</a></td></tr>
+<tr><td><code>"Zone"</code></td><td><code>"Trulic.Runtime.Zone"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/14">"Scalar ABI mapping", row 14</a></td></tr>
+<tr><td><code>"Collation"</code></td><td><code>"Trulic.Runtime.Collation"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/15">"Scalar ABI mapping", row 15</a></td></tr>
+<tr><td><code>"Void"</code></td><td><code>"void"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/16">"Scalar ABI mapping", row 16</a></td></tr>
+<tr><td><code>"Bytes"</code></td><td><code>"TrulicBytes"</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/17">"Scalar ABI mapping", row 17</a></td></tr>
+<tr><td><code>_</code></td><td><code>name</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/18">"Scalar ABI mapping", row 18</a></td></tr>
+</tbody>
+</table>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Scalar ABI mapping</strong> <em>[verified]</em> — listed examples checked
+<ul>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/1"></a><code>"Integer"</code> == "long"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/2"></a><code>"Decimal"</code> == "decimal"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/3"></a><code>"Rational"</code> == "Trulic.Runtime.Rational"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/4"></a><code>"String"</code> == "string"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/5"></a><code>"Boolean"</code> == "bool"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/6"></a><code>"Uuid"</code> == "Guid"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/7"></a><code>"Instant"</code> == "DateTimeOffset"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/8"></a><code>"LocalDateTime"</code> == "System.DateTime"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/9"></a><code>"Date"</code> == "DateOnly"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/10"></a><code>"Time"</code> == "TimeOnly"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/11"></a><code>"Duration"</code> == "TimeSpan"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/12"></a><code>"CalendarDuration"</code> == "Trulic.Runtime.CalendarDuration"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/13"></a><code>"DayOfWeek"</code> == "Trulic.Runtime.DayOfWeek"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/14"></a><code>"Zone"</code> == "Trulic.Runtime.Zone"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/15"></a><code>"Collation"</code> == "Trulic.Runtime.Collation"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/16"></a><code>"Void"</code> == "void"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/17"></a><code>"Bytes"</code> == "TrulicBytes"</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/CsType/verify/1/row/18"></a><code>"Invoice"</code> == "Invoice"</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 18 outcomes · 18 by rows · CC 18</p>
+<p><strong>Mutation:</strong> no variants</p>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable" data-name="isorderable">
+<p><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/declarations/function/49734f7264657261626c65"></a></p>
+<h3><code>pure IsOrderable</code>(name: <code>String</code>): <code>Boolean</code></h3>
+<p>Whether the runtime type for a built-in scalar implements IComparable.
+Bytes stays orderless although its host wrapper could gain unrelated members.</p>
+<p><strong>Rule:</strong> cases of <code>name</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>"Integer"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/1">"orderable runtime scalars", row 1</a></td></tr>
+<tr><td><code>"Decimal"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/2">"orderable runtime scalars", row 2</a></td></tr>
+<tr><td><code>"Rational"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/3">"orderable runtime scalars", row 3</a></td></tr>
+<tr><td><code>"String"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/4">"orderable runtime scalars", row 4</a></td></tr>
+<tr><td><code>"Boolean"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/5">"orderable runtime scalars", row 5</a></td></tr>
+<tr><td><code>"Uuid"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/6">"orderable runtime scalars", row 6</a></td></tr>
+<tr><td><code>"Instant"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/7">"orderable runtime scalars", row 7</a></td></tr>
+<tr><td><code>"LocalDateTime"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/8">"orderable runtime scalars", row 8</a></td></tr>
+<tr><td><code>"Date"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/9">"orderable runtime scalars", row 9</a></td></tr>
+<tr><td><code>"Time"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/10">"orderable runtime scalars", row 10</a></td></tr>
+<tr><td><code>"Duration"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/11">"orderable runtime scalars", row 11</a></td></tr>
+<tr><td><code>_</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/12">"orderable runtime scalars", row 12</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/13">"orderable runtime scalars", row 13</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/14">"orderable runtime scalars", row 14</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/15">"orderable runtime scalars", row 15</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/16">"orderable runtime scalars", row 16</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/17">"orderable runtime scalars", row 17</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/18">"orderable runtime scalars", row 18</a></td></tr>
+</tbody>
+</table>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>orderable runtime scalars</strong> <em>[verified]</em> — listed examples checked
+<ul>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/1"></a><code>"Integer"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/2"></a><code>"Decimal"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/3"></a><code>"Rational"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/4"></a><code>"String"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/5"></a><code>"Boolean"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/6"></a><code>"Uuid"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/7"></a><code>"Instant"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/8"></a><code>"LocalDateTime"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/9"></a><code>"Date"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/10"></a><code>"Time"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/11"></a><code>"Duration"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/12"></a><code>"Bytes"</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/13"></a><code>"Locale"</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/14"></a><code>"DayOfWeek"</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/15"></a><code>"Zone"</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/16"></a><code>"CalendarDuration"</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/17"></a><code>"Collation"</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsOrderable/verify/1/row/18"></a><code>"ExternFault"</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 12 outcomes · 12 by rows · CC 12</p>
+<p><strong>Mutation:</strong> 12 variants · 12 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter" data-name="needsfieldconverter">
+<p><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/declarations/function/4e656564734669656c64436f6e766572746572"></a></p>
+<h3><code>pure NeedsFieldConverter</code>(name: <code>String</code>, opaque: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>Field types that need Trulic wire handling, exact numeric validation, or
+the boundary text rule of a time scalar (IsTimeScalar).</p>
+<p><strong>Rule:</strong> cases of <code>name</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>"Map"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/1">"wire forms", row 1</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/12">"wire forms", row 12</a></td></tr>
+<tr><td><code>"Rational"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/13">"wire forms", row 13</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/2">"wire forms", row 2</a></td></tr>
+<tr><td><code>"Decimal"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/14">"wire forms", row 14</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/3">"wire forms", row 3</a></td></tr>
+<tr><td><code>_</code></td><td><code>opaque || IsTimeScalar(name)</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/10">"wire forms", row 10</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/11">"wire forms", row 11</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/15">"wire forms", row 15</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/16">"wire forms", row 16</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/17">"wire forms", row 17</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/4">"wire forms", row 4</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/5">"wire forms", row 5</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/6">"wire forms", row 6</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/7">"wire forms", row 7</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/8">"wire forms", row 8</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/9">"wire forms", row 9</a></td></tr>
+</tbody>
+</table>
+<p><strong>Calls:</strong> <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/declarations/function/497354696d655363616c6172">Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar</a></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>wire forms</strong> <em>[verified]</em> — listed examples checked
+<ul>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/1"></a><code>("Map", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/2"></a><code>("Rational", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/3"></a><code>("Decimal", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/4"></a><code>("Instant", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/5"></a><code>("LocalDateTime", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/6"></a><code>("Duration", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/7"></a><code>("Date", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/8"></a><code>("Time", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/9"></a><code>("List", false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/10"></a><code>("String", false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/11"></a><code>("T", false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/12"></a><code>("Map", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/13"></a><code>("Rational", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/14"></a><code>("Decimal", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/15"></a><code>("List", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/16"></a><code>("String", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/17"></a><code>("T", true)</code> == true</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 4 outcomes · 4 by rows · CC 4</p>
+<p><strong>Mutation:</strong> 4 variants · 4 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter" data-name="needsboundaryfieldconverter">
+<p><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/declarations/function/4e65656473426f756e646172794669656c64436f6e766572746572"></a></p>
+<h3><code>pure NeedsBoundaryFieldConverter</code>(name: <code>String</code>, genericCase: <code>Boolean</code>): <code>Boolean</code></h3>
+<p>Fields whose wire form needs the boundary parser in a shape or entity,
+or in a generic union case.</p>
+<p><strong>Rule:</strong> cases of <code>name</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>"Option"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/1">"host fields", row 1</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/9">"host fields", row 9</a></td></tr>
+<tr><td><code>"List"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/10">"host fields", row 10</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/2">"host fields", row 2</a></td></tr>
+<tr><td><code>"Map"</code></td><td><code>genericCase</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/11">"host fields", row 11</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/7">"host fields", row 7</a></td></tr>
+<tr><td><code>"String"</code></td><td><code>!genericCase</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/12">"host fields", row 12</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/3">"host fields", row 3</a></td></tr>
+<tr><td><code>"Integer"</code></td><td><code>!genericCase</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/13">"host fields", row 13</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/4">"host fields", row 4</a></td></tr>
+<tr><td><code>"Boolean"</code></td><td><code>!genericCase</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/14">"host fields", row 14</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/5">"host fields", row 5</a></td></tr>
+<tr><td><code>"Uuid"</code></td><td><code>!genericCase</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/15">"host fields", row 15</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/6">"host fields", row 6</a></td></tr>
+<tr><td><code>_</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/16">"host fields", row 16</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/8">"host fields", row 8</a></td></tr>
+</tbody>
+</table>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>host fields</strong> <em>[verified]</em> — listed examples checked
+<ul>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/1"></a><code>("Option", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/2"></a><code>("List", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/3"></a><code>("String", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/4"></a><code>("Integer", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/5"></a><code>("Boolean", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/6"></a><code>("Uuid", false)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/7"></a><code>("Map", false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/8"></a><code>("Zone", false)</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/9"></a><code>("Option", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/10"></a><code>("List", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/11"></a><code>("Map", true)</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/12"></a><code>("String", true)</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/13"></a><code>("Integer", true)</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/14"></a><code>("Boolean", true)</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/15"></a><code>("Uuid", true)</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsBoundaryFieldConverter/verify/1/row/16"></a><code>("Zone", true)</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 8 outcomes · 8 by rows · CC 8</p>
+<p><strong>Mutation:</strong> 7 variants · 7 by rows</p>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar" data-name="istimescalar">
+<p><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/declarations/function/497354696d655363616c6172"></a></p>
+<h3><code>pure IsTimeScalar</code>(name: <code>String</code>): <code>Boolean</code></h3>
+<p>The time scalars, whose boundary text rule (an Instant only with an
+offset, a LocalDateTime only without one, an ISO 8601 Duration) the
+host's own JSON converter does not follow.</p>
+<p><strong>Rule:</strong> cases of <code>name</code></p>
+<table>
+<thead>
+<tr><th>case</th><th>result</th><th>shown by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>"Instant"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/1">"time scalars", row 1</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/4">"wire forms", row 4</a></td></tr>
+<tr><td><code>"LocalDateTime"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/2">"time scalars", row 2</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/5">"wire forms", row 5</a></td></tr>
+<tr><td><code>"Duration"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/3">"time scalars", row 3</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/6">"wire forms", row 6</a></td></tr>
+<tr><td><code>"Date"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/4">"time scalars", row 4</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/7">"wire forms", row 7</a></td></tr>
+<tr><td><code>"Time"</code></td><td><code>true</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/5">"time scalars", row 5</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/8">"wire forms", row 8</a></td></tr>
+<tr><td><code>_</code></td><td><code>false</code></td><td><a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/6">"time scalars", row 6</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/7">"time scalars", row 7</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/8">"time scalars", row 8</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/10">"wire forms", row 10</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/11">"wire forms", row 11</a>, <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/NeedsFieldConverter/verify/1/row/9">"wire forms", row 9</a></td></tr>
+</tbody>
+</table>
+<p><strong>Called by Trulic functions:</strong> <a href="#m-Trulic.Compiler.Naming.TypeMappingPolicy/declarations/function/4e656564734669656c64436f6e766572746572">Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter</a></p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>time scalars</strong> <em>[verified]</em> — listed examples checked
+<ul>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/1"></a><code>"Instant"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/2"></a><code>"LocalDateTime"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/3"></a><code>"Duration"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/4"></a><code>"Date"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/5"></a><code>"Time"</code> == true</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/6"></a><code>"CalendarDuration"</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/7"></a><code>"Zone"</code> == false</li>
+<li><a id="m-Trulic.Compiler.Naming.TypeMappingPolicy/functions/IsTimeScalar/verify/1/row/8"></a><code>"String"</code> == false</li>
+</ul>
+</li>
+</ul>
+<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · CC 6</p>
+<p><strong>Mutation:</strong> 6 variants · 6 by rows</p>
+</div>
+<h2>Module evidence</h2>
+<p><strong>Evidence:</strong> 48 outcomes · 48 by rows · CC 48</p>
+<p><strong>Mutation:</strong> 29 variants · 29 by rows</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>

@@ -1,11 +1,11 @@
 using System.IO;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Mutation;
+using Trulic.Compiler.Lowering;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Lsp.Verification;

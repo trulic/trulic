@@ -4,8 +4,9 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -131,7 +132,7 @@ public static class TransitionAnalyzer
         {
             yield return new Diagnostic(
                 DiagnosticCodes.RetiredTransitionSpelling,
-                $"A transition row rejects `{CodeGen.TrulicExpressionFormatter.Format(value)}`, which is no longer " +
+                $"A transition row rejects `{Syntax.TrulicExpressionFormatter.Format(value)}`, which is no longer " +
                     "added to the error union; a transition refuses a state it lists no arrow from with " +
                     "the block's own `NotAllowed`",
                 DiagnosticSeverity.Error,
@@ -284,22 +285,22 @@ public static class TransitionAnalyzer
         foreach (var block in module.Declarations.Select(TransitionOwnership.BlockOf).OfType<TransitionsBlock>())
         foreach (var entry in block.Entries)
         {
-            var takesState = TransitionEmitter.EntryArguments(entry, block.Capabilities)
-                .Any(argument => argument.Kind == TransitionEmitter.EntryArgumentKind.State);
+            var takesState = TransitionSurface.EntryArguments(entry, block.Capabilities)
+                .Any(argument => argument.Kind == TransitionSurface.EntryArgumentKind.State);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var parameter in entry.Params)
             {
-                var name = CommonEmitter.EscapeCSharpIdentifier(parameter.Name);
+                var name = CSharpSpelling.EscapeCSharpIdentifier(parameter.Name);
                 var code = DiagnosticCodes.DuplicateDeclaration;
                 string taken;
-                if (takesState && name == TransitionEmitter.StateParameterName)
+                if (takesState && name == TransitionSurface.StateParameterName)
                 {
                     code = DiagnosticCodes.ReservedTransitionReceiverParameter;
                     taken = $"its state as '{parameter.Name}'";
                 }
                 else if (!seen.Add(name))
                     taken = $"a parameter named '{parameter.Name}'";
-                else if (block.Capabilities.FirstOrDefault(cap => CommonEmitter.CapabilityReference(cap) == name) is { } capability)
+                else if (block.Capabilities.FirstOrDefault(cap => CSharpSpelling.CapabilityReference(cap) == name) is { } capability)
                     taken = $"the capability '{capability}' as '{name}'";
                 else
                     continue;
@@ -501,7 +502,7 @@ public static class TransitionAnalyzer
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.InvalidTransitionState,
-                        $"Transition in {declKind} '{declName}' targets `{CodeGen.TrulicExpressionFormatter.Format(target)}`, " +
+                        $"Transition in {declKind} '{declName}' targets `{Syntax.TrulicExpressionFormatter.Format(target)}`, " +
                         $"a call of function '{string.Join(".", head.Parts)}', which builds no state of union " +
                         $"'{unionDecl.Name}' and enters none of its type cases",
                         DiagnosticSeverity.Error,
@@ -712,7 +713,7 @@ public static class TransitionAnalyzer
     private static IEnumerable<Diagnostic> GeneratedMemberNames(
         string declKind, string declName, IReadOnlyList<string> typeParams, TransitionsBlock transitions)
     {
-        var generated = Trulic.Compiler.CodeGen.TransitionEmitter.EmittedBlockMembers(declName, typeParams, transitions);
+        var generated = Lowering.TransitionSurface.EmittedBlockMembers(declName, typeParams, transitions);
         foreach (var entry in transitions.Entries)
         {
             if (!generated.TryGetValue(entry.Name, out var member)) continue;
@@ -1968,7 +1969,7 @@ public static class TransitionAnalyzer
         if (node is not LiteralExpr lit || lit.RawValue is not { Length: > 0 } raw)
             return false;
 
-        switch (CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(terminal))
+        switch (Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(terminal))
         {
             case "long":
             {
@@ -2739,7 +2740,7 @@ public static class TransitionAnalyzer
         {
             case LiteralKind.String:
                 return new CollidableLiteral(true, lit.Kind, lit.RawValue, default,
-                    $"\"{CodeGen.CommonEmitter.EscapeStringLiteral(lit.RawValue)}\"");
+                    $"\"{CSharpSpelling.EscapeStringLiteral(lit.RawValue)}\"");
             case LiteralKind.Integer or LiteralKind.Decimal:
                 return new CollidableLiteral(false, lit.Kind, "", Trulic.Runtime.Rational.ParseExact(lit.RawValue), lit.RawValue);
             case LiteralKind.HexByte when IntegerLiteralValue(lit, negative: false, lit.RawValue) is { } integer:

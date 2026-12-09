@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -96,17 +97,17 @@ internal sealed class CommonEmitContext
     private bool OwnsANameThisTierMapped(string name) =>
         _namesOwnedInCSharp is { } owned
         && owned.Contains(name)
-        && CommonEmitter.NamesThisTierMapped.Contains(name);
+        && HostTypeMapping.NamesThisTierMapped.Contains(name);
 
     internal string MapType(string trulicType)
     {
         if (OwnsANameThisTierMapped(trulicType))
             return trulicType;
-        return CommonEmitter.MapTypeBuiltIn(trulicType);
+        return HostTypeMapping.MapTypeBuiltIn(trulicType);
     }
 
     internal string? StringLiteralHostType(string? trulicType) =>
-        trulicType is not null && CommonEmitter.HasStringLiteralScalar(trulicType)
+        trulicType is not null && HostTypeMapping.HasStringLiteralScalar(trulicType)
             ? MapType(trulicType)
             : null;
 
@@ -129,31 +130,7 @@ internal sealed class CommonEmitContext
                 qualifyUserHead);
         }
 
-        if (typeRef.Name == "Option" && typeRef.TypeArgs.Count == 1)
-            return $"{EmittedTypeNames.Option}<{Recurse(typeRef.TypeArgs[0])}>";
-
-        if (typeRef.Name == "Result" && typeRef.TypeArgs.Count == 2)
-            return $"{EmittedTypeNames.Result}<{Recurse(typeRef.TypeArgs[0])}, {Recurse(typeRef.TypeArgs[1])}>";
-
-        if (typeRef.Name == "List" && typeRef.TypeArgs.Count == 1)
-            return $"{EmittedTypeNames.TrulicList}<{Recurse(typeRef.TypeArgs[0])}>";
-
-        if (typeRef.Name == "Map" && typeRef.TypeArgs.Count == 2)
-            return $"{EmittedTypeNames.TrulicMap}<{Recurse(typeRef.TypeArgs[0])}, {Recurse(typeRef.TypeArgs[1])}>";
-
-        var baseName = MapType(typeRef.Name);
-        if (context is not null && context.TraitNames.Contains(typeRef.Name))
-            baseName = EmittedTypeNames.ForTrait(typeRef.Name);
-        if (qualifyUserHead?.Invoke(typeRef.Name) is { } qualified)
-            baseName = qualified;
-
-        if (typeRef.TypeArgs.Count > 0)
-        {
-            var args = string.Join(", ", typeRef.TypeArgs.Select(Recurse));
-            return $"{baseName}<{args}>";
-        }
-
-        return baseName;
+        return HostTypeMapping.SpellType(typeRef, context, qualifyUserHead, Recurse, MapType);
     }
 
     internal string ResolveTypeName(string name) => ResolveType(TypeRef.Simple(name));
@@ -327,7 +304,7 @@ internal sealed class CommonEmitContext
             var attrName = _tagTypeNames is not null
                 && _tagTypeNames.TryGetValue(t.Name, out var resolvedTag)
                     ? resolvedTag
-                    : CommonEmitter.EscapeCSharpIdentifier(t.Name);
+                    : CSharpSpelling.EscapeCSharpIdentifier(t.Name);
             if (t.Args.Count == 0)
                 parts.Add($"[{target}: {attrName}]");
             else

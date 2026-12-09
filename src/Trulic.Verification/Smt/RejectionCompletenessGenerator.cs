@@ -2,9 +2,9 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.VerificationPolicy;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Verification.Smt;
 
@@ -249,7 +249,7 @@ internal static class RejectionCompletenessGenerator
                 if (exited)
                     skippedRoots.Add(item);
                 else
-                    exited = ExpressionEmitter.FallOff(item, analysis, literalConditions: true) is null;
+                    exited = BodyFlow.FallOff(item, analysis, literalConditions: true) is null;
             }
             CollectConstructions(block.TrailingExpr, constructions, shapeEntityNames, constructed, skippedRoots, analysis);
             if (exited && block.TrailingExpr is { } trailing)

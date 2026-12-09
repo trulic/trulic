@@ -1,7 +1,7 @@
 module Test.ExtensionReceiver
 
 rationale {
-    The receiver axis of `FunctionEmitter.EmitsAsExtensionMethod`: which first
+    The receiver axis of `FunctionSurface.EmitsAsExtensionMethod`: which first
     parameter types make an emitted signature carry `this`. C# refuses `this` on
     a primitive, so a function over one emits as a plain static method and a
     UFCS call to it must be lowered; a user-declared type emits as an extension

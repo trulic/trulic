@@ -1,7 +1,8 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Docs;
 
@@ -140,7 +141,7 @@ public static partial class DocSystemBuilder
     }
 
     private static string EnteredState(TransitionArrow arrow, AstNode target) =>
-        arrow.EnteredCase ?? CommonEmitter.ResolveVariantName(target);
+        arrow.EnteredCase ?? TransitionGraph.ResolveVariantName(target);
 
     private static List<DocFact> FactMembers(
         Context context, HandlesGroup group, IReadOnlyList<string>? states, string anchorBase,

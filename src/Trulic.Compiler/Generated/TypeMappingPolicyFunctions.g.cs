@@ -4,7 +4,7 @@ using System.Linq;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal;
 
-namespace Trulic.Compiler.CodeGen.TypeMappingPolicy;
+namespace Trulic.Compiler.Naming.TypeMappingPolicy;
 
 /// <remarks>
 /// <para><strong>Rationale:</strong></para>
@@ -32,7 +32,7 @@ public static class TypeMappingPolicyFunctions
     public static string CsType(string name)
     {
         #line default
-        #line 43 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        #line 43 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject0 = name;
         {
             if (@__trulic_match_subject0 is "Integer")
@@ -117,7 +117,7 @@ public static class TypeMappingPolicyFunctions
     public static bool IsOrderable(string name)
     {
         #line default
-        #line 89 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        #line 89 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject1 = name;
         {
             if (@__trulic_match_subject1 is "Integer")
@@ -178,7 +178,7 @@ public static class TypeMappingPolicyFunctions
     public static bool NeedsFieldConverter(string name, bool opaque)
     {
         #line default
-        #line 128 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        #line 128 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject2 = name;
         {
             if (@__trulic_match_subject2 is "Map")
@@ -207,7 +207,7 @@ public static class TypeMappingPolicyFunctions
     public static bool NeedsBoundaryFieldConverter(string name, bool genericCase)
     {
         #line default
-        #line 158 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        #line 158 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject3 = name;
         {
             if (@__trulic_match_subject3 is "Option")
@@ -253,7 +253,7 @@ public static class TypeMappingPolicyFunctions
     public static bool IsTimeScalar(string name)
     {
         #line default
-        #line 185 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        #line 185 "src/Trulic.Compiler/Naming/TypeMappingPolicy.trulic"
         string @__trulic_match_subject4 = name;
         {
             if (@__trulic_match_subject4 is "Instant")

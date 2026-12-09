@@ -1,6 +1,7 @@
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -889,7 +890,7 @@ public sealed partial class TypeChecker
         foreach (var param in func.Params)
         {
             CheckTypeRef(param.Type);
-            var emitted = CommonEmitter.EscapeCSharpIdentifier(param.Name);
+            var emitted = CSharpSpelling.EscapeCSharpIdentifier(param.Name);
             if (!seenParams.Add(emitted))
             {
                 _diagnostics.Add(new Diagnostic(
@@ -901,9 +902,9 @@ public sealed partial class TypeChecker
             else if (func.Kind == FunctionKind.Contextual
                      && func.Capabilities.FirstOrDefault(cap =>
                          Capabilities.Declared.Contains(cap)
-                         && CommonEmitter.CapabilityReference(cap) == emitted) is { } capability)
+                         && CSharpSpelling.CapabilityReference(cap) == emitted) is { } capability)
             {
-                var capParam = CommonEmitter.CapabilityReference(capability);
+                var capParam = CSharpSpelling.CapabilityReference(capability);
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
                     $"Function '{func.Name}' already takes the capability '{capability}' as '{capParam}'. Rename this parameter.",
@@ -1522,10 +1523,10 @@ public sealed partial class TypeChecker
 
     private void CheckInlineRejectionNames(TypeAliasDecl alias) =>
         CheckInlineRejectionNames("Alias", alias.Name, alias.Checks, inRecord: true,
-            [.. Trulic.Compiler.CodeGen.TypeEmitter.ReservedNames,
-             .. Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(
+            [.. ReservedMemberNames.AliasReservedNames,
+             .. ReservedMemberNames.GeneratedTypeNames(
                  alias.Name, RejectionForms.OwnerKey(_checkedModule?.Name, alias.Name), alias.Checks, DeclaredOwner),
-             .. Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers],
+             .. ReservedMemberNames.InlineRejectionRecordMembers],
             "is a name the alias already has as a type");
 
     private void CheckInlineRejectionNames(AstNode record)
@@ -1534,8 +1535,8 @@ public sealed partial class TypeChecker
             return;
         var (examples, reserved, transitions, typeParams) = record switch
         {
-            ShapeDecl shape => (shape.Examples, Trulic.Compiler.CodeGen.ShapeEmitter.ReservedNames, shape.Transitions, shape.TypeParams),
-            EntityDecl entity => (entity.Examples, Trulic.Compiler.CodeGen.EntityEmitter.ReservedNames, entity.Transitions, entity.TypeParams),
+            ShapeDecl shape => (shape.Examples, ReservedMemberNames.ShapeReservedNames, shape.Transitions, shape.TypeParams),
+            EntityDecl entity => (entity.Examples, ReservedMemberNames.EntityReservedNames, entity.Transitions, entity.TypeParams),
             _ => throw new InvalidOperationException(),
         };
         var taken = new HashSet<string>(StringComparer.Ordinal);
@@ -1545,9 +1546,9 @@ public sealed partial class TypeChecker
             foreach (var field in owner.Fields)
                 taken.Add(field.Name);
         }
-        taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.GeneratedTypeNames(
+        taken.UnionWith(ReservedMemberNames.GeneratedTypeNames(
             owner.Name, RejectionForms.OwnerKey(_checkedModule?.Name, owner.Name), owner.Checks, DeclaredOwner));
-        taken.UnionWith(Trulic.Compiler.CodeGen.TypeEmitter.InlineRejectionRecordMembers);
+        taken.UnionWith(ReservedMemberNames.InlineRejectionRecordMembers);
         foreach (var example in examples)
             taken.Add(example.Name);
         if (transitions is not null && TransitionOwnership.GeneratesCommands(transitions, typeParams))
@@ -1584,7 +1585,7 @@ public sealed partial class TypeChecker
                 });
                 continue;
             }
-            if (inRecord && string.Equals(form.Variant, CommonEmitter.RecordForbiddenMember, StringComparison.Ordinal))
+            if (inRecord && string.Equals(form.Variant, ReservedMemberNames.RecordForbiddenMember, StringComparison.Ordinal))
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
@@ -1597,7 +1598,7 @@ public sealed partial class TypeChecker
                 });
                 continue;
             }
-            if (CommonEmitter.HiddenObjectMembers.Contains(form.Variant))
+            if (ReservedMemberNames.HiddenObjectMembers.Contains(form.Variant))
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
@@ -1715,7 +1716,7 @@ public sealed partial class TypeChecker
     {
         if (analysis.Typed.TypeOf(head) is not { } value)
             return null;
-        var spelled = RejectionForms.Resolve(head)?.Spelling ?? CodeGen.TrulicExpressionFormatter.Format(head);
+        var spelled = RejectionForms.Resolve(head)?.Spelling ?? Syntax.TrulicExpressionFormatter.Format(head);
         var field = (head is CallExpr call ? call.Target : head) switch
         {
             QualifiedIdentifierExpr path when analysis.Typed.PathHeadSymbolOf(path) is Analysis.Binding.Symbol.Field => path.Parts[0],

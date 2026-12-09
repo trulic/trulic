@@ -469,7 +469,7 @@ public static class ScalarEqualityAnalyzer
         if (analysis.ResolveBaseType(element)?.Base.Type.Name is not { } elementBase)
             return null;
         (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)? bounds =
-            CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(elementBase) switch
+            Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(elementBase) switch
             {
                 "long" => (long.MinValue, long.MaxValue),
                 "decimal" => (new System.Numerics.BigInteger(decimal.MinValue),
@@ -494,7 +494,7 @@ public static class ScalarEqualityAnalyzer
         {
             UnaryExpr { Operand: LiteralExpr lit } u => u.Operator + lit.RawValue,
             LiteralExpr lit => lit.RawValue,
-            _ => CodeGen.TrulicExpressionFormatter.Format(payload),
+            _ => Syntax.TrulicExpressionFormatter.Format(payload),
         };
         for (var layer = 0; layer < depth; layer++)
             inner = $"Some({inner})";

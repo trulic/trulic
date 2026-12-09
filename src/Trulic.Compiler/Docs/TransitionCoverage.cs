@@ -1,8 +1,9 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Syntax;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Docs;
 
 internal static class TransitionCoverage
 {
@@ -57,7 +58,7 @@ internal static class TransitionCoverage
                 .ToList();
             foreach (var arrow in chain)
             {
-                var to = arrow.EnteredCase ?? (arrow.TargetVariant is { } entered ? CommonEmitter.ResolveVariantName(entered) : state);
+                var to = arrow.EnteredCase ?? (arrow.TargetVariant is { } entered ? TransitionGraph.ResolveVariantName(entered) : state);
                 steps.Add(new Step(
                     to,
                     arrow.IsUnchanged,

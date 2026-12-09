@@ -36,14 +36,6 @@ public static class ManifestEmitter
         new ManifestEmitSession().Emit(
             module, importedModules, sourceFile, config, precomputedTargetHashes, calleeEmits, prepared);
 
-    internal static bool HasVerifyRows(ModuleDecl module) =>
-        ManifestEmitSession.HasVerifyRows(module);
-
-    internal static bool EmitsManifest(ModuleDecl module, IReadOnlyList<ModuleDecl> modules) =>
-        ManifestEmitSession.EmitsManifest(module, modules);
-
-    internal static string? CapabilityContextAccess(string capability) =>
-        ManifestEmitSession.CapabilityContextAccess(capability);
 
     internal static TypeRef? CapabilityTypeRef(string capability) =>
         ManifestEmitSession.CapabilityTypeRef(capability);

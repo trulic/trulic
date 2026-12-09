@@ -2,11 +2,11 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Smt;
 using Xunit;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Verification.Tests.Smt;
 

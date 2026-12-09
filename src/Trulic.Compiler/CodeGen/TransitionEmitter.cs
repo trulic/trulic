@@ -1,6 +1,8 @@
 using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -124,22 +126,8 @@ internal sealed class TransitionEmitSession
     private string ParamChecks(IReadOnlyList<ParamDecl> parameters, string indent) =>
         string.Concat(CheckedParams(parameters).Select(entry =>
             entry.AtRunTime
-                ? ExpressionEmitSession.RuntimeEntryWalk(CommonEmitter.EscapeCSharpIdentifier(entry.Param.Name), indent)
-                : Expressions.EntryWalk(entry.Type, CommonEmitter.EscapeCSharpIdentifier(entry.Param.Name), indent)));
-
-    internal static UnionDecl? GovernedUnion(
-        IReadOnlyList<FieldDecl> fields,
-        TransitionsBlock? transitions,
-        ModuleDecl module,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
-    {
-        if (transitions?.TargetField is not { } field
-            || fields.FirstOrDefault(f => f.Name == field)?.Type.Name is not { } typeName)
-            return null;
-        var simple = typeName.Contains('.') ? typeName.Substring(typeName.LastIndexOf('.') + 1) : typeName;
-        return VariantDomains.TypeDeclaringModule(module, simple, moduleLookup)?.Declarations
-            .FirstOrDefault(d => VariantDomains.DeclaredTypeName(d) == simple) as UnionDecl;
-    }
+                ? ExpressionEmitSession.RuntimeEntryWalk(CSharpSpelling.EscapeCSharpIdentifier(entry.Param.Name), indent)
+                : Expressions.EntryWalk(entry.Type, CSharpSpelling.EscapeCSharpIdentifier(entry.Param.Name), indent)));
 
     internal string AuthorErrorOf(TransitionsBlock transitions)
     {
@@ -254,7 +242,7 @@ internal sealed class TransitionEmitSession
     {
         if (_session.IsProductionEmit) return;
         var vc = EmittedTypeNames.VerificationContext;
-        sb.AppendLine($"        long __call = {vc}.IsActive ? {vc}.EnterCall(\"{CommonEmitter.EscapeStringLiteral(_coverageOwner!)}\", 0, new object?[] {{ {string.Join(", ", arguments)} }}) : -1;");
+        sb.AppendLine($"        long __call = {vc}.IsActive ? {vc}.EnterCall(\"{CSharpSpelling.EscapeStringLiteral(_coverageOwner!)}\", 0, new object?[] {{ {string.Join(", ", arguments)} }}) : -1;");
         sb.AppendLine("        long __line = 0;");
         sb.AppendLine("        try");
         sb.AppendLine("        {");
@@ -340,7 +328,7 @@ internal sealed class TransitionEmitSession
             }
         }
 
-        var plan = PlanOf(typeParams, trans);
+        var plan = TransitionSurface.PlanOf(typeParams, trans);
         if (plan.IsTerminal)
             EmitIsTerminal(sb, declName, typeParams, declarationTypeParameterNames, fields, trans, stateUnion);
 
@@ -378,90 +366,21 @@ internal sealed class TransitionEmitSession
             }
     }
 
-    internal sealed record BlockPlan(
-        bool IsTerminal, bool InitialRecord, bool SeedState, bool Commands, bool CommandReplay, bool Facts);
-
-    internal static BlockPlan PlanOf(IReadOnlyList<string> typeParams, TransitionsBlock block)
-    {
-        var initialRecord = TransitionOwnership.GeneratesInitial(block, typeParams) && block.InitRecord is not null;
-        var seedState = !initialRecord && block.TargetField is null && block.InitState is not null;
-        var commands = TransitionOwnership.GeneratesCommands(block, typeParams);
-        return new BlockPlan(
-            IsTerminal: !block.WholeRecord,
-            InitialRecord: initialRecord,
-            SeedState: seedState,
-            Commands: commands,
-            CommandReplay: commands
-                && (initialRecord || seedState || (block.TargetField is null && block.Entries.Any(e => e.IsCreation))),
-            Facts: typeParams.Count == 0 && block.Handles.Count > 0);
-    }
-
-    internal static IReadOnlyDictionary<string, string> EmittedBlockMembers(
-        string declName, IReadOnlyList<string> typeParams, TransitionsBlock block)
-    {
-        var plan = PlanOf(typeParams, block);
-        var members = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            // A method named as its class is CS0542 (#1241).
-            [declName + "Transitions"] = $"the generated class `{declName}Transitions` its entries sit in",
-        };
-        if (plan.IsTerminal)
-            members["IsTerminal"] = "`IsTerminal(state)`";
-        if (plan.InitialRecord)
-            members["Initial"] = "`Initial`, the record its `init` seeds";
-        if (plan.Facts)
-        {
-            members["Apply"] = "`Apply(state, fact)`";
-            members["Replay"] = "`Replay(state, facts)`";
-        }
-        if (plan.Commands)
-        {
-            members["Apply"] = "`Apply(state, command)`";
-            members[CommandUnion] = "the nested `Command` union";
-        }
-        if (plan.CommandReplay)
-            members["Replay"] = "`Replay(commands)`";
-        foreach (var entry in block.Entries)
-        {
-            var question = CanName(entry.Name);
-            if (!members.ContainsKey(question))
-                members[question] = $"`{question}`, the question of `{entry.Name}`";
-        }
-        return members;
-    }
-
-    internal const string StateParameterName = "self";
-
-    internal static IEnumerable<(TransitionEmitter.EntryArgumentKind Kind, int Index)> EntryArguments(
-        TransitionEntry entry, IReadOnlyList<string> capabilities)
-    {
-        if (!entry.IsCreation)
-            yield return (TransitionEmitter.EntryArgumentKind.State, 0);
-        for (var i = 0; i < entry.Params.Count; i++)
-            yield return (TransitionEmitter.EntryArgumentKind.Parameter, i);
-        for (var i = 0; i < capabilities.Count; i++)
-            yield return (TransitionEmitter.EntryArgumentKind.Capability, i);
-    }
-
     private static string EntryArgumentReference(
-        TransitionEntry entry, IReadOnlyList<string> capabilities, (TransitionEmitter.EntryArgumentKind Kind, int Index) argument) =>
+        TransitionEntry entry, IReadOnlyList<string> capabilities, (TransitionSurface.EntryArgumentKind Kind, int Index) argument) =>
         argument.Kind switch
         {
-            TransitionEmitter.EntryArgumentKind.State => StateParameterName,
-            TransitionEmitter.EntryArgumentKind.Parameter => CommonEmitter.EscapeCSharpIdentifier(entry.Params[argument.Index].Name),
-            _ => CommonEmitter.CapabilityReference(capabilities[argument.Index]),
+            TransitionSurface.EntryArgumentKind.State => TransitionSurface.StateParameterName,
+            TransitionSurface.EntryArgumentKind.Parameter => CSharpSpelling.EscapeCSharpIdentifier(entry.Params[argument.Index].Name),
+            _ => CSharpSpelling.CapabilityReference(capabilities[argument.Index]),
         };
-
-    internal static bool EmitsParameterlessMethod(
-        TransitionEntry entry, IReadOnlyList<string> typeParams, TransitionsBlock block) =>
-        typeParams.Count == 0 && !EntryArguments(entry, block.Capabilities).Any();
 
     private void EmitInitial(
         StringBuilder sb, string selfType, IReadOnlyList<FieldDecl> fields, IReadOnlyList<FieldAssignment> record)
     {
         var args = fields.Select(field =>
             record.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == field.Name) is { } assignment
-                ? $"{CommonEmitter.EscapeCSharpIdentifier(field.Name)}: {Expressions.EmitCoerced(assignment.Value, field.Type)}"
+                ? $"{CSharpSpelling.EscapeCSharpIdentifier(field.Name)}: {Expressions.EmitCoerced(assignment.Value, field.Type)}"
                 : null)
             .Where(arg => arg is not null);
         sb.AppendLine("    /// <summary>The record the block's <c>init</c> seeds.</summary>");
@@ -519,10 +438,10 @@ internal sealed class TransitionEmitSession
             sb.AppendLine("            {");
             // Typed, as every local the emitter writes is: the host infers no type.
             foreach (var binding in hoisted)
-                sb.AppendLine($"                {backing} {CommonEmitter.EscapeCSharpIdentifier(binding)} = __fact;");
+                sb.AppendLine($"                {backing} {CSharpSpelling.EscapeCSharpIdentifier(binding)} = __fact;");
             string? HeadOf(TransitionEntry fact) =>
                 BindingHead(fact) is { } binds ? Expressions.EmitTransitionPattern(binds)
-                : fact.Binding is { } whole && patternNames.Contains(whole) ? FactPattern(CommonEmitter.EscapeCSharpIdentifier(whole))
+                : fact.Binding is { } whole && patternNames.Contains(whole) ? FactPattern(CSharpSpelling.EscapeCSharpIdentifier(whole))
                 : null;
             var tupled = arrows.Any(pair => HeadOf(pair.Fact) is not null);
             sb.AppendLine(tupled
@@ -652,7 +571,7 @@ internal sealed class TransitionEmitSession
             transitions.Entries.Select(entry => (
                 entry.Name,
                 (IReadOnlyList<FieldDecl>)entry.Params
-                    .Select(p => new FieldDecl(CommandField(entry, p), p.Type, p.Tags, null, null, p.Location))
+                    .Select(p => new FieldDecl(TransitionSurface.CommandField(entry, p), p.Type, p.Tags, null, null, p.Location))
                     .ToList())),
             registry);
         var sb = new StringBuilder();
@@ -664,7 +583,7 @@ internal sealed class TransitionEmitSession
         StringBuilder sb, TransitionEntry entry, string typeParamList, string paramStr,
         IReadOnlyList<string> capabilities)
     {
-        var args = EntryArguments(entry, capabilities).Select(argument => EntryArgumentReference(entry, capabilities, argument));
+        var args = TransitionSurface.EntryArguments(entry, capabilities).Select(argument => EntryArgumentReference(entry, capabilities, argument));
         sb.AppendLine($"    public static bool {CanName(entry.Name)}{typeParamList}({paramStr}) => {entry.Name}{typeParamList}({string.Join(", ", args)}).IsOk;");
         sb.AppendLine();
     }
@@ -702,16 +621,6 @@ internal sealed class TransitionEmitSession
 
     private const string CommandUnion = TransitionOwnership.CommandUnion;
 
-    internal static readonly IReadOnlyCollection<string> ReservedCommandNames = [TransitionOwnership.CommandUnion];
-
-    internal static string CommandField(TransitionEntry entry, ParamDecl parameter)
-    {
-        var pascal = CommonEmitter.ToPascalCase(parameter.Name);
-        return string.Equals(pascal, entry.Name, StringComparison.Ordinal)
-            ? CommonEmitter.EscapeCSharpIdentifier(parameter.Name)
-            : pascal;
-    }
-
     private void EmitCommandUnion(
         StringBuilder sb, IReadOnlyList<TransitionEntry> commands, EmitContext? context,
         Func<TransitionEntry, string, string> attributes)
@@ -724,10 +633,10 @@ internal sealed class TransitionEmitSession
         foreach (var entry in commands)
         {
             var hiding = entry.Params
-                .Where(p => commands.Any(other => !ReferenceEquals(other, entry) && other.Name == CommandField(entry, p)))
+                .Where(p => commands.Any(other => !ReferenceEquals(other, entry) && other.Name == TransitionSurface.CommandField(entry, p)))
                 .ToList();
             var fields = string.Join(", ", entry.Params.Select(p =>
-                $"{(hiding.Contains(p) ? "" : attributes(entry, CommandField(entry, p)))}{Common.ResolveType(p.Type, context)} {CommandField(entry, p)}"));
+                $"{(hiding.Contains(p) ? "" : attributes(entry, TransitionSurface.CommandField(entry, p)))}{Common.ResolveType(p.Type, context)} {TransitionSurface.CommandField(entry, p)}"));
             sb.AppendLine();
             sb.AppendLine($"        /// <summary>The <c>{entry.Name}</c> transition.</summary>");
             if (hiding.Count == 0)
@@ -739,7 +648,7 @@ internal sealed class TransitionEmitSession
             sb.AppendLine("        {");
             foreach (var parameter in hiding)
             {
-                var field = CommandField(entry, parameter);
+                var field = TransitionSurface.CommandField(entry, parameter);
                 sb.AppendLine($"            {attributes(entry, field)}public new {Common.ResolveType(parameter.Type, context)} {field} {{ get; init; }} = {field};");
             }
             sb.AppendLine("        }");
@@ -755,7 +664,7 @@ internal sealed class TransitionEmitSession
         if (commands.Count == 0) return;
         var parameters = new List<string> { $"{selfType} self", $"{commandType} command" };
         parameters.AddRange(capabilities.Select(CommonEmitter.CapabilityParameter));
-        var capabilityArgs = capabilities.Select(CommonEmitter.CapabilityReference).ToList();
+        var capabilityArgs = capabilities.Select(CSharpSpelling.CapabilityReference).ToList();
         sb.AppendLine("    /// <summary>Runs the transition <paramref name=\"command\"/> names on <paramref name=\"self\"/>.</summary>");
         var checks = _entryChecks;
         if (checks is not null)
@@ -785,7 +694,7 @@ internal sealed class TransitionEmitSession
                 continue;
             }
             var args = new List<string> { "self" };
-            args.AddRange(entry.Params.Select(p => $"__command.{CommandField(entry, p)}"));
+            args.AddRange(entry.Params.Select(p => $"__command.{TransitionSurface.CommandField(entry, p)}"));
             args.AddRange(capabilityArgs);
             var binder = entry.Params.Count == 0 ? " _" : " __command";
             var target = checks is null ? entry.Name : BodyName(entry.Name);
@@ -805,7 +714,7 @@ internal sealed class TransitionEmitSession
             var entry = commands[index];
             var command = $"__command{index}";
             var walks = string.Concat(Expressions.EntryCheckedParams(entry.Params).Select(checkedParam =>
-                Expressions.EntryWalk(checkedParam.Type, $"{command}.{CommandField(entry, checkedParam.Param)}", "            ")));
+                Expressions.EntryWalk(checkedParam.Type, $"{command}.{TransitionSurface.CommandField(entry, checkedParam.Param)}", "            ")));
             if (walks.Length == 0)
                 continue;
             sb.AppendLine($"        if (command is {commandType}.{entry.Name} {command})");
@@ -823,7 +732,7 @@ internal sealed class TransitionEmitSession
         var parameters = new List<string> { $"{EmittedFrameworkTypeNames.IEnumerable}<{commandType}> commands" };
         parameters.AddRange(capabilities.Select(CommonEmitter.CapabilityParameter));
         var applyArgs = new List<string> { "__state", "__command" };
-        applyArgs.AddRange(capabilities.Select(CommonEmitter.CapabilityReference));
+        applyArgs.AddRange(capabilities.Select(CSharpSpelling.CapabilityReference));
         var result = $"{EmittedTypeNames.Result}<{selfType}, {channel}>";
         sb.AppendLine("    /// <summary>Applies <paramref name=\"commands\"/> in order from the block's <c>init</c>; the first rejection is the result.</summary>");
         sb.AppendLine($"    public static {result} Replay({string.Join(", ", parameters)})");
@@ -850,7 +759,7 @@ internal sealed class TransitionEmitSession
     {
         var parameters = new List<string> { $"{EmittedFrameworkTypeNames.IEnumerable}<{commandType}> commands" };
         parameters.AddRange(capabilities.Select(CommonEmitter.CapabilityParameter));
-        var capabilityArgs = capabilities.Select(CommonEmitter.CapabilityReference).ToList();
+        var capabilityArgs = capabilities.Select(CSharpSpelling.CapabilityReference).ToList();
         var applyArgs = new List<string> { "__state", "__command" };
         applyArgs.AddRange(capabilityArgs);
         var result = $"{EmittedTypeNames.Result}<{selfType}, {channel}>";
@@ -873,7 +782,7 @@ internal sealed class TransitionEmitSession
         sb.AppendLine("                {");
         foreach (var entry in commands.Where(e => e.IsCreation))
         {
-            var args = entry.Params.Select(p => $"__create.{CommandField(entry, p)}").Concat(capabilityArgs);
+            var args = entry.Params.Select(p => $"__create.{TransitionSurface.CommandField(entry, p)}").Concat(capabilityArgs);
             var binder = entry.Params.Count == 0 ? " _" : " __create";
             var target = _entryChecks is null ? entry.Name : BodyName(entry.Name);
             sb.AppendLine($"                    {commandType}.{entry.Name}{binder} => {target}({string.Join(", ", args)}),");
@@ -974,7 +883,7 @@ internal sealed class TransitionEmitSession
 
         var locals = new HashSet<string>(StringComparer.Ordinal) { "self" };
         foreach (var p in entry.Params) locals.Add(p.Name);
-        foreach (var cap in capabilities) locals.Add(CommonEmitter.CapabilityReference(cap));
+        foreach (var cap in capabilities) locals.Add(CSharpSpelling.CapabilityReference(cap));
 
         var claimed = new HashSet<string>(locals, StringComparer.Ordinal);
         claimed.UnionWith(typeParams.Select(typeParam =>
@@ -1028,17 +937,17 @@ internal sealed class TransitionEmitSession
     {
         var creation = entry.IsCreation;
 
-        var arguments = EntryArguments(entry, capabilities).ToList();
+        var arguments = TransitionSurface.EntryArguments(entry, capabilities).ToList();
         string Parameter(ParamDecl p)
         {
             var tagAttrs = Common.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
             var paramType = Common.ResolveType(p.Type, context, n => Respell(renames, n));
-            return $"{tagAttrs}{paramType} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}";
+            return $"{tagAttrs}{paramType} {CSharpSpelling.EscapeCSharpIdentifier(p.Name)}";
         }
         var parameters = arguments.Select(argument => argument.Kind switch
         {
-            TransitionEmitter.EntryArgumentKind.State => $"{selfType} {StateParameterName}",
-            TransitionEmitter.EntryArgumentKind.Parameter => Parameter(entry.Params[argument.Index]),
+            TransitionSurface.EntryArgumentKind.State => $"{selfType} {TransitionSurface.StateParameterName}",
+            TransitionSurface.EntryArgumentKind.Parameter => Parameter(entry.Params[argument.Index]),
             _ => CommonEmitter.CapabilityParameter(capabilities[argument.Index]),
         }).ToList();
 
@@ -1065,7 +974,7 @@ internal sealed class TransitionEmitSession
         sb.Append(CommonEmitter.EmitInstantParameterNormalization(entry.Params, "        "));
         sb.Append(CommonEmitter.EmitCapabilityInstantNormalization(capabilities, "        "));
         EmitSubjectMark(sb, replay: false);
-        OpenFrame(sb, result, Enumerable.Repeat("self", creation ? 0 : 1).Concat(entry.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name))), $"{selfType}, {errorType}");
+        OpenFrame(sb, result, Enumerable.Repeat("self", creation ? 0 : 1).Concat(entry.Params.Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name))), $"{selfType}, {errorType}");
 
         if (creation)
         {
@@ -1163,8 +1072,8 @@ internal sealed class TransitionEmitSession
         var instance = generic < 0 ? "" : state.Type[generic..];
         var args = new List<string> { state.Read };
         args.AddRange(entry.Params.Take(TransitionDecoration.LentParameterCount(entry, stateUnion))
-            .Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
-        args.AddRange(unionBlock.Capabilities.Select(CommonEmitter.CapabilityReference));
+            .Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name)));
+        args.AddRange(unionBlock.Capabilities.Select(CSharpSpelling.CapabilityReference));
         var lends = _unionLends;
         var unionChannel = lends ? errorType : $"{EmittedTypeNames.TransitionRejection}<{state.Type}, {EmittedTypeNames.NoRejection}>";
         var passedOn = lends

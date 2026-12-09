@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -9,7 +10,7 @@ public static class ScalarLiteralConstructors
 {
     public static IReadOnlyCollection<string> Names { get; } =
         new HashSet<string>(
-            CodeGen.CommonEmitter.StringLiteralScalarNames,
+            HostTypeMapping.StringLiteralScalarNames,
             System.StringComparer.Ordinal);
 
     internal static (string TypeName, LiteralExpr Literal)? Classify(

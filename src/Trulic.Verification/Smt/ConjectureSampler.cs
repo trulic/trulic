@@ -7,6 +7,8 @@ using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Syntax;
 using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Verification.Smt;

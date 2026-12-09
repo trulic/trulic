@@ -2,7 +2,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Docs;
 
 internal sealed class DocTaggedFields
 {

@@ -4,8 +4,10 @@ using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.MatchPatternPolicy;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -299,7 +301,7 @@ internal static class SurfaceRulesAnalyzer
                     foreach (var arm in match.Arms)
                     {
                         VisitMatch(arm.Guard, inStatementPosition: false, diagnostics);
-                        if (!inStatementPosition && !(ExpressionEmitter.CanEmit(arm.Body) || arm.Body is ItExpr or ExprStatement { Expression: ItExpr }))
+                        if (!inStatementPosition && !(BodyFlow.CanEmit(arm.Body) || arm.Body is ItExpr or ExprStatement { Expression: ItExpr }))
                         {
                             var kind = arm.Body switch
                             {
@@ -401,7 +403,7 @@ internal static class SurfaceRulesAnalyzer
         }
         if (value.Identity is BoundTypeIdentity.TypeParameter || slot.Identity is BoundTypeIdentity.TypeParameter) return false;
         if (value.Identity is BoundTypeIdentity.BuiltIn { Name: var vn } && slot.Identity is BoundTypeIdentity.BuiltIn { Name: var sn })
-            return !string.Equals(CommonEmitter.MapType(vn), CommonEmitter.MapType(sn), StringComparison.Ordinal);
+            return !string.Equals(HostTypeMapping.MapType(vn), HostTypeMapping.MapType(sn), StringComparison.Ordinal);
         return true;
     }
 

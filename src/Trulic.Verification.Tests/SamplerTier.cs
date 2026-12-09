@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Smt;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Verification.Tests;
 

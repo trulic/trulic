@@ -1,6 +1,6 @@
 using Trulic.Compiler.Ast;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Syntax;
 
 internal static class VerifyExpectationFormatter
 {

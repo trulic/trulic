@@ -5,9 +5,9 @@ using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Smt;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Verification.Mutation;
 

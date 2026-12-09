@@ -1,7 +1,8 @@
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -24,7 +25,7 @@ internal static class MemberSurfaceAnalyzer
         var builtInNamesOwnedInCSharp =
             VariantDomains.BuiltInNamesOwnedInCSharp(module, moduleLookup);
         var importedTypesByQualifier =
-            CodeGen.ExpressionEmitter.BuildImportedTypesByQualifier(module, moduleLookup);
+            ImportQualifiers.BuildImportedTypesByQualifier(module, moduleLookup);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
@@ -304,15 +305,15 @@ internal static class MemberSurfaceAnalyzer
         if (!valueHead)
         {
             if (analysis.HasTwoExampleRoots(path.Parts)) return null;
-            var emittedParts = CodeGen.ExpressionEmitter.EmittedPathParts(
+            var emittedParts = ImportQualifiers.EmittedPathParts(
                 path.Parts, analysis, importedTypesByQualifier);
             var emittedHead = emittedParts[0];
             var declaredStaticValue =
                 DeclaredStaticValue(symbols, emittedHead, emittedParts.ElementAtOrDefault(1));
             var emitterOwnsHead = declaredStaticValue
-                && (CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(emittedHead) == emittedHead
+                && (Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(emittedHead) == emittedHead
                     || (builtInNamesOwnedInCSharp.Contains(emittedHead)
-                        && CommonEmitter.NamesThisTierMapped.Contains(emittedHead)));
+                        && HostTypeMapping.NamesThisTierMapped.Contains(emittedHead)));
             if (SymbolTable.IsBuiltInTypeName(emittedHead)
                 && !emitterOwnsHead)
             {
@@ -470,7 +471,7 @@ internal static class MemberSurfaceAnalyzer
 
         if (receiver?.Identity is not BoundTypeIdentity.Declared declared
             || !SymbolTable.IsBuiltInTypeName(declared.Name, includeErrorTypes: true)
-            || CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(declared.Name)
+            || Naming.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(declared.Name)
                 == declared.Name)
         {
             return false;
@@ -480,7 +481,7 @@ internal static class MemberSurfaceAnalyzer
             return false;
 
         return !builtInNamesOwnedInCSharp.Contains(declared.Name)
-            || !CommonEmitter.NamesThisTierMapped.Contains(declared.Name);
+            || !HostTypeMapping.NamesThisTierMapped.Contains(declared.Name);
     }
 
     private static (string Member, SourceLocation Location)? StaticRefusal(
@@ -502,13 +503,13 @@ internal static class MemberSurfaceAnalyzer
         if (called)
         {
             if (parts.Count == 2
-                && (CodeGen.ExpressionEmitter.IntrinsicConstructorNames.Contains((head, member))
+                && (IntrinsicConstructorTable.IntrinsicConstructorNames.Contains((head, member))
                     || analysis.CallReturnTypeRef(path) is not null))
                 return null;
             return (parts[^1], SegmentLocation(path, sourceOffset + parts.Count - 1));
         }
 
-        var legalValue = CodeGen.ExpressionEmitter.IntrinsicValueDenotes(head, member) is not null
+        var legalValue = IntrinsicConstructorTable.IntrinsicValueDenotes(head, member) is not null
             || BuiltInVariant(head, member);
         if (!legalValue)
             return (member, SegmentLocation(path, sourceOffset + 1));

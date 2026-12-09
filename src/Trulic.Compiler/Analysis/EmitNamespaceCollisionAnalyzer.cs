@@ -1,7 +1,8 @@
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -148,7 +149,7 @@ public static class EmitNamespaceCollisionAnalyzer
             }
         }
 
-        if (ManifestEmitter.EmitsManifest(module, modules ?? [module]))
+        if (ManifestSurface.EmitsManifest(module, modules ?? [module]))
         {
             emitted.Add(new EmittedType(
                 EmittedTypeNames.ManifestSubNamespace + "." + EmittedTypeNames.ManifestClass,

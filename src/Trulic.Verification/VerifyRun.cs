@@ -22,8 +22,8 @@ public sealed record VerifyRun(
 
     public IReadOnlyList<string> ModulePaths { get; init; } = System.Array.Empty<string>();
 
-    public IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>> BranchTables { get; init; } =
-        new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>();
+    public IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>> BranchTables { get; init; } =
+        new Dictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>>();
 
     public IReadOnlyList<SkippedClaim> SkippedClaims { get; init; } = System.Array.Empty<SkippedClaim>();
 

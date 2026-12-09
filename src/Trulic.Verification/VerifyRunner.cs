@@ -6,11 +6,12 @@ using System.Runtime.Loader;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Smt;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification;
@@ -131,8 +132,8 @@ public static class VerifyRunner
             }
         }
 
-        IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>> branchTables =
-            new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>();
+        IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>> branchTables =
+            new Dictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>>();
 
         IReadOnlyList<SkippedClaim> skippedClaims = Array.Empty<SkippedClaim>();
         AnalysisResult? analysisResult = null;
@@ -151,7 +152,7 @@ public static class VerifyRunner
             {
                 Config = config,
                 StoppedBeforeRunning = StoppedBeforeRunning(
-                    execute, parsedModules.Any(m => ManifestEmitter.EmitsManifest(m, parsedModules)), executed),
+                    execute, parsedModules.Any(m => ManifestSurface.EmitsManifest(m, parsedModules)), executed),
                 ModuleDiagnostics = moduleDiagnostics,
                 ModuleFiles = moduleFiles,
                 Modules = parsedModules,
@@ -493,7 +494,7 @@ public static class VerifyRunner
 
     internal static IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> OutcomesTakenByRows(
         IReadOnlyList<VerificationResult> results,
-        IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>> branchTables)
+        IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>> branchTables)
     {
         var taken = new Dictionary<string, HashSet<Coverage.OutcomeKey>>(StringComparer.Ordinal);
         foreach (var row in Coverage.RowOutcomes.Of(results, branchTables))

@@ -2,6 +2,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Parsing;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -34,13 +35,13 @@ public static class UndefinedReferenceAnalyzer
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
         IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms,
         ModuleAnalysis? precomputedAnalysis,
-        CodeGen.EmitContext? precomputedEmitContext)
+        Naming.EmitContext? precomputedEmitContext)
     {
         var diagnostics = new List<Diagnostic>();
 
         var context = new Context(
             module, symbols, UfcsRewriter.BuildModuleLookup(allModules), diagnostics,
-            precomputedEmitContext ?? CodeGen.EmitContext.Build(allModules))
+            precomputedEmitContext ?? Naming.EmitContext.Build(allModules))
         {
             HandlingForms = handlingForms,
         };
@@ -465,7 +466,7 @@ public static class UndefinedReferenceAnalyzer
         SymbolTable Symbols,
         IReadOnlyDictionary<string, ModuleDecl> ModuleLookup,
         List<Diagnostic> Diagnostics,
-        CodeGen.EmitContext EmitContext)
+        Naming.EmitContext EmitContext)
     {
         public IReadOnlyDictionary<string, UfcsRewriter.ReceiverMember>? SelfMembers { get; set; }
 
@@ -578,7 +579,7 @@ public static class UndefinedReferenceAnalyzer
             }
 
             void Collect(TypeRef type) =>
-                CodeGen.CommonEmitter.ResolveType(type, context: null, head =>
+                HostTypeMapping.SpellType(type, context: null, head =>
                 {
                     heads.Add(head);
                     return null;

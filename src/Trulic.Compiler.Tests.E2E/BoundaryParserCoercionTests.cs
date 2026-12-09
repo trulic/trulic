@@ -4,9 +4,10 @@ using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Tests.E2E;
 

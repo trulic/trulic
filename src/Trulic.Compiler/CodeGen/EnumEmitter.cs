@@ -1,14 +1,11 @@
 using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
 public static class EnumEmitter
 {
-    internal static readonly IReadOnlyCollection<string> ReservedNames = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "Equals", "GetHashCode", "ToString", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize",
-    };
 
     internal static readonly IReadOnlyCollection<string> EmittedMemberNames =
         ["Format", "TryParse", "Parse", "ParseDraft", "ParseAt"];
@@ -69,7 +66,7 @@ public static class EnumEmitter
         return sb.ToString();
     }
 
-    private static string Quote(string s) => "\"" + CommonEmitter.EscapeStringLiteral(s) + "\"";
+    private static string Quote(string s) => "\"" + CSharpSpelling.EscapeStringLiteral(s) + "\"";
 
     private static void EmitFormat(StringBuilder sb, EnumDecl decl, CodeGenSession? session)
     {

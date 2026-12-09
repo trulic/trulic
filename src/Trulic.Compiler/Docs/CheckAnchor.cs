@@ -2,7 +2,7 @@ using System.Globalization;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Docs;
 
 internal static class CheckAnchor
 {
@@ -19,7 +19,7 @@ internal static class CheckAnchor
         var peers = block.Entries.Where(candidate => candidate.Name == entry.Name)
             .SelectMany(candidate => TransitionChains.Chain(candidate, chainSource))
             .Where(candidate => (candidate.EnteredCase
-                ?? (candidate.TargetVariant is { } entered ? CommonEmitter.ResolveVariantName(entered) : source)) == target)
+                ?? (candidate.TargetVariant is { } entered ? TransitionGraph.ResolveVariantName(entered) : source)) == target)
             .ToList();
         return peers.Count < 2 ? route
             : route + "/arrow/" + (peers.FindIndex(candidate => ReferenceEquals(candidate, arrow)) + 1).ToString(CultureInfo.InvariantCulture);

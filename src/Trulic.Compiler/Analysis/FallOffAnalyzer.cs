@@ -1,6 +1,6 @@
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -11,7 +11,7 @@ internal static class FallOffAnalyzer
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
             if (function.Body is not { } body
-                || ExpressionEmitter.FallOff(body, analysis) is not { } point)
+                || BodyFlow.FallOff(body, analysis) is not { } point)
                 continue;
             yield return new Diagnostic(
                 DiagnosticCodes.BodyEndsWithoutValue,

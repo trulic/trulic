@@ -6,13 +6,13 @@ using System.Collections.Generic;
 using System.Text.Json;
 using Trulic.Verification;
 using Trulic.Verification.Coverage;
-using Trulic.Compiler.CodeGen;
 using Trulic.Cli.ProofChecking;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Trulic.Cli.Commands;
 using Xunit;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Cli.Tests;
 

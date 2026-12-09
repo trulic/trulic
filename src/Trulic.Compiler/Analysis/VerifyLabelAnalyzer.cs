@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Runtime.Internal.Verification;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.Analysis;
 

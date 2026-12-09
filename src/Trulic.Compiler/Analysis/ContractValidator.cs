@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -191,7 +192,7 @@ public sealed class ContractValidator
             }
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ClosedRejectionSetViolation,
-                $"Rejection '{CodeGen.TrulicExpressionFormatter.Format(payload)}' reads a value of "
+                $"Rejection '{Syntax.TrulicExpressionFormatter.Format(payload)}' reads a value of "
                     + $"'{TransitionRejections.Spelling(own, analysis)}', not of '{spelled}', in {subject}",
                 DiagnosticSeverity.Error,
                 payload.Location));
@@ -393,7 +394,7 @@ public sealed class ContractValidator
             : ChannelObligationsOf(func, _analysis, _conversions, includeSingleOwner: true)?.HandedOn;
         if (declaredVariants is not null && !channels.HasProblem)
         {
-            var entry = CodeGen.ExpressionEmitter.EntryRejections(func, channels, _analysis!);
+            var entry = CheckCarriers.EntryRejections(func, channels, _analysis!);
             var dead = declaredVariants.Where(declared => !usedVariants.Contains(declared)
                 && !(handedOn?.Any(kind => kind.Variant.Name == declared) ?? false)
                 && !entry.Any(kind => kind.Variant.Name == declared)).ToList();
@@ -461,7 +462,7 @@ public sealed class ContractValidator
                 _diagnostics.Add(SymbolTable.PrivateReference(hidden, TypeChecker.BareVariantNameLocation(head)));
                 continue;
             }
-            var spelling = form?.Spelling ?? CodeGen.TrulicExpressionFormatter.Format(head);
+            var spelling = form?.Spelling ?? Syntax.TrulicExpressionFormatter.Format(head);
             var diagnostic = new Diagnostic(
                 DiagnosticCodes.ClosedRejectionSetViolation,
                 $"Rejection '{spelling}' in function '{func.Name}' is carried by no channel: the function declares no `rejects` clause",
@@ -641,7 +642,7 @@ public sealed class ContractValidator
             return known;
         // Preserve the channel on a cycle until semantic analysis reports it.
         cache.Add(function, []);
-        var entry = CodeGen.ExpressionEmitter.EntryRejections(function, channels, analysis, includeRecordChecks: false);
+        var entry = CheckCarriers.EntryRejections(function, channels, analysis, includeRecordChecks: false);
         if (entry.Count == 0)
             return entry;
 
@@ -696,7 +697,7 @@ public sealed class ContractValidator
                 DiagnosticSeverity.Error,
                 at));
         }
-        var entry = CodeGen.ExpressionEmitter.EntryRejections(func, judged.Channels, _analysis!);
+        var entry = CheckCarriers.EntryRejections(func, judged.Channels, _analysis!);
         bool IsDead(RejectionKind kind) => !judged.Raised.Any(k => k.SameAs(kind))
             && !judged.HandedOn.Any(k => k.SameAs(kind)) && !entry.Any(k => k.SameAs(kind));
 

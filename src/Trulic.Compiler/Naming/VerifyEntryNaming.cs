@@ -1,7 +1,7 @@
 using System.Text;
 using Trulic.Runtime.Internal.Verification;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Naming;
 
 public static class VerifyEntryNaming
 {

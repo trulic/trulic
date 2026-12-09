@@ -6,7 +6,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
@@ -14,6 +13,7 @@ using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
+using Trulic.Compiler.Naming;
 using Policy = Trulic.Lsp.MutationFeedbackPolicy;
 
 namespace Trulic.Lsp.Verification;

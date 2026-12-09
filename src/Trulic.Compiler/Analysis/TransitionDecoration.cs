@@ -1,6 +1,6 @@
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -50,13 +50,13 @@ public static class TransitionDecoration
             var governor = governors[0];
             var block = TransitionOwnership.BlockOf(governor.Host)!;
             var capabilities = graph.Capabilities.Except(block.Capabilities, StringComparer.Ordinal)
-                .ToLookup(CommonEmitter.CapabilityReference, StringComparer.Ordinal);
+                .ToLookup(CSharpSpelling.CapabilityReference, StringComparer.Ordinal);
 
             foreach (var entry in block.Entries.Where(e => e.Clauses is not null
                 && graph.Entries.Any(d => d.Name == e.Name && !d.IsCreation)))
                 foreach (var parameters in entry.Params.GroupBy(p => p.Name, StringComparer.Ordinal))
                 {
-                    var name = CommonEmitter.EscapeCSharpIdentifier(parameters.Key);
+                    var name = CSharpSpelling.EscapeCSharpIdentifier(parameters.Key);
                     foreach (var capability in capabilities[name])
                         yield return new ModuleDiagnostic(governor.Module.Name, new Diagnostic(
                             DiagnosticCodes.DuplicateDeclaration,
@@ -67,14 +67,14 @@ public static class TransitionDecoration
 
             var addedCapabilities = block.Capabilities.Where(Capabilities.Declared.Contains)
                 .Except(graph.Capabilities, StringComparer.Ordinal)
-                .ToLookup(CommonEmitter.CapabilityReference, StringComparer.Ordinal);
+                .ToLookup(CSharpSpelling.CapabilityReference, StringComparer.Ordinal);
             if (addedCapabilities.Count > 0)
             {
                 var reported = new HashSet<(string Entry, string Name, string Capability)>();
                 foreach (var entry in graph.Entries.Where(d => !d.IsCreation))
                     foreach (var parameters in entry.Params.GroupBy(p => p.Name, StringComparer.Ordinal))
                     {
-                        var name = CommonEmitter.EscapeCSharpIdentifier(parameters.Key);
+                        var name = CSharpSpelling.EscapeCSharpIdentifier(parameters.Key);
                         foreach (var capability in addedCapabilities[name])
                             if (reported.Add((entry.Name, name, capability)))
                                 yield return new ModuleDiagnostic(governor.UnionModule.Name, new Diagnostic(
@@ -234,7 +234,7 @@ public static class TransitionDecoration
                 .Concat(entry.OtherwiseRejects is { } otherwise ? [otherwise] : []);
             foreach (var payload in payloads)
             {
-                var what = $"`rejects {CodeGen.TrulicExpressionFormatter.Format(payload)}`";
+                var what = $"`rejects {Syntax.TrulicExpressionFormatter.Format(payload)}`";
                 if (TransitionRejections.ErrorUnionOf(payload) is { } name)
                     yield return (entry, what, name, null);
                 else if (TransitionRejections.ErrorOf(payload, analyses.For(unionModule)) is { DeclaringModule: { } module } error)

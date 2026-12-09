@@ -1,7 +1,8 @@
 using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Syntax;
 
 internal static class TrulicExpressionFormatter
 {
@@ -102,7 +103,7 @@ internal static class TrulicExpressionFormatter
 
     private static string FormatLiteral(LiteralExpr lit) => lit.Kind switch
     {
-        LiteralKind.String => $"\"{CommonEmitter.EscapeStringLiteral(lit.RawValue)}\"",
+        LiteralKind.String => $"\"{CSharpSpelling.EscapeStringLiteral(lit.RawValue)}\"",
         LiteralKind.None => "None",
         // Integer, Decimal, Boolean, HexByte render as their raw source form.
         _ => lit.RawValue,

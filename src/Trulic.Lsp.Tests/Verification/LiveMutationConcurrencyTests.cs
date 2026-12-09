@@ -8,7 +8,6 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.Time.Testing;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
 using Trulic.Lsp.Handlers;
 using Trulic.Lsp.Verification;
@@ -17,6 +16,7 @@ using Trulic.Testing;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
 using Xunit;
+using Trulic.Compiler.Lowering;
 using Policy = Trulic.Lsp.MutationFeedbackPolicy;
 
 namespace Trulic.Lsp.Tests.Verification;

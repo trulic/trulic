@@ -1,4 +1,4 @@
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Naming;
 
 internal static class EmittedFrameworkTypeNames
 {

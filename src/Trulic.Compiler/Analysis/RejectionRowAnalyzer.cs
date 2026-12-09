@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Syntax;
 
@@ -78,7 +77,7 @@ public static class RejectionRowAnalyzer
                     continue;
                 }
                 var identity = AliasRejectionKinds.RowIdentity(row.Value, row.AliasChain ?? [], names)
-                    ?? CommonEmitter.ResolveVariantName(row.Value);
+                    ?? TransitionGraph.ResolveVariantName(row.Value);
                 if (!aliasRejections.Contains(identity))
                 {
                     yield return new Diagnostic(
@@ -408,7 +407,7 @@ public static class RejectionRowAnalyzer
             foreach (var check in current.Checks)
                 kinds.Add(AliasRejectionKinds.CheckIdentity(
                         check.RejectsExpr, declaration.Module.Name, current.Name, ownerScope)
-                    ?? CommonEmitter.ResolveVariantName(check.RejectsExpr));
+                    ?? TransitionGraph.ResolveVariantName(check.RejectsExpr));
         }
         return kinds;
     }

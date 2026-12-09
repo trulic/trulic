@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
+using Trulic.Compiler.Naming;
+using Trulic.Compiler.Lowering;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -134,7 +136,7 @@ public static class CodeGenPipeline
         var eventUnionNames = CSharpEmitter.BuildEventUnionNames(orderedModules);
         var calleeEmits = Analysis.UfcsRewriter.BuildCalleeEmits(orderedModules);
         var emitManifests = mode != EmitMode.Production;
-        var targetHashes = emitManifests && computeLogicHashes && orderedModules.Any(ManifestEmitter.HasVerifyRows)
+        var targetHashes = emitManifests && computeLogicHashes && orderedModules.Any(ManifestSurface.HasVerifyRows)
             ? Analysis.LogicHasher.ComputeTargetHashes(orderedModules)
             : EmptyTargetHashes;
 

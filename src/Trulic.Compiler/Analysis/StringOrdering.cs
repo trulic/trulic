@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -21,7 +22,7 @@ public static class StringOrdering
                     continue;
                 }
                 shapes[new TemporalMembers.Site(binary.Location, binary.End, 0)] =
-                    $"({CodeGen.CommonEmitter.OrderingCall(null, "{0}", "{1}")} {binary.Operator} 0)";
+                    $"({CSharpSpelling.OrderingCall(null, "{0}", "{1}")} {binary.Operator} 0)";
             }
         }
         return shapes;

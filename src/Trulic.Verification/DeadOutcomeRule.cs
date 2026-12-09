@@ -4,10 +4,11 @@ using System.Linq;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Smt;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.CodeGen;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification;
@@ -178,7 +179,7 @@ public static class DeadOutcomeRule
     }
 
     private static bool Exits(Block block, DecisionSites emitted, ModuleAnalysis analysis) =>
-        ExpressionEmitter.FallOff(block, analysis: null, match => emitted.Matches.TryGetValue(match.Location, out var normalized)
+        BodyFlow.FallOff(block, analysis: null, match => emitted.Matches.TryGetValue(match.Location, out var normalized)
             ? [.. MatchArmSubsumption.LiveArms(normalized, analysis).Where(live => live.Index < match.Arms.Count)
                 .Select(live => (match.Arms[live.Index], live.Index))]
             : null) is null;

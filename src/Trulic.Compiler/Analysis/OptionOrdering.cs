@@ -40,7 +40,7 @@ internal static class OptionOrdering
             if (!IsOption(typed, analysis))
                 return Refuse("an `Option` orders only against an `Option`");
             if (!ConstantFits(constant, typed, typeOf, analysis))
-                return Refuse($"`{CodeGen.TrulicExpressionFormatter.Format(constant)}` does not fit "
+                return Refuse($"`{Syntax.TrulicExpressionFormatter.Format(constant)}` does not fit "
                               + $"`{typed.Type.Format()}`");
             leftType ??= typed;
             rightType ??= typed;
@@ -61,7 +61,7 @@ internal static class OptionOrdering
     private static string Spell(AstNode node, BoundType? type) =>
         type is not null && !IsOptionConstant(node)
             ? MapEntry.Spell(type)
-            : $"`{CodeGen.TrulicExpressionFormatter.Format(node)}`";
+            : $"`{Syntax.TrulicExpressionFormatter.Format(node)}`";
 
     private static string? Refusal(BoundType left, BoundType right, ModuleAnalysis analysis)
     {

@@ -176,7 +176,7 @@ internal sealed class MutationOutcomeCache
             Message: r.NoOutcome ? CapturingRunContext.NoOutcomeMessage : null,
             TargetFunction: r.TargetFunction)).ToList();
         return new ExecutionStage.RunFragment(
-            [], rows, new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>(),
+            [], rows, new Dictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>>(),
             stored.Executed);
     }
 

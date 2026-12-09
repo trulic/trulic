@@ -1,7 +1,7 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Naming;
 
 public static class EmitNamespaceResolver
 {

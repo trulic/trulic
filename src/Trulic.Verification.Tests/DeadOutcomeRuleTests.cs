@@ -66,7 +66,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         Assert.Equal("Z3 proves that no input of `Pick` reaches this code; a verify row cannot take it. Make the last `if` unconditional, then remove the dead code.", finding.Diagnostic.Help);
         Assert.Equal(DiagnosticSeverity.Error, finding.Diagnostic.Severity);
         Assert.Equal(finding.Key, Assert.Single(Assert.Single(output.Dead).Value));
-        Assert.Equal((Compiler.CodeGen.BranchSiteKind.If, 0, conditions[^1].line),
+        Assert.Equal((Compiler.Lowering.BranchSiteKind.If, 0, conditions[^1].line),
             (finding.Key.Kind, finding.Key.OutcomeId, finding.Key.Line));
         Assert.NotNull(finding.End);
         var end = finding.End!;

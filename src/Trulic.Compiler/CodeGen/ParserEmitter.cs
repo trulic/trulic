@@ -3,6 +3,8 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -61,7 +63,7 @@ public static class ParserEmitter
         internal bool TryParser(TypeRef type, out ParserType parser, Func<TypeRef, string>? render = null)
         {
             var bound = Bind(type);
-            var declaration = ParserDeclarationOf(bound, _analysis);
+            var declaration = ParserSurface.ParserDeclarationOf(bound, _analysis);
             if (bound is null || declaration is null)
             {
                 parser = default!;
@@ -86,14 +88,6 @@ public static class ParserEmitter
                 ? resolved
                 : null,
             substituteTypeParameter);
-    }
-
-    internal static BoundTypeDeclaration? ParserDeclarationOf(BoundType? type, ModuleAnalysis analysis)
-    {
-        var declaration = type is null ? null : analysis.DeclarationOf(type);
-        return declaration?.Declaration is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl or EnumDecl
-            ? declaration
-            : null;
     }
 
     internal sealed record ParserType(int Arity, string CSharpType);
@@ -216,7 +210,7 @@ public static class ParserEmitter
             sb.AppendLine($"        if (!draft && {gate} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
         }
 
-        var ctorArgs = string.Join(", ", fields.Select(f => CommonEmitter.EscapeCSharpIdentifier(f.Name)));
+        var ctorArgs = string.Join(", ", fields.Select(f => CSharpSpelling.EscapeCSharpIdentifier(f.Name)));
         var built = checks.Count == 0
             ? $"new {resultType}({ctorArgs})"
             : $"(draft ? __Unguarded(() => new {resultType}({ctorArgs})) : new {resultType}({ctorArgs}))";
@@ -235,7 +229,7 @@ public static class ParserEmitter
     {
         const string ind = "        ";
         var ctr = new Ctr();
-        var local = CommonEmitter.EscapeCSharpIdentifier(field.Name);
+        var local = CSharpSpelling.EscapeCSharpIdentifier(field.Name);
         var csType = render(field.Type);
         var rawVar = "__raw_" + field.Name;
         var pathExpr = CombineExpr("path", field.Name);
@@ -366,7 +360,7 @@ public static class ParserEmitter
 
         // Built-in scalar.
         if (registry.Bind(type)?.Identity is BoundTypeIdentity.BuiltIn
-            && TryScalarSupport(type.Name, out var tryMethod, out var scalarCs))
+            && ParserSurface.TryScalarSupport(type.Name, out var tryMethod, out var scalarCs))
         {
             var failMeta = redact
                 ? ""  // PII: never carry the offending value into the error.
@@ -443,7 +437,7 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}{{");
         sb.AppendLine($"{ind}    {EmittedFrameworkTypeNames.List}<{EmittedFrameworkTypeNames.KeyValuePair}<{keyCs}, {valCs}>> __pairs{t} = new {EmittedFrameworkTypeNames.List}<{EmittedFrameworkTypeNames.KeyValuePair}<{keyCs}, {valCs}>>();");
         sb.AppendLine($"{ind}    bool __mapOk{t} = true;");
-        sb.AppendLine($"{ind}    foreach (string __k{t} in {EmittedFrameworkTypeNames.LinqEnumerable}.OrderBy<string, string>(__srcMap{t}.Keys, (string __kk{t}) => __kk{t}, {CommonEmitter.OrderingComparer("string")}))");
+        sb.AppendLine($"{ind}    foreach (string __k{t} in {EmittedFrameworkTypeNames.LinqEnumerable}.OrderBy<string, string>(__srcMap{t}.Keys, (string __kk{t}) => __kk{t}, {CSharpSpelling.OrderingComparer("string")}))");
         sb.AppendLine($"{ind}    {{");
         sb.AppendLine($"{ind}        string __entryPath{t} = {EmittedTypeNames.ParseSupportClass}.Key({pathExpr}, __k{t});");
         sb.AppendLine($"{ind}        {keyCs} __key{t} = default!;");
@@ -510,7 +504,7 @@ public static class ParserEmitter
             return true;
         }
         if (registry.Bind(arg)?.Identity is BoundTypeIdentity.BuiltIn
-            && TryScalarSupport(arg.Name, out var tryMethod, out var scalarCs))
+            && ParserSurface.TryScalarSupport(arg.Name, out var tryMethod, out var scalarCs))
         {
             expr = tryMethod == InstantTryMethod
                 ? $"(object? __o, string __p, bool __d) => {EmittedTypeNames.ParseSupportClass}.{tryMethod}(__o, out {scalarCs} __sv, out string __sc) "
@@ -599,7 +593,7 @@ public static class ParserEmitter
     {
         foreach (var f in variant.Fields)
         {
-            var fLocal = CommonEmitter.EscapeCSharpIdentifier(f.Name);
+            var fLocal = CSharpSpelling.EscapeCSharpIdentifier(f.Name);
             var fPath = $"{EmittedTypeNames.ParseSupportClass}.Combine(__vp, {Quote(f.Name)})";
             var redact = f.Tags.Any(tg => string.Equals(tg.Name, "PII", StringComparison.Ordinal));
             sb.AppendLine($"                {registry.Render(f.Type)} {fLocal} = default!;");
@@ -619,7 +613,7 @@ public static class ParserEmitter
                 registry, tpSet, type => registry.Render(type), redact, "_", ctr);
             sb.AppendLine("                }");
         }
-        var ctorArgs = string.Join(", ", variant.Fields.Select(f => CommonEmitter.EscapeCSharpIdentifier(f.Name)));
+        var ctorArgs = string.Join(", ", variant.Fields.Select(f => CSharpSpelling.EscapeCSharpIdentifier(f.Name)));
         sb.AppendLine($"                return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>({factoryOwner}.{variant.Name}({ctorArgs})) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
     }
 
@@ -810,7 +804,7 @@ public static class ParserEmitter
             return;
         }
         if (registry.Bind(baseType)?.Identity is BoundTypeIdentity.BuiltIn
-            && TryScalarSupport(baseType.Name, out var tryMethod, out var scalarCs))
+            && ParserSurface.TryScalarSupport(baseType.Name, out var tryMethod, out var scalarCs))
         {
             if (tryMethod == InstantTryMethod)
             {
@@ -835,29 +829,6 @@ public static class ParserEmitter
         }
         var ct = registry.Render(baseType);
         sb.AppendLine($"{ind}if ({rawExpr} is not {ct} {assignTo}) {{ {onFail(Quote("InvalidFormat"))} }}");
-    }
-
-    internal static bool HasScalarParser(string trulicType) => TryScalarSupport(trulicType, out _, out _);
-
-    private static bool TryScalarSupport(string trulicType, out string tryMethod, out string csType)
-    {
-        (tryMethod, csType) = trulicType switch
-        {
-            "Integer" => ("TryLong", "long"),
-            "Decimal" => ("TryDecimal", "decimal"),
-            "Rational" => ("TryRational", "global::Trulic.Runtime.Rational"),
-            "String" => ("TryString", "string"),
-            "Boolean" => ("TryBool", "bool"),
-            "Uuid" => ("TryGuid", EmittedFrameworkTypeNames.Guid),
-            "Instant" => ("TryDateTimeOffset", EmittedFrameworkTypeNames.DateTimeOffset),
-            "LocalDateTime" => ("TryDateTime", EmittedFrameworkTypeNames.DateTime),
-            "Date" => ("TryDateOnly", EmittedFrameworkTypeNames.DateOnly),
-            "Time" => ("TryTimeOnly", EmittedFrameworkTypeNames.TimeOnly),
-            "Duration" => ("TryDuration", EmittedFrameworkTypeNames.TimeSpan),
-            "Bytes" => ("TryBytes", EmittedTypeNames.TrulicBytes),
-            _ => ("", ""),
-        };
-        return tryMethod.Length > 0;
     }
 
     private static string NullElementBranch(
@@ -885,7 +856,7 @@ public static class ParserEmitter
     private static string CombineExpr(string pathVar, string segment) =>
         $"{EmittedTypeNames.ParseSupportClass}.Combine({pathVar}, {Quote(segment)})";
 
-    private static string Quote(string s) => "\"" + CommonEmitter.EscapeStringLiteral(s) + "\"";
+    private static string Quote(string s) => "\"" + CSharpSpelling.EscapeStringLiteral(s) + "\"";
 
     private static readonly string SupportClassBody = $$"""
         [{{EmittedFrameworkTypeNames.ExcludeFromCodeCoverageAttribute}}]
