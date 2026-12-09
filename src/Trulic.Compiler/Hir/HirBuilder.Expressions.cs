@@ -1,0 +1,228 @@
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Hir;
+
+internal sealed partial class HirBuilder
+{
+    /// <summary>The node under any <see cref="BoundLanding"/> and <see cref="BoundConversion"/> wrapped around it.</summary>
+    internal static BoundExpr Unwrap(BoundExpr expression) => expression switch
+    {
+        BoundLanding landing => Unwrap(landing.Operand),
+        BoundConversion conversion => Unwrap(conversion.Operand),
+        _ => expression,
+    };
+
+    private BoundExpr BindExpr(AstNode node)
+    {
+        var bound = _bySyntax.TryGetValue(node, out var known) && known is BoundExpr expression
+            ? expression
+            : Register(BindCore(node));
+        return Wrap(node, bound);
+    }
+
+    /// <summary>Makes the slot a value fills explicit: the conversion it takes, then the aliases it lands in.</summary>
+    private BoundExpr Wrap(AstNode node, BoundExpr bound)
+    {
+        var wrapped = bound;
+        if (_typed.HasConversionEntry(node) && ConversionOf(_typed.ConversionAt(node)) is { } conversion)
+            wrapped = new BoundConversion(node, _typed.SlotAt(node) ?? bound.Type, wrapped, conversion);
+        var landings = LandingSites.ConversionLandingsAt(node, _analysis);
+        if (landings.Count > 0)
+            wrapped = new BoundLanding(
+                node, _typed.SlotAt(node) ?? wrapped.Type, wrapped,
+                [.. landings.Select(landing => new BoundLandingAlias(landing.Declaring.Name, landing.Alias.Name))]);
+        return wrapped;
+    }
+
+    private static BoundConversionKind? ConversionOf(Conversion conversion) => conversion switch
+    {
+        Analysis.Binding.Conversion.Widen widen => new BoundConversionKind.Widen(widen.From, widen.To),
+        Analysis.Binding.Conversion.ToBase toBase => new BoundConversionKind.ToBase(toBase.Hops),
+        Analysis.Binding.Conversion.ToAlias toAlias => new BoundConversionKind.ToAlias(toAlias.Hops),
+        Analysis.Binding.Conversion.ToTrait toTrait => new BoundConversionKind.ToTrait(toTrait.Trait),
+        Analysis.Binding.Conversion.ToCase toCase => new BoundConversionKind.ToCase(toCase.Union, toCase.Case),
+        Analysis.Binding.Conversion.Path path when ConversionOf(path.First) is { } first && ConversionOf(path.Then) is { } then =>
+            new BoundConversionKind.Path(first, then),
+        Analysis.Binding.Conversion.Path path => ConversionOf(path.First) ?? ConversionOf(path.Then),
+        _ => null,
+    };
+
+    private BoundSymbol? SymbolOf(AstNode node) => SymbolFrom(_typed.SymbolOf(node) ?? _pipeline?.SymbolOf(node));
+
+    private BoundSymbol? PathHeadOf(QualifiedIdentifierExpr path) =>
+        SymbolFrom(_typed.PathHeadSymbolOf(path) ?? _pipeline?.PathHeadSymbolOf(path));
+
+    private static BoundSymbol? SymbolFrom(Symbol? symbol) => symbol switch
+    {
+        Analysis.Binding.Symbol.Parameter parameter => new BoundParameterSymbol(parameter.Name),
+        Analysis.Binding.Symbol.Let let => new BoundLocalSymbol(let.Name, let.Statement),
+        Analysis.Binding.Symbol.LambdaParam lambda => new BoundLambdaParameterSymbol(lambda.Name, lambda.Lambda),
+        Analysis.Binding.Symbol.ArmBinder binder => new BoundPatternBinderSymbol(binder.Name, binder.Binder),
+        Analysis.Binding.Symbol.ForallBinder binder => new BoundForallBinderSymbol(binder.Name, binder.Binding),
+        Analysis.Binding.Symbol.Field field => new BoundFieldSymbol(field.Name),
+        Analysis.Binding.Symbol.Capability capability => new BoundCapabilitySymbol(capability.Name),
+        Analysis.Binding.Symbol.Declaration declaration => new BoundDeclarationSymbol(declaration.Module, declaration.Name),
+        Analysis.Binding.Symbol.Variant variant => new BoundVariantSymbol(variant.Owner, variant.Name),
+        Analysis.Binding.Symbol.Example example => new BoundExampleSymbol(example.Owner, example.Name),
+        Analysis.Binding.Symbol.Member member => new BoundMemberSymbol(member.Owner, member.Name, member.ExampleOwner),
+        Analysis.Binding.Symbol.Transition transition => new BoundTransitionSymbol(transition.Owner, transition.Name),
+        Analysis.Binding.Symbol.BuiltIn builtIn => new BoundIntrinsicSymbol(builtIn.Name),
+        _ => null,
+    };
+
+    private BoundExpr BindCore(AstNode node)
+    {
+        var type = _typed.TypeOf(node);
+        switch (node)
+        {
+            case LiteralExpr literal:
+                return new BoundLiteral(node, type, literal.Kind, literal.RawValue);
+            case ItExpr:
+                return new BoundIt(node, type, SymbolOf(node));
+            case IdentifierExpr id:
+                return Reference(node, type, id.Name, SymbolOf(node), writtenWithSelf: false);
+            case QualifiedIdentifierExpr { Parts: ["self", var field] } self:
+                return Reference(node, type, field, SymbolOf(node) ?? new BoundFieldSymbol(field), writtenWithSelf: true) switch
+                {
+                    BoundFieldReference reference => reference with { PathHead = PathHeadOf(self) },
+                    var other => other,
+                };
+            case QualifiedIdentifierExpr path:
+                return new BoundPath(node, type, [.. path.Parts], PathHeadOf(path), SymbolOf(node));
+            case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } self } member:
+                Register(new BoundFieldReference(self, _typed.TypeOf(self), "self", null, WrittenWithSelf: true));
+                return Reference(node, type, member.MemberName, SymbolOf(node) ?? new BoundFieldSymbol(member.MemberName), writtenWithSelf: true);
+            case MemberAccessExpr member:
+                return new BoundMemberAccess(node, type, BindExpr(member.Object), member.MemberName, SymbolOf(node));
+            case BinaryExpr binary:
+                return new BoundBinary(node, type, BindExpr(binary.Left), binary.Operator, BindExpr(binary.Right));
+            case UnaryExpr unary:
+                return new BoundUnary(node, type, unary.Operator, BindExpr(unary.Operand));
+            case CallExpr call:
+                return BindCall(call, type);
+            case IndexExpr index:
+                return new BoundIndex(node, type, BindExpr(index.Collection), BindExpr(index.Index));
+            case FieldAssignment field:
+                return new BoundFieldInit(node, type, [.. field.Path], field.Key is null ? null : BindExpr(field.Key), BindExpr(field.Value));
+            case IndexedFieldAssignment indexed:
+                return new BoundIndexedFieldUpdate(node, type,
+                    [.. indexed.Segments.Select(segment => Register(new BoundPathSegment(
+                        segment, segment.FieldName, segment.Index is null ? null : BindExpr(segment.Index))))],
+                    BindExpr(indexed.Value));
+            case WithExpr with:
+                return new BoundWith(node, type, BindExpr(with.Base), [.. with.Assignments.Select(BindExpr)]);
+            case MatchExpr match:
+                return BindMatch(match, type);
+            case TableExpr table:
+            {
+                var inputs = table.InputVars.Select(BindExpr).ToImmutableArray();
+                var rows = table.Rows.Select(row => Register(new BoundTableRow(
+                    row,
+                    [.. row.Patterns.Select((pattern, column) => BindPattern(
+                        pattern, column < inputs.Length ? Unwrap(inputs[column]).Type : null, null))],
+                    BindExpr(row.Result)))).ToImmutableArray();
+                return new BoundTable(node, type, inputs, rows);
+            }
+            case ConstructExpr { Type.Name: "Map" } map when map.Assignments.All(assignment => assignment.IsMapEntry):
+                return new BoundMap(node, type, BindWrittenType(map.Type), BindFieldInits(map.Assignments));
+            case ConstructExpr construct:
+                return new BoundRecord(node, type, BindWrittenType(construct.Type), BindFieldInits(construct.Assignments), construct.Bare);
+            case SomeExpr some:
+                return new BoundSome(node, type, BindExpr(some.Value));
+            case NoneExpr:
+                return new BoundNone(node, type);
+            case IfExpr conditional:
+                return new BoundConditional(node, type, BindExpr(conditional.Condition), BindExpr(conditional.ThenBranch), BindExpr(conditional.ElseBranch));
+            case ListExpr list:
+                return new BoundList(node, type, [.. list.Elements.Select(BindExpr)]);
+            case LambdaExpr lambda:
+                return new BoundLambda(node, type, lambda.Parameter,
+                    _typed.TryGetLambdaParameter(lambda, out var parameter) ? parameter : null, BindExpr(lambda.Body));
+            case RoundedExpr rounded:
+                return new BoundRounded(node, type, BindExpr(rounded.Operand), rounded.RoundingMode, rounded.DecimalPlaces,
+                    rounded.Increment is null ? null : BindExpr(rounded.Increment));
+            case Block block:
+                return BindBlockCore(block, type);
+            case ExprStatement { Expression: var value }:
+            {
+                // An arm body is written as an expression statement; in a value position it is that value.
+                var bound = BindExpr(value);
+                return new BoundBlock(node, type ?? Unwrap(bound).Type, [], bound);
+            }
+            default:
+                return new BoundErrorExpr(node, type, [.. AstWalk.Children(node).Select(BindExpr)]);
+        }
+    }
+
+    private BoundReference Reference(AstNode node, BoundType? type, string name, BoundSymbol? symbol, bool writtenWithSelf) => symbol switch
+    {
+        BoundParameterSymbol => new BoundParameterReference(node, type, name, symbol),
+        BoundLocalSymbol => new BoundLocalReference(node, type, name, symbol),
+        BoundLambdaParameterSymbol or BoundPatternBinderSymbol or BoundForallBinderSymbol => new BoundBinderReference(node, type, name, symbol),
+        BoundFieldSymbol => new BoundFieldReference(node, type, name, symbol, writtenWithSelf),
+        BoundCapabilitySymbol => new BoundCapabilityReference(node, type, name, symbol),
+        BoundDeclarationSymbol declaration => DeclaresFunction(declaration)
+            ? new BoundFunctionReference(node, type, name, symbol)
+            : new BoundTypeNameReference(node, type, name, symbol),
+        BoundVariantSymbol variant => _analysis.ResolvedDeclarationOf(variant.Owner)?.Declaration is EnumDecl
+            ? new BoundEnumMemberReference(node, type, name, symbol)
+            : new BoundVariantReference(node, type, name, symbol),
+        BoundExampleSymbol => new BoundExampleReference(node, type, name, symbol),
+        BoundMemberSymbol => new BoundMemberReference(node, type, name, symbol),
+        BoundTransitionSymbol => new BoundTransitionReference(node, type, name, symbol),
+        BoundIntrinsicSymbol => new BoundIntrinsicReference(node, type, name, symbol),
+        _ => new BoundUnresolvedReference(node, type, name),
+    };
+
+    private bool DeclaresFunction(BoundDeclarationSymbol declaration) =>
+        (_analysis.ModuleNamed(declaration.Module) ?? (declaration.Module == _module.Name ? _module : null))?.Declarations
+            .Any(candidate => candidate is FunctionDecl function && function.Name == declaration.Name) == true;
+
+    private BoundCall BindCall(CallExpr call, BoundType? type)
+    {
+        var callee = BindExpr(call.Target);
+        var arguments = call.Arguments.Select(BindExpr).ToImmutableArray();
+        var receiverType = _typed.ReceiverOf(call);
+        var receiver = receiverType is not null && Unwrap(callee) is BoundMemberAccess member ? member.Object : null;
+        return new BoundCall(call, type, callee, arguments, SymbolOf(call) ?? BoundModule.SymbolOf(Unwrap(callee)), receiver, receiverType);
+    }
+
+    private BoundMatch BindMatch(MatchExpr match, BoundType? type)
+    {
+        var subject = BindExpr(match.Subject);
+        var handling = RejectionSites.HandlingOf(match, _handling);
+        var subjectType = Unwrap(subject).Type;
+        var arms = match.Arms.Select(arm => Register(new BoundMatchArm(
+            arm,
+            BindPattern(arm.Pattern, subjectType, handling),
+            arm.Guard is null ? null : BindExpr(arm.Guard),
+            BindExpr(arm.Body)))).ToImmutableArray();
+        return new BoundMatch(match, type, subject, arms, handling, match.SubjectIsBoolean, match.SubjectIsScalar);
+    }
+
+    private BoundBlock BindBlock(Block block) => (BoundBlock)Unwrap(BindExpr(block));
+
+    private BoundBlock BindBlockCore(Block block, BoundType? type) => new(
+        block, type,
+        [.. block.Statements.Select(BindStatement)],
+        block.TrailingExpr is null ? null : BindExpr(block.TrailingExpr));
+
+    private BoundStmt BindStatement(AstNode statement) => Register<BoundStmt>(statement switch
+    {
+        LetStatement let => new BoundLet(
+            let, let.Name, let.TypeAnnotation is null ? null : BindDeclaredType(let.TypeAnnotation),
+            BindExpr(let.Value), _typed.TypeOf(let)),
+        ReturnStatement @return => new BoundReturn(@return, BindExpr(@return.Value)),
+        RejectStatement reject => new BoundReject(reject, BindExpr(reject.Error)),
+        EmitStatement emit => new BoundEmit(emit, BindExpr(emit.Event)),
+        IfStatement @if => new BoundIf(
+            @if, BindExpr(@if.Condition), BindBlock(@if.ThenBlock), @if.ElseBlock is null ? null : BindBlock(@if.ElseBlock)),
+        ExprStatement expression => new BoundExpressionStatement(expression, BindExpr(expression.Expression)),
+        _ => new BoundExpressionStatement(statement, BindExpr(statement)),
+    });
+}

@@ -340,12 +340,14 @@ public sealed class TrulicWorkspace
         }
     }
 
-    internal T? ReadTyped<T>(string uri, Func<ModuleDecl, ModuleAnalysis, T?> read) where T : class
+    /// <summary>Reads the typed IR of the document's module from the last analysis, or returns null when the
+    /// document has no module.</summary>
+    internal T? ReadHir<T>(string uri, Func<BoundModule, T?> read) where T : class
     {
         lock (_gate)
         {
-            return _documents.TryGetValue(uri, out var state) && state.Typed is { } typed
-                ? read(typed.Module, typed.Analysis)
+            return _documents.TryGetValue(uri, out var state) && state.Hir is { } hir
+                ? read(hir.Modules[hir.Index])
                 : null;
         }
     }
@@ -412,10 +414,10 @@ public sealed class TrulicWorkspace
         var analysisResult = SemanticAnalyzer.Analyze(modules, _projectConfig);
         _analyzedModules = analysisResult.Modules;
         _analyzedUris = moduleUris;
-        var typedByUri = new Dictionary<string, (ModuleDecl, ModuleAnalysis)>(StringComparer.Ordinal);
-        if (analysisResult.Analyses is { } analyses && analyses.Modules.Count == moduleUris.Count)
-            for (var i = 0; i < moduleUris.Count; i++)
-                typedByUri[moduleUris[i]] = (analyses.Modules[i], analyses.For(analyses.Modules[i]));
+        var hir = analysisResult.Hir;
+        var hirByUri = new Dictionary<string, (IReadOnlyList<BoundModule>, int)>(StringComparer.Ordinal);
+        for (var i = 0; i < moduleUris.Count && i < hir.Count; i++)
+            hirByUri[moduleUris[i]] = (hir, i);
 
         var rewritesByUri = new Dictionary<string, IReadOnlyList<PreconditionRewrite>>(StringComparer.Ordinal);
         if (analysisResult.PreconditionRewrites is { } rewrites)
@@ -468,7 +470,7 @@ public sealed class TrulicWorkspace
             {
                 Diagnostics = combinedDiags,
                 SymbolTable = symbolTable,
-                Typed = typedByUri.TryGetValue(uri, out var typed) ? typed : null,
+                Hir = hirByUri.TryGetValue(uri, out var bound) ? bound : null,
                 PreconditionRewrites = rewritesByUri.GetValueOrDefault(uri) ?? [],
             };
         }
@@ -485,7 +487,7 @@ public sealed class TrulicWorkspace
         int? Version,
         string? DiskContent)
     {
-        public (ModuleDecl Module, ModuleAnalysis Analysis)? Typed { get; init; }
+        public (IReadOnlyList<BoundModule> Modules, int Index)? Hir { get; init; }
         public IReadOnlyList<PreconditionRewrite> PreconditionRewrites { get; init; } = [];
     }
 }

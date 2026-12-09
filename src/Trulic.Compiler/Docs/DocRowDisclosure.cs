@@ -1,16 +1,34 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Docs;
 
 internal static class DocRowDisclosure
 {
+    /// <summary>The indexes of a row's inputs that bind a redacting parameter, by the slot each input binds into.</summary>
     public static HashSet<int>? RedactedInputs(
         FunctionDecl? function,
         IReadOnlyCollection<string> redactingTagNames,
         VerifyAssertion row,
-        Func<AstNode, RowSlot?>? rowSlotOf)
+        BoundVerifyRow bound) =>
+        Redacted(function, redactingTagNames, row,
+            input => bound.SlotOf(input) is { Kind: BoundRowSlotKind.Parameter } slot ? slot.Name : null);
+
+    public static HashSet<int>? RedactedInputs(
+        FunctionDecl? function,
+        IReadOnlyCollection<string> redactingTagNames,
+        VerifyAssertion row,
+        Func<AstNode, RowSlot?>? rowSlotOf) =>
+        Redacted(function, redactingTagNames, row, rowSlotOf is null ? null
+            : input => rowSlotOf(input) is { Kind: RowSlotKind.Parameter } slot ? slot.Name : null);
+
+    private static HashSet<int>? Redacted(
+        FunctionDecl? function,
+        IReadOnlyCollection<string> redactingTagNames,
+        VerifyAssertion row,
+        Func<AstNode, string?>? parameterOf)
     {
         if (function is null)
             return null;
@@ -20,9 +38,9 @@ internal static class DocRowDisclosure
         HashSet<int>? indexes = null;
         for (var i = 0; i < row.Inputs.Count; i++)
         {
-            var named = rowSlotOf is null
+            var named = parameterOf is null
                 ? i < function.Params.Count && redacting.Contains(function.Params[i].Name)
-                : rowSlotOf(row.Inputs[i]) is { Kind: RowSlotKind.Parameter } slot && redacting.Contains(slot.Name);
+                : parameterOf(row.Inputs[i]) is { } parameter && redacting.Contains(parameter);
             if (named)
                 (indexes ??= []).Add(i);
         }

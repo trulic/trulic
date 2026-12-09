@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Docs;
 
@@ -11,7 +12,7 @@ internal static class CrossModuleGraph
         IReadOnlyList<string> ReferencedBy);
 
     internal static IReadOnlyList<ReferenceEdge> Build(
-        IReadOnlyList<ModuleDecl> modules, Func<ModuleDecl, ModuleAnalysis> analysisOf)
+        IReadOnlyList<ModuleDecl> modules, Func<ModuleDecl, BoundModule> hirOf)
     {
         var edges = new Dictionary<(string Module, string Name), SortedSet<string>>();
         void Add(string definingModule, string name, string referrer)
@@ -33,7 +34,8 @@ internal static class CrossModuleGraph
             .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
         foreach (var module in unique.Values)
         {
-            var analysis = analysisOf(module);
+            var hir = hirOf(module);
+            var analysis = hir.Analysis;
             (ModuleDecl Module, UnionDecl Union)? UnionNamed(TypeRef type)
             {
                 var bound = analysis.VisibleTypeHead(type);
@@ -41,8 +43,8 @@ internal static class CrossModuleGraph
                     ? (declaration.Module, union) : null;
             }
             foreach (var written in CollectReferencedTypeNames(module, scope, UnionNamed))
-                if (analysisOf(written.In ?? module).VisibleTypeHead(written.Type) is { } bound) AddBound(bound);
-            foreach (var type in analysis.Typed.ReferencedTypes) AddBound(type);
+                if (hirOf(written.In ?? module).Analysis.VisibleTypeHead(written.Type) is { } bound) AddBound(bound);
+            foreach (var type in hir.ReferencedTypes) AddBound(type);
             foreach (var function in module.Declarations.OfType<FunctionDecl>().Where(f => f.Rejects is not null))
                 foreach (var channel in RejectionChannels.Of(function, analysis.RejectionDomains).Entries)
                     if (channel.Group is { } owner)
@@ -59,15 +61,9 @@ internal static class CrossModuleGraph
                     && analysis.VisibleTypeHead(TypeRef.Simple(spelling, check.RejectsExpr.Location)) is { } bound)
                     AddBound(owner.IsAliasRejection ? bound : analysis.ResolveBaseType(bound)?.Base ?? bound);
             foreach (var group in TransitionRejections.BlocksOf(module).SelectMany(block => block.Handles))
-                if (TransitionRejections.FactChannelPayload(group, analysis.Typed) is { } payload)
-                {
-                    var bound = TransitionRejections.ReadsAValue(payload, analysis.Typed) ? analysis.Typed.TypeOf(payload)
-                        : RejectionForms.Resolve(payload) is { Owner: { } owner } form
-                            && RejectionForms.WrittenOwner(form, analysis.RejectionScope) is not null
-                            ? analysis.VisibleTypeHead(TypeRef.Simple(owner, payload.Location)) : null;
-                    if (bound is not null && TransitionRejections.FactError(group, analysis) is not null)
-                        AddBound(analysis.ResolveBaseType(bound)?.Base ?? bound);
-                }
+                if ((hir.Node(group) is BoundHandlesGroup bound ? bound.ChannelType : TransitionRejections.FactChannelType(group, analysis))
+                    is { } channel)
+                    AddBound(channel);
 
             void AddBound(BoundType type)
             {

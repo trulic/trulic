@@ -50,6 +50,19 @@ internal static class TransitionRejections
         return FactChannelPayload(group, typed) is { } payload ? ErrorOf(payload, analysis, typed) : null;
     }
 
+    /// <summary>The declared type a fact group's rejection channel names, or null when the group names no error.</summary>
+    internal static BoundType? FactChannelType(HandlesGroup group, ModuleAnalysis analysis)
+    {
+        var typed = analysis.Typed;
+        if (FactChannelPayload(group, typed) is not { } payload)
+            return null;
+        var bound = ReadsAValue(payload, typed) ? typed.TypeOf(payload)
+            : RejectionForms.Resolve(payload) is { Owner: { } owner } form
+                && RejectionForms.WrittenOwner(form, analysis.RejectionScope) is not null
+                ? analysis.VisibleTypeHead(TypeRef.Simple(owner, payload.Location)) : null;
+        return bound is not null && FactError(group, analysis) is not null ? analysis.ResolveBaseType(bound)?.Base ?? bound : null;
+    }
+
     internal static AstNode? FactChannelPayload(HandlesGroup group, Binding.TypedModule typed) =>
         FactPayloads(group).FirstOrDefault(payload =>
             ReadsAValue(payload, typed) || RejectionForms.Resolve(payload) is { Owner: not null });

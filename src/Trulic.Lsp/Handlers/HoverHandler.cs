@@ -40,7 +40,7 @@ public static class HoverProvider
             : workspace.GetUriForModule(result.Symbol.ModuleName);
         Func<AstNode, string?> rejectedError = payload => sourceUri is null
             ? null
-            : workspace.ReadTyped(sourceUri, (_, analysis) => TransitionRejections.ValueErrorSpelling(payload, analysis));
+            : workspace.ReadHir(sourceUri, module => TransitionRejections.ValueErrorSpelling(payload, module.Analysis));
         var markdown = FormatSymbol(result.Symbol, rejectedError);
         if (markdown is null)
             return InferredTypeProvider.HoverAt(workspace, uri, line, column);
@@ -87,9 +87,10 @@ public static class HoverProvider
             && t.Column <= column && t.EndLine == line && column < t.EndColumn);
         if (token is null || !TemporalMembers.CallNames.Contains(token.Value)) return null;
 
-        return workspace.ReadTyped(uri, (module, analysis) =>
+        return workspace.ReadHir(uri, module =>
         {
-            foreach (var pair in TemporalRejectionSites.Collect(module, analysis).Decisions)
+            var analysis = module.Analysis;
+            foreach (var pair in TemporalRejectionSites.Collect(module.Syntax, analysis).Decisions)
             {
                 var member = pair.Value.Member;
                 if (member.Name != token.Value || pair.Key.Target.End is not { } end

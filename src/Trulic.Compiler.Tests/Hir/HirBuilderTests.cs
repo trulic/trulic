@@ -1,0 +1,368 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Hir;
+
+/// <summary>The typed IR of an analysis-clean module: what each node resolves to, the type it has, and the domain
+/// constructs it keeps as written.</summary>
+public sealed class HirBuilderTests
+{
+    private const string Source = """
+        module Hir.Core
+
+        rationale {
+          Shows what the typed IR keeps.
+        }
+
+        tag DataOwner {
+          Team: String
+        }
+
+        error RadiusError {
+          NotPositive
+        }
+
+        /// A radius in kilometres.
+        type RadiusKm: Integer
+          check "positive-radius" value > 0 rejects RadiusError.NotPositive
+            because "a radius must be positive"
+          verify "boundary" {
+            (0) rejects RadiusError.NotPositive
+            (1) == 1
+          }
+
+        union Shape {
+          Circle(Radius: Integer)
+          Square(Side: Integer)
+        }
+
+        union Gate {
+          Shut
+          Ajar
+        }
+
+        @DataOwner(Team: "Doors")
+        shape Door {
+          Status: Gate
+          Seen: Integer
+
+          example Closed {
+            Status: Gate.Shut
+            Seen: 0
+          }
+
+          transitions on Status {
+            init { Status: Gate.Shut, Seen: 0 }
+            Open(n: Integer): Shut => Ajar
+            Bump(n: Integer): Ajar => with { Seen: self.Seen + n }
+            Close: Ajar => Shut
+
+            verify "door" {
+              Open(Door { Status: Gate.Shut, Seen: 0 }, 2) is { Status: Gate.Ajar, Seen: 0 }
+            }
+          }
+        }
+
+        /// Doubles a number.
+        pure Twice(k: Integer): Integer
+          verify "doubles" {
+            (2) == 4
+          }
+        {
+          return k * 2;
+        }
+
+        pure Grow(n: Integer): Integer
+          verify "grows" fulfills("REQ-1") {
+            (3) == 6
+          }
+        {
+          return n.Twice();
+        }
+
+        pure Widen(n: Integer): Decimal
+          verify "widens" {
+            (2) == 2.0
+          }
+        {
+          return n;
+        }
+
+        pure Radius(n: Integer): RadiusKm
+          rejects RadiusError
+          verify "lands" {
+            (5) == 5
+            (0) rejects RadiusError.NotPositive
+          }
+        {
+          return n;
+        }
+
+        pure Area(s: Shape): Integer
+          verify "area" {
+            (Shape.Circle(2)) == 4
+            (Shape.Square(3)) == 9
+          }
+        {
+          let side = 1;
+          return match s {
+            Circle(r) => r * r * side
+            Square(edge) => edge * edge
+          };
+        }
+
+        pure Band(n: Integer): String
+          verify "band" {
+            (1) == "low"
+            (20) == "high"
+          }
+          verify "never empty" forall (m: Integer) where m >= 0 {
+            (m) != ""
+          }
+        {
+          return table (n) {
+            (< 10) => "low"
+            (_) => "high"
+          };
+        }
+        """;
+
+    private static (AnalysisResult Result, BoundModule Module) Bind(string source = Source)
+    {
+        var module = TrulicParser.Parse(source);
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.Empty(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+        return (result, result.Hir.Single());
+    }
+
+    private static T Declaration<T>(BoundModule module, string name) where T : BoundDecl =>
+        module.DeclarationsOf<T>().Single(declaration => declaration.Name == name);
+
+    private static BoundExpr Returned(BoundFunctionDecl function) =>
+        Assert.IsType<BoundReturn>(function.Body!.Statements[^1]).Value;
+
+    [Fact]
+    public void Module_KeepsItsDeclarationsInWrittenOrder_EachAsItsKind()
+    {
+        var (_, module) = Bind();
+        Assert.Equal("Hir.Core", module.Name);
+        Assert.Equal("Shows what the typed IR keeps.", module.Rationale?.Trim());
+        Assert.Equal(
+            [
+                (typeof(BoundTagDecl), "DataOwner"), (typeof(BoundErrorDecl), "RadiusError"), (typeof(BoundTypeAliasDecl), "RadiusKm"),
+                (typeof(BoundUnionDecl), "Shape"), (typeof(BoundUnionDecl), "Gate"), (typeof(BoundShapeDecl), "Door"),
+                (typeof(BoundFunctionDecl), "Twice"), (typeof(BoundFunctionDecl), "Grow"), (typeof(BoundFunctionDecl), "Widen"),
+                (typeof(BoundFunctionDecl), "Radius"), (typeof(BoundFunctionDecl), "Area"), (typeof(BoundFunctionDecl), "Band"),
+            ],
+            module.Declarations.Select(declaration => (declaration.GetType(), declaration.Name)));
+    }
+
+    [Fact]
+    public void Names_ResolveToWhatTheyBind_WithTheirTypes()
+    {
+        var (_, module) = Bind();
+        var twice = Declaration<BoundFunctionDecl>(module, "Twice");
+        Assert.Equal("Integer", twice.Parameters.Single().Type.Type?.Type.Format());
+        var product = Assert.IsType<BoundBinary>(HirBuilder.Unwrap(Returned(twice)));
+        var k = Assert.IsType<BoundParameterReference>(product.Left);
+        Assert.Equal(("k", "Integer"), (k.Name, k.Type?.Type.Format()));
+        Assert.Equal(new BoundParameterSymbol("k"), k.Symbol);
+
+        var area = Declaration<BoundFunctionDecl>(module, "Area");
+        var let = Assert.IsType<BoundLet>(area.Body!.Statements[0]);
+        Assert.Equal(("side", null, "Integer"), (let.Name, let.Annotation, let.Type?.Type.Format()));
+        var match = Assert.IsType<BoundMatch>(HirBuilder.Unwrap(Returned(area)));
+        var body = HirWalk.DescendantsAndSelf(match.Arms[0].Body).OfType<BoundReference>().ToList();
+        Assert.Equal(
+            [("r", typeof(BoundBinderReference)), ("r", typeof(BoundBinderReference)), ("side", typeof(BoundLocalReference))],
+            body.Select(reference => (reference.Name, reference.GetType())));
+        Assert.Same(let.Written, Assert.IsType<BoundLocalSymbol>(body[2].Symbol).Declaration);
+    }
+
+    [Fact]
+    public void ReceiverCall_ResolvesToTheFunctionWithTheReceiverFirst()
+    {
+        var (_, module) = Bind();
+        var call = Assert.IsType<BoundCall>(HirBuilder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "Grow"))));
+        Assert.True(call.IsReceiverCall);
+        Assert.Equal("Integer", call.ReceiverType?.Type.Format());
+        Assert.Equal(new BoundDeclarationSymbol("Hir.Core", "Twice"), call.Target);
+        var receiver = Assert.IsType<BoundParameterReference>(Assert.Single(call.AllArguments));
+        Assert.Equal("n", receiver.Name);
+        Assert.Empty(call.Arguments);
+        Assert.Equal("Integer", call.Type?.Type.Format());
+    }
+
+    [Fact]
+    public void SelfFieldRead_IsTheSameReadAsTheBareField()
+    {
+        var (_, module) = Bind();
+        var bump = Declaration<BoundShapeDecl>(module, "Door").Transitions!.Entries.Single(entry => entry.Name == "Bump");
+        var update = Assert.Single(HirWalk.DescendantsAndSelf(bump).OfType<BoundFieldInit>());
+        Assert.Equal(["Seen"], update.Path.ToArray());
+        var sum = Assert.IsType<BoundBinary>(HirBuilder.Unwrap(update.Value));
+        var read = Assert.IsType<BoundFieldReference>(sum.Left);
+        Assert.Equal(("Seen", true, "Integer"), (read.Name, read.WrittenWithSelf, read.Type?.Type.Format()));
+        Assert.IsType<BoundParameterReference>(sum.Right);
+    }
+
+    [Fact]
+    public void ImplicitConversion_IsAnExplicitNode_AroundAValueThatKeepsItsOwnType()
+    {
+        var (_, module) = Bind();
+        var returned = Returned(Declaration<BoundFunctionDecl>(module, "Widen"));
+        var conversion = Assert.IsType<BoundConversion>(returned);
+        Assert.Equal(new BoundConversionKind.Widen("Integer", "Decimal"), conversion.Conversion);
+        Assert.Equal("Decimal", conversion.Type?.Type.Format());
+        var operand = Assert.IsType<BoundParameterReference>(conversion.Operand);
+        Assert.Equal("Integer", operand.Type?.Type.Format());
+        Assert.Same(operand, module.Expression(operand.Syntax));
+    }
+
+    [Fact]
+    public void Landing_NamesTheAliasWhoseChecksRunThere()
+    {
+        var (_, module) = Bind();
+        var landing = Assert.IsType<BoundLanding>(Returned(Declaration<BoundFunctionDecl>(module, "Radius")));
+        Assert.Equal([new BoundLandingAlias("Hir.Core", "RadiusKm")], landing.Aliases.ToArray());
+        Assert.Equal("Integer", HirBuilder.Unwrap(landing).Type?.Type.Format());
+
+        // A value that already has its slot's type converts nothing and lands nowhere.
+        Assert.IsType<BoundBinary>(Returned(Declaration<BoundFunctionDecl>(module, "Twice")));
+    }
+
+    [Fact]
+    public void Match_KeepsItsArms_WithTypedPatternsAndTheirBinders()
+    {
+        var (_, module) = Bind();
+        var match = Assert.IsType<BoundMatch>(HirBuilder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "Area"))));
+        Assert.Equal("Shape", HirBuilder.Unwrap(match.Subject).Type?.Type.Format());
+        Assert.Equal(2, match.Arms.Length);
+        var circle = Assert.IsType<BoundVariantPattern>(match.Arms[0].Pattern);
+        Assert.Equal(("Circle", "Shape"), (circle.Variant, circle.Slot?.Type.Format()));
+        Assert.Equal(["r"], circle.Binders.Select(binder => binder.Name));
+        Assert.Equal([new BoundBindingPosition("r", 0, null)], circle.BindingPositions.ToArray());
+        var payload = Assert.IsType<BoundBinderPattern>(Assert.Single(circle.Payload));
+        Assert.Equal(("r", "Integer"), (payload.Name, payload.Type?.Type.Format()));
+        Assert.Equal("Radius", Assert.Single(circle.Positions).Field?.Name);
+        Assert.Equal(["edge"], match.Arms[1].Pattern.Binders.Select(binder => binder.Name));
+        Assert.Null(match.Handling);
+    }
+
+    [Fact]
+    public void Table_KeepsItsColumnsAndRows_WithComparisonAndWildcardCells()
+    {
+        var (_, module) = Bind();
+        var table = Assert.IsType<BoundTable>(HirBuilder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "Band"))));
+        Assert.Equal("Integer", HirBuilder.Unwrap(Assert.Single(table.Inputs)).Type?.Type.Format());
+        Assert.Equal(2, table.Rows.Length);
+        var below = Assert.IsType<BoundComparisonPattern>(Assert.Single(table.Rows[0].Patterns));
+        Assert.Equal(("<", "10", "Integer"), (below.Operator, ((BoundLiteral)HirBuilder.Unwrap(below.Operand)).Value, below.Slot?.Type.Format()));
+        Assert.True(Assert.Single(table.Rows[1].Patterns).IsWildcard);
+        Assert.Equal(["low", "high"], table.Rows.Select(row => ((BoundLiteral)HirBuilder.Unwrap(row.Result)).Value));
+    }
+
+    [Fact]
+    public void Transitions_KeepTheirArrowsAndRows()
+    {
+        var (_, module) = Bind();
+        var door = Declaration<BoundShapeDecl>(module, "Door");
+        var transitions = door.Transitions!;
+        Assert.Equal("Status", transitions.TargetField);
+        Assert.Equal(["Status", "Seen"], transitions.InitRecord!.Value.Select(init => init.Path.Single()));
+        Assert.Equal(
+            [("Open", "Shut", "Ajar"), ("Bump", "Ajar", null), ("Close", "Ajar", "Shut")],
+            transitions.Entries.Select(entry => entry.Arrows.Single()).Select((arrow, i) =>
+                (transitions.Entries[i].Name, arrow.Sources.Single(), arrow.Target is null ? null : ((IdentifierExpr)arrow.Target.Syntax).Name)));
+        Assert.Equal("Integer", transitions.Entries[0].Parameters.Single().Type.Type?.Type.Format());
+        var row = transitions.Verify.Single().Rows.Single();
+        Assert.Equal(
+            [("Door", BoundRowSlotKind.Receiver), ("n", BoundRowSlotKind.Parameter)],
+            row.Slots.Select(slot => (slot.Name, slot.Kind)));
+        Assert.Equal(["Status", "Seen"], row.Expectation.PatternItems!.Value.Select(item => item.Field!.Path.Single()));
+    }
+
+    [Fact]
+    public void Checks_Examples_Tags_AndDocumentation_KeepWhatTheAuthorWrote()
+    {
+        var (_, module) = Bind();
+        var alias = Declaration<BoundTypeAliasDecl>(module, "RadiusKm");
+        Assert.Equal("A radius in kilometres.", alias.Doc);
+        Assert.Equal("Integer", alias.Base.Type?.Type.Format());
+        var check = alias.Checks.Single();
+        Assert.Equal(("positive-radius", "a radius must be positive"), (check.Label, check.Because));
+        Assert.Equal("Boolean", HirBuilder.Unwrap(check.Condition).Type?.Type.Format());
+        Assert.Equal(["(0) rejects", "(1) =="], alias.Verify.Single().Rows.Select(row =>
+            $"({((BoundLiteral)HirBuilder.Unwrap(row.Inputs.Single().Value)).Value}) {(row.Expectation.Rejects is null ? row.Expectation.Comparison : "rejects")}"));
+
+        var door = Declaration<BoundShapeDecl>(module, "Door");
+        var tag = door.Tags.Single();
+        Assert.Equal(("DataOwner", "Team", "Doors"),
+            (tag.Name, tag.Arguments.Single().Path.Single(), ((BoundLiteral)HirBuilder.Unwrap(tag.Arguments.Single().Value)).Value));
+        var example = door.Examples.Single();
+        Assert.Equal(("Closed", 2), (example.Name, example.Fields.Length));
+        Assert.Equal(["Gate", "Integer"], door.Fields.Select(field => field.Type.Type?.Type.Format()));
+
+        var grow = Declaration<BoundFunctionDecl>(module, "Grow");
+        Assert.Equal(["REQ-1"], grow.Verify.Single().Fulfills.ToArray());
+        Assert.Equal("Doubles a number.", Declaration<BoundFunctionDecl>(module, "Twice").Doc);
+        var radius = Declaration<BoundFunctionDecl>(module, "Radius");
+        Assert.Equal(["RadiusError"], radius.Rejects.Select(rejects => rejects.Spelling));
+        Assert.Equal("RadiusKm", radius.ReturnType.Type?.Type.Format());
+    }
+
+    [Fact]
+    public void Forall_KeepsItsTypedBinderAndFilter()
+    {
+        var (_, module) = Bind();
+        var forall = Declaration<BoundFunctionDecl>(module, "Band").Forall.Single();
+        var binding = forall.Bindings.Single();
+        Assert.Equal(("m", "Integer"), (binding.Name, binding.Declared?.Format()));
+        Assert.Equal(">=", Assert.IsType<BoundBinary>(HirBuilder.Unwrap(forall.Where!)).Operator);
+        var input = forall.Rows.Single().Inputs.Single();
+        Assert.Equal(("m", "Integer"), (Assert.IsAssignableFrom<BoundReference>(HirBuilder.Unwrap(input.Value)).Name, input.Slot?.Type?.Type.Format()));
+    }
+
+    [Fact]
+    public void VerifyRowInputs_BindIntoTheirSlots()
+    {
+        var (_, module) = Bind();
+        var row = Declaration<BoundFunctionDecl>(module, "Area").Verify.Single().Rows[0];
+        var input = row.Inputs.Single();
+        Assert.Equal(new BoundRowSlot("s", BoundRowSlotKind.Parameter, input.Slot!.Declared, input.Slot.Type), input.Slot);
+        Assert.Equal("Shape", input.Slot.Type?.Type.Format());
+        Assert.Same(input.Slot, row.SlotOf(input.Syntax));
+    }
+
+    [Fact]
+    public void EveryNodeOfEveryExpressionRoot_HasAnIrNode()
+    {
+        var (_, module) = Bind();
+        var missing = ExpressionRootEnumerator.Enumerate(module.Syntax)
+            .SelectMany(root => Descendants(root.Node))
+            .Where(node => module.Node(node) is null)
+            .Select(node => $"{node.GetType().Name} at {node.Location}")
+            .ToList();
+        Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void Binding_IsBuiltOncePerAnalysis_AndIsTheSameForTheSameSource()
+    {
+        var (result, first) = Bind();
+        Assert.Same(first, result.Hir.Single());
+        var (_, again) = Bind();
+        Assert.Equal(Dump(first), Dump(again));
+    }
+
+    private static IEnumerable<AstNode> Descendants(AstNode node) =>
+        AstWalk.Children(node).SelectMany(Descendants).Prepend(node);
+
+    private static string Dump(BoundModule module) =>
+        string.Join("\n", module.AllNodes().Select(node =>
+            $"{node.GetType().Name} {node.Location.Line}:{node.Location.Column} {BoundModule.TypeOf(node)?.Type.Format()} {BoundModule.SymbolOf(node)}"));
+}

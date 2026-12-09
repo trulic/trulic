@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
@@ -13,8 +14,11 @@ internal static class VerifyRowLabelFixPlan
         internal SourceLocation Location => Input.WrittenLocation ?? Input.Location;
     }
 
-    internal static IReadOnlyList<Edit> Suffix(
-        VerifyAssertion row, AstNode first, TypedModule typed)
+    internal static IReadOnlyList<Edit> Suffix(VerifyAssertion row, AstNode first, TypedModule typed) =>
+        Suffix(row, first, input => typed.RowSlotOf(row, input)?.Name);
+
+    /// <summary>The label edits from <paramref name="first"/> on, each the name of the slot the input binds into.</summary>
+    internal static IReadOnlyList<Edit> Suffix(VerifyAssertion row, AstNode first, Func<AstNode, string?> slotName)
     {
         var edits = new List<Edit>();
         var started = false;
@@ -25,8 +29,8 @@ internal static class VerifyRowLabelFixPlan
             if (ReferenceEquals(input, first)
                 || (input.Location == first.Location && input.GetType() == first.GetType()))
                 started = true;
-            if (started && typed.RowSlotOf(row, input) is { } slot)
-                edits.Add(new Edit(input, slot.Name));
+            if (started && slotName(input) is { } name)
+                edits.Add(new Edit(input, name));
         }
         return edits;
     }

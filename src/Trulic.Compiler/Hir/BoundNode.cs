@@ -1,0 +1,85 @@
+using System.Collections.Immutable;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Hir;
+
+/// <summary>A node of the typed high-level IR: one construct an author wrote, with the meaning the binder
+/// gives it. <see cref="Syntax"/> is the construct as written, so a reader takes spans and spellings from it
+/// and every semantic fact from the node.</summary>
+internal abstract record BoundNode(AstNode Syntax)
+{
+    public SourceLocation Location => Syntax.Location;
+
+    public SourceLocation? End => Syntax.End;
+}
+
+/// <summary>A type as written, with the type it denotes at its position. <see cref="Type"/> is null when
+/// the name resolves to nothing.</summary>
+internal sealed record BoundTypeRef(AstNode Syntax, BoundType? Type) : BoundNode(Syntax)
+{
+    public TypeRef Written => (TypeRef)Syntax;
+
+    public string Spelling => Written.Format();
+}
+
+/// <summary>A tag application such as <c>@Sensitive(reason: "pii")</c>.</summary>
+internal sealed record BoundTag(AstNode Syntax, string Name, ImmutableArray<BoundFieldInit> Arguments) : BoundNode(Syntax)
+{
+    public TagApplication Written => (TagApplication)Syntax;
+}
+
+/// <summary>What a name resolves to. The binder decides it once; a consumer reads it and never resolves
+/// the name again.</summary>
+internal abstract record BoundSymbol(string Name);
+
+internal sealed record BoundParameterSymbol(string Name) : BoundSymbol(Name);
+
+internal sealed record BoundLocalSymbol(string Name, LetStatement Declaration) : BoundSymbol(Name);
+
+internal sealed record BoundLambdaParameterSymbol(string Name, LambdaExpr Lambda) : BoundSymbol(Name);
+
+internal sealed record BoundPatternBinderSymbol(string Name, AstNode Binder) : BoundSymbol(Name);
+
+internal sealed record BoundForallBinderSymbol(string Name, ForallBinding Binding) : BoundSymbol(Name);
+
+/// <summary>A field of the declaration a check or transition belongs to, written bare or as <c>self.Field</c>.</summary>
+internal sealed record BoundFieldSymbol(string Name) : BoundSymbol(Name);
+
+internal sealed record BoundCapabilitySymbol(string Name) : BoundSymbol(Name);
+
+/// <summary>A top-level declaration: a function, a type, or another declaration of <see cref="Module"/>.</summary>
+internal sealed record BoundDeclarationSymbol(string Module, string Name) : BoundSymbol(Name);
+
+/// <summary>A case of a union, an error, or an enum.</summary>
+internal sealed record BoundVariantSymbol(BoundType Owner, string Name) : BoundSymbol(Name);
+
+internal sealed record BoundExampleSymbol(BoundType Owner, string Name) : BoundSymbol(Name);
+
+internal sealed record BoundMemberSymbol(BoundType? Owner, string Name, BoundType? ExampleOwner) : BoundSymbol(Name);
+
+internal sealed record BoundTransitionSymbol(BoundType? Owner, string Name) : BoundSymbol(Name);
+
+/// <summary>A built-in operation, such as an intrinsic member or a built-in constructor.</summary>
+internal sealed record BoundIntrinsicSymbol(string Name) : BoundSymbol(Name);
+
+/// <summary>The implicit conversion a value takes to fill the slot it is in.</summary>
+internal abstract record BoundConversionKind
+{
+    private BoundConversionKind() { }
+
+    internal sealed record Widen(string From, string To) : BoundConversionKind;
+
+    internal sealed record ToBase(int Hops) : BoundConversionKind;
+
+    internal sealed record ToAlias(int Hops) : BoundConversionKind;
+
+    internal sealed record ToTrait(BoundType Trait) : BoundConversionKind;
+
+    internal sealed record ToCase(BoundType Union, string Case) : BoundConversionKind;
+
+    internal sealed record Path(BoundConversionKind First, BoundConversionKind Then) : BoundConversionKind;
+}
+
+/// <summary>An alias a value enters at a <see cref="BoundLanding"/>, so its checks run there.</summary>
+internal sealed record BoundLandingAlias(string Module, string Alias);
