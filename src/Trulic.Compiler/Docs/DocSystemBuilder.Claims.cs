@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Docs;
 
 public static partial class DocSystemBuilder
 {
-    private static List<DocCheck> Checks(IReadOnlyList<CheckClause> checks, string anchorBase, string? aliasName)
+    private static List<DocCheck> Checks(Context context, IReadOnlyList<CheckClause> checks, string anchorBase, string? aliasName)
     {
         var built = new List<DocCheck>(checks.Count);
         for (var index = 0; index < checks.Count; index++)
@@ -23,7 +23,7 @@ public static partial class DocSystemBuilder
                 check.Label,
                 CheckAnchor.Fragment(anchorBase, check.Label, index),
                 TrulicExpressionFormatter.Format(check.Condition),
-                DocRejections.Text(check.RejectsExpr),
+                DocRejections.Text(check.RejectsExpr, context.RejectionErrors),
                 rejection,
                 message,
                 check.Because));
@@ -80,9 +80,8 @@ public static partial class DocSystemBuilder
     {
         // Slots resolve on the row as written: the typing table holds its nodes.
         var redacted = redaction?.Inputs(assertion);
-        if (DocTaggedFields.Current is { } tagged)
-            assertion = tagged.Redact(assertion, DocRowDisclosure.ProtectedArguments(
-                assertion, transitionRows, scope.Analysis, scope.Context.RedactingTagNames));
+        assertion = scope.Context.TaggedFields.Redact(assertion, DocRowDisclosure.ProtectedArguments(
+            assertion, transitionRows, scope.Analysis, scope.Context.RedactingTagNames));
         var shown = DocRowDisclosure.Shown(assertion, redacted, redaction?.Result == true);
 
         var from = TransitionFacts.FromStateOf(assertion);

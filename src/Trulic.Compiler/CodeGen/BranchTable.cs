@@ -27,37 +27,42 @@ public enum BranchSiteKind
     Otherwise,
 }
 
-public static class BranchTableCollector
+internal sealed class BranchTableSession
 {
-    [ThreadStatic] private static Dictionary<string, IReadOnlyList<EmittedBranchSite>>? _tables;
-    [ThreadStatic] private static List<EmittedBranchSite>? _current;
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> EmptyTables =
+        new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(0);
 
-    public static void Begin()
+    private readonly Dictionary<string, IReadOnlyList<EmittedBranchSite>>? _tables;
+    private List<EmittedBranchSite>? _current;
+
+    public BranchTableSession(bool collectTables = false, bool branchIdSessionActive = false)
     {
-        _tables = new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(StringComparer.Ordinal);
-        _current = null;
+        if (collectTables)
+            _tables = new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(StringComparer.Ordinal);
+        BranchIdSessionActive = branchIdSessionActive;
     }
 
-    public static IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> Finish()
-    {
-        var tables = _tables ?? new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(StringComparer.Ordinal);
-        _tables = null;
-        _current = null;
-        return tables;
-    }
+    public int BranchIdCounter { get; set; }
 
-    internal static void BeginFunction()
+    public bool BranchIdSessionActive { get; set; }
+
+    public int NextBranchId() => BranchIdCounter++;
+
+    public void BeginFunction()
     {
         if (_tables is not null)
             _current = new List<EmittedBranchSite>();
     }
 
-    internal static void EndFunction(string targetFqn)
+    public void EndFunction(string targetFqn)
     {
         if (_tables is not null && _current is not null)
             _tables[targetFqn] = _current;
         _current = null;
     }
 
-    internal static void Record(EmittedBranchSite site) => _current?.Add(site);
+    public void Record(EmittedBranchSite site) => _current?.Add(site);
+
+    public IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> Tables =>
+        _tables ?? EmptyTables;
 }

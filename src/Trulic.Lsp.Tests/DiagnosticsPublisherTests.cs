@@ -111,18 +111,28 @@ public class DiagnosticsPublisherTests
     }
 
     [Fact]
-    public void ConvertDiagnostics_RangeStartEqualsEnd()
+    public void ConvertDiagnostics_UsesDiagnosticLength()
     {
         var diagnostics = new List<TrulicDiagnostic>
         {
-            new(DiagnosticCodes.UndefinedType, "err",
+            new(DiagnosticCodes.UndefinedType, "default length",
                 DiagnosticSeverity.Error, new SourceLocation(10, 5)),
+            new(DiagnosticCodes.UndefinedType, "explicit length",
+                DiagnosticSeverity.Error, new SourceLocation(11, 3)) { Length = 7 },
+            new(DiagnosticCodes.UndefinedType, "zero clamped to one",
+                DiagnosticSeverity.Error, new SourceLocation(12, 2)) { Length = 0 },
         };
 
         var result = DiagnosticsPublisher.ConvertDiagnostics(diagnostics);
 
         Assert.Equal(result[0].Range.Start.Line, result[0].Range.End.Line);
-        Assert.Equal(result[0].Range.Start.Character, result[0].Range.End.Character);
+        Assert.Equal(result[0].Range.Start.Character + 1, result[0].Range.End.Character);
+
+        Assert.Equal(result[1].Range.Start.Line, result[1].Range.End.Line);
+        Assert.Equal(result[1].Range.Start.Character + 7, result[1].Range.End.Character);
+
+        Assert.Equal(result[2].Range.Start.Line, result[2].Range.End.Line);
+        Assert.Equal(result[2].Range.Start.Character + 1, result[2].Range.End.Character);
     }
 
     [Fact]

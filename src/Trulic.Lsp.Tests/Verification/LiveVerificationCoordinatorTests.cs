@@ -1006,7 +1006,9 @@ public class LiveVerificationCoordinatorTests
             EntryName: "Make_rows", SourceFile: file, Line: 7, Column: 19,
             State: VerificationState.Unverified,
             Message: "Value '-1' is not a valid WireId: a wire id is not negative (Parameter 'value')",
-            TargetFunction: "Alarm.Live.Make"));
+            TargetFunction: "Alarm.Live.Make",
+            ThrownValidation: new ThrownValidation("WireId", "OutOfRange", "a wire id is not negative",
+                "Value '-1' is not a valid WireId: a wire id is not negative (Parameter 'value')")));
 
         Assert.DoesNotContain(coordinator.ExtraDiagnosticsForFile(file), d => d.Code == "TRULIC3021");
 

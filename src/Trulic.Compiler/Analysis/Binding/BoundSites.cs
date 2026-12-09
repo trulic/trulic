@@ -53,19 +53,19 @@ internal static class BoundSites
             types);
     }
 
-    [ThreadStatic] private static IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? _typedLets;
-
-    internal static IDisposable TypedLets(IReadOnlyDictionary<(SourceLocation, string), TypeRef?> lets)
+    internal static IDisposable TypedLets(
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<(SourceLocation, string), TypeRef?> lets)
     {
-        var outer = _typedLets;
-        _typedLets = lets;
-        return new RestoreTypedLets(outer);
+        var outer = analysis.TypingLets;
+        analysis.TypingLets = lets;
+        return new RestoreTypedLets(analysis, outer);
     }
 
     private static bool TypedLet(LetStatement let, ModuleAnalysis analysis, out TypeRef? type)
     {
         type = null;
-        if (_typedLets is { } typing)
+        if (analysis.TypingLets is { } typing)
             return typing.TryGetValue((let.Location, let.Name), out type);
         return !analysis.IsTyping && analysis.Typed.TryGetLetScope(let.Location, let.Name, out type);
     }
@@ -83,13 +83,15 @@ internal static class BoundSites
         return sites;
     }
 
-    private sealed class RestoreTypedLets(IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? outer) : IDisposable
+    private sealed class RestoreTypedLets(
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<(SourceLocation, string), TypeRef?>? outer) : IDisposable
     {
-        public void Dispose() => _typedLets = outer;
+        public void Dispose() => analysis.TypingLets = outer;
     }
 
     private static bool CanCache(ModuleAnalysis analysis) =>
-        _typedLets is null && !analysis.IsTyping && !ExpressionTypes.KnownTypesOpen;
+        analysis.TypingLets is null && !analysis.IsTyping && analysis.TypingKnownTypes is null;
 
     private static IReadOnlyList<BoundSite> FilterSites(BoundSite[] all, Func<AstNode, bool> select)
     {

@@ -985,8 +985,8 @@ internal sealed partial class Typer
         {
             walker = new Walker(this, sites, returnSlot, rowOwner, names,
                 _eventBindings.TryGetValue(root.Node, out var eventBinding) ? eventBinding : null, pins);
-            using (ExpressionTypes.KnownTypes(_typed.RecordedTypeOf))
-            using (BoundSites.TypedLets(sites.Lets))
+            using (ExpressionTypes.KnownTypes(_analysis, _typed.RecordedTypeOf))
+            using (BoundSites.TypedLets(_analysis, sites.Lets))
                 walker.Root(root.Node, env);
             if (round == 0)
             {
@@ -1321,8 +1321,8 @@ internal sealed partial class Typer
 
         private void Refresh(AstNode looked)
         {
-            using (ExpressionTypes.KnownTypes(static _ => null))
-            using (BoundSites.TypedLets(_lets))
+            using (ExpressionTypes.KnownTypes(_analysis, static _ => null))
+            using (BoundSites.TypedLets(_analysis, _lets))
             {
                 if (_all)
                 {
@@ -1375,8 +1375,8 @@ internal sealed partial class Typer
         public TypeRef? Reinferred(LetStatement let)
         {
             if (Find(let.Value) is not { } own) return null;
-            using (ExpressionTypes.KnownTypes(static _ => null))
-            using (BoundSites.TypedLets(_lets))
+            using (ExpressionTypes.KnownTypes(_analysis, static _ => null))
+            using (BoundSites.TypedLets(_analysis, _lets))
                 return ExpressionTypes.InferLetTypeRef(let, own.Scope, own.Types, _analysis);
         }
 

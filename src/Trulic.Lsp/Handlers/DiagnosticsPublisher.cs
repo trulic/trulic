@@ -19,12 +19,13 @@ public static class DiagnosticsPublisher
             // Trulic uses 1-based lines/columns; LSP uses 0-based
             var line = Math.Max(0, d.Location.Line - 1);
             var col = Math.Max(0, d.Location.Column - 1);
+            var length = Math.Max(1, d.Length);
 
             result.Add(new LspDiagnostic
             {
                 Range = new LspRange(
                     new Position(line, col),
-                    new Position(line, col)),
+                    new Position(line, col + length)),
                 Severity = MapSeverity(d.Severity),
                 Code = d.Code,
                 Source = "trulic",

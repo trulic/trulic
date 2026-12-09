@@ -97,6 +97,14 @@ internal static class VerificationNodes
         return node;
     }
 
+    internal static string TreeNodePath(TestNode node, string assemblyName)
+    {
+        var id = node.Properties.Single<TestMethodIdentifierProperty>();
+        return string.IsNullOrEmpty(assemblyName)
+            ? $"/{id.Namespace}/{id.TypeName}/{id.MethodName}"
+            : $"/{assemblyName}/{id.Namespace}/{id.TypeName}/{id.MethodName}";
+    }
+
     private static TestMethodIdentifierProperty MethodIdentifier(
         string targetFunction, string name)
     {

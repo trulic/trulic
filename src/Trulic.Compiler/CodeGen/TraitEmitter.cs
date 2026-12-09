@@ -5,7 +5,10 @@ namespace Trulic.Compiler.CodeGen;
 
 public static class TraitEmitter
 {
-    public static string Emit(TraitDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null)
+    public static string Emit(TraitDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null) =>
+        Emit(decl, docCrefs, new CodeGenSession());
+
+    internal static string Emit(TraitDecl decl, IReadOnlyDictionary<string, string>? docCrefs, CodeGenSession session)
     {
         var sb = new StringBuilder();
         var ifaceName = EmittedTypeNames.ForTrait(decl.Name);
@@ -16,7 +19,7 @@ public static class TraitEmitter
 
         foreach (var field in decl.Fields)
         {
-            var fieldType = CommonEmitter.ResolveType(field.Type);
+            var fieldType = session.Common.ResolveType(field.Type);
             sb.Append(CommonEmitter.EmitDocComment(field.Doc, "    ", docCrefs));
             sb.AppendLine($"    {fieldType} {field.Name} {{ get; }}");
         }

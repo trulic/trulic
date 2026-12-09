@@ -9,11 +9,14 @@ namespace Trulic.Verification;
 
 internal static class DocEvidenceEntries
 {
-    internal static DocEvidenceReport From(VerifyRun run, IReadOnlyDictionary<string, MutationRatchet.Entry>? mutations)
+    internal static DocEvidenceReport From(
+        VerifyRun run,
+        IReadOnlyDictionary<string, MutationRatchet.Entry>? mutations,
+        IReadOnlyList<FunctionCoverage>? precomputedCoverage = null)
     {
         var owners = new SortedDictionary<string, DocOwnerEvidence>(StringComparer.Ordinal);
         var modules = new SortedDictionary<string, DocOwnerEvidence>(StringComparer.Ordinal);
-        var coverage = TrulicCoverage.Compute(run).ToDictionary(owner => owner.Target, StringComparer.Ordinal);
+        var coverage = (precomputedCoverage ?? TrulicCoverage.Compute(run)).ToDictionary(owner => owner.Target, StringComparer.Ordinal);
         var claims = TrulicCoverage.ClaimCredits(run);
         var redaction = new DocMutationRedaction(run.Modules);
         var complexities = DocOutcomeOwners.Complexities(run.Analysis ?? SemanticAnalyzer.Analyze(run.Modules, run.Config));

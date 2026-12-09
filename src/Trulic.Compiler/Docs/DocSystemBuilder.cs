@@ -57,8 +57,6 @@ public static partial class DocSystemBuilder
         var context = new Context(modules, inferred,
             DocOutcomeOwners.Complexities(analysis ?? SemanticAnalyzer.Analyze(modules, config)),
             config ?? TrulicProjectConfig.Empty, run ?? new DocRunFacts());
-        using var taggedFields = DocTaggedFields.Use(DocTaggedFields.Of(modules, context.RedactingTagNames));
-        using var rejections = DocRejections.Use(inferred.RejectionErrors(modules));
 
         var diagnostics = new List<DocDiagnostic>();
         var built = new List<DocModule>();
@@ -97,6 +95,10 @@ public static partial class DocSystemBuilder
         public HashSet<(string Module, string Name)> Injected { get; } = ExternContracts.InjectedErrors(modules);
 
         public HashSet<string> RedactingTagNames { get; } = DocRedaction.CollectRedactingTagNames(modules);
+
+        public DocTaggedFields TaggedFields { get; } = DocTaggedFields.Of(modules, DocRedaction.CollectRedactingTagNames(modules));
+
+        public Func<AstNode, string?> RejectionErrors { get; } = inferred.RejectionErrors(modules);
 
         public HashSet<string> RedactingFunctions { get; } = RedactingReturns(modules, DocRedaction.CollectRedactingTagNames(modules));
 
@@ -168,9 +170,9 @@ public static partial class DocSystemBuilder
             module.ImplPaths.ToList(),
             module.Rationale?.Text.Trim(),
             [.. module.Imports.Select(import => new DocImport(import.ModulePath, import.Alias, import.TypeList.ToList()))],
-            [.. declarations.OfType<TagDecl>().Select(Tag)],
+            [.. declarations.OfType<TagDecl>().Select(tag => Tag(context, tag))],
             [.. declarations.OfType<TypeAliasDecl>().Select(alias => TypeAlias(scope, alias))],
-            [.. declarations.OfType<TraitDecl>().Select(Trait)],
+            [.. declarations.OfType<TraitDecl>().Select(trait => Trait(context, trait))],
             [.. declarations.OfType<UnionDecl>().Select(union => Union(scope, union))],
             [.. declarations.OfType<EnumDecl>().Select(Enum)],
             [.. declarations.OfType<ErrorDecl>().Select(error => Error(scope, error))],
@@ -232,19 +234,20 @@ public static partial class DocSystemBuilder
         return cleaned.Length == 0 ? null : cleaned;
     }
 
-    private static DocTagUse TagUse(TagApplication tag) =>
-        new(tag.Name, TrulicExpressionFormatter.FormatTag(DocTaggedFields.Current?.Redact(tag) ?? tag));
+    private static DocTagUse TagUse(Context context, TagApplication tag) =>
+        new(tag.Name, TrulicExpressionFormatter.FormatTag(context.TaggedFields.Redact(tag)));
 
-    private static List<DocTagUse> TagUses(IReadOnlyList<TagApplication> tags) => [.. tags.Select(TagUse)];
+    private static List<DocTagUse> TagUses(Context context, IReadOnlyList<TagApplication> tags) =>
+        [.. tags.Select(tag => TagUse(context, tag))];
 
-    private static DocField Field(FieldDecl field) =>
-        new(field.Name, field.Type.Format(), Docs(field.Doc), TagUses(field.Tags));
+    private static DocField Field(Context context, FieldDecl field) =>
+        new(field.Name, field.Type.Format(), Docs(field.Doc), TagUses(context, field.Tags));
 
-    private static DocTag Tag(TagDecl tag) =>
-        new(tag.Name, tag.Propagates, tag.Blocks.ToList(), [.. tag.Fields.Select(Field)]);
+    private static DocTag Tag(Context context, TagDecl tag) =>
+        new(tag.Name, tag.Propagates, tag.Blocks.ToList(), [.. tag.Fields.Select(field => Field(context, field))]);
 
-    private static DocTrait Trait(TraitDecl trait) =>
-        new(trait.Name, VisibilityOf(trait.Visibility), Docs(trait.Doc), [.. trait.Fields.Select(Field)]);
+    private static DocTrait Trait(Context context, TraitDecl trait) =>
+        new(trait.Name, VisibilityOf(trait.Visibility), Docs(trait.Doc), [.. trait.Fields.Select(field => Field(context, field))]);
 
     private static DocTypeAlias TypeAlias(ModuleScope scope, TypeAliasDecl alias)
     {
@@ -257,20 +260,20 @@ public static partial class DocSystemBuilder
             VisibilityOf(alias.Visibility),
             Docs(alias.Doc),
             alias.BaseType.Format(),
-            Checks(alias.Checks, "/types/" + alias.Name, alias.Name),
+            Checks(scope.Context, alias.Checks, "/types/" + alias.Name, alias.Name),
             [.. alias.VerifyBlocks.Select(block => Verification(
                 scope, block, new RowHost(target, alias.Name, VerifyEntryNaming.AliasEntryName, TransitionRows: false), redaction: null, notAllowed: null))]);
     }
 
-    private static DocVariant Variant(UnionVariant variant, bool injected) =>
-        new(variant.Name, Docs(variant.Doc), [.. variant.Fields.Select(Field)], injected);
+    private static DocVariant Variant(Context context, UnionVariant variant, bool injected) =>
+        new(variant.Name, Docs(variant.Doc), [.. variant.Fields.Select(field => Field(context, field))], injected);
 
     private static DocUnion Union(ModuleScope scope, UnionDecl union)
     {
         var cases = union.TypeCases
             .Select(typeCase => new DocUnionCase(UnionCases.NameOf(typeCase), DocUnionCaseKind.Type, typeCase.Format(), null, []))
             .Concat(union.Variants.Select(variant => new DocUnionCase(
-                variant.Name, DocUnionCaseKind.Inline, null, Docs(variant.Doc), [.. variant.Fields.Select(Field)])))
+                variant.Name, DocUnionCaseKind.Inline, null, Docs(variant.Doc), [.. variant.Fields.Select(field => Field(scope.Context, field))])))
             .ToList();
         var (graph, coverage) = union.Transitions is { } transitions
             ? Transitions(scope, union, transitions, union, "/unions/" + union.Name, scope.TargetOf(union.Name), owner: null)
@@ -280,7 +283,7 @@ public static partial class DocSystemBuilder
             VisibilityOf(union.Visibility),
             Docs(union.Doc),
             union.TypeParams.ToList(),
-            [.. union.Variants.Select(variant => Variant(variant, injected: false))],
+            [.. union.Variants.Select(variant => Variant(scope.Context, variant, injected: false))],
             cases,
             graph,
             coverage);
@@ -298,7 +301,7 @@ public static partial class DocSystemBuilder
             error.Name,
             VisibilityOf(error.Visibility),
             Docs(error.Doc),
-            [.. effective.Select(variant => Variant(variant, injected: !declared.Contains(variant.Name)))]);
+            [.. effective.Select(variant => Variant(scope.Context, variant, injected: !declared.Contains(variant.Name)))]);
     }
 
     private static DocShape Shape(ModuleScope scope, ShapeDecl shape)
@@ -312,9 +315,9 @@ public static partial class DocSystemBuilder
             Docs(shape.Doc),
             shape.TypeParams.ToList(),
             [.. shape.TraitImpls.Select(t => t.Format())],
-            TagUses(shape.Tags),
-            [.. shape.Fields.Select(Field)],
-            Checks(shape.Checks, "/shapes/" + shape.Name, shape.Name),
+            TagUses(scope.Context, shape.Tags),
+            [.. shape.Fields.Select(field => Field(scope.Context, field))],
+            Checks(scope.Context, shape.Checks, "/shapes/" + shape.Name, shape.Name),
             ImplementBlocks(shape.ImplementBlocks),
             [.. shape.Examples.Select(example => Example(scope, example, shape.Fields))],
             graph,
@@ -332,10 +335,10 @@ public static partial class DocSystemBuilder
             Docs(entity.Doc),
             entity.TypeParams.ToList(),
             [.. entity.TraitImpls.Select(t => t.Format())],
-            TagUses(entity.Tags),
+            TagUses(scope.Context, entity.Tags),
             EntityIdentityAnalyzer.ResolveForCodeGen(entity).ToList(),
-            [.. entity.Fields.Select(Field)],
-            Checks(entity.Checks, "/entities/" + entity.Name, entity.Name),
+            [.. entity.Fields.Select(field => Field(scope.Context, field))],
+            Checks(scope.Context, entity.Checks, "/entities/" + entity.Name, entity.Name),
             ImplementBlocks(entity.ImplementBlocks),
             [.. entity.Examples.Select(example => Example(scope, example, entity.Fields))],
             graph,
@@ -367,7 +370,7 @@ public static partial class DocSystemBuilder
             return field is not null && DocRedaction.ShouldRedact(field.Tags, redacting)
                 ? new DocExampleAssignment(path, new DocValue.Redacted(), null)
                 : new DocExampleAssignment(path,
-                    Value(scope, DocTaggedFields.Current?.Redact(assignment.Value) ?? assignment.Value),
+                    Value(scope, scope.Context.TaggedFields.Redact(assignment.Value)),
                     scope.InferredOf(assignment.Value));
         }).ToList();
         return new DocExample(example.Name, example.Type?.Format(), Docs(example.Doc), assignments);
@@ -426,12 +429,12 @@ public static partial class DocSystemBuilder
                 obligations.RequiredHappyPaths,
                 obligations.Rejections.ToList(),
                 obligations.Missing.ToList()),
-            TagUses(function.ReturnTags),
-            [.. function.Params.Select(p => new DocParam(p.Name, p.Type.Format(), TagUses(p.Tags)))],
+            TagUses(scope.Context, function.ReturnTags),
+            [.. function.Params.Select(p => new DocParam(p.Name, p.Type.Format(), TagUses(scope.Context, p.Tags)))],
             effectiveRejects is null ? null : string.Join(" | ", channels),
             channels,
             function.Capabilities.ToList(),
-            Checks(function.Checks, "/functions/" + function.Name, aliasName: null),
+            Checks(scope.Context, function.Checks, "/functions/" + function.Name, aliasName: null),
             fulfills,
             Rule(scope, function, target),
             verifications,

@@ -395,4 +395,17 @@ public class ZoneTests
         Assert.Throws<ArgumentOutOfRangeException>(() => TrulicCivil.DayOfWeekOf(7));
         Assert.Throws<ArgumentOutOfRangeException>(() => TrulicCivil.DayOfWeekOf(-1));
     }
+
+    [Fact]
+    public void OffsetAt_PreEpochSubSecondInstantBeforeTransition_UsesFloorSeconds()
+    {
+        // America/New_York sprang forward from EST (-05:00) to EDT (-04:00) at 1969-04-27T07:00:00Z.
+        // 500ms before the transition is pre-epoch; truncating toward zero would land on 07:00:00Z.
+        var zone = Zone.Of("America/New_York")!;
+        var justBefore = new DateTimeOffset(1969, 4, 27, 6, 59, 59, 500, TimeSpan.Zero);
+        var atTransition = new DateTimeOffset(1969, 4, 27, 7, 0, 0, 0, TimeSpan.Zero);
+
+        Assert.Equal(TimeSpan.FromHours(-5), zone.OffsetAt(justBefore));
+        Assert.Equal(TimeSpan.FromHours(-4), zone.OffsetAt(atTransition));
+    }
 }

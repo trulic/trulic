@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace Trulic.Runtime;
 
-public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>, IFormattable
+public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>, IFormattable, IHeldValues
 {
     private readonly ImmutableList<T>? _items;
 
@@ -124,12 +124,22 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     public IEnumerator<T> GetEnumerator() => Items.GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
+    void IHeldValues.RecheckHeld()
+    {
+        var walk = EntryVerify.For<T>();
+        if (walk is null) return;
+        foreach (var item in Items)
+            walk(item);
+    }
+
     public bool Equals(TrulicList<T> other)
     {
         if (Length != other.Length) return false;
-        for (var i = 0; i < Length; i++)
+        using var left = Items.GetEnumerator();
+        using var right = other.Items.GetEnumerator();
+        while (left.MoveNext() && right.MoveNext())
         {
-            if (!TrulicEquality.AreEqual(Items[i], other.Items[i])) return false;
+            if (!TrulicEquality.AreEqual(left.Current, right.Current)) return false;
         }
         return true;
     }

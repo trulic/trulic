@@ -66,7 +66,47 @@ public static class EntryVerify
 
     private static class Walker<T>
     {
-        public static readonly Action<T>? Walk = MayHold(typeof(T)) ? value => Value(value) : null;
+        public static readonly Action<T>? Walk = BuildWalk();
+
+        private static Action<T>? BuildWalk()
+        {
+            var type = typeof(T);
+            if (!MayHold(type))
+                return null;
+            if (typeof(IRechecked).IsAssignableFrom(type))
+            {
+                var name = type.IsValueType ? nameof(RecheckStruct) : nameof(RecheckClass);
+                var method = typeof(EntryVerify)
+                    .GetMethod(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+                    .MakeGenericMethod(type);
+                return (Action<T>)Delegate.CreateDelegate(typeof(Action<T>), method);
+            }
+            if (typeof(IHeldValues).IsAssignableFrom(type))
+            {
+                var name = type.IsValueType ? nameof(RecheckHeldStruct) : nameof(RecheckHeldClass);
+                var method = typeof(EntryVerify)
+                    .GetMethod(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+                    .MakeGenericMethod(type);
+                return (Action<T>)Delegate.CreateDelegate(typeof(Action<T>), method);
+            }
+            return value => Value(value);
+        }
+    }
+
+    private static void RecheckStruct<T>(T value) where T : struct, IRechecked => value.Recheck();
+
+    private static void RecheckClass<T>(T value) where T : class, IRechecked
+    {
+        if (value is not null)
+            value.Recheck();
+    }
+
+    private static void RecheckHeldStruct<T>(T value) where T : struct, IHeldValues => value.RecheckHeld();
+
+    private static void RecheckHeldClass<T>(T value) where T : class, IHeldValues
+    {
+        if (value is not null)
+            value.RecheckHeld();
     }
 
     private static bool MayHold(Type type) => MayHoldCache.GetOrAdd(type, static t =>

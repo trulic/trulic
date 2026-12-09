@@ -5,7 +5,6 @@ using System.Linq;
 using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
 using Z3Exception = Microsoft.Z3.Z3Exception;
-using Z3_decl_kind = Microsoft.Z3.Z3_decl_kind;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
@@ -2114,7 +2113,7 @@ internal sealed class SmtExprEncoder
     {
         if (_inputs.Contains(term)) return true;
         if (_computed.Contains(term)) return false;
-        if (term.IsConst && term.FuncDecl.DeclKind == Z3_decl_kind.Z3_OP_UNINTERPRETED)
+        if (term.IsConst && term.FuncDecl.IsUninterpreted)
             return true;
         if (term.IsITE) return IsInput(term.Args[1]) && IsInput(term.Args[2]);
         return false;

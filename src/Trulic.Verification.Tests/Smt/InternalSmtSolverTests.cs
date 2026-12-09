@@ -564,4 +564,24 @@ public sealed class InternalSmtSolverTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    [Fact]
+    public void SameNameDifferentSortConstants_DoNotAliasToFalseUnsat()
+    {
+        using var ctx = new Trulic.Verification.Smt.Ir.Context();
+        var xInt = (Trulic.Verification.Smt.Ir.IntExpr)ctx.MkConst("x", ctx.IntSort);
+        var xReal = (Trulic.Verification.Smt.Ir.RealExpr)ctx.MkConst("x", ctx.RealSort);
+
+        var assertions = new Trulic.Verification.Smt.Ir.BoolExpr[]
+        {
+            ctx.MkEq(xInt, ctx.MkInt(1)),
+            ctx.MkEq(xReal, ctx.MkReal(5, 2)),
+        };
+
+        var response = InternalSmtSolver.TrySolve(
+            assertions, [xInt, xReal], needBindings: false, System.Threading.CancellationToken.None);
+
+        Assert.NotNull(response);
+        Assert.Equal(Microsoft.Z3.Status.SATISFIABLE, response!.Status);
+    }
 }

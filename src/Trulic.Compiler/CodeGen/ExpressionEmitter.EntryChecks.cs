@@ -7,27 +7,27 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-public static partial class ExpressionEmitter
+internal sealed partial class ExpressionEmitSession
 {
-    internal static ModuleAnalysis? TypeAnalysis => _typeAnalysis;
+    internal ModuleAnalysis? TypeAnalysis => _typeAnalysis;
 
-    internal static int? StringAliasHops(TypeRef type) => _typeAnalysis?.StringAliasHops(type);
+    internal int? StringAliasHops(TypeRef type) => _typeAnalysis?.StringAliasHops(type);
 
-    internal static bool CarriesChecks(BoundType type, bool typeParametersCarry = false) =>
+    internal bool CarriesChecks(BoundType type, bool typeParametersCarry = false) =>
         _typeAnalysis is { } analysis
         && Carries(type, analysis, typeParametersCarry, new HashSet<string>(StringComparer.Ordinal));
 
-    internal static bool CarriesAliasChecks(BoundType type) =>
+    internal bool CarriesAliasChecks(BoundType type) =>
         _typeAnalysis is { } analysis
         && Carries(type, analysis, typeParametersCarry: false, new HashSet<string>(StringComparer.Ordinal),
             static (owner, _) => owner.Alias is not null);
 
-    internal static bool CarriesRuntimeChecks(BoundType type) =>
+    internal bool CarriesRuntimeChecks(BoundType type) =>
         _typeAnalysis is { } analysis
         && Carries(type, analysis, typeParametersCarry: true, new HashSet<string>(StringComparer.Ordinal),
             static (_, _) => false);
 
-    internal static bool DeclarationVerifies(string module, AstNode declaration) =>
+    internal bool DeclarationVerifies(string module, AstNode declaration) =>
         OpenInstance(module, declaration) is { } open && CarriesChecks(open, typeParametersCarry: true);
 
     private static BoundType? OpenInstance(string module, AstNode declaration)
@@ -155,7 +155,7 @@ public static partial class ExpressionEmitter
         return cases;
     }
 
-    internal static string EntryWalk(
+    internal string EntryWalk(
         BoundType type,
         string value,
         string indent,
@@ -169,7 +169,7 @@ public static partial class ExpressionEmitter
         return sb.ToString();
     }
 
-    private static void Walk(
+    private void Walk(
         StringBuilder sb,
         BoundType type,
         string value,
@@ -264,9 +264,9 @@ public static partial class ExpressionEmitter
         sb.AppendLine($"{indent}{Spell(type)}.__Verify({value}{arguments});");
     }
 
-    private static string Spell(BoundType type) => CommonEmitter.SpellBoundType(type, BoundTypeNamespace);
+    private string Spell(BoundType type) => Common.SpellBoundType(type, BoundTypeNamespace);
 
-    internal static bool DeclarationVerifies(AstNode declaration) =>
+    internal bool DeclarationVerifies(AstNode declaration) =>
         _typeAnalysis is not null
         && EmittingModuleName is { } module
         && OpenInstance(module, declaration) is { } open
@@ -277,7 +277,7 @@ public static partial class ExpressionEmitter
     internal static string RuntimeEntryWalk(string value, string indent) =>
         $"{indent}{EmittedTypeNames.EntryVerify}.Value({value});\n";
 
-    internal static void EmitDeclarationVerify(StringBuilder sb, string module, AstNode declaration, string self, bool ownChecks)
+    internal void EmitDeclarationVerify(StringBuilder sb, string module, AstNode declaration, string self, bool ownChecks)
     {
         if (_typeAnalysis is not { } analysis
             || OpenInstance(module, declaration) is not { } open
@@ -343,7 +343,7 @@ public static partial class ExpressionEmitter
         sb.AppendLine($"    void {RecheckedInterface}.Recheck() => __Verify(this{runtimeVerifiers});");
     }
 
-    internal static string EmitAliasRecheck(TypeAliasDecl alias)
+    internal string EmitAliasRecheck(TypeAliasDecl alias)
     {
         if (_typeAnalysis is not { } analysis
             || analysis.BindType(TypeRef.Simple(alias.Name)) is not { } type
@@ -364,9 +364,9 @@ public static partial class ExpressionEmitter
     }
 }
 
-public static partial class ExpressionEmitter
+internal sealed partial class ExpressionEmitSession
 {
-    internal static IReadOnlyList<(ParamDecl Param, BoundType Type)> EntryCheckedParams(IReadOnlyList<ParamDecl> parameters)
+    internal IReadOnlyList<(ParamDecl Param, BoundType Type)> EntryCheckedParams(IReadOnlyList<ParamDecl> parameters)
     {
         if (_typeAnalysis is not { } analysis)
             return [];
@@ -379,7 +379,7 @@ public static partial class ExpressionEmitter
 
     internal static string EntryBodyName(string function) => function + "__Body";
 
-    private static string EntryCallTarget(CallExpr call, string target, string? calleeName)
+    private string EntryCallTarget(CallExpr call, string target, string? calleeName)
     {
         if (calleeName is null
             || call.Target is not (IdentifierExpr or QualifiedIdentifierExpr)

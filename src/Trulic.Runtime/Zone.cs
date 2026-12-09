@@ -313,7 +313,7 @@ public sealed class Zone : IEquatable<Zone>
         _rules is null ? _fixedOffsetSeconds : _rules.OffsetSecondsAt(utcSeconds);
 
     private int OffsetSecondsAt(DateTimeOffset instant) =>
-        OffsetSecondsAtUtc((long)(instant.UtcDateTime - CivilEpoch.Utc).TotalSeconds);
+        OffsetSecondsAtUtc(FloorSeconds(instant.UtcDateTime.Ticks - CivilEpoch.Utc.Ticks));
 
     private static string FormatOffset(int seconds)
     {

@@ -271,7 +271,7 @@ internal static class InternalSmtSolver
         private List<bool>? _arithIsInt;
         private List<bool>? _arithIsDecimal;
         private Dictionary<uint, int>? _exprToArithVar;
-        private Dictionary<string, int>? _constNameToArithVar;
+        private Dictionary<(string Name, Sort Sort), int>? _constNameToArithVar;
 
         // Ackermannization map (allocated only when UFs exist).
         private Dictionary<uint, int>? _appToBoolVar;
@@ -1287,12 +1287,12 @@ internal static class InternalSmtSolver
         {
             _exprToArithVar ??= new Dictionary<uint, int>(4);
             if (_exprToArithVar.ContainsKey(c.Id)) return;
-            var name = c.FuncDecl.Name.Name;
-            _constNameToArithVar ??= new Dictionary<string, int>(4, StringComparer.Ordinal);
-            if (!_constNameToArithVar.TryGetValue(name, out var v))
+            var key = (c.FuncDecl.Name.Name, c.Sort);
+            _constNameToArithVar ??= new Dictionary<(string Name, Sort Sort), int>(4);
+            if (!_constNameToArithVar.TryGetValue(key, out var v))
             {
                 v = AllocateArithVar(isInt: c.IsInt || c.Sort is UninterpretedSort);
-                _constNameToArithVar[name] = v;
+                _constNameToArithVar[key] = v;
             }
             _exprToArithVar[c.Id] = v;
         }

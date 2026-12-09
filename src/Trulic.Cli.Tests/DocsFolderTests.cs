@@ -203,31 +203,41 @@ public sealed class DocsFolderTests : IDisposable
         Directory.CreateDirectory(Path.Combine(docs, ".generated-staging-89ab"));
         Directory.CreateDirectory(Path.Combine(root, ".trulic"));
         using var waiting = new ManualResetEventSlim();
-        var seam = DocsOutput.LockWaiting;
-        DocsOutput.LockWaiting = waiting.Set;
-        try
+        using var _ = DocsOutput.Override(new DocsOutputHooks(LockWaiting: waiting.Set));
+        Task<(int ExitCode, string Output)> build;
+        using (new FileStream(
+            Path.Combine(root, ".trulic", "docs.lock"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
         {
-            Task<(int ExitCode, string Output)> build;
-            using (new FileStream(
-                Path.Combine(root, ".trulic", "docs.lock"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
-            {
-                build = Task.Run(() => CliCommandHarness.RunIn<CompileCommand>(root, "compile"));
-                Assert.True(waiting.Wait(TimeSpan.FromSeconds(60)), "the build did not wait for the docs lock");
-                Assert.False(build.IsCompleted);
-                Assert.Equal([".generated-staging-89ab"], Entries(docs));
-            }
+            build = Task.Run(() => CliCommandHarness.RunIn<CompileCommand>(root, "compile"));
+            Assert.True(waiting.Wait(TimeSpan.FromSeconds(60)), "the build did not wait for the docs lock");
+            Assert.False(build.IsCompleted);
+            Assert.Equal([".generated-staging-89ab"], Entries(docs));
+        }
 
-            var (exit, output) = await build.WaitAsync(TimeSpan.FromSeconds(60));
-            Assert.Equal(0, exit);
-            Assert.Single(
-                output.Split('\n'),
-                l => l.TrimEnd('\r') == "Waiting for another build of this system to finish writing its docs.");
-            Assert.Equal(["generated"], Entries(docs));
-        }
-        finally
-        {
-            DocsOutput.LockWaiting = seam;
-        }
+        var (exit, output) = await build.WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.Equal(0, exit);
+        Assert.Single(
+            output.Split('\n'),
+            l => l.TrimEnd('\r') == "Waiting for another build of this system to finish writing its docs.");
+        Assert.Equal(["generated"], Entries(docs));
+    }
+
+    [Fact]
+    public void AHeldDocsLock_TimesOutWithAnActionableError()
+    {
+        var root = Workspace("{}");
+        Directory.CreateDirectory(Path.Combine(root, ".trulic"));
+        using var _ = DocsOutput.Override(new DocsOutputHooks(LockTimeout: TimeSpan.FromMilliseconds(150)));
+        using var held = new FileStream(
+            Path.Combine(root, ".trulic", "docs.lock"), FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+
+        Assert.Equal(1, exit);
+        var joined = output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal);
+        Assert.Contains("Error: could not write the docs", joined, StringComparison.Ordinal);
+        Assert.Contains("timed out", joined, StringComparison.Ordinal);
+        Assert.DoesNotContain("Docs: ", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -256,13 +266,11 @@ public sealed class DocsFolderTests : IDisposable
         var docs = Path.Combine(root, "docs");
         Directory.CreateDirectory(Path.Combine(docs, "generated"));
         string? retired = null;
-        var previous = Trulic.Cli.Build.DocsOutput.DeleteRetired;
-        Trulic.Cli.Build.DocsOutput.DeleteRetired = directory =>
+        using (DocsOutput.Override(new DocsOutputHooks(DeleteRetired: directory =>
         {
             retired = directory;
             throw new IOException("the folder is locked");
-        };
-        try
+        })))
         {
             var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
 
@@ -281,10 +289,6 @@ public sealed class DocsFolderTests : IDisposable
                 StringComparison.Ordinal);
             Assert.Equal(["README.md", "Test.Docs.Page.md"], Entries(Path.Combine(docs, "generated")));
         }
-        finally
-        {
-            Trulic.Cli.Build.DocsOutput.DeleteRetired = previous;
-        }
     }
 
     [Fact]
@@ -294,9 +298,7 @@ public sealed class DocsFolderTests : IDisposable
         var generated = Path.Combine(root, "docs", "generated");
         Directory.CreateDirectory(generated);
         File.WriteAllText(Path.Combine(generated, "README.md"), "the previous build's index");
-        var previous = Trulic.Cli.Build.DocsOutput.MoveStaging;
-        Trulic.Cli.Build.DocsOutput.MoveStaging = (_, _) => throw new IOException("a file in it is open");
-        try
+        using (DocsOutput.Override(new DocsOutputHooks(MoveStaging: (_, _) => throw new IOException("a file in it is open"))))
         {
             var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
 
@@ -309,10 +311,6 @@ public sealed class DocsFolderTests : IDisposable
             Assert.DoesNotContain("Docs: ", output, StringComparison.Ordinal);
             Assert.Equal("the previous build's index", File.ReadAllText(Path.Combine(generated, "README.md")));
             Assert.Equal(["generated"], Entries(Path.Combine(root, "docs")));
-        }
-        finally
-        {
-            Trulic.Cli.Build.DocsOutput.MoveStaging = previous;
         }
     }
 }

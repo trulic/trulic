@@ -50,18 +50,18 @@ public static partial class DocSystemBuilder
                 group.Union.Format(),
                 scope.Context.Inferred.FactErrorOf(scope.Name, group),
                 TransitionFacts.VariantsNamed(group).ToList(),
-                FactMembers(group, factStates, $"{anchorBase}/handles/{group.Union.Name}", target, run.Claims?.UncertifiedArrows)))],
+                FactMembers(scope.Context, group, factStates, $"{anchorBase}/handles/{group.Union.Name}", target, run.Claims?.UncertifiedArrows)))],
             transitions.InitRecord?.Select(PathValue).ToList(),
             transitions.WholeRecord,
-            transitions.WholeRecord ? RecordCommands(transitions, anchorBase) : [],
+            transitions.WholeRecord ? RecordCommands(scope.Context, transitions, anchorBase) : [],
             transitions.Capabilities.ToList(),
-            Edges(drawn, transitions, states, anchorBase),
+            Edges(scope.Context, drawn, transitions, states, anchorBase),
             [.. shown.Entries
                 .Where(entry => entry.OtherwiseRejects is not null)
                 .SelectMany(entry => TransitionChains.OpenSources(entry).Select(source => new DocOtherwise(
                     source == TransitionChains.Init ? TransitionGraph.Entry : source,
                     entry.Name,
-                    DocRejections.Text(entry.OtherwiseRejects!))))],
+                    DocRejections.Text(entry.OtherwiseRejects!, scope.Context.RejectionErrors))))],
             [.. transitions.Never.Select(claim => new DocNeverClaim(
                 claim.FromInit ? claim.SourceVariants.Prepend(TransitionGraph.Entry).ToList() : claim.SourceVariants.ToList(),
                 claim.TargetVariant,
@@ -80,14 +80,14 @@ public static partial class DocSystemBuilder
                 .Where(arrow => arrow.Fulfills.Count > 0)
                 .Select(arrow => new DocTransitionRequirement(entry.Name, GovernanceViews.FormatArrow(arrow), arrow.Fulfills.ToList())))]);
 
-        return (docGraph, transitions.WholeRecord ? null : Coverage(shown, states, target, run, owner, anchorBase));
+        return (docGraph, transitions.WholeRecord ? null : Coverage(scope.Context, shown, states, target, run, owner, anchorBase));
     }
 
     private static DocPathValue PathValue(FieldAssignment assignment) =>
         new(string.Join(".", assignment.Path), TrulicExpressionFormatter.Format(assignment.Value));
 
     private static List<DocTransitionEdge> Edges(
-        TransitionsBlock drawn, TransitionsBlock transitions, IReadOnlyList<string> states, string anchorBase)
+        Context context, TransitionsBlock drawn, TransitionsBlock transitions, IReadOnlyList<string> states, string anchorBase)
     {
         var edges = new List<DocTransitionEdge>();
         foreach (var entry in drawn.Entries)
@@ -108,7 +108,7 @@ public static partial class DocSystemBuilder
                         Docs(entry.Doc),
                         arrow.StatedRationale,
                         entry.StatedRationale,
-                        Checks(arrow.Checks, $"{anchorBase}/{CheckAnchor.TransitionScope(drawn, entry, arrow, source, to)}", aliasName: null),
+                        Checks(context, arrow.Checks, $"{anchorBase}/{CheckAnchor.TransitionScope(drawn, entry, arrow, source, to)}", aliasName: null),
                         arrow.Fulfills.ToList()));
                 }
             }
@@ -143,7 +143,7 @@ public static partial class DocSystemBuilder
         arrow.EnteredCase ?? CommonEmitter.ResolveVariantName(target);
 
     private static List<DocFact> FactMembers(
-        HandlesGroup group, IReadOnlyList<string>? states, string anchorBase,
+        Context context, HandlesGroup group, IReadOnlyList<string>? states, string anchorBase,
         string target, IReadOnlyCollection<string>? uncertifiedArrows)
     {
         var ordinal = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -175,7 +175,7 @@ public static partial class DocSystemBuilder
                     [.. arrow.WithUpdates.Select(PathValue)],
                     arrow.Guard is { } guard ? TrulicExpressionFormatter.Format(guard) : null,
                     arrow.StatedRationale,
-                    Checks(arrow.Checks, $"{anchorBase}/{fact.Name}/{index}", aliasName: null),
+                    Checks(context, arrow.Checks, $"{anchorBase}/{fact.Name}/{index}", aliasName: null),
                     uncertified,
                     ArrowText(arrow, arrow.FromAny ? null : taken)));
             }
@@ -214,7 +214,7 @@ public static partial class DocSystemBuilder
         return $"{source} => {target}{guard}";
     }
 
-    private static List<DocCommand> RecordCommands(TransitionsBlock transitions, string anchorBase) =>
+    private static List<DocCommand> RecordCommands(Context context, TransitionsBlock transitions, string anchorBase) =>
         [.. transitions.Entries.Select(entry =>
         {
             var anchor = $"{anchorBase}/commands/{TransitionChains.OverloadName(transitions, entry)}";
@@ -231,7 +231,7 @@ public static partial class DocSystemBuilder
                     [.. arrow.WithUpdates.Select(PathValue)],
                     arrow.Guard is { } guard ? TrulicExpressionFormatter.Format(guard) : null,
                     arrow.StatedRationale,
-                    Checks(arrow.Checks, $"{anchor}/{index}", aliasName: null),
+                    Checks(context, arrow.Checks, $"{anchor}/{index}", aliasName: null),
                     arrow.Fulfills.ToList(),
                     ArrowText(arrow, null)));
             }
@@ -239,9 +239,9 @@ public static partial class DocSystemBuilder
                 entry.Name,
                 Docs(entry.Doc),
                 entry.StatedRationale,
-                [.. entry.Params.Select(p => new DocParam(p.Name, p.Type.Format(), TagUses(p.Tags)))],
+                [.. entry.Params.Select(p => new DocParam(p.Name, p.Type.Format(), TagUses(context, p.Tags)))],
                 arrows,
-                entry.OtherwiseRejects is { } otherwise ? DocRejections.Text(otherwise) : null);
+                entry.OtherwiseRejects is { } otherwise ? DocRejections.Text(otherwise, context.RejectionErrors) : null);
         })];
 
     private static List<DocTransitionRationale> Rationale(TransitionsBlock shown)
@@ -264,19 +264,19 @@ public static partial class DocSystemBuilder
     }
 
     private static DocTransitionCoverage? Coverage(
-        TransitionsBlock shown, IReadOnlyList<string> states, string target, DocRunFacts run, (UnionDecl Decl, string Target)? owner, string anchorBase)
+        Context context, TransitionsBlock shown, IReadOnlyList<string> states, string target, DocRunFacts run, (UnionDecl Decl, string Target)? owner, string anchorBase)
     {
         var commands = TransitionCoverage.Commands(shown);
         if (commands.Count == 0 || states.Count == 0)
             return null;
-        var cells = TransitionCoverage.Cells(shown, states, target, run.Claims?.UncertifiedArrows, owner, run.Evidence)
+        var cells = TransitionCoverage.Cells(shown, states, target, run.Claims?.UncertifiedArrows, owner, run.Evidence, context.RejectionErrors)
             .Select(cell => new DocCoverageCell(
                 cell.State,
                 cell.Command,
                 cell.Allowed,
                 [.. cell.Steps.Select(step => new DocCoverageArrow(
                     step.Target, !step.Plain, step.References, step.Unchanged, step.Pattern, step.When,
-                    Checks(step.Checks, $"{anchorBase}/{step.CheckScope}", aliasName: null)))],
+                    Checks(context, step.Checks, $"{anchorBase}/{step.CheckScope}", aliasName: null)))],
                 cell.Otherwise,
                 cell.Uncertified))
             .ToList();

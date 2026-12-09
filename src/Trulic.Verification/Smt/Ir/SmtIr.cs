@@ -3,9 +3,23 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
-using Microsoft.Z3;
 
 namespace Trulic.Verification.Smt.Ir;
+
+internal enum SmtSortKind : byte
+{
+    Int,
+    Real,
+    Bool,
+    Uninterpreted,
+    Seq,
+}
+
+internal enum SmtDeclKind : byte
+{
+    Uninterpreted,
+    Internal,
+}
 
 /// <summary>
 /// Incrementally maintained feature flags on every managed <see cref="Expr"/>.
@@ -79,7 +93,7 @@ internal abstract class Sort : IEquatable<Sort>
 {
     public uint Id { get; }
     public Symbol Name { get; }
-    public abstract Z3_sort_kind SortKind { get; }
+    public abstract SmtSortKind SortKind { get; }
 
     protected Sort(uint id, string name)
     {
@@ -98,7 +112,7 @@ internal abstract class Sort : IEquatable<Sort>
 internal sealed class IntSort : Sort
 {
     internal IntSort() : base(1, "Int") { }
-    public override Z3_sort_kind SortKind => Z3_sort_kind.Z3_INT_SORT;
+    public override SmtSortKind SortKind => SmtSortKind.Int;
     public override bool Equals(Sort? other) => other is IntSort;
     public override int GetHashCode() => 1;
     public override string ToString() => "Int";
@@ -107,7 +121,7 @@ internal sealed class IntSort : Sort
 internal sealed class RealSort : Sort
 {
     internal RealSort() : base(2, "Real") { }
-    public override Z3_sort_kind SortKind => Z3_sort_kind.Z3_REAL_SORT;
+    public override SmtSortKind SortKind => SmtSortKind.Real;
     public override bool Equals(Sort? other) => other is RealSort;
     public override int GetHashCode() => 2;
     public override string ToString() => "Real";
@@ -116,7 +130,7 @@ internal sealed class RealSort : Sort
 internal sealed class BoolSort : Sort
 {
     internal BoolSort() : base(3, "Bool") { }
-    public override Z3_sort_kind SortKind => Z3_sort_kind.Z3_BOOL_SORT;
+    public override SmtSortKind SortKind => SmtSortKind.Bool;
     public override bool Equals(Sort? other) => other is BoolSort;
     public override int GetHashCode() => 3;
     public override string ToString() => "Bool";
@@ -125,7 +139,7 @@ internal sealed class BoolSort : Sort
 internal sealed class UninterpretedSort : Sort
 {
     internal UninterpretedSort(uint id, string name) : base(id, name) { }
-    public override Z3_sort_kind SortKind => Z3_sort_kind.Z3_UNINTERPRETED_SORT;
+    public override SmtSortKind SortKind => SmtSortKind.Uninterpreted;
     public override bool Equals(Sort? other) =>
         other is UninterpretedSort u && string.Equals(Name.Name, u.Name.Name, StringComparison.Ordinal);
     public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Name.Name);
@@ -141,7 +155,7 @@ internal sealed class SeqSort : Sort
         ElementSort = elementSort;
     }
 
-    public override Z3_sort_kind SortKind => Z3_sort_kind.Z3_SEQ_SORT;
+    public override SmtSortKind SortKind => SmtSortKind.Seq;
     public override bool Equals(Sort? other) => other is SeqSort s && ElementSort.Equals(s.ElementSort);
     public override int GetHashCode() => HashCode.Combine(4, ElementSort);
     public override string ToString() => $"(Seq {ElementSort})";
@@ -153,9 +167,9 @@ internal sealed class FuncDecl : IEquatable<FuncDecl>
     public Symbol Name { get; }
     public Sort[] Domain { get; }
     public Sort Range { get; }
-    public Z3_decl_kind DeclKind { get; }
+    public SmtDeclKind DeclKind { get; }
 
-    internal FuncDecl(uint id, string name, Sort[] domain, Sort range, Z3_decl_kind declKind = Z3_decl_kind.Z3_OP_UNINTERPRETED)
+    internal FuncDecl(uint id, string name, Sort[] domain, Sort range, SmtDeclKind declKind = SmtDeclKind.Uninterpreted)
     {
         Id = id;
         Name = new Symbol(name);
@@ -164,7 +178,7 @@ internal sealed class FuncDecl : IEquatable<FuncDecl>
         DeclKind = declKind;
     }
 
-    public bool IsUninterpreted => DeclKind == Z3_decl_kind.Z3_OP_UNINTERPRETED;
+    public bool IsUninterpreted => DeclKind == SmtDeclKind.Uninterpreted;
 
     public bool Equals(FuncDecl? other) =>
         other is not null
@@ -180,7 +194,7 @@ internal sealed class FuncDecl : IEquatable<FuncDecl>
 internal class Expr : IEquatable<Expr>
 {
     internal static readonly Expr[] EmptyArgs = Array.Empty<Expr>();
-    private static readonly FuncDecl BuiltinDecl = new(0, "", Array.Empty<Sort>(), Context.SharedBoolSort, Z3_decl_kind.Z3_OP_INTERNAL);
+    private static readonly FuncDecl BuiltinDecl = new(0, "", Array.Empty<Sort>(), Context.SharedBoolSort, SmtDeclKind.Internal);
 
     public uint Id { get; }
     public ExprKind Kind { get; }
@@ -832,7 +846,6 @@ internal sealed class Context : IDisposable
 
 /// <summary>
 /// Lightweight managed assertion stack replacing parent-side <c>Microsoft.Z3.Solver</c>.
-/// Supports direct <see cref="Check"/> (for unit tests) via <see cref="BoundedSolver"/>.
 /// </summary>
 internal sealed class Solver : IDisposable
 {
@@ -867,12 +880,7 @@ internal sealed class Solver : IDisposable
         _floors?.Clear();
     }
 
-    public Status Check()
-    {
-        using var bounded = SolverBounds.NewSolver(_context);
-        foreach (var a in _assertions) bounded.Assert(a);
-        return bounded.Check();
-    }
+    internal Context Context => _context;
 
     public override string ToString() => SmtLib2Emitter.EmitQuery(_assertions);
 

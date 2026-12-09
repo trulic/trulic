@@ -84,5 +84,32 @@ public class RationalTests
     [InlineData("+1")]
     public void Capture_RejectsUnsupportedSpellings(string text) =>
         Assert.Throws<FormatException>(() => Rational.ParseExact(text));
+
+    [Fact]
+    public void FastPathAndBigPath_AgreeAcrossLongBoundaries()
+    {
+        var min = (Rational)long.MinValue;
+        var minFromBig = new Rational(new BigInteger(long.MinValue));
+        Assert.Equal(minFromBig, min);
+        Assert.Equal(minFromBig.GetHashCode(), min.GetHashCode());
+        Assert.Equal(long.MinValue, min.ToIntegerExact());
+
+        var negMin = -min;
+        Assert.Equal(new Rational(-new BigInteger(long.MinValue)), negMin);
+        Assert.Equal(new Rational(0), min + negMin);
+
+        var max = (Rational)long.MaxValue;
+        var twiceMax = max + max;
+        Assert.Equal(new Rational(new BigInteger(long.MaxValue) * 2), twiceMax);
+        Assert.Equal(max, twiceMax - max);
+
+        var nearMax = new Rational(long.MaxValue - 1, long.MaxValue);
+        var sum = nearMax + new Rational(1, long.MaxValue);
+        Assert.Equal(new Rational(1), sum);
+        Assert.Equal(BigInteger.One, sum.Denominator);
+        Assert.True(nearMax < new Rational(1));
+        Assert.True(new Rational(1) > nearMax);
+        Assert.Equal(new Rational(1), nearMax.Round(new Rational(1), TrulicRounding.HalfUp));
+    }
 }
 

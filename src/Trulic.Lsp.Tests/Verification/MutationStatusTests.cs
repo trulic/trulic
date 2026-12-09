@@ -242,7 +242,7 @@ public sealed class MutationStatusTests : IDisposable
 
     private static LspDiagnostic Survivor(int lspLine = 9, int lspCharacter = 13) => new()
     {
-        Range = new LspRange(new Position(lspLine, lspCharacter), new Position(lspLine, lspCharacter)),
+        Range = new LspRange(new Position(lspLine, lspCharacter), new Position(lspLine, lspCharacter + 1)),
         Severity = OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error,
         Code = "TRULIC3017",
         Source = "trulic",

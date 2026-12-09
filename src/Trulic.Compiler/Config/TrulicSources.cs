@@ -87,8 +87,8 @@ public static class TrulicSources
                 }
 
                 var isConfig = relative.Length > 0
-                    && entry.Name.Equals(TrulicProjectConfigLoader.FileName, StringComparison.Ordinal);
-                var isSource = entry.Name.EndsWith(".trulic", StringComparison.Ordinal);
+                    && entry.Name.Equals(TrulicProjectConfigLoader.FileName, StringComparison.OrdinalIgnoreCase);
+                var isSource = entry.Name.EndsWith(".trulic", StringComparison.OrdinalIgnoreCase);
                 if (!isConfig && !isSource)
                     continue;
 

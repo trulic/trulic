@@ -6,28 +6,19 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-public static partial class ExpressionEmitter
+internal sealed partial class ExpressionEmitSession
 {
-    [System.ThreadStatic]
-    private static ChannelSet? _callerChannels;
+    private ChannelSet? _callerChannels;
+    private bool _callerIsUnion;
+    private bool _landingEmitted;
+    private int _lambdaDepth;
+    private string? _emittingModuleName;
 
-    [System.ThreadStatic]
-    private static bool _callerIsUnion;
+    internal VariantDomainIndex? EmittingDomains => _emittingDomains;
 
-    [System.ThreadStatic]
-    private static bool _landingEmitted;
+    internal string? EmittingModuleName => _emittingModuleName;
 
-    [System.ThreadStatic]
-    private static int _lambdaDepth;
-
-    [System.ThreadStatic]
-    private static string? _emittingModuleName;
-
-    internal static VariantDomainIndex? EmittingDomains => _emittingDomains;
-
-    internal static string? EmittingModuleName => _emittingModuleName;
-
-    internal static string QualifiedInEmittingModule(string typeSpelling) =>
+    internal string QualifiedInEmittingModule(string typeSpelling) =>
         _emittingModuleName is not { } module
             ? typeSpelling
             : BoundTypeNamespace(module) switch
@@ -37,7 +28,7 @@ public static partial class ExpressionEmitter
                 var ns => $"global::{ns}.{typeSpelling}",
             };
 
-    internal static string FunctionsClassSpelling(string module)
+    internal string FunctionsClassSpelling(string module)
     {
         var name = EmittedTypeNames.FunctionsClass(module);
         return BoundTypeNamespace(module) switch
@@ -48,24 +39,23 @@ public static partial class ExpressionEmitter
         };
     }
 
-    internal static void SetCallerChannels(ChannelSet? channels, bool isUnion)
+    internal void SetCallerChannels(ChannelSet? channels, bool isUnion)
     {
         _callerChannels = channels;
         _callerIsUnion = isUnion;
         _landingEmitted = false;
     }
 
-    internal static bool TakeLandingEmitted()
+    internal bool TakeLandingEmitted()
     {
         var emitted = _landingEmitted;
         _landingEmitted = false;
         return emitted;
     }
 
-    [System.ThreadStatic]
-    private static AstNode? _handlingSubject;
+    private AstNode? _handlingSubject;
 
-    private static string EmitMatchSubject(MatchExpr match)
+    private string EmitMatchSubject(MatchExpr match)
     {
         if (match.Handling is null)
         {
@@ -87,17 +77,17 @@ public static partial class ExpressionEmitter
         }
     }
 
-    private static string EmitAliasCall(CallExpr call, BoundType aliasType, string argument)
+    private string EmitAliasCall(CallExpr call, BoundType aliasType, string argument)
     {
         if (ReferenceEquals(call, _handlingSubject))
         {
             _handlingSubject = null;
-            return $"{CommonEmitter.SpellBoundType(aliasType, BoundTypeNamespace)}.Create({argument})";
+            return $"{Common.SpellBoundType(aliasType, BoundTypeNamespace)}.Create({argument})";
         }
         return $"({LandAt(aliasType, argument)})";
     }
 
-    private static string EmitLambdaExpr(LambdaExpr lambda)
+    private string EmitLambdaExpr(LambdaExpr lambda)
     {
         _lambdaDepth++;
         try
@@ -110,16 +100,16 @@ public static partial class ExpressionEmitter
         }
     }
 
-    internal static string LandAt(BoundType landing, string converted)
+    internal string LandAt(BoundType landing, string converted)
     {
-        var alias = CommonEmitter.SpellBoundType(landing, BoundTypeNamespace);
+        var alias = Common.SpellBoundType(landing, BoundTypeNamespace);
         var cast = $"({alias})({converted})";
         var accepted = AcceptedLandingPatterns(landing);
         if (accepted.Count == 0)
             return cast;
         _landingEmitted = true;
         var value = _typeAnalysis?.ResolveBaseType(landing) is { } resolved
-            ? CommonEmitter.SpellBoundType(resolved.Base, BoundTypeNamespace)
+            ? Common.SpellBoundType(resolved.Base, BoundTypeNamespace)
             : null;
         return value is null
             ? $"{EmittedTypeNames.Landing}.Land({converted}, static __v => ({alias})__v, "
@@ -128,7 +118,7 @@ public static partial class ExpressionEmitter
                 + $"static (object __k) => __k is {string.Join(" or ", accepted)})";
     }
 
-    private static string? AliasRejectionValue(AstNode error)
+    private string? AliasRejectionValue(AstNode error)
     {
         if (error is ConstructExpr || _callerChannels is not { } channels)
             return null;
@@ -139,7 +129,7 @@ public static partial class ExpressionEmitter
         return OwnedValue(RejectionHeads.OwnedRejectionAt(error, new RejectionHeadSite(Channels: channels), scope));
     }
 
-    private static string? UnclosedAliasRejectionValue(AstNode error) =>
+    private string? UnclosedAliasRejectionValue(AstNode error) =>
         error is ConstructExpr || _emittingScope is not { } scope
             ? null
             : _typeAnalysis is { } analysis
@@ -147,10 +137,10 @@ public static partial class ExpressionEmitter
                 : OwnedValue(RejectionHeads.OwnedRejectionAt(
                     error, new RejectionHeadSite(BareFunctions: new HashSet<string>(StringComparer.Ordinal)), scope));
 
-    private static string? OwnedValue(RejectionKind? kind) =>
+    private string? OwnedValue(RejectionKind? kind) =>
         kind is null ? null : $"{OwnerTypeName(kind.Group, null)}.{CommonEmitter.EscapeCSharpIdentifier(kind.Variant.Name)}";
 
-    internal static string? OwnedAliasRejectionWithMessage(AstNode head) =>
+    internal string? OwnedAliasRejectionWithMessage(AstNode head) =>
         head is CallExpr
         && _emittingScope is { } scope
         && RejectionForms.Resolve(head) is { Owner: not null } form
@@ -159,7 +149,7 @@ public static partial class ExpressionEmitter
             ? OwnedValue(kind)
             : null;
 
-    private static List<string> AcceptedLandingPatterns(BoundType landing)
+    private List<string> AcceptedLandingPatterns(BoundType landing)
     {
         if (_lambdaDepth > 0
             || _callerChannels is not { Kinds.Count: > 0 } channels
@@ -173,7 +163,7 @@ public static partial class ExpressionEmitter
             .ToList();
     }
 
-    private static List<string> AcceptedRecordPatterns(BoundType? record)
+    private List<string> AcceptedRecordPatterns(BoundType? record)
     {
         if (record is null
             || _lambdaDepth > 0
@@ -189,16 +179,16 @@ public static partial class ExpressionEmitter
             .ToList();
     }
 
-    internal static string GroupTypeName(VariantDomain group, EmitContext? context = null, bool qualified = false)
+    internal string GroupTypeName(VariantDomain group, EmitContext? context = null, bool qualified = false)
     {
         if (group.IsAliasRejection)
             return OwnerTypeName(group, context) + ".Rejection";
         return qualified
             ? OwnerTypeName(group, context)
-            : CommonEmitter.ResolveType(TypeRef.Simple(group.Name), context);
+            : Common.ResolveType(TypeRef.Simple(group.Name), context);
     }
 
-    private static string OwnerTypeName(VariantDomain group, EmitContext? context)
+    private string OwnerTypeName(VariantDomain group, EmitContext? context)
     {
         if (group.DeclaringModule is { } module
             && !VariantDomains.IsBuiltInErrorName(group.Name)
@@ -206,33 +196,33 @@ public static partial class ExpressionEmitter
             return ns.Length == 0
                 ? $"global::{group.Name}"
                 : $"global::{ns}.{group.Name}";
-        return CommonEmitter.ResolveType(TypeRef.Simple(group.Name), context);
+        return Common.ResolveType(TypeRef.Simple(group.Name), context);
     }
 
-    internal static string OwnerTypeName(string name, EmitContext? context = null) =>
+    internal string OwnerTypeName(string name, EmitContext? context = null) =>
         _emittingDomains is { } index
         && (RejectionForms.DeclaredErrorDomainFor(name, index) ?? index.AliasRejectionsOf(name)) is { } group
             ? OwnerTypeName(group, context)
-            : CommonEmitter.ResolveType(TypeRef.Simple(name), context);
+            : Common.ResolveType(TypeRef.Simple(name), context);
 
-    internal static string WrittenOwnerTypeName(RejectionForm form) =>
+    internal string WrittenOwnerTypeName(RejectionForm form) =>
         (_emittingScope is { } scope ? RejectionForms.WrittenOwner(form, scope) : null) is { } group
             ? GroupTypeName(group, qualified: true)
             : OwnerTypeName(form.OwnerType!);
 
-    internal static string KindPatternType(RejectionKind kind) =>
+    internal string KindPatternType(RejectionKind kind) =>
         kind.Group.IsAliasRejection
             ? $"{OwnerTypeName(kind.Group, null)}.Variants.{kind.Variant.Name}"
             : CommonEmitter.VariantBackingType($"{OwnerTypeName(kind.Group, null)}.{kind.Variant.Name}");
 
-    internal static string PropagatedError(string error, string? resultErrorType) =>
+    internal string PropagatedError(string error, string? resultErrorType) =>
         _callerIsUnion && resultErrorType is not null
             ? $"{resultErrorType}.From({error})"
             : error;
 
-    private static bool NeedsChannelConversion => _callerIsUnion;
+    private bool NeedsChannelConversion => _callerIsUnion;
 
-    private static bool? CalleeChannelsIncluded(string calleeName)
+    private bool? CalleeChannelsIncluded(string calleeName)
     {
         if (_callerChannels is not { HasProblem: false, Kinds.Count: > 0 } caller
             || _visibleRejects is null

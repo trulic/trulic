@@ -487,35 +487,27 @@ public sealed class IncrementalDriver : IIncrementalDriver, IMutationBaselineSou
         IReadOnlyList<ModuleSnapshot> modules,
         IReadOnlyDictionary<string, ulong> targetHashes)
     {
-        try
+        var moduleList = modules.Select(m => m.Module).ToList();
+        var pathList = modules.Select(m => m.FilePath).ToList();
+        var witnessVerifyHashes = BuildFunctionVerifyHashes(modules.Select(s => s.Module));
+        foreach (var subject in ModuleVcGenerator.CollectSubjects(moduleList, pathList))
         {
-            var moduleList = modules.Select(m => m.Module).ToList();
-            var pathList = modules.Select(m => m.FilePath).ToList();
-            var witnessVerifyHashes = BuildFunctionVerifyHashes(modules.Select(s => s.Module));
-            foreach (var subject in ModuleVcGenerator.CollectSubjects(moduleList, pathList))
+            var logicHash = ResolveModuleVcHash(subject.TargetFunction, targetHashes);
+            if (subject.Claim == ModuleVcClaim.RejectionCompleteness &&
+                witnessVerifyHashes.TryGetValue(subject.TargetFunction, out var witnessHash))
             {
-                var logicHash = ResolveModuleVcHash(subject.TargetFunction, targetHashes);
-                if (subject.Claim == ModuleVcClaim.RejectionCompleteness &&
-                    witnessVerifyHashes.TryGetValue(subject.TargetFunction, out var witnessHash))
-                {
-                    logicHash = LogicHasher.Combine(logicHash, witnessHash);
-                }
-                entries.Add(new EntryDescriptor(
-                    Name: subject.EntryName,
-                    SourceFile: subject.SourceFile,
-                    Line: subject.Line,
-                    Column: subject.Column,
-                    TargetFunction: subject.TargetFunction,
-                    Kind: EntryKind.ModuleVc,
-                    Tier: subject.Tier,
-                    LogicHash: logicHash,
-                    Claim: subject.Claim));
+                logicHash = LogicHasher.Combine(logicHash, witnessHash);
             }
-        }
-#pragma warning disable CA1031 // enumeration must never crash the edit lane; VCs reappear next cycle
-        catch (Exception)
-#pragma warning restore CA1031
-        {
+            entries.Add(new EntryDescriptor(
+                Name: subject.EntryName,
+                SourceFile: subject.SourceFile,
+                Line: subject.Line,
+                Column: subject.Column,
+                TargetFunction: subject.TargetFunction,
+                Kind: EntryKind.ModuleVc,
+                Tier: subject.Tier,
+                LogicHash: logicHash,
+                Claim: subject.Claim));
         }
     }
 

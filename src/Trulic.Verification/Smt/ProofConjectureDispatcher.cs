@@ -216,7 +216,8 @@ public static class ProofConjectureDispatcher
                                 State: VerificationState.Refused,
                                 Message: $"refused by the proof tier: {refusal}",
                                 TargetFunction: targetFunction,
-                                Reason: VerificationFailureReason.RefusedOperator),
+                                Reason: VerificationFailureReason.RefusedOperator,
+                                ClaimKind: Trulic.Runtime.Verification.ClaimKind.Forall),
                             capturedSource.Name, VerifiedProofQuery: null, WasMiss: true)
                         : () => DischargeForall(
                             capturedBlock, capturedFn, capturedModule, analysis, externTaint,
@@ -447,7 +448,8 @@ public static class ProofConjectureDispatcher
             Reason: reason,
             Witness: witness,
             ProofEvidence: state == VerificationState.Verified ? dischargeResult.ProofEvidence : null,
-            CrossCheck: crossCheck);
+            CrossCheck: crossCheck,
+            ClaimKind: Trulic.Runtime.Verification.ClaimKind.Forall);
         IReadOnlyList<OutcomeKey>? reached = null;
         if (state == VerificationState.Verified)
         {
@@ -481,20 +483,24 @@ public static class ProofConjectureDispatcher
         var sampled = MapConjectureOutcome(sampleResult.Outcome);
         var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState()
             .StateAfterResourceLoss(sampleResult.Reason == VerificationFailureReason.OperationalResourceFailure));
-        var (message, reason) = state switch
+        var (message, reason, solverRefusal) = state switch
         {
             VerificationState.Failed when refusal.Reason == VerificationFailureReason.DefectFreedomUnproven => (
                 $"{sampleResult.Detail}{Z3RefusalMarker}{refusal.Detail})",
-                ConjectureReason(sampleResult.Outcome, sampleResult.Declined)),
+                ConjectureReason(sampleResult.Outcome, sampleResult.Declined),
+                refusal.Detail),
             VerificationState.Failed => (
                 sampleResult.Detail,
-                ConjectureReason(sampleResult.Outcome, sampleResult.Declined)),
+                ConjectureReason(sampleResult.Outcome, sampleResult.Declined),
+                (string?)null),
             VerificationState.Verified => (
                 $"{sampleResult.Detail}{Z3RefusalMarker}{refusal.Detail})",
-                refusal.Reason),
+                refusal.Reason,
+                refusal.Detail),
             _ => (
                 $"{refusal.Detail}; the sampler did not answer either: {sampleResult.Detail}",
-                refusal.Reason),
+                refusal.Reason,
+                refusal.Detail),
         };
         return (new VerificationResult(
             EntryName: entryName,
@@ -505,7 +511,10 @@ public static class ProofConjectureDispatcher
             Message: message,
             TargetFunction: targetFunction,
             Reason: sampleResult.Reason ?? reason,
-            SampledCases: sampleResult.CasesRun), state == VerificationState.Verified ? sampleResult.Taken : null);
+            SampledCases: sampleResult.CasesRun,
+            ClaimKind: Trulic.Runtime.Verification.ClaimKind.Forall,
+            SolverRefusal: solverRefusal,
+            ThrownValidation: sampleResult.ThrownValidation), state == VerificationState.Verified ? sampleResult.Taken : null);
     }
 
     internal static VerificationState MapProofOutcome(ProofDischargeEngine.Outcome outcome) =>
@@ -603,17 +612,24 @@ public static class ProofConjectureDispatcher
             // Z3 refused and the sampler held: a refusal still warns.
             _ => "is sampled, not proven",
         };
+        var refusalDetail = r.SolverRefusal ?? ExtractLegacyRefusal(r.Message);
         var detail = r.State == VerificationState.Verified
             && r.SampledCases is { } cases
-            && r.Message is { } message
-            && message.IndexOf(Z3RefusalMarker, StringComparison.Ordinal) is var at and >= 0
-                ? $"Z3 refused to prove it: {RefusalOf(message[(at + Z3RefusalMarker.Length)..])}; it held on {cases} sampled case(s)"
+            && refusalDetail is not null
+                ? $"Z3 refused to prove it: {refusalDetail}; it held on {cases} sampled case(s)"
                 : r.Message;
         return new Diagnostic(
             emit.Code,
             $"Forall claim '{blockName}' on `{r.TargetFunction}` {verb}: {detail}",
             VerificationDischargePolicy.FromPolicy(emit.Severity),
             new SourceLocation(r.Line, r.Column));
+    }
+
+    internal static string? ExtractLegacyRefusal(string? message)
+    {
+        if (message is null) return null;
+        var at = message.IndexOf(Z3RefusalMarker, StringComparison.Ordinal);
+        return at < 0 ? null : RefusalOf(message[(at + Z3RefusalMarker.Length)..]);
     }
 
     internal static VerificationPolicy.CrossCheckFinding CrossCheckFindingOf(VerificationResult r) => r.CrossCheck?.Kind switch

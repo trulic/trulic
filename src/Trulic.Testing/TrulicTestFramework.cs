@@ -101,27 +101,51 @@ public sealed class TrulicTestFramework : ITestFramework, IDataProducer
         ITestExecutionFilter? filter,
         bool run)
     {
-        var selected = Selection(filter);
+        var uidFilter = UidSelection(filter);
+#pragma warning disable TPEXP // TreeNodeFilter is Microsoft.Testing.Platform's public --treenode-filter contract.
+        var treeFilter = filter as TreeNodeFilter;
+#pragma warning restore TPEXP
         var directory = sweep.Directory;
 
         foreach (var entry in sweep.Entries)
         {
             var uid = VerificationNodes.Uid(entry.TargetFunction, entry.Name);
-            if (!selected(uid)) continue;
+            if (!uidFilter(uid)) continue;
+
+            var discovered = VerificationNodes.Discovered(entry, directory);
+#pragma warning disable TPEXP
+            if (treeFilter is not null
+                && !treeFilter.MatchesFilter(
+                    VerificationNodes.TreeNodePath(discovered, sweep.AssemblyNameOf(uid)),
+                    discovered.Properties))
+            {
+                continue;
+            }
+#pragma warning restore TPEXP
 
             var node = run
                 ? VerificationNodes.Executed(entry, Execute(entry, context.CancellationToken), directory)
-                : VerificationNodes.Discovered(entry, directory);
+                : discovered;
             await PublishAsync(context.MessageBus, session, node).ConfigureAwait(false);
         }
 
         foreach (var descriptor in sweep.Descriptors)
         {
             var uid = VerificationNodes.Uid(descriptor.TargetFunction, descriptor.Name);
-            if (!selected(uid)) continue;
-            await PublishAsync(
-                context.MessageBus, session,
-                VerificationNodes.Undischarged(descriptor, directory)).ConfigureAwait(false);
+            if (!uidFilter(uid)) continue;
+
+            var node = VerificationNodes.Undischarged(descriptor, directory);
+#pragma warning disable TPEXP
+            if (treeFilter is not null
+                && !treeFilter.MatchesFilter(
+                    VerificationNodes.TreeNodePath(node, sweep.AssemblyNameOf(uid)),
+                    node.Properties))
+            {
+                continue;
+            }
+#pragma warning restore TPEXP
+
+            await PublishAsync(context.MessageBus, session, node).ConfigureAwait(false);
         }
 
         foreach (var problem in sweep.Problems)
@@ -138,7 +162,7 @@ public sealed class TrulicTestFramework : ITestFramework, IDataProducer
     private Task PublishAsync(IMessageBus bus, SessionUid session, TestNode node) =>
         bus.PublishAsync(this, new TestNodeUpdateMessage(session, node));
 
-    private static Func<string, bool> Selection(ITestExecutionFilter? filter)
+    private static Func<string, bool> UidSelection(ITestExecutionFilter? filter)
     {
         if (filter is not TestNodeUidListFilter list) return _ => true;
 

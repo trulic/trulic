@@ -1423,7 +1423,7 @@ internal static partial class LandingProofGenerator
     {
         help ??= Help(landing, reason);
         return new Outcome(
-            Result(landing, sourceFile, target, state, message + "\n" + help, reason),
+            Result(landing, sourceFile, target, state, message, reason, help),
             Error(landing, reason, message, help));
     }
 
@@ -1433,15 +1433,12 @@ internal static partial class LandingProofGenerator
         if (cached.State == VerificationState.Verified || cached.Message is null)
             return new Outcome(row, null);
         var reason = cached.Reason ?? VerificationFailureReason.RefusedOperator;
-        var split = cached.Message.IndexOf('\n', StringComparison.Ordinal);
-        return split < 0
-            ? new Outcome(row, Error(landing, reason, cached.Message, Help(landing, reason)))
-            : new Outcome(row, Error(landing, reason, cached.Message[..split], cached.Message[(split + 1)..]));
+        return new Outcome(row, Error(landing, reason, cached.Message, cached.Help ?? Help(landing, reason)));
     }
 
     private static VerificationResult Result(
         Owed landing, string sourceFile, string target, VerificationState state, string? message,
-        VerificationFailureReason? reason) =>
+        VerificationFailureReason? reason, string? help = null) =>
         new(
             EntryName: $"vc.landing.{target}.{landing.Type.Name}.{landing.Value.Location.Line}.{landing.Value.Location.Column}",
             SourceFile: sourceFile,
@@ -1452,7 +1449,9 @@ internal static partial class LandingProofGenerator
             TargetFunction: target,
             Claim: ModuleVcClaim.AliasLanding,
             Reason: reason,
-            Tier: VcTier.Fast);
+            Tier: VcTier.Fast,
+            Help: help,
+            ClaimKind: Trulic.Runtime.Verification.ClaimKind.ModuleVc);
 
     private static Diagnostic Error(Owed landing, VerificationFailureReason reason, string message, string help) =>
         new(reason == SureFailureReason ? DiagnosticCodes.SureLandingFailure : DiagnosticCodes.UnprovenLanding,

@@ -97,11 +97,13 @@ public static class CallerRows
         return quotes;
     }
 
-    public static IReadOnlyDictionary<string, DocCallerCredit> DocCredit(VerifyRun run)
+    public static IReadOnlyDictionary<string, DocCallerCredit> DocCredit(
+        VerifyRun run,
+        IReadOnlyList<FunctionCoverage>? precomputedCoverage = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         var credit = new Dictionary<string, DocCallerCredit>(StringComparer.Ordinal);
-        var coverage = TrulicCoverage.Compute(run);
+        var coverage = precomputedCoverage ?? TrulicCoverage.Compute(run);
         var measured = OutcomeObligationRule.PrivateRejectionObligations(run.Modules, coverage, run.Config);
         var scopes = run.Modules.GroupBy(m => m.Name, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => RejectionScope.For(g.First(), run.Modules.ToList()), StringComparer.Ordinal);

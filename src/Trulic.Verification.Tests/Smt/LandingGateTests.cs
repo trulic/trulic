@@ -417,9 +417,8 @@ public class LandingGateTests
             + "4) declare the rejection: `rejects WireId.OutOfRange`.",
             error.Help);
         Assert.Equal(VerificationState.Failed, LandingAt("Bare", 35, 19).State);
-        // The row carries the remedies after the message's first line, so the
-        // editor, which reads the row, shows them too.
-        Assert.Equal(error.Message + "\n" + error.Help, LandingAt("Bare", 35, 19).Message);
+        Assert.Equal(error.Message, LandingAt("Bare", 35, 19).Message);
+        Assert.Equal(error.Help, LandingAt("Bare", 35, 19).Help);
     }
 
     [Theory]

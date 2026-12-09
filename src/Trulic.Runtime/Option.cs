@@ -21,7 +21,7 @@ public readonly struct Option<T> : IEquatable<Option<T>>, IComparable<Option<T>>
 
     void IHeldValues.RecheckHeld()
     {
-        if (_isSome) EntryVerify.Value(_value);
+        if (_isSome) EntryVerify.For<T>()?.Invoke(_value);
     }
 
     public T Value => _isSome

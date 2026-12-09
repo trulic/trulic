@@ -7,6 +7,7 @@ namespace Trulic.Compiler.CodeGen;
 internal static class RecordGuardEmitter
 {
     public static void Emit(
+        CodeGenSession session,
         StringBuilder sb,
         string name,
         string type,
@@ -19,7 +20,7 @@ internal static class RecordGuardEmitter
         if (checks.Count == 0)
             return;
 
-        CheckOwnerEmitter.Emit(sb, name, fields, checks);
+        CheckOwnerEmitter.Emit(session, sb, name, fields, checks);
         var parameters = string.Join(", ", fields.Select(f => $"{f.Type} {f.Name}"));
         var arguments = string.Join(", ", fields.Select(f => f.Name));
         var own = string.Join(", ", fields.Select(f => $"this.{f.Name}"));
@@ -46,10 +47,10 @@ internal static class RecordGuardEmitter
             var said = failure.Message is null
                 ? string.Empty
                 : ": " + CommonEmitter.EscapeStringLiteral(failure.Message);
-            var rejection = TypeEmitter.NamedRejectionOf(check) is null
+            var rejection = TypeEmitter.NamedRejectionOf(session, check) is null
                 ? "null"
-                : TypeEmitter.RejectionValueOf(check, name);
-            sb.AppendLine($"        if (!({CheckOwnerEmitter.Condition(check, clause, fields)}))");
+                : TypeEmitter.RejectionValueOf(session, check, name);
+            sb.AppendLine($"        if (!({CheckOwnerEmitter.Condition(session, check, clause, fields)}))");
             sb.AppendLine($"            throw new {EmittedTypeNames.RecordValidationException}(");
             sb.AppendLine($"                new {EmittedTypeNames.ValidationError}(\"{name}\", \"{CommonEmitter.EscapeStringLiteral(failure.Code)}\", {message}),");
             sb.AppendLine($"                \"{CommonEmitter.EscapeStringLiteral(failure.RejectionKind)}\", {label}, null,");
@@ -67,8 +68,8 @@ internal static class RecordGuardEmitter
         for (var clause = 0; clause < checks.Count; clause++)
         {
             var check = checks[clause];
-            sb.AppendLine($"        if (!({CheckOwnerEmitter.Condition(check, clause, fields)}))");
-            sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{type}, {createError}>({TypeEmitter.AsCreateError(createError, CreateValueOf(check, name))});");
+            sb.AppendLine($"        if (!({CheckOwnerEmitter.Condition(session, check, clause, fields)}))");
+            sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{type}, {createError}>({TypeEmitter.AsCreateError(createError, CreateValueOf(session, check, name))});");
         }
         sb.AppendLine("        __unguarded++;");
         sb.AppendLine($"        try {{ return {EmittedTypeNames.Result}.Ok<{type}, {createError}>(new {type}({arguments})); }}");
@@ -114,21 +115,21 @@ internal static class RecordGuardEmitter
         sb.AppendLine("    }");
     }
 
-    private static string CreateValueOf(CheckClause check, string name)
+    private static string CreateValueOf(CodeGenSession session, CheckClause check, string name)
     {
-        if (TypeEmitter.NamedRejectionOf(check) is not null)
-            return TypeEmitter.RejectionValueOf(check, name);
+        if (TypeEmitter.NamedRejectionOf(session, check) is not null)
+            return TypeEmitter.RejectionValueOf(session, check, name);
         if (RejectionForms.Resolve(check.RejectsExpr) is not { } undeclared)
-            return ExpressionEmitter.Emit(check.RejectsExpr);
+            return session.Expressions.Emit(check.RejectsExpr);
         var text = AliasRejectionKinds.MessageOf(check) ?? $"{undeclared.Owner}.{undeclared.Variant}";
         return $"\"{CommonEmitter.EscapeStringLiteral(text)}\"";
     }
 
     public static (string CreateError, string Members) CreateErrorOf(
-        string name, IReadOnlyList<CheckClause> checks, bool generic)
+        CodeGenSession session, string name, IReadOnlyList<CheckClause> checks, bool generic)
     {
         var members = new StringBuilder();
-        var error = TypeEmitter.EmitCreateRejection(members, name, checks);
+        var error = TypeEmitter.EmitCreateRejection(session, members, name, checks);
         if (generic && error is "Rejection" or "CreateRejection")
             error = $"{name}.{error}";
         return (error, members.ToString());

@@ -303,8 +303,9 @@ public static class VerifyRunner
                 }
                 else if (diagnostic.Code == DiagnosticCodes.UnprovenLanding)
                 {
-                    var shown = diagnostic.Help is null ? diagnostic.Message : diagnostic.Message + "\n" + diagnostic.Help;
-                    var arrow = arrows.FindIndex(r => string.Equals(r.Message, shown, StringComparison.Ordinal));
+                    var arrow = arrows.FindIndex(r =>
+                        string.Equals(r.Message, diagnostic.Message, StringComparison.Ordinal)
+                        && string.Equals(r.Help, diagnostic.Help, StringComparison.Ordinal));
                     if (arrow >= 0)
                     {
                         var file = modulePaths.ToList().IndexOf(arrows[arrow].SourceFile);
@@ -316,12 +317,6 @@ public static class VerifyRunner
             yield return new ModuleDiagnostic(module, diagnostic);
         }
     }
-
-    private static readonly System.Text.RegularExpressions.Regex ThrownLanding = new(
-        @"^Value '.*' is not a valid (?<alias>[A-Za-z_][A-Za-z0-9_]*)\b|`.*` lands as a (?<alias>[A-Za-z_][A-Za-z0-9_]*) and fails"
-        // A record's guard (#751): RecordValidationException.
-        + @"|^Not a valid (?<alias>[A-Za-z_][A-Za-z0-9_]*)\b",
-        System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     internal static IEnumerable<ModuleDiagnostic> LandingRunFailures(
         IReadOnlyList<VerificationResult> results,
@@ -349,13 +344,12 @@ public static class VerifyRunner
             if (result.Claim != ModuleVcClaim.None
                 || result.State == VerificationState.Verified
                 || result.Message is null
-                || ThrownLanding.Match(result.Message) is not { Success: true } thrown)
+                || result.ThrownValidation is not { OwnerName: { Length: > 0 } alias })
                 continue;
             var file = paths.IndexOf(result.SourceFile);
             if (file < 0)
                 continue;
             var module = modules[file];
-            var alias = thrown.Groups["alias"].Value;
             var target = result.TargetFunction;
             var row = new SourceLocation(result.Line, result.Column);
             if (module.Declarations.OfType<TypeAliasDecl>()
@@ -415,9 +409,8 @@ public static class VerifyRunner
             : $"example `{result.EntryName[(VerifyEntryNaming.ExampleEntryPrefix.Length + owner.Length + 1)..]}`";
         var at = new SourceLocation(result.Line, result.Column);
         var message = result.Message ?? "";
-        if (ThrownLanding.Match(message) is { Success: true } thrown)
+        if (result.ThrownValidation is { OwnerName: { Length: > 0 } type })
         {
-            var type = thrown.Groups["alias"].Value;
             return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
                 DiagnosticCodes.SureLandingFailure,
                 $"{what} is not a valid {type}: {WhyNotValid(message, type, module, modules)}. The build read it, "

@@ -54,8 +54,11 @@ describe("trulic.json diagnostics severity overrides", () => {
     { code: "TRULIC2051", overridable: true }, // examples-tier import boundary
     { code: "TRULIC2086", overridable: true }, // redundant duplicate-variant match arm — escalatable (#377)
     { code: "TRULIC2102", overridable: true }, // value-match exhaustiveness — escalatable (#599)
+    { code: "TRULIC0001", overridable: false }, // emitted C# failed to compile — locked (#1276)
     { code: "TRULIC3002", overridable: false }, // contract rejection obligations — build gate
+    { code: "TRULIC3004", overridable: false }, // undeclared rejection — locked (#1276)
     { code: "TRULIC3011", overridable: false }, // purity gate — soundness floor
+    { code: "TRULIC3012", overridable: false }, // missing extern implementation file — locked (#1276)
     { code: "TRULIC3020", overridable: false }, // unproven alias landing — would throw at run time (#751)
     { code: "TRULIC3021", overridable: false }, // a proven landing threw — soundness alarm (#751)
     { code: "TRULIC3024", overridable: false }, // Z3 and the run disagree — toolchain alarm (#1049)

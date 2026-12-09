@@ -9,12 +9,13 @@ namespace Trulic.Compiler.CodeGen;
 
 internal static class CheckOwnerEmitter
 {
-    [ThreadStatic]
-    internal static bool KeepAllCheckParameters;
-
-    internal static string Condition(CheckClause check, int index, IReadOnlyList<(string Name, string Type)> parameters) =>
-        ExpressionEmitter.EmittingModuleName is null ? ExpressionEmitter.Emit(check.Condition)
-            : $"__Check{index}({string.Join(", ", Parameters(check, parameters).Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)))})";
+    internal static string Condition(
+        CodeGenSession session,
+        CheckClause check,
+        int index,
+        IReadOnlyList<(string Name, string Type)> parameters) =>
+        session.Expressions.EmittingModuleName is null ? session.Expressions.Emit(check.Condition)
+            : $"__Check{index}({string.Join(", ", Parameters(session, check, parameters).Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)))})";
 
     internal static HashSet<string> References(AstNode condition, IEnumerable<string> names)
     {
@@ -24,38 +25,46 @@ internal static class CheckOwnerEmitter
         return heads;
     }
 
-    private static IEnumerable<(string Name, string Type)> Parameters(CheckClause check, IReadOnlyList<(string Name, string Type)> parameters)
+    private static IEnumerable<(string Name, string Type)> Parameters(
+        CodeGenSession session,
+        CheckClause check,
+        IReadOnlyList<(string Name, string Type)> parameters)
     {
-        if (KeepAllCheckParameters)
+        if (session.KeepAllCheckParameters)
             return parameters;
         var references = References(check.Condition, parameters.Select(p => p.Name.TrimStart('@')));
         return parameters.Where(p => references.Contains(p.Name.TrimStart('@')));
     }
 
-    internal static void Emit(StringBuilder sb, string name, IReadOnlyList<(string Name, string Type)> parameters, IReadOnlyList<CheckClause> checks)
+    internal static void Emit(
+        CodeGenSession session,
+        StringBuilder sb,
+        string name,
+        IReadOnlyList<(string Name, string Type)> parameters,
+        IReadOnlyList<CheckClause> checks)
     {
-        if (ExpressionEmitter.EmittingModuleName is not { } module || checks.Count == 0) return;
-        if (ExpressionEmitter.IsProductionEmit)
+        if (session.Expressions.EmittingModuleName is not { } module || checks.Count == 0) return;
+        if (session.IsProductionEmit)
         {
             for (var i = 0; i < checks.Count; i++)
             {
                 var check = checks[i];
-                var signature = string.Join(", ", Parameters(check, parameters).Select(p => $"{p.Type} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}"));
-                sb.AppendLine($"    private static bool __Check{i}({signature}) => {ExpressionEmitter.Emit(check.Condition)};");
+                var signature = string.Join(", ", Parameters(session, check, parameters).Select(p => $"{p.Type} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}"));
+                sb.AppendLine($"    private static bool __Check{i}({signature}) => {session.Expressions.Emit(check.Condition)};");
             }
             return;
         }
-        var tracking = ExpressionEmitter.BranchTrackingEnabled;
-        ExpressionEmitter.SetBranchTrackingEnabled(true);
-        BranchTableCollector.BeginFunction();
+        var tracking = session.Expressions.BranchTrackingEnabled;
+        session.Expressions.SetBranchTrackingEnabled(true);
+        session.Branches.BeginFunction();
         try
         {
             var vc = EmittedTypeNames.VerificationContext;
             for (var i = 0; i < checks.Count; i++)
             {
                 var check = checks[i];
-                var condition = ExpressionEmitter.EmitCheckCondition(check.Condition);
-                var signature = string.Join(", ", Parameters(check, parameters).Select(p => $"{p.Type} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}"));
+                var condition = session.Expressions.EmitCheckCondition(check.Condition);
+                var signature = string.Join(", ", Parameters(session, check, parameters).Select(p => $"{p.Type} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}"));
                 sb.AppendLine($"    private static bool __Check{i}({signature})");
                 sb.AppendLine("    {");
                 sb.AppendLine($"        long __call = {vc}.IsActive ? {vc}.EnterCheckCall(\"{CommonEmitter.EscapeStringLiteral(Analysis.CheckOwners.CheckTarget(module, name))}\", {i}) : -1;");
@@ -70,8 +79,8 @@ internal static class CheckOwnerEmitter
         }
         finally
         {
-            BranchTableCollector.EndFunction(Analysis.CheckOwners.CheckTarget(module, name));
-            ExpressionEmitter.SetBranchTrackingEnabled(tracking);
+            session.Branches.EndFunction(Analysis.CheckOwners.CheckTarget(module, name));
+            session.Expressions.SetBranchTrackingEnabled(tracking);
         }
     }
 }

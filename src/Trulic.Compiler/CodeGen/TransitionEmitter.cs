@@ -4,9 +4,16 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
 
-public static class TransitionEmitter
+internal sealed class TransitionEmitSession
 {
-    public static string Emit(ShapeDecl shape, EmitContext? context = null,
+    private readonly CodeGenSession _session;
+    private CommonEmitContext Common => _session.Common;
+    private ExpressionEmitSession Expressions => _session.Expressions;
+    private BranchTableSession Branches => _session.Branches;
+
+    internal TransitionEmitSession(CodeGenSession session) => _session = session;
+
+    public string Emit(ShapeDecl shape, EmitContext? context = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
         IReadOnlyDictionary<string, string>? declarationTypeParameterNames = null,
         UnionDecl? stateUnion = null)
@@ -29,7 +36,7 @@ public static class TransitionEmitter
         }
     }
 
-    public static string Emit(EntityDecl entity, EmitContext? context = null,
+    public string Emit(EntityDecl entity, EmitContext? context = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
         IReadOnlyDictionary<string, string>? declarationTypeParameterNames = null,
         UnionDecl? stateUnion = null)
@@ -52,14 +59,14 @@ public static class TransitionEmitter
         }
     }
 
-    [ThreadStatic] private static bool _ownerVerifies;
+    private bool _ownerVerifies;
 
-    private static bool OwnerVerifies(AstNode owner) =>
-        ExpressionEmitter.EmittingModuleName is { } module && ExpressionEmitter.DeclarationVerifies(module, owner);
+    private bool OwnerVerifies(AstNode owner) =>
+        Expressions.EmittingModuleName is { } module && Expressions.DeclarationVerifies(module, owner);
 
-    [ThreadStatic] private static bool _ownerChecked;
+    private bool _ownerChecked;
 
-    public static string Emit(UnionDecl union, EmitContext? context = null,
+    public string Emit(UnionDecl union, EmitContext? context = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null)
     {
         var outerVerifies = _ownerVerifies;
@@ -79,46 +86,46 @@ public static class TransitionEmitter
 
     private sealed record EntryChecks(int TypeParameterCount, bool State, bool Commands)
     {
-        public string StateCheck(string selfType, string value, string indent) =>
+        public string StateCheck(ExpressionEmitSession expressions, string selfType, string value, string indent) =>
             !State ? ""
-            : TypeParameterCount > 0 ? ExpressionEmitter.RuntimeEntryWalk(value, indent)
-            : $"{indent}{ExpressionEmitter.QualifiedInEmittingModule(selfType)}.__Verify({value});\n";
+            : TypeParameterCount > 0 ? ExpressionEmitSession.RuntimeEntryWalk(value, indent)
+            : $"{indent}{expressions.QualifiedInEmittingModule(selfType)}.__Verify({value});\n";
     }
 
-    [ThreadStatic] private static EntryChecks? _entryChecks;
+    private EntryChecks? _entryChecks;
 
-    private static EntryChecks? EntryChecksOf(IReadOnlyList<string> typeParams, TransitionsBlock transitions)
+    private EntryChecks? EntryChecksOf(IReadOnlyList<string> typeParams, TransitionsBlock transitions)
     {
         var commands = transitions.Entries.Any(entry => CheckedParams(entry.Params).Count > 0);
         var facts = transitions.Handles.Any(group =>
-            ExpressionEmitter.TypeAnalysis?.BindType(group.Union) is { } union && ExpressionEmitter.CarriesChecks(union));
+            Expressions.TypeAnalysis?.BindType(group.Union) is { } union && Expressions.CarriesChecks(union));
         return _ownerVerifies || commands || facts
             ? new EntryChecks(typeParams.Count, _ownerVerifies, commands)
             : null;
     }
 
-    private static List<(ParamDecl Param, BoundType Type, bool AtRunTime)> CheckedParams(IReadOnlyList<ParamDecl> parameters)
+    private List<(ParamDecl Param, BoundType Type, bool AtRunTime)> CheckedParams(IReadOnlyList<ParamDecl> parameters)
     {
         var found = new List<(ParamDecl, BoundType, bool)>();
-        if (ExpressionEmitter.TypeAnalysis is not { } analysis)
+        if (Expressions.TypeAnalysis is not { } analysis)
             return found;
         foreach (var parameter in parameters)
         {
             if (analysis.BindType(parameter.Type) is not { } type)
                 continue;
-            if (ExpressionEmitter.CarriesRuntimeChecks(type))
+            if (Expressions.CarriesRuntimeChecks(type))
                 found.Add((parameter, type, true));
-            else if (ExpressionEmitter.CarriesChecks(type))
+            else if (Expressions.CarriesChecks(type))
                 found.Add((parameter, type, false));
         }
         return found;
     }
 
-    private static string ParamChecks(IReadOnlyList<ParamDecl> parameters, string indent) =>
+    private string ParamChecks(IReadOnlyList<ParamDecl> parameters, string indent) =>
         string.Concat(CheckedParams(parameters).Select(entry =>
             entry.AtRunTime
-                ? ExpressionEmitter.RuntimeEntryWalk(CommonEmitter.EscapeCSharpIdentifier(entry.Param.Name), indent)
-                : ExpressionEmitter.EntryWalk(entry.Type, CommonEmitter.EscapeCSharpIdentifier(entry.Param.Name), indent)));
+                ? ExpressionEmitSession.RuntimeEntryWalk(CommonEmitter.EscapeCSharpIdentifier(entry.Param.Name), indent)
+                : Expressions.EntryWalk(entry.Type, CommonEmitter.EscapeCSharpIdentifier(entry.Param.Name), indent)));
 
     internal static UnionDecl? GovernedUnion(
         IReadOnlyList<FieldDecl> fields,
@@ -134,7 +141,7 @@ public static class TransitionEmitter
             .FirstOrDefault(d => VariantDomains.DeclaredTypeName(d) == simple) as UnionDecl;
     }
 
-    internal static string AuthorErrorOf(TransitionsBlock transitions)
+    internal string AuthorErrorOf(TransitionsBlock transitions)
     {
         var analysis = EmittingAnalysis();
         return TransitionRejections.BlockError(transitions, analysis) is { } error
@@ -142,27 +149,27 @@ public static class TransitionEmitter
             : EmittedTypeNames.NoRejection;
     }
 
-    internal static string? FactErrorOf(HandlesGroup group)
+    internal string? FactErrorOf(HandlesGroup group)
     {
         var analysis = EmittingAnalysis();
         return TransitionRejections.FactError(group, analysis) is { } error ? ErrorTypeName(error, analysis) : null;
     }
 
-    internal static string ErrorTypeName(VariantDomain error, ModuleAnalysis analysis)
+    internal string ErrorTypeName(VariantDomain error, ModuleAnalysis analysis)
     {
         var seen = RejectionForms.DeclaredErrorDomainFor(error.Name, analysis.RejectionDomains);
         return error.DeclaringModule is { } module && (seen is null || !seen.SameAs(error))
-            ? CommonEmitter.ResolveDeclaredTypeName(module, error.Name)
-            : CommonEmitter.ResolveTypeName(error.Name);
+            ? Common.ResolveDeclaredTypeName(module, error.Name)
+            : Common.ResolveTypeName(error.Name);
     }
 
-    private static ModuleAnalysis EmittingAnalysis() =>
-        CommonEmitter.TypeAnalysis
+    private ModuleAnalysis EmittingAnalysis() =>
+        Common.TypeAnalysis
         ?? throw new InvalidOperationException("A transitions block's channel is emitted inside an emission, whose analysis types the block.");
 
-    private static string RejectionValue(AstNode payload)
+    private string RejectionValue(AstNode payload)
     {
-        var emitted = ExpressionEmitter.Emit(payload);
+        var emitted = Expressions.Emit(payload);
         var analysis = EmittingAnalysis();
         if (!TransitionRejections.ReadsAValue(payload, analysis.Typed)
             || analysis.Typed.TypeOf(payload) is not { } type
@@ -173,10 +180,10 @@ public static class TransitionEmitter
         return emitted;
     }
 
-    internal static string ChannelTypeOf(TransitionsBlock transitions, string stateType) =>
+    internal string ChannelTypeOf(TransitionsBlock transitions, string stateType) =>
         $"{EmittedTypeNames.TransitionRejection}<{stateType}, {AuthorErrorOf(transitions)}>";
 
-    private static string EmitCore(
+    private string EmitCore(
         string declName,
         IReadOnlyList<string> typeParams,
         IReadOnlyList<FieldDecl> fields,
@@ -211,42 +218,41 @@ public static class TransitionEmitter
         return sb.ToString();
     }
 
-    [ThreadStatic] private static bool _unionLends;
+    private bool _unionLends;
+    private string? _coverageOwner;
+    private bool _outerTracking;
+    private TransitionArrow? _projectedArrow;
+    private SourceLocation? _otherwiseLocation;
+    private Dictionary<AstNode, int>? _outcomeIds;
+    private Dictionary<AstNode, string>? _conditions;
 
-    [ThreadStatic] private static string? _coverageOwner;
-    [ThreadStatic] private static bool _outerTracking;
-    [ThreadStatic] private static TransitionArrow? _projectedArrow;
-    [ThreadStatic] private static SourceLocation? _otherwiseLocation;
-    [ThreadStatic] private static Dictionary<AstNode, int>? _outcomeIds;
-    [ThreadStatic] private static Dictionary<AstNode, string>? _conditions;
-
-    private static string Guard(AstNode condition) => Condition(condition, check: false);
-    private static string Check(AstNode condition) => Condition(condition, check: true);
-    private static string Condition(AstNode condition, bool check)
+    private string Guard(AstNode condition) => Condition(condition, check: false);
+    private string Check(AstNode condition) => Condition(condition, check: true);
+    private string Condition(AstNode condition, bool check)
     {
         if (_conditions!.TryGetValue(condition, out var emitted)) return emitted;
-        var inner = check ? ExpressionEmitter.EmitCheckCondition(condition) : ExpressionEmitter.EmitTransitionGuard(condition);
-        emitted = ExpressionEmitter.IsProductionEmit
+        var inner = check ? Expressions.EmitCheckCondition(condition) : Expressions.EmitTransitionGuard(condition);
+        emitted = _session.IsProductionEmit
             ? inner
             : $"((__line = {condition.Location.Line}) >= 0 && ({inner}))";
         _conditions.Add(condition, emitted);
         return emitted;
     }
 
-    private static int OutcomeId(AstNode node, BranchSiteKind kind)
+    private int OutcomeId(AstNode node, BranchSiteKind kind)
     {
         if (_outcomeIds!.TryGetValue(node, out var id)) return id;
         var source = kind == BranchSiteKind.Arrow && node is TransitionArrow { Inherited: true } && _projectedArrow is { } projection
             ? projection : kind == BranchSiteKind.Otherwise && _otherwiseLocation is { } otherwise
                 ? node with { Location = otherwise } : node;
-        id = ExpressionEmitter.RecordTransitionOutcome(source, kind);
+        id = Expressions.RecordTransitionOutcome(source, kind);
         _outcomeIds.Add(node, id);
         return id;
     }
 
-    private static void OpenFrame(StringBuilder sb, string result, IEnumerable<string> arguments, string? resultArguments = null)
+    private void OpenFrame(StringBuilder sb, string result, IEnumerable<string> arguments, string? resultArguments = null)
     {
-        if (ExpressionEmitter.IsProductionEmit) return;
+        if (_session.IsProductionEmit) return;
         var vc = EmittedTypeNames.VerificationContext;
         sb.AppendLine($"        long __call = {vc}.IsActive ? {vc}.EnterCall(\"{CommonEmitter.EscapeStringLiteral(_coverageOwner!)}\", 0, new object?[] {{ {string.Join(", ", arguments)} }}) : -1;");
         sb.AppendLine("        long __line = 0;");
@@ -258,9 +264,9 @@ public static class TransitionEmitter
         sb.AppendLine("            {");
     }
 
-    private static void CloseFrame(StringBuilder sb)
+    private void CloseFrame(StringBuilder sb)
     {
-        if (ExpressionEmitter.IsProductionEmit) return;
+        if (_session.IsProductionEmit) return;
         var vc = EmittedTypeNames.VerificationContext;
         sb.AppendLine("            }");
         sb.AppendLine("        }");
@@ -268,7 +274,7 @@ public static class TransitionEmitter
         sb.AppendLine("        { throw; }");
     }
 
-    private static void BeginOwner(string target, TransitionsBlock? block = null, TransitionEntry? entry = null)
+    private void BeginOwner(string target, TransitionsBlock? block = null, TransitionEntry? entry = null)
     {
         _coverageOwner = target;
         _projectedArrow = block is not null && entry is not null && entry.Arrows.Any(arrow => arrow.Inherited)
@@ -276,20 +282,20 @@ public static class TransitionEmitter
         _otherwiseLocation = entry?.OtherwiseLocation;
         _outcomeIds = new Dictionary<AstNode, int>();
         _conditions = new Dictionary<AstNode, string>();
-        _outerTracking = ExpressionEmitter.BranchTrackingEnabled;
-        if (!ExpressionEmitter.IsProductionEmit)
+        _outerTracking = Expressions.BranchTrackingEnabled;
+        if (!_session.IsProductionEmit)
         {
-            if (!ExpressionEmitter.BranchIdSessionActive) ExpressionEmitter.ResetBranchCounter();
-            ExpressionEmitter.SetBranchTrackingEnabled(true);
-            BranchTableCollector.BeginFunction();
+            if (!Expressions.BranchIdSessionActive) Expressions.ResetBranchCounter();
+            Expressions.SetBranchTrackingEnabled(true);
+            Branches.BeginFunction();
         }
     }
 
-    private static void EndOwner(string target)
+    private void EndOwner(string target)
     {
-        if (!ExpressionEmitter.IsProductionEmit)
-            BranchTableCollector.EndFunction(target);
-        ExpressionEmitter.SetBranchTrackingEnabled(_outerTracking);
+        if (!_session.IsProductionEmit)
+            Branches.EndFunction(target);
+        Expressions.SetBranchTrackingEnabled(_outerTracking);
         _coverageOwner = null;
         _projectedArrow = null;
         _otherwiseLocation = null;
@@ -297,7 +303,7 @@ public static class TransitionEmitter
         _conditions = null;
     }
 
-    private static void EmitBlock(
+    private void EmitBlock(
         StringBuilder sb,
         string declName,
         IReadOnlyList<string> typeParams,
@@ -318,8 +324,8 @@ public static class TransitionEmitter
             var selfType = declName + typeParamList;
             var state = StateOf(selfType, fields, statusField);
             var errorType = ChannelTypeOf(trans, state.Type);
-            ExpressionEmitter.SetCapabilityContext(calleeCapabilities, trans.Capabilities);
-            var target = TransitionOwners.CommandTarget((ExpressionEmitter.EmittingModuleName ?? "") + "." + declName, trans, entry);
+            Expressions.SetCapabilityContext(calleeCapabilities, trans.Capabilities);
+            var target = TransitionOwners.CommandTarget((Expressions.EmittingModuleName ?? "") + "." + declName, trans, entry);
             BeginOwner(target, trans, entry);
             try
             {
@@ -330,7 +336,7 @@ public static class TransitionEmitter
             finally
             {
                 EndOwner(target);
-                ExpressionEmitter.SetCapabilityContext(null, null);
+                Expressions.SetCapabilityContext(null, null);
             }
         }
 
@@ -365,7 +371,7 @@ public static class TransitionEmitter
         if (plan.Facts)
             foreach (var group in trans.Handles)
             {
-                var target = TransitionOwners.FactTarget((ExpressionEmitter.EmittingModuleName ?? "") + "." + declName, group);
+                var target = TransitionOwners.FactTarget((Expressions.EmittingModuleName ?? "") + "." + declName, group);
                 BeginOwner(target);
                 try { EmitFacts(sb, declName, fields, StateOf(declName, fields, statusField), group, seed, stateUnion); }
                 finally { EndOwner(target); }
@@ -426,25 +432,23 @@ public static class TransitionEmitter
 
     internal const string StateParameterName = "self";
 
-    internal enum EntryArgumentKind { State, Parameter, Capability }
-
-    internal static IEnumerable<(EntryArgumentKind Kind, int Index)> EntryArguments(
+    internal static IEnumerable<(TransitionEmitter.EntryArgumentKind Kind, int Index)> EntryArguments(
         TransitionEntry entry, IReadOnlyList<string> capabilities)
     {
         if (!entry.IsCreation)
-            yield return (EntryArgumentKind.State, 0);
+            yield return (TransitionEmitter.EntryArgumentKind.State, 0);
         for (var i = 0; i < entry.Params.Count; i++)
-            yield return (EntryArgumentKind.Parameter, i);
+            yield return (TransitionEmitter.EntryArgumentKind.Parameter, i);
         for (var i = 0; i < capabilities.Count; i++)
-            yield return (EntryArgumentKind.Capability, i);
+            yield return (TransitionEmitter.EntryArgumentKind.Capability, i);
     }
 
     private static string EntryArgumentReference(
-        TransitionEntry entry, IReadOnlyList<string> capabilities, (EntryArgumentKind Kind, int Index) argument) =>
+        TransitionEntry entry, IReadOnlyList<string> capabilities, (TransitionEmitter.EntryArgumentKind Kind, int Index) argument) =>
         argument.Kind switch
         {
-            EntryArgumentKind.State => StateParameterName,
-            EntryArgumentKind.Parameter => CommonEmitter.EscapeCSharpIdentifier(entry.Params[argument.Index].Name),
+            TransitionEmitter.EntryArgumentKind.State => StateParameterName,
+            TransitionEmitter.EntryArgumentKind.Parameter => CommonEmitter.EscapeCSharpIdentifier(entry.Params[argument.Index].Name),
             _ => CommonEmitter.CapabilityReference(capabilities[argument.Index]),
         };
 
@@ -452,12 +456,12 @@ public static class TransitionEmitter
         TransitionEntry entry, IReadOnlyList<string> typeParams, TransitionsBlock block) =>
         typeParams.Count == 0 && !EntryArguments(entry, block.Capabilities).Any();
 
-    private static void EmitInitial(
+    private void EmitInitial(
         StringBuilder sb, string selfType, IReadOnlyList<FieldDecl> fields, IReadOnlyList<FieldAssignment> record)
     {
         var args = fields.Select(field =>
             record.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == field.Name) is { } assignment
-                ? $"{CommonEmitter.EscapeCSharpIdentifier(field.Name)}: {ExpressionEmitter.EmitCoerced(assignment.Value, field.Type)}"
+                ? $"{CommonEmitter.EscapeCSharpIdentifier(field.Name)}: {Expressions.EmitCoerced(assignment.Value, field.Type)}"
                 : null)
             .Where(arg => arg is not null);
         sb.AppendLine("    /// <summary>The record the block's <c>init</c> seeds.</summary>");
@@ -465,23 +469,23 @@ public static class TransitionEmitter
         sb.AppendLine();
     }
 
-    private static void EmitFacts(
+    private void EmitFacts(
         StringBuilder sb, string selfType, IReadOnlyList<FieldDecl> fields, StateAccess state,
         HandlesGroup group, string? seed, UnionDecl? stateUnion)
     {
-        var eventType = ExpressionEmitter.ResolveBaseType(group.Union);
+        var eventType = Expressions.ResolveBaseType(group.Union);
         var errorType = FactErrorOf(group);
         var stepType = errorType is null ? selfType : $"{EmittedTypeNames.Result}<{selfType}, {errorType}>";
         sb.AppendLine($"    /// <summary>Takes the fact <paramref name=\"event\"/> into <paramref name=\"self\"/>.</summary>");
         var checks = _entryChecks;
-        var eventBound = ExpressionEmitter.TypeAnalysis?.BindType(group.Union);
+        var eventBound = Expressions.TypeAnalysis?.BindType(group.Union);
         string EventCheck(string value, string indent) =>
-            eventBound is null ? "" : ExpressionEmitter.EntryWalk(eventBound, value, indent);
+            eventBound is null ? "" : Expressions.EntryWalk(eventBound, value, indent);
         if (checks is not null)
         {
             sb.AppendLine($"    public static {stepType} Apply({selfType} self, {eventType} @event)");
             sb.AppendLine("    {");
-            sb.Append(checks.StateCheck(selfType, "self", "        "));
+            sb.Append(checks.StateCheck(Expressions, selfType, "self", "        "));
             sb.Append(EventCheck("@event", "        "));
             sb.AppendLine("        return Apply__Body(self, @event);");
             sb.AppendLine("    }");
@@ -496,9 +500,9 @@ public static class TransitionEmitter
         foreach (var variant in TransitionFacts.VariantsNamed(group))
         {
             var arrows = TransitionFacts.ArrowsOf(group, variant);
-            var backing = ExpressionEmitter.TypeCaseValueType(group.Union, variant)
+            var backing = Expressions.TypeCaseValueType(group.Union, variant)
                 ?? CommonEmitter.VariantBackingType($"{eventType}.{variant}");
-            var eventUnion = ExpressionEmitter.UnionDeclarationOf(group.Union);
+            var eventUnion = Expressions.UnionDeclarationOf(group.Union);
             string FactPattern(string designation) =>
                 eventUnion is null
                     ? $"{backing} {designation}"
@@ -517,7 +521,7 @@ public static class TransitionEmitter
             foreach (var binding in hoisted)
                 sb.AppendLine($"                {backing} {CommonEmitter.EscapeCSharpIdentifier(binding)} = __fact;");
             string? HeadOf(TransitionEntry fact) =>
-                BindingHead(fact) is { } binds ? ExpressionEmitter.EmitTransitionPattern(binds)
+                BindingHead(fact) is { } binds ? Expressions.EmitTransitionPattern(binds)
                 : fact.Binding is { } whole && patternNames.Contains(whole) ? FactPattern(CommonEmitter.EscapeCSharpIdentifier(whole))
                 : null;
             var tupled = arrows.Any(pair => HeadOf(pair.Fact) is not null);
@@ -574,7 +578,7 @@ public static class TransitionEmitter
         EmitSubjectMark(sb, replay: true);
         sb.AppendLine($"        if (events is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(events));");
         if (checks is not null)
-            sb.Append(checks.StateCheck(selfType, "state", "        "));
+            sb.Append(checks.StateCheck(Expressions, selfType, "state", "        "));
         sb.AppendLine($"        {selfType} __state = state;");
         sb.AppendLine($"        foreach ({eventType} __event in events)");
         sb.AppendLine("        {");
@@ -604,10 +608,10 @@ public static class TransitionEmitter
         sb.AppendLine();
     }
 
-    private static void EmitFactOutcome(
+    private void EmitFactOutcome(
         StringBuilder sb, TransitionArrow arrow, string success, string selfType, string? errorType, string indent)
     {
-        if (ExpressionEmitter.IsProductionEmit)
+        if (Expressions.IsProductionEmit)
         {
             EmitFactArrowValue(sb, arrow, success, selfType, errorType, indent);
             return;
@@ -620,7 +624,7 @@ public static class TransitionEmitter
         sb.Append(value).Append(" : throw new global::System.InvalidOperationException())");
     }
 
-    private static void EmitFactArrowValue(StringBuilder sb, TransitionArrow arrow, string success, string selfType, string? errorType, string indent)
+    private void EmitFactArrowValue(StringBuilder sb, TransitionArrow arrow, string success, string selfType, string? errorType, string indent)
     {
         if (errorType is null)
         {
@@ -637,7 +641,7 @@ public static class TransitionEmitter
         sb.Append($"{EmittedTypeNames.Result}.Ok<{selfType}, {errorType}>({success})");
     }
 
-    public static (string Members, string Classes) EmitCommands(
+    public (string Members, string Classes) EmitCommands(
         IReadOnlyList<string> typeParams, TransitionsBlock? transitions, EmitContext? context,
         string owner, ParserEmitter.Registry? registry)
     {
@@ -708,7 +712,7 @@ public static class TransitionEmitter
             : pascal;
     }
 
-    private static void EmitCommandUnion(
+    private void EmitCommandUnion(
         StringBuilder sb, IReadOnlyList<TransitionEntry> commands, EmitContext? context,
         Func<TransitionEntry, string, string> attributes)
     {
@@ -723,7 +727,7 @@ public static class TransitionEmitter
                 .Where(p => commands.Any(other => !ReferenceEquals(other, entry) && other.Name == CommandField(entry, p)))
                 .ToList();
             var fields = string.Join(", ", entry.Params.Select(p =>
-                $"{(hiding.Contains(p) ? "" : attributes(entry, CommandField(entry, p)))}{CommonEmitter.ResolveType(p.Type, context)} {CommandField(entry, p)}"));
+                $"{(hiding.Contains(p) ? "" : attributes(entry, CommandField(entry, p)))}{Common.ResolveType(p.Type, context)} {CommandField(entry, p)}"));
             sb.AppendLine();
             sb.AppendLine($"        /// <summary>The <c>{entry.Name}</c> transition.</summary>");
             if (hiding.Count == 0)
@@ -736,7 +740,7 @@ public static class TransitionEmitter
             foreach (var parameter in hiding)
             {
                 var field = CommandField(entry, parameter);
-                sb.AppendLine($"            {attributes(entry, field)}public new {CommonEmitter.ResolveType(parameter.Type, context)} {field} {{ get; init; }} = {field};");
+                sb.AppendLine($"            {attributes(entry, field)}public new {Common.ResolveType(parameter.Type, context)} {field} {{ get; init; }} = {field};");
             }
             sb.AppendLine("        }");
         }
@@ -744,7 +748,7 @@ public static class TransitionEmitter
         sb.AppendLine();
     }
 
-    private static void EmitApply(
+    private void EmitApply(
         StringBuilder sb, string selfType, string channel, string commandType, List<TransitionEntry> commands,
         IReadOnlyList<string> capabilities, StateAccess state)
     {
@@ -760,7 +764,7 @@ public static class TransitionEmitter
             applyArgs.AddRange(capabilityArgs);
             sb.AppendLine($"    public static {EmittedTypeNames.Result}<{selfType}, {channel}> Apply({string.Join(", ", parameters)})");
             sb.AppendLine("    {");
-            sb.Append(checks.StateCheck(selfType, "self", "        "));
+            sb.Append(checks.StateCheck(Expressions, selfType, "self", "        "));
             if (checks.Commands)
                 sb.AppendLine("        __VerifyCommand(command);");
             sb.AppendLine($"        return Apply__Body({string.Join(", ", applyArgs)});");
@@ -792,7 +796,7 @@ public static class TransitionEmitter
         sb.AppendLine();
     }
 
-    private static void EmitVerifyCommand(StringBuilder sb, string commandType, List<TransitionEntry> commands)
+    private void EmitVerifyCommand(StringBuilder sb, string commandType, List<TransitionEntry> commands)
     {
         sb.AppendLine($"    private static void __VerifyCommand({commandType} command)");
         sb.AppendLine("    {");
@@ -800,8 +804,8 @@ public static class TransitionEmitter
         {
             var entry = commands[index];
             var command = $"__command{index}";
-            var walks = string.Concat(ExpressionEmitter.EntryCheckedParams(entry.Params).Select(checkedParam =>
-                ExpressionEmitter.EntryWalk(checkedParam.Type, $"{command}.{CommandField(entry, checkedParam.Param)}", "            ")));
+            var walks = string.Concat(Expressions.EntryCheckedParams(entry.Params).Select(checkedParam =>
+                Expressions.EntryWalk(checkedParam.Type, $"{command}.{CommandField(entry, checkedParam.Param)}", "            ")));
             if (walks.Length == 0)
                 continue;
             sb.AppendLine($"        if (command is {commandType}.{entry.Name} {command})");
@@ -813,7 +817,7 @@ public static class TransitionEmitter
         sb.AppendLine();
     }
 
-    private static void EmitReplay(
+    private void EmitReplay(
         StringBuilder sb, string selfType, string channel, string commandType, string seed, IReadOnlyList<string> capabilities)
     {
         var parameters = new List<string> { $"{EmittedFrameworkTypeNames.IEnumerable}<{commandType}> commands" };
@@ -840,7 +844,7 @@ public static class TransitionEmitter
         sb.AppendLine();
     }
 
-    private static void EmitReplayFromCreation(
+    private void EmitReplayFromCreation(
         StringBuilder sb, string selfType, string channel, string commandType,
         List<TransitionEntry> commands, IReadOnlyList<string> capabilities)
     {
@@ -887,47 +891,47 @@ public static class TransitionEmitter
         sb.AppendLine();
     }
 
-    internal static string StateTypeOf(string selfType, IReadOnlyList<FieldDecl> fields, string? statusField) =>
+    internal string StateTypeOf(string selfType, IReadOnlyList<FieldDecl> fields, string? statusField) =>
         StateOf(selfType, fields, statusField).Type;
 
     private readonly record struct StateAccess(string Type, string Read, string? Field);
 
-    private static string OwnerSpelling(string selfType)
+    private string OwnerSpelling(string selfType)
     {
         var generic = selfType.IndexOf('<');
-        return CommonEmitter.MemberHides(generic < 0 ? selfType : selfType[..generic])
-            ? ExpressionEmitter.QualifiedInEmittingModule(selfType)
+        return Common.MemberHides(generic < 0 ? selfType : selfType[..generic])
+            ? Expressions.QualifiedInEmittingModule(selfType)
             : selfType;
     }
 
-    private static StateAccess StateOf(string selfType, IReadOnlyList<FieldDecl> fields, string? statusField)
+    private StateAccess StateOf(string selfType, IReadOnlyList<FieldDecl> fields, string? statusField)
     {
         if (statusField is null)
             return new StateAccess(OwnerSpelling(selfType), "self", null);
         var type = fields.FirstOrDefault(f => f.Name == statusField)?.Type is { } statusType
-            ? CommonEmitter.ResolveType(statusType)
+            ? Common.ResolveType(statusType)
             : statusField;
         return new StateAccess(type, $"self.{statusField}", statusField);
     }
 
-    private static string SourcePattern(StateAccess state, TransitionArrow arrow, string variant, UnionDecl? stateUnion) =>
+    private string SourcePattern(StateAccess state, TransitionArrow arrow, string variant, UnionDecl? stateUnion) =>
         TransitionPatterns.SourceFor(arrow, variant) is { } written && TransitionPatterns.Binds(written)
-            ? ExpressionEmitter.EmitTransitionPattern(written)
+            ? Expressions.EmitTransitionPattern(written)
             : StatePattern(state, variant, stateUnion);
 
     private static AstNode? BindingHead(TransitionEntry fact) =>
         fact.HeadPattern is { } head && head is not BindingPattern && TransitionPatterns.Binds(head) ? head : null;
 
-    private static string StatePattern(StateAccess state, string variant, UnionDecl? stateUnion)
+    private string StatePattern(StateAccess state, string variant, UnionDecl? stateUnion)
     {
         var record = stateUnion is { TypeCases.Count: > 0 }
-            && ExpressionEmitter.TypeCaseValueType(TypeRef.Simple(stateUnion.Name), variant) is { } held
+            && Expressions.TypeCaseValueType(TypeRef.Simple(stateUnion.Name), variant) is { } held
                 ? held
                 : CommonEmitter.VariantBackingType($"{state.Type}.{variant}");
         return stateUnion is null ? record : ExpressionEmitter.TypeUnionValuePattern(stateUnion, record);
     }
 
-    private static void EmitIsTerminal(
+    private void EmitIsTerminal(
         StringBuilder sb,
         string declName,
         IReadOnlyList<string> typeParams,
@@ -948,7 +952,7 @@ public static class TransitionEmitter
         {
             sb.AppendLine($"    public static bool IsTerminal{typeParamList}({selfType} self)");
             sb.AppendLine("    {");
-            sb.Append(checks.StateCheck(selfType, "self", "        "));
+            sb.Append(checks.StateCheck(Expressions, selfType, "self", "        "));
             sb.AppendLine($"        return {body};");
             sb.AppendLine("    }");
         }
@@ -1002,13 +1006,13 @@ public static class TransitionEmitter
     private static string? Respell(IReadOnlyDictionary<string, string> renames, string name) =>
         renames.TryGetValue(name, out var renamed) ? renamed : null;
 
-    private static void EmitSubjectMark(StringBuilder sb, bool replay)
+    private void EmitSubjectMark(StringBuilder sb, bool replay)
     {
-        if (ExpressionEmitter.IsProductionEmit) return;
+        if (Expressions.IsProductionEmit) return;
         sb.AppendLine($"        {EmittedTypeNames.VerificationContext}.{(replay ? "ReplayBegins" : "TransitionBegins")}();");
     }
 
-    private static void EmitTransitionMethod(
+    private void EmitTransitionMethod(
         StringBuilder sb,
         string selfType,
         string typeParamList,
@@ -1027,14 +1031,14 @@ public static class TransitionEmitter
         var arguments = EntryArguments(entry, capabilities).ToList();
         string Parameter(ParamDecl p)
         {
-            var tagAttrs = CommonEmitter.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
-            var paramType = CommonEmitter.ResolveType(p.Type, context, n => Respell(renames, n));
+            var tagAttrs = Common.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
+            var paramType = Common.ResolveType(p.Type, context, n => Respell(renames, n));
             return $"{tagAttrs}{paramType} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}";
         }
         var parameters = arguments.Select(argument => argument.Kind switch
         {
-            EntryArgumentKind.State => $"{selfType} {StateParameterName}",
-            EntryArgumentKind.Parameter => Parameter(entry.Params[argument.Index]),
+            TransitionEmitter.EntryArgumentKind.State => $"{selfType} {StateParameterName}",
+            TransitionEmitter.EntryArgumentKind.Parameter => Parameter(entry.Params[argument.Index]),
             _ => CommonEmitter.CapabilityParameter(capabilities[argument.Index]),
         }).ToList();
 
@@ -1048,7 +1052,7 @@ public static class TransitionEmitter
             sb.AppendLine($"    {access} static {result} {entry.Name}{typeParamList}({paramStr})");
             sb.AppendLine("    {");
             if (!creation)
-                sb.Append(checks.StateCheck(selfType, "self", "        "));
+                sb.Append(checks.StateCheck(Expressions, selfType, "self", "        "));
             sb.Append(ParamChecks(entry.Params, "        "));
             sb.AppendLine($"        return {BodyName(entry.Name)}{typeParamList}({string.Join(", ", args)});");
             sb.AppendLine("    }");
@@ -1150,7 +1154,7 @@ public static class TransitionEmitter
         EmitCan(sb, entry, typeParamList, paramStr, capabilities);
     }
 
-    private static void EmitDecoratingEntry(
+    private void EmitDecoratingEntry(
         StringBuilder sb, TransitionEntry entry, IReadOnlyList<FieldDecl> fields, StateAccess state,
         string selfType, string errorType, UnionDecl stateUnion, TransitionsBlock unionBlock)
     {
@@ -1175,7 +1179,7 @@ public static class TransitionEmitter
         sb.AppendLine(";");
     }
 
-    private static void EmitCreationChain(
+    private void EmitCreationChain(
         StringBuilder sb, TransitionEntry entry, IReadOnlyList<FieldDecl> fields, StateAccess state,
         string selfType, string errorType, UnionDecl? stateUnion)
     {
@@ -1200,20 +1204,20 @@ public static class TransitionEmitter
             : $"throw new global::System.InvalidOperationException(\"transition '{entry.Name}' has no arrow whose guard holds\");");
     }
 
-    private static string Rejected(AstNode otherwise, string selfType, string errorType)
+    private string Rejected(AstNode otherwise, string selfType, string errorType)
     {
-        if (ExpressionEmitter.IsProductionEmit)
+        if (Expressions.IsProductionEmit)
             return $"{EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.Rejected({RejectionValue(otherwise)}))";
         var id = OutcomeId(otherwise, BranchSiteKind.Otherwise);
         return $"(((__line = {(_otherwiseLocation ?? otherwise.Location).Line}) >= 0 && {EmittedTypeNames.VerificationContext}.RecordBranchTaken({id}, 0)) ? {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.Rejected({RejectionValue(otherwise)})) : throw new global::System.InvalidOperationException())";
     }
 
-    private static string LineValue(string value, SourceLocation at) =>
-        ExpressionEmitter.IsProductionEmit
+    private string LineValue(string value, SourceLocation at) =>
+        Expressions.IsProductionEmit
             ? value
             : $"((__line = {at.Line}) >= 0 ? {value} : throw new global::System.InvalidOperationException())";
 
-    private static string Success(
+    private string Success(
         TransitionArrow arrow, IReadOnlyList<FieldDecl> fields, StateAccess state, string selfType,
         string? movedTo = null, TransitionEntry? entry = null, UnionDecl? stateUnion = null)
     {
@@ -1227,8 +1231,8 @@ public static class TransitionEmitter
             var target = arrow.EnteredCase is not null || targetVariant is ConstructExpr
                     || NamesAValue(entry, arrow, targetVariant)
                 ? StateSlot(state, fields, stateUnion) is { } slot
-                    ? ExpressionEmitter.EmitAtCheckedSlot(targetVariant, slot)
-                    : ExpressionEmitter.Emit(targetVariant)
+                    ? Expressions.EmitAtCheckedSlot(targetVariant, slot)
+                    : Expressions.Emit(targetVariant)
                 : QualifyTargetVariant(targetVariant, state.Type);
             target = LineValue(target, targetVariant.Location);
             if (state.Field is null)
@@ -1242,20 +1246,20 @@ public static class TransitionEmitter
 
         foreach (var group in arrow.WithUpdates.GroupBy(update => update.Path[0]))
         {
-            List<ExpressionEmitter.WithPath> paths = [.. group.Select(update => ExpressionEmitter.PathOf(
-                update, slot => LineValue(ExpressionEmitter.EmitCoerced(update.Value, slot?.Type), update.Value.Location)))];
-            if (paths.Count > 1 && ExpressionEmitter.SharesAField(paths, 0))
+            List<ExpressionEmitSession.WithPath> paths = [.. group.Select(update => ExpressionEmitSession.PathOf(
+                update, slot => LineValue(Expressions.EmitCoerced(update.Value, slot?.Type), update.Value.Location)))];
+            if (paths.Count > 1 && ExpressionEmitSession.SharesAField(paths, 0))
             {
-                updates.Add(ExpressionEmitter.EmitSharedField("self", fields, paths));
+                updates.Add(Expressions.EmitSharedField("self", fields, paths));
                 continue;
             }
             foreach (var update in group)
             {
-                var fieldType = ExpressionEmitter.ResolveFieldPathType(fields, update.Path);
-                var value = LineValue(ExpressionEmitter.EmitCoerced(update.Value, fieldType), update.Value.Location);
+                var fieldType = Expressions.ResolveFieldPathType(fields, update.Path);
+                var value = LineValue(Expressions.EmitCoerced(update.Value, fieldType), update.Value.Location);
                 updates.Add(update.Path.Count == 1
                     ? $"{update.Path[0]} = {value}"
-                    : ExpressionEmitter.BuildDeepWith("self", fields, update.Path, value));
+                    : Expressions.BuildDeepWith("self", fields, update.Path, value));
             }
         }
         if (updates.Count == 0)
@@ -1265,10 +1269,10 @@ public static class TransitionEmitter
         return _ownerChecked ? $"({built}).__Rechecked()" : built;
     }
 
-    private static void EmitOutcome(
+    private void EmitOutcome(
         StringBuilder sb, TransitionArrow arrow, string success, string selfType, string errorType, string indent)
     {
-        if (ExpressionEmitter.IsProductionEmit)
+        if (Expressions.IsProductionEmit)
         {
             EmitArrowValue(sb, arrow, success, selfType, errorType, indent);
             return;
@@ -1281,7 +1285,7 @@ public static class TransitionEmitter
         sb.Append(value).Append(" : throw new global::System.InvalidOperationException())");
     }
 
-    private static void EmitArrowValue(StringBuilder sb, TransitionArrow arrow, string success, string selfType, string errorType, string indent)
+    private void EmitArrowValue(StringBuilder sb, TransitionArrow arrow, string success, string selfType, string errorType, string indent)
     {
         foreach (var check in arrow.Checks)
         {
@@ -1313,14 +1317,14 @@ public static class TransitionEmitter
         && (entry.Params.Any(p => string.Equals(p.Name, name, StringComparison.Ordinal))
             || TransitionPatterns.BindersAt(entry, arrow).Any(b => string.Equals(b.Name, name, StringComparison.Ordinal)));
 
-    private static string QualifyTargetVariant(AstNode targetVariant, string statusUnionType)
+    private string QualifyTargetVariant(AstNode targetVariant, string statusUnionType)
     {
         return targetVariant switch
         {
             IdentifierExpr id => $"{statusUnionType}.{id.Name}",
             CallExpr { Target: IdentifierExpr id } call =>
-                $"{statusUnionType}.{id.Name}({ExpressionEmitter.EmitVariantArguments(call, $"{statusUnionType}.{id.Name}")})",
-            _ => ExpressionEmitter.Emit(targetVariant)
+                $"{statusUnionType}.{id.Name}({Expressions.EmitVariantArguments(call, $"{statusUnionType}.{id.Name}")})",
+            _ => Expressions.Emit(targetVariant)
         };
     }
 

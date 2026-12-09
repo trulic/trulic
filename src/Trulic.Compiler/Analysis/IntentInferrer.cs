@@ -61,55 +61,48 @@ public static class IntentInferrer
             CollectEmits(child, found);
     }
 
+    private sealed class InferState
+    {
+        public Dictionary<ModuleDecl, IReadOnlyDictionary<string, string>?> Answered { get; } = new(ByReference.Instance);
+        public HashSet<ModuleDecl> Partial { get; } = new(ByReference.Instance);
+        public int Cycles { get; set; }
+    }
+
     public static IReadOnlyDictionary<string, string> InferEmits(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules = null,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null)
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null) =>
+        InferEmits(module, allModules, moduleLookup, new InferState());
+
+    private static IReadOnlyDictionary<string, string> InferEmits(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        InferState state)
     {
-        var outermost = _answered is null;
-        _answered ??= new Dictionary<ModuleDecl, IReadOnlyDictionary<string, string>?>(ByReference.Instance);
-        _partial ??= new HashSet<ModuleDecl>(ByReference.Instance);
-        try
+        if (state.Answered.TryGetValue(module, out var known))
         {
-            if (_answered.TryGetValue(module, out var known))
-            {
-                if (known is null || _partial!.Contains(module))
-                    _cycles++;
-                return known ?? new Dictionary<string, string>();
-            }
-            var inputs = InputsOf(module, allModules, moduleLookup);
-            if (inputs is not null && Answers.GetValue(module, static _ => new KeptAnswers()).Find(inputs) is { } kept)
-            {
-                _answered[module] = kept;
-                return kept;
-            }
-            _answered[module] = null;
-            var cyclesBefore = _cycles;
-            var answer = InferEmitsCore(module, allModules, moduleLookup);
-            _answered[module] = answer;
-            // An answer that read a module still being answered is partial.
-            if (_cycles != cyclesBefore)
-                _partial.Add(module);
-            else if (inputs is not null)
-                Answers.GetValue(module, static _ => new KeptAnswers()).Keep(inputs, answer);
-            return answer;
+            if (known is null || state.Partial.Contains(module))
+                state.Cycles++;
+            return known ?? new Dictionary<string, string>();
         }
-        finally
+        var inputs = InputsOf(module, allModules, moduleLookup);
+        if (inputs is not null && Answers.GetValue(module, static _ => new KeptAnswers()).Find(inputs) is { } kept)
         {
-            if (outermost)
-            {
-                _answered = null;
-                _partial = null;
-                _cycles = 0;
-            }
+            state.Answered[module] = kept;
+            return kept;
         }
+        state.Answered[module] = null;
+        var cyclesBefore = state.Cycles;
+        var answer = InferEmitsCore(module, allModules, moduleLookup, state);
+        state.Answered[module] = answer;
+        // An answer that read a module still being answered is partial.
+        if (state.Cycles != cyclesBefore)
+            state.Partial.Add(module);
+        else if (inputs is not null)
+            Answers.GetValue(module, static _ => new KeptAnswers()).Keep(inputs, answer);
+        return answer;
     }
-
-    [ThreadStatic]
-    private static int _cycles;
-
-    [ThreadStatic]
-    private static HashSet<ModuleDecl>? _partial;
 
     private static readonly ConditionalWeakTable<ModuleDecl, KeptAnswers> Answers = new();
 
@@ -144,7 +137,6 @@ public static class IntentInferrer
         public LookupScope(IReadOnlyDictionary<string, ModuleDecl> lookup)
         {
             _lookup = lookup;
-            ExternScans++;
             Externs = [.. lookup.Where(entry => entry.Value.Declarations.Any(
                 declaration => declaration is FunctionDecl { Kind: FunctionKind.Extern }))];
         }
@@ -224,9 +216,6 @@ public static class IntentInferrer
         }
     }
 
-    [ThreadStatic]
-    private static Dictionary<ModuleDecl, IReadOnlyDictionary<string, string>?>? _answered;
-
     private sealed class ByReference : IEqualityComparer<ModuleDecl>
     {
         public static readonly ByReference Instance = new();
@@ -236,18 +225,12 @@ public static class IntentInferrer
         public int GetHashCode(ModuleDecl obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
-    [ThreadStatic]
-    internal static int ComputedAnswers;
-
-    [ThreadStatic]
-    internal static int ExternScans;
-
     private static Dictionary<string, string> InferEmitsCore(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        InferState state)
     {
-        ComputedAnswers++;
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
 
         var visibleFunctions = UfcsRewriter.VisibleDeclarations(module, allModules, moduleLookup)
@@ -276,7 +259,7 @@ public static class IntentInferrer
                 || directCandidates.Any(candidate => ReferenceEquals(candidate.Function, func))
                 || !IntentCallRoots(func).Any(HoldsACall))
                 continue;
-            if (InferEmits(owner, allModules, moduleLookup).TryGetValue(func.Name, out var type))
+            if (InferEmits(owner, allModules, moduleLookup, state).TryGetValue(func.Name, out var type))
                 importedEmitters.Add((func, type));
         }
 

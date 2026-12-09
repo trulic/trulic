@@ -28,13 +28,17 @@ public static class ShapeEmitter
                     && string.Equals(field.Type.Name, field.Name, StringComparison.Ordinal)))
                 .Select(field => field.Name));
 
-    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyDictionary<string, string>? docCrefs = null, EmitContext? context = null, IReadOnlyDictionary<string, string>? genericParameterNames = null, string? nestedMembers = null, Func<AstNode, string?>? rejectionIdentity = null)
+    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyDictionary<string, string>? docCrefs = null, EmitContext? context = null, IReadOnlyDictionary<string, string>? genericParameterNames = null, string? nestedMembers = null, Func<AstNode, string?>? rejectionIdentity = null) =>
+        Emit(decl, traits, tagDecls, parserRegistry, docCrefs, context, genericParameterNames, nestedMembers, rejectionIdentity,
+            parserRegistry?.Session ?? new CodeGenSession());
+
+    internal static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits, IReadOnlyDictionary<string, TagDecl>? tagDecls, ParserEmitter.Registry? parserRegistry, IReadOnlyDictionary<string, string>? docCrefs, EmitContext? context, IReadOnlyDictionary<string, string>? genericParameterNames, string? nestedMembers, Func<AstNode, string?>? rejectionIdentity, CodeGenSession session)
     {
         return EmitRecord(
             decl, decl.Name, decl.Visibility, decl.Doc, decl.TypeParams, decl.Fields, decl.TraitImpls,
             decl.ImplementBlocks, decl.Checks, decl.Examples,
             identityFields: null, traits, tagDecls, parserRegistry, docCrefs, context, genericParameterNames,
-            nestedMembers, rejectionIdentity);
+            nestedMembers, rejectionIdentity, session);
     }
 
     internal static string EmitRecord(
@@ -56,7 +60,8 @@ public static class ShapeEmitter
         EmitContext? context,
         IReadOnlyDictionary<string, string>? genericParameterNames,
         string? nestedMembers,
-        Func<AstNode, string?>? rejectionIdentity)
+        Func<AstNode, string?>? rejectionIdentity,
+        CodeGenSession session)
     {
         var isEntity = identityFields is not null;
         context ??= new EmitContext(
@@ -68,24 +73,24 @@ public static class ShapeEmitter
         genericParameterNames ??= decl is ShapeDecl sDecl
             ? GenericParameterEmission.For(sDecl, parserRegistry is not null)
             : GenericParameterEmission.For((EntityDecl)decl, parserRegistry is not null);
-        using var typeParameters = CommonEmitter.EmittingTypeParameters(name, genericParameterNames);
+        using var typeParameters = session.Common.EmittingTypeParameters(name, genericParameterNames);
         var typeParamStr = GenericParameterEmission.TypeParameterList(typeParams, genericParameterNames);
         string? SubstituteTypeParameter(string source) =>
             GenericParameterEmission.Substitute(genericParameterNames, source);
 
         var converters = WireFormWriter.FieldConverters([name], typeParams, fields, parserRegistry);
-        string PropertyAttributes(FieldDecl f) => CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls)
+        string PropertyAttributes(FieldDecl f) => session.Common.EmitFieldTagAttributes(f.Tags, tagDecls)
             + (converters.Attributes.TryGetValue(f.Name, out var converter) ? converter : "");
         var positionalAttrs = !isEntity || identityFields!.Count > 0;
         var paramList = string.Join(",\n    ",
             fields.Select(f =>
-                $"{(positionalAttrs ? CommonEmitter.PositionalPropertyAttributes(f, PropertyAttributes) : PropertyAttributes(f))}{CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter)} {f.Name}"));
+                $"{(positionalAttrs ? CommonEmitter.PositionalPropertyAttributes(f, PropertyAttributes) : PropertyAttributes(f))}{session.Common.ResolveType(f.Type, context, SubstituteTypeParameter)} {f.Name}"));
 
-        var baseTypes = traitImpls.Select(t => CommonEmitter.ResolveType(t, context)).ToList();
+        var baseTypes = traitImpls.Select(t => session.Common.ResolveType(t, context)).ToList();
         if (!isEntity)
             baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{name}{typeParamStr}>");
-        if (ExpressionEmitter.DeclarationVerifies(decl))
-            baseTypes.Add(ExpressionEmitter.RecheckedInterface);
+        if (session.Expressions.DeclarationVerifies(decl))
+            baseTypes.Add(ExpressionEmitSession.RecheckedInterface);
         var baseClause = baseTypes.Count > 0 ? $" : {string.Join(", ", baseTypes)}" : "";
 
         sb.Append(CommonEmitter.EmitDocComment(doc, crefs: docCrefs));
@@ -96,7 +101,7 @@ public static class ShapeEmitter
 
         var fieldNames = fields.Select(f => f.Name).ToList();
         var members = fields
-            .Select(f => (Name: f.Name, Type: CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter)))
+            .Select(f => (Name: f.Name, Type: session.Common.ResolveType(f.Type, context, SubstituteTypeParameter)))
             .ToList();
 
         if (!isEntity)
@@ -105,29 +110,29 @@ public static class ShapeEmitter
             CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", members, derived: false);
             CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false);
             EmitComparison(sb, name + typeParamStr, members);
-            EmitAliasedTraitFields(sb, implementBlocks, traitImpls, traits, context, SubstituteTypeParameter);
+            EmitAliasedTraitFields(session, sb, implementBlocks, traitImpls, traits, context, SubstituteTypeParameter);
         }
         else
         {
-            EmitAliasedTraitFields(sb, implementBlocks, traitImpls, traits, context, SubstituteTypeParameter);
+            EmitAliasedTraitFields(session, sb, implementBlocks, traitImpls, traits, context, SubstituteTypeParameter);
             if (identityFields!.Count > 0)
             {
                 CommonEmitter.EmitInstantNormalization(sb, fields, attributes: PropertyAttributes);
                 var idMembers = identityFields
-                    .Select(id => (id, CommonEmitter.ResolveType(fields.First(f => f.Name == id).Type, context, SubstituteTypeParameter)))
+                    .Select(id => (id, session.Common.ResolveType(fields.First(f => f.Name == id).Type, context, SubstituteTypeParameter)))
                     .ToList();
                 CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", idMembers, derived: false);
                 CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false);
             }
         }
 
-        EmitGuard(sb, name, name + typeParamStr, typeParams, members, checks, rejectionIdentity);
-        if (ExpressionEmitter.EmittingModuleName is { } module)
-            ExpressionEmitter.EmitDeclarationVerify(sb, module, decl, name + typeParamStr, checks.Count > 0);
+        EmitGuard(session, sb, name, name + typeParamStr, typeParams, members, checks, rejectionIdentity);
+        if (session.Expressions.EmittingModuleName is { } module)
+            session.Expressions.EmitDeclarationVerify(sb, module, decl, name + typeParamStr, checks.Count > 0);
 
         if (typeParams.Count == 0)
             foreach (var example in examples)
-                EmitExample(sb, name, example, fields, docCrefs);
+                EmitExample(session, sb, name, example, fields, docCrefs);
 
         if (parserRegistry is not null)
         {
@@ -148,13 +153,14 @@ public static class ShapeEmitter
         }
 
         sb.AppendLine("}");
-        EmitExampleCompanion(sb, name, visibility, typeParams, examples, fields, context, docCrefs);
-        EmitRejectionCompanion(sb, name, visibility, typeParams, checks, examples.Count > 0);
+        EmitExampleCompanion(session, sb, name, visibility, typeParams, examples, fields, context, docCrefs);
+        EmitRejectionCompanion(session, sb, name, visibility, typeParams, checks, examples.Count > 0);
         sb.Append(converters.Classes);
         return sb.ToString();
     }
 
     internal static void EmitExampleCompanion(
+        CodeGenSession session,
         StringBuilder sb,
         string name,
         Visibility visibility,
@@ -182,12 +188,13 @@ public static class ShapeEmitter
             var substituted = fields
                 .Select(f => f with { Type = Substitute(f.Type, arguments) })
                 .ToList();
-            EmitExample(sb, CommonEmitter.ResolveType(spelled, context), example, substituted, crefs);
+            EmitExample(session, sb, session.Common.ResolveType(spelled, context), example, substituted, crefs);
         }
         sb.AppendLine("}");
     }
 
     internal static void EmitRejectionCompanion(
+        CodeGenSession session,
         StringBuilder sb, string name, Visibility visibility, IReadOnlyList<string> typeParams, IReadOnlyList<CheckClause> checks,
         bool hasExamples)
     {
@@ -195,7 +202,7 @@ public static class ShapeEmitter
             return;
         var members = new StringBuilder();
         TypeEmitter.EmitInlineRejections(members, name, checks);
-        members.Append(RecordGuardEmitter.CreateErrorOf(name, checks, generic: true).Members);
+        members.Append(RecordGuardEmitter.CreateErrorOf(session, name, checks, generic: true).Members);
         if (members.Length == 0)
             return;
 
@@ -210,6 +217,7 @@ public static class ShapeEmitter
     }
 
     internal static void EmitGuard(
+        CodeGenSession session,
         StringBuilder sb, string name, string type, IReadOnlyList<string> typeParams,
         IReadOnlyList<(string Name, string Type)> fields, IReadOnlyList<CheckClause> checks,
         Func<AstNode, string?>? rejectionIdentity)
@@ -217,14 +225,14 @@ public static class ShapeEmitter
         if (checks.Count == 0)
             return;
         var generic = typeParams.Count > 0;
-        var (createError, createMembers) = RecordGuardEmitter.CreateErrorOf(name, checks, generic);
+        var (createError, createMembers) = RecordGuardEmitter.CreateErrorOf(session, name, checks, generic);
         if (!generic)
         {
             sb.AppendLine();
             TypeEmitter.EmitInlineRejections(sb, name, checks);
             sb.Append(createMembers);
         }
-        RecordGuardEmitter.Emit(sb, name, type, fields, checks, createError, null, rejectionIdentity);
+        RecordGuardEmitter.Emit(session, sb, name, type, fields, checks, createError, null, rejectionIdentity);
     }
 
     private static TypeRef Substitute(TypeRef type, IReadOnlyDictionary<string, TypeRef> arguments) =>
@@ -253,6 +261,7 @@ public static class ShapeEmitter
     }
 
     private static void EmitAliasedTraitFields(
+        CodeGenSession session,
         StringBuilder sb, IReadOnlyList<ImplementBlock> implementBlocks, IReadOnlyList<TypeRef> traitImpls,
         IReadOnlyList<TraitDecl>? traits, EmitContext context, Func<string, string?> substituteTypeParameter)
     {
@@ -273,19 +282,19 @@ public static class ShapeEmitter
                 if (!traitFieldTypes.TryGetValue(mapping.TraitField, out var fieldType))
                     continue;
 
-                var csharpType = CommonEmitter.ResolveType(fieldType, context, substituteTypeParameter);
+                var csharpType = session.Common.ResolveType(fieldType, context, substituteTypeParameter);
                 var sourcePath = string.Join(".", mapping.SourcePath);
                 var traitType = traitImpls.FirstOrDefault(t =>
                     string.Equals(t.Name, impl.TraitName, StringComparison.Ordinal));
                 var traitName = traitType is null
                     ? EmittedTypeNames.ForTrait(impl.TraitName)
-                    : CommonEmitter.ResolveType(traitType, context);
+                    : session.Common.ResolveType(traitType, context);
                 sb.AppendLine($"    {csharpType} {traitName}.{mapping.TraitField} => {sourcePath};");
             }
         }
     }
 
-    internal static void EmitExample(StringBuilder sb, string shapeName, ExampleBlock example,
+    internal static void EmitExample(CodeGenSession session, StringBuilder sb, string shapeName, ExampleBlock example,
         IReadOnlyList<FieldDecl> fields, IReadOnlyDictionary<string, string>? crefs = null)
     {
         var exampleDoc = example.Doc is null ? "" : DocCommentNormalizer.Normalize(example.Doc.Text);
@@ -302,7 +311,7 @@ public static class ShapeEmitter
             var fieldType = a.Path.Count == 1
                 ? fields.FirstOrDefault(f => f.Name == a.Path[0])?.Type
                 : null;
-            return $"        {path}: {ExpressionEmitter.EmitCoerced(a.Value, fieldType)}";
+            return $"        {path}: {session.Expressions.EmitCoerced(a.Value, fieldType)}";
         });
         sb.AppendLine(string.Join(",\n", assignments));
         sb.AppendLine("    );");

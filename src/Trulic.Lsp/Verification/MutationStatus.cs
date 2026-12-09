@@ -12,7 +12,7 @@ internal static class MutationStatus
 {
     private static readonly ConditionalWeakTable<IReadOnlyList<ModuleDecl>, IReadOnlyDictionary<string, MutationRatchet.Entry>> Hashes = new();
 
-    private static readonly ConditionalWeakTable<IReadOnlyList<ModuleDecl>, ConcurrentDictionary<string, IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), (SourceLocation Location, MutationSubjectKind SubjectKind)>>> Sites = new();
+    private static readonly ConditionalWeakTable<IReadOnlyList<ModuleDecl>, ConcurrentDictionary<string, Lazy<IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), (SourceLocation Location, MutationSubjectKind SubjectKind)>>>> Sites = new();
 
     private sealed record ReadFile(string Path, System.DateTime Written, long Length, IReadOnlyDictionary<string, MutationResults.Declaration> Results);
 
@@ -100,16 +100,18 @@ internal static class MutationStatus
 
     private static IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), (SourceLocation Location, MutationSubjectKind SubjectKind)> SitesOf(
         IReadOnlyList<ModuleDecl> modules, string moduleName) =>
-        Sites.GetValue(modules, _ => new(StringComparer.Ordinal)).GetOrAdd(moduleName, name =>
-        {
-            var module = modules.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.Ordinal));
-            if (module is null) return new Dictionary<(string, string, string, int), (SourceLocation, MutationSubjectKind)>();
-            var variants = MutationRatchet.InRunOrder(MutationVariantGenerator.Generate(module, modules));
-            var identities = MutationRatchet.Identities(variants);
-            return variants.ToDictionary(
-                v => (v.TargetFqn, identities[v].Op, identities[v].Edit, identities[v].Occurrence),
-                v => (v.Location, v.SubjectKind));
-        });
+        Sites.GetValue(modules, _ => new(StringComparer.Ordinal))
+            .GetOrAdd(moduleName, name => new Lazy<IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), (SourceLocation Location, MutationSubjectKind SubjectKind)>>(() =>
+            {
+                var module = modules.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.Ordinal));
+                if (module is null) return new Dictionary<(string, string, string, int), (SourceLocation, MutationSubjectKind)>();
+                var variants = MutationRatchet.InRunOrder(MutationVariantGenerator.Generate(module, modules));
+                var identities = MutationRatchet.Identities(variants);
+                return variants.ToDictionary(
+                    v => (v.TargetFqn, identities[v].Op, identities[v].Edit, identities[v].Occurrence),
+                    v => (v.Location, v.SubjectKind));
+            }, LazyThreadSafetyMode.ExecutionAndPublication))
+            .Value;
 
     internal static (string Logic, string Rows)? CurrentHashes(IReadOnlyList<ModuleDecl> modules, string target) =>
         CurrentHashes(modules).TryGetValue(target, out var entry) ? (entry.Logic, entry.Rows) : null;

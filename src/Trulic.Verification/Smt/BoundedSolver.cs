@@ -410,3 +410,13 @@ internal sealed class BoundedObjective(BoundedOptimize owner, int index, bool ma
         ? owner.Bound(index)
         : throw new InvalidOperationException("The objective is a maximum.");
 }
+
+internal static class IrSolverExtensions
+{
+    public static Status Check(this IrSolver solver)
+    {
+        using var bounded = SolverBounds.NewSolver(solver.Context);
+        foreach (var a in solver.AssertionList) bounded.Assert(a);
+        return bounded.Check();
+    }
+}

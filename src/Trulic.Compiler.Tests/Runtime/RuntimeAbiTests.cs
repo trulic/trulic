@@ -428,4 +428,32 @@ public class RuntimeAbiTests
         // And the two members agree on which empty they hand back.
         Assert.Same(source.TrulicTake(0), source.TrulicDrop(long.MaxValue));
     }
+
+    private readonly struct CheckedValueStruct(int value) : IRechecked
+    {
+        public void Recheck()
+        {
+            if (value < 0)
+                throw new InvalidOperationException("negative");
+        }
+    }
+
+    [Fact]
+    public void EntryVerify_RechecksTrulicListStructElements_WithoutBoxing()
+    {
+        var valid = TrulicList.Of(new CheckedValueStruct(1), new CheckedValueStruct(2), new CheckedValueStruct(3));
+        var invalid = TrulicList.Of(new CheckedValueStruct(1), new CheckedValueStruct(-1));
+        var walk = EntryVerify.For<TrulicList<CheckedValueStruct>>();
+        Assert.NotNull(walk);
+
+        // Warm up once, then verify rechecking a list of checked structs allocates zero bytes.
+        walk!(valid);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        walk(valid);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.Throws<InvalidOperationException>(() => walk(invalid));
+        Assert.Null(EntryVerify.For<TrulicList<int>>());
+    }
 }

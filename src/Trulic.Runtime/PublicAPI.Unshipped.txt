@@ -500,3 +500,6 @@ static Trulic.Runtime.TrulicParseSupport.TryLong(object? raw, out long value) ->
 static Trulic.Runtime.TrulicParseSupport.TryRational(object? raw, out Trulic.Runtime.Rational value) -> bool
 static Trulic.Runtime.TrulicParseSupport.TryString(object? raw, out string! value) -> bool
 static Trulic.Runtime.TrulicParseSupport.Unwrap(object? raw) -> object?
+Trulic.Runtime.Verification.IVerificationExceptionRecorder
+Trulic.Runtime.Verification.IVerificationExceptionRecorder.RecordException(System.Exception! exception) -> void
+static Trulic.Runtime.Verification.VerificationContext.RecordException(System.Exception! exception) -> void

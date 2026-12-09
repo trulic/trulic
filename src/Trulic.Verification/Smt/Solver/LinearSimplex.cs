@@ -505,11 +505,6 @@ internal sealed class LinearSimplex
                     var cap = u.Eps.Sign < 0 ? diff / (two * denom) : diff / denom;
                     if (!hasCap || cap < deltaCap) { deltaCap = cap; hasCap = true; }
                 }
-                else if (val.Real < u.Real && u.Eps.Sign < 0 && val.Eps.Sign > 0)
-                {
-                    var cap = (u.Real - val.Real) / (two * val.Eps);
-                    if (!hasCap || cap < deltaCap) { deltaCap = cap; hasCap = true; }
-                }
             }
             if ((f & FlagHasLower) != 0)
             {
@@ -519,11 +514,6 @@ internal sealed class LinearSimplex
                     var diff = val.Real - l.Real;
                     var denom = l.Eps - val.Eps;
                     var cap = l.Eps.Sign > 0 ? diff / (two * denom) : diff / denom;
-                    if (!hasCap || cap < deltaCap) { deltaCap = cap; hasCap = true; }
-                }
-                else if (val.Real > l.Real && l.Eps.Sign > 0 && val.Eps.Sign < 0)
-                {
-                    var cap = (val.Real - l.Real) / (two * (-val.Eps));
                     if (!hasCap || cap < deltaCap) { deltaCap = cap; hasCap = true; }
                 }
             }

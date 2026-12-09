@@ -105,6 +105,8 @@ internal static class ResultOutput
             && (result.State != VerificationState.Verified || CarriesADomainNote(result) || LostEvidence(result) || result.Witness is not null))
         {
             AnsiConsole.MarkupLine($"       {Markup.Escape(result.Message).Replace("\n", "\n       ", StringComparison.Ordinal)}");
+            if (result.Help is not null)
+                AnsiConsole.MarkupLine($"       {Markup.Escape(result.Help).Replace("\n", "\n       ", StringComparison.Ordinal)}");
         }
 
         if (CrossCheckLine(result) is { } crossCheck)

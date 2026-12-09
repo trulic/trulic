@@ -8,10 +8,12 @@ using RowSlotKind = Trulic.Compiler.Analysis.Binding.RowSlotKind;
 
 namespace Trulic.Compiler.CodeGen;
 
-public static class ManifestEmitter
+internal sealed class ManifestEmitSession
 {
-    public static IEnumerable<(string HintName, string SourceText)> Emit(ModuleDecl module) =>
-        Emit(Analysis.TransitionDecoration.Expand([module])[0], Array.Empty<ModuleDecl>(), sourceFile: string.Empty);
+    private readonly CodeGenSession _session = new();
+    private CommonEmitContext Common => _session.Common;
+    private ExpressionEmitSession Expressions => _session.Expressions;
+    private TransitionEmitSession Transitions => _session.Transitions;
 
     internal static bool HasVerifyRows(ModuleDecl module) =>
         module.Declarations.OfType<FunctionDecl>().Any(f => f.VerifyBlocks.Count > 0)
@@ -42,27 +44,7 @@ public static class ManifestEmitter
         }
     }
 
-    public static IEnumerable<(string HintName, string SourceText)> Emit(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl> importedModules,
-        string sourceFile = "",
-        TrulicProjectConfig? config = null,
-        IReadOnlyDictionary<string, ulong>? precomputedTargetHashes = null,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null) =>
-        Emit(module, importedModules, sourceFile, config, precomputedTargetHashes, calleeEmits, prepared: null);
-
-    internal static IEnumerable<(string HintName, string SourceText)> Emit(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl> importedModules,
-        string sourceFile,
-        TrulicProjectConfig? config,
-        IReadOnlyDictionary<string, ulong>? precomputedTargetHashes,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
-        CSharpEmitter.PreparedModule? prepared) =>
-        EnumerateWithOwnedContext(CommonEmitter.EnumerateWithOwnedContext(EmitCore(
-            module, importedModules, sourceFile, config, precomputedTargetHashes, calleeEmits, prepared)));
-
-    private static IEnumerable<(string HintName, string SourceText)> EmitCore(
+    internal IEnumerable<(string HintName, string SourceText)> Emit(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules,
         string sourceFile,
@@ -115,7 +97,7 @@ public static class ManifestEmitter
             declaringNamespaces: declaringNamespaces,
             calleeEmits: calleeEmits);
 
-        ExpressionEmitter.ResetSeqCounter();
+        Expressions.ResetSeqCounter();
         var emissionImports = importedModules
             .Where(candidate => !string.Equals(candidate.Name, module.Name, StringComparison.Ordinal))
             .ToList();
@@ -126,12 +108,12 @@ public static class ManifestEmitter
         foreach (var pair in sourceExpressionTypes)
             if (Analysis.Binding.ConversionLattice.HasNumericComparisonValue(pair.Value, _aliases))
                 emittedExpressionTypes[pair.Key] = pair.Value;
-        ExpressionEmitter.SetExpressionTypes(_aliases, emittedExpressionTypes);
-        ExpressionEmitter.SetAliasCalls(
+        Expressions.SetExpressionTypes(_aliases, emittedExpressionTypes);
+        Expressions.SetAliasCalls(
             Analysis.Binding.ExpressionTypes.AliasCallsForEmission(module, _aliases));
-        ExpressionEmitter.SetValueHeadedQualifiedNames(
+        Expressions.SetValueHeadedQualifiedNames(
             Analysis.Binding.ValueHeadedQualifiedNames.Collect(module, _aliases));
-        ExpressionEmitter.SetBuiltInHeadedQualifiedNames(
+        Expressions.SetBuiltInHeadedQualifiedNames(
             Analysis.Binding.BuiltInHeadedQualifiedNames.Collect(module, _aliases));
         var boundTypeNamespaces = emissionImports.Prepend(module)
             .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
@@ -139,7 +121,7 @@ public static class ManifestEmitter
                 group => group.Key,
                 group => EmitNamespaceResolver.Resolve(group.First(), config),
                 StringComparer.Ordinal);
-        CommonEmitter.SetTypeAnalysis(
+        Common.SetTypeAnalysis(
             _aliases, boundTypeNamespaces, qualifyCurrentModuleTypes: true);
         var fieldRegistry = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
         foreach (var m in emissionImports.Prepend(module))
@@ -156,21 +138,21 @@ public static class ManifestEmitter
                     fieldRegistry[owner] = fields;
             }
         }
-        ExpressionEmitter.SetConstructFieldTypes(fieldRegistry);
+        Expressions.SetConstructFieldTypes(fieldRegistry);
         var (rowSpellings, rowOperands, rowTimeComponents, rowTimeRejections, rowBytesMembers, _) =
             Analysis.ScalarLiteralOperands.EmitMaps(module, [module, .. emissionImports]);
-        ExpressionEmitter.SetScalarLiteralSpellings(rowSpellings);
-        ExpressionEmitter.SetScalarLiteralOperandTypes(rowOperands);
-        ExpressionEmitter.SetTemporalMemberShapes(rowTimeComponents);
-        ExpressionEmitter.SetTemporalMemberRejections(rowTimeRejections);
-        ExpressionEmitter.SetBytesMemberShapes(rowBytesMembers);
-        ExpressionEmitter.SetIntrinsicOperations(sourceIntrinsicOperations);
-        ExpressionEmitter.SetBoundTypeNamespaces(boundTypeNamespaces);
+        Expressions.SetScalarLiteralSpellings(rowSpellings);
+        Expressions.SetScalarLiteralOperandTypes(rowOperands);
+        Expressions.SetTemporalMemberShapes(rowTimeComponents);
+        Expressions.SetTemporalMemberRejections(rowTimeRejections);
+        Expressions.SetBytesMemberShapes(rowBytesMembers);
+        Expressions.SetIntrinsicOperations(sourceIntrinsicOperations);
+        Expressions.SetBoundTypeNamespaces(boundTypeNamespaces);
         var ownedInCSharp =
             Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
                 module, Analysis.UfcsRewriter.BuildModuleLookup([module, .. emissionImports]));
-        ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
-        CommonEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
+        Expressions.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
+        Common.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         var visibleAliases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         var declaredTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (decl, _) in
@@ -186,7 +168,7 @@ public static class ManifestEmitter
             if (declaredName is not null
                 && !declaredTypeNames.ContainsKey(declaredName))
             {
-                declaredTypeNames[declaredName] = CommonEmitter.ResolveTypeName(declaredName);
+                declaredTypeNames[declaredName] = Common.ResolveTypeName(declaredName);
             }
             if (decl is TypeAliasDecl alias && !visibleAliases.ContainsKey(alias.Name))
             {
@@ -194,10 +176,10 @@ public static class ManifestEmitter
             }
         }
         foreach (var aliasName in visibleAliases.Keys)
-            CommonEmitter.AddAliasReachableDeclaredTypeNames(
+            Common.AddAliasReachableDeclaredTypeNames(
                 declaredTypeNames, TypeRef.Simple(aliasName));
-        ExpressionEmitter.SetDeclaredTypeNames(declaredTypeNames);
-        ExpressionEmitter.SetLiftableAliases(
+        Expressions.SetDeclaredTypeNames(declaredTypeNames);
+        Expressions.SetLiftableAliases(
             new HashSet<string>(
                 visibleAliases
                     .Where(entry =>
@@ -205,19 +187,19 @@ public static class ManifestEmitter
                         && _aliases.ResolveBaseType(alias) is { AliasHops: 1 })
                     .Select(entry => entry.Key),
                 StringComparer.Ordinal));
-        ExpressionEmitter.SetCalleeParams(ExpressionEmitter.BuildCalleeParams(
+        Expressions.SetCalleeParams(ExpressionEmitSession.BuildCalleeParams(
             UfcsRewriter.VisibleDeclarations(module, rewriteScope, importLookup)
                 .Select(v => v.Decl)
                 .OfType<FunctionDecl>()));
-        var variantIndex = ExpressionEmitter.SetVariantScope(
+        var variantIndex = Expressions.SetVariantScope(
             VariantDomains.BuildIndex(module, rewriteScope ?? [module], importLookup),
             VariantDomains.BuildIndex(rewriteScope ?? [module], owner: null),
             [module, .. emissionImports]);
-        ExpressionEmitter.SetVariantOwnerCSharpNames(
-            ExpressionEmitter.BuildVariantOwnerCSharpNames(variantIndex));
-        ExpressionEmitter.SetImportedTypesByQualifier(
-            ExpressionEmitter.BuildImportedTypesByQualifier(module, importLookup),
-            ExpressionEmitter.BuildHiddenTypesByQualifier(module, importLookup));
+        Expressions.SetVariantOwnerCSharpNames(
+            Expressions.BuildVariantOwnerCSharpNames(variantIndex));
+        Expressions.SetImportedTypesByQualifier(
+            ExpressionEmitSession.BuildImportedTypesByQualifier(module, importLookup),
+            ExpressionEmitSession.BuildHiddenTypesByQualifier(module, importLookup));
 
         var inferredEmits = IntentInferrer.InferEmits(module, importedModules, importLookup);
 
@@ -325,7 +307,7 @@ public static class ManifestEmitter
         }
     }
 
-    private static void EmitValueJudgementEntry(
+    private void EmitValueJudgementEntry(
         StringBuilder sb, ValueJudgement judged, ModuleDecl module,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes)
     {
@@ -340,13 +322,13 @@ public static class ManifestEmitter
             {
                 if (judged.Example is { } read)
                 {
-                    var owner = CommonEmitter.ResolveDeclaredTypeName(module.Name, judged.OwnerName);
+                    var owner = Common.ResolveDeclaredTypeName(module.Name, judged.OwnerName);
                     sb.AppendLine($"                    _ = {owner}.{CommonEmitter.EscapeCSharpIdentifier(read.Name)};");
                     sb.AppendLine("                    ctx.Pass();");
                 }
                 else
                 {
-                    var transitionsType = CommonEmitter.ResolveDeclaredTypeName(
+                    var transitionsType = Common.ResolveDeclaredTypeName(
                         module.Name, EmittedTypeNames.ForTransitions(judged.OwnerName));
                     sb.AppendLine($"                    _ = {transitionsType}.Initial;");
                     sb.AppendLine("                    ctx.Pass();");
@@ -391,7 +373,7 @@ public static class ManifestEmitter
     private static ulong HashFor(IReadOnlyDictionary<string, ulong> targetHashes, string targetFunction) =>
         targetHashes.TryGetValue(targetFunction, out var h) ? h : 0UL;
 
-    private static void EmitFunctionEntries(
+    private void EmitFunctionEntries(
         StringBuilder sb, FunctionDecl func, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
@@ -429,7 +411,7 @@ public static class ManifestEmitter
         }
     }
 
-    private static void EmitTransitionEntries(
+    private void EmitTransitionEntries(
         StringBuilder sb, string declName, TransitionsBlock transitions, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
@@ -468,15 +450,15 @@ public static class ManifestEmitter
         }
     }
 
-    private static void EmitFactSequenceRunBody(
+    private void EmitFactSequenceRunBody(
         StringBuilder sb, string declName, TransitionsBlock transitions, VerifyAssertion assertion,
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         var sequence = TransitionFacts.SequenceOf(assertion)!;
         var group = TransitionFacts.GroupOf(transitions, sequence, _aliases, TransitionFacts.UnionsIn(module, importedModules))!;
-        var transitionsType = CommonEmitter.ResolveDeclaredTypeName(module.Name, EmittedTypeNames.ForTransitions(declName));
+        var transitionsType = Common.ResolveDeclaredTypeName(module.Name, EmittedTypeNames.ForTransitions(declName));
         var eventType = ResolveDomainType(group.Union);
-        var stateCs = CommonEmitter.ResolveTypeName(declName);
+        var stateCs = Common.ResolveTypeName(declName);
         var events = sequence.Elements.Select(evt => EmitFactEvent(evt, group.Union, module, importedModules));
         var eventArray = $"new {eventType}[] {{ {string.Join(", ", events)} }}";
         var replay = TransitionFacts.FromStateOf(assertion) is { } from
@@ -485,7 +467,7 @@ public static class ManifestEmitter
                 : $"{transitionsType}.Replay({EmitValue(from)}, {eventArray})"
             : $"{transitionsType}.Replay({eventArray})";
         var error = TransitionRejections.FactError(group, _aliases!);
-        var errorType = error is null ? null : TransitionEmitter.ErrorTypeName(error, _aliases!);
+        var errorType = error is null ? null : Transitions.ErrorTypeName(error, _aliases!);
         var call = SubjectCall(new RowCall(replay, errorType is null
             ? stateCs
             : $"{EmittedTypeNames.Result}<{stateCs}, {errorType}>"), function: null);
@@ -520,9 +502,9 @@ public static class ManifestEmitter
         else if (expected.EqualityValue is not null)
         {
             var owns = OwnsTypeCases(module, declName, transitions);
-            var expectedType = owns ? stateCs : ExpressionEmitter.EmittedTypeOf(expected.EqualityValue);
+            var expectedType = owns ? stateCs : Expressions.EmittedTypeOf(expected.EqualityValue);
             var expectedValue = owns
-                ? ExpressionEmitter.EmitAtCheckedSlot(expected.EqualityValue, TypeRef.Simple(declName))
+                ? Expressions.EmitAtCheckedSlot(expected.EqualityValue, TypeRef.Simple(declName))
                 : EmitValue(expected.EqualityValue);
             sb.AppendLine($"                    {expectedType} __expected = {expectedValue};");
             EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__state", "__expected");
@@ -533,7 +515,7 @@ public static class ManifestEmitter
         }
     }
 
-    private static void EmitAliasEntries(
+    private void EmitAliasEntries(
         StringBuilder sb, TypeAliasDecl alias, ModuleDecl module,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
         SiblingCallQualifier.Context siblingCalls)
@@ -556,12 +538,12 @@ public static class ManifestEmitter
         }
     }
 
-    private static void EmitAliasRunBody(
+    private void EmitAliasRunBody(
         StringBuilder sb, TypeAliasDecl alias, VerifyAssertion assertion)
     {
-        var input = ExpressionEmitter.EmitCoerced(assertion.Inputs[0], alias.BaseType);
-        var aliasType = CommonEmitter.ResolveDeclaredTypeName(_aliases!.Module.Name, alias.Name);
-        var baseType = CommonEmitter.ResolveType(alias.BaseType);
+        var input = Expressions.EmitCoerced(assertion.Inputs[0], alias.BaseType);
+        var aliasType = Common.ResolveDeclaredTypeName(_aliases!.Module.Name, alias.Name);
+        var baseType = Common.ResolveType(alias.BaseType);
         void BeginInput(string indent)
         {
             sb.AppendLine($"{indent}{baseType} __input = {input};");
@@ -591,7 +573,7 @@ public static class ManifestEmitter
         BeginInput("                    ");
         var expected = assertion.Expected.EqualityValue!;
         sb.AppendLine($"                    {baseType} __actual = {call}.Value;");
-        sb.AppendLine($"                    {baseType} __expected = {ExpressionEmitter.EmitCoerced(expected, alias.BaseType)};");
+        sb.AppendLine($"                    {baseType} __expected = {Expressions.EmitCoerced(expected, alias.BaseType)};");
         var castType = LiteralCastType(expected, alias.BaseType);
         EmitComparisonOrEqualityCheck(
             sb, "==", castType, "__actual", "__expected", alias.BaseType);
@@ -624,6 +606,7 @@ public static class ManifestEmitter
         sb.AppendLine("                }");
             sb.AppendLine($"                catch ({EmittedFrameworkTypeNames.Exception} __ex) when (!{EmittedTypeNames.VerificationContext}.IsOperationalFailure(__ex))");
         sb.AppendLine("                {");
+        sb.AppendLine($"                    {EmittedTypeNames.VerificationContext}.RecordException(__ex);");
         sb.AppendLine("                    ctx.Unverified(__ex.Message);");
         sb.AppendLine("                }");
         sb.AppendLine("                finally");
@@ -665,14 +648,14 @@ public static class ManifestEmitter
         sb.AppendLine($"            TargetFunction: \"{Escape(targetFunction)}\"),");
     }
 
-    private static void EmitFunctionRunBody(
+    private void EmitFunctionRunBody(
         StringBuilder sb, FunctionDecl func, VerifyAssertion assertion,
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
         bool emits, ChannelSet? throwingChecks)
     {
         var expected = assertion.Expected;
-        var channels = expected.RejectsValue is null ? null : FunctionEmitter.ChannelsOf(func, Domains());
-        var returnType = FunctionEmitter.ReturnTypeOf(func, emits, context: null, Domains(), module.Name);
+        var channels = expected.RejectsValue is null ? null : FunctionEmitter.ChannelsOf(_session, func, Domains());
+        var returnType = FunctionEmitter.ReturnTypeOf(_session, func, emits, context: null, Domains(), module.Name);
         if (expected.RejectsValue is { } thrown && throwingChecks is not null)
         {
             var subject = new RowCall(BuildFunctionCall(sb, assertion, func, functionsClass, prepareInputs: true), returnType);
@@ -725,7 +708,7 @@ public static class ManifestEmitter
         return call with { Expression = $"{vc}.EndSubject<{call.Type}>({vc}.BeginSubject({named}), {call.Expression})" };
     }
 
-    private static void EmitUnwrapSuccessValue(
+    private void EmitUnwrapSuccessValue(
         StringBuilder sb, RowCall call, TypeRef successType, bool returnsResult, bool emits, string subjectVar)
     {
         sb.AppendLine($"                    {call.Type} __result = {call.Expression};");
@@ -743,15 +726,15 @@ public static class ManifestEmitter
         {
             inner = "__result";
         }
-        sb.AppendLine($"                    {CommonEmitter.ResolveType(successType)} {subjectVar} = {(emits ? $"{inner}.Result" : inner)};");
+        sb.AppendLine($"                    {Common.ResolveType(successType)} {subjectVar} = {(emits ? $"{inner}.Result" : inner)};");
     }
 
-    private static void EmitEmitsCheck(
+    private void EmitEmitsCheck(
         StringBuilder sb, RowCall call, VerifyExpectation expected,
         FunctionDecl func, TypeRef successType, bool returnsResult, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules)
     {
-        var successCs = CommonEmitter.ResolveType(successType);
+        var successCs = Common.ResolveType(successType);
         sb.AppendLine($"                    {call.Type} __outcome = {call.Expression};");
         if (returnsResult)
         {
@@ -777,12 +760,12 @@ public static class ManifestEmitter
             var actual = EmitComparisonActual(sb, "__actual", successType, expectation);
             var declaredType = expectation.ComparisonType?.Type ?? successType;
             var castType = expectation.ComparisonType is { } common
-                ? CommonEmitter.ResolveType(common) : LiteralCastType(expected.EqualityValue, successType);
+                ? Common.ResolveType(common) : LiteralCastType(expected.EqualityValue, successType);
             var actualCast = castType is not null
-                ? $"({castType})({ExpressionEmitter.EmitAliasHopsDown(actual, declaredType)})"
+                ? $"({castType})({Expressions.EmitAliasHopsDown(actual, declaredType)})"
                 : $"(object?){actual}";
             var expectedCast = castType is not null
-                ? $"({castType})({ExpressionEmitter.EmitAliasHopsDown("__expected", declaredType)})"
+                ? $"({castType})({Expressions.EmitAliasHopsDown("__expected", declaredType)})"
                 : "(object?)__expected";
 
             expectedCast = OrRaw(
@@ -821,14 +804,14 @@ public static class ManifestEmitter
                 return;
             }
             var caseName = emitted.Case;
-            if (ExpressionEmitter.CaseHoldingPattern(emitted.Union, caseName, $"__evt{i}") is not { } holding)
+            if (Expressions.CaseHoldingPattern(emitted.Union, caseName, $"__evt{i}") is not { } holding)
             {
                 sb.AppendLine($"                    ctx.Unverified(\"{Escape($"the `emits` expectation {i + 1} names no case")}\");");
                 sb.AppendLine("                    return;");
                 return;
             }
 
-            var unionType = CommonEmitter.ResolveType(emitted.Union);
+            var unionType = Common.ResolveType(emitted.Union);
             sb.AppendLine($"                    if (__events[{i}] is not {holding})");
             sb.AppendLine("                    {");
             sb.AppendLine(
@@ -884,7 +867,7 @@ public static class ManifestEmitter
         sb.AppendLine("                    ctx.Pass();");
     }
 
-    private static AstNode BindPayloadValue(
+    private AstNode BindPayloadValue(
         AstNode value, TypeRef? fieldType, ModuleDecl module)
     {
         var head = value switch
@@ -916,12 +899,12 @@ public static class ManifestEmitter
             : value;
     }
 
-    private static void EmitPayloadFieldCheck(
+    private void EmitPayloadFieldCheck(
         StringBuilder sb, string fieldAccess, AstNode value, TypeRef? fieldType,
         string expectationLocal, string label)
     {
-        var slot = fieldType is null ? "object?" : CommonEmitter.ResolveType(fieldType);
-        var coerced = ExpressionEmitter.EmitCoerced(value, fieldType, typeUntypedNone: true);
+        var slot = fieldType is null ? "object?" : Common.ResolveType(fieldType);
+        var coerced = Expressions.EmitCoerced(value, fieldType, typeUntypedNone: true);
 
         sb.AppendLine($"                    {slot} {expectationLocal} = default!;");
         sb.AppendLine("                    try");
@@ -947,19 +930,17 @@ public static class ManifestEmitter
     private static string VariantRecordType(string variantTypeName) =>
         CommonEmitter.VariantBackingType(variantTypeName);
 
-    [System.ThreadStatic]
-    private static RejectionScope? _names;
+    private RejectionScope? _names;
 
-    private static RejectionScope Names() =>
+    private RejectionScope Names() =>
         _names ?? throw new InvalidOperationException(
             "the manifest emitter's name scope is established by Emit");
 
-    private static VariantDomainIndex Domains() => Names().Domains;
+    private VariantDomainIndex Domains() => Names().Domains;
 
-    [System.ThreadStatic]
-    private static ModuleAnalysis? _aliases;
+    private ModuleAnalysis? _aliases;
 
-    private static string SlotBaseName(TypeRef fieldType) =>
+    private string SlotBaseName(TypeRef fieldType) =>
         _aliases is null
             ? fieldType.Name
             : _aliases.BaseTypeName(fieldType);
@@ -968,7 +949,7 @@ public static class ManifestEmitter
         transitions.TargetField is null
         && module.Declarations.OfType<UnionDecl>().Any(u => u.Name == declName && u.TypeCases.Count > 0);
 
-    private static void EmitTransitionRunBody(
+    private void EmitTransitionRunBody(
         StringBuilder sb, string declName, TransitionsBlock transitions,
         VerifyAssertion assertion, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
@@ -997,7 +978,7 @@ public static class ManifestEmitter
                 positionalIndex++;
                 emittedArgs.Add(slot is { Kind: RowSlotKind.Capability }
                     ? CoerceOwnedCapabilityValue(sb, arg, slot.Value.Type, ref ownedCapabilityIndex)
-                    : CoerceValue(arg, ExpressionEmitter.AtRowInstance(call, slot?.Type)));
+                    : CoerceValue(arg, Expressions.AtRowInstance(call, slot?.Type)));
                 if (slot is { Kind: RowSlotKind.Capability } capability)
                     providedCapabilities.Add(capability.Name);
             }
@@ -1010,19 +991,19 @@ public static class ManifestEmitter
             if (ctxAccess is null) continue;
             emittedArgs.Add($"{CommonEmitter.ToCamelCase(cap)}: {ctxAccess}");
         }
-        var transitionsType = CommonEmitter.ResolveDeclaredTypeName(
+        var transitionsType = Common.ResolveDeclaredTypeName(
             module.Name, EmittedTypeNames.ForTransitions(declName));
         // A generic host is the instantiation the row's subject spells.
-        var ownerCs = ExpressionEmitter.EmittedTypeOf(call) is var typed and not ExpressionEmitter.UntypedFragment
+        var ownerCs = Expressions.EmittedTypeOf(call) is var typed and not ExpressionEmitSession.UntypedFragment
             ? typed
-            : CommonEmitter.ResolveTypeName(declName);
-        var stateCs = TransitionEmitter.StateTypeOf(ownerCs, GovernedFields(module, declName), transitions.TargetField);
-        var typeArguments = ExpressionEmitter.UnionTypeArgumentsOf(call) is { Count: > 0 } pinned
+            : Common.ResolveTypeName(declName);
+        var stateCs = Transitions.StateTypeOf(ownerCs, GovernedFields(module, declName), transitions.TargetField);
+        var typeArguments = Expressions.UnionTypeArgumentsOf(call) is { Count: > 0 } pinned
             ? $"<{string.Join(", ", pinned)}>"
             : "";
         var callExpr = SubjectCall(new RowCall(
             $"{transitionsType}.{transitionName}{typeArguments}({string.Join(", ", emittedArgs)})",
-            $"{EmittedTypeNames.Result}<{ownerCs}, {TransitionEmitter.ChannelTypeOf(transitions, stateCs)}>"), function: null);
+            $"{EmittedTypeNames.Result}<{ownerCs}, {Transitions.ChannelTypeOf(transitions, stateCs)}>"), function: null);
 
         var expected = assertion.Expected;
         if (expected.RejectsValue is { } rejectsValue && TransitionRejections.NamesNotAllowed(rejectsValue))
@@ -1061,9 +1042,9 @@ public static class ManifestEmitter
             sb.AppendLine($"                    {ownerCs} __actual = __result.Value;");
             var owns = OwnsTypeCases(module, declName, transitions);
             var expectedCode = owns
-                ? ExpressionEmitter.EmitAtCheckedSlot(expected.EqualityValue, TypeRef.Simple(declName))
+                ? Expressions.EmitAtCheckedSlot(expected.EqualityValue, TypeRef.Simple(declName))
                 : EmitValue(expected.EqualityValue);
-            var expectedType = owns ? ownerCs : ExpressionEmitter.EmittedTypeOf(expected.EqualityValue);
+            var expectedType = owns ? ownerCs : Expressions.EmittedTypeOf(expected.EqualityValue);
             sb.AppendLine($"                    {expectedType} __expected = {expectedCode};");
             EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__actual", "__expected");
         }
@@ -1082,7 +1063,7 @@ public static class ManifestEmitter
             _ => null,
         }).FirstOrDefault(fields => fields is not null) ?? [];
 
-    private static string BuildFunctionCall(
+    private string BuildFunctionCall(
         StringBuilder sb, VerifyAssertion assertion, FunctionDecl func, string functionsClass, bool prepareInputs = false)
     {
         var args = new List<string>();
@@ -1096,7 +1077,7 @@ public static class ManifestEmitter
         {
             if (locals is null) return expression;
             var name = $"__argument{nextArgument++}";
-            var declared = type is null ? "var" : CommonEmitter.ResolveType(type);
+            var declared = type is null ? "var" : Common.ResolveType(type);
             locals.Add($"                    {declared} {name} = {expression};");
             return name;
         }
@@ -1136,7 +1117,7 @@ public static class ManifestEmitter
         if (argumentLocals is not null && capabilityLocals is not null)
             foreach (var local in argumentLocals.Concat(capabilityLocals))
                 sb.AppendLine(local);
-        var emittedFunctions = CommonEmitter.ResolveDeclaredTypeName(_aliases!.Module.Name, functionsClass);
+        var emittedFunctions = Common.ResolveDeclaredTypeName(_aliases!.Module.Name, functionsClass);
         return $"{emittedFunctions}.{func.Name}({string.Join(", ", allArgs)})";
     }
 
@@ -1149,7 +1130,7 @@ public static class ManifestEmitter
         _ => null,
     };
 
-    private static (TypeRef? Type, string Name, RowSlotKind Kind)? RowSlotOf(AstNode argument) =>
+    private (TypeRef? Type, string Name, RowSlotKind Kind)? RowSlotOf(AstNode argument) =>
         _aliases?.Typed.RowSlotOf(argument) is { } slot ? (slot.Declared, slot.Name, slot.Kind) : null;
 
     internal static TypeRef? CapabilityTypeRef(string capability) =>
@@ -1165,7 +1146,7 @@ public static class ManifestEmitter
         return (false, func.ReturnType);
     }
 
-    private static void EmitEqualityCheck(
+    private void EmitEqualityCheck(
         StringBuilder sb, RowCall callExpr, AstNode expectedValue, bool returnsResult, bool emits, TypeRef successType,
         string comparisonOp = "==")
     {
@@ -1176,30 +1157,30 @@ public static class ManifestEmitter
         var actual = EmitComparisonActual(sb, "__actual", successType, expectation);
 
         var castType = expectation.ComparisonType is { } joined
-            ? CommonEmitter.ResolveType(joined) : LiteralCastType(expectedValue, successType);
+            ? Common.ResolveType(joined) : LiteralCastType(expectedValue, successType);
         EmitComparisonOrEqualityCheck(
             sb, comparisonOp, castType, actual, "__expected", expectation.ComparisonType?.Type ?? successType, refusedFlag);
     }
 
-    private static string EmitComparisonActual(
+    private string EmitComparisonActual(
         StringBuilder sb, string actual, TypeRef? declaredType, Expectation expectation,
         string local = "__comparisonActual")
     {
         if (expectation.ComparisonType is not { } comparison || declaredType is null
             || _aliases?.BindType(declaredType) is not { } actualType)
             return actual;
-        var converted = ExpressionEmitter.ConvertComparisonValue(actual, actualType, comparison)
+        var converted = Expressions.ConvertComparisonValue(actual, actualType, comparison)
             ?? throw new InvalidOperationException("The numeric comparison join has no exact operand conversion.");
-        sb.AppendLine($"                    {CommonEmitter.ResolveType(comparison)} {local} = {converted};");
+        sb.AppendLine($"                    {Common.ResolveType(comparison)} {local} = {converted};");
         return local;
     }
 
-    private static void EmitComparisonOrEqualityCheck(
+    private void EmitComparisonOrEqualityCheck(
         StringBuilder sb, string comparisonOp, string? castType, string actualVar, string expectedVar,
         TypeRef? declaredType = null, string? refusedFlag = null)
     {
-        var actualHops = ExpressionEmitter.EmitAliasHopsDown(actualVar, declaredType);
-        var expectedHops = ExpressionEmitter.EmitAliasHopsDown(expectedVar, declaredType);
+        var actualHops = Expressions.EmitAliasHopsDown(actualVar, declaredType);
+        var expectedHops = Expressions.EmitAliasHopsDown(expectedVar, declaredType);
         var actualCast = castType is not null ? $"({castType})({actualHops})" : $"(object?){actualVar}";
         var expectedCast = OrRaw(
             refusedFlag,
@@ -1231,7 +1212,7 @@ public static class ManifestEmitter
         sb.AppendLine($"                        ctx.Fail({CommonEmitter.RuntimeRender}.Describe({actualVar}) ?? \"null\", {failExpected});");
     }
 
-    private static string? LiteralCastType(AstNode expectedNode, TypeRef? targetType)
+    private string? LiteralCastType(AstNode expectedNode, TypeRef? targetType)
     {
         if (expectedNode is UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } negated })
             return LiteralCastType(negated, targetType);
@@ -1239,23 +1220,23 @@ public static class ManifestEmitter
         if (HoldsTypeCases(targetType)) return null;
         return lit.Kind switch
         {
-            LiteralKind.Decimal => CommonEmitter.MapType("Rational"),
-            LiteralKind.Integer => CommonEmitter.MapType("Rational"),
-            LiteralKind.HexByte => CommonEmitter.MapType("Rational"),
+            LiteralKind.Decimal => Common.MapType("Rational"),
+            LiteralKind.Integer => Common.MapType("Rational"),
+            LiteralKind.HexByte => Common.MapType("Rational"),
             LiteralKind.Boolean => "bool",
-            LiteralKind.String => CommonEmitter.StringLiteralHostType(targetType?.Name)
-                ?? CommonEmitter.StringLiteralHostType(AliasBaseName(targetType))
+            LiteralKind.String => Common.StringLiteralHostType(targetType?.Name)
+                ?? Common.StringLiteralHostType(AliasBaseName(targetType))
                 ?? "string",
             _ => null,
         };
     }
 
-    private static bool HoldsTypeCases(TypeRef? type) =>
+    private bool HoldsTypeCases(TypeRef? type) =>
         type is not null && _aliases?.BindType(type) is { } bound
         && _aliases.ResolveBaseType(bound)?.Base is { } resolved
         && _aliases.VariantDomainOf(resolved, _aliases.VariantInjectionScope()) is { HasTypeCases: true };
 
-    private static string? AliasBaseName(TypeRef? type) =>
+    private string? AliasBaseName(TypeRef? type) =>
         type is not null && _aliases?.BindType(type) is { } bound
         && _aliases.ResolveBaseType(bound) is { AliasHops: > 0, Base: var resolved }
             ? resolved.Type.Name
@@ -1281,7 +1262,7 @@ public static class ManifestEmitter
         sb.AppendLine("                    }");
     }
 
-    private static void EmitPayloadChecks(
+    private void EmitPayloadChecks(
         StringBuilder sb, List<(FieldDecl Field, AstNode Value)>? payload, string variantName, ModuleDecl module)
     {
         if (payload is null) return;
@@ -1293,7 +1274,7 @@ public static class ManifestEmitter
         }
     }
 
-    private static void EmitRejectsCheck(
+    private void EmitRejectsCheck(
         StringBuilder sb, RowCall callExpr, AstNode rejectsValue,
         string? declaredErrorType, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
         string errorAccess = "__result.Error", ChannelSet? channels = null)
@@ -1321,7 +1302,7 @@ public static class ManifestEmitter
 
         var form = target.Form;
         var qualifiedVariant =
-            $"{CommonEmitter.ResolveDeclaredTypeName(target.Domain!.DeclaringModule!, target.Domain.Name)}.{form.Variant}";
+            $"{Common.ResolveDeclaredTypeName(target.Domain!.DeclaringModule!, target.Domain.Name)}.{form.Variant}";
         var payload = PayloadItems(form, target.Domain);
         var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
         EmitRejectsMemberTest(sb, qualifiedVariant, form.Variant, binding, errorAccess);
@@ -1332,7 +1313,7 @@ public static class ManifestEmitter
     private static bool NeedsChannelRow(ChannelSet channels) =>
         channels.ListsChannels;
 
-    private static void EmitChannelRejectsCheck(
+    private void EmitChannelRejectsCheck(
         StringBuilder sb, RowCall callExpr, AstNode rejectsValue, ChannelSet channels,
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
@@ -1358,7 +1339,7 @@ public static class ManifestEmitter
         EmitResolvedRejectionCheck(sb, form, kind, module, errorAccess);
     }
 
-    private static void EmitThrowingCheckRow(
+    private void EmitThrowingCheckRow(
         StringBuilder sb, RowCall call, FunctionDecl func, AstNode expected, ModuleDecl module, ChannelSet channels)
     {
         var target = RejectionForms.ResolveTarget(expected, channels, Names());
@@ -1377,12 +1358,12 @@ public static class ManifestEmitter
         EmitResolvedRejectionCheck(sb, target.Form, new RejectionKind(domain, member), module, "__thrown");
     }
 
-    private static void EmitResolvedRejectionCheck(
+    private void EmitResolvedRejectionCheck(
         StringBuilder sb, RejectionForm form, RejectionKind kind, ModuleDecl module, string errorAccess)
     {
         var payload = PayloadItems(form, kind.Group);
         var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
-        sb.AppendLine($"                    if ({errorAccess} is not {ExpressionEmitter.KindPatternType(kind)}{binding})");
+        sb.AppendLine($"                    if ({errorAccess} is not {Expressions.KindPatternType(kind)}{binding})");
         sb.AppendLine("                    {");
         sb.AppendLine($"                        ctx.Fail(({errorAccess})?.GetType().Name ?? \"<null>\", \"{Escape(form.Variant)}\");");
         sb.AppendLine("                        return;");
@@ -1449,7 +1430,7 @@ public static class ManifestEmitter
         return items;
     }
 
-    private static void EmitPatternCheck(
+    private void EmitPatternCheck(
         StringBuilder sb, RowCall callExpr, IReadOnlyList<VerifyPatternItem> items,
         bool returnsResult, bool emits, TypeRef successType, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules)
@@ -1459,7 +1440,7 @@ public static class ManifestEmitter
         EmitPatternItems(sb, items, "__value", successType, module, importedModules);
     }
 
-    private static void EmitPatternItems(
+    private void EmitPatternItems(
         StringBuilder sb, IReadOnlyList<VerifyPatternItem> items,
         string subjectVar, TypeRef subjectType,
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
@@ -1494,14 +1475,14 @@ public static class ManifestEmitter
                 var actual = EmitComparisonActual(sb, access, fieldType, expectation, $"__patActual{itemIndex}");
                 var declaredType = expectation.ComparisonType?.Type ?? fieldType;
                 var castType = expectation.ComparisonType is { } common
-                    ? CommonEmitter.ResolveType(common) : LiteralCastType(field.Value, fieldType);
+                    ? Common.ResolveType(common) : LiteralCastType(field.Value, fieldType);
                 string actualCast, expectedCast;
                 if (castType is not null)
                 {
-                    actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(actual, declaredType)})";
+                    actualCast = $"({castType})({Expressions.EmitAliasHopsDown(actual, declaredType)})";
                     expectedCast = OrRaw(
                         patternRefused,
-                        $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedCode, declaredType)})",
+                        $"({castType})({Expressions.EmitAliasHopsDown(expectedCode, declaredType)})",
                         $"({castType})({expectedCode}Raw)");
                 }
                 else
@@ -1518,7 +1499,7 @@ public static class ManifestEmitter
             {
                 var subjectBindings = Analysis.Binding.SubjectMemberBindings.Collect(
                     item.Predicate!, subjectMembers, analysis, analysis.Typed);
-                var rewrite = new PredicateRewrite(
+                var rewrite = new ManifestEmitter.PredicateRewrite(
                     subjectVar,
                     localFunctions,
                     EmittedTypeNames.FunctionsClass(module.Name),
@@ -1534,12 +1515,12 @@ public static class ManifestEmitter
                 };
                 var rootedExpression = new Analysis.Binding.ExpressionRoot(
                     rooted, rootedScope, rootedTypes);
-                ExpressionEmitter.AddExpressionTypes(
+                Expressions.AddExpressionTypes(
                     Analysis.Binding.ExpressionTypes.ForEmission(rootedExpression, analysis));
-                ExpressionEmitter.AddTemporalMemberShapes(rootedExpression, analysis);
-                ExpressionEmitter.AddIntrinsicOperations(
+                Expressions.AddTemporalMemberShapes(rootedExpression, analysis);
+                Expressions.AddIntrinsicOperations(
                     Analysis.IntrinsicOperations.Collect(rootedExpression, analysis));
-                ExpressionEmitter.AddBytesMemberShapes(
+                Expressions.AddBytesMemberShapes(
                     Analysis.BytesMembers.Collect(rootedExpression, analysis));
                 var predicateCode = EmitValue(rooted);
                 var label = TrulicExpressionFormatter.Format(
@@ -1552,16 +1533,10 @@ public static class ManifestEmitter
         sb.AppendLine("                    else ctx.Fail($\"mismatch at {__mismatch}\", \"<pattern>\");");
     }
 
-    internal readonly record struct PredicateRewrite(
-        string SubjectVar,
-        ISet<string> LocalFunctions,
-        string FunctionsClass,
-        Analysis.Binding.SubjectMemberBindings SubjectBindings);
-
     private static IdentifierExpr SubjectAt(string subjectVar, SourceLocation at) =>
         new(subjectVar, at) { End = at };
 
-    internal static AstNode RootSubjectMembers(AstNode node, PredicateRewrite ctx)
+    internal static AstNode RootSubjectMembers(AstNode node, ManifestEmitter.PredicateRewrite ctx)
     {
         switch (node)
         {
@@ -1710,36 +1685,11 @@ public static class ManifestEmitter
             _ => RootSubjectMembers(assignment, ctx),
         };
 
-        static bool IsSubjectMember(AstNode candidate, PredicateRewrite rewrite) =>
+        static bool IsSubjectMember(AstNode candidate, ManifestEmitter.PredicateRewrite rewrite) =>
             rewrite.SubjectBindings.Contains(candidate);
     }
 
-    private static IEnumerable<T> EnumerateWithOwnedContext<T>(IEnumerable<T> source)
-    {
-        try
-        {
-            foreach (var item in source)
-                yield return item;
-        }
-        finally
-        {
-            ClearEmissionContext();
-        }
-    }
-
-    internal static void ClearEmissionContext()
-    {
-        _names = null;
-        _aliases = null;
-        _authoredPredicates = null;
-        _emittedCases = null;
-    }
-
-    internal static bool EmissionContextCleared =>
-        _names is null && _aliases is null && _authoredPredicates is null && _emittedCases is null;
-
-    [System.ThreadStatic]
-    private static Dictionary<SourceLocation, EmittedEvent>? _emittedCases;
+    private Dictionary<SourceLocation, EmittedEvent>? _emittedCases;
 
     private sealed record EmittedCase(
         BoundType Union, string Case, IReadOnlyList<(string Name, TypeRef Type)> Payload, TypeRef? Held, bool Wrapped);
@@ -1772,7 +1722,7 @@ public static class ManifestEmitter
                 cases[emitted.Location] = new EmittedEvent(null, "names no case");
                 continue;
             }
-            // As `ExpressionEmitter.FieldTypeAt` reads a generic union's payload.
+            // As `Expressions.FieldTypeAt` reads a generic union's payload.
             var generic = union.TypeArguments.Count > 0 && analysis.GenericUnionOf(union) is not null;
             var payload = fields
                 .Select(field => (field.Name, generic && analysis.BindType(field.Type) is { } bound
@@ -1788,8 +1738,7 @@ public static class ManifestEmitter
         return cases;
     }
 
-    [System.ThreadStatic]
-    private static Dictionary<SourceLocation, AstNode>? _authoredPredicates;
+    private Dictionary<SourceLocation, AstNode>? _authoredPredicates;
 
     private static Dictionary<SourceLocation, AstNode> AuthoredPredicates(ModuleDecl module)
     {
@@ -1803,7 +1752,7 @@ public static class ManifestEmitter
         return predicates;
     }
 
-    private static PredicateRewrite ShadowBindings(PredicateRewrite ctx, IEnumerable<string> boundNames)
+    private static ManifestEmitter.PredicateRewrite ShadowBindings(ManifestEmitter.PredicateRewrite ctx, IEnumerable<string> boundNames)
     {
         var bound = boundNames as ICollection<string> ?? boundNames.ToList();
         var functions = ShadowSet(ctx.LocalFunctions, bound);
@@ -1821,19 +1770,19 @@ public static class ManifestEmitter
         return new HashSet<string>(set.Where(n => !shadowed.Contains(n)), StringComparer.Ordinal);
     }
 
-    private static string EmitValue(AstNode node) => ExpressionEmitter.Emit(node);
+    private string EmitValue(AstNode node) => Expressions.Emit(node);
 
-    private static string CoerceValue(AstNode value, TypeRef? targetType) =>
-        ExpressionEmitter.EmitCoerced(value, targetType);
+    private string CoerceValue(AstNode value, TypeRef? targetType) =>
+        Expressions.EmitCoerced(value, targetType);
 
-    private static string CoerceOwnedCapabilityValue(
+    private string CoerceOwnedCapabilityValue(
         StringBuilder sb, AstNode value, TypeRef? targetType, ref int index)
     {
         var emitted = CoerceValue(value, targetType);
         if (!string.Equals(targetType?.Name, "Collation", StringComparison.Ordinal))
             return emitted;
         var name = $"__collationInput{index++}";
-        sb.AppendLine($"                    using {CommonEmitter.ResolveType(targetType!)} {name} = {emitted};");
+        sb.AppendLine($"                    using {Common.ResolveType(targetType!)} {name} = {emitted};");
         return name;
     }
 
@@ -1848,45 +1797,45 @@ public static class ManifestEmitter
         public bool Lifts => AliasType is not null;
     }
 
-    private static Expectation ExpectationOf(
+    private Expectation ExpectationOf(
         AstNode value, TypeRef? targetType, string inputPrefix)
     {
         if (targetType is not null
             && value is ConstructExpr construct
-            && ExpressionEmitter.StageConstructExpectation(
+            && Expressions.StageConstructExpectation(
                 construct, targetType, inputPrefix) is { } staged)
         {
             var rendered = TrulicExpressionFormatter.Format(value);
             return new Expectation(
                 $"\"{CommonEmitter.EscapeStringLiteral(rendered)}\"",
                 "string",
-                CommonEmitter.ResolveType(targetType),
+                Common.ResolveType(targetType),
                 staged.Lift,
                 staged.Inputs);
         }
         if (targetType is not null
-            && ExpressionEmitter.EmitAliasExpectation(value, targetType) is { } alias)
+            && Expressions.EmitAliasExpectation(value, targetType) is { } alias)
         {
             return new Expectation(alias.Raw, alias.RawType, alias.AliasType);
         }
         if (targetType is not null && _aliases is { } analysis
             && analysis.BindType(targetType) is { } target
-            && (ExpressionEmitter.SourceTypeOf(value) ?? analysis.Typed.TypeOf(value)) is { } source
+            && (Expressions.SourceTypeOf(value) ?? analysis.Typed.TypeOf(value)) is { } source
             && Analysis.Binding.ConversionLattice.HasNumericComparisonValue(source, analysis)
             && Analysis.Binding.ConversionLattice.HasNumericComparisonValue(target, analysis)
             && Analysis.Binding.ConversionLattice.ComparisonJoin(source, target, analysis) is { } common)
         {
-            var converted = ExpressionEmitter.EmitComparisonValue(value, source, common, target)
+            var converted = Expressions.EmitComparisonValue(value, source, common, target)
                 ?? throw new InvalidOperationException("The numeric comparison join has no exact expectation conversion.");
-            return new Expectation(converted, CommonEmitter.ResolveType(common), null, ComparisonType: common);
+            return new Expectation(converted, Common.ResolveType(common), null, ComparisonType: common);
         }
-        var raw = ExpressionEmitter.EmitCoerced(value, targetType, typeUntypedNone: true);
-        var lifted = ExpressionEmitter.EmitAliasLift(raw, targetType);
+        var raw = Expressions.EmitCoerced(value, targetType, typeUntypedNone: true);
+        var lifted = Expressions.EmitAliasLift(raw, targetType);
         return string.Equals(lifted, raw, StringComparison.Ordinal)
-            ? new Expectation(raw, targetType is null || !ExpressionEmitter.FillsSlot(value, targetType)
-                ? ExpressionEmitter.EmittedTypeOf(value)
-                : CommonEmitter.ResolveType(targetType), null)
-            : new Expectation(raw, ExpressionEmitter.EmittedTypeOf(value), CommonEmitter.ResolveType(targetType!));
+            ? new Expectation(raw, targetType is null || !Expressions.FillsSlot(value, targetType)
+                ? Expressions.EmittedTypeOf(value)
+                : Common.ResolveType(targetType), null)
+            : new Expectation(raw, Expressions.EmittedTypeOf(value), Common.ResolveType(targetType!));
     }
 
     private static string? EmitExpectationLocal(
@@ -1937,7 +1886,7 @@ public static class ManifestEmitter
         return string.Join(".", path.Prepend(receiver));
     }
 
-    private static string EmitPatternAccess(
+    private string EmitPatternAccess(
         string subjectVar,
         TypeRef subjectType,
         FieldAssignment field,
@@ -1955,24 +1904,24 @@ public static class ManifestEmitter
             {
                 [subjectVar] = subjectType,
             });
-        ExpressionEmitter.AddExpressionTypes(
+        Expressions.AddExpressionTypes(
             Analysis.Binding.ExpressionTypes.ForEmission(root, analysis));
-        ExpressionEmitter.AddTemporalMemberShapes(root, analysis);
-        ExpressionEmitter.AddBytesMemberShapes(Analysis.BytesMembers.Collect(root, analysis));
-        ExpressionEmitter.AddValueHeadedQualifiedName(
+        Expressions.AddTemporalMemberShapes(root, analysis);
+        Expressions.AddBytesMemberShapes(Analysis.BytesMembers.Collect(root, analysis));
+        Expressions.AddValueHeadedQualifiedName(
             new Analysis.Binding.ValueHeadedQualifiedNames.Site(path.Location, path.End, subjectVar));
-        return ExpressionEmitter.Emit(path);
+        return Expressions.Emit(path);
     }
 
     private static string Escape(string s) => CommonEmitter.EscapeStringLiteral(s);
 
-    private static string EmitFactEvent(
+    private string EmitFactEvent(
         AstNode evt, TypeRef union, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         if (evt is not ConstructExpr construct)
             return CoerceValue(evt, union);
 
-        var sourceTypeName = ExpressionEmitter.StripImportQualifier(construct.Type.Name);
+        var sourceTypeName = Expressions.StripImportQualifier(construct.Type.Name);
         var parts = sourceTypeName.Split('.');
         var variant = parts.Length >= 2
             ? ResolveVariantAcrossModules(module, importedModules, parts[0], parts[^1])
@@ -1987,17 +1936,17 @@ public static class ManifestEmitter
             .ToDictionary(a => a.Path[0], a => a);
         var args = variant.Fields.Select(f =>
             byName.TryGetValue(f.Name, out var a)
-                ? CoerceValue(a.Value, ExpressionEmitter.FieldTypeAt(construct, f.Name, f.Type))
+                ? CoerceValue(a.Value, Expressions.FieldTypeAt(construct, f.Name, f.Type))
                 : "default");
         return $"{typeName}({string.Join(", ", args)})";
     }
 
-    private static string ResolveDomainType(TypeRef type)
+    private string ResolveDomainType(TypeRef type)
     {
-        var sourceName = ExpressionEmitter.StripImportQualifier(type.Name);
+        var sourceName = Expressions.StripImportQualifier(type.Name);
         if (_names?.Domains.DomainOf(sourceName) is { DeclaringModule: { } owner } domain)
-            return CommonEmitter.ResolveDeclaredTypeName(owner, domain.Name);
-        return CommonEmitter.ResolveType(type);
+            return Common.ResolveDeclaredTypeName(owner, domain.Name);
+        return Common.ResolveType(type);
     }
 
     private static UnionVariant? ResolveVariantAcrossModules(

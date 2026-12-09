@@ -14,11 +14,24 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
     public sealed class Settings : CommandSettings
     {
         [CommandOption("--check")]
-        [Description("Write nothing; list the files a fix or the formatter would change, or must skip, and exit 1 when there is one")]
+        [Description("Write nothing; list the files a fix or the formatter would change, or must skip, and exit 1 when there is one (untaken-outcome row suggestions are checked by `trulic compile`)")]
         public bool Check { get; init; }
     }
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return ExecuteCore(settings, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            AnsiConsole.MarkupLine("[yellow]Fix cancelled.[/]");
+            return CompileCommand.CancelledExitCode;
+        }
+    }
+
+    private static int ExecuteCore(Settings settings, CancellationToken cancellationToken)
     {
         if (CommandInput.FindSystem(out var noRoot) is not { } system)
             return noRoot;
@@ -70,7 +83,19 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             valueNames.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
         var letMatches = LetMatchRejectionRewriter.Rewrite(
             members.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
-        var guardModules = letMatches.Select(r => TrulicParser.Parse(r.Output)).ToArray();
+        var guardModules = new ModuleDecl[letMatches.Count];
+        for (var i = 0; i < letMatches.Count; i++)
+        {
+            var (guardModule, guardDiags) = TrulicParser.TryParse(letMatches[i].Output);
+            if (guardModule is null)
+            {
+                var name = Path.GetRelativePath(system.Directory, systemPaths[i]);
+                AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(name)} (cannot parse after rewrite)");
+                DiagnosticOutput.WriteParseDiagnostics(guardDiags, letMatches[i].Output, name);
+                return 1;
+            }
+            guardModules[i] = guardModule;
+        }
         var guards = SemanticAnalyzer.Analyze(guardModules, system.Config, systemPaths, system.Directory);
         var preconditions = new IfRejectRewriter.RewriteResult[guardModules.Length];
         for (var i = 0; i < guardModules.Length; i++)
@@ -91,6 +116,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             system.Config, systemPaths, system.Directory);
         var deadOutcomes = Trulic.Verification.DeadOutcomeRemoval.Rewrite(
             rowLabels.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, cancellationToken);
+        // `--check` skips verify-row suggestions so CI runs rows once in `trulic compile` (#1276).
         var rows = settings.Check
             ? deadOutcomes.Select(r => new Trulic.Verification.RowSuggestion.RewriteResult(r.Output, 0)).ToList()
             : Trulic.Verification.RowSuggestion.Rewrite(

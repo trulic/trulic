@@ -17,24 +17,24 @@ public enum CompletionItemKind
 public static class CompletionProvider
 {
     private static readonly string[] BuiltInTypeNames =
-    [
-        "Integer", "Decimal", "Rational", "String", "Boolean",
-        "Date", "Time", "Instant", "LocalDateTime", "Uuid", "Duration", "Bytes",
-        "List", "Map", "Option", "Result"
-    ];
+        SymbolTable.AllBuiltInTypeNames(includeErrorTypes: false)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
 
     private static readonly string[] TopLevelKeywords =
     [
-        "module", "import", "type", "shape", "union", "enum", "trait", "error",
-        "pure", "contextual", "extern", "private", "tag", "verify",
-        "example", "transitions", "rationale"
+        "module", "import", "type", "shape", "entity", "union", "enum", "trait", "error",
+        "pure", "contextual", "extern", "public", "private", "implement", "projection",
+        "tag", "verify", "example", "transitions", "rationale"
     ];
 
     private static readonly string[] BodyKeywords =
     [
         "let", "return", "reject", "emit", "if", "else", "match",
         "table", "with", "check", "rejects", "because",
-        "in", "when", "Some", "None", "true", "false",
+        "in", "when", "where", "and", "or", "not", "is", "as",
+        "rounded", "to", "by", "tagged", "it",
+        "Some", "None", "true", "false",
         "forall"
     ];
 
@@ -320,12 +320,13 @@ public static class CompletionProvider
         if (symbolTable is null)
             return;
 
-        // Try to resolve the identifier's type
-        var module = workspace.GetDocumentModule(uri);
+        var cached = workspace.ReadTyped(uri, static (typedModule, typedAnalysis) =>
+            Tuple.Create(typedModule, typedAnalysis));
+        var module = cached?.Item1 ?? workspace.GetDocumentModule(uri);
         if (module is null)
             return;
 
-        var analysis = ModuleAnalysis.Build(module, workspace.GetAllModules());
+        var analysis = cached?.Item2 ?? ModuleAnalysis.Build(module, workspace.GetAllModules());
 
         TypeRef? receiverType = null;
 

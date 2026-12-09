@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Spectre.Console;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
@@ -6,11 +7,18 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Cli.Docs;
 using Trulic.Verification;
+using Trulic.Verification.Coverage;
 using Trulic.Verification.Mutation;
 
 namespace Trulic.Cli.Build;
 
 internal sealed record DocsWritten(string OutputDirectory, int Artifacts, int Errors, bool Replaced);
+
+internal sealed record DocsOutputHooks(
+    Action? LockWaiting = null,
+    Action<string>? DeleteRetired = null,
+    Action<string, string>? MoveStaging = null,
+    TimeSpan? LockTimeout = null);
 
 internal static class DocsOutput
 {
@@ -24,20 +32,27 @@ internal static class DocsOutput
     internal const string LockPath = ".trulic/docs.lock";
 
     private static readonly TimeSpan LockRetry = TimeSpan.FromMilliseconds(100);
+    internal static readonly TimeSpan DefaultLockTimeout = TimeSpan.FromSeconds(60);
 
-    internal static Action LockWaiting = () => { };
+    private static readonly AsyncLocal<DocsOutputHooks?> CurrentHooks = new();
 
-    internal static Action<string> DeleteRetired = directory => Directory.Delete(directory, recursive: true);
-
-    internal static Action<string, string> MoveStaging = Directory.Move;
+    internal static IDisposable Override(DocsOutputHooks hooks)
+    {
+        var previous = CurrentHooks.Value;
+        CurrentHooks.Value = hooks;
+        return new Restore(() => CurrentHooks.Value = previous);
+    }
 
     public static DocsWritten Write(
         TrulicRoot system,
         VerifyRun run,
         bool verified,
         IReadOnlyDictionary<string, MutationRatchet.Entry>? evidence,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<FunctionCoverage>? precomputedCoverage = null,
+        DocsOutputHooks? hooks = null)
     {
+        var activeHooks = hooks ?? CurrentHooks.Value;
         var config = system.Config;
         var formats = config.Docs;
         var modules = run.Modules;
@@ -71,7 +86,7 @@ internal static class DocsOutput
 
         try
         {
-            held = TakeLock(Path.Combine(system.Directory, LockPath), cancellationToken);
+            held = TakeLock(Path.Combine(system.Directory, LockPath), activeHooks, cancellationToken);
             Directory.CreateDirectory(parentDir);
             SweepLeftovers(parentDir);
             Directory.CreateDirectory(stagingDir);
@@ -90,8 +105,9 @@ internal static class DocsOutput
                 ];
             }
 
-            var evidenceReport = verified ? DocEvidenceEntries.From(run, evidence) : null;
-            var callerCredit = verified ? Trulic.Verification.Coverage.CallerRows.DocCredit(run) : null;
+            var coverage = verified ? (precomputedCoverage ?? TrulicCoverage.Compute(run)) : null;
+            var evidenceReport = verified ? DocEvidenceEntries.From(run, evidence, coverage) : null;
+            var callerCredit = verified ? CallerRows.DocCredit(run, coverage) : null;
             var build = DocSystemBuilder.Build(
                 modules,
                 run.Analysis ?? throw new InvalidOperationException("a build that renders docs has an analysis"),
@@ -102,8 +118,8 @@ internal static class DocsOutput
                     ModuleBadges = moduleBadges,
                     BuildTrust = buildTrust,
                     CallerCredit = callerCredit,
-                    OwnerFigures = verified
-                        ? Trulic.Verification.Coverage.TrulicCoverage.Compute(run)
+                    OwnerFigures = coverage is not null
+                        ? coverage
                             .Where(owner => !owner.IsMetadataOnly)
                             .ToDictionary(owner => owner.Target, owner => new DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()), StringComparer.Ordinal)
                         : null,
@@ -155,7 +171,7 @@ internal static class DocsOutput
                 }
             }
 
-            Swap(stagingDir, outputDir, id);
+            Swap(stagingDir, outputDir, id, activeHooks);
             replaced = true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -173,10 +189,12 @@ internal static class DocsOutput
         return new DocsWritten(outputDir, replaced ? staged : 0, errors, replaced);
     }
 
-    private static FileStream TakeLock(string path, CancellationToken cancellationToken)
+    private static FileStream TakeLock(string path, DocsOutputHooks? hooks, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var waiting = false;
+        var timeout = hooks?.LockTimeout ?? DefaultLockTimeout;
+        var started = Stopwatch.GetTimestamp();
         while (true)
         {
             try
@@ -192,10 +210,20 @@ internal static class DocsOutput
             {
                 waiting = true;
                 AnsiConsole.MarkupLine("Waiting for another build of this system to finish writing its docs.");
-                LockWaiting();
+                hooks?.LockWaiting?.Invoke();
             }
 
-            cancellationToken.WaitHandle.WaitOne(LockRetry);
+            var elapsed = Stopwatch.GetElapsedTime(started);
+            if (elapsed >= timeout)
+            {
+                throw new IOException(
+                    $"timed out after {timeout.TotalSeconds:0.#}s waiting for the docs lock '{path}'; "
+                    + "another build may still be running or left a lock behind");
+            }
+
+            var remaining = timeout - elapsed;
+            var wait = remaining < LockRetry ? remaining : LockRetry;
+            cancellationToken.WaitHandle.WaitOne(wait);
             cancellationToken.ThrowIfCancellationRequested();
         }
     }
@@ -211,11 +239,14 @@ internal static class DocsOutput
         }
     }
 
-    private static void Swap(string staging, string output, string id)
+    private static void Swap(string staging, string output, string id, DocsOutputHooks? hooks)
     {
+        var moveStaging = hooks?.MoveStaging ?? Directory.Move;
+        var deleteRetired = hooks?.DeleteRetired ?? (static directory => Directory.Delete(directory, recursive: true));
+
         if (!Directory.Exists(output))
         {
-            MoveStaging(staging, output);
+            moveStaging(staging, output);
             return;
         }
 
@@ -223,7 +254,7 @@ internal static class DocsOutput
         Directory.Move(output, retired);
         try
         {
-            MoveStaging(staging, output);
+            moveStaging(staging, output);
         }
         catch
         {
@@ -233,7 +264,7 @@ internal static class DocsOutput
 
         try
         {
-            DeleteRetired(retired);
+            deleteRetired(retired);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -256,5 +287,10 @@ internal static class DocsOutput
         catch (UnauthorizedAccessException)
         {
         }
+    }
+
+    private sealed class Restore(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
     }
 }
