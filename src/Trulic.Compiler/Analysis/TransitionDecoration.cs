@@ -463,9 +463,6 @@ public static class TransitionDecoration
         return type with { TypeArgs = [.. type.TypeArgs.Select(t => Substitute(t, instance))] };
     }
 
-    public static int LentParameterCount(TransitionEntry entry, UnionDecl stateUnion) =>
-        LentEntry(entry, stateUnion)?.Params.Count ?? 0;
-
     public static TransitionEntry? LentEntry(TransitionEntry entry, UnionDecl stateUnion) =>
         entry.LentFrom is { } at && stateUnion.Transitions?.Entries is { } entries && at < entries.Count
             ? entries[at]

@@ -3,6 +3,8 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Tests.CodeGen;
 
@@ -17,7 +19,7 @@ public class TransitionEmitterTests
         // reads the real graph.
         var stateType = decl.Fields.First(f => f.Name == decl.Transitions!.TargetField).Type.Name;
         var stateUnion = module.Declarations.OfType<UnionDecl>().FirstOrDefault(u => u.Name == stateType);
-        var session = new CodeGenSession();
+        var session = new CodeGenSession { Core = CoreLowerer.Lower(HirBinder.Bind(module, [module])) };
         session.Common.SetTypeAnalysis(ModuleAnalysis.Build(module));
         return session.Transitions.Emit(decl, EmitContext.Build([module]), stateUnion: stateUnion);
     }

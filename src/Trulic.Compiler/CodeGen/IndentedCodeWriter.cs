@@ -74,6 +74,19 @@ internal sealed class IndentedCodeWriter
         return this;
     }
 
+    /// <summary>Continues the current line with <paramref name="text"/>, an emitter's rendering whose continuation lines
+    /// carry their own indentation, indenting it when it starts the line.</summary>
+    public IndentedCodeWriter WriteRenderedText(string text)
+    {
+        if (text.Length == 0)
+            return this;
+        if (_atLineStart)
+            WriteIndent();
+        _text.Append(text);
+        _atLineStart = text[text.Length - 1] == '\n';
+        return this;
+    }
+
     /// <summary>Ends a line that starts at the current indentation with <paramref name="text"/>, an emitter's rendering
     /// whose continuation lines carry their own indentation.</summary>
     public IndentedCodeWriter WriteRenderedLine(string text)

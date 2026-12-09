@@ -222,8 +222,9 @@ public sealed class IndentedCodeWriterTests
         var writer = new IndentedCodeWriter(level: 1, newLine: "\n");
         writer.WriteRendered(writer.CurrentIndent + "a();\n#line default\n");
         writer.WriteRenderedLine("b(\n        c);");
+        writer.WriteRenderedText("g(\n        h)").WriteRenderedText(" ? i").WriteLine(";");
 
-        Assert.Equal("    a();\n#line default\n    b(\n        c);\n", writer.ToString());
+        Assert.Equal("    a();\n#line default\n    b(\n        c);\n    g(\n        h) ? i;\n", writer.ToString());
         Assert.Throws<ArgumentException>(() => writer.WriteRendered("    d();"));
         writer.Write("e");
         Assert.Throws<InvalidOperationException>(() => writer.WriteRendered("    f();\n"));
