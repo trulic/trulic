@@ -432,7 +432,8 @@ internal static class TransitionChainGenerator
         {
             if (ex is EncoderResourceException) throw;
             diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
-                "guarded chain", subject.TargetFunction, ex.Message, new SourceLocation(subject.Line, subject.Column)));
+                "guarded chain", subject.TargetFunction, ex.Message,
+                new SourceLocation(subject.Line, subject.Column), subject.SourceFile));
             return Result(subject, VerificationState.Unverified, $"encoder failure: {ex.Message}",
                 VerificationFailureReason.EncoderError);
         }

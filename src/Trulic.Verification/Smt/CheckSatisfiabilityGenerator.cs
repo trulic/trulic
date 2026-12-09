@@ -108,7 +108,7 @@ internal static class CheckSatisfiabilityGenerator
         {
             if (ex is EncoderResourceException) throw;
             diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
-                "check satisfiability", subject.TargetFunction, ex.Message, alias.Location));
+                "check satisfiability", subject.TargetFunction, ex.Message, alias.Location, subject.SourceFile));
             return EncoderErrorResult(subject, ex.Message);
         }
     }
@@ -156,7 +156,7 @@ internal static class CheckSatisfiabilityGenerator
             if (ex is EncoderResourceException) throw;
             diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
                 "check satisfiability", subject.TargetFunction, ex.Message,
-                new SourceLocation(subject.Line, subject.Column)));
+                new SourceLocation(subject.Line, subject.Column), subject.SourceFile));
             return EncoderErrorResult(subject, ex.Message);
         }
     }

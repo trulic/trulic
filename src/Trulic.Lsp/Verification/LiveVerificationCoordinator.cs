@@ -1038,7 +1038,17 @@ public sealed class LiveVerificationCoordinator : IDisposable
                     }
 
                     foreach (var file in shardList)
-                        byFile[file].Add(diagnostic);
+                    {
+                        var routed = shardList.Count == 1
+                            ? diagnostic
+                            : diagnostic with
+                            {
+                                Location = modulesByFile.TryGetValue(file, out var module)
+                                    ? module.Location
+                                    : new SourceLocation(1, 1),
+                            };
+                        byFile[file].Add(routed);
+                    }
                 }
             }
 
