@@ -65,6 +65,7 @@ trait name in scope — is applied to BARE names only. Its qualified arm reads
 no import-qualifier test, so it calls a spelling a construction that the
 emitter itself lowers as a call
 (`probes/839-an-import-qualifier-read-as-a-variant-owner`, measured).
+(`VariantCallResolver` was deleted in #1648; the emitter now reads Core IR directly.)
 
 Brace-form resolution is shared by analysis and emission. For a collision
 `Q.N`, a local union variant `Q.N` wins before an import qualifier. Otherwise

@@ -716,15 +716,6 @@ public static class VariantConstructionAnalyzer
     }
 
     // -------------------------------------------------------------------------
-    // Variant resolution
-    // -------------------------------------------------------------------------
-
-    /// <summary>Whether the typing pass resolves a call target to a variant;
-    /// null where it records no symbol for it.</summary>
-    internal static bool? NamesAVariant(AstNode target, ModuleAnalysis analysis) =>
-        analysis.Typed.SymbolOf(target) is { } symbol ? symbol is Binding.Symbol.Variant : null;
-
-    // -------------------------------------------------------------------------
     // Module-wide expression traversal
     // -------------------------------------------------------------------------
 

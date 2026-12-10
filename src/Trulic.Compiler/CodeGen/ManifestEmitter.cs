@@ -466,15 +466,19 @@ internal sealed class ManifestEmitSession
         return new Expectation(Value(value), Expressions.TypeName(value.Type ?? target), null);
     }
 
-    /// <summary>Whether building <paramref name="value"/> runs a check of an alias or a record that can refuse it.</summary>
-    private static bool RefusableBuild(CoreExpr value) =>
-        value is CoreRecord or CoreCaseConstruct or CoreListLiteral or CoreMapLiteral or CoreSome or CoreConversion or CoreLanding
-        && CoreWalk.DescendantsAndSelf(value).Any(node => node switch
+    /// <summary>Whether <paramref name="value"/> contains a check of an alias or a record that throws on refusal.</summary>
+    private static bool ContainsThrowingRefusal(CoreExpr value) =>
+        CoreWalk.DescendantsAndSelf(value).Any(node => node switch
         {
             CoreLanding landing => landing.Failure == CoreCheckFailure.Throws,
             CoreAliasCreate create => create.Failure == CoreCheckFailure.Throws,
             _ => false,
         });
+
+    /// <summary>Whether building <paramref name="value"/> runs a check of an alias or a record that can refuse it.</summary>
+    private static bool RefusableBuild(CoreExpr value) =>
+        value is CoreRecord or CoreCaseConstruct or CoreListLiteral or CoreMapLiteral or CoreSome or CoreConversion or CoreLanding
+        && ContainsThrowingRefusal(value);
 
     /// <summary>Stages each value <paramref name="node"/> builds its construction from into a local of
     /// <paramref name="inputs"/>, written before the refusal frame, so only a check of the construction can refuse it: a
@@ -524,7 +528,8 @@ internal sealed class ManifestEmitSession
                 StageInputs(conditional.Else, guard is null ? $"!{condition}" : $"({guard} && !{condition})", prefix, inputs, held);
                 return;
             default:
-                Stage(node);
+                if (!ContainsThrowingRefusal(node))
+                    Stage(node);
                 return;
         }
 

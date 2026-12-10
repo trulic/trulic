@@ -90,12 +90,23 @@ public class ManifestCoreRowE2ETests
               return n + 1;
             }
 
+            pure HelperRefuses(v: Integer): Integer
+              verify "ok" { (1) == 0 }
+            {
+              return [v].map(x => Box { R: x, N: 0 }.N).sum(n => n);
+            }
+
             pure Make(): Box
               verify "records" {
                 () == Box { R: 1, N: Inc(9223372036854775807) }
                 () is not Box { R: 1, N: Inc(9223372036854775807) }
+                () == Box { R: 1, N: HelperRefuses(-1) }
+                () is not Box { R: 1, N: HelperRefuses(-1) }
                 () == Box { R: -1, N: 0 }
                 () is not Box { R: -1, N: 0 }
+                () == Box { R: match 1 { 1 => -1, _ => 1 }, N: 0 }
+                () is not Box { R: match 1 { 1 => -1, _ => 1 }, N: 0 }
+                () == Box { R: 1, N: if (true) { 0 } else { Inc(9223372036854775807) } }
                 () == Box { R: 1, N: 0 }
               }
             {
@@ -108,9 +119,16 @@ public class ManifestCoreRowE2ETests
             .ToList();
 
         Assert.Equal(
-            [VerifyOutcome.Unverified, VerifyOutcome.Unverified, VerifyOutcome.Fail, VerifyOutcome.Pass, VerifyOutcome.Pass],
+            [
+                VerifyOutcome.Unverified, VerifyOutcome.Unverified,
+                VerifyOutcome.Unverified, VerifyOutcome.Unverified,
+                VerifyOutcome.Fail, VerifyOutcome.Pass,
+                VerifyOutcome.Fail, VerifyOutcome.Pass,
+                VerifyOutcome.Pass, VerifyOutcome.Pass,
+            ],
             rows.Select(row => row.Outcome));
         Assert.All(rows.Take(2), row => Assert.Contains("overflow", row.Context.Message, StringComparison.OrdinalIgnoreCase));
+        Assert.All(rows.Skip(2).Take(2), row => Assert.Contains("Radius", row.Context.Message, StringComparison.Ordinal));
     }
 
     /// <summary>
