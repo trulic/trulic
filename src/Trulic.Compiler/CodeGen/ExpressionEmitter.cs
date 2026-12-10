@@ -685,9 +685,15 @@ internal sealed partial class ExpressionEmitSession
     private static bool BindsAName(AstNode pattern) =>
         pattern is CallExpr or ConstructExpr or SomeExpr or BindingPattern;
 
+    /// <summary>The index of the arm a <c>match</c> takes, each live arm paired with the branch its decision lowers it
+    /// to.</summary>
     private string EmitArmSelector(MatchExpr match)
     {
+        var decision = _session.Nodes.DecisionOf(match);
         var liveArms = LiveArms(match);
+        foreach (var (arm, index) in liveArms)
+            if (!decision.Branches.Any(branch => branch.SourceIndex == index))
+                throw Unpaired(arm, decision);
         var subject = EmitMatchSubject(match);
         if (CanEmitDirectBooleanSwitch(match, liveArms))
         {
@@ -1538,8 +1544,7 @@ internal sealed partial class ExpressionEmitSession
                 declared: ReadsDeclaredMember(ma)),
             IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
             WithExpr with => EmitWith(with),
-            MatchExpr match => EmitMatch(match),
-            TableExpr table => EmitTable(table),
+            MatchExpr or TableExpr => EmitDecisionValue(node),
             ConstructExpr ctor => EmitConstruct(ctor),
             SomeExpr some => EmitSome(some),
             NoneExpr => "default",
@@ -1797,8 +1802,7 @@ internal sealed partial class ExpressionEmitSession
         return result switch
         {
             IfExpr conditional => EmitIfExpr(conditional, EmitBranch),
-            MatchExpr match => EmitMatch(match, EmitBranch, orderedResultType: resultType),
-            TableExpr table => EmitTable(table, EmitBranch, orderedResultType: resultType),
+            MatchExpr or TableExpr => EmitDecisionValue(result, EmitBranch, resultType),
             ExprStatement statement => EmitRejectionResults(statement.Expression, resultType, emitLeaf),
             Block { Statements.Count: 0, TrailingExpr: { } trailing } => EmitRejectionResults(trailing, resultType, emitLeaf),
             _ => emitLeaf(result),
@@ -3741,7 +3745,7 @@ internal sealed partial class ExpressionEmitSession
         !Analysis.NumericNarrowingAnalyzer.SeedTakesTheSlot(seed)
             ? null
             : seed is TableExpr table
-                ? EmitTableAtSlot(table, slot)
+                ? EmitResultsAtSlot(table, slot)
                 : IsListBuilder(seed) || seed is IfExpr or MatchExpr
                     ? EmitListAtSlot(seed, slot)
                     : seed is CallExpr call && IntrinsicReceiverOf(call.Target) is not null
@@ -3812,282 +3816,6 @@ internal sealed partial class ExpressionEmitSession
         or IndexExpr or LiteralExpr or ConstructExpr or WithExpr or ListExpr
         or SomeExpr or NoneExpr or RoundedExpr;
 
-    private string EmitWith(WithExpr with)
-    {
-        var baseExpr = Emit(with.Base);
-        var baseTypeName = WithBaseTypeName(with.Base);
-        var baseType = SourceTypeOf(with.Base);
-        var assignments = new List<string>();
-
-        var paths = with.Assignments.Select(node => (Node: node, Path: PathOf(node))).ToList();
-        foreach (var group in paths.GroupBy(entry => entry.Path.Segments[0].FieldName))
-        {
-            List<WithPath> named = [.. group.Select(entry => entry.Path)];
-            if (named.Count > 1 && SharesAField(named, 0))
-            {
-                assignments.Add(EmitIndexedSegments(baseExpr, baseType, named, 0));
-                continue;
-            }
-            foreach (var (node, path) in group)
-                assignments.Add(EmitAssignment(node, path));
-        }
-
-        string EmitAssignment(AstNode node, WithPath path)
-        {
-            if (node is IndexedFieldAssignment)
-                return EmitIndexedSegments(baseExpr, baseType, [path], 0);
-            var a = (FieldAssignment)node;
-            if (a.Path.Count == 1)
-            {
-                var fieldType = baseType is not null
-                    ? _typeAnalysis?.MemberTypeOf(baseType, a.Path[0])?.Type
-                    : baseTypeName is null ? null : LookupFieldType(baseTypeName, a.Path[0]);
-                return $"{a.Path[0]} = {EmitCoerced(a.Value, fieldType)}";
-            }
-            // Deep path: Flags.Priority -> Flags = base.Flags with { Priority = value }
-            var target = ResolvePathType(baseType, a.Path);
-            return BuildDeepWith(baseExpr, baseType, a.Path, EmitCoerced(a.Value, target));
-        }
-
-        return Rechecked($"({baseExpr} with {{ {string.Join(", ", assignments)} }})", baseType);
-    }
-
-    internal string Rechecked(string built, Analysis.BoundType? type, bool land = true)
-    {
-        if (type is null
-            || _typeAnalysis?.DeclarationOf(type)?.Declaration is not (ShapeDecl { Checks.Count: > 0 } or EntityDecl { Checks.Count: > 0 }))
-            return built;
-        var accepted = land ? AcceptedRecordPatterns(type) : [];
-        if (accepted.Count == 0)
-            return $"{built}.__Rechecked()";
-        return $"{built}.__Landed(static (object __k) => __k is {string.Join(" or ", accepted)})";
-    }
-
-    private TypeRef? ResolvePathType(
-        Analysis.BoundType? root, IReadOnlyList<string> path)
-    {
-        var current = root;
-        foreach (var segment in path)
-        {
-            current = current is null ? null : _typeAnalysis?.MemberTypeOf(current, segment);
-            if (current is null) return null;
-        }
-        return current?.Type;
-    }
-
-    internal TypeRef? ResolveFieldPathType(
-        IReadOnlyList<FieldDecl> rootFields, IReadOnlyList<string> path)
-    {
-        if (path.Count == 0)
-            return null;
-        var first = rootFields.FirstOrDefault(field => field.Name == path[0]);
-        if (first is null || path.Count == 1)
-            return first?.Type;
-        var current = _typeAnalysis?.BindType(first.Type);
-        for (var i = 1; i < path.Count && current is not null; i++)
-            current = _typeAnalysis?.MemberTypeOf(current, path[i]);
-        return current?.Type;
-    }
-
-    internal sealed record WithPath(IReadOnlyList<PathSegment> Segments, Func<Analysis.BoundType?, string> Value);
-
-    private WithPath PathOf(AstNode node) => node switch
-    {
-        IndexedFieldAssignment indexed => new(
-            indexed.Segments, slot => slot is null ? Emit(indexed.Value) : EmitCoerced(indexed.Value, slot)),
-        FieldAssignment a => PathOf(a, slot => EmitCoerced(a.Value, slot?.Type)),
-        _ => throw new NotSupportedException($"Unsupported with-assignment node type: {node.GetType().Name}"),
-    };
-
-    internal static WithPath PathOf(FieldAssignment assignment, Func<Analysis.BoundType?, string> value) =>
-        new([.. assignment.Path.Select(name => new PathSegment(name, null, assignment.Location))], value);
-
-    internal static bool SharesAField(IReadOnlyList<WithPath> paths, int offset) =>
-        paths.All(path => path.Segments[offset].Index is not null)
-        || paths.All(path => path.Segments[offset].Index is null && path.Segments.Count > offset + 1);
-
-    private string EmitFields(
-        string root, Analysis.BoundType? rootType, IReadOnlyList<WithPath> paths, int offset)
-    {
-        var fields = new List<string>();
-        foreach (var group in paths.GroupBy(path => path.Segments[offset].FieldName))
-        {
-            List<WithPath> named = [.. group];
-            if (SharesAField(named, offset))
-                fields.Add(EmitIndexedSegments(root, rootType, named, offset));
-            else
-                fields.AddRange(named.Select(path => EmitIndexedSegments(root, rootType, [path], offset)));
-        }
-        return string.Join(", ", fields);
-    }
-
-    private static List<List<WithPath>> ByItem(IReadOnlyList<WithPath> paths, int offset)
-    {
-        var items = new List<(List<WithPath> Paths, int Last)>();
-        for (var at = 0; at < paths.Count; at++)
-        {
-            var path = paths[at];
-            var item = path.Segments.Count == offset + 1 ? -1 : items.FindIndex(other =>
-                other.Paths[0].Segments.Count > offset + 1
-                && Analysis.FieldNameAnalyzer.SameIndex(other.Paths[0].Segments[offset].Index, path.Segments[offset].Index)
-                && !other.Paths.Exists(set => Overlaps(set, path, offset + 1)));
-            if (item < 0)
-                items.Add(([path], at));
-            else
-                items[item] = (items[item].Paths.Append(path).ToList(), at);
-        }
-        return [.. items.OrderBy(item => item.Last).Select(item => item.Paths)];
-    }
-
-    private static bool Overlaps(WithPath a, WithPath b, int offset)
-    {
-        for (var i = offset; i < a.Segments.Count && i < b.Segments.Count; i++)
-        {
-            if (a.Segments[i].FieldName != b.Segments[i].FieldName
-                || a.Segments[i].Index is not null
-                || b.Segments[i].Index is not null)
-                return false;
-        }
-        return true;
-    }
-
-    private string EmitIndexedSegments(
-        string root,
-        Analysis.BoundType? rootType,
-        List<WithPath> paths,
-        int offset) =>
-        EmitIndexedSegmentsAt(
-            root,
-            rootType is null ? null : _typeAnalysis?.MemberTypeOf(rootType, paths[0].Segments[offset].FieldName),
-            paths,
-            offset);
-
-    private string EmitIndexedSegmentsAt(
-        string root,
-        Analysis.BoundType? fieldType,
-        IReadOnlyList<WithPath> paths,
-        int offset)
-    {
-        var collectionName = paths[0].Segments[offset].FieldName;
-
-        if (paths[0].Segments[offset].Index is not null)
-        {
-            var resolution = fieldType is null ? null : _typeAnalysis?.ResolveBaseType(fieldType);
-            var items = ByItem(paths, offset);
-            if (resolution?.Base is
-                {
-                    Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" },
-                    TypeArguments.Count: 1,
-                } list)
-            {
-                var receiver = UnwrapAlias(
-                    $"{root}.{collectionName}", resolution.AliasHops);
-                var updated = receiver;
-                foreach (var item in items)
-                {
-                    var indexExpr = Emit(item[0].Segments[offset].Index!);
-                    if (item[0].Segments.Count == offset + 1)
-                    {
-                        updated += $".SetItem({indexExpr}, {item[0].Value(list.TypeArguments[0])})";
-                        continue;
-                    }
-                    var parameter = items.Count == 1
-                        ? $"__{collectionName.ToLowerInvariant()}"
-                        : $"{receiver}[{indexExpr}]";
-                    var element = list.TypeArguments[0];
-                    var elementResolution = _typeAnalysis?.ResolveBaseType(element);
-                    var elementRoot = elementResolution is null
-                        ? parameter
-                        : UnwrapAlias(parameter, elementResolution.AliasHops);
-                    var listInner = EmitFields(elementRoot, element, item, offset + 1);
-                    var replaced = Rechecked(
-                        $"({elementRoot} with {{ {listInner} }})", elementResolution?.Base ?? element, land: false);
-                    if (elementResolution is not null)
-                        replaced = RewrapAlias(replaced, elementResolution);
-                    updated += items.Count == 1
-                        ? $".UpdateItem({indexExpr}, ({Common.ResolveType(element)} {parameter}) => {replaced})"
-                        : $".SetItem({indexExpr}, {replaced})";
-                }
-                return $"{collectionName} = {RewrapAlias(updated, resolution)}";
-            }
-
-            if (resolution?.Base is
-                {
-                    Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Map" },
-                    TypeArguments.Count: 2,
-                } map)
-            {
-                var receiver = UnwrapAlias(
-                    $"{root}.{collectionName}", resolution.AliasHops);
-                var updated = receiver;
-                foreach (var item in items)
-                {
-                    var key = EmitCoerced(item[0].Segments[offset].Index!, map.TypeArguments[0]);
-                    string mapReplacement;
-                    if (item[0].Segments.Count == offset + 1)
-                    {
-                        mapReplacement = item[0].Value(map.TypeArguments[1]);
-                    }
-                    else
-                    {
-                        var element = map.TypeArguments[1];
-                        var elementResolution = _typeAnalysis?.ResolveBaseType(element);
-                        var elementRoot = $"{receiver}.Get({key}).Value";
-                        if (elementResolution is not null)
-                            elementRoot = UnwrapAlias(elementRoot, elementResolution.AliasHops);
-                        var mapInner = EmitFields(elementRoot, element, item, offset + 1);
-                        mapReplacement = Rechecked(
-                            $"({elementRoot} with {{ {mapInner} }})", elementResolution?.Base ?? element, land: false);
-                        if (elementResolution is not null)
-                            mapReplacement = RewrapAlias(mapReplacement, elementResolution);
-                    }
-                    updated += $".Set({key}, {mapReplacement})";
-                }
-                return $"{collectionName} = {RewrapAlias(updated, resolution)}";
-            }
-
-            var untyped = $"{root}.{collectionName}";
-            foreach (var item in items)
-            {
-                var indexExpr = Emit(item[0].Segments[offset].Index!);
-                if (item[0].Segments.Count == offset + 1)
-                {
-                    // Items[idx]: newItem — direct element replacement
-                    untyped += $".SetItem({indexExpr}, {item[0].Value(null)})";
-                    continue;
-                }
-                // Nested: Items[idx].Rest... — use UpdateItem with a lambda.
-                var lambdaParam = $"__{collectionName.ToLowerInvariant()}";
-                var inner = EmitFields(lambdaParam, null, item, offset + 1);
-                untyped += $".UpdateItem({indexExpr}, {lambdaParam} => {lambdaParam} with {{ {inner} }})";
-            }
-            return $"{collectionName} = {untyped}";
-        }
-
-        // Non-indexed segment: plain field access
-        if (paths[0].Segments.Count == offset + 1)
-            return $"{collectionName} = {paths[0].Value(fieldType)}";
-
-        var fieldResolution = fieldType is null ? null : _typeAnalysis?.ResolveBaseType(fieldType);
-        var fieldRoot = fieldResolution is null
-            ? $"{root}.{collectionName}"
-            : UnwrapAlias($"{root}.{collectionName}", fieldResolution.AliasHops);
-        var remaining = EmitFields(fieldRoot, fieldType, paths, offset + 1);
-        var replacement = Rechecked(
-            $"({fieldRoot} with {{ {remaining} }})", fieldResolution?.Base ?? fieldType, land: false);
-        if (fieldResolution is not null)
-            replacement = RewrapAlias(replacement, fieldResolution);
-        return $"{collectionName} = {replacement}";
-    }
-
-    internal string EmitSharedField(
-        string root, IReadOnlyList<FieldDecl> rootFields, IReadOnlyList<WithPath> paths)
-    {
-        var declared = rootFields.FirstOrDefault(field => field.Name == paths[0].Segments[0].FieldName)?.Type;
-        return EmitIndexedSegmentsAt(
-            root, declared is null ? null : _typeAnalysis?.BindType(declared), paths, 0);
-    }
-
     private string LandUpThePath(string value, Analysis.ResolvedBoundType resolution)
     {
         for (var i = resolution.AliasPath.Count - 2; i >= 0; i--)
@@ -4100,65 +3828,6 @@ internal sealed partial class ExpressionEmitSession
         for (var i = resolution.AliasPath.Count - 2; i >= 0; i--)
             value = $"({Common.SpellBoundType(resolution.AliasPath[i], BoundTypeNamespace)})({value})";
         return value;
-    }
-
-    internal static string BuildDeepWith(string root, IReadOnlyList<string> path, string value)
-    {
-        if (path.Count == 2)
-            return $"{path[0]} = {root}.{path[0]} with {{ {path[1]} = {value} }}";
-
-        // For deeper paths, recurse
-        var inner = BuildDeepWith($"{root}.{path[0]}", path.Skip(1).ToList(), value);
-        return $"{path[0]} = {root}.{path[0]} with {{ {inner} }}";
-    }
-
-    internal string BuildDeepWith(
-        string root,
-        IReadOnlyList<FieldDecl> rootFields,
-        IReadOnlyList<string> path,
-        string value)
-    {
-        if (path.Count < 2)
-            return BuildDeepWith(root, path, value);
-        var fieldType = rootFields.FirstOrDefault(field => field.Name == path[0])?.Type;
-        var bound = fieldType is null ? null : _typeAnalysis?.BindType(fieldType);
-        return bound is null
-            ? BuildDeepWith(root, path, value)
-            : BuildDeepWithField(root, bound, path, value);
-    }
-
-    private string BuildDeepWith(
-        string root,
-        Analysis.BoundType? rootType,
-        IReadOnlyList<string> path,
-        string value)
-    {
-        if (rootType is null || path.Count < 2)
-            return BuildDeepWith(root, path, value);
-
-        var fieldType = _typeAnalysis?.MemberTypeOf(rootType, path[0]);
-        if (fieldType is null)
-            return BuildDeepWith(root, path, value);
-
-        return BuildDeepWithField(root, fieldType, path, value);
-    }
-
-    private string BuildDeepWithField(
-        string root,
-        Analysis.BoundType fieldType,
-        IReadOnlyList<string> path,
-        string value)
-    {
-        var resolution = _typeAnalysis?.ResolveBaseType(fieldType);
-        if (resolution is null)
-            return BuildDeepWith(root, path, value);
-
-        var fieldRoot = UnwrapAlias($"{root}.{path[0]}", resolution.AliasHops);
-        var inner = path.Count == 2
-            ? $"{path[1]} = {value}"
-            : BuildDeepWith(fieldRoot, fieldType, path.Skip(1).ToList(), value);
-        var replacement = Rechecked($"({fieldRoot} with {{ {inner} }})", resolution.Base, land: false);
-        return $"{path[0]} = {RewrapAlias(replacement, resolution)}";
     }
 
     private Analysis.BoundType? _branchSlot;
@@ -4253,30 +3922,6 @@ internal sealed partial class ExpressionEmitSession
         return $"({condition} ? {thenValue} : {elseValue})";
     }
 
-    private string EmitMatch(MatchExpr match, Func<AstNode, string>? emitArm = null,
-        string? orderedResultType = null)
-    {
-        var slot = TakeBranchSlot() ?? (emitArm is null ? UntargetedJoinOf(match) : null);
-        if (emitArm is null && slot is not null)
-            emitArm = body => EmitBranchValue(body, slot);
-        var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
-        var liveArms = LiveArms(match);
-        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
-        var subject = EmitMatchSubject(match);
-        if (CanEmitDirectBooleanSwitch(match, liveArms))
-            return EmitDirectBooleanMatch(
-                match, liveArms, subject, matchBranchId, emitArm);
-
-        var subjectName = NextMatchTemp("subject");
-        var resultType = orderedResultType ?? (slot is { } target
-            ? Common.SpellBoundType(MatchLocalResultType(target), BoundTypeNamespace)
-            : BranchResultType(match, [.. liveArms.Select(live => live.Arm.Body)]));
-        return EmitOrderedValue(
-            [new OrderedSubject(MatchSubjectType(match), subjectName, subject,
-                HandlingIntentMergeStatement(Analysis.RejectionSites.HandlingOf(match) is { SubjectEmits: true }, subjectName))],
-            MatchArms(match, liveArms, subjectName), resultType, matchBranchId, emitArm);
-    }
-
     /// <summary>The statement that adds the events a handled subject emitted, when <paramref name="subjectEmits"/>
     /// holds and the body collects events.</summary>
     private string? HandlingIntentMergeStatement(bool subjectEmits, string subjectName) =>
@@ -4344,19 +3989,6 @@ internal sealed partial class ExpressionEmitSession
         return ns.Length == 0
             ? $"global::{handling.Errors.Name}"
             : $"global::{ns}.{handling.Errors.Name}";
-    }
-
-    private string EmitDirectBooleanMatch(
-        MatchExpr match,
-        IReadOnlyList<(MatchArm Arm, int Index)> liveArms,
-        string subject,
-        int matchBranchId,
-        Func<AstNode, string>? emitArm)
-    {
-        var arms = liveArms.Select(item =>
-            $"{EmitArmPattern(match, item.Arm.Pattern)} => "
-            + EmitRecordedOutcome(matchBranchId, item.Index, item.Arm.Body, emitArm));
-        return $"({subject} switch {{ {string.Join(", ", arms)} }})";
     }
 
     private string EmitArmPattern(MatchExpr match, AstNode pattern)
@@ -4877,19 +4509,6 @@ internal sealed partial class ExpressionEmitSession
     private static bool PatternNeedsPrimitive(AstNode pattern) =>
         ComparisonPatterns.IsLeadingOperatorPattern(pattern)
         || pattern is LiteralExpr;
-
-    private string EmitTableAtSlot(TableExpr table, Analysis.BoundType slot)
-    {
-        _branchSlot = slot;
-        try
-        {
-            return EmitTable(table);
-        }
-        finally
-        {
-            _branchSlot = null;
-        }
-    }
 
     private string EmitConstruct(ConstructExpr ctor) =>
         EmitConstruct(ctor, (value, target) => EmitCoerced(value, target));

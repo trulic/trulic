@@ -1,15 +1,19 @@
-using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
 
+/// <summary>Writes the input binding facades of a module's functions on an <see cref="IndentedCodeWriter"/>: one method
+/// per public function that takes a type alias, which accepts the alias's base value, checks it, and calls the function.
+/// Each function's parameters, in order, come from its <see cref="CoreFunction"/>; their types from the syntax.</summary>
 public static class FacadeEmitter
 {
     public static string? Emit(IReadOnlyList<FunctionDecl> functions, IReadOnlyList<TypeAliasDecl> typeAliases,
         string? functionsClassName = null, EmitContext? context = null,
         IReadOnlyDictionary<string, string>? inferredEmits = null, string? emittedNamespace = null) =>
-        Emit(functions, typeAliases, functionsClassName, context, inferredEmits, emittedNamespace, new CodeGenSession());
+        Emit(functions, typeAliases, functionsClassName, context, inferredEmits, emittedNamespace,
+            CodeGenSession.ForDeclarations(null, [.. functions, .. typeAliases]));
 
     internal static string? Emit(IReadOnlyList<FunctionDecl> functions, IReadOnlyList<TypeAliasDecl> typeAliases,
         string? functionsClassName, EmitContext? context,
@@ -20,7 +24,7 @@ public static class FacadeEmitter
         foreach (var alias in typeAliases)
             aliasMap[alias.Name] = alias;
 
-        var sb = new StringBuilder();
+        var writer = new IndentedCodeWriter();
         var hasContent = false;
 
         foreach (var func in functions)
@@ -39,32 +43,45 @@ public static class FacadeEmitter
 
             if (!hasContent)
             {
-                sb.AppendLine("/// <summary>");
-                sb.AppendLine("/// Input binding facades — accept host primitives, validate, and call Trulic functions.");
-                sb.AppendLine("/// </summary>");
+                writer.WriteLine("/// <summary>");
+                writer.WriteLine("/// Input binding facades — accept host primitives, validate, and call Trulic functions.");
+                writer.WriteLine("/// </summary>");
                 var facadeClassName = functionsClassName is not null
                     ? EmittedTypeNames.FacadeClass(functionsClassName)
                     : "Facade";
-                sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-                sb.AppendLine($"public static class {facadeClassName}");
-                sb.AppendLine("{");
+                writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+                writer.WriteLine($"public static class {facadeClassName}");
+                writer.WriteLine("{");
                 hasContent = true;
             }
 
             var emits = inferredEmits is not null && inferredEmits.ContainsKey(func.Name);
-            EmitFacadeMethod(sb, func, aliasParams, aliasMap, functionsClassName, context, emits,
-                emittedNamespace, session);
+            using (writer.Indent())
+                WriteFacadeMethod(writer, func, ParametersOf(session, func), aliasParams, aliasMap, functionsClassName, context, emits,
+                    emittedNamespace, session);
         }
 
         if (hasContent)
-            sb.AppendLine("}");
+            writer.WriteLine("}");
 
-        return hasContent ? sb.ToString() : null;
+        return hasContent ? writer.ToString() : null;
     }
 
-    private static void EmitFacadeMethod(
-        StringBuilder sb,
+    /// <summary>The written parameters of <paramref name="func"/>, each paired with the parameter it lowers to.</summary>
+    private static IReadOnlyList<ParamDecl> ParametersOf(CodeGenSession session, FunctionDecl func)
+    {
+        _ = session.CoreDeclaration<CoreFunction>(func.Name);
+        return session.Core!.DeclarationsOf<CoreFunction>().Any(core =>
+                string.Equals(core.Name, func.Name, StringComparison.Ordinal)
+                && core.Parameters.Select(parameter => parameter.SourceName).SequenceEqual(func.Params.Select(parameter => parameter.Name), StringComparer.Ordinal))
+            ? func.Params
+            : throw new InvalidOperationException($"the parameters of '{func.Name}' lower to other parameters");
+    }
+
+    private static void WriteFacadeMethod(
+        IndentedCodeWriter writer,
         FunctionDecl func,
+        IReadOnlyList<ParamDecl> written,
         List<(ParamDecl Param, TypeAliasDecl Alias)> aliasParams,
         Dictionary<string, TypeAliasDecl> aliasMap,
         string? functionsClassName,
@@ -74,7 +91,7 @@ public static class FacadeEmitter
         CodeGenSession session)
     {
         var parameters = new List<string>();
-        foreach (var p in func.Params)
+        foreach (var p in written)
         {
             var tagAttrs = session.Common.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
             var name = CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(p.Name));
@@ -100,61 +117,57 @@ public static class FacadeEmitter
             errorType = "string";
         var fullReturnType = $"{EmittedTypeNames.Result}<{successType}, {errorType}>";
 
-        sb.AppendLine($"    public static {fullReturnType} {func.Name}({string.Join(", ", parameters)})");
-        sb.AppendLine("    {");
-
-        // Emit validation for each alias parameter
-        foreach (var (param, alias) in aliasParams)
+        using (writer.Block($"public static {fullReturnType} {func.Name}({string.Join(", ", parameters)})"))
         {
-            var varName = CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(param.Name));
-            var typeName = alias.Name;
-            var staticTypeName = emittedNamespace is null
-                ? typeName
-                : $"global::{emittedNamespace}.{typeName}";
-
-            if (alias.Checks.Count > 0)
+            // Check each alias parameter.
+            foreach (var (param, alias) in aliasParams)
             {
-                sb.AppendLine($"        if (!{staticTypeName}.Validate({varName}))");
-                sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{successType}, {errorType}>(\"Invalid {typeName} for parameter '{varName}'\");");
+                var varName = CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(param.Name));
+                var typeName = alias.Name;
+                var staticTypeName = emittedNamespace is null
+                    ? typeName
+                    : $"global::{emittedNamespace}.{typeName}";
+
+                if (alias.Checks.Count > 0)
+                {
+                    writer.WriteLine($"if (!{staticTypeName}.Validate({varName}))");
+                    using (writer.Indent())
+                        writer.WriteLine($"return {EmittedTypeNames.Result}.Error<{successType}, {errorType}>(\"Invalid {typeName} for parameter '{varName}'\");");
+                }
+            }
+
+            var callArgs = new List<string>();
+            foreach (var p in written)
+            {
+                var varName = CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(p.Name));
+                callArgs.Add(aliasMap.ContainsKey(p.Type.Name) ? $"new {p.Type.Name}({varName})" : varName);
+            }
+
+            if (func.Kind == FunctionKind.Contextual)
+            {
+                foreach (var cap in func.Capabilities)
+                    callArgs.Add(CSharpSpelling.CapabilityReference(cap));
+            }
+
+            var qualifiedName = functionsClassName is not null
+                ? $"{functionsClassName}.{func.Name}"
+                : func.Name;
+            var callExpr = $"{qualifiedName}({string.Join(", ", callArgs)})";
+
+            if (func.Rejects is not null)
+            {
+                writer.WriteLine($"{FunctionEmitter.ReturnTypeOf(session, func, emits, context)} result = {callExpr};");
+                writer.WriteLine("if (result.IsError)");
+                using (writer.Indent())
+                    writer.WriteLine($"return {EmittedTypeNames.Result}.Error<{successType}, {errorType}>(result.Error);");
+                writer.WriteLine($"return {EmittedTypeNames.Result}.Ok<{successType}, {errorType}>(result.Value);");
+            }
+            else
+            {
+                // A non-rejecting emitting function returns DomainOutcome<T> directly.
+                writer.WriteLine($"return {EmittedTypeNames.Result}.Ok<{successType}, {errorType}>({callExpr});");
             }
         }
-
-        // Build the call args
-        var callArgs = new List<string>();
-        foreach (var p in func.Params)
-        {
-            var varName = CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(p.Name));
-            if (aliasMap.ContainsKey(p.Type.Name))
-                callArgs.Add($"new {p.Type.Name}({varName})");
-            else
-                callArgs.Add(varName);
-        }
-
-        if (func.Kind == FunctionKind.Contextual)
-        {
-            foreach (var cap in func.Capabilities)
-                callArgs.Add(CSharpSpelling.CapabilityReference(cap));
-        }
-
-        var qualifiedName = functionsClassName is not null
-            ? $"{functionsClassName}.{func.Name}"
-            : func.Name;
-        var callExpr = $"{qualifiedName}({string.Join(", ", callArgs)})";
-
-        if (func.Rejects is not null)
-        {
-            sb.AppendLine($"        {FunctionEmitter.ReturnTypeOf(session, func, emits, context)} result = {callExpr};");
-            sb.AppendLine("        if (result.IsError)");
-            sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{successType}, {errorType}>(result.Error);");
-            sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{successType}, {errorType}>(result.Value);");
-        }
-        else
-        {
-            // A non-rejecting emitting function returns DomainOutcome<T> directly.
-            sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{successType}, {errorType}>({callExpr});");
-        }
-
-        sb.AppendLine("    }");
-        sb.AppendLine();
+        writer.WriteLine();
     }
 }

@@ -3,7 +3,6 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
-using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Lowering;
 
@@ -20,9 +19,7 @@ public static class FunctionEmitter
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
         IReadOnlyDictionary<string, string>? docCrefs = null)
     {
-        var module = new ModuleDecl(moduleName ?? string.Empty, [], [decl], null, decl.Location);
-        var session = new CodeGenSession { Core = CoreLowerer.Lower(HirBinder.Bind(module, [module])) };
-        session.Expressions.SetLocalNames(CoreLocalNames.Of(session.Core));
+        var session = CodeGenSession.ForDeclarations(null, [decl], moduleName);
         return Emit(decl, rejectingFunctions, inferredEmits, context, moduleName, sourceFile, calleeCapabilities, docCrefs,
             session);
     }

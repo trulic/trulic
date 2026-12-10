@@ -1033,6 +1033,72 @@ public class CodeGenCompilationTests
             ListSlotElementGridTests.RunRows([source], withActual: false));
     }
 
+    /// <summary>A <c>with</c> that sets items of a list or entries of a map through indexes written differently reads
+    /// each item from the collection it starts from, so when the indexes meet the item written last is kept whole; and a
+    /// <c>match</c> or a <c>table</c> gives an index, a key or a value inside the update.</summary>
+    [Fact]
+    public void IndexedWithUpdates_ReadEachItemFromTheStart_AndTakeDecisionsInAnyPosition()
+    {
+        var source = """
+            module Test.IndexedWith
+
+            error RangeError {
+              Inverted
+            }
+
+            shape Range {
+              Low: Integer
+              High: Integer
+
+              check Low <= High rejects RangeError.Inverted
+            }
+
+            shape Sheet {
+              Items: List<Range>
+              Named: Map<String, Range>
+            }
+
+            pure Two(sheet: Sheet, i: Integer, j: Integer): Sheet
+              verify "apart" {
+                (Sheet { Items: [Range { Low: 0, High: 5 }, Range { Low: 0, High: 5 }], Named: Map { } }, 0, 1) == Sheet { Items: [Range { Low: 1, High: 5 }, Range { Low: 0, High: 2 }], Named: Map { } }
+              }
+              verify "same" {
+                (Sheet { Items: [Range { Low: 0, High: 5 }], Named: Map { } }, 0, 0) == Sheet { Items: [Range { Low: 0, High: 2 }], Named: Map { } }
+              }
+            {
+              return sheet with { Items[i].Low: 1, Items[j].High: 2 };
+            }
+
+            pure Keys(sheet: Sheet, a: String, b: String): Sheet
+              verify "key" {
+                (Sheet { Items: [], Named: Map { "x": Range { Low: 0, High: 5 } } }, "x", "x") == Sheet { Items: [], Named: Map { "x": Range { Low: 0, High: 4 } } }
+              }
+            {
+              return sheet with { Named[a].Low: 1, Named[b].High: 4 };
+            }
+
+            pure Pick(sheet: Sheet, kind: Integer, wide: Boolean): Sheet
+              verify "wide" {
+                (Sheet { Items: [Range { Low: 0, High: 0 }, Range { Low: 0, High: 0 }], Named: Map { } }, 0, true) == Sheet { Items: [Range { Low: 0, High: 9 }, Range { Low: 0, High: 0 }], Named: Map { } }
+              }
+              verify "narrow" {
+                (Sheet { Items: [Range { Low: 0, High: 0 }, Range { Low: 0, High: 0 }], Named: Map { } }, 4, false) == Sheet { Items: [Range { Low: 0, High: 0 }, Range { Low: 0, High: 1 }], Named: Map { } }
+              }
+            {
+              return sheet with {
+                Items[match kind { 0 => 0, _ => 1 }].High: table (kind, wide) {
+                  (0, true) => 9
+                  (_, _)    => match wide { true => 5, false => 1 }
+                },
+              };
+            }
+            """;
+
+        Assert.Equal(
+            ["apart: Pass", "same: Pass", "key: Pass", "wide: Pass", "narrow: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
     /// <summary>Each check of a shape reads the fields its condition reads, by name or inside a lambda, and a
     /// construction in a function that rejects takes the first check its fields fail.</summary>
     [Fact]

@@ -593,7 +593,7 @@ internal sealed class TransitionEmitSession
                         var pattern = any ? "_" : ArmPattern(state, arm, arrow, position, stateUnion);
                         writer.WriteRenderedText($"{(tupled ? $"({pattern}, {head})" : pattern)}{guard} => ");
                         using (writer.Indent())
-                            WriteFactOutcome(writer, arrow, Success(arrow, fields, state, selfType, entry: fact, stateUnion: stateUnion), selfType, errorType);
+                            WriteFactOutcome(writer, arrow, Success(arrow, arm, fields, state, selfType, entry: fact, stateUnion: stateUnion), selfType, errorType);
                         writer.WriteLine(",");
                         if (any && arm.Guard is null)
                         {
@@ -1095,7 +1095,7 @@ internal sealed class TransitionEmitSession
             if (closedAll)
                 break;
             var arrow = entry.Arrows[arms.Key];
-            var success = Success(arrow, fields, state, selfType, entry: entry, stateUnion: stateUnion);
+            var success = Success(arrow, arms.First(), fields, state, selfType, entry: entry, stateUnion: stateUnion);
             var guard = arrow.Guard is { } written ? $" when ({Guard(written)})" : "";
             var position = -1;
             foreach (var arm in arms)
@@ -1161,7 +1161,7 @@ internal sealed class TransitionEmitSession
         // Every arrow carries the shape's clauses alike.
         var own = entry.Arrows[operation.Arms[0].ArrowIndex];
         writer.Write("return ");
-        WriteOutcome(writer, own, Success(own, fields, state, selfType, movedTo: "__moved.Value", entry: entry, stateUnion: stateUnion), selfType, errorType);
+        WriteOutcome(writer, own, Success(own, operation.Arms[0], fields, state, selfType, movedTo: "__moved.Value", entry: entry, stateUnion: stateUnion), selfType, errorType);
         writer.WriteLine(";");
     }
 
@@ -1174,7 +1174,7 @@ internal sealed class TransitionEmitSession
         foreach (var arm in operation.Arms)
         {
             var arrow = entry.Arrows[arm.ArrowIndex];
-            var success = Success(arrow, fields, state, selfType, entry: entry, stateUnion: stateUnion);
+            var success = Success(arrow, arm, fields, state, selfType, entry: entry, stateUnion: stateUnion);
             if (arm.Guard is null)
             {
                 WriteOutcome(writer, arrow, success, selfType, errorType);
@@ -1210,7 +1210,7 @@ internal sealed class TransitionEmitSession
             : $"((__line = {at.Line}) >= 0 ? {value} : throw new global::System.InvalidOperationException())";
 
     private string Success(
-        TransitionArrow arrow, IReadOnlyList<FieldDecl> fields, StateAccess state, string selfType,
+        TransitionArrow arrow, CoreTransitionArm arm, IReadOnlyList<FieldDecl> fields, StateAccess state, string selfType,
         string? movedTo = null, TransitionEntry? entry = null, UnionDecl? stateUnion = null)
     {
         var updates = new List<string>();
@@ -1236,23 +1236,13 @@ internal sealed class TransitionEmitSession
             return "self";
         }
 
-        foreach (var group in arrow.WithUpdates.GroupBy(update => update.Path[0]))
+        if (arrow.WithUpdates.Count > 0)
         {
-            List<ExpressionEmitSession.WithPath> paths = [.. group.Select(update => ExpressionEmitSession.PathOf(
-                update, slot => LineValue(Expressions.EmitCoerced(update.Value, slot?.Type), update.Value.Location)))];
-            if (paths.Count > 1 && ExpressionEmitSession.SharesAField(paths, 0))
-            {
-                updates.Add(Expressions.EmitSharedField("self", fields, paths));
-                continue;
-            }
-            foreach (var update in group)
-            {
-                var fieldType = Expressions.ResolveFieldPathType(fields, update.Path);
-                var value = LineValue(Expressions.EmitCoerced(update.Value, fieldType), update.Value.Location);
-                updates.Add(update.Path.Count == 1
-                    ? $"{update.Path[0]} = {value}"
-                    : Expressions.BuildDeepWith("self", fields, update.Path, value));
-            }
+            var next = arm.NextState as CoreRecordUpdate
+                ?? throw new InvalidOperationException($"the arrow at {arrow.Location} updates fields and lowers to {arm.NextState.GetType().Name}");
+            var scope = ExpressionEmitSession.UpdateScope.Of(arrow.WithUpdates, (_, value, slot) =>
+                LineValue(Expressions.EmitCoerced(value, slot?.Type), value.Location));
+            updates.AddRange(Expressions.EmitUpdatedFields(next, "self", scope, next.Type, skip: updates.Count > 0 ? state.Field : null));
         }
         if (updates.Count == 0)
             return "self";

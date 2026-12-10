@@ -21,10 +21,91 @@ internal sealed class CodeGenSession
         Transitions = new TransitionEmitSession(this);
     }
 
+    /// <summary>A session for an emitter called on its own: it lowers <paramref name="module"/>, read in
+    /// <paramref name="modules"/> or alone, to the core IR, and names its locals from it.</summary>
+    internal static CodeGenSession ForModule(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null)
+    {
+        var session = new CodeGenSession();
+        session.Lower(module, modules);
+        return session;
+    }
+
+    /// <summary>The session an emitter called on its own writes <paramref name="declarations"/> with:
+    /// <paramref name="session"/> when given, else a new one, lowered with <paramref name="declarations"/> in a module
+    /// of their own when it has no core IR yet.</summary>
+    internal static CodeGenSession ForDeclarations(
+        CodeGenSession? session, IReadOnlyList<AstNode> declarations, string? moduleName = null)
+    {
+        session ??= new CodeGenSession();
+        session.Lower(new ModuleDecl(
+            moduleName ?? string.Empty, [], declarations, null, declarations.Count > 0 ? declarations[0].Location : new SourceLocation(1, 1)));
+        return session;
+    }
+
+    /// <summary>A session for an expression emitted on its own: when a node of it needs the core IR, the expression is
+    /// lowered as the value a function of its own returns.</summary>
+    internal static CodeGenSession ForExpression(AstNode expression)
+    {
+        var session = new CodeGenSession();
+        session._pendingCore = () =>
+        {
+            var function = new FunctionDecl(
+                FunctionKind.Pure, "__Expression", [], TypeRef.Simple("Unit"), null, [], [], [],
+                new Block([], expression, expression.Location), null, [], expression.Location);
+            return CoreIr.CoreLowerer.Lower(Hir.HirBinder.Bind(
+                new ModuleDecl(string.Empty, [], [function], null, expression.Location), []));
+        };
+        return session;
+    }
+
+    /// <summary>The core IR of the declaration <paramref name="name"/> of the module being emitted.</summary>
+    internal T CoreDeclaration<T>(string name) where T : CoreIr.CoreDecl =>
+        Core?.DeclarationsOf<T>().FirstOrDefault(declaration => string.Equals(declaration.Name, name, StringComparison.Ordinal))
+        ?? throw new InvalidOperationException($"'{name}' has no core IR in the module being emitted");
+
+    /// <summary>Lowers <paramref name="module"/> to the core IR when the session has none yet, and names its locals.</summary>
+    internal void Lower(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null)
+    {
+        if (Core is not null)
+            return;
+        UseCore(CoreIr.CoreLowerer.Lower(Hir.HirBinder.Bind(module, modules ?? [module])));
+    }
+
+    /// <summary>Emits from <paramref name="core"/>, naming each local as <see cref="CoreLocalNames"/> does.</summary>
+    internal void UseCore(CoreIr.CoreModule core, CoreLocalNames? names = null)
+    {
+        Core = core;
+        Expressions.SetLocalNames(names ?? CoreLocalNames.Of(core));
+    }
+
     public BranchTableSession Branches { get; }
 
+    private CoreIr.CoreModule? _core;
+    private CoreNodes? _coreNodes;
+
     /// <summary>The core IR of the module being emitted.</summary>
-    public CoreIr.CoreModule? Core { get; set; }
+    public CoreIr.CoreModule? Core
+    {
+        get => _core;
+        set
+        {
+            _core = value;
+            _coreNodes = null;
+        }
+    }
+
+    private Func<CoreIr.CoreModule>? _pendingCore;
+
+    /// <summary>The nodes of <see cref="Core"/> an expression emitter pairs with the syntax it writes.</summary>
+    internal CoreNodes Nodes
+    {
+        get
+        {
+            if (Core is null && _pendingCore is { } lower)
+                UseCore(lower());
+            return _coreNodes ??= CoreNodes.Of(Core ?? throw new InvalidOperationException("the session emits no module's core IR"));
+        }
+    }
 
     public bool IsProductionEmit { get; set; }
 
@@ -35,6 +116,64 @@ internal sealed class CodeGenSession
     public ExpressionEmitSession Expressions { get; }
 
     public TransitionEmitSession Transitions { get; }
+}
+
+/// <summary>The decisions and record updates of one module's core IR, keyed by the span of the <c>match</c>,
+/// <c>table</c> or <c>with</c> each lowers. A node written once and lowered in more than one place, such as
+/// an arrow a decorating block repeats, lowers alike in each, so the first one stands for it.</summary>
+internal sealed class CoreNodes
+{
+    private readonly Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreDecision> _decisions;
+    private readonly Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreRecordUpdate> _updates;
+
+    private CoreNodes(
+        Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreDecision> decisions, Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreRecordUpdate> updates)
+    {
+        _decisions = decisions;
+        _updates = updates;
+    }
+
+    public static CoreNodes Of(CoreIr.CoreModule module)
+    {
+        var decisions = new Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreDecision>();
+        var updates = new Dictionary<(SourceLocation, SourceLocation?), CoreIr.CoreRecordUpdate>();
+        foreach (var node in CoreIr.CoreWalk.DescendantsAndSelf(module))
+        {
+            switch (node)
+            {
+                case CoreIr.CoreDecision decision when !decisions.ContainsKey(KeyOf(decision.Origin)):
+                    decisions[KeyOf(decision.Origin)] = decision;
+                    break;
+                case CoreIr.CoreRecordUpdate update when !updates.ContainsKey(KeyOf(update.Origin)):
+                    updates[KeyOf(update.Origin)] = update;
+                    break;
+            }
+        }
+        return new CoreNodes(decisions, updates);
+    }
+
+    /// <summary>The decision the <c>match</c> or <c>table</c> <paramref name="written"/> lowers to.</summary>
+    public CoreIr.CoreDecision DecisionOf(AstNode written)
+    {
+        var kind = written switch
+        {
+            MatchExpr => CoreIr.CoreDecisionKind.Match,
+            TableExpr => CoreIr.CoreDecisionKind.Table,
+            _ => throw new ArgumentException($"a {written.GetType().Name} lowers to no decision", nameof(written)),
+        };
+        return _decisions.TryGetValue((written.Location, written.End), out var decision) && decision.Kind == kind
+            ? decision
+            : throw Missing(written);
+    }
+
+    /// <summary>The record update the <c>with</c> <paramref name="written"/> lowers to.</summary>
+    public CoreIr.CoreRecordUpdate UpdateOf(WithExpr written) =>
+        _updates.TryGetValue((written.Location, written.End), out var update) ? update : throw Missing(written);
+
+    private static (SourceLocation, SourceLocation?) KeyOf(CoreIr.CoreOrigin origin) => (origin.Location, origin.End);
+
+    private static InvalidOperationException Missing(AstNode written) =>
+        new($"the {written.GetType().Name} at {written.Location} has no core IR in the module being emitted");
 }
 
 internal sealed class CommonEmitContext

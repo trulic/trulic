@@ -1,7 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CoreIr;
-using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 
 namespace Trulic.Compiler.CodeGen;
@@ -21,13 +20,7 @@ public static class TypeEmitter
         Func<AstNode, string?>? rejectionIdentity = null,
         bool boxValue = false)
     {
-        var session = parserRegistry?.Session ?? new CodeGenSession();
-        if (session.Core is null)
-        {
-            var module = new ModuleDecl(string.Empty, [], [decl], null, decl.Location);
-            session.Core = CoreLowerer.Lower(HirBinder.Bind(module, [module]));
-            session.Expressions.SetLocalNames(CoreLocalNames.Of(session.Core));
-        }
+        var session = CodeGenSession.ForDeclarations(parserRegistry?.Session, [decl]);
         return Emit(decl, parserRegistry, docCrefs, chainConversionTypes, rejectionIdentity, boxValue, session);
     }
 
@@ -174,10 +167,10 @@ public static class TypeEmitter
                 ? o with { Type = $"{session.Expressions.QualifiedInEmittingModule(owner)}.{ReservedMemberNames.InlineRejectionType}" }
                 : o).ToList();
 
-        writer.WriteRendered(RejectionUnionEmitter.Emit(
-            ReservedMemberNames.CreateRejectionName, owners,
-            $"The rejections {owner}'s checks name, of more than one owner.", writer.CurrentIndent,
-            qualifiedName: $"{session.Expressions.QualifiedInEmittingModule(owner)}.{ReservedMemberNames.CreateRejectionName}"));
+        RejectionUnionEmitter.Write(
+            writer, ReservedMemberNames.CreateRejectionName, owners,
+            $"The rejections {owner}'s checks name, of more than one owner.",
+            qualifiedName: $"{session.Expressions.QualifiedInEmittingModule(owner)}.{ReservedMemberNames.CreateRejectionName}");
         writer.WriteLine();
         return ReservedMemberNames.CreateRejectionName;
     }

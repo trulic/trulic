@@ -35,12 +35,7 @@ public static class ParserEmitter
             IReadOnlyList<ModuleDecl> modules,
             TrulicProjectConfig? config = null)
         {
-            var session = new CodeGenSession
-            {
-                Core = CoreIr.CoreLowerer.Lower(Hir.HirBinder.Bind(module, modules)),
-            };
-            session.Expressions.SetLocalNames(CoreLocalNames.Of(session.Core));
-            return Build(module, modules, config, session);
+            return Build(module, modules, config, CodeGenSession.ForModule(module, modules));
         }
 
         internal static Registry Build(

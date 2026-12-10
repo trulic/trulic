@@ -1,4 +1,3 @@
-using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
@@ -249,8 +248,7 @@ public static class CSharpEmitter
         var lookupForNamespaces = prepared.LookupForNamespaces;
         var boundTypeNamespaces = prepared.BoundTypeNamespaces;
         var emissionAnalysis = prepared.EmissionAnalysis;
-        session.Core = prepared.Core;
-        session.Expressions.SetLocalNames(prepared.LocalNames);
+        session.UseCore(prepared.Core, prepared.LocalNames);
         session.Expressions.SetValueHeadedQualifiedNames(prepared.ValueHeadedQualifiedNames);
         session.Expressions.SetBuiltInHeadedQualifiedNames(prepared.BuiltInHeadedQualifiedNames);
         session.Expressions.SetConstructFieldTypes(prepared.ConstructFieldTypes);
@@ -382,8 +380,7 @@ public static class CSharpEmitter
         var boundTypeNamespaces = prepared.BoundTypeNamespaces;
         var docCrefs = prepared.DocCrefs;
         var emissionAnalysis = prepared.EmissionAnalysis;
-        session.Core = prepared.Core;
-        session.Expressions.SetLocalNames(prepared.LocalNames);
+        session.UseCore(prepared.Core, prepared.LocalNames);
         session.Expressions.SetValueHeadedQualifiedNames(prepared.ValueHeadedQualifiedNames);
         session.Expressions.SetBuiltInHeadedQualifiedNames(prepared.BuiltInHeadedQualifiedNames);
         session.Expressions.SetConstructFieldTypes(prepared.ConstructFieldTypes);
@@ -524,14 +521,14 @@ public static class CSharpEmitter
         var calleeCapabilities =
             UfcsRewriter.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
 
-        void AppendTransitionsClass(StringBuilder target, Visibility visibility, string typeName, string transitionsBody)
+        void WriteTransitionsClass(IndentedCodeWriter writer, Visibility visibility, string typeName, string transitionsBody)
         {
-            target.AppendLine();
-            target.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-            target.AppendLine($"{visibility.CSharpAccessibility()} static class {EmittedTypeNames.ForTransitions(typeName)}");
-            target.AppendLine("{");
-            target.Append(transitionsBody);
-            target.AppendLine("}");
+            writer.WriteLine();
+            writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+            writer.WriteLine($"{visibility.CSharpAccessibility()} static class {EmittedTypeNames.ForTransitions(typeName)}");
+            writer.WriteLine("{");
+            writer.WriteRendered(transitionsBody);
+            writer.WriteLine("}");
         }
 
         var governors = TransitionOwnership.Governors(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
@@ -540,7 +537,8 @@ public static class CSharpEmitter
             var qualified = module.Name + "." + decl.Name;
             var statusColumn = TransitionOwnership.IsStatusColumn(decl, governors.ContainsKey(qualified));
             var commands = session.Transitions.EmitCommands(decl.TypeParams, decl.Transitions, emitContext, decl.Name, parserRegistry);
-            var sb = new StringBuilder(UnionEmitter.EmitUnion(
+            var writer = new IndentedCodeWriter();
+            writer.WriteRendered(UnionEmitter.EmitUnion(
                 decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs,
                 isTrait: type => (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
                     .Any(visible => visible.Declarations.OfType<TraitDecl>()
@@ -548,10 +546,10 @@ public static class CSharpEmitter
                 statusColumn: statusColumn,
                 nestedMembers: commands.Members,
                 session: session));
-            sb.Append(commands.Classes);
+            writer.WriteRendered(commands.Classes);
             if (decl.Transitions is not null)
-                AppendTransitionsClass(sb, decl.Visibility, decl.Name, session.Transitions.Emit(decl, emitContext, calleeCapabilities));
-            yield return ($"{decl.Name}.g.cs", Wrap(sb.ToString()));
+                WriteTransitionsClass(writer, decl.Visibility, decl.Name, session.Transitions.Emit(decl, emitContext, calleeCapabilities));
+            yield return ($"{decl.Name}.g.cs", Wrap(writer.ToString()));
         }
 
         // Emit enums (#353): a C# enum plus its Boundary companion.
@@ -578,13 +576,13 @@ public static class CSharpEmitter
             Func<string, string> emitBody, Func<UnionDecl?, string> emitTransitions)
         {
             var commands = session.Transitions.EmitCommands(typeParams, transitions, emitContext, name, parserRegistry);
-            var sb = new StringBuilder();
-            sb.Append(emitBody(commands.Members));
-            sb.Append(commands.Classes);
+            var writer = new IndentedCodeWriter();
+            writer.WriteRendered(emitBody(commands.Members));
+            writer.WriteRendered(commands.Classes);
             if (transitions is not null)
-                AppendTransitionsClass(sb, visibility, name,
+                WriteTransitionsClass(writer, visibility, name,
                     emitTransitions(TransitionSurface.GovernedUnion(fields, transitions, module, moduleLookupForTags)));
-            return sb.ToString();
+            return writer.ToString();
         }
 
         foreach (var decl in shapes)
@@ -625,35 +623,36 @@ public static class CSharpEmitter
             // Infer emit types from function bodies and transitive calls
             var inferredEmits = IntentInferrer.InferEmits(module, allModules, lookupForNamespaces);
 
-            var sb = new StringBuilder();
+            var writer = new IndentedCodeWriter();
             var className = EmittedTypeNames.FunctionsClass(module.Name);
             var classModifiers = module.IsExtern ? "static partial" : "static";
-            sb.Append(CommonEmitter.EmitRationaleXmlDoc(module.Rationale, docCrefs));
-            sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-            sb.AppendLine($"public {classModifiers} class {className}");
-            sb.AppendLine("{");
-            foreach (var decl in functions)
+            writer.WriteRendered(CommonEmitter.EmitRationaleXmlDoc(module.Rationale, docCrefs));
+            writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
+            using (writer.Block($"public {classModifiers} class {className}"))
             {
-                if (FunctionEmitter.ChannelsOf(session, decl) is { Groups.Count: > 1 } channels)
+                foreach (var decl in functions)
                 {
-                    sb.Append(RejectionUnionEmitter.Emit(
-                        FunctionEmitter.RejectionUnionName(decl),
-                        channels.Groups
-                            .Select(group => new RejectionUnionEmitter.Group(
-                                group.Name, session.Expressions.GroupTypeName(group, emitContext, qualified: true)))
-                            .ToList(),
-                        $"The rejections {decl.Name} declares: {channels.Spelling}.",
-                        "    ",
-                        decl.Visibility.CSharpAccessibility(),
-                        $"{session.Expressions.FunctionsClassSpelling(module.Name)}.{FunctionEmitter.RejectionUnionName(decl)}"));
-                    sb.AppendLine();
+                    if (FunctionEmitter.ChannelsOf(session, decl) is { Groups.Count: > 1 } channels)
+                    {
+                        RejectionUnionEmitter.Write(
+                            writer,
+                            FunctionEmitter.RejectionUnionName(decl),
+                            channels.Groups
+                                .Select(group => new RejectionUnionEmitter.Group(
+                                    group.Name, session.Expressions.GroupTypeName(group, emitContext, qualified: true)))
+                                .ToList(),
+                            $"The rejections {decl.Name} declares: {channels.Spelling}.",
+                            decl.Visibility.CSharpAccessibility(),
+                            $"{session.Expressions.FunctionsClassSpelling(module.Name)}.{FunctionEmitter.RejectionUnionName(decl)}");
+                        writer.WriteLine();
+                    }
+                    // A function renders at the class's member level.
+                    writer.WriteRendered(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name, sourceFile,
+                        calleeCapabilities, docCrefs, session));
+                    writer.WriteLine();
                 }
-                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name, sourceFile,
-                    calleeCapabilities, docCrefs, session));
-                sb.AppendLine();
             }
-            sb.AppendLine("}");
-            yield return ($"{className}.g.cs", Wrap(sb.ToString()));
+            yield return ($"{className}.g.cs", Wrap(writer.ToString()));
 
             var facadeBody = FacadeEmitter.Emit(
                 functions, types, className, emitContext, inferredEmits, emittedNamespace: ns, session);
