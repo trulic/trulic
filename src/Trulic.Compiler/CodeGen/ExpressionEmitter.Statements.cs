@@ -147,7 +147,7 @@ internal sealed partial class ExpressionEmitSession
                     writer.WriteRenderedLine($"{Emit(written.Expression)};");
                 }
                 break;
-            case (CoreExprStatement, _):
+            case (CoreExprStatement, not (LetStatement or ReturnStatement or RejectStatement or EmitStatement or IfStatement)):
                 writer.WriteRenderedLine($"{Emit(node)};");
                 break;
             default:
