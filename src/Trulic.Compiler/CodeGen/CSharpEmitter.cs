@@ -696,7 +696,7 @@ public static class CSharpEmitter
         var governors = TransitionOwnership.Governors(allModules ?? [module]);
         var injected = ExternContracts.InjectedErrors(allModules ?? [module]);
         var names = new HashSet<string>(ReservedMemberNames.ObjectMemberNames, StringComparer.Ordinal);
-        names.UnionWith(TransitionEmitter.EmittedMemberNames(module));
+        names.UnionWith(TransitionEmitSession.EmittedMemberNames(module));
         foreach (var declaration in module.Declarations)
             names.UnionWith(declaration switch
             {

@@ -9,18 +9,18 @@
             return global::Trulic.Runtime.Internal.Verification.VerificationContext.Exited<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(__call, 0, __line, __result);
             global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> __Run()
             {
-        return self.Status switch
-        {
-            DocStatus.Variants.Draft =>
-                (((__line = 20) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? !(((__line = 21) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(1, 0, 1, (!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual(Title, ""))))))
-                    ? global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.Rejected(DocError.BadTitle))
-                    :
-                !(((__line = 22) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(2, 0, 1, (!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual(Body, ""))))))
-                    ? global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.Rejected(DocError.BadBody))
-                    :
-                global::Trulic.Runtime.Result.Ok<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(self with { Status = ((__line = 20) >= 0 ? DocStatus.Published : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
-            _ => global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.NotAllowed(self.Status, "Publish")),
-        };
+                return self.Status switch
+                {
+                    DocStatus.Variants.Draft =>
+                        (((__line = 20) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? !(((__line = 21) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(1, 0, 1, (!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual(Title, ""))))))
+                            ? global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.Rejected(DocError.BadTitle))
+                            :
+                        !(((__line = 22) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(2, 0, 1, (!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual(Body, ""))))))
+                            ? global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.Rejected(DocError.BadBody))
+                            :
+                        global::Trulic.Runtime.Result.Ok<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(self with { Status = ((__line = 20) >= 0 ? DocStatus.Published : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
+                    _ => global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.NotAllowed(self.Status, "Publish")),
+                };
             }
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Internal.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))

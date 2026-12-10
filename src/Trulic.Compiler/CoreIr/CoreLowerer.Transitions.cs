@@ -204,6 +204,10 @@ internal sealed partial class CoreLowerer
                 ? Declare(own.Name, own.Type.Type, CoreLocalKind.Parameter, own.Syntax)
                 : Declare(written.Name, _analysis.Typed.TypeOf(written.Type) ?? _analysis.BindType(written.Type), CoreLocalKind.Parameter, key: null));
         }
+        if (!folded.Arrows.Any(arrow => arrow.Inherited))
+            return new CoreOperation(
+                origin, folded.Name, CoreOperationKind.Transition, state, parameters.ToImmutable(),
+                transitions.CapabilitiesInForce, Delegation: null, [], null, [], _scope.Locals);
         var stateValue = StateValue(origin, state, shape);
         var unionCapabilities = FoldedUnionCapabilities(shape.StateType);
         var call = new CoreTransitionCall(

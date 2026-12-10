@@ -77,7 +77,7 @@ internal sealed class CoreLocalNames
         {
             foreach (var variantHandlers in dispatch.Handlers.GroupBy(handler => handler.Operation.Name, StringComparer.Ordinal))
             {
-                // TransitionEmitter.EmitFacts hoists whole fact bindings from every handler of a variant into one case block.
+                // The case a fact variant emits hoists the whole fact bindings of every handler of the variant into one block.
                 var variantReserved = reserved
                     .Concat(["event"])
                     .Concat(variantHandlers.SelectMany(handler => handler.Bindings).Select(binding => binding.Local.SourceName))
