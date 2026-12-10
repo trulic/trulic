@@ -124,7 +124,7 @@ internal sealed partial class CoreLowerer
                     : new CoreUnresolved(origin, type, $"`{unresolved.Name}` resolves to nothing", []);
             default:
                 return reference.Symbol is { } symbol
-                    ? LowerSymbol(origin, type, reference.Name, symbol)
+                    ? LowerSymbol(origin, type, reference.Name, symbol, reference.Syntax)
                     : new CoreUnresolved(origin, type, $"`{reference.Name}` resolves to nothing", []);
         }
     }
@@ -133,10 +133,12 @@ internal sealed partial class CoreLowerer
     /// binds the name.</summary>
     private CoreLocal? ResolveLocal(BoundReference reference) => LocalOf(reference.Symbol, reference.Name);
 
-    private CoreExpr LowerSymbol(CoreOrigin origin, BoundType? type, string name, BoundSymbol symbol) => symbol switch
+    private CoreExpr LowerSymbol(CoreOrigin origin, BoundType? type, string name, BoundSymbol symbol, AstNode? written = null) => symbol switch
     {
         BoundVariantSymbol variant when IsEnumOwner(variant.Owner) =>
             new CoreSymbolRef(origin, type, CoreSymbolKind.EnumMember, name, symbol),
+        BoundVariantSymbol variant when AliasOwnerOf(variant, written) is { } alias =>
+            new CoreCaseConstruct(origin, type ?? variant.Owner, alias, variant.Name, []),
         BoundVariantSymbol variant => new CoreCaseConstruct(origin, type ?? variant.Owner, variant.Owner, variant.Name, []),
         BoundDeclarationSymbol declaration => new CoreSymbolRef(
             origin, type, VisibleFunction(declaration.Module, declaration.Name) ? CoreSymbolKind.Function : CoreSymbolKind.TypeName,
@@ -147,6 +149,28 @@ internal sealed partial class CoreLowerer
         BoundIntrinsicSymbol => new CoreSymbolRef(origin, type, CoreSymbolKind.Intrinsic, name, symbol),
         _ => new CoreUnresolved(origin, type, $"`{name}` names a {symbol.GetType().Name} in a value position", []),
     };
+
+    /// <summary>The owner the written name of a rejection kind qualifies it by, when the typing pass types the kind as a
+    /// case of the built-in <c>ValidationError</c>: the error that declares it, such as <c>Bad.Worse</c> a check
+    /// rejects with, or the alias whose checks reject with it, such as <c>Code.Low</c>.</summary>
+    private BoundType? AliasOwnerOf(BoundVariantSymbol variant, AstNode? written)
+    {
+        var parts = written switch
+        {
+            QualifiedIdentifierExpr qualified => qualified.Parts,
+            _ => null,
+        };
+        if (parts is not { Count: >= 2 }
+            || variant.Owner.Identity is not BoundTypeIdentity.BuiltIn { Name: "ValidationError" })
+            return null;
+        var owner = parts[parts.Count - 2];
+        var domain = _analysis.RejectionDomains.DomainOf(owner) is { } declared && declared.Declares(variant.Name)
+            ? declared
+            : _analysis.RejectionDomains.AliasRejectionsOf(owner) is { } alias && alias.Declares(variant.Name) ? alias : null;
+        return domain is null
+            ? null
+            : _analysis.BindTypeIn(TypeRef.Simple(domain.Name), domain.DeclaringModule ?? _analysis.Module.Name);
+    }
 
     private CoreExpr LowerPath(BoundPath path)
     {
@@ -181,8 +205,39 @@ internal sealed partial class CoreLowerer
             }
             return current;
         }
+        // A member of a case, such as `Code.Low.Message`, reads the case its prefix names.
+        if (path.Symbol is BoundMemberSymbol && path.Syntax is QualifiedIdentifierExpr dotted && path.Parts.Length >= 3)
+        {
+            var member = path.Parts[path.Parts.Length - 1];
+            if (_analysis.Typed.PathPrefixCaseOf(dotted.Location) is { } prefix && prefix.Parts == path.Parts.Length - 1)
+            {
+                var named = new QualifiedIdentifierExpr([.. dotted.Parts.Take(prefix.Parts)], dotted.Location);
+                var @case = LowerSymbol(origin, null, prefix.Case.Name, new BoundVariantSymbol(prefix.Case.Owner, prefix.Case.Name), named);
+                return new CoreMember(origin, path.Type, @case, member);
+            }
+            // A field of an example, such as `Subject.Sample.Items` or `D.Subject.Sample.Items` through an import's
+            // alias, reads the example its root names, then each field after the root.
+            if (path.Symbol is BoundMemberSymbol { ExampleOwner: { } exampleOwner })
+            {
+                var root = _analysis.ExampleRoot(path.Parts)?.Length ?? 2;
+                var example = path.Parts[root - 1];
+                CoreExpr current = new CoreSymbolRef(
+                    origin, exampleOwner, CoreSymbolKind.Example, example, new BoundExampleSymbol(exampleOwner, example));
+                for (var i = root; i < path.Parts.Length; i++)
+                {
+                    var last = i == path.Parts.Length - 1;
+                    var declared = current.Type is { } holder ? _module.MemberTypeOf(holder, path.Parts[i]) : null;
+                    current = MemberRead(origin, last ? path.Type ?? declared : declared, current, path.Parts[i]);
+                }
+                return current;
+            }
+            var kind = path.Parts[path.Parts.Length - 2];
+            if (_analysis.RejectionDomains.AliasRejectionsOf(path.Parts[path.Parts.Length - 3]) is { } domain && domain.Declares(kind)
+                && _analysis.BindTypeIn(TypeRef.Simple(domain.Name), domain.DeclaringModule ?? _analysis.Module.Name) is { } alias)
+                return new CoreMember(origin, path.Type, new CoreCaseConstruct(origin, null, alias, domain.CaseName(kind), []), member);
+        }
         return path.Symbol is { } symbol
-            ? LowerSymbol(origin, path.Type, path.Parts[path.Parts.Length - 1], symbol)
+            ? LowerSymbol(origin, path.Type, path.Parts[path.Parts.Length - 1], symbol, path.Syntax)
             : new CoreUnresolved(origin, path.Type, $"`{string.Join(".", path.Parts)}` resolves to nothing", []);
     }
 
@@ -221,15 +276,28 @@ internal sealed partial class CoreLowerer
 
     /// <summary>The number of leading parts of each prefix of <paramref name="path"/> that names an option a presence
     /// test proves holds a value, such as <c>N</c> in <c>N != None &amp;&amp; N.Length &gt; 0</c>.</summary>
-    private HashSet<int> GuardedSegments(BoundPath path)
+    private HashSet<int> GuardedSegments(BoundPath path) => GuardedSegments(path.Location, path.Parts.Length);
+
+    private HashSet<int> GuardedSegments(SourceLocation location, int parts)
     {
         _guarded ??= GuardedPaths.Typed(
             _analysis.Module, _analysis,
             GuardedPaths.FindCandidates(_analysis.Module, _analysis.BuiltOver.Count > 0 ? _analysis.BuiltOver : [_analysis.Module]));
-        return _guarded.TryGetValue(path.Location, out var expansion) && expansion.PartCount == path.Parts.Length
+        return _guarded.TryGetValue(location, out var expansion) && expansion.PartCount == parts
             ? [.. expansion.At.Select((at, inserted) => at - inserted)]
             : [];
     }
+
+    /// <summary>The arguments of a receiver call written as one dotted name, its receiver read through the value it
+    /// holds when a presence test proves the receiver, an option, holds one.</summary>
+    private ImmutableArray<CoreExpr> PresentReceiver(BoundCall call, ImmutableArray<CoreExpr> arguments) =>
+        call.Receiver is not null && arguments.Length > 0
+        && call.Syntax is CallExpr { Target: QualifiedIdentifierExpr dotted }
+        && arguments[0] is { Type: { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] } } receiver
+        && receiver is not CoreOptionValue
+        && GuardedSegments(dotted.Location, dotted.Parts.Count).Contains(dotted.Parts.Count - 1)
+            ? arguments.SetItem(0, new CoreOptionValue(receiver.Origin, payload, receiver))
+            : arguments;
 
     /// <summary>A field of the value <paramref name="owner"/> names, typed as the field.</summary>
     private CoreMember FieldOf(CoreOrigin origin, CoreExpr owner, string field, BoundType? type) =>
@@ -369,8 +437,9 @@ internal sealed partial class CoreLowerer
         {
             case BoundVariantSymbol variant:
             {
-                var fields = VariantFields(variant.Owner, variant.Name);
-                return new CoreCaseConstruct(origin, type, variant.Owner, variant.Name, [.. call.AllArguments.Select((argument, i) =>
+                var owner = AliasOwnerOf(variant, HirBinder.Unwrap(call.Callee).Syntax) ?? variant.Owner;
+                var fields = VariantFields(owner, variant.Name);
+                return new CoreCaseConstruct(origin, type, owner, variant.Name, [.. call.AllArguments.Select((argument, i) =>
                 {
                     var value = LowerExpr(argument);
                     return new CoreFieldValue(CoreOrigin.Of(argument), fields is not null && i < fields.Count ? fields[i].Name : null, value.Type, value);
@@ -386,14 +455,14 @@ internal sealed partial class CoreLowerer
                 return new CoreAliasCreate(origin, type, aliasRef, argument, handled ? CoreCheckFailure.Handled : FailureOf([aliasRef]));
             }
             case BoundDeclarationSymbol declaration:
-                return new CoreCall(origin, type, declaration, declaration.Name, [.. call.AllArguments.Select(LowerExpr)], form)
+                return new CoreCall(origin, type, declaration, declaration.Name, PresentReceiver(call, [.. call.AllArguments.Select(LowerExpr)]), form)
                 {
                     Callee = CalleeOf(declaration),
                 };
             case BoundIntrinsicSymbol intrinsic:
-                return Intrinsic(call, intrinsic.Name, call.ReceiverType, [.. call.AllArguments.Select(LowerExpr)], form);
+                return Intrinsic(call, intrinsic.Name, call.ReceiverType, PresentReceiver(call, [.. call.AllArguments.Select(LowerExpr)]), form);
             case BoundMemberSymbol member:
-                return Intrinsic(call, member.Name, member.Owner ?? call.ReceiverType, [.. call.AllArguments.Select(LowerExpr)], form);
+                return Intrinsic(call, member.Name, member.Owner ?? call.ReceiverType, PresentReceiver(call, [.. call.AllArguments.Select(LowerExpr)]), form);
             case BoundTransitionSymbol transition:
                 return new CoreTransitionCall(origin, type, transition.Owner, transition.Name, [.. call.AllArguments.Select(LowerExpr)]);
             case BoundParameterSymbol or BoundLocalSymbol or BoundLambdaParameterSymbol or BoundPatternBinderSymbol or BoundForallBinderSymbol:
@@ -533,6 +602,8 @@ internal sealed partial class CoreLowerer
     {
         var origin = CoreOrigin.Of(record);
         var type = record.Type;
+        if (record.Written.Syntax is TypeRef writtenType && WrittenCase(writtenType, type) is { } written)
+            return new CoreCaseConstruct(origin, type, written.Owner, written.Case, [.. record.Fields.Select(field => LowerFieldValue(field, null))]);
         if (record.Written.Type?.Identity is BoundTypeIdentity.Case @case)
         {
             var owner = _analysis.BindTypeIn(TypeRef.Simple(@case.UnionName), @case.ModuleName) ?? type;
@@ -544,6 +615,33 @@ internal sealed partial class CoreLowerer
             return new CoreCaseConstruct(origin, type, owner, typed.CaseName, [.. record.Fields.Select(field => LowerFieldValue(field, null))]);
         }
         return new CoreRecord(origin, type, [.. record.Fields.Select(field => LowerFieldValue(field, type))], record.Bare, RecheckOf(type));
+    }
+
+    /// <summary>The union and the case a construction written as <c>Union.Case { … }</c> names, or null when the
+    /// written name names no case.</summary>
+    /// <remarks>A name the analysis types as no declaration of its own, such as a bare case name a transition targets
+    /// or a case of an owner its import qualifies, names a case of <paramref name="slot"/>, the union the value
+    /// fills.</remarks>
+    private (BoundType Owner, string Case)? WrittenCase(TypeRef written, BoundType? slot)
+    {
+        var dot = written.Name.LastIndexOf('.');
+        var caseName = dot < 0 ? written.Name : written.Name.Substring(dot + 1);
+        BoundType? union = null;
+        if (dot > 0)
+        {
+            var owner = written.Name.Substring(0, dot);
+            if (owner.EndsWith(".Variants", StringComparison.Ordinal))
+                owner = owner.Substring(0, owner.Length - ".Variants".Length);
+            union = _analysis.BindType(new TypeRef(owner, written.TypeArgs, written.Location));
+        }
+        if (union is null && slot is not null && _analysis.BindType(written) is null)
+            union = slot;
+        if (union is null
+            || _analysis.ResolveBaseType(union)?.Base is not { } resolved
+            || _analysis.VariantDomainOf(resolved, _analysis.VariantInjectionScope()) is not { } domain
+            || !domain.Declares(caseName))
+            return null;
+        return (resolved, domain.CaseName(caseName));
     }
 
     private CoreFieldValue LowerFieldValue(BoundFieldInit field, BoundType? owner)

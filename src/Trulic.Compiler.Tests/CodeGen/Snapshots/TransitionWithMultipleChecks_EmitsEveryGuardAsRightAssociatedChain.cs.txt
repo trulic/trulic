@@ -12,10 +12,10 @@
                 return self.Status switch
                 {
                     DocStatus.Variants.Draft =>
-                        (((__line = 20) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? !(((__line = 21) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(1, 0, 1, (!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual(Title, ""))))))
+                        (((__line = 20) >= 0 && global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? !(((__line = 21) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(1, 0, 1, (!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(self.Title, ""))))))
                             ? global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.Rejected(DocError.BadTitle))
                             :
-                        !(((__line = 22) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(2, 0, 1, (!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual(Body, ""))))))
+                        !(((__line = 22) >= 0 && (global::Trulic.Runtime.Internal.Verification.VerificationContext.RecordGuard(2, 0, 1, (!global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(self.Body, ""))))))
                             ? global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.Rejected(DocError.BadBody))
                             :
                         global::Trulic.Runtime.Result.Ok<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(self with { Status = ((__line = 20) >= 0 ? DocStatus.Published : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),

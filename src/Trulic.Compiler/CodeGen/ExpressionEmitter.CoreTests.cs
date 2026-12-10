@@ -40,7 +40,18 @@ internal sealed partial class ExpressionEmitSession
             SubjectEmits = decision.Handling is { SubjectEmits: true };
         }
 
+        /// <summary>A scope over values a transition's arm tests: the state, and the fact a fact's case takes.</summary>
+        public DecisionScope(IEnumerable<KeyValuePair<CoreLocal, Held>> scrutinees)
+        {
+            foreach (var scrutinee in scrutinees)
+                _scrutinees[scrutinee.Key] = scrutinee.Value;
+            CoreValues = true;
+        }
+
         public bool SubjectEmits { get; }
+
+        /// <summary>Whether a pattern's value is written from its core IR rather than from its syntax.</summary>
+        public bool CoreValues { get; init; }
 
         public Held Scrutinee(CoreLocal local) =>
             _scrutinees.TryGetValue(local, out var held)
@@ -117,6 +128,15 @@ internal sealed partial class ExpressionEmitSession
     {
         private readonly Dictionary<(CoreExpr Value, string Narrowing), Held> _narrowed = [];
 
+        /// <summary>Reads <paramref name="tested"/> narrowed to <paramref name="narrowedType"/> as <paramref name="code"/>,
+        /// a value a pattern outside the tests already narrowed.</summary>
+        public void Seed(CoreExpr tested, BoundType? narrowedType, string code)
+        {
+            _narrowed[(tested, NarrowingKey(narrowedType))] = new Held(code, narrowedType);
+            if (narrowedType?.Identity is BoundTypeIdentity.Case @case)
+                _narrowed[(tested, CaseKey(@case.CaseName))] = new Held(code, narrowedType);
+        }
+
         public void Add(CoreTest test, List<string> into)
         {
             switch (test)
@@ -157,6 +177,12 @@ internal sealed partial class ExpressionEmitSession
                     return;
                 case CoreResultTest result:
                     into.Add($"{(result.IsError ? "" : "!")}{Read(result.Value).Code}.IsError");
+                    return;
+                case CoreEqualsTest equals when scope.CoreValues:
+                    into.Add(emitter.CoreEqualsCondition(Into(Read(equals.Value)), equals.Expected));
+                    return;
+                case CoreCompareTest compare when scope.CoreValues:
+                    into.Add(emitter.CoreCompareCondition(Into(Read(compare.Value)), OperatorOf(compare.Operator), compare.Operand));
                     return;
                 case CoreEqualsTest equals:
                     into.Add(emitter.EqualsCondition(Into(Read(equals.Value)), PatternValue(equals.Expected, scope)));
@@ -330,6 +356,44 @@ internal sealed partial class ExpressionEmitSession
         var sign = !isWhole && operand is UnaryExpr { Operator: "-" } ? "-" : "";
         return $"((global::Trulic.Runtime.Rational)({value.Code})) {op} global::Trulic.Runtime.Rational.ParseExact(\"{sign}{digits}\")";
     }
+
+    /// <summary>The test that <paramref name="value"/> equals the pattern value <paramref name="expected"/>.</summary>
+    private string CoreEqualsCondition(Held value, CoreExpr expected)
+    {
+        if (CorePatternLiteral(expected) is { } literal)
+            return EqualsCondition(value, literal);
+        return ComputedCondition(value, "==", expected)
+            ?? $"global::System.Object.Equals({value.Code}, {Value(expected)})";
+    }
+
+    /// <summary>The test that <paramref name="value"/> compares by <paramref name="op"/> with the pattern value
+    /// <paramref name="operand"/>.</summary>
+    private string CoreCompareCondition(Held value, string op, CoreExpr operand)
+    {
+        if (CorePatternLiteral(operand) is { } literal)
+            return CompareCondition(value, op, literal);
+        return ComputedCondition(value, op, operand) ?? $"{value.Code} {op} {Value(operand)}";
+    }
+
+    /// <summary>A number tested against a number a pattern computes: both compare exactly as a <c>Rational</c>, the
+    /// tested number read below its alias layers and the computed one before any conversion to the tested type. Null
+    /// when either is no number.</summary>
+    private string? ComputedCondition(Held value, string op, CoreExpr operand) =>
+        PatternNumericType(value.Type) is not null && Stripped(operand) is CoreBinary computed
+            ? $"((global::Trulic.Runtime.Rational)({ScalarRead(value.Type, value.Code)})) {op} ((global::Trulic.Runtime.Rational)({Value(computed)}))"
+            : null;
+
+    /// <summary>The literal, negated or not, a pattern value is below its conversions, or null.</summary>
+    private static Ast.AstNode? CorePatternLiteral(CoreExpr lowered) => lowered switch
+    {
+        CoreConversion conversion => CorePatternLiteral(conversion.Operand),
+        CoreLanding landing => CorePatternLiteral(landing.Operand),
+        CoreLiteral literal => new LiteralExpr(literal.Kind, literal.Value, literal.Origin.Location) { End = literal.Origin.End },
+        CoreUnary { Operator: CoreUnaryOperator.Negate, Operand: var operand } negated
+            when CorePatternLiteral(operand) is LiteralExpr literal =>
+            new UnaryExpr("-", literal, negated.Origin.Location) { End = negated.Origin.End },
+        _ => null,
+    };
 
     /// <summary>The literal a pattern compares with, as the core IR lowers it below the conversion to the tested
     /// value's slot, or the written node of any other value.</summary>

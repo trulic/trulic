@@ -154,7 +154,7 @@ public sealed partial class CoreLowererTests
         Assert.Equal("String", CoreWalk.DescendantsAndSelf(nested).OfType<CoreIntrinsicCall>().Single().Owner?.Type.Format());
 
         var check = Assert.Single(Declaration<CoreShape>(Lower(Narrowing), "Holder").Checks);
-        Assert.Equal("check ((self.N != None) && (self.N.value.!Length > 0)) else ValidationError.Worse", CoreText.Of(check));
+        Assert.Equal("check ((self.N != None) && (self.N.value.!Length > 0)) else Bad.Worse", CoreText.Of(check));
     }
 
     /// <summary>A called function's contract names the owner of a member channel and every channel of a written union.</summary>

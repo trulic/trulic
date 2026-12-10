@@ -451,6 +451,7 @@ public class ExpressionEmitterTests
     {
         var source = """
             module Test.Expr
+            pure Calc(a: Integer): Integer { return a; }
             pure Fn(a: Integer): Integer
             {
               return Calc(a);

@@ -202,14 +202,54 @@ internal sealed partial class HirBinder
     private BoundCall BindCall(CallExpr call, BoundType? type)
     {
         var receiverType = _typed.ReceiverOf(call);
+        BoundSymbol? onCase = null;
+        if (receiverType is null && CaseReceiverCall(call) is { } caseCall)
+            (receiverType, onCase) = caseCall;
         var callee = receiverType is not null && call.Target is QualifiedIdentifierExpr dotted
             && DottedReceiver(dotted, receiverType) is { } head
             ? Register(new BoundMemberAccess(dotted, TypeOf(dotted), head, dotted.Parts[dotted.Parts.Count - 1], SymbolOf(dotted)))
             : BindExpr(call.Target);
         var arguments = call.Arguments.Select(BindExpr).ToImmutableArray();
         var receiver = receiverType is not null && Unwrap(callee) is BoundMemberAccess member ? member.Object : null;
-        var target = SymbolOf(call) ?? SymbolFrom(_typed.ReceiverFunctionOf(call)) ?? BoundModule.SymbolOf(Unwrap(callee));
-        return new BoundCall(call, type, callee, arguments, target, receiver, receiverType);
+        var target = onCase ?? SymbolOf(call) ?? SymbolFrom(_typed.ReceiverFunctionOf(call)) ?? BoundModule.SymbolOf(Unwrap(callee));
+        return new BoundCall(call, type, callee, arguments, Imported(target), receiver, receiverType);
+    }
+
+    /// <summary><paramref name="symbol"/>, a declaration named through the qualifier an import gives its module, such as
+    /// <c>R.Item</c>, as a declaration of the module the import names. The calling module's own imports decide what the
+    /// qualifier names, whatever other module shares its spelling; an import of a module the analysis was not given
+    /// names it where no module of that spelling is known.</summary>
+    private BoundSymbol? Imported(BoundSymbol? symbol)
+    {
+        if (symbol is not BoundDeclarationSymbol declaration || declaration.Module == _analysis.Module.Name)
+            return symbol;
+        var named = _analysis.ImportBindings.ModuleOf(declaration.Module)
+            ?? (_analysis.ModuleNamed(declaration.Module) is null
+                ? _analysis.Module.Imports.FirstOrDefault(import => ImportBindings.QualifiersOf(import).Contains(declaration.Module))?.ModulePath
+                : null);
+        return named is null || named == declaration.Module ? symbol : declaration with { Module = named };
+    }
+
+    /// <summary>A call of a visible function on a case or an enum member written as one dotted name, such as
+    /// <c>Color.Red.Describe()</c>: the owner the receiver has, and the function whose first parameter takes it.</summary>
+    private (BoundType Receiver, BoundSymbol Function)? CaseReceiverCall(CallExpr call)
+    {
+        if (call.Target is not QualifiedIdentifierExpr { Parts.Count: > 2 } dotted
+            || _typed.PathPrefixCaseOf(dotted.Location) is not { } named
+            || named.Parts != dotted.Parts.Count - 1
+            || _analysis.ResolveBaseType(named.Case.Owner)?.Base is not { } owner)
+            return null;
+        var name = dotted.Parts[dotted.Parts.Count - 1];
+        var lookup = _analysis.BuiltOver.Count > 0 ? ModuleVisibility.BuildModuleLookup(_analysis.BuiltOver) : null;
+        foreach (var (declaration, module) in ModuleVisibility.VisibleDeclarations(_analysis.Module, _analysis.BuiltOver, lookup))
+        {
+            if (declaration is FunctionDecl { Params.Count: > 0 } function && function.Name == name
+                && _analysis.BindTypeIn(function.Params[0].Type, module.Name) is { } first
+                && _analysis.ResolveBaseType(first)?.Base is { } taken
+                && ModuleAnalysis.SameType(taken, owner))
+                return (named.Case.Owner, new BoundDeclarationSymbol(module.Name, function.Name));
+        }
+        return null;
     }
 
     /// <summary>The receiver of a receiver call written as one dotted name, such as <c>Text.Len()</c> or
@@ -221,13 +261,19 @@ internal sealed partial class HirBinder
         if (count < 1)
             return null;
         var head = PathHeadOf(dotted);
-        if (head is not (BoundParameterSymbol or BoundLocalSymbol or BoundLambdaParameterSymbol or BoundPatternBinderSymbol
-            or BoundForallBinderSymbol or BoundFieldSymbol or BoundCapabilitySymbol))
-            return null;
         var end = dotted.PartSpan(count - 1)?.End ?? new SourceLocation(
             dotted.Location.Line, dotted.Location.Column + string.Join(".", dotted.Parts.Take(count)).Length);
         var start = dotted.PartSpan(0)?.Start ?? dotted.Location;
         var type = _typed.PathPrefixTypeOf(dotted.Location, count) ?? receiverType;
+        if (head is not (BoundParameterSymbol or BoundLocalSymbol or BoundLambdaParameterSymbol or BoundPatternBinderSymbol
+            or BoundForallBinderSymbol or BoundFieldSymbol or BoundCapabilitySymbol))
+        {
+            // A case or an enum member named by every part but the last, such as `Color.Red.Describe()`.
+            if (count < 2 || _typed.PathPrefixCaseOf(dotted.Location) is not { } named || named.Parts != count)
+                return null;
+            var member = new QualifiedIdentifierExpr([.. dotted.Parts.Take(count)], start) { End = end };
+            return Register(new BoundPath(member, type, [.. member.Parts], head, new BoundVariantSymbol(named.Case.Owner, named.Case.Name)));
+        }
         if (count == 1)
         {
             var written = new IdentifierExpr(dotted.Parts[0], start) { End = end };

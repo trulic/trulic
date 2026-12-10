@@ -130,7 +130,7 @@ public static class ConfigSeverityPolicyFunctions
     {
         #line default
         #line 158 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
-        long @__trulic_match_column3 = band;
+        long @__trulic_match_column3 = ((long)(band));
         string @__trulic_match_column4 = code;
         {
             if (@__trulic_match_column3 is 1L)

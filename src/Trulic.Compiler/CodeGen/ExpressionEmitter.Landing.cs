@@ -123,17 +123,6 @@ internal sealed partial class ExpressionEmitSession
                 + $"static (object __k) => __k is {string.Join(" or ", accepted)})";
     }
 
-    private string? AliasRejectionValue(AstNode error)
-    {
-        if (error is ConstructExpr || _callerChannels is not { } channels)
-            return null;
-        var scope = _emittingScope ?? new RejectionScope(
-            new VariantDomainIndex(
-                [.. channels.Groups.Where(g => !g.IsAliasRejection)], [.. channels.Groups.Where(g => g.IsAliasRejection)]),
-            ImportBindings.Empty);
-        return OwnedValue(RejectionHeads.OwnedRejectionAt(error, new RejectionHeadSite(Channels: channels), scope));
-    }
-
     private string? UnclosedAliasRejectionValue(AstNode error) =>
         error is ConstructExpr || _emittingScope is not { } scope
             ? null

@@ -172,8 +172,8 @@ public static class MatchPatternPolicyFunctions
     {
         #line default
         #line 206 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-        ScalarClass @__trulic_match_column2 = literal;
-        ScalarClass @__trulic_match_column3 = subject;
+        global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_column2 = literal;
+        global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass @__trulic_match_column3 = subject;
         {
             if (@__trulic_match_column2 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified)
                 return LiteralPatternFit.Undetermined;

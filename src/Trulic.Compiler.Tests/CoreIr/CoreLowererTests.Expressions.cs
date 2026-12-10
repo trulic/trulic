@@ -195,7 +195,7 @@ public sealed partial class CoreLowererTests
     {
         var check = Assert.Single(Declaration<CoreShape>(Lower(Expressions), "Order").Checks);
 
-        Assert.Equal("check (self.Items.!Length > 0) else ValidationError.NonPositive", CoreText.Of(check));
+        Assert.Equal("check (self.Items.!Length > 0) else Bad.NonPositive", CoreText.Of(check));
         var field = Assert.Single(CoreWalk.DescendantsAndSelf(check).OfType<CoreMember>());
         Assert.Equal("List<Integer>", field.Type?.Type.Format());
     }

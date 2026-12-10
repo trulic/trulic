@@ -24,57 +24,6 @@ internal sealed partial class ExpressionEmitSession
     private sealed record StagedDecision(
         int BranchId, IReadOnlyList<OrderedSubject> Subjects, IReadOnlyList<OrderedArm> Arms, string? Matched, bool Direct = false);
 
-    /// <summary>Writes a <c>match</c> or a <c>table</c> whose value the body returns: each live arm or row tests the
-    /// scrutinees in a block of its own and returns its value.</summary>
-    private void WriteDecisionReturn(IndentedCodeWriter writer, CoreDecision decision, AstNode written, StatementFrame frame)
-    {
-        var staged = StageDecision(decision, written, flagged: false);
-        WriteSubjects(writer, staged.Subjects);
-        foreach (var arm in staged.Arms)
-        {
-            var test = arm.Test();
-            var result = EmitRecordedOutcome(staged.BranchId, arm.Index, arm.Body,
-                body => EmitResultOk(
-                    body is ExprStatement { Expression: var expression } ? expression : body,
-                    frame.ReturnType, frame.ErrorType));
-            using (writer.Block())
-            {
-                writer.WriteRenderedLine($"if ({test})");
-                using (writer.Indent())
-                    writer.WriteRenderedLine($"return {ReturnOperand(result)};");
-            }
-        }
-        writer.WriteLine($"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
-    }
-
-    /// <summary>Writes a <c>match</c> or a <c>table</c> whose value a <c>let</c> holds: the first live arm or row whose
-    /// test holds assigns its value to <paramref name="target"/>.</summary>
-    private void WriteDecisionAssignment(
-        IndentedCodeWriter writer, CoreDecision decision, AstNode written, string target, Func<AstNode, string> emitArm)
-    {
-        var staged = StageDecision(decision, written, flagged: true);
-        var matched = staged.Matched!;
-        WriteSubjects(writer, staged.Subjects);
-        writer.WriteLine($"bool {matched} = false;");
-        foreach (var arm in staged.Arms)
-        {
-            var test = arm.Test();
-            var result = EmitRecordedOutcome(staged.BranchId, arm.Index, arm.Body, emitArm);
-            using (writer.Block())
-            {
-                writer.WriteRenderedLine($"if (!{matched} && ({test}))");
-                using (writer.Block())
-                {
-                    writer.WriteLine($"{matched} = true;");
-                    writer.WriteRenderedLine($"{target} = {result};");
-                }
-            }
-        }
-        writer.WriteLine($"if (!{matched})");
-        using (writer.Indent())
-            writer.WriteLine($"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
-    }
-
     /// <summary>Stages <paramref name="written"/> from <paramref name="decision"/>: a <c>match</c> binds its one
     /// scrutinee and a <c>table</c> one per column, and each live arm or row takes the branch that lowers it. In a value
     /// position (<paramref name="value"/>) a decision over one boolean scrutinee with a <c>true</c> and a <c>false</c>

@@ -17,9 +17,16 @@ public static class FunctionEmitter
         string? moduleName = null,
         string? sourceFile = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
-        IReadOnlyDictionary<string, string>? docCrefs = null)
+        IReadOnlyDictionary<string, string>? docCrefs = null,
+        ModuleDecl? module = null)
     {
-        var session = CodeGenSession.ForDeclarations(null, [decl], moduleName);
+        // The function lowers in the module that declares it, so a call, an error or an event it names resolves.
+        var session = module is null ? CodeGenSession.ForDeclarations(null, [decl], moduleName) : CodeGenSession.ForModule(module);
+        if (module is not null && session.Core?.Source is { } hir)
+        {
+            session.Expressions.SetTypes(hir.Analysis, hir);
+            session.Common.SetTypeAnalysis(hir.Analysis);
+        }
         return Emit(decl, rejectingFunctions, inferredEmits, context, moduleName, sourceFile, calleeCapabilities, docCrefs,
             session);
     }
@@ -34,6 +41,7 @@ public static class FunctionEmitter
         IReadOnlyDictionary<string, string>? docCrefs,
         CodeGenSession session)
     {
+        using var functionsClass = session.Expressions.InFunctionsClass();
         var writer = new IndentedCodeWriter(level: 1);
         var returnType = BuildReturnType(session, decl, inferredEmits, context, out var emitsType);
         var paramStr = string.Join(", ", BuildParameterList(session, decl, context));
@@ -75,7 +83,7 @@ public static class FunctionEmitter
                 session.Expressions.SetCallerChannels(ChannelsOf(session, decl), isUnion: false);
                 session.Expressions.SetOwnEmits(inferredEmits);
                 session.Expressions.SetIntentsBagInScope(true);
-                try { EmitExternWrapperBody(session, writer, decl, implName, implReturnType, context, moduleName, rejectingFunctions); }
+                try { EmitExternWrapperBody(session, writer, decl, CoreFunctionOf(session, decl), implName, implReturnType, context, moduleName, rejectingFunctions); }
                 finally
                 {
                     session.Expressions.SetRejectsSourceName(null);
@@ -253,6 +261,7 @@ public static class FunctionEmitter
         CodeGenSession session,
         IndentedCodeWriter writer,
         FunctionDecl decl,
+        CoreFunction core,
         string implName,
         string implReturnType,
         EmitContext? context,
@@ -282,14 +291,16 @@ public static class FunctionEmitter
         {
             var successType = session.Common.ResolveType(ExternContracts.GetSuccessType(decl), context);
             var resolvedErrorType = session.Common.ResolveType(errorType, context);
-            foreach (var check in decl.Checks)
+            var body = CoreLocalNames.ForFunction(new CoreEmitContext(session.Core!, writer, context), core);
+            using var inBody = session.Expressions.InBody(body);
+            foreach (var check in core.Checks)
             {
-                writer.WriteRenderedLine($"if (!({session.Expressions.EmitCheckCondition(check.Condition)}))");
+                writer.WriteRenderedLine($"if (!({session.Expressions.CoreGuard(check.Condition, BranchSiteKind.Check)}))");
                 using (writer.Block())
                 {
                     writer.WriteLine($"{EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainIntent}> __intents = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainIntent}>();");
-                    session.Expressions.WriteCheckRejection(
-                        writer, check.RejectsExpr, new ExpressionEmitSession.StatementFrame(successType, resolvedErrorType, rejectingFunctions));
+                    session.Expressions.WriteCoreCheckRejection(
+                        writer, check.Rejects, new ExpressionEmitSession.StatementFrame(successType, resolvedErrorType, rejectingFunctions));
                 }
             }
             Returns("__result", $"{implName}({args})");
@@ -456,26 +467,27 @@ public static class FunctionEmitter
             : resultReturnType;
         session.Expressions.SetStatementLineRecording(false);
         var guardFrame = new ExpressionEmitSession.StatementFrame(guardReturnType, resultErrorType, rejectingFunctions);
-        Framed(guardReturnType, leaves: true).WriteLandingCatch(core.ChecksNeedLandingCatch, _ =>
+        Framed(guardReturnType, leaves: true).WriteLandingCatch(core.ChecksNeedLandingCatch, framed =>
         {
-            for (var clause = 0; clause < decl.Checks.Count; clause++)
+            using var inBody = session.Expressions.InBody(framed);
+            for (var clause = 0; clause < core.Checks.Length; clause++)
             {
-                var check = decl.Checks[clause];
+                var check = core.Checks[clause];
                 if (recordsCall && clause > 0)
                     writer.WriteLine($"__stage = {clause};");
-                writer.WriteRenderedLine($"if (!({session.Expressions.EmitCheckCondition(check.Condition)}))");
+                writer.WriteRenderedLine($"if (!({session.Expressions.CoreGuard(check.Condition, BranchSiteKind.Check)}))");
                 using (writer.Block())
                 {
                     if (resultReturnType is null)
                     {
                         // No rejects clause: the check throws the rejection it names.
-                        writer.WriteRenderedLine($"{session.Expressions.EmitUnclosedCheckRejection(check.RejectsExpr)};");
+                        writer.WriteRenderedLine($"{session.Expressions.CoreUnclosedCheckRejection(check.Rejects)};");
                         continue;
                     }
                     session.Expressions.SetReturnExit(exitOpen);
                     try
                     {
-                        session.Expressions.WriteCheckRejection(writer, check.RejectsExpr, guardFrame);
+                        session.Expressions.WriteCoreCheckRejection(writer, check.Rejects, guardFrame);
                     }
                     finally { session.Expressions.SetReturnExit(null); }
                 }
@@ -487,7 +499,7 @@ public static class FunctionEmitter
         var coreBody = core.Body ?? throw new InvalidOperationException($"function '{decl.Name}' has no core IR body");
         var bodyFrame = new ExpressionEmitSession.StatementFrame(
             resultReturnType, resultErrorType, rejectingFunctions, firstTemp: guardFrame.Temps);
-        void WriteBody(CoreEmitContext framed) => session.Expressions.WriteBlock(framed, coreBody.Block, decl.Body!, bodyFrame);
+        void WriteBody(CoreEmitContext framed) => session.Expressions.WriteCoreBlock(framed, coreBody.Block, bodyFrame);
 
         if (emitsType is not null)
         {

@@ -18,8 +18,10 @@ public class CSharpEmitterTests
         return string.Join("\n", EmitAll(source).Select(o => o.SourceText));
     }
 
+    /// <summary>A value the core IR cannot give a form, such as an argument naming nothing, stops the emission at that
+    /// value rather than writing a call around it.</summary>
     [Fact]
-    public void KnownIntrinsicWithIncompleteConversionPlan_FailsBeforeDeclaredCallLowering()
+    public void ValueWithNoCoreForm_FailsTheEmission()
     {
         var error = Assert.Throws<InvalidOperationException>(() => EmitAll("""
             module Test.UnreadyIntrinsic
@@ -29,7 +31,7 @@ public class CSharpEmitterTests
             }
             """));
 
-        Assert.Equal("Intrinsic 'startsWith' has no complete conversion plan.", error.Message);
+        Assert.Contains("`missing` resolves to nothing", error.Message);
     }
 
     [Fact]

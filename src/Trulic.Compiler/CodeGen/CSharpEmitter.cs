@@ -39,21 +39,13 @@ public static class CSharpEmitter
         internal required Dictionary<string, string> BoundTypeNamespaces { get; init; }
         internal required IReadOnlyDictionary<string, string> DocCrefs { get; init; }
         internal required ModuleAnalysis SourceAnalysis { get; init; }
+        /// <summary>The intrinsic operations of the module, which the manifest emitter reads its verify rows with.</summary>
         internal required IReadOnlyDictionary<IntrinsicOperations.Site, IntrinsicOperations.Found> SourceIntrinsicOperations { get; init; }
-        /// <summary>The typed IR of the written module, which the emitters read each written value's type from.</summary>
+        /// <summary>The typed IR of the module.</summary>
         internal required Hir.BoundModule Hir { get; init; }
-        /// <summary>The module lowered to the core IR, from the written module.</summary>
+        /// <summary>The module lowered to the core IR, which every value the emitters write comes from.</summary>
         internal required CoreIr.CoreModule Core { get; init; }
         internal required CoreLocalNames LocalNames { get; init; }
-        internal required ModuleAnalysis EmissionAnalysis { get; init; }
-        internal required IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site> ValueHeadedQualifiedNames { get; init; }
-        internal required IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site> BuiltInHeadedQualifiedNames { get; init; }
-        internal required Dictionary<string, IReadOnlyList<FieldDecl>> ConstructFieldTypes { get; init; }
-        internal required IReadOnlyDictionary<SourceLocation, string> Spellings { get; init; }
-        internal required IReadOnlyDictionary<SourceLocation, string> Operands { get; init; }
-        internal required IReadOnlyDictionary<TemporalMembers.Site, string> TimeComponents { get; init; }
-        internal required IReadOnlyDictionary<TemporalMembers.Site, string> TimeRejections { get; init; }
-        internal required IReadOnlyDictionary<BytesMembers.Site, string> BytesMembers { get; init; }
         internal required IReadOnlyCollection<string> OwnedInCSharp { get; init; }
         internal required IReadOnlyCollection<string> MemberNames { get; init; }
     }
@@ -120,44 +112,10 @@ public static class CSharpEmitter
                 StringComparer.Ordinal);
         var docCrefs = skipDocCrefs ? EmptyDocCrefs : XmlDocMarkdown.CrefsOf(module, allModules, config);
         var source = module;
-        module = UfcsRewriter.RewriteModule(
-            module,
-            allModules: allModules,
-            moduleLookup: lookupForNamespaces,
-            importedFunctionClasses: importedFunctionClasses,
-            aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses,
-            declaringNamespaces: boundTypeNamespaces,
-            csharpEmission: true,
-            calleeEmits: calleeEmits);
         var sourceAnalysis = Analysis.ModuleAnalysis.Build(source, allModules ?? [source]);
-        sourceAnalysis.HandlingForms = Analysis.RejectionSites.HandlingFormsByLocation(module);
         var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(source, sourceAnalysis);
         var hir = Hir.HirBinder.Bind(source, allModules ?? [source]);
         var core = CoreIr.CoreLowerer.Lower(hir);
-        var emissionScope = (allModules ?? [module])
-            .Where(candidate => !string.Equals(candidate.Name, module.Name, StringComparison.Ordinal))
-            .Prepend(module)
-            .ToList();
-        var emissionAnalysis = Analysis.ModuleAnalysis.Build(module, emissionScope);
-        var valueHeaded = Analysis.Binding.ValueHeadedQualifiedNames.Collect(module, emissionAnalysis);
-        var builtInHeaded = Analysis.Binding.BuiltInHeadedQualifiedNames.Collect(module, emissionAnalysis);
-        var constructFieldTypes = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
-        foreach (var m in allModules ?? (IReadOnlyList<ModuleDecl>)[module])
-        {
-            foreach (var d in m.Declarations)
-            {
-                var (fieldOwner, ownedFields) = d switch
-                {
-                    ShapeDecl s => (s.Name, (IReadOnlyList<FieldDecl>?)s.Fields),
-                    EntityDecl e => (e.Name, e.Fields),
-                    _ => (null, null),
-                };
-                if (fieldOwner is not null && ownedFields is not null && !constructFieldTypes.ContainsKey(fieldOwner))
-                    constructFieldTypes[fieldOwner] = ownedFields;
-            }
-        }
-        var (spellings, operands, timeComponents, timeRejections, bytesMembers, _) =
-            Analysis.ScalarLiteralOperands.EmitMaps(module, emissionAnalysis);
         var ownedInCSharp = Analysis.VariantDomains.BuiltInNamesOwnedInCSharp(
             module, lookupForNamespaces ?? Analysis.ModuleVisibility.BuildModuleLookup([module]));
         var memberNames = EmittedMemberNames(module, allModules);
@@ -178,15 +136,6 @@ public static class CSharpEmitter
             Hir = hir,
             Core = core,
             LocalNames = CoreLocalNames.Of(core),
-            EmissionAnalysis = emissionAnalysis,
-            ValueHeadedQualifiedNames = valueHeaded,
-            BuiltInHeadedQualifiedNames = builtInHeaded,
-            ConstructFieldTypes = constructFieldTypes,
-            Spellings = spellings,
-            Operands = operands,
-            TimeComponents = timeComponents,
-            TimeRejections = timeRejections,
-            BytesMembers = bytesMembers,
             OwnedInCSharp = ownedInCSharp,
             MemberNames = memberNames,
         };
@@ -230,34 +179,23 @@ public static class CSharpEmitter
         var prepared = Prepare(
             module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits,
             skipDocCrefs: true);
-        var rewritten = prepared.Module;
-        var decl = rewritten.Declarations.OfType<FunctionDecl>()
+        var decl = module.Declarations.OfType<FunctionDecl>()
             .FirstOrDefault(f => string.Equals(f.Name, functionName, StringComparison.Ordinal));
         if (decl is null) return null;
 
         var session = new CodeGenSession(isProductionEmit: true, keepAllCheckParameters: keepAllCheckParameters);
         var lookupForNamespaces = prepared.LookupForNamespaces;
         var boundTypeNamespaces = prepared.BoundTypeNamespaces;
-        var emissionAnalysis = prepared.EmissionAnalysis;
         session.UseCore(prepared.Core, prepared.LocalNames);
-        session.Expressions.SetValueHeadedQualifiedNames(prepared.ValueHeadedQualifiedNames);
-        session.Expressions.SetBuiltInHeadedQualifiedNames(prepared.BuiltInHeadedQualifiedNames);
-        session.Expressions.SetConstructFieldTypes(prepared.ConstructFieldTypes);
-        session.Expressions.SetScalarLiteralSpellings(prepared.Spellings);
-        session.Expressions.SetScalarLiteralOperandTypes(prepared.Operands);
-        session.Expressions.SetTemporalMemberShapes(prepared.TimeComponents);
-        session.Expressions.SetTemporalMemberRejections(prepared.TimeRejections);
-        session.Expressions.SetBytesMemberShapes(prepared.BytesMembers);
-        session.Expressions.SetIntrinsicOperations(prepared.SourceIntrinsicOperations);
         session.Expressions.SetTypes(prepared.SourceAnalysis, prepared.Hir);
         session.Expressions.SetBoundTypeNamespaces(boundTypeNamespaces);
         session.Expressions.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
         session.Common.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
         session.Common.SetTypeAnalysis(
-            emissionAnalysis, boundTypeNamespaces,
+            prepared.SourceAnalysis, boundTypeNamespaces,
             memberNames: prepared.MemberNames);
         var visibleDeclaredTypes = ModuleVisibility.VisibleDeclarations(
-                rewritten, allModules, lookupForNamespaces)
+                module, allModules, lookupForNamespaces)
             .Where(entry => entry.Decl is TypeAliasDecl or ShapeDecl or EntityDecl)
             .GroupBy(entry => entry.Decl switch
             {
@@ -271,7 +209,7 @@ public static class CSharpEmitter
                 group => session.Common.ResolveTypeName(group.Key),
                 StringComparer.Ordinal);
         foreach (var aliasName in ModuleVisibility.VisibleDeclarations(
-                     rewritten, allModules, lookupForNamespaces)
+                     module, allModules, lookupForNamespaces)
                  .Where(entry => entry.Decl is TypeAliasDecl)
                  .Select(entry => ((TypeAliasDecl)entry.Decl).Name)
                  .Distinct(StringComparer.Ordinal))
@@ -280,43 +218,43 @@ public static class CSharpEmitter
                 visibleDeclaredTypes, TypeRef.Simple(aliasName));
         }
         session.Expressions.SetDeclaredTypeNames(visibleDeclaredTypes);
-        var variantScopeModules = new List<ModuleDecl> { rewritten };
+        var variantScopeModules = new List<ModuleDecl> { module };
         if (lookupForNamespaces is not null)
-            foreach (var import in rewritten.Imports)
+            foreach (var import in module.Imports)
                 if (lookupForNamespaces.TryGetValue(import.ModulePath, out var imported)
-                    && !ReferenceEquals(imported, rewritten))
+                    && !ReferenceEquals(imported, module))
                     variantScopeModules.Add(imported);
         var variantIndex = session.Expressions.SetVariantScope(
-            Analysis.VariantDomains.BuildIndex(rewritten, allModules, lookupForNamespaces),
+            Analysis.VariantDomains.BuildIndex(module, allModules, lookupForNamespaces),
             Analysis.VariantDomains.BuildIndex(allModules, owner: null),
             variantScopeModules);
         session.Expressions.SetVariantOwnerCSharpNames(
             session.Expressions.BuildVariantOwnerCSharpNames(variantIndex));
         session.Expressions.SetImportedTypesByQualifier(
-            ImportQualifiers.BuildImportedTypesByQualifier(rewritten, lookupForNamespaces),
-            ExpressionEmitSession.BuildHiddenTypesByQualifier(rewritten, lookupForNamespaces));
+            ImportQualifiers.BuildImportedTypesByQualifier(module, lookupForNamespaces),
+            ExpressionEmitSession.BuildHiddenTypesByQualifier(module, lookupForNamespaces));
         session.Expressions.SetCalleeScope(
-            ModuleVisibility.VisibleDeclarations(rewritten, allModules, lookupForNamespaces),
-            rewritten, allModules, lookupForNamespaces);
+            ModuleVisibility.VisibleDeclarations(module, allModules, lookupForNamespaces),
+            module, allModules, lookupForNamespaces);
 
-        var ns = EmitNamespaceResolver.Resolve(rewritten, config);
+        var ns = EmitNamespaceResolver.Resolve(module, config);
         var emitContext = sharedEmitContext ?? EmitContext.Build(allModules);
         var tagTypeNames = new Dictionary<string, string>(StringComparer.Ordinal);
-        var moduleLookupForTags = lookupForNamespaces ?? BuildModuleLookup([rewritten]);
+        var moduleLookupForTags = lookupForNamespaces ?? BuildModuleLookup([module]);
         foreach (var tagName in emitContext.TagDecls.Keys)
         {
-            var declaring = VariantDomains.TypeDeclaringModule(rewritten, tagName, moduleLookupForTags);
+            var declaring = VariantDomains.TypeDeclaringModule(module, tagName, moduleLookupForTags);
             if (declaring is null) continue;
             var emittedTag = EmittedTypeNames.ForTag(tagName);
             var declaringNamespace = EmitNamespaceResolver.Resolve(declaring, config);
-            tagTypeNames[tagName] = string.Equals(declaring.Name, rewritten.Name, StringComparison.Ordinal)
+            tagTypeNames[tagName] = string.Equals(declaring.Name, module.Name, StringComparison.Ordinal)
                 ? emittedTag
                 : $"global::{declaringNamespace}.{emittedTag}";
         }
         session.Common.SetTagTypeNames(tagTypeNames);
 
         var calleeCapabilities =
-            ModuleVisibility.VisibleCalleeCapabilities(rewritten, allModules, lookupForNamespaces);
+            ModuleVisibility.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
         IReadOnlyDictionary<string, string> effectiveRejecting;
         if (rejectingFunctions is not null)
         {
@@ -334,9 +272,9 @@ public static class CSharpEmitter
             effectiveRejecting = map;
         }
 
-        var className = EmittedTypeNames.FunctionsClass(rewritten.Name);
+        var className = EmittedTypeNames.FunctionsClass(module.Name);
         var methodSource = FunctionEmitter.Emit(
-            decl, effectiveRejecting, EmptyDocCrefs, emitContext, rewritten.Name, sourceFile,
+            decl, effectiveRejecting, EmptyDocCrefs, emitContext, module.Name, sourceFile,
             calleeCapabilities, EmptyDocCrefs, session);
         return (ns, className, methodSource);
     }
@@ -367,23 +305,13 @@ public static class CSharpEmitter
         var sourceFile = prepared.SourceFile;
         var boundTypeNamespaces = prepared.BoundTypeNamespaces;
         var docCrefs = prepared.DocCrefs;
-        var emissionAnalysis = prepared.EmissionAnalysis;
         session.UseCore(prepared.Core, prepared.LocalNames);
-        session.Expressions.SetValueHeadedQualifiedNames(prepared.ValueHeadedQualifiedNames);
-        session.Expressions.SetBuiltInHeadedQualifiedNames(prepared.BuiltInHeadedQualifiedNames);
-        session.Expressions.SetConstructFieldTypes(prepared.ConstructFieldTypes);
-        session.Expressions.SetScalarLiteralSpellings(prepared.Spellings);
-        session.Expressions.SetScalarLiteralOperandTypes(prepared.Operands);
-        session.Expressions.SetTemporalMemberShapes(prepared.TimeComponents);
-        session.Expressions.SetTemporalMemberRejections(prepared.TimeRejections);
-        session.Expressions.SetBytesMemberShapes(prepared.BytesMembers);
-        session.Expressions.SetIntrinsicOperations(prepared.SourceIntrinsicOperations);
         session.Expressions.SetTypes(prepared.SourceAnalysis, prepared.Hir);
         session.Expressions.SetBoundTypeNamespaces(boundTypeNamespaces);
         session.Expressions.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
         session.Common.SetBuiltInNamesOwnedInCSharp(prepared.OwnedInCSharp);
         session.Common.SetTypeAnalysis(
-            emissionAnalysis, boundTypeNamespaces,
+            prepared.SourceAnalysis, boundTypeNamespaces,
             memberNames: prepared.MemberNames);
         var visibleDeclaredTypes = ModuleVisibility.VisibleDeclarations(
                 module, allModules, lookupForNamespaces)
