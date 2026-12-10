@@ -1671,8 +1671,8 @@ public sealed class MutationGateTests : IDisposable
     }
 
     // The two hashes of StrengthenedSource's ParcelFee, as the baseline stores them.
-    private const string StrengthenedLogic = "ca58d084829487a7";
-    private const string StrengthenedRows = "f486805461d90eb8";
+    private const string StrengthenedLogic = "c4346c39cd7d0bcb";
+    private const string StrengthenedRows = "0bec7547803c5501";
 
     [Fact]
     public void ANewRow_MutatesTheDeclarationAgain_ThoughItsLogicIsUnchanged()
@@ -1754,7 +1754,7 @@ public sealed class MutationGateTests : IDisposable
 
     // ParcelFee's logic is StrengthenedSource's; only the rows differ.
     private const string WeakLogic = StrengthenedLogic;
-    private const string WeakRows = "7a85fea92bbd4c9a";
+    private const string WeakRows = "4a844555bda3830c";
 
     [Fact]
     public void Trulic3017_DemotedToWarning_DoesNotFailTheBuild()

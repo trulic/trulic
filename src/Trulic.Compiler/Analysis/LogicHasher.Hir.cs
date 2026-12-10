@@ -9,8 +9,8 @@ namespace Trulic.Compiler.Analysis;
 public static partial class LogicHasher
 {
     /// <summary>The logic of a declaration in typed HIR, written as text, and the declarations it refers to. The form
-    /// writes what each node means and leaves out spans, doc comments, <c>because</c> and rationale text, and
-    /// <c>fulfills</c> links. A declaration's <c>verify</c>, <c>forall</c> and <c>example</c> blocks are its
+    /// writes what each node means and leaves out spans, doc comments, <c>because</c> and rationale text,
+    /// <c>fulfills</c> links, and visibility, which evidence keys add where it matters. A declaration's <c>verify</c>, <c>forall</c> and <c>example</c> blocks are its
     /// specification: <see cref="Logic"/> leaves them out and <see cref="Specification"/> writes them.</summary>
     private sealed class HirForm
     {
@@ -298,7 +298,6 @@ public static partial class LogicHasher
                 case BoundFunctionDecl function:
                     _out.Open("function");
                     _out.Text(function.Name);
-                    _out.Number((long)function.Visibility);
                     _out.Number((long)function.Kind);
                     Nodes(function.Parameters);
                     Node(function.ReturnType);
@@ -313,7 +312,6 @@ public static partial class LogicHasher
                 case BoundRecordDecl record:
                     _out.Open(record is BoundEntityDecl ? "entity" : "shape");
                     _out.Text(record.Name);
-                    _out.Number((long)record.Visibility);
                     _out.Texts(record.TypeParameters);
                     Nodes(record.Traits);
                     Nodes(record.Fields);
@@ -330,7 +328,6 @@ public static partial class LogicHasher
                 case BoundUnionDecl union:
                     _out.Open("union");
                     _out.Text(union.Name);
-                    _out.Number((long)union.Visibility);
                     _out.Texts(union.TypeParameters);
                     Nodes(union.Variants);
                     Nodes(union.TypeCases);
@@ -339,26 +336,22 @@ public static partial class LogicHasher
                 case BoundErrorDecl error:
                     _out.Open("error");
                     _out.Text(error.Name);
-                    _out.Number((long)error.Visibility);
                     Nodes(error.Variants);
                     break;
                 case BoundEnumDecl @enum:
                     _out.Open("enum");
                     _out.Text(@enum.Name);
-                    _out.Number((long)@enum.Visibility);
                     Nodes(@enum.Members);
                     break;
                 case BoundTypeAliasDecl alias:
                     _out.Open("alias");
                     _out.Text(alias.Name);
-                    _out.Number((long)alias.Visibility);
                     Node(alias.Base);
                     Nodes(alias.Checks);
                     break;
                 case BoundTraitDecl trait:
                     _out.Open("trait");
                     _out.Text(trait.Name);
-                    _out.Number((long)trait.Visibility);
                     Nodes(trait.Fields);
                     break;
                 case BoundTagDecl tag:

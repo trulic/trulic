@@ -9,7 +9,7 @@ public static partial class LogicHasher
 {
     /// <summary>The logic of written syntax with no typing, written as text: the form <see cref="NodeHash"/> and
     /// <see cref="NormalForm(AstNode)"/> read. It leaves out spans, doc comments, <c>because</c> and rationale text,
-    /// <c>fulfills</c> links, and spellings that carry no meaning, such as a trailing comma or an <c>else if</c>. A
+    /// <c>fulfills</c> links, visibility, and spellings that carry no meaning, such as a trailing comma or an <c>else if</c>. A
     /// declaration's <c>verify</c>, <c>forall</c> and <c>example</c> blocks are written only when
     /// <c>specification</c> is set; a block given as the root is always written.</summary>
     private sealed class SyntaxForm
@@ -66,7 +66,6 @@ public static partial class LogicHasher
                 case TypeAliasDecl alias:
                     _out.Open("alias");
                     _out.Text(alias.Name);
-                    _out.Number((long)alias.Visibility);
                     Node(alias.BaseType);
                     Nodes(alias.Checks);
                     Specification(alias.VerifyBlocks);
@@ -74,7 +73,6 @@ public static partial class LogicHasher
                 case ShapeDecl shape:
                     _out.Open("shape");
                     _out.Text(shape.Name);
-                    _out.Number((long)shape.Visibility);
                     _out.Texts(shape.TypeParams);
                     Nodes(shape.TraitImpls);
                     Nodes(shape.Fields);
@@ -87,7 +85,6 @@ public static partial class LogicHasher
                 case EntityDecl entity:
                     _out.Open("entity");
                     _out.Text(entity.Name);
-                    _out.Number((long)entity.Visibility);
                     _out.Texts(entity.TypeParams);
                     Nodes(entity.TraitImpls);
                     Nodes(entity.Fields);
@@ -101,7 +98,6 @@ public static partial class LogicHasher
                 case UnionDecl union:
                     _out.Open("union");
                     _out.Text(union.Name);
-                    _out.Number((long)union.Visibility);
                     _out.Texts(union.TypeParams);
                     Nodes(union.Variants);
                     Nodes(union.TypeCases);
@@ -115,13 +111,11 @@ public static partial class LogicHasher
                 case ErrorDecl error:
                     _out.Open("error");
                     _out.Text(error.Name);
-                    _out.Number((long)error.Visibility);
                     Nodes(error.Variants);
                     break;
                 case EnumDecl @enum:
                     _out.Open("enum");
                     _out.Text(@enum.Name);
-                    _out.Number((long)@enum.Visibility);
                     Nodes(@enum.Members);
                     break;
                 case EnumMember member:
@@ -133,7 +127,6 @@ public static partial class LogicHasher
                 case TraitDecl trait:
                     _out.Open("trait");
                     _out.Text(trait.Name);
-                    _out.Number((long)trait.Visibility);
                     Nodes(trait.Fields);
                     break;
                 case FieldDecl field:
@@ -152,7 +145,6 @@ public static partial class LogicHasher
                 case FunctionDecl function:
                     _out.Open("function");
                     _out.Text(function.Name);
-                    _out.Number((long)function.Visibility);
                     _out.Number((long)function.Kind);
                     Nodes(function.Params);
                     Node(function.ReturnType);
