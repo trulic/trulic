@@ -73,8 +73,7 @@ internal sealed partial class CoreLowerer
     {
         CoreLocal? state = null;
         using var body = Enter(new BodyScope(
-            null, origin => state is null ? new CoreSelf(origin, shape.OwnerType) : new CoreLocalRef(origin, state.Type, state),
-            transitions.CapabilitiesInForce));
+            null, origin => state is null ? new CoreSelf(origin, shape.OwnerType) : new CoreLocalRef(origin, state.Type, state)));
         if (kind != CoreOperationKind.Creation)
             state = Declare(TransitionSurfaceState, shape.OwnerType, CoreLocalKind.State, key: null);
         var parameters = entry.Parameters
@@ -199,7 +198,7 @@ internal sealed partial class CoreLowerer
             : null;
         var origin = CoreOrigin.Of(decoration?.Syntax ?? folded);
         CoreLocal? state = null;
-        using var body = Enter(new BodyScope(null, at => new CoreLocalRef(at, state!.Type, state), transitions.CapabilitiesInForce));
+        using var body = Enter(new BodyScope(null, at => new CoreLocalRef(at, state!.Type, state)));
         state = Declare(TransitionSurfaceState, shape.OwnerType, CoreLocalKind.State, key: null);
         var lent = folded.LentParameters;
         var parameters = ImmutableArray.CreateBuilder<CoreLocal>();
@@ -246,7 +245,7 @@ internal sealed partial class CoreLowerer
     private CoreFactHandler LowerFact(BoundTransitionEntry fact, BoundHandlesGroup group, BoundTransitions transitions, MachineShape shape)
     {
         CoreLocal? state = null;
-        using var body = Enter(new BodyScope(null, at => new CoreLocalRef(at, state!.Type, state), transitions.CapabilitiesInForce));
+        using var body = Enter(new BodyScope(null, at => new CoreLocalRef(at, state!.Type, state)));
         state = Declare(TransitionSurfaceState, shape.OwnerType, CoreLocalKind.State, key: null);
         var origin = CoreOrigin.Of(fact);
         var factLocal = Declare("fact", group.Union.Type, CoreLocalKind.Scrutinee, key: null);

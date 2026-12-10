@@ -97,6 +97,8 @@ internal sealed partial class HirBinder
     private readonly TypedModule _typed;
     private readonly Dictionary<AstNode, BoundNode> _bySyntax = new(ByReference.Instance);
     private readonly Dictionary<AstNode, BoundExpr> _slotted = new(ByReference.Instance);
+    private HashSet<string>? _recordFields;
+    private HashSet<string>? _capabilities;
 
     private HirBinder(ModuleDecl module, ModuleAnalysis analysis)
     {
@@ -139,12 +141,12 @@ internal sealed partial class HirBinder
     {
         ShapeDecl shape => new BoundShapeDecl(
             shape, shape.Name, shape.Visibility, DocOf(shape.Doc), [.. shape.TypeParams],
-            BindTypes(shape.TraitImpls), BindFields(shape.Fields), BindChecks(shape.Checks),
+            BindTypes(shape.TraitImpls), BindFields(shape.Fields), BindRecordChecks(shape.Fields, shape.Checks),
             shape.Transitions is null ? null : BindTransitions(shape.Transitions),
             BindExamples(shape.Examples), BindTags(shape.Tags), BindImplementations(shape.ImplementBlocks)),
         EntityDecl entity => new BoundEntityDecl(
             entity, entity.Name, entity.Visibility, DocOf(entity.Doc), [.. entity.TypeParams],
-            BindTypes(entity.TraitImpls), BindFields(entity.Fields), BindChecks(entity.Checks),
+            BindTypes(entity.TraitImpls), BindFields(entity.Fields), BindRecordChecks(entity.Fields, entity.Checks),
             entity.Transitions is null ? null : BindTransitions(entity.Transitions),
             BindExamples(entity.Examples), BindTags(entity.Tags), BindImplementations(entity.ImplementBlocks),
             entity.ExplicitIdentityFields is null ? null : [.. entity.ExplicitIdentityFields],
@@ -174,12 +176,45 @@ internal sealed partial class HirBinder
         _ => new BoundUnknownDecl(declaration),
     });
 
-    private BoundFunctionDecl BindFunction(FunctionDecl function) => new(
-        function, function.Name, function.Visibility, DocOf(function.Doc), function.Kind,
-        BindParameters(function.Params), BindDeclaredType(function.ReturnType), BindTags(function.ReturnTags),
-        [.. function.RejectsChannels.Select(BindDeclaredType)], [.. function.Capabilities],
-        BindChecks(function.Checks), BindVerifyBlocks(function.VerifyBlocks), BindForallBlocks(function.ForallBlocks),
-        function.Body is null ? null : BindBlock(function.Body), [.. function.Fulfills], function.Because);
+    private BoundFunctionDecl BindFunction(FunctionDecl function)
+    {
+        using var capabilities = Using(function.Capabilities);
+        return new(
+            function, function.Name, function.Visibility, DocOf(function.Doc), function.Kind,
+            BindParameters(function.Params), BindDeclaredType(function.ReturnType), BindTags(function.ReturnTags),
+            [.. function.RejectsChannels.Select(BindDeclaredType)], [.. function.Capabilities],
+            BindChecks(function.Checks), BindVerifyBlocks(function.VerifyBlocks), BindForallBlocks(function.ForallBlocks),
+            function.Body is null ? null : BindBlock(function.Body), [.. function.Fulfills], function.Because);
+    }
+
+    /// <summary>The checks of a shape or an entity, which read the record's fields.</summary>
+    private ImmutableArray<BoundCheck> BindRecordChecks(IReadOnlyList<FieldDecl> fields, IEnumerable<CheckClause> checks)
+    {
+        var outer = _recordFields;
+        _recordFields = new HashSet<string>(fields.Select(field => field.Name), StringComparer.Ordinal);
+        try
+        {
+            return BindChecks(checks);
+        }
+        finally
+        {
+            _recordFields = outer;
+        }
+    }
+
+    /// <summary>Puts <paramref name="capabilities"/> in force until the result is disposed.</summary>
+    private Restore Using(IEnumerable<string> capabilities)
+    {
+        var outer = _capabilities;
+        _capabilities = new HashSet<string>(
+            capabilities.Where(capability => Capabilities.DeclaredType(capability) is not null), StringComparer.Ordinal);
+        return new Restore(() => _capabilities = outer);
+    }
+
+    private readonly struct Restore(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
+    }
 
     private ImmutableArray<BoundTypeRef> BindTypes(IEnumerable<TypeRef> types) => [.. types.Select(BindDeclaredType)];
 
@@ -265,7 +300,14 @@ internal sealed partial class HirBinder
         slot.Declared,
         slot.Type);
 
-    private BoundTransitions BindTransitions(TransitionsBlock block) => Register(new BoundTransitions(
+    private BoundTransitions BindTransitions(TransitionsBlock block)
+    {
+        var typed = TypedBlock(block);
+        using var capabilities = Using(typed.Capabilities);
+        return BindTransitions(block, typed);
+    }
+
+    private BoundTransitions BindTransitions(TransitionsBlock block, TransitionsBlock typed) => Register(new BoundTransitions(
         block, block.TargetField, [.. block.Capabilities], block.InitState,
         block.InitRecord is null ? null : BindFieldInits(block.InitRecord),
         [.. block.Entries.Select(BindTransitionEntry)],
@@ -275,9 +317,9 @@ internal sealed partial class HirBinder
             group, BindDeclaredType(group.Union), [.. group.Facts.Select(BindTransitionEntry)],
             TransitionRejections.FactChannelType(group, _analysis))))],
         BindVerifyBlocks(block.VerifyBlocks), BindForallBlocks(block.ForallBlocks),
-        block.WholeRecord, block.Decorated, block.Decorating)
+        block.WholeRecord, typed.Decorated, typed.Decorating)
     {
-        CapabilitiesInForce = [.. TypedBlock(block).Capabilities],
+        CapabilitiesInForce = [.. typed.Capabilities],
     });
 
     /// <summary>The block as the binder typed it: a decorating block folded into the block it decorates.</summary>

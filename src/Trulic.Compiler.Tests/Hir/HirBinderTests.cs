@@ -778,6 +778,125 @@ public sealed class HirBinderTests
         Assert.Equal(new[] { "Moment" }, job.Transitions.CapabilitiesInForce.ToArray());
     }
 
+    private const string ReadsAndRejections = """
+        module Hir.Reads
+
+        error RadiusError {
+          NotPositive
+        }
+
+        shape Circle {
+          Radius: Integer
+          check Radius > 0 rejects RadiusError.NotPositive
+        }
+
+        entity Account {
+          Id: Integer
+          Balance: Integer
+          check Balance >= 0 rejects RadiusError.NotPositive
+        }
+
+        pure Starts(code: String): Boolean
+          verify "starts" {
+            ("ab") == true
+          }
+        {
+          return code.startsWith("a");
+        }
+
+        pure Keep(xs: List<Integer>): List<Integer>
+          verify "keeps" {
+            ([1]) == [1]
+          }
+        {
+          return xs.filter(x => x > 0);
+        }
+
+        contextual Late(at: Instant): Boolean
+          using [Moment]
+          verify "late" {
+            ("2026-01-01T00:00:00Z", Moment: "2026-03-02T00:00:00Z") == true
+          }
+        {
+          return Moment > at;
+        }
+
+        union Gate {
+          Open
+          Closed
+
+          transitions {
+            init Open
+            Go: Open => Closed
+          }
+        }
+
+        shape Desk {
+          Gate: Gate
+          Active: Boolean
+
+          transitions on Gate {
+            init { Gate: Gate.Open, Active: true }
+            Go
+              check Active rejects RadiusError.NotPositive
+          }
+        }
+        """;
+
+    [Theory]
+    [InlineData("Starts", "startsWith", "String")]
+    [InlineData("Keep", "filter", "List<Integer>")]
+    public void BuiltInReceiverMethod_BindsToTheIntrinsicItCalls(string function, string method, string receiver)
+    {
+        var (_, module) = Bind(ReadsAndRejections);
+        var call = Assert.IsType<BoundCall>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, function))));
+        Assert.Equal(new BoundIntrinsicSymbol(method), call.Target);
+        Assert.Equal(new BoundIntrinsicSymbol(method), Assert.IsType<BoundMemberAccess>(call.Callee).Symbol);
+        Assert.Equal(receiver, call.ReceiverType?.Type.Format());
+        Assert.IsType<BoundParameterReference>(call.Receiver);
+    }
+
+    [Fact]
+    public void CapabilityRead_BindsAsTheCapability_NotAParameter()
+    {
+        var (_, module) = Bind(ReadsAndRejections);
+        var comparison = Assert.IsType<BoundBinary>(HirBinder.Unwrap(Returned(Declaration<BoundFunctionDecl>(module, "Late"))));
+        var moment = Assert.IsType<BoundCapabilityReference>(comparison.Left);
+        Assert.Equal((new BoundCapabilitySymbol("Moment"), "Instant"), (moment.Symbol, moment.Type?.Type.Format()));
+        Assert.IsType<BoundParameterReference>(comparison.Right);
+    }
+
+    [Theory]
+    [InlineData("Circle", "Radius")]
+    [InlineData("Account", "Balance")]
+    public void RecordCheck_ReadsTheRecordsField_AndRejectsWithTheErrorItNames(string record, string field)
+    {
+        var (_, module) = Bind(ReadsAndRejections);
+        var check = module.DeclarationsOf<BoundRecordDecl>().Single(declaration => declaration.Name == record).Checks.Single();
+        var read = Assert.IsType<BoundFieldReference>(Assert.IsType<BoundBinary>(HirBinder.Unwrap(check.Condition)).Left);
+        Assert.Equal((field, false, new BoundFieldSymbol(field), "Integer"),
+            (read.Name, read.WrittenWithSelf, read.Symbol, read.Type?.Type.Format()));
+
+        var rejects = Assert.IsType<BoundPath>(HirBinder.Unwrap(check.Rejects));
+        Assert.Equal("RadiusError", rejects.Type?.Type.Format());
+        var symbol = Assert.IsType<BoundVariantSymbol>(rejects.Symbol);
+        Assert.Equal(("NotPositive", new BoundTypeIdentity.Declared("Hir.Reads", "RadiusError")),
+            (symbol.Name, symbol.Owner.Identity));
+    }
+
+    [Fact]
+    public void Transitions_SayWhetherTheyDecorateOrAreDecorated()
+    {
+        var (_, module) = Bind(ReadsAndRejections);
+        var gate = Declaration<BoundUnionDecl>(module, "Gate").Transitions!;
+        var desk = Declaration<BoundShapeDecl>(module, "Desk").Transitions!;
+        Assert.Equal((true, false), (gate.Decorated, gate.Decorating));
+        Assert.Equal((false, true), (desk.Decorated, desk.Decorating));
+
+        var plain = Declaration<BoundShapeDecl>(Bind().Module, "Door").Transitions!;
+        Assert.Equal((false, false), (plain.Decorated, plain.Decorating));
+    }
+
     private static IEnumerable<AstNode> Descendants(AstNode node) =>
         AstWalk.Children(node).SelectMany(Descendants).Prepend(node);
 

@@ -242,6 +242,17 @@ internal sealed class BoundModule
         (parts == 1 && ScopeAt(path) is { } scope ? NamedType(scope, path.Parts[0]) : null)
         ?? Analysis.Typed.PathPrefixTypeOf(path.Location, parts);
 
+    /// <summary>The case the first parts of <paramref name="path"/> name, such as <c>Code.Low</c> in
+    /// <c>Code.Low.Message</c>, with the error that declares it; null when no prefix names a case.</summary>
+    public (int Parts, BoundVariantSymbol Case)? PathPrefixCaseOf(QualifiedIdentifierExpr path)
+    {
+        if (Analysis.Typed.PathPrefixCaseOf(path.Location) is not { } prefix)
+            return null;
+        var @case = new BoundVariantSymbol(prefix.Case.Owner, prefix.Case.Name);
+        var named = new QualifiedIdentifierExpr([.. path.Parts.Take(prefix.Parts)], path.Location);
+        return (prefix.Parts, HirBinder.WrittenErrorOwner(@case, named, Analysis) is { } owner ? @case with { Owner = owner } : @case);
+    }
+
     private BoundType? NamedType(BoundScope scope, string name) =>
         scope.BoundTypes.TryGetValue(name, out var bound) ? bound
         : scope.Types.TryGetValue(name, out var written) ? Analysis.BindType(written)

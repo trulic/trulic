@@ -69,9 +69,52 @@ internal sealed partial class HirBinder
 
     private BoundType? TypeOf(AstNode node) => _typed.TypeOf(node);
 
-    private BoundSymbol? SymbolOf(AstNode node) => SymbolFrom(_typed.SymbolOf(node));
+    private BoundSymbol? SymbolOf(AstNode node) => InContext(SymbolFrom(_typed.SymbolOf(node)), node);
 
-    private BoundSymbol? PathHeadOf(QualifiedIdentifierExpr path) => SymbolFrom(_typed.PathHeadSymbolOf(path));
+    private BoundSymbol? PathHeadOf(QualifiedIdentifierExpr path) => InContext(SymbolFrom(_typed.PathHeadSymbolOf(path)), node: null);
+
+    /// <summary><paramref name="symbol"/> as the declaration being bound reads it. A record's check reads the record's
+    /// fields, and a body reads the capabilities its declaration uses; the typing gives both the parameters they lower
+    /// to. A case of a check's rejection that the typing gives the built-in <c>ValidationError</c> belongs to the error
+    /// its written qualifier names.</summary>
+    private BoundSymbol? InContext(BoundSymbol? symbol, AstNode? node) => symbol switch
+    {
+        BoundParameterSymbol { Name: var name } when _recordFields?.Contains(name) == true => new BoundFieldSymbol(name),
+        BoundParameterSymbol { Name: var name } when _capabilities?.Contains(name) == true => new BoundCapabilitySymbol(name),
+        BoundVariantSymbol variant when node is not null && WrittenErrorOwner(variant, node, _analysis) is { } owner =>
+            variant with { Owner = owner },
+        _ => symbol,
+    };
+
+    /// <summary>The error that declares the case <paramref name="variant"/> names at <paramref name="node"/>, when the
+    /// typing gives the case to the built-in <c>ValidationError</c> and the name is qualified, such as
+    /// <c>RadiusError.NotPositive</c> or the alias <c>Code.Low</c> whose checks reject with it.</summary>
+    internal static BoundType? WrittenErrorOwner(BoundVariantSymbol variant, AstNode node, ModuleAnalysis analysis)
+    {
+        if (variant.Owner.Identity is not BoundTypeIdentity.BuiltIn { Name: "ValidationError" })
+            return null;
+        var head = node switch
+        {
+            CallExpr call => call.Target,
+            ConstructExpr construct => construct.Type,
+            _ => node,
+        };
+        var parts = head switch
+        {
+            QualifiedIdentifierExpr qualified => qualified.Parts,
+            TypeRef type when type.Name.Contains('.') => type.Name.Split('.'),
+            _ => null,
+        };
+        if (parts is not { Count: >= 2 })
+            return null;
+        var owner = parts[parts.Count - 2];
+        var domain = analysis.RejectionDomains.DomainOf(owner) is { } declared && declared.Declares(variant.Name)
+            ? declared
+            : analysis.RejectionDomains.AliasRejectionsOf(owner) is { } alias && alias.Declares(variant.Name) ? alias : null;
+        return domain is null
+            ? null
+            : analysis.BindTypeIn(TypeRef.Simple(domain.Name), domain.DeclaringModule ?? analysis.Module.Name);
+    }
 
     private static BoundSymbol? SymbolFrom(Symbol? symbol) => symbol switch
     {
@@ -109,7 +152,10 @@ internal sealed partial class HirBinder
                     var other => other,
                 };
             case QualifiedIdentifierExpr path:
-                return new BoundPath(node, type, [.. path.Parts], PathHeadOf(path), SymbolOf(node));
+            {
+                var symbol = SymbolOf(node);
+                return new BoundPath(node, OwnedType(type, symbol), [.. path.Parts], PathHeadOf(path), symbol);
+            }
             case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } self } member:
                 Register(new BoundFieldReference(self, TypeOf(self), "self", null, WrittenWithSelf: true));
                 return Reference(node, type, member.MemberName, SymbolOf(node) ?? new BoundFieldSymbol(member.MemberName), writtenWithSelf: true);
@@ -177,6 +223,14 @@ internal sealed partial class HirBinder
         }
     }
 
+    /// <summary>The type of a rejection case the typing gives the built-in <c>ValidationError</c>, once its symbol names
+    /// the error that declares it.</summary>
+    private static BoundType? OwnedType(BoundType? type, BoundSymbol? symbol) =>
+        type?.Identity is BoundTypeIdentity.BuiltIn { Name: "ValidationError" }
+        && symbol is BoundVariantSymbol { Owner.Identity: not BoundTypeIdentity.BuiltIn } owned
+            ? owned.Owner
+            : type;
+
     private BoundReference Reference(AstNode node, BoundType? type, string name, BoundSymbol? symbol, bool writtenWithSelf) => symbol switch
     {
         BoundParameterSymbol => new BoundParameterReference(node, type, name, symbol),
@@ -214,7 +268,21 @@ internal sealed partial class HirBinder
         var arguments = call.Arguments.Select(BindExpr).ToImmutableArray();
         var receiver = receiverType is not null && Unwrap(callee) is BoundMemberAccess member ? member.Object : null;
         var target = onCase ?? SymbolOf(call) ?? SymbolFrom(_typed.ReceiverFunctionOf(call)) ?? BoundModule.SymbolOf(Unwrap(callee));
-        return new BoundCall(call, type, callee, arguments, Imported(target), receiver, receiverType);
+        if (target is BoundVariantSymbol variant && WrittenErrorOwner(variant, call, _analysis) is { } errorOwner)
+            target = variant with { Owner = errorOwner };
+        // A built-in operation of the receiver's type, such as `code.startsWith("a")`: the call names no declaration,
+        // and the typing types it or the name is a built-in operation's.
+        if (target is null
+            && Unwrap(callee) is BoundMemberAccess { Symbol: null } method
+            && (type is not null || IntrinsicMemberCalls.IsReserved(method.Member)))
+        {
+            receiver = method.Object;
+            target = new BoundIntrinsicSymbol(method.Member);
+            var named = method with { Symbol = target };
+            _bySyntax[method.Syntax] = named;
+            callee = ReferenceEquals(callee, method) ? named : callee;
+        }
+        return new BoundCall(call, OwnedType(type, target), callee, arguments, Imported(target), receiver, receiverType);
     }
 
     /// <summary><paramref name="symbol"/>, a declaration named through the qualifier an import gives its module, such as
