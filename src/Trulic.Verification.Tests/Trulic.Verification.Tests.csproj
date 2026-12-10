@@ -56,7 +56,6 @@
     <!-- The dogfooded policy modules: their verify blocks are executed (and
          held at 100% source coverage) by VerificationPolicyCorpusTests. -->
     <Content Include="..\Trulic.Verification\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\Trulic.BuildTools\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Trulic.Verification.Execution\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Trulic.Compiler\**\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\stdlib\**\*.trulic" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />

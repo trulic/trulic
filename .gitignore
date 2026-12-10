@@ -84,7 +84,7 @@ BenchmarkDotNet.Artifacts/
 # The docs lock a build holds while it replaces docs/generated (#922).
 **/.trulic/docs.lock
 
-# Stryker.NET mutation-testing output (#337) — reports are CI artifacts, never committed.
+# Stryker.NET mutation-testing output from local runs, never committed.
 StrykerOutput/
 
 # Transient Claude Code agent worktrees — full working copies, never committed.

@@ -33,8 +33,6 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 ## `Trulic`
 
-- [`BuildTools.MutationReportPolicy`](Trulic.BuildTools.MutationReportPolicy.md) _[verified]_
-
 ### `Trulic.Cli`
 
 - [`CliPolicy`](Trulic.Cli.CliPolicy.md) _[verified]_ — Single source of truth for the CLI's pure command-surface decisions: which report kinds `trulic compile --report` writes, and whether a requested proof artifact counts as checked.
@@ -83,4 +81,4 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 ## System evidence
 
-**Evidence:** 935 outcomes · 932 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 926; mutation: 1099 variants · 1007 by rows · 7 by defect · 50 by analysis · 24 equivalent (Z3) · 11 equivalent (Sampled)
+**Evidence:** 919 outcomes · 916 by rows · 1 by proof · 2 without evidence (2 plain; no row owed) · CC 899; mutation: 1040 variants · 952 by rows · 7 by defect · 49 by analysis · 21 equivalent (Z3) · 11 equivalent (Sampled)

@@ -15,7 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
-    <ProjectReference Include="..\Trulic.BuildTools\Trulic.BuildTools.csproj" />
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
     <!-- Verification runtime: the doc-freshness check regenerates living docs
          with per-claim status (#407 default-on), which requires running the
