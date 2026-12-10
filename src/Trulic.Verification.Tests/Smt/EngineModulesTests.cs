@@ -223,6 +223,78 @@ public class EngineModulesTests
             Assert.Same(node, SelfFieldNormalizer.Normalize(node));
     }
 
+    [Fact]
+    public void ACopyTheSelfFieldNormalizerBuilds_ReadsAsTheWrittenNode()
+    {
+        var hir = Bound("""
+            module Test.A
+
+            error G {
+              Negative
+            }
+
+            pure Gap(n: Integer): Integer
+              rejects G
+              check n >= 0 rejects G.Negative
+              verify "g" {
+                (1) == 1
+                (-1) rejects Negative
+              }
+            {
+              return n;
+            }
+
+            pure Twice(n: Integer): Integer
+              verify "t" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+
+            union St {
+              Open
+              Closed(Fee: Integer)
+            }
+
+            shape Acct {
+              Cap: Integer
+              Status: St
+
+              transitions on Status {
+                Adjust(amount: Integer) {
+                  Open => Closed(amount)
+                    check match Gap(amount - self.Cap) {
+                      G.Negative => false
+                      v => v >= self.Cap.Twice()
+                    } rejects G.Negative
+                }
+              }
+            }
+            """);
+
+        var written = hir.AllNodes().Select(node => node.Syntax).OfType<MatchExpr>().Distinct().Single();
+        var copy = Assert.IsType<MatchExpr>(SelfFieldNormalizer.Normalize(written));
+
+        Assert.NotSame(written, copy);
+        Assert.NotNull(hir.HandlingOf(written));
+        Assert.Equal(hir.HandlingOf(written), hir.HandlingOf(copy));
+        Assert.Equal(hir.LiveArms(written).Select(live => live.Index), hir.LiveArms(copy).Select(live => live.Index));
+        var rebuilt = Descendants(copy).Where(node => !ReferenceEquals(SelfFieldNormalizer.Written(node), node)).ToList();
+        Assert.NotEmpty(rebuilt);
+        foreach (var node in rebuilt)
+        {
+            Assert.Same(hir.Node(SelfFieldNormalizer.Written(node)), hir.Node(node));
+            Assert.Same(hir.Slotted(SelfFieldNormalizer.Written(node)), hir.Slotted(node));
+        }
+
+        var twice = Descendants(copy).OfType<CallExpr>().Single(call => hir.ReceiverFunctionCall(call) is not null);
+        var receiverCall = hir.ReceiverFunctionCall(twice);
+        Assert.NotNull(receiverCall);
+        Assert.Equal("Twice", receiverCall.Value.Function.Name);
+        Assert.Equal("Cap", Assert.IsType<IdentifierExpr>(Assert.Single(receiverCall.Value.Arguments)).Name);
+    }
+
     private static FunctionDecl Function(BoundModule hir) => hir.Syntax.Declarations.OfType<FunctionDecl>().Single();
 
     private static IEnumerable<MatchExpr> Matches(BoundModule hir) => Descendants(Function(hir).Body!).OfType<MatchExpr>();

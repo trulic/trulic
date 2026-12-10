@@ -79,14 +79,21 @@ internal sealed class BoundModule
 
     public IEnumerable<T> DeclarationsOf<T>() where T : BoundDecl => Declarations.OfType<T>();
 
-    /// <summary>The node bound for <paramref name="syntax"/>, before any conversion to its slot.</summary>
-    public BoundNode? Node(AstNode syntax) => _bySyntax.TryGetValue(syntax, out var node) ? node : null;
+    /// <summary>The node bound for <paramref name="syntax"/>, before any conversion to its slot. A copy
+    /// <see cref="SelfFieldNormalizer"/> built reads as the written node it stands for.</summary>
+    public BoundNode? Node(AstNode syntax) =>
+        _bySyntax.TryGetValue(syntax, out var node) || _bySyntax.TryGetValue(SelfFieldNormalizer.Written(syntax), out node)
+            ? node
+            : null;
 
     public BoundExpr? Expression(AstNode syntax) => Node(syntax) as BoundExpr;
 
     /// <summary>The value bound for <paramref name="syntax"/> as it fills its slot: under the read of an option a
     /// presence test narrows, the conversion and the landings the slot gives it.</summary>
-    public BoundExpr? Slotted(AstNode syntax) => _slotted.TryGetValue(syntax, out var wrapped) ? wrapped : Expression(syntax);
+    public BoundExpr? Slotted(AstNode syntax) =>
+        _slotted.TryGetValue(syntax, out var wrapped) || _slotted.TryGetValue(SelfFieldNormalizer.Written(syntax), out wrapped)
+            ? wrapped
+            : Expression(syntax);
 
     /// <summary>Whether <paramref name="syntax"/> reads the value an option holds, because a presence test narrows the
     /// option there (a <see cref="BoundPresentRead"/>).</summary>
@@ -135,11 +142,16 @@ internal sealed class BoundModule
 
     /// <summary>The function a receiver call such as <c>n.Double()</c> names, with the arguments it passes in the
     /// function's parameter order, the receiver first; null when <paramref name="call"/> is not a receiver call of a
-    /// declared function.</summary>
-    public (BoundDeclarationSymbol Function, IReadOnlyList<AstNode> Arguments)? ReceiverFunctionCall(CallExpr call) =>
-        Node(call) is BoundCall { Receiver: { } receiver, Target: BoundDeclarationSymbol function } bound
-            ? (function, [receiver.Syntax, .. bound.Arguments.Select(argument => argument.Syntax)])
-            : null;
+    /// declared function. A call <see cref="SelfFieldNormalizer"/> rebuilt passes its arguments as that normalizer
+    /// reads them, so a <c>self.Field</c> receiver arrives as the field.</summary>
+    public (BoundDeclarationSymbol Function, IReadOnlyList<AstNode> Arguments)? ReceiverFunctionCall(CallExpr call)
+    {
+        if (Node(call) is not BoundCall { Receiver: { } receiver, Target: BoundDeclarationSymbol function } bound)
+            return null;
+        var normalized = !ReferenceEquals(SelfFieldNormalizer.Written(call), call);
+        AstNode Read(AstNode argument) => normalized ? SelfFieldNormalizer.Normalize(argument) : argument;
+        return (function, [Read(receiver.Syntax), .. bound.Arguments.Select(argument => Read(argument.Syntax))]);
+    }
 
     /// <summary>The arms of <paramref name="match"/> a value can reach, each with its written index.</summary>
     public IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
@@ -171,25 +183,25 @@ internal sealed class BoundModule
     private MatchExpr Decided(MatchExpr match) =>
         _decidedMatches.GetValue(match, written =>
         {
-            var handling = HandlingOf(written) ?? written.Handling;
+            var handling = HandlingOf(written);
             var subject = Expression(written.Subject)?.Type;
             var subjectBase = subject is null ? null : Analysis.ResolveBaseType(subject)?.Base;
             return written with
             {
                 Handling = handling,
-                SubjectIsBoolean = written.SubjectIsBoolean
-                    || subjectBase is { Identity: BoundTypeIdentity.BuiltIn { Name: "Boolean" }, TypeArguments.Count: 0 },
-                SubjectIsScalar = written.SubjectIsScalar
-                    || handling is null && subjectBase is not null && ScalarMemberPatterns.ScalarOf(subjectBase, Analysis) is not null,
-                CoverageDomain = written.CoverageDomain
-                    ?? (handling is null && subjectBase is not null ? TransitionAnalyzer.CoverageDomainOf(subjectBase, Analysis) : null),
+                SubjectIsBoolean = subjectBase is { Identity: BoundTypeIdentity.BuiltIn { Name: "Boolean" }, TypeArguments.Count: 0 },
+                SubjectIsScalar = handling is null && subjectBase is not null
+                    && ScalarMemberPatterns.ScalarOf(subjectBase, Analysis) is not null,
+                CoverageDomain = handling is null && subjectBase is not null
+                    ? TransitionAnalyzer.CoverageDomainOf(subjectBase, Analysis)
+                    : null,
             };
         });
 
     /// <summary>The typed IR of the module that declares <paramref name="syntax"/>: this module, or the module of
     /// another type whose check a value of this module enters.</summary>
     public BoundModule Owning(AstNode syntax) =>
-        Analysis.ForeignCheckOwner(syntax) is { } owner ? Declaring(owner) : this;
+        Analysis.ForeignCheckOwner(SelfFieldNormalizer.Written(syntax)) is { } owner ? Declaring(owner) : this;
 
     /// <summary>The typed IR of <paramref name="module"/>, one of the modules this one was analysed with, read as
     /// <paramref name="module"/> stands.</summary>
@@ -301,7 +313,7 @@ internal sealed class BoundModule
 
     /// <summary>The names in scope at <paramref name="syntax"/>, with their written and bound types, or null when the
     /// node is in no code root.</summary>
-    public BoundScope? ScopeAt(AstNode syntax) => _scopes.Value.At(syntax);
+    public BoundScope? ScopeAt(AstNode syntax) => _scopes.Value.At(SelfFieldNormalizer.Written(syntax));
 
     /// <summary>Every node of the module's declarations, outermost first.</summary>
     public IEnumerable<BoundNode> AllNodes() => Declarations.SelectMany(HirWalk.DescendantsAndSelf);

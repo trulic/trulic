@@ -1,11 +1,37 @@
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
+/// <summary>
+/// Reads each <c>self.Field</c> as the bare field <c>Field</c>. A node that reads no such field is returned as it is;
+/// a node above one is rebuilt, and every rebuilt node remembers the written node it stands for
+/// (<see cref="Written"/>), so a lookup keyed by the written node, such as the typed IR's, finds it from the copy.
+/// </summary>
 internal static class SelfFieldNormalizer
 {
-    public static AstNode Normalize(AstNode node)
+    private static readonly ConditionalWeakTable<AstNode, AstNode> Origins = new();
+
+    public static AstNode Normalize(AstNode node) => Derived(Rebuild(node), node);
+
+    /// <summary>The written node <paramref name="node"/> stands for: itself, unless this normalizer built it in place
+    /// of a written node.</summary>
+    public static AstNode Written(AstNode node)
+    {
+        while (Origins.TryGetValue(node, out var origin)) node = origin;
+        return node;
+    }
+
+    /// <summary><paramref name="normalized"/>, remembered as standing for <paramref name="written"/> when it is a
+    /// copy.</summary>
+    private static T Derived<T>(T normalized, T written) where T : AstNode
+    {
+        if (!Same(normalized, written)) Origins.GetValue(normalized, _ => written);
+        return normalized;
+    }
+
+    private static AstNode Rebuild(AstNode node)
     {
         switch (node)
         {
@@ -99,7 +125,7 @@ internal static class SelfFieldNormalizer
                 {
                     var index = seg.Index is null ? null : Normalize(seg.Index);
                     changed |= !Same(index, seg.Index);
-                    segments.Add(Same(index, seg.Index) ? seg : seg with { Index = index });
+                    segments.Add(Same(index, seg.Index) ? seg : Derived(seg with { Index = index }, seg));
                 }
                 var value = Normalize(ifa.Value);
                 return !changed && Same(value, ifa.Value) ? ifa : ifa with { Segments = segments, Value = value };
@@ -112,7 +138,7 @@ internal static class SelfFieldNormalizer
                 {
                     var value = Normalize(asn.Value);
                     changed |= !Same(value, asn.Value);
-                    assignments.Add(Same(value, asn.Value) ? asn : asn with { Value = value });
+                    assignments.Add(Same(value, asn.Value) ? asn : Derived(asn with { Value = value }, asn));
                 }
                 return changed ? ce with { Assignments = assignments } : ce;
             }
@@ -126,7 +152,7 @@ internal static class SelfFieldNormalizer
                     var body = Normalize(arm.Body);
                     var same = Same(guard, arm.Guard) && Same(body, arm.Body);
                     changed |= !same;
-                    arms.Add(same ? arm : arm with { Guard = guard, Body = body });
+                    arms.Add(same ? arm : Derived(arm with { Guard = guard, Body = body }, arm));
                 }
                 var subject = Normalize(me.Subject);
                 return !changed && Same(subject, me.Subject) ? me : me with { Subject = subject, Arms = arms };
@@ -140,7 +166,7 @@ internal static class SelfFieldNormalizer
                 {
                     var result = Normalize(row.Result);
                     changed |= !Same(result, row.Result);
-                    rows.Add(Same(result, row.Result) ? row : row with { Result = result });
+                    rows.Add(Same(result, row.Result) ? row : Derived(row with { Result = result }, row));
                 }
                 var inputs = NormalizeList(te.InputVars);
                 return !changed && inputs is null ? te : te with { InputVars = inputs ?? te.InputVars, Rows = rows };

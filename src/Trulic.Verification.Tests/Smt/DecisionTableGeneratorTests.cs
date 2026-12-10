@@ -27,6 +27,14 @@ public class DecisionTableGeneratorTests
             sources.Select(TrulicParser.Parse).ToArray(),
             sources.Select((_, i) => $"m{i}.trulic").ToArray()).Results;
 
+    private static IReadOnlyList<VerificationResult> AnalysisCleanResults(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error
+            && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        return ModuleVcGenerator.Run([module], ["t.trulic"]).Results;
+    }
+
     private static List<VerificationResult> Coverage(IEnumerable<VerificationResult> rows) =>
         rows.Where(r => r.Claim == ModuleVcClaim.DecisionTableCoverage).ToList();
 
@@ -1134,6 +1142,107 @@ shape Acct {
         // check is dropped and (-inf, 0) reads as an uncovered open domain.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    /// <summary>
+    /// A field read as <c>self.Cap</c> is the field <c>Cap</c>: the arrow check that
+    /// reads it inside a match over a rejecting call is refused as that form,
+    /// whichever way the field is spelled, never read as a plain match whose
+    /// table is then credited or failed.
+    /// </summary>
+    [Theory]
+    [InlineData("Cap")]
+    [InlineData("self.Cap")]
+    public void TransitionArrowCheck_MatchOverARejectingCallReadingAField_IsRefused(string cap)
+    {
+        var results = AnalysisCleanResults(@"
+module Test.Tables
+
+error G {
+  Negative
+}
+
+pure Gap(n: Integer): Integer
+  rejects G
+  check n >= 0 rejects G.Negative
+  verify ""g"" {
+    (1) == 1
+    (-1) rejects Negative
+  }
+{
+  return n;
+}
+
+union St {
+  Open
+  Closed(Fee: Integer)
+}
+
+shape Acct {
+  Cap: Integer
+  Status: St
+
+  transitions on Status {
+    Adjust(amount: Integer) {
+      Open => Closed(table (amount) { (>= 0) => amount })
+        check match Gap(amount - CAP) {
+          G.Negative => false
+          v => v >= 0
+        } rejects G.Negative
+    }
+  }
+}
+".Replace("CAP", cap, System.StringComparison.Ordinal));
+        var tables = Coverage(results).Concat(Reachability(results)).ToList();
+        Assert.NotEmpty(tables);
+        Assert.All(tables, table => Assert.Equal(VerificationState.Refused, table.State));
+        Assert.All(tables, table => Assert.Contains("a match over a rejecting call", table.Message, System.StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A receiver call on a field read as <c>self.Cap</c> names the function it
+    /// reaches, as the same call on the bare field does, so the check narrows
+    /// the table and its row is reached.
+    /// </summary>
+    [Theory]
+    [InlineData("Cap")]
+    [InlineData("self.Cap")]
+    public void TransitionArrowCheck_ReceiverCallOnAField_NarrowsTheTable(string cap)
+    {
+        var results = AnalysisCleanResults(@"
+module Test.Tables
+
+error E {
+  Bad
+}
+
+pure Twice(n: Integer): Integer
+  verify ""t"" {
+    (2) == 4
+  }
+{
+  return n * 2;
+}
+
+union St {
+  Open
+  Closed(Fee: Integer)
+}
+
+shape Acct {
+  Cap: Integer
+  Status: St
+
+  transitions on Status {
+    Adjust(amount: Integer) {
+      Open => Closed(table (amount) { (>= 0) => amount })
+        check amount >= CAP.Twice() rejects E.Bad
+    }
+  }
+}
+".Replace("CAP", cap, System.StringComparison.Ordinal));
+        var reach = Assert.Single(Reachability(results));
+        Assert.Equal(VerificationState.Verified, reach.State);
     }
 
     [Fact]
