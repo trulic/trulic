@@ -1,0 +1,191 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
+
+namespace Trulic.Compiler.CoreIr.Evaluation;
+
+/// <summary>One module the evaluator runs: its lowered core IR, the analysis its types resolve through, its syntax,
+/// the namespace its emitted C# takes, and the file its rows name.</summary>
+internal sealed class CoreProgramModule
+{
+    public CoreProgramModule(CoreModule core, ModuleAnalysis analysis, string @namespace, string sourceFile)
+    {
+        Core = core;
+        Analysis = analysis;
+        Namespace = @namespace;
+        SourceFile = sourceFile;
+    }
+
+    public CoreModule Core { get; }
+
+    public ModuleAnalysis Analysis { get; }
+
+    public ModuleDecl Syntax => Core.Source.Syntax;
+
+    public string Name => Core.Name;
+
+    public string Namespace { get; }
+
+    public string SourceFile { get; }
+
+    /// <summary>The functions of this module that emit events, by name.</summary>
+    public IReadOnlyDictionary<string, string> Emits { get; internal set; } = new Dictionary<string, string>();
+}
+
+/// <summary>A function of the program, with the facts a call of it needs.</summary>
+internal sealed class CoreProgramFunction
+{
+    public CoreProgramFunction(CoreProgramModule module, CoreFunction core, FunctionDecl syntax)
+    {
+        Module = module;
+        Core = core;
+        Syntax = syntax;
+        Target = $"{module.Name}.{core.Name}";
+    }
+
+    public CoreProgramModule Module { get; }
+
+    public CoreFunction Core { get; }
+
+    public FunctionDecl Syntax { get; }
+
+    /// <summary>The name a call record and a branch table key it by: <c>Module.Function</c>.</summary>
+    public string Target { get; }
+
+    /// <summary>Whether the function returns a result: it declares a rejection.</summary>
+    public bool Rejects { get; internal set; }
+
+    /// <summary>Whether its error is a union of more than one channel's owner.</summary>
+    public bool RejectsUnion { get; internal set; }
+
+    /// <summary>The owners its channels name, in the order the union lists them, for a union error.</summary>
+    public IReadOnlyList<string> UnionGroups { get; internal set; } = [];
+
+    /// <summary>The name the emitted rejection union of the function has.</summary>
+    public string UnionFullName { get; internal set; } = string.Empty;
+
+    /// <summary>Whether it gathers the events it and its callees emit.</summary>
+    public bool Emits { get; internal set; }
+
+    /// <summary>Whether a row's call of it walks its parameters through their checks first.</summary>
+    public bool EntryChecked { get; internal set; }
+
+    /// <summary>The channels its clause rejects through, or null.</summary>
+    public ChannelSet? Channels { get; internal set; }
+
+    /// <summary>The number of locals a frame of it holds.</summary>
+    public int FrameSize { get; internal set; }
+}
+
+/// <summary>
+/// The lowered core IR of every module a run reads, indexed for the evaluator: functions, aliases, records, unions,
+/// errors and enums by their <c>Module.Name</c>, with the facts the emitted C# of each would carry (ADR-0049).
+/// </summary>
+internal sealed class CoreProgram
+{
+    private readonly Dictionary<string, CoreProgramModule> _modules = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CoreProgramFunction> _functions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (CoreProgramModule Module, CoreDecl Decl)> _declarations = new(StringComparer.Ordinal);
+
+    private CoreProgram(IReadOnlyList<CoreProgramModule> modules, IReadOnlyList<ModuleDecl> syntax, HashSet<string> eventUnions)
+    {
+        Modules = modules;
+        Syntax = syntax;
+        EventUnions = eventUnions;
+        foreach (var module in modules)
+        {
+            _modules[module.Name] = module;
+            var functionsByName = module.Syntax.Declarations.OfType<FunctionDecl>()
+                .GroupBy(function => function.Name, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+            foreach (var declaration in module.Core.Declarations)
+            {
+                _declarations[$"{module.Name}.{declaration.Name}"] = (module, declaration);
+                if (declaration is CoreFunction function && functionsByName.TryGetValue(function.Name, out var syntaxDecl))
+                    _functions[$"{module.Name}.{function.Name}"] = Describe(module, function, syntaxDecl);
+            }
+        }
+    }
+
+    public IReadOnlyList<CoreProgramModule> Modules { get; }
+
+    /// <summary>The syntax of every module, which emitted names and rejections resolve through.</summary>
+    public IReadOnlyList<ModuleDecl> Syntax { get; }
+
+    /// <summary>The unions the project emits as domain events, as <c>Module.Name</c>.</summary>
+    public HashSet<string> EventUnions { get; }
+
+    /// <summary>Lowers <paramref name="modules"/> into a program. <paramref name="sourceFileOf"/> names the file each
+    /// module's rows report, as the emitted manifest does.</summary>
+    public static CoreProgram Build(
+        IReadOnlyList<ModuleDecl> modules, TrulicProjectConfig? config, Func<ModuleDecl, string> sourceFileOf)
+    {
+        var lookup = CodeGen.CSharpEmitter.BuildModuleLookup(modules);
+        var lowered = new List<CoreProgramModule>(modules.Count);
+        foreach (var module in modules)
+        {
+            var bound = Hir.HirBinder.Bind(module, modules);
+            var core = CoreLowerer.Lower(bound);
+            lowered.Add(new CoreProgramModule(core, bound.Analysis, EmitNamespaceResolver.Resolve(module, config), sourceFileOf(module))
+            {
+                Emits = IntentInferrer.InferEmits(module, modules, lookup),
+            });
+        }
+        return new CoreProgram(lowered, modules, IntentInferrer.InferEventUnionNames(modules));
+    }
+
+    public CoreProgramModule? Module(string name) => _modules.TryGetValue(name, out var module) ? module : null;
+
+    public CoreProgramFunction? Function(string module, string name) =>
+        _functions.TryGetValue($"{module}.{name}", out var function) ? function : null;
+
+    public IEnumerable<CoreProgramFunction> Functions => _functions.Values;
+
+    public (CoreProgramModule Module, CoreDecl Decl)? Declaration(string module, string name) =>
+        _declarations.TryGetValue($"{module}.{name}", out var found) ? found : null;
+
+    public T? Declaration<T>(string module, string name) where T : CoreDecl =>
+        _declarations.TryGetValue($"{module}.{name}", out var found) ? found.Decl as T : null;
+
+    private CoreProgramFunction Describe(CoreProgramModule module, CoreFunction core, FunctionDecl syntax)
+    {
+        var function = new CoreProgramFunction(module, core, syntax)
+        {
+            Emits = module.Emits.ContainsKey(core.Name),
+            FrameSize = FrameSizeOf(core.Locals),
+        };
+        var effective = ExternContracts.GetEffectiveRejects(syntax);
+        function.Rejects = effective is not null;
+        if (effective is not null)
+        {
+            var channels = RejectionChannels.Of(syntax, RejectionScope.For(module.Syntax, Syntax.Where(m => !ReferenceEquals(m, module.Syntax)).ToList()).Domains);
+            if (channels is { HasProblem: false, Groups.Count: > 0 })
+            {
+                function.Channels = channels;
+                if (channels.Groups.Count > 1)
+                {
+                    function.RejectsUnion = true;
+                    function.UnionGroups = channels.Groups.Select(group => group.Name).ToList();
+                    function.UnionFullName = $"{module.Namespace}.{EmittedTypeNames.FunctionsClass(module.Name)}+{core.Name}Rejection";
+                }
+            }
+        }
+        function.EntryChecked = syntax.Params.Any(parameter =>
+            module.Analysis.BindType(parameter.Type) is { } type
+            && CheckCarriers.Carries(type, module.Analysis, typeParametersCarry: false, new HashSet<string>(StringComparer.Ordinal)));
+        return function;
+    }
+
+    internal static int FrameSizeOf(IEnumerable<CoreLocal> locals)
+    {
+        var size = 0;
+        foreach (var local in locals)
+            size = Math.Max(size, local.Id + 1);
+        return size;
+    }
+}

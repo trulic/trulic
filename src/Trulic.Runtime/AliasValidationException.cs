@@ -33,4 +33,10 @@ public sealed class AliasValidationException : ArgumentException
     /// carries it returns it as its error instead of throwing (#751).
     /// </summary>
     public object? Rejection { get; }
+
+    /// <summary>
+    /// The alias whose check threw, when the Core-IR evaluator ran the check (ADR-0049): no emitted method of the
+    /// alias throws then, so the throwing method's declaring type does not name it.
+    /// </summary>
+    internal string? EvaluatedOwner { get; set; }
 }
