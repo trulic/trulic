@@ -724,7 +724,7 @@ internal sealed class SmtExprEncoder
     private Expr EncodeBinary(
         BinaryExpr b, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType = null)
     {
-        if (b.Operator is "&&" or "and" or "||" or "or")
+        if (b.Operator is "&&" or "||")
         {
             return EncodeShortCircuit(b, env);
         }
@@ -760,7 +760,7 @@ internal sealed class SmtExprEncoder
 
     private BoolExpr EncodeShortCircuit(BinaryExpr b, IReadOnlyDictionary<string, Expr> env)
     {
-        var isAnd = b.Operator is "&&" or "and";
+        var isAnd = b.Operator == "&&";
         var left = ToBool(Encode(b.Left, env));
         PushPathGuard(isAnd ? left : (BoolExpr)_ctx.MkNot(left), [b.Left.Location.Line]);
         Expr right;

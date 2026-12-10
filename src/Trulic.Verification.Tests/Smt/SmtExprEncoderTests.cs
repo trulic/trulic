@@ -127,16 +127,15 @@ public class SmtExprEncoderTests
     }
 
     [Fact]
-    public void Binary_OrAlternation_AndKeywordForm()
+    public void Binary_OrAlternation_AndConjunction()
     {
         using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx);
         using var s = ctx.MkSolver();
-        // (true || false) and (true and true)
-        var or = new BinaryExpr(Bool(true), "||", Bool(false), Loc);
-        var andKw = new BinaryExpr(Bool(true), "and", Bool(true), Loc);
-        var orKw = new BinaryExpr(Bool(false), "or", Bool(true), Loc);
-        var combined = new BinaryExpr(or, "&&", new BinaryExpr(andKw, "&&", orKw, Loc), Loc);
+        // (true || false) && (false || true)
+        var left = new BinaryExpr(Bool(true), "||", Bool(false), Loc);
+        var right = new BinaryExpr(Bool(false), "||", Bool(true), Loc);
+        var combined = new BinaryExpr(left, "&&", right, Loc);
         AssertSat(enc.EncodeBool(combined, new Dictionary<string, Expr>()), s);
     }
 

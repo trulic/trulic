@@ -188,7 +188,10 @@ describe("lexer keywords", () => {
     const keywords = lexerKeywords();
     expect(keywords.has("verify")).toBe(true);
     expect(keywords.has("from")).toBe(false);
-    expect(keywords.size).toBeGreaterThan(70);
+    for (const released of ["foreach", "in", "and", "or", "exists"]) {
+      expect(keywords.has(released)).toBe(false);
+    }
+    expect(keywords.size).toBeGreaterThan(65);
   });
 
   it("spells each lexeme by the kind it produces", () => {

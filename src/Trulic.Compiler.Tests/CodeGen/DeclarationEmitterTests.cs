@@ -65,7 +65,7 @@ public sealed class DeclarationEmitterTests
         var emitted = TraitEmitter.Emit(Declaration<TraitDecl>());
 
         Assert.Equal(
-            """
+            Normalized("""
             /// <summary>
             /// A thing with a name.
             /// </summary>
@@ -77,7 +77,7 @@ public sealed class DeclarationEmitterTests
                 string Name { get; }
             }
 
-            """,
+            """),
             Normalized(emitted));
         Assert.Equal(ModuleFile("INamed.g.cs"), emitted);
     }
@@ -90,7 +90,7 @@ public sealed class DeclarationEmitterTests
 
         Assert.Equal(
             [
-                """
+                Normalized("""
                 [global::System.AttributeUsageAttribute(global::System.AttributeTargets.Property | global::System.AttributeTargets.Parameter | global::System.AttributeTargets.Class, AllowMultiple = false)]
                 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
                 public sealed class SecretAttribute : global::System.Attribute
@@ -99,8 +99,8 @@ public sealed class DeclarationEmitterTests
                     public string[] Blocks => new[] { "Logging" };
                 }
 
-                """,
-                """
+                """),
+                Normalized("""
                 [global::System.AttributeUsageAttribute(global::System.AttributeTargets.Property | global::System.AttributeTargets.Parameter | global::System.AttributeTargets.Class, AllowMultiple = false)]
                 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
                 public sealed class OwnerAttribute(string team) : global::System.Attribute
@@ -108,7 +108,7 @@ public sealed class DeclarationEmitterTests
                     public string Team { get; } = team;
                 }
 
-                """,
+                """),
             ],
             emitted.Select(Normalized));
         Assert.Equal(tags.Select(tag => ModuleFile($"{EmittedTypeNames.ForTag(tag.Name)}.g.cs")), emitted);
@@ -120,7 +120,7 @@ public sealed class DeclarationEmitterTests
         var emitted = EnumEmitter.Emit(Declaration<EnumDecl>());
 
         Assert.Equal(
-            """
+            Normalized("""
             public enum Channel
             {
                 /// <summary>
@@ -160,7 +160,7 @@ public sealed class DeclarationEmitterTests
                 };
             }
 
-            """,
+            """),
             Normalized(emitted));
     }
 
@@ -171,7 +171,7 @@ public sealed class DeclarationEmitterTests
             [Declaration<FunctionDecl>()], [Declaration<TypeAliasDecl>()], functionsClassName: "DeclarationsFunctions");
 
         Assert.Equal(
-            """
+            Normalized("""
             /// <summary>
             /// Input binding facades — accept host primitives, validate, and call Trulic functions.
             /// </summary>
@@ -187,7 +187,7 @@ public sealed class DeclarationEmitterTests
 
             }
 
-            """,
+            """),
             Normalized(emitted!));
     }
 

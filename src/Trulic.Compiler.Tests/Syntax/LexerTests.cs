@@ -46,8 +46,6 @@ public class LexerTests
     [InlineData("using", TokenKind.Using)]
     [InlineData("because", TokenKind.Because)]
     [InlineData("rationale", TokenKind.Rationale)]
-    [InlineData("foreach", TokenKind.Foreach)]
-    [InlineData("in", TokenKind.In)]
     [InlineData("when", TokenKind.When)]
     [InlineData("init", TokenKind.Init)]
     [InlineData("private", TokenKind.Private)]
@@ -62,11 +60,8 @@ public class LexerTests
     [InlineData("rounded", TokenKind.Rounded)]
     [InlineData("to", TokenKind.To)]
     [InlineData("by", TokenKind.By)]
-    [InlineData("and", TokenKind.And)]
-    [InlineData("or", TokenKind.Or)]
     [InlineData("never", TokenKind.Never)]
     [InlineData("forall", TokenKind.Forall)]
-    [InlineData("exists", TokenKind.Exists)]
     public void Keyword_TokenizesCorrectly(string keyword, TokenKind expected)
     {
         var token = FirstNonNewline(keyword);
@@ -93,6 +88,20 @@ public class LexerTests
         var token = FirstNonNewline(RetiredTransitionSpellings.Forbidden);
         Assert.Equal(TokenKind.Identifier, token.Kind);
         Assert.Equal(RetiredTransitionSpellings.Forbidden, token.Value);
+    }
+
+    [Theory]
+    [InlineData("foreach")]
+    [InlineData("in")]
+    [InlineData("and")]
+    [InlineData("or")]
+    [InlineData("exists")]
+    public void ReleasedKeywords_AreNoLongerReserved_LexAsIdentifiers(string word)
+    {
+        // #917: words with no parser production are not reserved.
+        var token = FirstNonNewline(word);
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal(word, token.Value);
     }
 
     // --- PascalCase keywords ---

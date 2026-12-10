@@ -141,9 +141,9 @@ internal static class GuardFlow
                 yield return deeper;
     }
 
-    private static bool IsConjunction(string op) => op is "&&" or "and";
+    private static bool IsConjunction(string op) => op == "&&";
 
-    private static bool IsDisjunction(string op) => op is "||" or "or";
+    private static bool IsDisjunction(string op) => op == "||";
 
     internal static IReadOnlyList<AstNode> FactsOf(AstNode cond) => cond switch
     {

@@ -300,7 +300,7 @@ public sealed partial class Parser
     public static readonly IReadOnlyCollection<TokenKind> KeywordMemberNames =
         new HashSet<TokenKind>
         {
-            TokenKind.Map, TokenKind.Some, TokenKind.Exists, TokenKind.Forall, TokenKind.In,
+            TokenKind.Map, TokenKind.Some, TokenKind.Forall,
         };
 
     private AstNode ParseCallArg()

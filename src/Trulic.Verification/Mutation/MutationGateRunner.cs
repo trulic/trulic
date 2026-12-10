@@ -394,8 +394,8 @@ internal static class MutationGateRunner
 
     private static string Noun(MutationVariant variant) => variant.RemovedConnective switch
     {
-        "||" or "or" => "alternative",
-        "&&" or "and" => "operand",
+        "||" => "alternative",
+        "&&" => "operand",
         _ => "check",
     };
 

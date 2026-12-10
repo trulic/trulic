@@ -1595,7 +1595,7 @@ public sealed partial class ConjectureSampler
         private object EvalBinary(BinaryExpr b, Dictionary<string, object> env)
         {
             // Short-circuit boolean operators
-            if (b.Operator is "&&" or "and")
+            if (b.Operator == "&&")
             {
                 var l = Eval(b.Left, env);
                 if (l is not bool lb) throw new InterpreterUnknownException("non-bool && operand");
@@ -1603,7 +1603,7 @@ public sealed partial class ConjectureSampler
                 var r = Eval(b.Right, env);
                 return r is bool rb ? rb : throw new InterpreterUnknownException("non-bool && operand");
             }
-            if (b.Operator is "||" or "or")
+            if (b.Operator == "||")
             {
                 var l = Eval(b.Left, env);
                 if (l is not bool lb) throw new InterpreterUnknownException("non-bool || operand");

@@ -2648,7 +2648,7 @@ internal sealed partial class Typer
                     _typed.RecordOperand(bin.Left);
                     _typed.RecordOperand(bin.Right);
 
-                    var logical = bin.Operator is "&&" or "||" or "and" or "or";
+                    var logical = bin.Operator is "&&" or "||";
                     var comparison = !logical && bin.Operator is "<" or "<=" or ">" or ">=";
                     if (comparison)
                         KeepsOptionBeside(bin.Left, bin.Right);
@@ -2934,7 +2934,7 @@ internal sealed partial class Typer
 
         private void OperandReads(BinaryExpr binary)
         {
-            if (binary.Operator is "==" or "!=" or "&&" or "||" or "and" or "or") return;
+            if (binary.Operator is "==" or "!=" or "&&" or "||") return;
             var ordering = binary.Operator is "<" or "<=" or ">" or ">=";
             foreach (var (operand, other) in new[] { (binary.Left, binary.Right), (binary.Right, binary.Left) })
             {
@@ -4524,7 +4524,7 @@ internal sealed partial class Typer
                     typer._wantsPayload.Add(binary.Right);
                     _typed.RecordOperand(binary.Left);
                     _typed.RecordOperand(binary.Right);
-                    if (binary.Operator is "&&" or "||" or "and" or "or")
+                    if (binary.Operator is "&&" or "||")
                     {
                         var operand = $"an operand of `{binary.Operator}`";
                         Value(binary.Left, env, Condition(binary.Left, operand));

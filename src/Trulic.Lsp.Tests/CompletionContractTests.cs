@@ -17,9 +17,9 @@ public class CompletionContractTests
     private static readonly string[] WithdrawnDomainNames =
         ["Money", "Quantity", "Sku", "Email", "Weight", "Length", "Volume"];
 
-    // Reserved keywords with no parser production (#476/#477): accepting them
-    // yields code that fails to parse.
-    private static readonly string[] ReservedWithoutProduction = ["foreach", "exists"];
+    // Released words that have no statement/expression production (#917):
+    // body completion must not suggest them as keywords.
+    private static readonly string[] ReleasedKeywords = ["foreach", "exists", "and", "or", "in"];
 
     private const string TypePositionSource = """
         module Test.Contract
@@ -82,8 +82,8 @@ public class CompletionContractTests
         // Cursor inside the function body (line 4)
         var completions = CompletionProvider.GetCompletions(workspace, "file:///c.trulic", 4, 3);
 
-        foreach (var reserved in ReservedWithoutProduction)
-            Assert.DoesNotContain(completions, c => c.Label == reserved && c.Kind == CompKind.Keyword);
+        foreach (var word in ReleasedKeywords)
+            Assert.DoesNotContain(completions, c => c.Label == word && c.Kind == CompKind.Keyword);
     }
 
     [Fact]

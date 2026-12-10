@@ -392,8 +392,8 @@ internal sealed partial class CoreLowerer
         "<=" => CoreBinaryOperator.LessOrEqual,
         ">" => CoreBinaryOperator.Greater,
         ">=" => CoreBinaryOperator.GreaterOrEqual,
-        "&&" or "and" => CoreBinaryOperator.And,
-        "||" or "or" => CoreBinaryOperator.Or,
+        "&&" => CoreBinaryOperator.And,
+        "||" => CoreBinaryOperator.Or,
         _ => null,
     };
 

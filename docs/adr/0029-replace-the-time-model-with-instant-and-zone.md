@@ -170,12 +170,11 @@ The zone appears one time for each rule. It does not appear one time for each
 component. `Date.Year`, `Date.Month`, `Date.Day` and `Date.DayOfWeek` take no
 zone, because a `Date` carries a calendar label already.
 
-`.in` costs one grammar change. `in` lexes to `TokenKind.In` today, and no
-parser rule reads that kind. `Parser.ParseMemberName` admits four keyword names
-after a dot: `Map`, `Some`, `Exists` and `Forall`. So `.in(zone)` needs
-`TokenKind.In` in that same allowlist. `SemanticTokensHandler` also reads
-`TokenKind.In`, as a keyword. So `.in(zone)` would colour as a keyword, not as
-a member. #795 carries both changes.
+`.in` originally cost one grammar change: `in` lexed to `TokenKind.In` with no
+parser rule, so #795 added `TokenKind.In` to `Parser.KeywordMemberNames` and
+handled it in `SemanticTokensHandler`. #917 later released `in` (along with
+`foreach`, `and`, `or`, and `exists`) as an ordinary identifier, so `.in(zone)`
+parses and highlights as a regular member call with no allowlist entry.
 
 **Up to the timeline rejects.** `DateTime.at(Zone)` declares two rejection
 kinds, and a rule that converts upward declares the same two.

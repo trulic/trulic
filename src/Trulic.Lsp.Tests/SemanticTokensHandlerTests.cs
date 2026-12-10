@@ -339,14 +339,32 @@ public class SemanticTokensHandlerTests
     public void TheSameKeywordOutsideAMemberPosition_LeavesTextMateUntouched()
     {
         var tokens = Tokenize(
-            "module T.M\npure F(xs: List<Integer>): Boolean { return forall x in xs { x > 0 }; }");
+            "module T.M\npure F(x: Integer): Integer\n  verify \"p\" forall (x) { (x) == x }\n{ return x; }");
         var rows = Decode(SemanticTokensEncoder.Encode(tokens));
 
-        var inToken = tokens.Single(t => t.Value == "in");
         var forallToken = tokens.Single(t => t.Value == "forall");
 
-        Assert.DoesNotContain(rows, row => row.Line == inToken.Line - 1 && row.Char == inToken.Column - 1);
         Assert.DoesNotContain(rows, row => row.Line == forallToken.Line - 1 && row.Char == forallToken.Column - 1);
+    }
+
+    [Theory]
+    [InlineData("in")]
+    [InlineData("exists")]
+    public void ReleasedMemberNames_ColourAsFunctionAfterDotAndVariableElsewhere(string name)
+    {
+        var memberTokens = Tokenize($"module T.M\npure F(): Boolean {{ return x.{name}(y); }}");
+        var member = Single(memberTokens, name);
+        Assert.Equal(TrulicSemanticTokenTypes.Function, member.Type);
+
+        var valueTokens = Tokenize($"module T.M\npure F({name}: Integer): Integer {{ return {name}; }}");
+        var rows = Decode(SemanticTokensEncoder.Encode(valueTokens));
+        var occurrences = valueTokens.Where(t => t.Value == name).ToList();
+        Assert.Equal(2, occurrences.Count);
+        foreach (var token in occurrences)
+        {
+            var encoded = rows.Single(row => row.Line == token.Line - 1 && row.Char == token.Column - 1);
+            Assert.Equal(TrulicSemanticTokenTypes.Variable, encoded.Type);
+        }
     }
 
     private static List<int> ExtractTokenTypes(IReadOnlyList<int> encoded)

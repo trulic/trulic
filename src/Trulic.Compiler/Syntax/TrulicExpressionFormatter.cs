@@ -48,8 +48,8 @@ internal static class TrulicExpressionFormatter
 
     private static int Precedence(string op) => op switch
     {
-        "||" or "or" => 1,
-        "&&" or "and" => 2,
+        "||" => 1,
+        "&&" => 2,
         "==" or "!=" => 3,
         "<" or "<=" or ">" or ">=" => 4,
         "+" or "-" => 5,

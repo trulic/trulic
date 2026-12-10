@@ -245,7 +245,7 @@ public static class DeadOutcomeRemoval
         LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr => true,
         UnaryExpr { Operator: "-", Operand: LiteralExpr } => true,
         UnaryExpr { Operator: "!" } not => CannotFail(not.Operand),
-        BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" or "and" or "or" } binary =>
+        BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" } binary =>
             CannotFail(binary.Left) && CannotFail(binary.Right),
         _ => false,
     };

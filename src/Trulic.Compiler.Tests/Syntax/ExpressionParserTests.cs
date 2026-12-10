@@ -685,9 +685,9 @@ public class ExpressionParserTests
     // -----------------------------------------------------------------------
 
     /// <summary>
-    /// `in` lexes to its own keyword token, and `.in(zone)` is the projection
-    /// from the timeline to a civil label (ADR-0029). The dot position accepts
-    /// a keyword lexeme, and only in lower case, exactly as `.map` does.
+    /// Member names after a dot accept both ordinary identifiers (`in`, `map`,
+    /// `exists`) and lowercase keyword lexemes in <see cref="Trulic.Compiler.Syntax.Parsing.Parser.KeywordMemberNames"/>
+    /// (`forall`).
     /// </summary>
     [Theory]
     [InlineData("at.in(zone)", "in")]
